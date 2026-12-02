@@ -16,6 +16,7 @@
 # QUAD_SITE_ADDRESS: the public host(s) for automatic HTTPS; defaults to plain HTTP on :80.
 # QUAD_API_UPSTREAM / QUAD_WEB_UPSTREAM: upstream addresses; default to the compose service names.
 {$QUAD_SITE_ADDRESS::80} {
+	bind {$QUAD_EDGE_BIND:0.0.0.0}
 	@api path /api/*
 	handle @api {
 		reverse_proxy {$QUAD_API_UPSTREAM:api:3000} {

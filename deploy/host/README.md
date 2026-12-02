@@ -27,7 +27,7 @@ Requires lingering (`loginctl enable-linger`), so services run without a login a
 | `quad-api` | `127.0.0.1:3001` |
 | `quad-web` | `127.0.0.1:3002` |
 | `quad-edge` | Caddy on `:8088` with `deploy/Caddyfile` (`QUAD_API_UPSTREAM`, `QUAD_WEB_UPSTREAM`) |
-| `quad-tunnel` | cloudflared; the tunnel's public hostname routes to `http://localhost:8088` |
+| `quad-tunnel` | cloudflared; the tunnel's public hostname routes to `http://127.0.0.1:8088` |
 | `quad-health.timer` | every minute: `healthcheck.sh` restarts a service after 3 failed checks and emails `QUAD_ALERT_TO` through Resend |
 | `quad-backup.timer` | 03:30 daily: `backup.sh`, `pg_dump`, 14-day retention |
 | `quad-basebackup.timer` | Sunday 04:00: `basebackup.sh`, keeps 2 base backups and prunes older WAL |
@@ -39,7 +39,7 @@ All long-running units use `Restart=always`.
 `NODE_ENV=production`, `PGPASSWORD`, `DATABASE_URL`, `REDIS_URL`, `TRUST_PROXY=true`,
 `QUAD_DYNAMIC_COOLDOWN=1`, `QUAD_LOG_MAIL_TOKEN=0`, `QUAD_TENANT_HOSTS` (`rutgers=<public host>`),
 `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEB_BASE_URL` (`https://<public host>`),
-`QUAD_SITE_ADDRESS=:8088`, `QUAD_API_UPSTREAM=127.0.0.1:3001`, `QUAD_WEB_UPSTREAM=127.0.0.1:3002`,
+`QUAD_SITE_ADDRESS=:8088`, `QUAD_EDGE_BIND=127.0.0.1` (only the tunnel reaches the edge), `QUAD_API_UPSTREAM=127.0.0.1:3001`, `QUAD_WEB_UPSTREAM=127.0.0.1:3002`,
 `QUAD_EDGE_TRUSTED_PROXIES=127.0.0.1/32` (cloudflared connects over loopback), `QUAD_ALERT_TO`.
 
 ## Point-in-time recovery
@@ -63,11 +63,13 @@ Not yet covered: copies held off this machine (`docs/DISASTER_RECOVERY.md`).
 ## Deploy a release
 
 ```bash
+set -e  # a failed step, migration included, stops before `current` moves or anything restarts
 pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=api --filter=web
 pnpm --filter api deploy --prod $R/api && cp apps/api/package.json $R/api/
 pnpm --filter @quad/db deploy $R/db
 cp -r apps/web/.next/standalone $R/web && cp -r apps/web/.next/static $R/web/apps/web/.next/
-cp deploy/Caddyfile $R/ && ln -sfn $R ~/quad/current
-(cd ~/quad/current/db && node node_modules/prisma/build/index.js migrate deploy)
+cp deploy/Caddyfile $R/
+(set -a; . ~/quad/quad.env; set +a; cd $R/db && node node_modules/prisma/build/index.js migrate deploy)
+ln -sfn $R ~/quad/current
 systemctl --user restart quad-api quad-web quad-edge
 ```

@@ -14,7 +14,9 @@ alert() {
 }
 check() { # name url service
   local name="${1:?}" url="${2:?}" svc="${3:?}"
-  if curl -sf -m 5 -o /dev/null -H "Host: $host" "$url"; then
+  # Any non-5xx answer means the server is up: a tenant with no current canvas returns 404.
+  code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Host: $host" "$url")
+  if [ "$code" -ge 200 ] && [ "$code" -lt 500 ]; then
     if [ -f "${S:?}/$name.down" ]; then rm -f -- "${S:?}/$name.down"; alert "$name recovered" "$name is healthy again at $(date)."; fi
     echo 0 > "$S/$name.n"; return
   fi
