@@ -33,7 +33,7 @@ function processEnv(): EnvShape {
   return (globalThis as { process?: { env?: EnvShape } }).process?.env ?? {};
 }
 
-function normalizeHost(raw: string): string | null {
+export function normalizeHost(raw: string): string | null {
   const value = raw.trim();
   if (!value) return null;
   const withoutProtocol = value.includes('://') ? value.split('://', 2)[1] : value;
@@ -90,6 +90,17 @@ export function listTenants(): readonly tenant.TenantConfig[] {
 /** Look up a tenant by its stable id; `undefined` if not found. */
 export function getTenantById(id: domain.TenantId): tenant.TenantConfig | undefined {
   return configuredTenants().find((t) => t.id === id);
+}
+
+/**
+ * The university an email address belongs to, by its domain; `undefined` if no tenant lists it.
+ * This is how the platform host (which has no university of its own) admits a player: the address
+ * itself must be on a university's allow-list. There is no default tenant here either.
+ */
+export function resolveTenantByEmailDomain(email: string): tenant.TenantConfig | undefined {
+  const domain = email.trim().toLowerCase().split('@')[1];
+  if (!domain) return undefined;
+  return configuredTenants().find((t) => t.status === 'active' && t.domains.some((d) => d.toLowerCase() === domain));
 }
 
 /** Look up a tenant by slug; `undefined` if not found. */

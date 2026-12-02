@@ -1,4 +1,4 @@
-// apps/api — rate-limit preHandler factory. Keys by principal (authenticated) or client IP
+// apps/api — rate-limit preHandler factory. Keys by account (signed in) or client IP
 // (anonymous), scoped per tenant + bucket. On exceed: 429 RATE_LIMITED + Retry-After (never
 // conflated with COOLDOWN_ACTIVE). Fails OPEN if the limiter backend errors — abuse protection must
 // not take down legitimate traffic when (e.g.) Redis is briefly unavailable.
@@ -15,8 +15,8 @@ export interface RateLimitOptions {
 
 export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
   return async function rateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const subject = request.principal?.userId ?? request.ip;
-    const tenantId = request.tenant?.id ?? 'global';
+    const subject = request.account?.userId ?? request.ip;
+    const tenantId = request.tenant?.id ?? request.account?.tenantId ?? 'global';
     const key = `${opts.bucket}:${tenantId}:${subject}`;
     let result;
     try {

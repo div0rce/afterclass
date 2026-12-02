@@ -432,18 +432,6 @@ export type CreateGuildResult =
   | { readonly kind: 'invalid' };
 export type GuildMutationResult = { readonly kind: 'ok' | 'not_found' };
 
-// ---- Profile self-edit (onboarding / settings): set the public handle + display name. ----
-export interface UpdateProfileInput {
-  readonly tenantId: string;
-  readonly userId: string;
-  readonly handle?: string;
-  readonly displayName?: string | null;
-}
-export type UpdateProfileResult =
-  | { readonly kind: 'ok'; readonly handle: string | null }
-  | { readonly kind: 'handle_taken' }
-  | { readonly kind: 'invalid_handle' };
-
 export interface PlacementRepository {
   /** The tenant's current ACTIVE canvas (open for placement), or null. */
   findCurrentCanvas(tenantId: string): Promise<CurrentCanvasRow | null>;
@@ -472,7 +460,7 @@ export interface PlacementRepository {
   /** The user's ACTIVE membership role in the tenant, or null (suspended/banned/none) — for auth. */
   findActiveMembership(tenantId: string, userId: string): Promise<{ role: string } | null>;
   /** Find or create a user by email (DC3); a placeholder public handle is generated for new users. */
-  findOrCreateUserByEmail(email: string): Promise<{ id: string }>;
+  findOrCreateUserByEmail(email: string): Promise<{ id: string; created: boolean }>;
   /** Ensure a membership exists (active for new users); NEVER re-activates a suspended/banned one. */
   ensureActiveMembership(tenantId: string, userId: string, role: string): Promise<void>;
   /** A user's public identity (DC2 handle/displayName) for session reflection, or null. */
@@ -544,10 +532,6 @@ export interface PlacementRepository {
   leaveGuild(tenantId: string, userId: string, slug: string): Promise<GuildMutationResult>;
   /** Set the caller's active guild (must be a member); clears any prior active guild. */
   setActiveGuild(tenantId: string, userId: string, slug: string): Promise<GuildMutationResult>;
-
-  /** Set the caller's public handle and/or display name (onboarding / settings). Handle is
-   *  validated + must be free among active members of the tenant. */
-  updateProfile(input: UpdateProfileInput): Promise<UpdateProfileResult>;
 }
 
 /** Parse a compound keyset cursor `"<iso>|<id>"` (createdAt + a tiebreak id). Returns null for an
@@ -1095,16 +1079,34 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     },
 
     async findOrCreateUserByEmail(email) {
-      // Canonicalize so case/whitespace variants map to one account; upsert is race-safe on the
-      // unique email and the generated handle is only used on first insert.
+      // Canonicalize so case/whitespace variants map to one account. `created` is true only for the
+      // request that actually inserted the row (a concurrent sign-in loses the unique race and reads
+      // the winner back), which is what makes "new account" rewards and referral credit exactly-once.
       const normalized = email.trim().toLowerCase();
-      const user = await prisma.user.upsert({
-        where: { email: normalized },
-        create: { email: normalized, publicHandle: `user_${randomBytes(5).toString('hex')}`, status: 'active' },
-        update: {},
-        select: { id: true },
-      });
-      return { id: user.id };
+      const existing = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true } });
+      if (existing) return { id: existing.id, created: false };
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const handle = `user_${randomBytes(5).toString('hex')}`;
+        try {
+          const user = await prisma.user.create({
+            data: {
+              email: normalized,
+              publicHandle: handle,
+              handleKey: handle,
+              referralCode: randomBytes(5).toString('hex').toUpperCase(),
+              status: 'active',
+            },
+            select: { id: true },
+          });
+          return { id: user.id, created: true };
+        } catch (e) {
+          if (!e || typeof e !== 'object' || (e as { code?: string }).code !== 'P2002') throw e;
+          const winner = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true } });
+          if (winner) return { id: winner.id, created: false };
+          // otherwise the clash was on the generated username or invite code: try fresh ones
+        }
+      }
+      throw new Error('could not create account');
     },
 
     async ensureActiveMembership(tenantId, userId, role) {
@@ -2273,28 +2275,6 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         await tx.guildMembership.update({ where: { id: membership.id }, data: { active: true } });
         return { kind: 'ok' as const };
       });
-    },
-
-    async updateProfile(input) {
-      const data: { publicHandle?: string; displayName?: string | null } = {};
-      if (input.handle !== undefined) {
-        const h = input.handle.trim();
-        if (!/^[a-zA-Z0-9_-]{3,24}$/.test(h)) return { kind: 'invalid_handle' };
-        const taken = await prisma.membership.findFirst({
-          where: {
-            tenantId: input.tenantId,
-            status: 'active',
-            userId: { not: input.userId },
-            user: { publicHandle: { equals: h, mode: 'insensitive' } },
-          },
-          select: { id: true },
-        });
-        if (taken) return { kind: 'handle_taken' };
-        data.publicHandle = h;
-      }
-      if (input.displayName !== undefined) data.displayName = input.displayName;
-      const user = await prisma.user.update({ where: { id: input.userId }, data, select: { publicHandle: true } });
-      return { kind: 'ok', handle: user.publicHandle };
     },
   };
 }

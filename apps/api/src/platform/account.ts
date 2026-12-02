@@ -1,0 +1,120 @@
+// apps/api — the signed-in player's own account: GET/PATCH /api/v1/account.
+// This is the private view (tickets, consents, invite code). It never includes the email address
+// or the phone number: the client only learns WHETHER a phone is verified.
+import type { FastifyPluginAsync } from 'fastify';
+import type { domain, platform as contracts } from '@quad/core';
+import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
+import type { Platform } from './platform.js';
+import { body, cleanText, fail, noStore, requireAccount, toCard } from './http.js';
+
+const PROFILE_VISIBILITY = ['public', 'friends', 'private'];
+const FRIEND_POLICY = ['everyone', 'nobody'];
+const ACTIVITY_VISIBILITY = ['friends', 'nobody'];
+
+export async function accountResponse(platform: Platform, account: domain.Account): Promise<contracts.AccountResponse> {
+  const { repo } = platform;
+  const [row, cards, wallet, unread] = await Promise.all([
+    repo.accounts.get(account.userId),
+    repo.accounts.cards([account.userId]),
+    repo.economy.wallet(account.userId),
+    repo.progress.unreadCount(account.userId),
+  ]);
+  const card = cards.get(account.userId);
+  if (!row || !card) return { authenticated: false };
+  const tenant = listTenants().find((t) => t.id === account.tenantId);
+  return {
+    authenticated: true,
+    card: toCard(card),
+    role: account.role,
+    university: { slug: tenant?.slug ?? '', title: tenant ? universityName(tenant) : '' },
+    joinedAt: row.joinedAt.toISOString(),
+    ...(row.bio ? { bio: row.bio } : {}),
+    onboarded: row.onboarded,
+    phoneVerified: row.phoneVerified,
+    consents: { smsMarketing: row.smsMarketing, releaseEmail: row.releaseEmail },
+    privacy: {
+      profileVisibility: row.profileVisibility as contracts.ProfileVisibility,
+      friendRequestPolicy: row.friendRequestPolicy as contracts.FriendRequestPolicy,
+      activityVisibility: row.activityVisibility as contracts.ActivityVisibility,
+    },
+    tickets: wallet.balance,
+    unread,
+    referralCode: row.referralCode,
+    ...(card.guild ? { guild: { slug: card.guild.slug, name: card.guild.name, role: card.guild.role, ...(card.guild.tag ? { tag: card.guild.tag } : {}) } } : {}),
+  };
+}
+
+export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
+  return async (app) => {
+    app.get('/api/v1/account', async (request, reply) => {
+      noStore(reply);
+      if (!request.account) return reply.send({ authenticated: false } satisfies contracts.AccountResponse);
+      return reply.send(await accountResponse(platform, request.account));
+    });
+
+    app.patch('/api/v1/account', async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const input = body(request);
+      const patch: {
+        handle?: string; displayName?: string | null; bio?: string | null; profileVisibility?: string;
+        friendRequestPolicy?: string; activityVisibility?: string; smsMarketing?: boolean; releaseEmail?: boolean;
+      } = {};
+
+      if (input['handle'] !== undefined) {
+        const handle = typeof input['handle'] === 'string' ? input['handle'].trim().replace(/^@/, '') : '';
+        if (!isValidHandle(handle)) {
+          return fail(reply, request, 422, 'VALIDATION_ERROR', 'Usernames are 3-24 letters, numbers, underscores or hyphens, and some names are reserved.');
+        }
+        patch.handle = handle;
+      }
+      if (input['displayName'] !== undefined) {
+        const name = cleanText(input['displayName'], 40);
+        if (name && rejectName(name)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That display name is not allowed.');
+        patch.displayName = name;
+      }
+      if (input['bio'] !== undefined) patch.bio = cleanText(input['bio'], 160);
+
+      const privacy = input['privacy'];
+      if (privacy !== undefined) {
+        const p = (privacy && typeof privacy === 'object' ? privacy : {}) as Record<string, unknown>;
+        const pick = (key: string, allowed: readonly string[]): string | undefined | null => {
+          if (p[key] === undefined) return undefined;
+          return typeof p[key] === 'string' && allowed.includes(p[key]) ? p[key] : null;
+        };
+        const visibility = pick('profileVisibility', PROFILE_VISIBILITY);
+        const friendPolicy = pick('friendRequestPolicy', FRIEND_POLICY);
+        const activity = pick('activityVisibility', ACTIVITY_VISIBILITY);
+        if (visibility === null || friendPolicy === null || activity === null) {
+          return fail(reply, request, 422, 'VALIDATION_ERROR', 'Unknown privacy setting.');
+        }
+        if (visibility) patch.profileVisibility = visibility;
+        if (friendPolicy) patch.friendRequestPolicy = friendPolicy;
+        if (activity) patch.activityVisibility = activity;
+      }
+
+      const consents = input['consents'];
+      if (consents !== undefined) {
+        const c = (consents && typeof consents === 'object' ? consents : {}) as Record<string, unknown>;
+        if (c['smsMarketing'] !== undefined) {
+          if (typeof c['smsMarketing'] !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Consent must be true or false.');
+          // Marketing texts are a separate, explicit choice, and only ever to a number the player verified.
+          if (c['smsMarketing']) {
+            const current = await platform.repo.accounts.get(account.userId);
+            if (!current?.phoneVerified) return fail(reply, request, 409, 'CONFLICT', 'Verify your phone number before opting in to texts.');
+          }
+          patch.smsMarketing = c['smsMarketing'];
+        }
+        if (c['releaseEmail'] !== undefined) {
+          if (typeof c['releaseEmail'] !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Consent must be true or false.');
+          patch.releaseEmail = c['releaseEmail'];
+        }
+      }
+
+      const result = await platform.repo.accounts.update(account.userId, patch, platform.now());
+      if (result.kind === 'handle_taken') return fail(reply, request, 409, 'CONFLICT', 'That username is taken.');
+      noStore(reply);
+      return reply.send(await accountResponse(platform, account));
+    });
+  };
+}

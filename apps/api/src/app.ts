@@ -35,6 +35,11 @@ import type { PlacementDeps } from './services/placement.js';
 import type { SessionStore } from './auth/session-store.js';
 import type { AuthService } from './auth/auth-service.js';
 import { makeAuthRoutes } from './routes/auth.js';
+import csrfPlugin from './plugins/csrf.js';
+import type { PlatformRepository } from '@quad/db';
+import type { Platform } from './platform/platform.js';
+import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
+import { makeAccountRoutes } from './platform/account.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -50,6 +55,12 @@ export interface BuildAppOptions {
     readonly service?: AuthService;
     readonly sessionTtlSeconds?: number;
     readonly cookieSecure?: boolean;
+  };
+  /** The Afterclass platform layer (accounts, tickets, social). Needs `placement` and `auth`. */
+  readonly platform?: {
+    readonly repo: PlatformRepository;
+    readonly rewards?: RewardsConfig;
+    readonly now?: () => Date;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -74,6 +85,9 @@ export interface BuildAppOptions {
   readonly readinessChecks?: readonly ReadinessCheck[];
 }
 
+
+/** How long a sign-in lasts unless configured otherwise. Absolute: it is not extended by use. */
+export const DEFAULT_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /** Build a configured (but not-yet-listening) Fastify instance. */
 export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -131,17 +145,37 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await app.register(cookiePlugin);
   await app.register(tenantPlugin);
   await app.register(tenantCorsPlugin);
-  await app.register(makeIdentityPlugin(resolver));
+  await app.register(csrfPlugin);
+  const sessionTtlSeconds = opts.auth?.sessionTtlSeconds ?? DEFAULT_SESSION_TTL_SECONDS;
+  const cookieSecure = opts.auth?.cookieSecure ?? true;
+  await app.register(makeIdentityPlugin(resolver, { secure: cookieSecure, maxAgeSeconds: sessionTtlSeconds }));
   await app.register(makeHealthRoutes(opts.readinessChecks ?? []));
 
+  let platform: Platform | undefined;
+  if (opts.platform && opts.placement && opts.auth) {
+    platform = {
+      repo: opts.platform.repo,
+      quad: opts.placement.repo,
+      rewards: opts.platform.rewards ?? DEFAULT_REWARDS,
+      now: opts.platform.now ?? (() => new Date()),
+      warn: (message, err) => app.log.warn({ err }, message),
+    };
+  }
+
   if (opts.auth?.service) {
+    const accounts = platform?.repo.accounts;
     await app.register(
       makeAuthRoutes(opts.auth.service, opts.auth.sessionStore, {
-        sessionTtlSeconds: opts.auth.sessionTtlSeconds ?? 60 * 60 * 12,
-        cookieSecure: opts.auth.cookieSecure ?? true,
+        sessionTtlSeconds,
+        cookieSecure,
         rateLimit: authRateLimit,
+        ...(accounts ? { isOnboarded: async (userId: string) => (await accounts.get(userId))?.onboarded ?? false } : {}),
       }),
     );
+  }
+
+  if (platform) {
+    await app.register(makeAccountRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {

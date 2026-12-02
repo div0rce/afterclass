@@ -11,6 +11,14 @@ body:has(.ac-root) {
   --ink: #0b0d1c;
   --paper: #f7f4ea;
   --dim: #a3a8c8;
+  --deck: #141838;
+  --deck-2: #1e2456;
+  --line: #2a3070;
+  --ticket: #ffd635;
+  --good: #3ddc84;
+  --bad: #ff6b6b;
+  --room: #f7f4ea;
+  --room-ink: #0b0d1c;
   --pad: clamp(16px, 3vw, 40px);
   /* Content width. Type and layout scale from it, so the page keeps its proportions at any size. */
   --w: calc(100vw - 2 * var(--pad));
@@ -65,6 +73,15 @@ body:has(.ac-root) {
   line-height: 0.95;
   letter-spacing: -0.02em;
   text-transform: uppercase;
+}
+
+.ac-mast-end {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
 }
 
 .ac-motto {

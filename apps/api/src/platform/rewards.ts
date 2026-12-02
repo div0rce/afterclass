@@ -1,0 +1,118 @@
+// apps/api — the one place every ticket amount lives (brief §9: "centralized configurable reward
+// system"). Defaults are below; an operator can override any number with a JSON file named by
+// AFTERCLASS_REWARDS_FILE and a restart, no rebuild. Nothing here can change a rule of play: tickets
+// only buy cosmetics (ADR-0011).
+import { readFileSync } from 'node:fs';
+
+export interface Milestone {
+  readonly count: number;
+  readonly tickets: number;
+  /** A catalog item granted with the milestone. */
+  readonly itemId?: string;
+}
+
+export interface RewardsConfig {
+  readonly quad: {
+    /** Tickets per pixel placed. */
+    readonly placement: number;
+    /** Extra for the first pixel of each UTC day. */
+    readonly firstOfDay: number;
+    /** Most tickets a player can earn from placing in one UTC day (before any yield boost). */
+    readonly dailyCap: number;
+  };
+  readonly onboarding: number;
+  readonly tutorial: number;
+  readonly phoneVerified: number;
+  readonly referral: {
+    /** To the inviter, each time someone they invited becomes a real player. */
+    readonly referrer: number;
+    /** Welcome bonus to the invited player at the same moment. */
+    readonly referred: number;
+    /** Lifetime milestones on the number of qualified invites. */
+    readonly milestones: readonly Milestone[];
+    /** Per game, per season of that game: invite this many friends in... */
+    readonly gameGoal: number;
+    /** ...to unlock this many tickets... */
+    readonly gameTickets: number;
+    /** ...and a ticket-yield boost for this many hours (it never touches a rule of play). */
+    readonly gameBoostHours: number;
+    readonly gameBoostMultiplier: number;
+  };
+  readonly creator: {
+    /** Creator's share of each community sale, in basis points (7000 = 70%). */
+    readonly shareBps: number;
+    readonly minPrice: number;
+    readonly maxPrice: number;
+    /** Most submissions one creator may have waiting for review. */
+    readonly maxPending: number;
+  };
+  readonly guild: {
+    /** Tickets to found a guild (a sink, and a brake on throwaway guilds). */
+    readonly createCost: number;
+    readonly maxMembers: number;
+  };
+}
+
+export const DEFAULT_REWARDS: RewardsConfig = {
+  quad: { placement: 5, firstOfDay: 20, dailyCap: 150 },
+  onboarding: 150,
+  tutorial: 50,
+  phoneVerified: 50,
+  referral: {
+    referrer: 200,
+    referred: 100,
+    milestones: [
+      { count: 1, tickets: 100 },
+      { count: 3, tickets: 300, itemId: 'frm_ringleader' },
+      { count: 10, tickets: 1000, itemId: 'ttl_headliner' },
+      { count: 25, tickets: 2500, itemId: 'bnr_marquee' },
+    ],
+    gameGoal: 3,
+    gameTickets: 150,
+    gameBoostHours: 24,
+    gameBoostMultiplier: 2,
+  },
+  creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
+  guild: { createCost: 100, maxMembers: 50 },
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Overlay `patch` on `base`, keeping only keys `base` already has and only sane numbers. */
+function overlay<T>(base: T, patch: unknown): T {
+  if (!isRecord(patch) || !isRecord(base)) return base;
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, current] of Object.entries(base)) {
+    const next = patch[key];
+    if (next === undefined) continue;
+    if (typeof current === 'number') {
+      if (typeof next === 'number' && Number.isInteger(next) && next >= 0 && next <= 1_000_000) out[key] = next;
+    } else if (Array.isArray(current)) {
+      const ok = Array.isArray(next) && next.every((m) => isRecord(m) && Number.isInteger(m['count']) && Number.isInteger(m['tickets']) && (m['tickets'] as number) >= 0);
+      if (ok) out[key] = next;
+    } else {
+      out[key] = overlay(current, next);
+    }
+  }
+  return out as T;
+}
+
+export function mergeRewards(patch: unknown): RewardsConfig {
+  const merged = overlay(DEFAULT_REWARDS, patch);
+  // A creator can never be paid more than the buyer spent.
+  return { ...merged, creator: { ...merged.creator, shareBps: Math.min(merged.creator.shareBps, 10_000) } };
+}
+
+export function loadRewards(env: Record<string, string | undefined> = process.env, warn: (m: string) => void = () => undefined): RewardsConfig {
+  const file = env['AFTERCLASS_REWARDS_FILE'];
+  if (!file) return DEFAULT_REWARDS;
+  try {
+    return mergeRewards(JSON.parse(readFileSync(file, 'utf8')));
+  } catch {
+    // ponytail: a bad file falls back to the defaults instead of taking the API down; the warning says so.
+    warn(`AFTERCLASS_REWARDS_FILE could not be read (${file}); using the default reward table.`);
+    return DEFAULT_REWARDS;
+  }
+}

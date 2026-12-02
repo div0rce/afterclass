@@ -1,0 +1,40 @@
+// apps/web — the rooms of Afterclass. Like a game's cover, every room owns one color; the page
+// around it stays the same night. Adding a room is one entry here plus its page.
+import type { SpriteName } from './pixels';
+
+export interface RoomDef {
+  readonly href: string;
+  readonly label: string;
+  readonly icon: SpriteName;
+  /** The room's marquee color and the type color that reads on it. */
+  readonly color: string;
+  readonly ink: string;
+}
+
+const INK = '#0b0d1c';
+
+export const ROOMS = {
+  games: { href: '/', label: 'Games', icon: 'pad', color: '#f7f4ea', ink: INK },
+  shop: { href: '/shop', label: 'Shop', icon: 'ticket', color: '#ffd635', ink: INK },
+  locker: { href: '/locker', label: 'Locker', icon: 'chest', color: '#51e9f4', ink: INK },
+  scores: { href: '/scores', label: 'Scores', icon: 'trophy', color: '#2743ff', ink: '#fff' },
+  friends: { href: '/friends', label: 'Friends', icon: 'heart', color: '#ff4d8f', ink: INK },
+  guilds: { href: '/guilds', label: 'Guilds', icon: 'banner', color: '#0fa697', ink: INK },
+  events: { href: '/events', label: 'Events', icon: 'flag', color: '#ff7a1a', ink: INK },
+  achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
+  invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
+  workshop: { href: '/workshop', label: 'Workshop', icon: 'pencil', color: '#ff99aa', ink: INK },
+  notifications: { href: '/notifications', label: 'Notifications', icon: 'bell', color: '#f7f4ea', ink: INK },
+  settings: { href: '/settings', label: 'Settings', icon: 'gear', color: '#f7f4ea', ink: INK },
+  admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
+  account: { href: '/signin', label: 'Sign in', icon: 'person', color: '#ffd635', ink: INK },
+} as const satisfies Record<string, RoomDef>;
+
+export type RoomKey = keyof typeof ROOMS;
+
+/** The room a path belongs to, for lighting the right tab. */
+export function roomOfPath(pathname: string): RoomKey | null {
+  if (pathname === '/') return 'games';
+  const hit = (Object.keys(ROOMS) as RoomKey[]).find((k) => k !== 'games' && (pathname === ROOMS[k].href || pathname.startsWith(`${ROOMS[k].href}/`)));
+  return hit ?? null;
+}

@@ -11,3 +11,5 @@ export * as events from './events/index.js';
 export * as ws from './ws/index.js';
 export * as cooldown from './cooldown/index.js';
 export * as tenant from './tenant/index.js';
+export * as art from './art/index.js';
+export * as platform from './platform/index.js';

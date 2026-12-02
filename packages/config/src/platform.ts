@@ -1,0 +1,120 @@
+// @quad/config — the Afterclass platform: its root host, the games that live under it, and which
+// hosts the platform trusts (for the shared session cookie, CSRF origin checks and sign-in return
+// URLs). Pure functions over an explicit env, so the web app and the API always agree.
+//
+// Two independent dimensions (docs/MULTI_TENANCY.md §12a): a GAME is what you play and has a
+// subdomain of the platform host; a TENANT is whose campus it is and is resolved by `tenants.ts`.
+import type { tenant } from '@quad/core';
+import { listTenants, normalizeHost, resolveTenantByHost } from './tenants.js';
+
+type EnvShape = Record<string, string | undefined>;
+
+/** Local-dev stand-in for the platform host. Game hosts hang off it, e.g. quad.afterclass.localhost. */
+export const DEV_PLATFORM_HOST = 'afterclass.localhost';
+
+function processEnv(): EnvShape {
+  return (globalThis as { process?: { env?: EnvShape } }).process?.env ?? {};
+}
+
+/** A game on the platform. `id` is the stable key used in data; `slug` is its subdomain label. */
+export interface GameSeed {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly tagline: string;
+  readonly week: number;
+  readonly enabled?: boolean;
+}
+
+// The season's lineup. Adding a game is one line here plus its own code; nothing else on the
+// platform (accounts, tickets, friends, guilds, referrals) changes.
+export const GAMES: readonly GameSeed[] = [
+  { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true },
+  { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2 },
+  { id: 'sixdegrees', slug: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', week: 3 },
+  { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
+  { id: 'hitman', slug: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', week: 5 },
+  { id: 'button', slug: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", week: 6 },
+];
+
+/** A university's own name. Tenant titles name its Quad ("Rutgers Quad"); the platform says "Rutgers". */
+export function universityName(config: Pick<tenant.TenantConfig, 'publicTitle'>): string {
+  return config.publicTitle.replace(/\s+Quad$/i, '');
+}
+
+export function getGame(id: string): GameSeed | undefined {
+  return GAMES.find((g) => g.id === id);
+}
+
+/** Every host that is the platform root: the configured one, then the local-dev alias. */
+export function platformHosts(env: EnvShape = processEnv()): readonly string[] {
+  const configured = normalizeHost(env['AFTERCLASS_PLATFORM_HOST'] ?? '');
+  return configured && configured !== DEV_PLATFORM_HOST ? [configured, DEV_PLATFORM_HOST] : [DEV_PLATFORM_HOST];
+}
+
+/**
+ * True only for the platform root host. Fail-closed: a host that resolves to a university tenant is
+ * never the platform, whatever the env says.
+ */
+export function isPlatformHost(rawHost: string | null | undefined, env: EnvShape = processEnv()): boolean {
+  const host = normalizeHost(rawHost ?? '');
+  if (!host || resolveTenantByHost(host)) return false;
+  return platformHosts(env).includes(host);
+}
+
+/** The platform root this host sits under (itself or its parent), or undefined for an outside host. */
+export function platformRootFor(rawHost: string | null | undefined, env: EnvShape = processEnv()): string | undefined {
+  const host = normalizeHost(rawHost ?? '');
+  if (!host) return undefined;
+  return platformHosts(env).find((root) => host === root || host.endsWith(`.${root}`));
+}
+
+/**
+ * Hosts the platform serves and therefore trusts: a platform root, a registered game's subdomain of
+ * one, or a configured tenant host. Anything else is foreign, including an unregistered subdomain.
+ */
+export function isTrustedHost(rawHost: string | null | undefined, env: EnvShape = processEnv()): boolean {
+  const host = normalizeHost(rawHost ?? '');
+  if (!host) return false;
+  if (resolveTenantByHost(host)) return true;
+  return platformHosts(env).some((root) => host === root || GAMES.some((g) => host === `${g.slug}.${root}`));
+}
+
+/** Every trusted host, for documentation and diagnostics. */
+export function trustedHosts(env: EnvShape = processEnv()): readonly string[] {
+  const roots = platformHosts(env);
+  return [...new Set([...roots, ...roots.flatMap((r) => GAMES.map((g) => `${g.slug}.${r}`)), ...listTenants().flatMap((t) => t.hosts)])];
+}
+
+/**
+ * The `Domain` for the session cookie on this request host: the platform root when the host sits
+ * under one (so one sign-in covers every game subdomain), otherwise undefined for a host-only cookie.
+ */
+export function sessionCookieDomain(rawHost: string | null | undefined, env: EnvShape = processEnv()): string | undefined {
+  return platformRootFor(rawHost, env);
+}
+
+function isLocalHost(host: string): boolean {
+  return host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1';
+}
+
+/**
+ * Validate where a sign-in may send the player back to. Returns a same-site path ("/shop") or an
+ * absolute URL on a trusted host, else null. Never trust this value without calling this first: an
+ * unchecked return URL is an open redirect.
+ */
+export function safeReturnUrl(raw: string | null | undefined, env: EnvShape = processEnv()): string | null {
+  const value = (raw ?? '').trim();
+  // Control characters and backslashes are how "/\evil.example" style bypasses get through parsers.
+  if (!value || value.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(value)) return null;
+  if (value.startsWith('/')) return value.startsWith('//') ? null : value;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password) return null;
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLocalHost(url.hostname))) return null;
+  return isTrustedHost(url.hostname, env) ? url.toString() : null;
+}

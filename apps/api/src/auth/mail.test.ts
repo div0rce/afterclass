@@ -32,7 +32,7 @@ describe('mail transports', () => {
     expect(payload).toMatchObject({
       from: 'Rutgers Quad <auth@example.edu>',
       to: 'student@scarletmail.rutgers.edu',
-      subject: 'Sign in to Rutgers Quad',
+      subject: 'Sign in to Afterclass',
     });
     expect(payload?.text).toContain('https://quad-canvas-web-test.vercel.app/signin/confirm?token=tok+en%2F%3F');
     expect(payload?.html).toContain('href="https://quad-canvas-web-test.vercel.app/signin/confirm?token=tok+en%2F%3F"');

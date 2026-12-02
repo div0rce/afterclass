@@ -61,9 +61,9 @@ export class ResendMailTransport implements MailTransport {
     const { data, error } = await this.#client.emails.send({
       from: this.#from,
       to: email,
-      subject: 'Sign in to Rutgers Quad',
-      text: `Use this link to sign in to Rutgers Quad:\n\n${link}\n\nThis link expires soon and can only be used once.`,
-      html: `<p>Use this link to sign in to Rutgers Quad:</p><p><a href="${escapedLink}">Sign in to Rutgers Quad</a></p><p>This link expires soon and can only be used once.</p>`,
+      subject: 'Sign in to Afterclass',
+      text: `Use this link to sign in to Afterclass:\n\n${link}\n\nIt signs you in to every Afterclass game. This link expires soon and can only be used once.`,
+      html: `<p>Use this link to sign in to Afterclass:</p><p><a href="${escapedLink}">Sign in to Afterclass</a></p><p>It signs you in to every Afterclass game. This link expires soon and can only be used once.</p>`,
       tags: [{ name: 'category', value: 'auth_verification' }],
     });
 

@@ -3,14 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPlatformHost } from './host';
 import { COVERS } from './covers';
 import { lineup, loadGames, type GameDefinition } from './games';
-import { platformRedirect } from '../proxy';
 
 vi.mock('next/font/google', () => ({
   Dela_Gothic_One: () => ({ variable: 'font-display' }),
   Figtree: () => ({ variable: 'font-text' }),
   League_Gothic: () => ({ variable: 'font-poster' }),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/' }));
 const { Landing } = await import('./landing');
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };
@@ -36,21 +35,6 @@ describe('isPlatformHost', () => {
     expect(isPlatformHost('afterclass.lol', {})).toBe(false);
     expect(isPlatformHost('', env)).toBe(false);
     expect(isPlatformHost(null, env)).toBe(false);
-  });
-});
-
-describe('platform proxy', () => {
-  it('sends every other path on the platform host back to the homepage', () => {
-    vi.stubEnv('AFTERCLASS_PLATFORM_HOST', 'afterclass.lol');
-    expect(platformRedirect('afterclass.lol', '/canvas')).toBe(true);
-    expect(platformRedirect('afterclass.lol', '/signin')).toBe(true);
-    expect(platformRedirect('afterclass.lol', '/')).toBe(false);
-  });
-
-  it('leaves tenant hosts alone', () => {
-    vi.stubEnv('AFTERCLASS_PLATFORM_HOST', 'afterclass.lol');
-    expect(platformRedirect('rutgers.localhost', '/canvas')).toBe(false);
-    expect(platformRedirect('quad.afterclass.lol', '/signin')).toBe(false);
   });
 });
 

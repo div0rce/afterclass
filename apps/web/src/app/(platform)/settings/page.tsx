@@ -1,0 +1,211 @@
+'use client';
+
+// Settings: your name, who can see you, what we may send you, and where you are signed in.
+import { useState, type ReactElement } from 'react';
+import { useRouter } from 'next/navigation';
+import type { platform } from '@quad/core';
+import { api } from '@/platform/api';
+import { usePlayer, type Player } from '@/platform/player';
+import { Gate, Notice, Room, Section } from '@/platform/ui';
+
+type Saved = { readonly tone: 'good' | 'bad'; readonly text: string } | null;
+
+function useSave(): { saved: Saved; busy: boolean; save: (patch: platform.UpdateAccountCommand, done?: string) => Promise<boolean> } {
+  const { refresh } = usePlayer();
+  const [saved, setSaved] = useState<Saved>(null);
+  const [busy, setBusy] = useState(false);
+  async function save(patch: platform.UpdateAccountCommand, done = 'Saved.'): Promise<boolean> {
+    setBusy(true);
+    const res = await api('PATCH', '/api/v1/account', patch);
+    setBusy(false);
+    setSaved(res.ok ? { tone: 'good', text: done } : { tone: 'bad', text: res.status === 409 && patch.handle ? `@${patch.handle} is taken. Try another.` : res.message });
+    if (res.ok) await refresh();
+    return res.ok;
+  }
+  return { saved, busy, save };
+}
+
+function Profile({ player }: { readonly player: Player }): ReactElement {
+  const { saved, busy, save } = useSave();
+  const [handle, setHandle] = useState(player.card.handle);
+  const [displayName, setDisplayName] = useState(player.card.displayName ?? '');
+  const [bio, setBio] = useState(player.bio ?? '');
+  return (
+    <Section title="Profile">
+      <form
+        className="ac-card ac-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({ ...(handle.trim() !== player.card.handle ? { handle: handle.trim() } : {}), displayName, bio });
+        }}
+      >
+        <label className="ac-field">
+          <span>Username</span>
+          <input className="ac-input" value={handle} onChange={(e) => setHandle(e.target.value)} maxLength={24} autoCapitalize="none" spellCheck={false} required />
+          <span className="ac-hint">3 to 24 letters, numbers, underscores or hyphens. Your profile link changes with it.</span>
+        </label>
+        <label className="ac-field">
+          <span>Display name (optional)</span>
+          <input className="ac-input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} />
+        </label>
+        <label className="ac-field">
+          <span>Bio (optional)</span>
+          <textarea className="ac-input" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} />
+          <span className="ac-hint">{160 - bio.length} characters left.</span>
+        </label>
+        {saved ? <Notice tone={saved.tone}>{saved.text}</Notice> : null}
+        <div className="ac-actions">
+          <button type="submit" className="ac-btn" disabled={busy}>
+            {busy ? 'Saving…' : 'Save profile'}
+          </button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function Choice<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  readonly legend: string;
+  readonly name: string;
+  readonly value: T;
+  readonly options: ReadonlyArray<{ readonly value: T; readonly label: string; readonly detail: string }>;
+  readonly onChange: (value: T) => void;
+}): ReactElement {
+  return (
+    <fieldset className="ac-card" style={{ border: 0, margin: 0 }}>
+      <legend className="ac-legend">{legend}</legend>
+      {options.map((o) => (
+        <label key={o.value} className="ac-check">
+          <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <span>
+            {o.label}
+            <small>{o.detail}</small>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function Privacy({ player }: { readonly player: Player }): ReactElement {
+  const { saved, save } = useSave();
+  const { privacy } = player;
+  return (
+    <Section title="Privacy">
+      <Choice
+        legend="Who can see your profile"
+        name="profile"
+        value={privacy.profileVisibility}
+        onChange={(profileVisibility) => void save({ privacy: { profileVisibility } })}
+        options={[
+          { value: 'public', label: 'Everyone at your university', detail: 'Your stats, achievements and guild are visible.' },
+          { value: 'friends', label: 'Friends only', detail: 'Everyone else sees just your name and avatar.' },
+          { value: 'private', label: 'Only you', detail: 'Even friends see just your name and avatar.' },
+        ]}
+      />
+      <Choice
+        legend="Who can send you friend requests"
+        name="requests"
+        value={privacy.friendRequestPolicy}
+        onChange={(friendRequestPolicy) => void save({ privacy: { friendRequestPolicy } })}
+        options={[
+          { value: 'everyone', label: 'Anyone at your university', detail: 'You still choose which requests to accept.' },
+          { value: 'nobody', label: 'Nobody', detail: 'You can still send requests yourself.' },
+        ]}
+      />
+      <Choice
+        legend="Who sees what you have been up to"
+        name="activity"
+        value={privacy.activityVisibility}
+        onChange={(activityVisibility) => void save({ privacy: { activityVisibility } })}
+        options={[
+          { value: 'friends', label: 'Friends', detail: 'Friends can see achievements you unlock.' },
+          { value: 'nobody', label: 'Nobody', detail: 'Your activity stays off friends’ feeds.' },
+        ]}
+      />
+      {saved ? <Notice tone={saved.tone}>{saved.text}</Notice> : null}
+      <p className="ac-hint">Your email address and phone number are never shown to other players, whatever you choose here.</p>
+    </Section>
+  );
+}
+
+function Messages({ player }: { readonly player: Player }): ReactElement {
+  const { saved, save } = useSave();
+  return (
+    <Section title="What we send you">
+      <div className="ac-card">
+        <label className="ac-check">
+          <input
+            type="checkbox"
+            checked={player.consents.releaseEmail}
+            onChange={(e) => void save({ consents: { releaseEmail: e.target.checked } }, e.target.checked ? 'You will get an email when a game comes out.' : 'No more release emails.')}
+          />
+          <span>
+            Email me when a new game comes out
+            <small>One short email a week, at most. Sign-in links are sent either way.</small>
+          </span>
+        </label>
+        {saved ? <Notice tone={saved.tone}>{saved.text}</Notice> : null}
+      </div>
+    </Section>
+  );
+}
+
+function Sessions(): ReactElement {
+  const router = useRouter();
+  const { refresh } = usePlayer();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  async function everywhere(): Promise<void> {
+    setBusy(true);
+    const res = await api('POST', '/api/v1/auth/signout-all');
+    if (res.ok) {
+      await refresh();
+      router.push('/');
+    } else {
+      setBusy(false);
+      setProblem(res.message);
+    }
+  }
+  return (
+    <Section title="Signed-in devices">
+      <div className="ac-card">
+        <p>Signing in on a new phone or laptop keeps you signed in there for 30 days. If you lost a device or used a shared computer, sign out of all of them at once.</p>
+        {problem ? <Notice tone="bad">{problem}</Notice> : null}
+        <div className="ac-actions">
+          <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void everywhere()}>
+            {busy ? 'Signing out…' : 'Sign out everywhere'}
+          </button>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+export default function SettingsPage(): ReactElement {
+  const { player } = usePlayer();
+  return (
+    <Room room="settings" lede="Your name, your privacy, and where you are signed in.">
+      <Gate loading={player === undefined} signedOut={player === null}>
+        {player ? (
+          <div className="ac-cols ac-cols--even">
+            <div className="ac-stack">
+              <Profile player={player} />
+              <Messages player={player} />
+              <Sessions />
+            </div>
+            <div className="ac-stack">
+              <Privacy player={player} />
+            </div>
+          </div>
+        ) : null}
+      </Gate>
+    </Room>
+  );
+}

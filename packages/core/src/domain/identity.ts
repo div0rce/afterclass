@@ -46,3 +46,15 @@ export interface Principal {
   readonly tenantId: TenantId;
   readonly role: Role;
 }
+
+/**
+ * A signed-in Afterclass account: one person across every game (ADR-0011). Resolved from the
+ * platform session on ANY host. `tenantId` is the player's home university (from their verified
+ * email), never the request host, so the same account is recognised on the platform root and on
+ * every game subdomain. A game still needs a `Principal` (account + matching host tenant) to act.
+ */
+export interface Account {
+  readonly userId: UserId;
+  readonly tenantId: TenantId;
+  readonly role: Role;
+}

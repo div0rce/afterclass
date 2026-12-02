@@ -5,7 +5,7 @@ import fp from 'fastify-plugin';
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { resolveTenantByHost } from '@quad/config';
 
-const ALLOW_METHODS = 'GET,POST,OPTIONS';
+const ALLOW_METHODS = 'GET,POST,PATCH,PUT,DELETE,OPTIONS';
 const DEFAULT_ALLOW_HEADERS = 'Content-Type, Idempotency-Key';
 const VARY = 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers';
 

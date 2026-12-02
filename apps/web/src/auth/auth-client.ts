@@ -1,10 +1,10 @@
-// apps/web — auth client. Thin fetch wrappers over the magic-link front-door + pure message mappers
-// (unit-tested in the node env). The token never appears in the UI's own state beyond the confirm
-// call; the session is an httpOnly cookie the browser carries automatically (credentials: include).
+// apps/web — small pure helpers for sign-in, plus the game pages' session read. The token never sits
+// in the UI's own state beyond the confirm call; the session is an HttpOnly cookie the browser
+// carries automatically.
 import { isSessionResponse } from '@/lib/api-response';
 import { apiPath } from '@/lib/api-base';
 
-/** Loose shape check — the server is the authority on eligibility (domain allowlist). */
+/** Loose shape check — the server is the authority on which universities may join. */
 export function isLikelyEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
@@ -14,7 +14,7 @@ export function retainSignInToken(captured: string | null | undefined, search: s
   return captured === undefined ? new URLSearchParams(search).get('token') : captured;
 }
 
-/** Map a verify-request response to a user message. */
+/** What to tell the player after asking for a sign-in link. */
 export function requestMessage(status: number): string {
   switch (status) {
     case 202:
@@ -22,48 +22,36 @@ export function requestMessage(status: number): string {
     case 422:
       return 'Enter a valid email address.';
     case 403:
-      return "This email isn't eligible to join this canvas.";
+      return "That address isn't from a university on Afterclass yet. Use your university email.";
     case 429:
-      return 'Too many requests — try again shortly.';
+      return 'Too many tries. Wait a minute, then ask again.';
+    case 0:
+      return "Can't reach Afterclass. Check your connection and try again.";
     default:
-      return 'Could not send the sign-in link. Try again.';
+      return "We couldn't send the link. Try again.";
   }
 }
 
-/** Map a verify-confirm response to a user message. */
+/** What to tell the player when a sign-in link did not work. */
 export function confirmMessage(status: number): string {
   switch (status) {
-    case 200:
-      return 'Signed in. You can now place pixels.';
     case 409:
-      return 'That sign-in link is invalid, expired, or already used.';
+      return 'This link has expired or was already used. Links work once.';
     case 422:
-      return 'Missing or invalid sign-in token.';
+      return 'This link is missing its code. Open it straight from the email.';
     case 429:
-      return 'Too many attempts — try again shortly.';
+      return 'Too many tries. Wait a minute, then open the link again.';
+    case 0:
+      return "Can't reach Afterclass. Check your connection and try again.";
     default:
-      return 'Could not complete sign-in. Try again.';
+      return "We couldn't sign you in. Ask for a new link.";
   }
 }
 
-export async function requestVerification(email: string): Promise<number> {
-  const res = await fetch(apiPath('/api/v1/auth/verify/request'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ email }),
-  });
-  return res.status;
-}
-
-export async function confirmToken(token: string): Promise<number> {
-  const res = await fetch(apiPath('/api/v1/auth/verify/confirm'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ token }),
-  });
-  return res.status;
+/** Where a player lands after signing in: straight on, or through first-run setup. */
+export function afterSignIn(result: { readonly onboarded: boolean; readonly next: string | null }, fallback: string): string {
+  const next = result.next ?? fallback;
+  return result.onboarded ? next : `/start?next=${encodeURIComponent(next)}`;
 }
 
 export interface SessionInfo {

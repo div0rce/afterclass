@@ -8,7 +8,9 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */
     tenant: TenantContext | null;
-    /** Verified actor, or null when there is no authenticated session. NO anonymous writes. */
+    /** The signed-in Afterclass account on ANY trusted host, or null. Platform features use this. */
+    account: domain.Account | null;
+    /** The account acting on its own university's game host, or null. Game writes use this. */
     principal: domain.Principal | null;
   }
 }

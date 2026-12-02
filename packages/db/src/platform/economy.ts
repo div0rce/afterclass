@@ -1,0 +1,349 @@
+// @quad/db — tickets, the shop and inventories.
+//
+// Tickets are a soft currency with no cash value (ADR-0011). Every change to a balance goes through
+// `applyLedger`, inside a transaction that holds a row lock on the player's wallet:
+//   lock wallet -> replay check on (user, idempotency key) -> balance check -> update -> append entry
+// so a grant or a spend is atomic, happens at most once per key, and can never race another one on
+// the same wallet. The ledger is append-only (a database trigger rejects UPDATE and DELETE) and the
+// wallet has CHECK (balance >= 0) as a last line of defense.
+import type { Conn, Db, Tx } from './shared.js';
+import { utcDayStart } from './shared.js';
+
+export interface LedgerInput {
+  readonly userId: string;
+  /** Positive to grant, negative to spend. Never zero. */
+  readonly delta: number;
+  /** What this is: 'quad.place', 'shop.purchase', 'achievement', 'referral.platform', ... */
+  readonly kind: string;
+  readonly idempotencyKey: string;
+  readonly refType?: string;
+  readonly refId?: string;
+  readonly memo?: string;
+}
+
+export type LedgerResult =
+  | { readonly kind: 'applied'; readonly balance: number; readonly delta: number }
+  | { readonly kind: 'replayed'; readonly balance: number; readonly delta: number }
+  | { readonly kind: 'insufficient'; readonly balance: number };
+
+export interface DailyCap {
+  /** Ledger kinds that share the cap. */
+  readonly kinds: readonly string[];
+  readonly limit: number;
+}
+
+/** Make sure each wallet row exists, then lock them in id order (a fixed order cannot deadlock). */
+export async function lockWallets(tx: Tx, userIds: readonly string[]): Promise<void> {
+  for (const id of [...new Set(userIds)].sort()) {
+    await tx.$executeRaw`INSERT INTO wallets (user_id, balance, lifetime_earned, updated_at) VALUES (${id}, 0, 0, now()) ON CONFLICT (user_id) DO NOTHING`;
+    await tx.$queryRaw`SELECT 1 FROM wallets WHERE user_id = ${id} FOR UPDATE`;
+  }
+}
+
+/** The one write path for a balance. Must run inside a transaction. */
+export async function applyLedger(tx: Tx, input: LedgerInput, cap?: DailyCap, now: Date = new Date()): Promise<LedgerResult> {
+  if (!Number.isInteger(input.delta) || input.delta === 0) throw new RangeError('ledger delta must be a non-zero integer');
+  await lockWallets(tx, [input.userId]);
+  const wallet = await tx.wallet.findUniqueOrThrow({ where: { userId: input.userId }, select: { balance: true } });
+  const prior = await tx.ledgerEntry.findUnique({
+    where: { userId_idempotencyKey: { userId: input.userId, idempotencyKey: input.idempotencyKey } },
+    select: { delta: true },
+  });
+  if (prior) return { kind: 'replayed', balance: wallet.balance, delta: prior.delta };
+
+  let delta = input.delta;
+  if (cap && delta > 0) {
+    const today = await tx.ledgerEntry.aggregate({
+      where: { userId: input.userId, kind: { in: [...cap.kinds] }, delta: { gt: 0 }, createdAt: { gte: utcDayStart(now) } },
+      _sum: { delta: true },
+    });
+    delta = Math.min(delta, Math.max(0, cap.limit - (today._sum.delta ?? 0)));
+    if (delta === 0) return { kind: 'applied', balance: wallet.balance, delta: 0 }; // capped out: nothing to record
+  }
+
+  const balance = wallet.balance + delta;
+  if (balance < 0) return { kind: 'insufficient', balance: wallet.balance };
+  await tx.wallet.update({
+    where: { userId: input.userId },
+    data: { balance, ...(delta > 0 ? { lifetimeEarned: { increment: delta } } : {}) },
+  });
+  await tx.ledgerEntry.create({
+    data: {
+      userId: input.userId,
+      delta,
+      balanceAfter: balance,
+      kind: input.kind,
+      idempotencyKey: input.idempotencyKey,
+      refType: input.refType ?? null,
+      refId: input.refId ?? null,
+      memo: input.memo ?? null,
+    },
+  });
+  return { kind: 'applied', balance, delta };
+}
+
+/** Add an item to an inventory once. True when it was newly granted. */
+export async function grantItem(conn: Conn, userId: string, itemId: string, source: string, refId?: string): Promise<boolean> {
+  const res = await conn.inventoryItem.createMany({
+    data: [{ userId, itemId, source, refId: refId ?? null }],
+    skipDuplicates: true,
+  });
+  return res.count === 1;
+}
+
+export interface CatalogItem {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly rarity: string;
+  /** Tickets. null = cannot be bought (earned only). 0 = free. */
+  readonly price: number | null;
+  readonly gameId?: string;
+  readonly art: unknown;
+  readonly featured?: boolean;
+  readonly availableUntil?: string;
+  readonly maxSupply?: number;
+}
+
+export interface ItemRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly rarity: string;
+  readonly price: number | null;
+  readonly gameId: string | null;
+  readonly source: string;
+  readonly art: unknown;
+  readonly status: string;
+  readonly featured: boolean;
+  readonly availableUntil: Date | null;
+  readonly maxSupply: number | null;
+  readonly sold: number;
+  readonly createdAt: Date;
+  readonly creatorHandle: string | null;
+}
+
+export interface ShopItemRow extends ItemRow {
+  readonly owned: boolean;
+}
+
+export interface InventoryRow extends ItemRow {
+  readonly acquiredAt: Date;
+  readonly acquiredBy: string;
+  readonly equippedSlot: string | null;
+}
+
+export type PurchaseResult =
+  | { readonly kind: 'ok'; readonly balance: number; readonly price: number }
+  | { readonly kind: 'not_found' | 'unavailable' | 'sold_out' | 'already_owned' }
+  | { readonly kind: 'insufficient'; readonly balance: number; readonly price: number };
+
+export interface LedgerRow {
+  readonly id: string;
+  readonly delta: number;
+  readonly balanceAfter: number;
+  readonly kind: string;
+  readonly refType: string | null;
+  readonly refId: string | null;
+  readonly memo: string | null;
+  readonly createdAt: Date;
+}
+
+const ITEM_SELECT = {
+  id: true, kind: true, name: true, description: true, rarity: true, price: true, gameId: true, source: true,
+  art: true, status: true, featured: true, availableUntil: true, maxSupply: true, sold: true, createdAt: true,
+  creator: { select: { publicHandle: true } },
+} as const;
+
+type SelectedItem = {
+  id: string; kind: string; name: string; description: string | null; rarity: string; price: number | null;
+  gameId: string | null; source: string; art: unknown; status: string; featured: boolean; availableUntil: Date | null;
+  maxSupply: number | null; sold: number; createdAt: Date; creator: { publicHandle: string | null } | null;
+};
+
+function toItemRow(i: SelectedItem): ItemRow {
+  const { creator, ...rest } = i;
+  return { ...rest, creatorHandle: creator?.publicHandle ?? null };
+}
+
+export function economy(db: Db) {
+  async function wallet(userId: string): Promise<{ balance: number; lifetimeEarned: number }> {
+    const w = await db.wallet.findUnique({ where: { userId }, select: { balance: true, lifetimeEarned: true } });
+    return w ?? { balance: 0, lifetimeEarned: 0 };
+  }
+
+  /** Grant or spend in its own transaction. */
+  function apply(input: LedgerInput, cap?: DailyCap, now?: Date): Promise<LedgerResult> {
+    return db.$transaction((tx) => applyLedger(tx, input, cap, now));
+  }
+
+  async function history(userId: string, limit: number, before?: Date): Promise<readonly LedgerRow[]> {
+    return db.ledgerEntry.findMany({
+      where: { userId, ...(before ? { createdAt: { lt: before } } : {}) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: Math.max(1, Math.min(limit, 100)),
+      select: { id: true, delta: true, balanceAfter: true, kind: true, refType: true, refId: true, memo: true, createdAt: true },
+    });
+  }
+
+  /**
+   * Bring the first-party catalog in the database in line with the code. Items that left the catalog
+   * are retired, never deleted: players keep what they own.
+   */
+  async function syncCatalog(items: readonly CatalogItem[]): Promise<void> {
+    for (const item of items) {
+      const data = {
+        kind: item.kind,
+        name: item.name,
+        description: item.description ?? null,
+        rarity: item.rarity,
+        price: item.price,
+        gameId: item.gameId ?? null,
+        art: item.art as object,
+        featured: item.featured ?? false,
+        availableUntil: item.availableUntil ? new Date(item.availableUntil) : null,
+        maxSupply: item.maxSupply ?? null,
+        source: 'catalog',
+        status: 'active',
+      };
+      await db.item.upsert({ where: { id: item.id }, create: { id: item.id, ...data }, update: data });
+    }
+    await db.item.updateMany({
+      where: { source: 'catalog', status: 'active', id: { notIn: items.map((i) => i.id) } },
+      data: { status: 'retired' },
+    });
+  }
+
+  /** Everything a player of this university can buy right now, with what they already own marked. */
+  async function listShop(tenantId: string, userId: string | null, now: Date): Promise<readonly ShopItemRow[]> {
+    const items = await db.item.findMany({
+      where: {
+        status: 'active',
+        price: { not: null },
+        AND: [
+          { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] },
+          { OR: [{ source: 'catalog' }, { tenantId }] }, // community items stay inside their university
+        ],
+      },
+      orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+      select: ITEM_SELECT,
+    });
+    const owned = userId
+      ? new Set((await db.inventoryItem.findMany({ where: { userId }, select: { itemId: true } })).map((o) => o.itemId))
+      : new Set<string>();
+    return items.map((i) => ({ ...toItemRow(i), owned: owned.has(i.id) }));
+  }
+
+  async function getItem(itemId: string): Promise<(ItemRow & { tenantId: string | null; creatorUserId: string | null }) | null> {
+    const i = await db.item.findUnique({ where: { id: itemId }, select: { ...ITEM_SELECT, tenantId: true, creatorUserId: true } });
+    if (!i) return null;
+    const { tenantId, creatorUserId, ...rest } = i;
+    return { ...toItemRow(rest), tenantId, creatorUserId };
+  }
+
+  /**
+   * Buy an item with tickets. One transaction: lock the item (supply), lock both wallets in id
+   * order, charge the buyer, add the item, pay the creator their share. Owning an item is unique per
+   * player, so a retry of the same purchase can never charge twice.
+   */
+  async function purchase(input: {
+    readonly userId: string;
+    readonly tenantId: string;
+    readonly itemId: string;
+    /** Creator's share of a community sale in basis points (7000 = 70%). */
+    readonly creatorShareBps: number;
+    readonly now: Date;
+  }): Promise<PurchaseResult> {
+    return db.$transaction(async (tx): Promise<PurchaseResult> => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM items WHERE id = ${input.itemId} FOR UPDATE`;
+      if (locked.length === 0) return { kind: 'not_found' };
+      const item = await tx.item.findUniqueOrThrow({
+        where: { id: input.itemId },
+        select: { price: true, status: true, source: true, tenantId: true, availableUntil: true, maxSupply: true, sold: true, creatorUserId: true, name: true },
+      });
+      if (item.status !== 'active' || item.price === null) return { kind: 'unavailable' };
+      if (item.availableUntil && item.availableUntil <= input.now) return { kind: 'unavailable' };
+      if (item.source !== 'catalog' && item.tenantId !== input.tenantId) return { kind: 'not_found' };
+      const owned = await tx.inventoryItem.findUnique({
+        where: { userId_itemId: { userId: input.userId, itemId: input.itemId } },
+        select: { id: true },
+      });
+      if (owned) return { kind: 'already_owned' };
+      if (item.maxSupply !== null && item.sold >= item.maxSupply) return { kind: 'sold_out' };
+
+      const creatorId = item.source === 'community' && item.creatorUserId !== input.userId ? item.creatorUserId : null;
+      await lockWallets(tx, creatorId ? [input.userId, creatorId] : [input.userId]);
+      let balance = (await tx.wallet.findUniqueOrThrow({ where: { userId: input.userId }, select: { balance: true } })).balance;
+      if (item.price > 0) {
+        const charged = await applyLedger(tx, {
+          userId: input.userId,
+          delta: -item.price,
+          kind: 'shop.purchase',
+          idempotencyKey: `buy:${input.itemId}`,
+          refType: 'item',
+          refId: input.itemId,
+          memo: item.name,
+        });
+        if (charged.kind === 'insufficient') return { kind: 'insufficient', balance: charged.balance, price: item.price };
+        balance = charged.balance;
+      }
+      await tx.inventoryItem.create({ data: { userId: input.userId, itemId: input.itemId, source: 'purchase' } });
+      await tx.item.update({ where: { id: input.itemId }, data: { sold: { increment: 1 } } });
+      const cut = creatorId ? Math.floor((item.price * input.creatorShareBps) / 10_000) : 0;
+      if (creatorId && cut > 0) {
+        await applyLedger(tx, {
+          userId: creatorId,
+          delta: cut,
+          kind: 'creator.sale',
+          idempotencyKey: `sale:${input.itemId}:${input.userId}`,
+          refType: 'item',
+          refId: input.itemId,
+          memo: item.name,
+        });
+      }
+      return { kind: 'ok', balance, price: item.price };
+    });
+  }
+
+  async function inventory(userId: string): Promise<readonly InventoryRow[]> {
+    const rows = await db.inventoryItem.findMany({
+      where: { userId },
+      orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],
+      select: { acquiredAt: true, source: true, item: { select: ITEM_SELECT }, equipped: { select: { slot: true } } },
+    });
+    return rows.map((r) => ({
+      ...toItemRow(r.item),
+      acquiredAt: r.acquiredAt,
+      acquiredBy: r.source,
+      equippedSlot: r.equipped[0]?.slot ?? null,
+    }));
+  }
+
+  /** Put an owned item into its slot (replacing whatever was there). */
+  async function equip(userId: string, itemId: string, slot: string): Promise<'ok' | 'not_owned'> {
+    const owned = await db.inventoryItem.findUnique({
+      where: { userId_itemId: { userId, itemId } },
+      select: { item: { select: { status: true } } },
+    });
+    if (!owned || owned.item.status === 'removed') return 'not_owned';
+    await db.equippedItem.upsert({ where: { userId_slot: { userId, slot } }, create: { userId, slot, itemId }, update: { itemId } });
+    return 'ok';
+  }
+
+  async function unequip(userId: string, slot: string): Promise<void> {
+    await db.equippedItem.deleteMany({ where: { userId, slot } });
+  }
+
+  /** The art a player has equipped in a slot (e.g. a game skin), or null. */
+  async function equippedArt(userId: string, slot: string): Promise<unknown> {
+    const e = await db.equippedItem.findUnique({
+      where: { userId_slot: { userId, slot } },
+      select: { owned: { select: { item: { select: { art: true, status: true } } } } },
+    });
+    return e && e.owned.item.status !== 'removed' ? e.owned.item.art : null;
+  }
+
+  return { wallet, apply, history, syncCatalog, listShop, getItem, purchase, inventory, equip, unequip, equippedArt, grant: (userId: string, itemId: string, source: string, refId?: string) => grantItem(db, userId, itemId, source, refId) };
+}

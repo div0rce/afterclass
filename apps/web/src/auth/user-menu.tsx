@@ -5,7 +5,6 @@
 // chip opens on Enter / Space / Arrow keys; the open menu roves focus with Up/Down (Home/End),
 // closes on Escape (focus returns to the chip) or an outside click, and Tab exits naturally.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 
 export interface UserMenuItem {
   readonly key: string;
@@ -20,15 +19,15 @@ export interface UserMenuItem {
   readonly destructive?: boolean;
 }
 
-/** The account-menu items for a signed-in chip. Pure, so the composition is unit-tested. Friends /
- *  add-friends items are added once those surfaces exist. */
+/** The account-menu items for a signed-in chip. Pure, so the composition is unit-tested. Everything
+ *  here but sign-out lives on Afterclass, shared by every game. */
 export function userMenuItems(profileHref: string, onSignOut: () => void): readonly UserMenuItem[] {
   return [
-    { key: 'profile', label: 'View profile', href: profileHref },
-    { key: 'settings', label: 'Edit profile', href: '/settings' },
+    { key: 'profile', label: 'Profile', href: profileHref },
     { key: 'friends', label: 'Friends', href: '/friends' },
-    { key: 'add-friends', label: 'Add friends', href: '/friends/add' },
     { key: 'guilds', label: 'Guilds', href: '/guilds' },
+    { key: 'shop', label: 'Shop', href: '/shop' },
+    { key: 'settings', label: 'Settings', href: '/settings' },
     { key: 'signout', label: 'Sign out', action: onSignOut, separated: true, destructive: true },
   ];
 }
@@ -54,7 +53,6 @@ export function UserMenu({
   readonly profileHref: string;
   readonly onSignOut: () => void;
 }): React.ReactElement {
-  const router = useRouter();
   const items = userMenuItems(profileHref, onSignOut);
   const [open, setOpen] = useState(false);
   const [focusIndex, setFocusIndex] = useState(0);
@@ -92,9 +90,10 @@ export function UserMenu({
     (item: UserMenuItem) => {
       close(false);
       if (item.action) item.action();
-      else if (item.href) router.push(item.href);
+      // A full navigation: these pages live on the Afterclass host, and the proxy sends us there.
+      else if (item.href) window.location.assign(item.href);
     },
-    [close, router],
+    [close],
   );
 
   const onChipKeyDown = useCallback(

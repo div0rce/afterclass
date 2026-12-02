@@ -2,16 +2,15 @@
 // week, then the season's covers. Everything shown comes from the game registry, and only a playable
 // game is ever a link.
 import './platform.css';
+import './rooms.css';
 import type { CSSProperties } from 'react';
-import { Dela_Gothic_One, Figtree, League_Gothic } from 'next/font/google';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
+import { platformFonts } from './fonts';
 import { Countdown } from './landing-client';
-
-const display = Dela_Gothic_One({ subsets: ['latin'], weight: '400', variable: '--font-display', display: 'swap' });
-const text = Figtree({ subsets: ['latin'], variable: '--font-text', display: 'swap' });
-const poster = League_Gothic({ subsets: ['latin'], variable: '--font-poster', display: 'swap' });
+import { PlayerProvider } from './player';
+import { BarEnd, TabBar } from './shell';
 
 /** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
@@ -90,24 +89,33 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
   const { featured, next, games } = lineup;
   const hero = featured ?? next;
   return (
-    <div className={`ac-root ${display.variable} ${text.variable} ${poster.variable}`}>
-      <header className="ac-mast">
-        <h1 className="ac-wordmark">Afterclass</h1>
-        <p className="ac-motto">New game every week.</p>
-      </header>
+    <div className={`ac-root ${platformFonts}`}>
+      <PlayerProvider>
+        <header className="ac-mast">
+          <h1 className="ac-wordmark">Afterclass</h1>
+          <div className="ac-mast-end">
+            <p className="ac-motto">New game every week.</p>
+            {/* Your account, kept to one corner: the page stays about the games. */}
+            <div className="ac-bar-end">
+              <BarEnd />
+            </div>
+          </div>
+        </header>
 
-      <main className="ac-main">
-        {hero ? <Hero game={hero} now={now} /> : null}
-        <ol className="ac-shelf" aria-label="This season's games">
-          {games.map((g) => (
-            <ShelfGame key={g.id} game={g} isNext={next?.id === g.id && hero?.id !== g.id} now={now} />
-          ))}
-        </ol>
-      </main>
+        <main className="ac-main">
+          {hero ? <Hero game={hero} now={now} /> : null}
+          <ol className="ac-shelf" aria-label="This season's games">
+            {games.map((g) => (
+              <ShelfGame key={g.id} game={g} isNext={next?.id === g.id && hero?.id !== g.id} now={now} />
+            ))}
+          </ol>
+        </main>
 
-      <footer className="ac-foot">
-        <p>Afterclass is a student project. It is not affiliated with Rutgers University.</p>
-      </footer>
+        <footer className="ac-foot">
+          <p>Afterclass is a student project. It is not affiliated with Rutgers University.</p>
+        </footer>
+        <TabBar always={false} />
+      </PlayerProvider>
     </div>
   );
 }

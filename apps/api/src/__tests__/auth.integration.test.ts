@@ -83,7 +83,7 @@ describe('auth verification front-door (HTTP)', () => {
         payload: { token },
       });
       expect(confirmed.statusCode).toBe(200);
-      const cookie = confirmed.cookies.find((c) => c.name === 'quad_session');
+      const cookie = confirmed.cookies.find((c) => c.name === 'ac_session');
       expect(cookie?.value).toBeTruthy();
 
       const placed = await app.inject({
@@ -93,7 +93,7 @@ describe('auth verification front-door (HTTP)', () => {
           host: 'rutgers.localhost',
           'idempotency-key': 'k1',
           'content-type': 'application/json',
-          cookie: `quad_session=${cookie?.value ?? ''}`,
+          cookie: `ac_session=${cookie?.value ?? ''}`,
         },
         payload: { at: { x: 1, y: 1 }, color: 2 },
       });

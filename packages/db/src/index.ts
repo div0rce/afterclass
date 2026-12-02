@@ -3,3 +3,4 @@
 // createPrismaClient + the repository interfaces, never the generated client directly.
 export * from './client.js';
 export * from './repositories/index.js';
+export * from './platform/index.js';
