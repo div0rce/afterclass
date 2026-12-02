@@ -17,7 +17,8 @@ we have no access to your education records.
 | **Handle and display name** (you choose them) | Your public identity on Quad | Everyone |
 | **Your pixel placements** (position, colour, time) | The canvas itself | Everyone. Attributed to your handle, including the permanent archive and replay |
 | **Stats derived from placements** (counts, heatmap, leaderboard rank) | Profiles and leaderboards | Everyone |
-| **Friends and guilds** | Social features | Signed-in members |
+| **Your active guild** (name and your contribution to it) | Shown on your profile | Everyone |
+| **Friends and other guild details** (friend list, guild pages and membership lists) | Social features | Signed-in members |
 | **Reports you file** and moderation actions about your account | Keeping the canvas safe | You (your own reports) and moderators |
 | **A session cookie** | Keeping you signed in | Only your browser and our server |
 | **Your IP address**, briefly, held in memory or cache | Rate limiting and abuse prevention | Not stored in logs. Held only for the rate-limit window |
