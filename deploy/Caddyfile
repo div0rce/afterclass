@@ -2,7 +2,8 @@
 # `/api/*` (including the WebSocket at /api/v1/canvas/current/ws) → the API; everything else → the
 # Next.js app. Caddy v2 preserves the incoming Host header by default, so the API resolves the tenant
 # from it (no default tenant; TENANT-INV-1) — and upgrades WebSocket connections automatically.
-:80 {
+# QUAD_SITE_ADDRESS: the public host(s) for automatic HTTPS; defaults to plain HTTP on :80.
+{$QUAD_SITE_ADDRESS::80} {
 	@api path /api/*
 	handle @api {
 		reverse_proxy api:3000

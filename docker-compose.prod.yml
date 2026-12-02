@@ -65,6 +65,12 @@ services:
       # Opt-in DEV knob: log the masked verification link token so sign-in works without a mail
       # provider. Leave 0 anywhere real; tokens in logs are a secret-hygiene risk.
       QUAD_LOG_MAIL_TOKEN: ${QUAD_LOG_MAIL_TOKEN:-0}
+      # Sign-in email (Resend). Unset → the API logs that mail is not configured (dev only).
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      WEB_BASE_URL: ${WEB_BASE_URL:-}
+      QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
     # Loopback-only: reachable on the host for debugging, NOT off-host. Only the edge proxy is published
     # publicly — otherwise a direct caller could spoof X-Forwarded-For (with TRUST_PROXY=true) and bypass
     # the per-IP rate limit. To expose the API directly, pin TRUST_PROXY to the edge's IP/CIDR instead.
@@ -85,6 +91,7 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       PORT: "3000"
+      QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
     # The Next bundle ships with NEXT_PUBLIC_API_BASE='' (same-origin). The edge service below fronts
     # both apps on one origin and routes /api + /ws to `api` by tenant Host (DEPLOYMENT.md §9). WEB_PORT
     # remains a direct/debug surface; browser API calls on that port alone do not resolve.
@@ -104,8 +111,13 @@ services:
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - quad_caddy:/data
+    environment:
+      # Set to the public host(s), e.g. "rutgers.example.com", and Caddy obtains a TLS certificate
+      # automatically (ports 80 and 443 must be reachable). Unset → plain HTTP on :80 (local/CI).
+      QUAD_SITE_ADDRESS: ${QUAD_SITE_ADDRESS:-}
     ports:
       - "${EDGE_PORT:-8088}:80"
+      - "${EDGE_TLS_PORT:-8443}:443"
     depends_on:
       web:
         condition: service_healthy
