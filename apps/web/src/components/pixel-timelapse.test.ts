@@ -20,5 +20,19 @@ it('keeps raiding forever without ever showing the same crew twice', () => {
     expect(new Set(names).size).toBe(names.length);
   }
   expect(mural.raids).toBeGreaterThan(12);
-  expect(mural.pieces.filter(p => p.art.top)).toHaveLength(2);
+  // The undisputed marks are pixel-perfect: no raid, cleanup or stray ever lands on them.
+  const tops = mural.pieces.filter(p => p.art.top);
+  expect(tops).toHaveLength(2);
+  for (const { s, x, y } of tops) for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
+    const c = s.px[j * s.w + i]!;
+    if (c) expect(mural.pixels[(y + j) * WIDTH + x + i]).toBe(c);
+  }
+});
+
+it('settles a half-painted opening to the finished board', () => {
+  const finished = createMural(seeded(5), true).pixels;
+  const mural = createMural(seeded(5));
+  for (let t = 0; t < 3000; t += 16) mural.step(16);
+  mural.settle();
+  expect(mural.pixels).toEqual(finished);
 });

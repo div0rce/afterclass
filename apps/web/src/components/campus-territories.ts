@@ -12,7 +12,7 @@ type Job = {
   order: Int32Array; colors?: Uint32Array | undefined; i: number; stop: number; wait: number; rate: number;
   carry: number; tempo: number; beat: number; defend: number; held: number; done?: (() => void) | undefined;
 };
-export type Mural = { pixels: Uint32Array; pieces: Piece[]; raids: number; onBoard(): string[]; step(dt: number): void };
+export type Mural = { pixels: Uint32Array; pieces: Piece[]; raids: number; onBoard(): string[]; step(dt: number): void; settle(): void };
 
 function shuffled<T>(items: T[], random: () => number): T[] {
   const result = [...items];
@@ -115,6 +115,8 @@ export function createMural(random = Math.random, settled = false): Mural {
   const pixels = settled ? target.slice() : new Uint32Array(N).fill(WHITE);
   const jobs: Job[] = [], busy: Box[] = [], pending = new Set<Piece>();
   const raids: { challenger: string; box: Box }[] = [];
+  // The losing crew's name stays taken until its last pixels are painted over, so it can't reappear elsewhere meanwhile.
+  const leaving: string[] = [];
   const job = (order: Int32Array, rate: number, wait: number, more: Partial<Job> = {}): Job => {
     const j = { order, i: 0, stop: order.length, wait, rate, carry: 0, tempo: 1, beat: 0, defend: 0, held: 0, ...more };
     jobs.push(j);
@@ -154,7 +156,10 @@ export function createMural(random = Math.random, settled = false): Mural {
 
   let clock = 0, untilRaid = 8000, vandals = 0;
   const strays: { at: number; index: number; was: number; color: number }[] = [];
-  const mural: Mural = { pixels, pieces, raids: 0, step, onBoard: () => [...pieces.map(p => p.art.name), ...raids.map(r => r.challenger)] };
+  const mural: Mural = {
+    pixels, pieces, raids: 0, step, settle,
+    onBoard: () => [...pieces.map(p => p.art.name), ...raids.map(r => r.challenger), ...leaving],
+  };
 
   function invade() {
     const names = new Set(mural.onBoard()), free = (b: Box) => !busy.some(o => meet(o, b));
@@ -187,13 +192,15 @@ export function createMural(random = Math.random, settled = false): Mural {
         stop: holds ? Math.floor(idx.length * (.35 + random() * .35)) : idx.length,
         done: () => {
           raids.splice(raids.indexOf(raid), 1);
+          const loser = holds ? art.name : t.art.name;
+          leaving.push(loser);
           if (!holds) { pieces.splice(pieces.indexOf(t), 1); pieces.splice(pieces.length - tops.length, 0, p); compose(box); }
           // Whatever lost now pixels out: the loser's leftovers (or the failed raid) get painted over, bit by bit.
           const dirty: number[] = [];
           for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) if (pixels[y * WIDTH + x] !== target[y * WIDTH + x]) dirty.push(y * WIDTH + x);
           const cx = p.x + s.w * random(), cy = p.y + s.h * random();
           job(sortBy(dirty, i => Math.hypot(i % WIDTH - cx, Math.floor(i / WIDTH) - cy) + random() * 12), .1 + random() * .25, 300 + random() * 900, {
-            done: () => busy.splice(busy.indexOf(box), 1),
+            done: () => { busy.splice(busy.indexOf(box), 1); leaving.splice(leaving.indexOf(loser), 1); },
           });
         },
       });
@@ -226,6 +233,7 @@ export function createMural(random = Math.random, settled = false): Mural {
     }
     for (vandals += .015 * dt; vandals >= 1; vandals--) {
       const index = Math.floor(random() * N), color = pick(PLACE, random);
+      if (guard[index]) continue;
       strays.push({ at: clock + 500 + random() * 2500, index, was: pixels[index]!, color });
       pixels[index] = color;
     }
@@ -233,6 +241,16 @@ export function createMural(random = Math.random, settled = false): Mural {
       const { index, was, color } = strays.shift()!;
       if (pixels[index] === color) pixels[index] = was;
     }
+  }
+  /** Jump straight to the finished board (reduced motion): every pending stroke lands, strays are cleaned. */
+  function settle() {
+    while (jobs.length) {
+      const j = jobs.shift()!;
+      for (; j.i < j.stop; j.i++) pixels[j.order[j.i]!] = j.colors ? j.colors[j.i]! : target[j.order[j.i]!]!;
+      j.done?.();
+    }
+    strays.length = 0;
+    pixels.set(target);
   }
   return mural;
 }

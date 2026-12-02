@@ -29,7 +29,11 @@ export function PixelTimelapse(): React.ReactElement {
       if (visible && !document.hidden && !motion.matches) {
         last = performance.now();
         frame = requestAnimationFrame(tick);
-      } else draw();
+      } else {
+        // Reduced motion shows the finished board, never a half-painted opening.
+        if (motion.matches) mural.settle();
+        draw();
+      }
     }
 
     const io = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; playback(); });
