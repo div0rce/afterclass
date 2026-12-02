@@ -1,0 +1,10 @@
+[Unit]
+Description=Quad Cloudflare Tunnel
+After=network-online.target quad-edge.service
+ConditionPathExists=%h/quad/tunnel.token
+[Service]
+ExecStart=%h/quad/bin/cloudflared tunnel --no-autoupdate run --token-file %h/quad/tunnel.token
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target
