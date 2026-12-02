@@ -5,16 +5,21 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "dependencies": {
     "@quad/config": "workspace:*",
     "@quad/core": "workspace:*",
-    "pg": "^8"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "@types/pg": "^8",
-    "vitest": "^3"
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "vitest": "^3.2.7"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
