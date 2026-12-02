@@ -198,7 +198,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // Quad reports each accepted placement to the platform: one point for the player's day.
     const live = platform;
     const placement: PlacementDeps = live
-      ? { ...opts.placement, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, score: 1, at: p.at }) }
+      ? { ...opts.placement, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, key: `quad:${p.canvasId}:${p.seq}`, score: 1, at: p.at }) }
       : opts.placement;
     await app.register(makePixelRoutes(placement, placementRateLimit));
     await app.register(makeSessionRoutes(opts.placement.repo));

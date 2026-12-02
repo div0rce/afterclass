@@ -31,7 +31,7 @@ export interface PlacementDeps {
   /** Fan-out bus — a new placement is published so WS subscribers (any node) receive it. */
   readonly bus: RealtimeBus;
   /** Told about each genuinely new placement after it is committed (never a replay). Best-effort. */
-  readonly onPlaced?: (placed: { tenantId: string; canvasId: string; userId: string; at: Date }) => Promise<void>;
+  readonly onPlaced?: (placed: { tenantId: string; canvasId: string; userId: string; seq: number; at: Date }) => Promise<void>;
 }
 
 /** Resolved tenant context the service needs (DC2 config only). */
@@ -220,7 +220,7 @@ export async function placePixel(
       // swallow — broadcast is best-effort, never authoritative
     }
     try {
-      await deps.onPlaced?.({ tenantId: principal.tenantId, canvasId: canvas.id, userId: principal.userId, at: deps.now() });
+      await deps.onPlaced?.({ tenantId: principal.tenantId, canvasId: canvas.id, userId: principal.userId, seq: outcome.row.seq, at: deps.now() });
     } catch {
       // swallow — what the platform does with a placement can never fail the placement
     }

@@ -12,6 +12,8 @@ export interface Play {
   readonly gameId: string;
   /** The season of the game this belongs to (for Quad, the canvas). */
   readonly instanceId: string;
+  /** Names this one move for good (Quad: canvas and sequence number), so a reward for it is paid once. */
+  readonly key: string;
   /** Points this play adds to the player's day. Quad: 1 per pixel placed. */
   readonly score: number;
   readonly at: Date;
