@@ -443,9 +443,7 @@ export interface PlacementRepository {
   getReplayMeta(tenantId: string, term: string): Promise<ReplayMetaRow | null>;
   /** Term statistics (total placements, distinct participants, top placers) for an archive, or null. */
   getArchiveStats(tenantId: string, term: string): Promise<ArchiveStatsRow | null>;
-  /** A member's public profile (DC2 + placement count) by handle, scoped to the tenant. */
-  getProfileByHandle(tenantId: string, handle: string): Promise<ProfileRow | null>;
-  /** A member's profile by user id (for the caller's own `/me`), scoped to the tenant. */
+  /** A member's Quad numbers (DC2) by user id, scoped to the tenant. The Afterclass profile reads these. */
   getProfileByUserId(tenantId: string, userId: string): Promise<ProfileRow | null>;
   /** Top placers in the tenant (active members, DC2), ordered by placement count desc. */
   getLeaderboard(tenantId: string, query: LeaderboardQuery): Promise<readonly LeaderboardRow[]>;
@@ -972,17 +970,6 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
           return { handle: u?.publicHandle ?? '', displayName: u?.displayName ?? null, pixelsPlaced: g._count._all };
         });
       return { totalPlacements, participants, topPlacers };
-    },
-
-    async getProfileByHandle(tenantId, handle) {
-      // Tenant-scoped: an ACTIVE member of this tenant whose user carries this public handle.
-      // Handles are not yet tenant-unique (schema note), so pick deterministically by join order.
-      const m = await prisma.membership.findFirst({
-        where: { tenantId, status: 'active', user: { publicHandle: handle } },
-        orderBy: { createdAt: 'asc' },
-        select: { role: true, createdAt: true, userId: true, user: { select: { publicHandle: true, displayName: true } } },
-      });
-      return m ? buildProfileRow(tenantId, m) : null;
     },
 
     async getProfileByUserId(tenantId, userId) {

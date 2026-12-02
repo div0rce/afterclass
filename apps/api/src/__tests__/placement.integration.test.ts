@@ -1533,85 +1533,36 @@ describe('archives (HTTP)', () => {
   });
 });
 
-describe('profiles (HTTP)', () => {
-  it('serves a public DC2 profile with placement count, and the caller own profile', async () => {
+describe("a player's Quad numbers (what their Afterclass profile shows)", () => {
+  it('counts placements, surviving pixels, streaks and favorite color, for all time and for the current canvas', async () => {
     const s = await seed({ tenantId: 'ten_rutgers', handle: 'alice' });
     const t = { id: 'ten_rutgers' as const, palette: 'default' };
     await placePixel(deps(0), principal(s), t, { x: 0, y: 0, color: 1, idempotencyKey: 'pa1' });
     await placePixel(deps(0), principal(s), t, { x: 1, y: 0, color: 2, idempotencyKey: 'pa2' });
-    const sessions = new InMemorySessionStore();
-    const sid = await sessions.create({ userId: s.userId, tenantId: 'ten_rutgers' }, 3600);
-    const app = await buildApp({ placement: deps(0), auth: { sessionStore: sessions } });
-    try {
-      const pub = await app.inject({ method: 'GET', url: '/api/v1/profiles/alice', headers: { host: 'rutgers.localhost' } });
-      expect(pub.statusCode).toBe(200);
-      expect(pub.json() as object).toMatchObject({ handle: 'alice', role: 'participant', pixelsPlaced: 2, currentTermPixelsPlaced: 2 });
-      expect(pub.body).not.toContain('@'); // no DC3 email
-      // Contribution histogram: both placements are today → one active day with count 2.
-      const pubData = pub.json() as {
-        contributions: Array<{ date: string; count: number }>;
-        lifetimeStats: {
-          pixelsPlaced: number;
-          survivingPixels: number;
-          streakDays: number;
-          longestStreakDays: number;
-          canvasesParticipated: number;
-          favoriteColor?: number;
-        };
-        currentTermStats: {
-          pixelsPlaced: number;
-          survivingPixels: number;
-          streakDays: number;
-          longestStreakDays: number;
-          canvasesParticipated: number;
-          favoriteColor?: number;
-        };
-        recentPlacements: Array<{ at: { x: number; y: number }; color: number; surviving: boolean }>;
-      };
-      expect(pubData.contributions).toHaveLength(1);
-      expect(pubData.contributions[0]?.count).toBe(2);
-      expect(pubData.lifetimeStats).toMatchObject({
-        pixelsPlaced: 2,
-        survivingPixels: 2,
-        streakDays: 1,
-        longestStreakDays: 1,
-        canvasesParticipated: 1,
-        favoriteColor: 1,
-      });
-      expect(pubData.currentTermStats).toMatchObject({
-        pixelsPlaced: 2,
-        survivingPixels: 2,
-        streakDays: 1,
-        longestStreakDays: 1,
-        canvasesParticipated: 1,
-        favoriteColor: 1,
-      });
-      expect(pubData.recentPlacements).toHaveLength(2);
-      expect(pubData.recentPlacements[0]).toMatchObject({ at: { x: 1, y: 0 }, color: 2, surviving: true });
-      expect(pubData.recentPlacements[1]).toMatchObject({ at: { x: 0, y: 0 }, color: 1, surviving: true });
+    const { repo } = deps(0);
 
-      // A new term (later canvas) with no placements → lifetime stays, current-term resets to 0.
-      await prisma.canvas.create({ data: { tenantId: 'ten_rutgers', termLabel: 'F27', status: 'active', width: 10, height: 10 } });
-      const afterRollover = await app.inject({ method: 'GET', url: '/api/v1/profiles/alice', headers: { host: 'rutgers.localhost' } });
-      expect(afterRollover.json() as object).toMatchObject({
-        pixelsPlaced: 2,
-        currentTermPixelsPlaced: 0,
-        lifetimeStats: { pixelsPlaced: 2, survivingPixels: 2, canvasesParticipated: 1, favoriteColor: 1 },
-        currentTermStats: { pixelsPlaced: 0, survivingPixels: 0, canvasesParticipated: 0 },
-      });
+    const row = await repo.getProfileByUserId('ten_rutgers', s.userId);
+    expect(row).toMatchObject({ handle: 'alice', role: 'participant', pixelsPlaced: 2, currentTermPixelsPlaced: 2 });
+    // Both placements are today: one active day with count 2.
+    expect(row?.contributions).toHaveLength(1);
+    expect(row?.contributions[0]?.count).toBe(2);
+    const numbers = { pixelsPlaced: 2, survivingPixels: 2, streakDays: 1, longestStreakDays: 1, canvasesParticipated: 1, favoriteColor: 1 };
+    expect(row?.lifetimeStats).toMatchObject(numbers);
+    expect(row?.currentTermStats).toMatchObject(numbers);
+    expect(row?.recentPlacements).toHaveLength(2);
+    expect(row?.recentPlacements[0]).toMatchObject({ x: 1, y: 0, color: 2, surviving: true });
+    expect(row?.recentPlacements[1]).toMatchObject({ x: 0, y: 0, color: 1, surviving: true });
 
-      const me = await app.inject({ method: 'GET', url: '/api/v1/profiles/me', headers: { host: 'rutgers.localhost', cookie: `ac_session=${sid}` } });
-      expect(me.statusCode).toBe(200);
-      expect((me.json() as { handle: string }).handle).toBe('alice');
+    // A new canvas with no placements: lifetime stays, the current canvas starts from zero.
+    await prisma.canvas.create({ data: { tenantId: 'ten_rutgers', termLabel: 'F27', status: 'active', width: 10, height: 10 } });
+    expect(await repo.getProfileByUserId('ten_rutgers', s.userId)).toMatchObject({
+      pixelsPlaced: 2,
+      currentTermPixelsPlaced: 0,
+      lifetimeStats: { pixelsPlaced: 2, survivingPixels: 2, canvasesParticipated: 1, favoriteColor: 1 },
+      currentTermStats: { pixelsPlaced: 0, survivingPixels: 0, canvasesParticipated: 0 },
+    });
 
-      const unknown = await app.inject({ method: 'GET', url: '/api/v1/profiles/nobody', headers: { host: 'rutgers.localhost' } });
-      expect(unknown.statusCode).toBe(404);
-
-      const anonMe = await app.inject({ method: 'GET', url: '/api/v1/profiles/me', headers: { host: 'rutgers.localhost' } });
-      expect(anonMe.statusCode).toBe(401);
-    } finally {
-      await app.close();
-    }
+    expect(await repo.getProfileByUserId('ten_rutgers', 'nobody')).toBeNull();
   });
 });
 

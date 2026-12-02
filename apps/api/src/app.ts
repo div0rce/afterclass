@@ -24,7 +24,6 @@ import { makeModerationRoutes } from './routes/moderation.js';
 import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
 import { makeArchiveRoutes } from './routes/archives.js';
-import { makeProfileRoutes } from './routes/profiles.js';
 import { makeLeaderboardRoutes } from './routes/leaderboards.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limit/rate-limiter.js';
 import { makeRateLimit } from './rate-limit/prehandler.js';
@@ -41,6 +40,8 @@ import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
+import { makeProfileRoutes } from './platform/profile.js';
+import { recordPlay } from './platform/play.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -181,6 +182,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
+    await app.register(makeProfileRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {
@@ -193,10 +195,14 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // Abuse protection on writes (RATE_LIMITED) — distinct from the in-transaction placement cooldown.
     const placeBudget = opts.placementRateLimit ?? { limit: 240, windowSec: 60 };
     const placementRateLimit = makeRateLimit(limiter, { ...placeBudget, bucket: 'place' });
-    await app.register(makePixelRoutes(opts.placement, placementRateLimit));
+    // Quad reports each accepted placement to the platform: one point for the player's day.
+    const live = platform;
+    const placement: PlacementDeps = live
+      ? { ...opts.placement, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, score: 1, at: p.at }) }
+      : opts.placement;
+    await app.register(makePixelRoutes(placement, placementRateLimit));
     await app.register(makeSessionRoutes(opts.placement.repo));
     await app.register(makeArchiveRoutes(opts.placement.repo));
-    await app.register(makeProfileRoutes(opts.placement.repo));
     await app.register(makeLeaderboardRoutes(opts.placement.repo));
     const registry = new SubscriptionRegistry();
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));

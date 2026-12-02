@@ -1,5 +1,5 @@
 // apps/api — structured access logging. An onResponse hook emits one DC-safe line per request:
-// request id, method, the matched ROUTE TEMPLATE (e.g. /api/v1/profiles/:handle — not the raw URL,
+// request id, method, the matched ROUTE TEMPLATE (e.g. /api/v1/players/:handle — not the raw URL,
 // so concrete handle values aren't logged and lines aggregate cleanly), status, duration, and the
 // resolved tenant. Deliberately NO email/DC3, cookies, auth headers, query string, or body.
 import fp from 'fastify-plugin';

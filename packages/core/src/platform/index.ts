@@ -92,6 +92,63 @@ export interface PlayerSearchResponse {
   readonly players: ReadonlyArray<{ readonly card: PlayerCard; readonly relation: Relation }>;
 }
 
+// ---- Profiles --------------------------------------------------------------------------------------
+
+/** One headline number a game puts on a profile. `color` adds a swatch (Quad's favorite color). */
+export interface GameStat {
+  readonly label: string;
+  readonly value: string;
+  readonly color?: string;
+}
+
+export interface ProfileGame {
+  readonly gameId: string;
+  readonly name: string;
+  /** Days, never times: a profile says when someone played, not where they are right now. */
+  readonly firstPlayed: string;
+  /** Only for the owner, and for friends when the owner shares activity. */
+  readonly lastPlayed?: string;
+  /** How many seasons of the game (for Quad, canvases) they took part in. */
+  readonly seasons: number;
+  readonly daysPlayed: number;
+  readonly stats: readonly GameStat[];
+}
+
+/**
+ * GET /api/v1/players/:handle. A profile as one player of the university sees another's. When the
+ * owner limits who sees it and the viewer is not among them, `limited` is true and only the card
+ * and the relation are present. Tickets, inventory and contact details are never on a profile.
+ */
+export interface PlayerProfile {
+  readonly card: PlayerCard;
+  readonly relation: Relation;
+  readonly limited: boolean;
+  readonly banner?: ItemArt;
+  readonly university?: string;
+  readonly joinedAt?: string;
+  readonly bio?: string;
+  readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: GuildRole };
+  readonly friends?: number;
+  readonly games?: readonly ProfileGame[];
+}
+
+// ---- Notifications ---------------------------------------------------------------------------------
+
+/** One line of the inbox. `data` holds public display fields only: names, counts, slugs. */
+export interface NotificationEntry {
+  readonly id: string;
+  readonly type: string;
+  readonly at: string;
+  readonly read: boolean;
+  readonly data: Readonly<Record<string, string | number | boolean>>;
+}
+
+/** GET /api/v1/notifications */
+export interface NotificationsResponse {
+  readonly items: readonly NotificationEntry[];
+  readonly unread: number;
+}
+
 // ---- Guilds ----------------------------------------------------------------------------------------
 
 /** public: anyone joins. request: an officer approves. invite: invitation only, and unlisted. */
