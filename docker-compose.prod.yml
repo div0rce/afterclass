@@ -115,6 +115,7 @@ services:
       # Set to the public host(s), e.g. "rutgers.example.com", and Caddy obtains a TLS certificate
       # automatically (ports 80 and 443 must be reachable). Unset → plain HTTP on :80 (local/CI).
       QUAD_SITE_ADDRESS: ${QUAD_SITE_ADDRESS:-:80}
+      QUAD_EDGE_TRUSTED_PROXIES: ${QUAD_EDGE_TRUSTED_PROXIES:-127.0.0.1/32}
     ports:
       - "${EDGE_PORT:-8088}:80"
       - "${EDGE_TLS_PORT:-8443}:443"
@@ -123,6 +124,21 @@ services:
         condition: service_healthy
       api:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Optional (profile `tunnel`): publish the edge through a Cloudflare Tunnel instead of open ports.
+  # Cloudflare terminates HTTPS; point the tunnel's public hostname at http://edge:80, keep
+  # QUAD_SITE_ADDRESS=:80, bind EDGE_PORT to loopback, and set QUAD_EDGE_TRUSTED_PROXIES=private_ranges.
+  #   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile tunnel up -d
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      edge:
+        condition: service_started
+    profiles: ["tunnel"]
     restart: unless-stopped
 
 volumes:

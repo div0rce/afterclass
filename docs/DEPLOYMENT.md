@@ -88,6 +88,7 @@ flowchart TB
 - **Custom-domain future path**: config maps a custom domain → tenant; TLS provisioning per domain (deferred).
 - **TLS everywhere**: HTTPS + **WSS**; the LB must support **WS upgrade** + long-lived connections.
 - **Single-host live deploy** (`docker-compose.prod.yml`): set `QUAD_SITE_ADDRESS` to the public host(s) and publish the edge on 80/443 (`EDGE_PORT=80`, `EDGE_TLS_PORT=443`); Caddy then obtains and renews the TLS certificate itself. Set the same host in `QUAD_TENANT_HOSTS` (`rutgers=<host>`), and the sign-in mail settings (`EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEB_BASE_URL=https://<host>`). With `QUAD_SITE_ADDRESS` unset the edge serves plain HTTP on :80 (local and CI).
+- **Behind a Cloudflare Tunnel** (no open ports; e.g. an operator-owned machine): run with `--profile tunnel` and `CLOUDFLARE_TUNNEL_TOKEN`, route the tunnel's public hostname to `http://edge:80`, keep `QUAD_SITE_ADDRESS=:80` (Cloudflare terminates HTTPS), bind `EDGE_PORT=127.0.0.1:8088`, and set `QUAD_EDGE_TRUSTED_PROXIES=private_ranges` so the real client IP reaches the per-IP rate limit.
 - **API/web routing**: web behind CDN; api behind the WS-capable LB; WS connections are stateless re: routing (snapshot-on-reconnect tolerates re-routing, `WEBSOCKETS.md` §12), so strict sticky sessions are not required for correctness (affinity is a nicety).
 
 ## 10. Secrets & Environment Variables

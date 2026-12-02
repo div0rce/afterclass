@@ -2,6 +2,15 @@
 # `/api/*` (including the WebSocket at /api/v1/canvas/current/ws) → the API; everything else → the
 # Next.js app. Caddy v2 preserves the incoming Host header by default, so the API resolves the tenant
 # from it (no default tenant; TENANT-INV-1) — and upgrades WebSocket connections automatically.
+# QUAD_EDGE_TRUSTED_PROXIES: proxies in front of the edge whose X-Forwarded-For is kept (e.g.
+# private_ranges behind a Cloudflare Tunnel). Default trusts only loopback, so a direct client can't
+# spoof its IP past the per-IP rate limit.
+{
+	servers {
+		trusted_proxies static {$QUAD_EDGE_TRUSTED_PROXIES:127.0.0.1/32}
+	}
+}
+
 # QUAD_SITE_ADDRESS: the public host(s) for automatic HTTPS; defaults to plain HTTP on :80.
 {$QUAD_SITE_ADDRESS::80} {
 	@api path /api/*
