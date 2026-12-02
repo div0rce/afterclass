@@ -52,7 +52,7 @@ A tenant's conceptual fields (storage in `DATABASE.md` §7; config in §5):
 | **`hosts` / subdomain** | The host(s)/subdomain(s) that resolve to this tenant (§6). |
 | **`domains`** | Email-domain allowlist for membership verification (`AUTHENTICATION.md` §12). |
 | **`authProvider`** | Membership method config (email-verification MVP; SSO later). |
-| **`theme`** | Branding tokens (colors, logo). |
+| **`theme`** | Branding tokens (colors, logo, optional landing `hero` such as `pixel-war`). |
 | **`palette`** | The tenant's color palette (`P-CANVAS-4`). |
 | **`featureFlags`** | Per-tenant toggles (§17). |
 | **`termCadence`** | Term model (semester default; configurable, `P-Q-4`). |
@@ -156,7 +156,7 @@ tenants:
     hosts: ["rutgers.quad.app"]
     domains: ["rutgers.edu", "scarletmail.rutgers.edu"]
     authProvider: { type: "email-verification" }   # SSO later
-    theme: { primary: "#CC0033", logo: "rutgers" }  # Scarlet (config, not code)
+    theme: { primary: "#CC0033", logo: "rutgers", hero: "pixel-war" }  # Scarlet (config, not code)
     palette: "default-32"
     termCadence: "semester"
     featureFlags: { readOnlyViewing: true, archiveVisibility: "public" }

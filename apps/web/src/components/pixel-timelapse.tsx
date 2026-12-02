@@ -47,5 +47,5 @@ export function PixelTimelapse(): React.ReactElement {
       motion.removeEventListener('change', playback);
     };
   }, []);
-  return <canvas className="rutgers-timelapse" ref={ref} />;
+  return <canvas className="pixel-war-timelapse" ref={ref} />;
 }

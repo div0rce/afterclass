@@ -2073,8 +2073,8 @@ a.quad-home__card:hover {
   margin: 4px 0 0;
 }
 
-.rutgers-landing.quad-panel { overflow: clip; }
-.rutgers-hero {
+.pixel-war-landing.quad-panel { overflow: clip; }
+.pixel-war-hero {
   overflow: clip;
   position: relative;
   isolation: isolate;
@@ -2086,8 +2086,8 @@ a.quad-home__card:hover {
   margin-bottom: 24px;
   background: #273b48;
 }
-.rutgers-hero__track { position: absolute; inset: 0 0 -80px; z-index: -1; }
-.rutgers-timelapse {
+.pixel-war-hero__track { position: absolute; inset: 0 0 -80px; z-index: -1; }
+.pixel-war-timelapse {
   position: sticky;
   top: 0;
   display: block;
@@ -2098,13 +2098,13 @@ a.quad-home__card:hover {
   image-rendering: pixelated;
   pointer-events: none;
 }
-.rutgers-hero__copy {
+.pixel-war-hero__copy {
   width: min(42%, 470px); box-sizing: border-box;
   padding: clamp(18px, 2.4vw, 34px); background: var(--surface);
   border: var(--border-structural) solid var(--ink); box-shadow: var(--shadow-board);
 }
 @media (max-width: 780px) {
-  .rutgers-hero { display: block; padding: calc(86vw + 14px) 12px 24px; min-height: 0; }
+  .pixel-war-hero { display: block; padding: calc(86vw + 14px) 12px 24px; min-height: 0; }
 
-  .rutgers-hero__copy { width: 100%; max-width: 520px; margin-inline: auto; }
+  .pixel-war-hero__copy { width: 100%; max-width: 520px; margin-inline: auto; }
 }

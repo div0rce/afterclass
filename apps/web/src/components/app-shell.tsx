@@ -62,11 +62,11 @@ export function AppShell(): React.ReactElement {
     );
   }
 
-  const rutgers = tenant.slug === 'rutgers';
+  const pixelWar = tenant.hero === 'pixel-war';
   return (
     <main className="quad-page">
       <p className="quad-board-label">Landing</p>
-      <div className={rutgers ? "quad-panel rutgers-landing" : "quad-panel"}>
+      <div className={pixelWar ? "quad-panel pixel-war-landing" : "quad-panel"}>
         <AppBar
           tenantLabel={tenant.title}
           nav={[
@@ -79,8 +79,8 @@ export function AppShell(): React.ReactElement {
 
         {/* ----- Hero ----- */}
         <section
-          className={rutgers ? 'rutgers-hero' : undefined}
-          style={rutgers ? undefined : {
+          className={pixelWar ? 'pixel-war-hero' : undefined}
+          style={pixelWar ? undefined : {
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
             gap: 44,
@@ -88,8 +88,8 @@ export function AppShell(): React.ReactElement {
             alignItems: 'center',
           }}
         >
-          {rutgers && <div className="rutgers-hero__track" aria-hidden><PixelTimelapse /></div>}
-          <div className={rutgers ? 'rutgers-hero__copy' : undefined}>
+          {pixelWar && <div className="pixel-war-hero__track" aria-hidden><PixelTimelapse /></div>}
+          <div className={pixelWar ? 'pixel-war-hero__copy' : undefined}>
             <div style={{ marginBottom: 26 }}>
               <span className="quad-pill">
                 <span className="quad-dot" style={{ background: 'var(--live-green)' }} />
@@ -133,7 +133,7 @@ export function AppShell(): React.ReactElement {
             </div>
           </div>
 
-          {!rutgers && <div
+          {!pixelWar && <div
             style={{
               background: 'var(--surface)',
               border: 'var(--border-structural) solid var(--ink)',
