@@ -38,6 +38,10 @@ describe('loadGames', () => {
     expect(loadGames(env).map((g) => g.url)).toContain('https://sixdegrees.afterclass.lol');
   });
 
+  it('treats an empty platform host as unset', () => {
+    expect(loadGames({ AFTERCLASS_PLATFORM_HOST: '  ' })[0]?.url).toBe('https://quad.afterclass.lol');
+  });
+
   it('falls back to the default Week 01 for a missing or invalid date', () => {
     expect(loadGames({ AFTERCLASS_WEEK1_AT: 'not a date' })[0]!.releaseAt).toBe(DEFAULT_WEEK1_AT);
   });
@@ -81,6 +85,11 @@ describe('withStatus / lineup', () => {
     const games = loadGames(env).map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g));
     const l = lineup(games, at(WEEK1) + 7 * DAY + 1);
     expect(l.featured?.id).toBe('rps');
+    expect(l.next?.id).toBe('sixdegrees');
+  });
+
+  it('skips a delayed (disabled, past-date) game when picking the next release', () => {
+    const l = lineup(loadGames(env), at(WEEK1) + 8 * DAY); // Dec 9: RPS date passed but RPS still disabled
     expect(l.next?.id).toBe('sixdegrees');
   });
 

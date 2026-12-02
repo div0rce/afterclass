@@ -6,6 +6,7 @@ import { platformRedirect } from '../proxy';
 import { fetchQuadLive } from './quad-live';
 
 vi.mock('next/font/google', () => ({ Archivo: () => ({ variable: 'font-ui' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 const { Landing } = await import('./landing');
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };

@@ -152,7 +152,7 @@ Afterclass (`afterclass.lol`) is the parent platform; each **game** gets its own
 - Today Quad is the only game, and its subdomain is a tenant host alias (`QUAD_TENANT_HOSTS=rutgers=quad.afterclass.lol`). A game at a second university gets its own host alias per tenant; the registry does not change the tenant model.
 - The platform root host (`AFTERCLASS_PLATFORM_HOST`) is **never** a tenant host: `isPlatformHost` returns false for any host that resolves a tenant, and the root host serves only the landing page.
 
-The schedule is runtime config: `AFTERCLASS_WEEK1_AT` sets Week 01 (later weeks follow at 7-day steps), and `AFTERCLASS_GAMES_FILE` (JSON keyed by game id) pins `releaseAt`/`endsAt`/`releaseConfirmed`/`enabled`/`url` or archives a game. A game is only linked or shown as playable when it is `enabled` **and** released, so an unreleased game cannot become public by date alone.
+The schedule is runtime config: `AFTERCLASS_WEEK1_AT` sets Week 01 (later weeks follow at 7-day steps), and `AFTERCLASS_GAMES_FILE` (JSON keyed by game id) pins `releaseAt`/`endsAt`/`releaseConfirmed`/`enabled`/`url` or archives a game (in Compose it is mounted read-only from `deploy/afterclass/`, so set it to `/config/afterclass/games.json`). When a countdown reaches zero the landing page re-renders itself, so a release appears without a manual reload. A game is only linked or shown as playable when it is `enabled` **and** released, so an unreleased game cannot become public by date alone.
 
 ---
 

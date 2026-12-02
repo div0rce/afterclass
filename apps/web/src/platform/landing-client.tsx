@@ -3,6 +3,7 @@
 // apps/web — the two moving parts of the landing page: a ticking countdown and the live Quad canvas.
 // Both start from server-rendered values (no hydration mismatch) and only then update in the browser.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { colorHexForValue } from '@quad/config';
 import { countdownParts } from './countdown';
 import type { QuadLive } from './quad-live';
@@ -11,10 +12,20 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 export function Countdown({ target, serverNow, label }: { readonly target: string; readonly serverNow: number; readonly label: string }) {
   const [now, setNow] = useState(serverNow);
+  const router = useRouter();
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    if (Date.parse(target) <= serverNow) return; // already at zero: nothing to tick or refresh
+    const id = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      // At zero the lineup changes (a game goes live or ends): re-render the page once from the server.
+      if (Date.parse(target) <= t) {
+        clearInterval(id);
+        router.refresh();
+      }
+    }, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [target, serverNow, router]);
   const t = countdownParts(target, now);
   return (
     <time className="ac-countdown" dateTime={target} aria-label={`${label}: ${t.days} days ${t.hours} hours ${t.minutes} minutes`}>

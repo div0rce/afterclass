@@ -151,7 +151,7 @@ function readOverrides(env: Env): Record<string, Override> {
 /** The configured lineup: derived dates, then any operator overrides from AFTERCLASS_GAMES_FILE. */
 export function loadGames(env: Env = process.env): readonly GameDefinition[] {
   const week1 = Date.parse(validIso(env['AFTERCLASS_WEEK1_AT']) ?? DEFAULT_WEEK1_AT);
-  const parent = env['AFTERCLASS_PLATFORM_HOST'] ?? 'afterclass.lol';
+  const parent = env['AFTERCLASS_PLATFORM_HOST']?.trim() || 'afterclass.lol';
   const overrides = readOverrides(env);
   return LINEUP.map((seed) => {
     const o = overrides[seed.id] ?? {};
@@ -185,7 +185,7 @@ export function withStatus(games: readonly GameDefinition[], now: number): reado
 export interface Lineup {
   /** The live game, else the most recent playable one; null before Week 01. */
   readonly featured: ScheduledGame | null;
-  /** The next game to release (earliest upcoming), for the countdown. */
+  /** The next game to release (earliest future release date), for the countdown. */
   readonly next: ScheduledGame | null;
   readonly games: readonly ScheduledGame[];
 }
@@ -194,7 +194,8 @@ export function lineup(games: readonly GameDefinition[], now: number): Lineup {
   const scheduled = [...withStatus(games, now)].sort((a, b) => a.week - b.week);
   const live = scheduled.filter((g) => g.status === 'live');
   const played = scheduled.filter((g) => g.playable);
-  const upcoming = scheduled.filter((g) => g.status === 'upcoming');
+  // A disabled game whose date has passed is delayed, not "next": the countdown would sit at zero.
+  const upcoming = scheduled.filter((g) => g.status === 'upcoming' && Date.parse(g.releaseAt) > now);
   return {
     featured: live.at(-1) ?? played.at(-1) ?? null,
     next: [...upcoming].sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt))[0] ?? null,
