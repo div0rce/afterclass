@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPlatformHost } from './host';
 import { lineup, loadGames } from './games';
 import { platformRedirect } from '../proxy';
+import { fetchQuadLive } from './quad-live';
 
 vi.mock('next/font/google', () => ({ Archivo: () => ({ variable: 'font-ui' }) }));
 const { Landing } = await import('./landing');
@@ -75,13 +76,13 @@ describe('Landing', () => {
 
   it('shows no numbers when the live canvas is unavailable', () => {
     const html = render(null);
-    expect(html).not.toContain('Pixels placed');
+    expect(html).not.toContain('Pixels painted');
     expect(html).toContain('Live preview unavailable right now.');
   });
 
   it('shows real counts from the live canvas', () => {
-    const html = render({ width: 10, height: 10, palette: 'default', placements: 1234, painted: 25, cells: [] });
-    expect(html).toContain('1,234');
+    const html = render({ width: 100, height: 100, palette: 'default', painted: 2500, cells: [] });
+    expect(html).toContain('2,500');
     expect(html).toContain('25%');
   });
 
@@ -99,5 +100,12 @@ describe('Landing', () => {
     expect(html).toMatch(/Leaderboards <i>Soon<\/i>/);
     const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
     for (const href of hrefs) expect(href).toMatch(/^(\/|#games|https:\/\/quad\.afterclass\.lol(\/signin)?)$/);
+  });
+});
+
+describe('fetchQuadLive', () => {
+  it('returns null instead of throwing for an unusable API origin', async () => {
+    await expect(fetchQuadLive('https://quad.afterclass.lol', { AFTERCLASS_API_ORIGIN: 'ftp://127.0.0.1:1' })).resolves.toBeNull();
+    await expect(fetchQuadLive('https://quad.afterclass.lol', { AFTERCLASS_API_ORIGIN: 'not a url' })).resolves.toBeNull();
   });
 });

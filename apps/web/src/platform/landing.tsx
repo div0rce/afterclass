@@ -89,6 +89,12 @@ function Cartridge({ game }: { readonly game: ScheduledGame }) {
 export function Landing({ lineup, live, now }: { readonly lineup: Lineup; readonly live: QuadLive | null; readonly now: number }) {
   const { featured, next, games } = lineup;
   const signIn = featured?.playable ? `${featured.url}/signin` : null;
+  const fallback = featured ? (
+    <div className="ac-screen ac-screen-art">
+      <GameArt artwork={featured.artwork} theme={featured.theme} size={220} />
+      <p className="ac-screen-note">Live preview unavailable right now.</p>
+    </div>
+  ) : null;
   return (
     <div className={`ac-root ${ui.variable}`}>
       <header className="ac-nav">
@@ -159,14 +165,7 @@ export function Landing({ lineup, live, now }: { readonly lineup: Lineup; readon
               </a>
             </div>
             <div className="ac-cabinet">
-              {featured.id === 'quad' && live ? (
-                <LiveQuad initial={live} />
-              ) : (
-                <div className="ac-screen ac-screen-art">
-                  <GameArt artwork={featured.artwork} theme={featured.theme} size={220} />
-                  <p className="ac-screen-note">Live preview unavailable right now.</p>
-                </div>
-              )}
+              {featured.id === 'quad' && featured.playable ? <LiveQuad initial={live} fallback={fallback} /> : fallback}
             </div>
           </section>
         ) : null}

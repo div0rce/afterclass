@@ -2,7 +2,7 @@
 
 // apps/web — the two moving parts of the landing page: a ticking countdown and the live Quad canvas.
 // Both start from server-rendered values (no hydration mismatch) and only then update in the browser.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { colorHexForValue } from '@quad/config';
 import { countdownParts } from './countdown';
 import type { QuadLive } from './quad-live';
@@ -36,8 +36,11 @@ export function formatCoverage(pct: number): string {
 }
 const REFRESH_MS = 30_000;
 
-/** Paints the real Quad snapshot; refreshes it (and the stats) from /live/quad every 30 seconds. */
-export function LiveQuad({ initial }: { readonly initial: QuadLive }) {
+/**
+ * Paints the real Quad snapshot; refreshes it (and the stats) from /live/quad every 30 seconds.
+ * With no initial data it shows `fallback` and keeps retrying, so a brief API outage at render recovers.
+ */
+export function LiveQuad({ initial, fallback }: { readonly initial: QuadLive | null; readonly fallback: ReactNode }) {
   const [live, setLive] = useState(initial);
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -55,7 +58,7 @@ export function LiveQuad({ initial }: { readonly initial: QuadLive }) {
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
+    if (!live || !canvas || !ctx) return;
     canvas.width = live.width;
     canvas.height = live.height;
     ctx.fillStyle = EMPTY;
@@ -66,6 +69,7 @@ export function LiveQuad({ initial }: { readonly initial: QuadLive }) {
     }
   }, [live]);
 
+  if (!live) return fallback;
   const coverage = live.width * live.height > 0 ? (live.painted / (live.width * live.height)) * 100 : 0;
   return (
     <>
@@ -81,8 +85,8 @@ export function LiveQuad({ initial }: { readonly initial: QuadLive }) {
       </div>
       <dl className="ac-stats">
         <div>
-          <dt>Pixels placed</dt>
-          <dd>{live.placements.toLocaleString('en-US')}</dd>
+          <dt>Pixels painted</dt>
+          <dd>{live.painted.toLocaleString('en-US')}</dd>
         </div>
         <div>
           <dt>Canvas painted</dt>
