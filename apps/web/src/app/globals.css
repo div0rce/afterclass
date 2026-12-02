@@ -2072,3 +2072,39 @@ a.quad-home__card:hover {
   font-size: 18px;
   margin: 4px 0 0;
 }
+
+.rutgers-landing.quad-panel { overflow: clip; }
+.rutgers-hero {
+  overflow: clip;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  min-height: clamp(590px, 78vh, 760px);
+  padding: clamp(24px, 4vw, 64px);
+  border-bottom: var(--border-structural) solid var(--ink);
+  margin-bottom: 24px;
+  background: #273b48;
+}
+.rutgers-hero__track { position: absolute; inset: 0 0 -80px; z-index: -1; }
+.rutgers-timelapse {
+  position: sticky;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: min(calc(100% - 80px), 100svh);
+  object-fit: cover;
+  object-position: 70% 50%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.rutgers-hero__copy {
+  width: min(42%, 470px); box-sizing: border-box;
+  padding: clamp(18px, 2.4vw, 34px); background: var(--surface);
+  border: var(--border-structural) solid var(--ink); box-shadow: var(--shadow-board);
+}
+@media (max-width: 780px) {
+  .rutgers-hero { display: block; padding: calc(86vw + 14px) 12px 24px; min-height: 0; }
+
+  .rutgers-hero__copy { width: 100%; max-width: 520px; margin-inline: auto; }
+}
