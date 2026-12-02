@@ -114,7 +114,7 @@ services:
     environment:
       # Set to the public host(s), e.g. "rutgers.example.com", and Caddy obtains a TLS certificate
       # automatically (ports 80 and 443 must be reachable). Unset → plain HTTP on :80 (local/CI).
-      QUAD_SITE_ADDRESS: ${QUAD_SITE_ADDRESS:-}
+      QUAD_SITE_ADDRESS: ${QUAD_SITE_ADDRESS:-:80}
     ports:
       - "${EDGE_PORT:-8088}:80"
       - "${EDGE_TLS_PORT:-8443}:443"
