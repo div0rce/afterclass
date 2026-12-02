@@ -323,6 +323,8 @@ function ButtonCover() {
 interface Cover {
   /** The game's signature color: its featured panel and the edge its cover shows on hover. */
   readonly color: string;
+  /** Type color on top of `color`: white unless the color is too light to carry it. */
+  readonly ink?: string;
   readonly Art: () => ReactElement;
   /** Custom title lettering for the featured panel; the plain name is used without one. */
   readonly Wordmark?: () => ReactElement;
@@ -333,7 +335,7 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   quad: { color: '#cc0033', Art: QuadCover, Wordmark: QuadWordmark },
   rps: { color: '#2743ff', Art: RpsCover },
   sixdegrees: { color: '#ff4d8f', Art: SixDegreesCover },
-  outbreak: { color: LIME, Art: OutbreakCover },
+  outbreak: { color: LIME, ink: INK, Art: OutbreakCover },
   hitman: { color: '#0fa697', Art: HitmanCover },
-  button: { color: '#ffcc00', Art: ButtonCover },
+  button: { color: '#ffcc00', ink: INK, Art: ButtonCover },
 };

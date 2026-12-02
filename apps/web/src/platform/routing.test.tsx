@@ -111,6 +111,12 @@ describe('Landing', () => {
     expect(new Set(hrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
   });
 
+  it('sets dark type on a featured game whose color is light', () => {
+    const allOut = render(WEEK1 + 35 * DAY + 1, games.map((g) => ({ ...g, enabled: true }))); // THE BUTTON's week
+    expect(allOut).toMatch(/class="ac-hero"[^>]*style="--game:#ffcc00;--game-ink:#0b0d1c"/);
+    expect(render(WEEK1 + 1)).toMatch(/class="ac-hero"[^>]*style="--game:#cc0033;--game-ink:#fff"/);
+  });
+
   it('shows "Soon" instead of a date that has passed for a game that is not out yet', () => {
     const html = render(WEEK1 + 8 * DAY); // Dec 9: RPS was due Dec 8 but is still disabled
     expect(html).toContain('Soon');

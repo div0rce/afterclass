@@ -24,7 +24,10 @@ export function formatRelease(iso: string): string {
 /** How far into its painting Quad's mural already is when the page opens. */
 const HEAD_START_MS = 14_000;
 
-const gameColor = (id: string) => ({ '--game': COVERS[id]?.color ?? '#fff' }) as CSSProperties;
+function gameColor(id: string): CSSProperties {
+  const { color = '#1b2052', ink = '#fff' } = COVERS[id] ?? {};
+  return { '--game': color, '--game-ink': ink } as CSSProperties;
+}
 
 function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: number }) {
   const { Art, Wordmark } = COVERS[game.id] ?? {};
