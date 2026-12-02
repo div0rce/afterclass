@@ -1,10 +1,10 @@
-// apps/web — the platform root host only serves the landing page (and its live feed). Any other path
-// there (e.g. /canvas, a tenant route) goes back to "/", since tenant pages need a game/campus host.
+// apps/web — the platform root host only serves the Afterclass homepage. Any other path there (e.g.
+// /canvas, a tenant route) goes back to "/", since tenant pages need a game/campus host.
 import { NextResponse, type NextRequest } from 'next/server';
 import { isPlatformHost } from '@/platform/host';
 
 export function platformRedirect(host: string | null, pathname: string): boolean {
-  return isPlatformHost(host) && pathname !== '/' && pathname !== '/live/quad';
+  return isPlatformHost(host) && pathname !== '/';
 }
 
 export function proxy(request: NextRequest) {

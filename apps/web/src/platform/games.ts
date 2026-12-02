@@ -8,13 +8,6 @@
 import { readFileSync } from 'node:fs';
 
 export type GameStatus = 'upcoming' | 'live' | 'ended' | 'archived';
-export type GamePlatform = 'web' | 'mobile' | 'both';
-
-export interface GameTheme {
-  readonly primary: string;
-  readonly accent: string;
-  readonly background: string;
-}
 
 /** A configured game. `status` here is only an operator override; see `withStatus` for the live one. */
 export interface GameDefinition {
@@ -22,17 +15,11 @@ export interface GameDefinition {
   readonly slug: string;
   readonly name: string;
   readonly tagline: string;
-  readonly description: string;
   readonly week: number;
   readonly releaseAt: string;
   readonly endsAt: string;
-  readonly releaseConfirmed: boolean;
   /** Operator override. Only 'archived' is honored; every other state is derived from the clock. */
   readonly status?: GameStatus;
-  readonly platform: GamePlatform;
-  /** Key into the pixel-art set (`game-art.tsx`). */
-  readonly artwork: string;
-  readonly theme: GameTheme;
   /** Public game URL. Never linked while the game is unreleased or disabled. */
   readonly url: string;
   /** A game that is not enabled is never shown as playable, whatever its dates say. */
@@ -50,85 +37,25 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Fallback Week 01 start when AFTERCLASS_WEEK1_AT is unset (5 pm ET: after class). */
 export const DEFAULT_WEEK1_AT = '2026-12-01T22:00:00.000Z';
 
-type Seed = Omit<GameDefinition, 'releaseAt' | 'endsAt' | 'url' | 'releaseConfirmed' | 'enabled'> & {
+type Seed = Omit<GameDefinition, 'releaseAt' | 'endsAt' | 'url' | 'enabled'> & {
   readonly enabled?: boolean;
 };
 
-// The lineup. Dates are derived (Week 01 + 7 days per week) unless the games file pins them.
+// The lineup. Dates are derived (Week 01 + 7 days per week) unless the games file pins them. Each id
+// also keys the game's cover art (`covers.tsx`).
 const LINEUP: readonly Seed[] = [
-  {
-    id: 'quad',
-    slug: 'quad',
-    name: 'QUAD',
-    tagline: 'One campus. One canvas.',
-    description: 'Place one pixel at a time. Claim territory with your friends and hold it until the week ends.',
-    week: 1,
-    platform: 'web',
-    artwork: 'quad',
-    theme: { primary: '#cc0033', accent: '#ffd23f', background: '#14060a' },
-    enabled: true,
-  },
-  {
-    id: 'rps',
-    slug: 'rps',
-    name: 'RPS',
-    tagline: 'Thousands enter. One wins.',
-    description: 'A campus-wide rock paper scissors bracket. Lose once and you are out.',
-    week: 2,
-    platform: 'web',
-    artwork: 'rps',
-    theme: { primary: '#3ddc97', accent: '#f4f1de', background: '#06130d' },
-  },
-  {
-    id: 'sixdegrees',
-    slug: 'sixdegrees',
-    name: 'SIX DEGREES',
-    tagline: 'How connected is Rutgers?',
-    description: 'Find the shortest chain of friends between any two students on campus.',
-    week: 3,
-    platform: 'web',
-    artwork: 'sixdegrees',
-    theme: { primary: '#5b8cff', accent: '#c6d4ff', background: '#060a18' },
-  },
-  {
-    id: 'outbreak',
-    slug: 'outbreak',
-    name: 'OUTBREAK',
-    tagline: 'A virtual infection spreads across campus.',
-    description: 'Get infected, spread it, or find the cure. Played in person through the app.',
-    week: 4,
-    platform: 'mobile',
-    artwork: 'outbreak',
-    theme: { primary: '#b6ff3b', accent: '#ff5e5b', background: '#0b1205' },
-  },
-  {
-    id: 'hitman',
-    slug: 'hitman',
-    name: 'HITMAN',
-    tagline: 'Hunt. Survive. Be the last player standing.',
-    description: 'You get a target. Someone gets you. Tag yours in person before you are tagged.',
-    week: 5,
-    platform: 'mobile',
-    artwork: 'hitman',
-    theme: { primary: '#e8e8e8', accent: '#ff2e2e', background: '#0d0d0d' },
-  },
-  {
-    id: 'button',
-    slug: 'button',
-    name: 'THE BUTTON',
-    tagline: 'One button. One timer. An entire university.',
-    description: 'A shared timer counts down. Anyone can press the button to reset it, but only once.',
-    week: 6,
-    platform: 'both',
-    artwork: 'button',
-    theme: { primary: '#ff3b30', accent: '#ffcc00', background: '#160505' },
-  },
+  { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true },
+  { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2 },
+  { id: 'sixdegrees', slug: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', week: 3 },
+  { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
+  { id: 'hitman', slug: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', week: 5 },
+  { id: 'button', slug: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", week: 6 },
 ];
 
 type Env = Record<string, string | undefined>;
 
 /** Per-game overrides an operator may set in the JSON file (keyed by game id). */
-type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'releaseConfirmed' | 'status' | 'url' | 'enabled'>>;
+type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>>;
 
 function validIso(value: string | undefined): string | null {
   if (!value) return null;
@@ -161,8 +88,6 @@ export function loadGames(env: Env = process.env): readonly GameDefinition[] {
       ...seed,
       releaseAt,
       endsAt,
-      // Week 01 is the only date fixed by launch itself; later weeks stay "anticipated" until pinned.
-      releaseConfirmed: o.releaseConfirmed ?? seed.week === 1,
       ...(o.status === 'archived' ? { status: 'archived' as const } : {}),
       url: o.url ?? `https://${seed.slug}.${parent}`,
       enabled: o.enabled ?? seed.enabled ?? false,

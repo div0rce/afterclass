@@ -86,7 +86,6 @@ services:
     environment:
       PORT: "3000"
       AFTERCLASS_PLATFORM_HOST: ${AFTERCLASS_PLATFORM_HOST:-}
-      AFTERCLASS_API_ORIGIN: ${AFTERCLASS_API_ORIGIN:-http://api:3000}
       AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}
       AFTERCLASS_GAMES_FILE: ${AFTERCLASS_GAMES_FILE:-}
     # Schedule overrides live on the host in deploy/afterclass/; point AFTERCLASS_GAMES_FILE at the

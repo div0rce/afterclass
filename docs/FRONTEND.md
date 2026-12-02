@@ -67,7 +67,7 @@ Routes are tenant-scoped (the active tenant is resolved upstream, mechanism in `
 | **Report flow** | Client dialog | `B2` | Submits report intent (REST) | Available to participants (`P-JOURNEY-6`) |
 | **Moderator / admin surfaces** | Client **UI shells only** | `B3` (role-gated UX) | Submit intents (REST); read queues | **Authority is server-side**; gating is UX, not security (`FE-INV-10`) |
 | **Terms / Privacy** (`/terms`, `/privacy`) | Server-rendered, static | Public | None | Mirror `TERMS.md` and `PRIVACY.md` (the docs are authoritative); linked from sign-in |
-| **Afterclass platform landing** (`/` on `AFTERCLASS_PLATFORM_HOST` only) | Server-rendered + two client islands | Public | Game registry (`src/platform/games.ts`, read per request) + Quad's public snapshot/meta (server-side, by game host) | Parent-platform page, not a tenant page: other paths on that host redirect to `/`; links only to playable games; shows only real counts. See `MULTI_TENANCY.md` §12a |
+| **Afterclass homepage** (`/` on `AFTERCLASS_PLATFORM_HOST` only) | Server-rendered + two client islands (release countdown; Quad's animated mural, shared with its welcome hero) | Public | Game registry (`src/platform/games.ts`, read per request); no API calls | Parent-platform page, not a tenant page: other paths on that host redirect to `/`. Features the live game with PLAY NOW, then the season's covers (`src/platform/covers.tsx`, drawn in code) with release dates; only a playable game is ever a link. The mural is the same client-side simulation as the Rutgers hero, **not canvas data**. See `MULTI_TENANCY.md` §12a |
 
 ---
 

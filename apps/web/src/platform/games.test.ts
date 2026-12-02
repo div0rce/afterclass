@@ -28,10 +28,8 @@ describe('loadGames', () => {
     expect(games.find((g) => g.id === 'rps')!.releaseAt).toBe('2026-12-08T22:00:00.000Z');
   });
 
-  it('marks only Week 01 confirmed and only Quad enabled by default', () => {
-    const games = loadGames(env);
-    expect(games.filter((g) => g.releaseConfirmed).map((g) => g.id)).toEqual(['quad']);
-    expect(games.filter((g) => g.enabled).map((g) => g.id)).toEqual(['quad']);
+  it('enables only Quad by default', () => {
+    expect(loadGames(env).filter((g) => g.enabled).map((g) => g.id)).toEqual(['quad']);
   });
 
   it('puts each game on its own subdomain of the platform host', () => {
@@ -48,9 +46,9 @@ describe('loadGames', () => {
 
   it('applies operator overrides from AFTERCLASS_GAMES_FILE without a rebuild', () => {
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
-    writeFileSync(file, JSON.stringify({ rps: { releaseAt: '2026-12-09T22:00:00Z', releaseConfirmed: true, enabled: true } }));
+    writeFileSync(file, JSON.stringify({ rps: { releaseAt: '2026-12-09T22:00:00Z', enabled: true } }));
     const rps = loadGames({ ...env, AFTERCLASS_GAMES_FILE: file }).find((g) => g.id === 'rps')!;
-    expect(rps).toMatchObject({ releaseAt: '2026-12-09T22:00:00.000Z', releaseConfirmed: true, enabled: true });
+    expect(rps).toMatchObject({ releaseAt: '2026-12-09T22:00:00.000Z', endsAt: '2026-12-16T22:00:00.000Z', enabled: true });
   });
 
   it('ignores an unreadable games file', () => {

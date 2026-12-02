@@ -1,214 +1,110 @@
-// apps/web — the Afterclass platform landing page (served on the platform root host only).
-// Everything shown comes from the game registry and Quad's real API; unbuilt features say so.
+// apps/web — the Afterclass homepage (served on the platform root host only): the game that is out this
+// week, then the season's covers. Everything shown comes from the game registry, and only a playable
+// game is ever a link.
 import './platform.css';
-import Link from 'next/link';
-import { Archivo } from 'next/font/google';
-import { GameArt } from './game-art';
+import type { CSSProperties } from 'react';
+import { Dela_Gothic_One, Figtree, League_Gothic } from 'next/font/google';
+import { PixelTimelapse } from '@/components/pixel-timelapse';
+import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
-import { Countdown, LiveQuad } from './landing-client';
-import type { QuadLive } from './quad-live';
+import { Countdown } from './landing-client';
 
-const ui = Archivo({ subsets: ['latin'], weight: ['400', '600', '800'], variable: '--font-ui', display: 'swap' });
+const display = Dela_Gothic_One({ subsets: ['latin'], weight: '400', variable: '--font-display', display: 'swap' });
+const text = Figtree({ subsets: ['latin'], variable: '--font-text', display: 'swap' });
+const poster = League_Gothic({ subsets: ['latin'], variable: '--font-poster', display: 'swap' });
 
-/** Afterclass launches at Rutgers, so release times are shown in campus time. */
+/** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
 
+/** "Dec 8" in campus time. */
 export function formatRelease(iso: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: CAMPUS_TZ,
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(new Date(iso));
+  return new Intl.DateTimeFormat('en-US', { timeZone: CAMPUS_TZ, month: 'short', day: 'numeric' }).format(new Date(iso));
 }
 
-const PLATFORM_LABEL: Record<ScheduledGame['platform'], string> = { web: 'Web', mobile: 'Mobile app', both: 'Web + mobile app' };
-const weekLabel = (week: number) => `WEEK ${String(week).padStart(2, '0')}`;
+/** How far into its painting Quad's mural already is when the page opens. */
+const HEAD_START_MS = 14_000;
 
-function stateLabel(g: ScheduledGame): string {
-  if (g.status === 'live') return 'LIVE NOW';
-  if (g.status === 'upcoming') return 'COMING SOON';
-  return g.status === 'archived' ? 'ARCHIVED' : 'ENDED';
-}
+const gameColor = (id: string) => ({ '--game': COVERS[id]?.color ?? '#fff' }) as CSSProperties;
 
-const FEATURES: readonly { readonly text: string; readonly ready: boolean }[] = [
-  { text: 'A new campus-wide game every week', ready: true },
-  { text: 'Free to play', ready: true },
-  { text: 'One account across every game', ready: false },
-  { text: 'Invite three friends to unlock game rewards', ready: false },
-  { text: 'One currency, one shop, for every game', ready: false },
-  { text: 'Cosmetics and collectibles made by players', ready: false },
-  { text: 'Achievements that stay with you', ready: false },
-  { text: 'Optional competitive events, once the rules are cleared', ready: false },
-];
-
-function Cartridge({ game }: { readonly game: ScheduledGame }) {
-  const style = { '--g-primary': game.theme.primary, '--g-accent': game.theme.accent, '--g-bg': game.theme.background } as React.CSSProperties;
-  const body = (
-    <>
-      <div className="ac-cart-art">
-        <GameArt artwork={game.artwork} theme={game.theme} />
-      </div>
-      <div className="ac-cart-body">
-        <p className="ac-cart-week">{weekLabel(game.week)}</p>
-        <h3 className="ac-cart-name">{game.name}</h3>
-        <p className="ac-cart-tagline">{game.tagline}</p>
-        <p className="ac-cart-desc">{game.description}</p>
-        <p className="ac-cart-meta">
-          <span>{PLATFORM_LABEL[game.platform]}</span>
-          <span>
-            {formatRelease(game.releaseAt)}
-            <em className={game.releaseConfirmed ? 'ac-date-confirmed' : 'ac-date-anticipated'}>
-              {game.releaseConfirmed ? 'Confirmed' : 'Anticipated'}
-            </em>
-          </span>
-        </p>
-        <p className={`ac-cart-state ac-state-${game.status}`}>{stateLabel(game)}
-          {game.playable ? <span className="ac-cart-play">Play</span> : null}</p>
-      </div>
-    </>
-  );
+function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: number }) {
+  const { Art, Wordmark } = COVERS[game.id] ?? {};
   return (
-    <li className={`ac-cart${game.playable ? ' ac-cart-playable' : ''}`} style={style}>
+    <section className="ac-hero" aria-labelledby="ac-hero-name" style={gameColor(game.id)}>
+      {/* Quad's art is its own living canvas; any other game shows its cover. */}
+      <div className="ac-hero-art" aria-hidden="true">
+        {game.id === 'quad' ? <PixelTimelapse headStart={HEAD_START_MS} /> : Art ? <Art /> : null}
+      </div>
+      <div className="ac-hero-card">
+        <h2 id="ac-hero-name" className="ac-hero-name">
+          {Wordmark ? <span className="ac-sr">{game.name}</span> : game.name}
+          {Wordmark ? <Wordmark /> : null}
+        </h2>
+        <p className="ac-hero-tagline">{game.tagline}</p>
+        {game.playable ? (
+          <a href={game.url} className="ac-play">
+            Play now
+          </a>
+        ) : (
+          <p className="ac-hero-soon">
+            Starts in <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} starts in`} />
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readonly isNext: boolean; readonly now: number }) {
+  const Art = COVERS[game.id]?.Art;
+  if (!Art) return null; // a game without cover art is not ready to be shown
+  const released = Date.parse(game.releaseAt) <= now;
+  return (
+    <li className="ac-game" style={gameColor(game.id)}>
       {game.playable ? (
-        <a href={game.url} className="ac-cart-link" aria-label={`Play ${game.name}`}>
-          {body}
+        <a href={game.url} className="ac-cover" aria-label={`Play ${game.name}`}>
+          <Art />
         </a>
       ) : (
-        <div className="ac-cart-link" aria-disabled="true">
-          {body}
+        <div className="ac-cover">
+          <Art />
         </div>
       )}
+      <h3 className="ac-sr">{game.name}</h3>
+      <p className="ac-when">
+        {game.playable ? 'Out now' : game.status === 'archived' ? 'Ended' : released ? 'Soon' : <time dateTime={game.releaseAt}>{formatRelease(game.releaseAt)}</time>}
+      </p>
+      <p className="ac-tagline">{game.tagline}</p>
+      {isNext ? (
+        <p className="ac-next">
+          <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} is out in`} />
+        </p>
+      ) : null}
     </li>
   );
 }
 
-export function Landing({ lineup, live, now }: { readonly lineup: Lineup; readonly live: QuadLive | null; readonly now: number }) {
+export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now: number }) {
   const { featured, next, games } = lineup;
-  const signIn = featured?.playable ? `${featured.url}/signin` : null;
-  const fallback = featured ? (
-    <div className="ac-screen ac-screen-art">
-      <GameArt artwork={featured.artwork} theme={featured.theme} size={220} />
-      <p className="ac-screen-note">Live preview unavailable right now.</p>
-    </div>
-  ) : null;
+  const hero = featured ?? next;
   return (
-    <div className={`ac-root ${ui.variable}`}>
-      <header className="ac-nav">
-        <Link href="/" className="ac-wordmark" aria-label="Afterclass home">
-          AFTER<span>CLASS</span>
-        </Link>
-        <nav aria-label="Platform">
-          <ul>
-            <li>
-              <a href="#games">Games</a>
-            </li>
-            <li>
-              <span className="ac-soon" aria-disabled="true">
-                Leaderboards <i>Soon</i>
-              </span>
-            </li>
-            <li>
-              <span className="ac-soon" aria-disabled="true">
-                Shop <i>Soon</i>
-              </span>
-            </li>
-            <li>
-              {signIn ? (
-                <a href={signIn} className="ac-nav-signin">
-                  Sign in
-                </a>
-              ) : (
-                <span className="ac-soon" aria-disabled="true">
-                  Sign in <i>Soon</i>
-                </span>
-              )}
-            </li>
-          </ul>
-        </nav>
+    <div className={`ac-root ${display.variable} ${text.variable} ${poster.variable}`}>
+      <header className="ac-mast">
+        <h1 className="ac-wordmark">Afterclass</h1>
+        <p className="ac-motto">New game every week.</p>
       </header>
 
-      <main>
-        <section className="ac-marquee" aria-labelledby="ac-tagline">
-          <h1 id="ac-tagline">COLLEGE HAS A MULTIPLAYER MODE.</h1>
-          <p>
-            <strong>NEW GAME. EVERY WEEK.</strong> A campus-wide game for Rutgers, a new one every week.
-          </p>
-        </section>
-
-        {featured ? (
-          <section
-            className="ac-hero"
-            aria-labelledby="ac-featured"
-            style={{ '--g-primary': featured.theme.primary, '--g-accent': featured.theme.accent } as React.CSSProperties}
-          >
-            <div className="ac-hero-copy">
-              <p className="ac-hero-week">
-                {weekLabel(featured.week)} <span className={`ac-pill ac-state-${featured.status}`}>{stateLabel(featured)}</span>
-              </p>
-              <h2 id="ac-featured" className="ac-hero-name">
-                {featured.name}
-              </h2>
-              <p className="ac-hero-tagline">{featured.tagline}</p>
-              <p className="ac-hero-desc">{featured.description}</p>
-              {featured.status === 'live' ? (
-                <div className="ac-hero-timer">
-                  <p>Ends in</p>
-                  <Countdown target={featured.endsAt} serverNow={now} label={`${featured.name} ends in`} />
-                </div>
-              ) : null}
-              <a href={featured.url} className="ac-play">
-                PLAY NOW
-              </a>
-            </div>
-            <div className="ac-cabinet">
-              {featured.id === 'quad' && featured.playable ? <LiveQuad initial={live} fallback={fallback} /> : fallback}
-            </div>
-          </section>
-        ) : null}
-
-        <section id="games" className="ac-library" aria-labelledby="ac-library-title">
-          <h2 id="ac-library-title">Select a game</h2>
-          <p className="ac-library-note">Anticipated dates move one week apart and are confirmed closer to release.</p>
-          <ol className="ac-carts">
-            {games.map((g) => (
-              <Cartridge key={g.id} game={g} />
-            ))}
-          </ol>
-        </section>
-
-        <section className="ac-features" aria-labelledby="ac-features-title">
-          <h2 id="ac-features-title">One arcade, many games</h2>
-          <ul>
-            {FEATURES.map((f) => (
-              <li key={f.text} className={f.ready ? 'ac-feature-ready' : undefined}>
-                {f.text}
-                {f.ready ? null : <i>Soon</i>}
-              </li>
-            ))}
-          </ul>
-        </section>
+      <main className="ac-main">
+        {hero ? <Hero game={hero} now={now} /> : null}
+        <ol className="ac-shelf" aria-label="This season's games">
+          {games.map((g) => (
+            <ShelfGame key={g.id} game={g} isNext={next?.id === g.id && hero?.id !== g.id} now={now} />
+          ))}
+        </ol>
       </main>
 
-      <footer className="ac-footer">
+      <footer className="ac-foot">
         <p>Afterclass is a student project. It is not affiliated with Rutgers University.</p>
       </footer>
-
-      {next ? (
-        <aside className="ac-next" aria-label="Next release">
-          <p className="ac-next-game">
-            Next: <strong>{next.name}</strong> <span>{formatRelease(next.releaseAt)}</span>
-            <em>{next.releaseConfirmed ? 'Confirmed' : 'Anticipated'}</em>
-          </p>
-          <Countdown target={next.releaseAt} serverNow={now} label={`${next.name} releases in`} />
-          <span className="ac-soon ac-next-notify" aria-disabled="true">
-            Release alerts <i>Soon</i>
-          </span>
-        </aside>
-      ) : null}
     </div>
   );
 }

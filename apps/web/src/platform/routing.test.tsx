@@ -1,11 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPlatformHost } from './host';
-import { lineup, loadGames } from './games';
+import { COVERS } from './covers';
+import { lineup, loadGames, type GameDefinition } from './games';
 import { platformRedirect } from '../proxy';
-import { fetchQuadLive } from './quad-live';
 
-vi.mock('next/font/google', () => ({ Archivo: () => ({ variable: 'font-ui' }) }));
+vi.mock('next/font/google', () => ({
+  Dela_Gothic_One: () => ({ variable: 'font-display' }),
+  Figtree: () => ({ variable: 'font-text' }),
+  League_Gothic: () => ({ variable: 'font-poster' }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 const { Landing } = await import('./landing');
 
@@ -36,11 +40,11 @@ describe('isPlatformHost', () => {
 });
 
 describe('platform proxy', () => {
-  it('sends other paths on the platform host back to the landing page', () => {
+  it('sends every other path on the platform host back to the homepage', () => {
     vi.stubEnv('AFTERCLASS_PLATFORM_HOST', 'afterclass.lol');
     expect(platformRedirect('afterclass.lol', '/canvas')).toBe(true);
+    expect(platformRedirect('afterclass.lol', '/signin')).toBe(true);
     expect(platformRedirect('afterclass.lol', '/')).toBe(false);
-    expect(platformRedirect('afterclass.lol', '/live/quad')).toBe(false);
   });
 
   it('leaves tenant hosts alone', () => {
@@ -52,61 +56,64 @@ describe('platform proxy', () => {
 
 describe('Landing', () => {
   const WEEK1 = Date.parse('2026-12-01T22:00:00Z');
+  const DAY = 86_400_000;
   const games = loadGames({ ...env, AFTERCLASS_WEEK1_AT: '2026-12-01T22:00:00Z' });
-  const render = (live: Parameters<typeof Landing>[0]['live']) =>
-    renderToStaticMarkup(<Landing lineup={lineup(games, WEEK1 + 3600_000)} live={live} now={WEEK1 + 3600_000} />);
+  const render = (now: number, list: readonly GameDefinition[] = games) => renderToStaticMarkup(<Landing lineup={lineup(list, now)} now={now} />);
+  const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+  const escaped = (text: string) => text.replaceAll("'", '&#x27;');
 
-  it('features Week 01 Quad with PLAY NOW pointing at its subdomain', () => {
-    const html = render(null);
-    expect(html).toContain('COLLEGE HAS A MULTIPLAYER MODE.');
-    expect(html).toContain('NEW GAME. EVERY WEEK.');
-    expect(html).toContain('WEEK 01');
-    expect(html).toContain('LIVE NOW');
-    expect(html).toMatch(/<a href="https:\/\/quad\.afterclass\.lol" class="ac-play">PLAY NOW<\/a>/);
-    expect(html).toContain('href="https://quad.afterclass.lol/signin"');
+  it('opens with the name and the promise', () => {
+    const html = render(WEEK1 + 3600_000);
+    expect(html).toContain('<h1 class="ac-wordmark">Afterclass</h1>');
+    expect(html).toContain('New game every week.');
   });
 
-  it('links only playable games; upcoming ones are COMING SOON with anticipated dates', () => {
-    const html = render(null);
-    const gameLinks = [...html.matchAll(/href="(https:\/\/[a-z]+\.afterclass\.lol)"/g)].map((m) => m[1]);
-    expect(new Set(gameLinks)).toEqual(new Set(['https://quad.afterclass.lol']));
-    expect(html.match(/COMING SOON/g)).toHaveLength(5);
-    expect(html).toContain('Tue, Dec 8, 5:00 PM EST');
-    expect(html.match(/Anticipated/g)?.length).toBeGreaterThanOrEqual(5);
+  it('features live Quad with PLAY NOW pointing at its subdomain', () => {
+    const html = render(WEEK1 + 3600_000);
+    expect(html).toContain('<a href="https://quad.afterclass.lol" class="ac-play">Play now</a>');
+    expect(html).toContain('<canvas'); // Quad's own living canvas is its artwork
   });
 
-  it('shows no numbers when the live canvas is unavailable', () => {
-    const html = render(null);
-    expect(html).not.toContain('Pixels painted');
-    expect(html).toContain('Live preview unavailable right now.');
+  it('shows every game with its cover and tagline', () => {
+    const html = render(WEEK1 + 3600_000);
+    for (const g of games) {
+      expect(COVERS[g.id]).toBeDefined();
+      expect(html).toContain(escaped(g.tagline));
+    }
+    expect(html.match(/class="ac-art"/g)).toHaveLength(games.length);
   });
 
-  it('shows real counts from the live canvas', () => {
-    const html = render({ width: 100, height: 100, palette: 'default', painted: 2500, cells: [] });
-    expect(html).toContain('2,500');
-    expect(html).toContain('25%');
+  it('links only playable games; upcoming ones show release dates a week apart', () => {
+    const html = render(WEEK1 + 3600_000);
+    expect(new Set(hrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
+    expect(html.match(/Out now/g)).toHaveLength(1);
+    for (const date of ['Dec 8', 'Dec 15', 'Dec 22', 'Dec 29', 'Jan 5']) expect(html).toContain(`>${date}</time>`);
   });
 
-  it('never rounds a real but tiny painted share down to zero', async () => {
-    const { formatCoverage } = await import('./landing-client');
-    expect(formatCoverage(17 / 655.36)).toBe('<0.1%');
-    expect(formatCoverage(0)).toBe('0%');
-    expect(formatCoverage(4.26)).toBe('4.3%');
-    expect(formatCoverage(42.6)).toBe('43%');
+  it('counts down to the next release only', () => {
+    const html = render(WEEK1 + 3600_000);
+    expect(html.match(/class="ac-count"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="RPS is out in 6 days 23 hours 0 minutes"');
   });
 
-  it('marks unbuilt platform features as coming soon and has no dead links', () => {
-    const html = render(null);
-    expect(html).toMatch(/Shop <i>Soon<\/i>/);
-    expect(html).toMatch(/Leaderboards <i>Soon<\/i>/);
-    const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
-    for (const href of hrefs) expect(href).toMatch(/^(\/|#games|https:\/\/quad\.afterclass\.lol(\/signin)?)$/);
+  it('before launch, counts down to Quad and links nowhere', () => {
+    const html = render(WEEK1 - 2 * DAY);
+    expect(html).toContain('Starts in');
+    expect(html).toContain('aria-label="QUAD starts in 2 days 0 hours 0 minutes"');
+    expect(html.match(/class="ac-count"/g)).toHaveLength(1);
+    expect(hrefs(html)).toEqual([]);
   });
-});
 
-describe('fetchQuadLive', () => {
-  it('returns null instead of throwing for an unusable API origin', async () => {
-    await expect(fetchQuadLive('https://quad.afterclass.lol', { AFTERCLASS_API_ORIGIN: 'ftp://127.0.0.1:1' })).resolves.toBeNull();
-    await expect(fetchQuadLive('https://quad.afterclass.lol', { AFTERCLASS_API_ORIGIN: 'not a url' })).resolves.toBeNull();
+  it('features the next game with its cover once it is enabled and released', () => {
+    const html = render(WEEK1 + 7 * DAY + 1, games.map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g)));
+    expect(html).toContain('<a href="https://rps.afterclass.lol" class="ac-play">Play now</a>');
+    expect(html).not.toContain('<canvas');
+    expect(new Set(hrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
+  });
+
+  it('shows "Soon" instead of a date that has passed for a game that is not out yet', () => {
+    const html = render(WEEK1 + 8 * DAY); // Dec 9: RPS was due Dec 8 but is still disabled
+    expect(html).toContain('Soon');
+    expect(html).not.toContain('Dec 8');
   });
 });
