@@ -146,7 +146,7 @@ docker compose down
 
 Built and merged to `main`, end to end: the `@quad/*` packages and both apps, realtime, auth, moderation, archives and replay, and dynamic cooldown. Milestone checkpoints **G1 through G5 have passed** and **all MVP acceptance criteria are met and verified** (unit, integration against real Postgres/Redis, and a browser e2e). CI gates every PR (security audit, migration-safety, lint, typecheck, unit, build, integration, load), and the full stack deploys from `docker-compose.prod.yml` behind a Caddy edge proxy.
 
-What's left is launch-stage and external: legal/ToS/university approval and a live cloud target. Live detail lives in [`docs/CHECKPOINTS.md`](docs/CHECKPOINTS.md) and [`docs/ACCEPTANCE_TRACEABILITY.md`](docs/ACCEPTANCE_TRACEABILITY.md).
+What's left is launch-stage: finalizing the [Terms](docs/TERMS.md) and [Privacy Policy](docs/PRIVACY.md) (served at `/terms` and `/privacy`) (no university approval needed; Quad runs as an independent student project), and a live cloud target. Live detail lives in [`docs/CHECKPOINTS.md`](docs/CHECKPOINTS.md) and [`docs/ACCEPTANCE_TRACEABILITY.md`](docs/ACCEPTANCE_TRACEABILITY.md).
 
 ## Contributing
 

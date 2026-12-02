@@ -24,14 +24,14 @@ Public handle/display identity (**`DC2`**); contribution stats (placements, reta
 The owner sees: own settings/preferences, own membership/verification status, own report/moderation-status views (as appropriate). **Own email is visible to self only, never public** (`DC3`). No password (none exists).
 
 ## 6. Public Handle Policy
-**`DC2` public, `DC3` never public** (`P-ATTR-4`, `AUTHENTICATION.md` §14). Whether the handle is a raw NetID, a derived handle, or a chosen display name, and whether it's changeable, is **open (`P-Q-1`)** and owned by product/`AUTHENTICATION.md`; this doc enforces only the `DC2`/`DC3` boundary.
+**`DC2` public, `DC3` never public** (`P-ATTR-4`, `AUTHENTICATION.md` §14). **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; a random `user_<hex>` placeholder until the member changes it in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**. This doc enforces the `DC2`/`DC3` boundary.
 
 ## 7. Profile Stats
 Placements · currently-retained pixels · longest-surviving pixel · current streak · favorite color · per-term contribution · lifetime participation · archive history (which terms the user took part in). All **derived** from analytics/projections (`PROFILE-INV-1`).
 
 ## 8. Heatmap & Privacy Settings
 - **Contribution heatmap** is a per-user view derived by `HEATMAPS.md`, shown per profile privacy.
-- **Privacy settings** (`P-PROF-4`): the user controls what is publicly visible (e.g., show stats/heatmap, leaderboard opt-out) within tenant policy; defaults favor minimal exposure.
+- **Privacy settings** (`P-PROF-4`): the user controls what is publicly visible (e.g., show stats/heatmap; leaderboard placement is **not** optional, per `P-Q-1`) within tenant policy; defaults favor minimal exposure.
 
 ## 9. Moderation Relationship · Tenant Isolation · API/Frontend
 - **Moderation display:** suspended/banned state is shown per policy (e.g., a neutral "account restricted" rather than punitive shaming); identity moderation (handle abuse) handled via `MODERATION.md`. No public shame surface.
@@ -49,7 +49,7 @@ Placements · currently-retained pixels · longest-surviving pixel · current st
 ## 11. Privacy/Security · Failure Modes · Testing
 - **Privacy/Security:** `DC2`-only public; `DC3` self-only; privacy settings honored; tenant-scoped.
 - **Failure modes:** stat projection lag (show last good + freshness note), missing heatmap (degrade), privacy-setting race (default to less exposure).
-- **Testing:** public shows `DC2` only / never `DC3`; privacy settings enforced; stats match projections; tenant isolation; moderation-state display policy; opt-out reflected on leaderboards.
+- **Testing:** public shows `DC2` only / never `DC3`; privacy settings enforced; stats match projections; tenant isolation; moderation-state display policy.
 
 ## 12. Profile Invariants (`PROFILE-INV-*`)
 - **`PROFILE-INV-1`** Profile stats are derived projections, never authoritative.

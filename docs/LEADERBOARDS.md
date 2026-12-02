@@ -39,29 +39,29 @@ All-time term · daily · weekly · **archived-term snapshot** (final rankings f
 Deterministic, stable order: primary metric → earliest-achieved (lower sequence) → stable id. No randomness; ties never reorder between refreshes unless data changes.
 
 ## 8. Public Identity
-**`DC2` only** (public handle/display name); **never `DC3`** (`LEADERBOARD-INV-2`). Honors profile privacy/opt-out (`PROFILES.md`); an opted-out user is excluded from public boards (still counts internally if needed). Opt-out policy is a `PROFILES.md`/product decision (`P-Q-1`).
+**`DC2` only** (public handle/display name); **never `DC3`** (`LEADERBOARD-INV-2`). There is **no leaderboard opt-out**: every active member is ranked (`P-Q-1`, decided).
 
 ## 9. Caching / Freshness · Archive Snapshots
 - **Eventually consistent**, short-TTL cached (`API.md` §17); "today" refreshes promptly; cadence → `PERFORMANCE.md`.
 - **Archived snapshot** is immutable (sealed with the term, `ARCHIVES.md`).
 
 ## 10. Privacy/Security · Failure Modes · Testing
-- **Privacy/Security:** `DC2`-only, no shame metrics public, tenant-scoped (`TENANT-INV-5`), opt-out respected.
+- **Privacy/Security:** `DC2`-only, no shame metrics public, tenant-scoped (`TENANT-INV-5`).
 - **Failure modes:** projection lag (serve last good + flag), rebuild mismatch (rebuild from log), gaming attempt (anti-abuse + audit).
-- **Testing:** category correctness, tie-break determinism, window correctness, archived-snapshot immutability, `DC2`-only/no-`DC3`, no public shame category, tenant isolation, opt-out exclusion.
+- **Testing:** category correctness, tie-break determinism, window correctness, archived-snapshot immutability, `DC2`-only/no-`DC3`, no public shame category, tenant isolation.
 
 ## 11. Decisions Deferred
 | Decision | Owner |
 | --- | --- |
 | Exact metric formulas/windows | `ANALYTICS.md`/product |
-| Opt-out policy + default visibility | `PROFILES.md` (`P-Q-1`) |
+| Ranking policy (no opt-out, decided) | `PROFILES.md` (`P-Q-1`) |
 | Whether "rollbacks received" is computed at all (oversight-only) | `MODERATION.md`/product |
 | Team/group boards | post-MVP (`P-POST-7`) |
 | Refresh cadence/TTL | `PERFORMANCE.md` |
 
 ## 12. Leaderboard Invariants (`LEADERBOARD-INV-*`)
 - **`LEADERBOARD-INV-1`** Leaderboards are derived projections, never authoritative; rebuildable from the log.
-- **`LEADERBOARD-INV-2`** Public entries show `DC2` only; never `DC3`; opt-out respected.
+- **`LEADERBOARD-INV-2`** Public entries show `DC2` only; never `DC3`.
 - **`LEADERBOARD-INV-3`** No public category incentivizes vandalism or exposes a "shame" metric.
 - **`LEADERBOARD-INV-4`** Rankings derive from real attributable activity and resist gaming.
 - **`LEADERBOARD-INV-5`** Tenant-scoped (no global cross-tenant board in MVP); tie-breaking is deterministic.

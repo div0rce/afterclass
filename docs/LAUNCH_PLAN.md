@@ -40,7 +40,7 @@ Launch readiness is the conjunction of these dimensions. Each names its **owning
 ### 2.3 Content-policy dependency: *blocking; owner: tenant + product*
 - A written **content standard** defining what "offensive"/removable means must exist and be approved before public launch, moderation cannot be fair or defensible without it (resolves `P-Q-11`, `P-MOD`).
 - Reporting categories and moderator guidance derive from this policy.
-- **Artifact:** the written standard is **`docs/CONTENT_POLICY.md`** (prohibited categories, the proportionate audited action ladder, due process/appeals), and it is **available to moderators in-app at `/policy`** (linked from the moderator console). What remains for the gate is the tenant's **formal approval** of this baseline.
+- **Artifact:** the written standard is **`docs/CONTENT_POLICY.md`** (prohibited categories, the proportionate audited action ladder, due process/appeals), and it is **available to moderators in-app at `/policy`** (linked from the moderator console). For Rutgers Quad (an independent, student-run deployment) the **operator** owns and approves this baseline; approval is recorded when `TERMS.md`/`PRIVACY.md` are finalized, and users reach it from `/terms`.
 - **Gate:** content policy approved by the tenant and visible to moderators (and, as appropriate, users). **No public launch without it.**
 
 ### 2.4 Analytics / replay / archive readiness: *owner: `ANALYTICS.md`, `REPLAY.md`, `ARCHIVES.md`*
@@ -61,13 +61,16 @@ Launch readiness is the conjunction of these dimensions. Each names its **owning
 - Monitoring/alerting live; on-call and incident response defined; backups + restore drill passed; emergency freeze (`P-ADMIN-7`) tested.
 - **Gate:** an operator can detect, freeze, and recover from a serious incident, and history survives a restore.
 
-### 2.8 Legal / licensing readiness: *blocking open questions; owner: product + university*
-- **Open licensing/legal items that must be resolved before public launch:**
-  - **Software license** for the repo (deferred decision; see `README.md`).
-  - **Terms of Service** and **Privacy Policy** for participants.
-  - **Data/privacy posture** appropriate to student data (e.g., FERPA considerations, what's stored, what's shown publicly, ties to public-handle policy `P-Q-1`).
-  - **University partnership/approval** to operate under the Rutgers identity and use email-domain verification.
-- **Gate:** ToS, privacy policy, and any required university approval are in place; the public-handle/data-exposure policy is decided.
+### 2.8 Legal / licensing readiness: *blocking; owner: operator*
+- **Operating model (decided):** Rutgers Quad runs as an **independent student project, not affiliated with or endorsed by Rutgers**. It uses email-domain verification (no university SSO), so **no university partnership or approval is required**. The Terms and Privacy Policy carry the non-affiliation notice.
+- **Terms of Service:** drafted in **`docs/TERMS.md`** (served at `/terms`).
+- **Privacy Policy:** drafted in **`docs/PRIVACY.md`** (served at `/privacy`). It is grounded in what the system actually stores (email private, handle and placements public, no analytics, a DC-safe access log). FERPA doesn't apply: the operator is not the institution and holds no education records.
+- **Public-handle/data-exposure (`P-Q-1`, decided):** user-chosen handle, email never public, every member ranked (no opt-out).
+- **Software license:** MIT (see `LICENSE` and `README.md`).
+- **Still required before public launch:**
+  - fill the remaining `[BRACKETED]` placeholders (hosting provider, effective date) in the docs and the `/terms` and `/privacy` pages, which are served and linked from sign-in;
+  - an account-deletion procedure matching `PRIVACY.md` §6 (erase the email, anonymize the handle).
+- **Gate:** finalized ToS and privacy policy are live and linked; the deletion procedure exists.
 
 ---
 
@@ -85,7 +88,7 @@ A stage launches only when **all** apply. Any single No-Go blocks the stage.
 | `LG-6` | No open critical/high security issues; tenant isolation verified | §2.6 |
 | `LG-7` | Full archive/replay dry run succeeded on representative data | §2.4 |
 | `LG-8` | Ops: monitoring, on-call, backups+restore drill, emergency freeze all ready | §2.7 |
-| `LG-9` | Legal: ToS, privacy policy, university approval, data-exposure policy resolved | §2.8 |
+| `LG-9` | Legal: ToS and privacy policy live and linked, data-exposure policy resolved, deletion procedure in place | §2.8 |
 | `LG-10` | Rollback/contingency plan rehearsed (see §5) | §5 |
 
 **Decision forum.** Go/no-go is a product-owner call with moderation, security, and operations sign-off recorded. A No-Go triggers fix-forward (see `CHECKPOINTS.md`), not a quiet ship-anyway.
@@ -126,10 +129,10 @@ Product-level signals that the launch is working (not vanity metrics):
 
 ## 7. Open launch questions
 
-- `P-Q-11` **Content policy** ownership/standard (blocking, §2.3).
-- `P-Q-1` **Public-handle/data-exposure** policy (blocking for legal/privacy, §2.8).
-- **University partnership** scope and approval timeline (§2.8), gates the use of Rutgers identity/domains.
-- `P-Q-2` Whether non-members may view read-only at launch (affects reach + privacy messaging).
+- ~~`P-Q-11` Content policy~~: decided. `CONTENT_POLICY.md`, owned and approved by the operator (§2.3).
+- ~~`P-Q-1` Public-handle/data-exposure~~: decided. User-chosen handle, always ranked (§2.8).
+- ~~University partnership~~: not needed. Independent project, email-domain verification (§2.8).
+- ~~`P-Q-2` Read-only viewing~~: decided. Anyone can view; placing requires a verified Rutgers email.
 - First-term **exact dates** vs. semester calendar (§4).
 
 ---
