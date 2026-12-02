@@ -1,27 +1,34 @@
-'use client';
+// The root route. On the Afterclass platform host it is the platform homepage; on every game /
+// university tenant host it is the existing Quad router (signed-in → /home, visitors → /welcome).
+import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { RootRouter } from '@/home/root-router';
+import { isPlatformHost } from '@/platform/host';
+import { lineup, loadGames } from '@/platform/games';
+import { Landing } from '@/platform/landing';
 
-// The root route: routing only (design page map). Signed-in members go to /home; visitors go to the
-// /welcome landing. The server stays authoritative — this is a convenience router, not a gate.
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { fetchSession } from '@/auth/auth-client';
+// The schedule is read per request, so a config change never needs a rebuild.
+export const dynamic = 'force-dynamic';
 
-export default function RootRouter(): React.ReactElement {
-  const router = useRouter();
-  useEffect(() => {
-    let active = true;
-    void fetchSession().then((s) => {
-      if (active) router.replace(s.authenticated ? '/home' : '/welcome');
-    });
-    return () => {
-      active = false;
-    };
-  }, [router]);
-  return (
-    <main className="quad-page">
-      <p className="quad-sr-only" role="status">
-        Loading…
-      </p>
-    </main>
-  );
+/** Request time, read once per render (kept out of the component body for render purity). */
+function requestTime(): number {
+  return Date.now();
+}
+
+async function onPlatform(): Promise<boolean> {
+  return isPlatformHost((await headers()).get('host'));
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  if (!(await onPlatform())) return {};
+  return {
+    title: 'Afterclass',
+    description: 'A new campus-wide game every week. Out now: Quad. One campus, one canvas.',
+  };
+}
+
+export default async function RootPage() {
+  if (!(await onPlatform())) return <RootRouter />;
+  const now = requestTime();
+  return <Landing lineup={lineup(loadGames(), now)} now={now} />;
 }

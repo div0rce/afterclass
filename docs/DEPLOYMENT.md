@@ -85,6 +85,7 @@ flowchart TB
 
 ## 9. Networking & Routing
 - **Host/subdomain tenant routing**: the edge maps Host → tenant (`MULTI_TENANCY.md` §6); **unknown host → no tenant context** (platform landing / reject; `DEPLOY-INV-10`, `TENANT-INV-1`).
+- **Platform root host**: `AFTERCLASS_PLATFORM_HOST` (e.g. `afterclass.lol`) is not a tenant; `apps/web` serves the Afterclass homepage there and redirects every other path to `/`. Route it to the same edge as the game hosts (one tunnel public hostname per host). The homepage reads only the game registry and never calls the API, so tenant isolation is untouched (`MULTI_TENANCY.md` §12a).
 - **Custom-domain future path**: config maps a custom domain → tenant; TLS provisioning per domain (deferred).
 - **TLS everywhere**: HTTPS + **WSS**; the LB must support **WS upgrade** + long-lived connections.
 - **Single-host live deploy** (`docker-compose.prod.yml`): set `QUAD_SITE_ADDRESS` to the public host(s) and publish the edge on 80/443 (`EDGE_PORT=80`, `EDGE_TLS_PORT=443`); Caddy then obtains and renews the TLS certificate itself. Set the same host in `QUAD_TENANT_HOSTS` (`rutgers=<host>`), and the sign-in mail settings (`EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEB_BASE_URL=https://<host>`). With `QUAD_SITE_ADDRESS` unset the edge serves plain HTTP on :80 (local and CI).

@@ -1,0 +1,435 @@
+/* apps/web — the Afterclass homepage. A dark room with lit screens: the page itself is one night
+   color and plain white type, and every bit of color belongs to a game's cover. Scoped under .ac-root
+   so the Quad game pages (same Next app, different host) keep their own styles. */
+
+body:has(.ac-root) {
+  background: #0b0e24;
+}
+
+.ac-root {
+  --night: #0b0e24;
+  --ink: #0b0d1c;
+  --paper: #f7f4ea;
+  --dim: #a3a8c8;
+  --pad: clamp(16px, 3vw, 40px);
+  /* Content width. Type and layout scale from it, so the page keeps its proportions at any size. */
+  --w: calc(100vw - 2 * var(--pad));
+
+  min-height: 100vh;
+  padding: var(--pad);
+  background: var(--night);
+  color: var(--paper);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.35;
+  overflow-x: clip;
+}
+
+.ac-root *,
+.ac-root *::before,
+.ac-root *::after {
+  box-sizing: border-box;
+}
+
+.ac-root :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.ac-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Masthead ---------------------------------------------------------------------------------- */
+
+.ac-mast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+  max-width: var(--w);
+  margin: 0 auto clamp(14px, 2vw, 26px);
+}
+
+.ac-wordmark {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: calc(var(--w) * 0.103);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.ac-motto {
+  margin: 0;
+  font-size: clamp(1.05rem, 1.8vw, 1.5rem);
+  font-weight: 800;
+}
+
+/* ---- This week's game -------------------------------------------------------------------------- */
+
+.ac-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  max-width: var(--w);
+  min-height: clamp(420px, 58vh, 620px);
+  margin: 0 auto;
+  padding: clamp(14px, 2.6vw, 36px);
+  border-radius: clamp(18px, 2.4vw, 32px);
+  background: var(--game);
+  overflow: hidden;
+}
+
+.ac-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+/* Quad's mural (shared with its own welcome page) fills the screen edge to edge. */
+.ac-hero-art .pixel-war-timelapse {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-position: 62% 50%;
+}
+
+/* Any other game: its cover, propped up on its own color above the title. */
+.ac-hero-art .ac-art {
+  position: absolute;
+  top: 5%;
+  left: 50%;
+  width: auto;
+  height: 50%;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  transform: translateX(-50%) rotate(3deg);
+  box-shadow: 10px 10px 0 var(--ink);
+}
+
+.ac-hero-card {
+  padding: clamp(18px, 2.4vw, 30px) clamp(20px, 2.8vw, 36px) clamp(22px, 2.8vw, 34px);
+  border-radius: clamp(14px, 1.8vw, 22px);
+  background: var(--game);
+  color: var(--game-ink);
+  box-shadow: 10px 10px 0 var(--ink);
+}
+
+.ac-hero-card :focus-visible {
+  outline-color: var(--game-ink);
+}
+
+.ac-hero-name {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2.6rem, 6vw, 4.6rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.ac-quad-wordmark {
+  display: block;
+  width: clamp(210px, 23vw, 330px);
+}
+
+.ac-hero-tagline {
+  margin: 0.7em 0 1.1em;
+  font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+  font-weight: 700;
+}
+
+.ac-play {
+  display: inline-block;
+  padding: 0.62em 1.5em 0.7em;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.2rem, 2vw, 1.65rem);
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  box-shadow: 0 7px 0 var(--ink);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
+}
+
+.ac-play:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 0 var(--ink);
+}
+
+.ac-play:active {
+  transform: translateY(7px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.ac-hero-soon {
+  margin: 0;
+  font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+  font-weight: 800;
+}
+
+.ac-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- The season's covers ----------------------------------------------------------------------- */
+
+.ac-shelf {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(28px, 3.4vw, 44px) clamp(14px, 1.8vw, 26px);
+  max-width: var(--w);
+  margin: clamp(30px, 4.4vw, 60px) auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-cover {
+  display: block;
+  aspect-ratio: 3 / 4;
+  border-radius: clamp(10px, 1.2vw, 16px);
+  overflow: hidden;
+  box-shadow: 0 0 0 var(--game);
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1.5),
+    box-shadow 180ms cubic-bezier(0.2, 0.9, 0.3, 1.5);
+}
+
+a.ac-cover:active {
+  transform: scale(0.97);
+}
+
+.ac-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ac-art-display {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+}
+
+.ac-art-poster {
+  font-family: var(--font-poster), Impact, sans-serif;
+}
+
+.ac-art-pixel {
+  font-family: var(--font-pixel), monospace;
+}
+
+.ac-when {
+  margin: 14px 0 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.1rem, 1.7vw, 1.45rem);
+  line-height: 1.1;
+}
+
+.ac-tagline {
+  margin: 4px 0 0;
+  color: var(--dim);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+.ac-next {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+/* ---- Covers answer the pointer ------------------------------------------------------------------ */
+
+.ac-b-reset {
+  opacity: 0;
+}
+
+.ac-q-drop {
+  opacity: 0;
+}
+
+.ac-h-mark {
+  stroke-dasharray: 1;
+}
+
+.ac-b-cap,
+.ac-h-eyes,
+.ac-q-cursor {
+  transition: transform 140ms ease-out;
+}
+
+@media (hover: hover) {
+  .ac-game:hover .ac-cover {
+    transform: translate(-5px, -6px) rotate(-1.2deg);
+    box-shadow: 9px 10px 0 var(--game);
+  }
+
+  .ac-game:hover .ac-b-cap {
+    transform: translateY(12px);
+  }
+  .ac-game:hover .ac-b-low {
+    opacity: 0;
+  }
+  .ac-game:hover .ac-b-reset {
+    opacity: 1;
+  }
+
+  .ac-game:hover .ac-q-drop {
+    opacity: 1;
+  }
+  .ac-game:hover .ac-q-cursor {
+    transform: translate(3px, 3px);
+  }
+
+  .ac-game:hover .ac-h-eyes {
+    transform: translateX(-9px);
+  }
+  .ac-game:hover .ac-h-mark {
+    animation: ac-draw 520ms ease-out both;
+  }
+
+  .ac-game:hover .ac-r-hand {
+    animation: ac-shake 620ms ease-in-out both;
+  }
+
+  .ac-game:hover .ac-s-link {
+    animation: ac-pulse 520ms ease-out both;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .ac-game:hover .ac-o-germ {
+    animation: ac-wobble 700ms ease-in-out both;
+  }
+}
+
+@keyframes ac-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ac-shake {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  20%,
+  60% {
+    transform: translateY(-11px);
+  }
+  40%,
+  80% {
+    transform: translateY(5px);
+  }
+}
+
+@keyframes ac-pulse {
+  40% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes ac-wobble {
+  25% {
+    transform: rotate(-9deg) scale(1.05);
+  }
+  60% {
+    transform: rotate(7deg) scale(1.05);
+  }
+}
+
+/* ---- Footer ------------------------------------------------------------------------------------ */
+
+.ac-foot {
+  max-width: var(--w);
+  margin: clamp(48px, 7vw, 96px) auto 0;
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+
+.ac-foot p {
+  margin: 0;
+}
+
+/* ---- Wide screens: this week's game beside the season, all in one view --------------------------- */
+
+@media (min-width: 1100px) {
+  .ac-root {
+    /* Also bounded by the window's height, so both rows of covers stay in view on a laptop. */
+    --w: min(100vw - 2 * var(--pad), 1680px, max(960px, (100vh - 250px) * 2.1));
+  }
+
+  .ac-wordmark {
+    font-size: calc(var(--w) * 0.066);
+  }
+
+  .ac-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: calc(var(--w) * 0.026);
+    max-width: var(--w);
+    margin: 0 auto;
+  }
+
+  .ac-hero {
+    min-height: 0;
+    margin: 0;
+  }
+
+  .ac-shelf {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: calc(var(--w) * 0.026) calc(var(--w) * 0.018);
+    align-content: space-between;
+    margin: 0;
+  }
+}
+
+/* ---- Smaller screens --------------------------------------------------------------------------- */
+
+@media (max-width: 1099px) {
+  .ac-shelf {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .ac-shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ac-hero {
+    min-height: min(128vw, 76vh);
+  }
+
+  .ac-hero-card {
+    width: 100%;
+    box-shadow: 7px 7px 0 var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-root *,
+  .ac-root *::before,
+  .ac-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
