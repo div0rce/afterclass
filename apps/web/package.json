@@ -7,15 +7,15 @@
     "@quad/config": "workspace:*",
     "@quad/core": "workspace:*",
     "@quad/render": "workspace:*",
-    "next": "^16",
-    "react": "^19",
-    "react-dom": "^19"
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "vitest": "^3"
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "vitest": "^3.2.7"
   },
   "scripts": {
     "dev": "next dev",

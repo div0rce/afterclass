@@ -63,9 +63,9 @@ export interface BuildAppOptions {
    * Trust `X-Forwarded-*` so `request.ip` resolves the real client behind a proxy/load balancer
    * (production topology, DEPLOYMENT.md). Required for correct per-IP rate limiting of anonymous
    * traffic — otherwise every client shares the proxy socket IP. Default false (direct connections).
-   * Set to a trusted proxy IP/CIDR (or hop count) rather than `true` when not solely behind the LB.
+   * Set to a trusted proxy IP/CIDR rather than `true` when not solely behind the LB.
    */
-  readonly trustProxy?: boolean | string | number;
+  readonly trustProxy?: boolean | string;
   /** Max request body size in bytes (defense-in-depth — every endpoint takes tiny JSON). Default 16 KiB. */
   readonly bodyLimitBytes?: number;
   /** Request-metrics registry (default a fresh one). Inject to read counters in tests. */
