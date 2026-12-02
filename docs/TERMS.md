@@ -34,8 +34,8 @@ you don't agree, don't use Quad.
 
 ## 4. Your handle
 
-You choose a public handle (3 to 24 letters, numbers, underscores or hyphens). You can change it later
-in settings. Your email address is never shown publicly. Don't pick a handle that impersonates
+You get a random placeholder handle when you first sign in, and you can change it in settings to one you
+choose (3 to 24 letters, numbers, underscores or hyphens). Your email address is never shown publicly. Don't pick a handle that impersonates
 someone, is offensive, or reveals private information. We may change or remove a handle that breaks
 these Terms.
 

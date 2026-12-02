@@ -208,7 +208,7 @@ sequenceDiagram
 
 - **`DC2` is the public face**: attribution, profiles, leaderboards show the public handle/display name only.
 - **`DC3` (email) is private**: used for verification + authorized access; **never public** (`AUTH-INV-6`).
-- **Handle policy (`P-Q-1`, decided):** the handle is user-chosen (3–24 letters, numbers, `_` or `-`), set at onboarding and changeable in settings; it is never derived from the NetID or email. Auth still enforces that **the email is never the public identifier**.
+- **Handle policy (`P-Q-1`, decided):** the handle is user-chosen (3–24 letters, numbers, `_` or `-`). First verification assigns a random `user_<hex>` placeholder, which the member can change in settings; it is never derived from the NetID or email. Auth still enforces that **the email is never the public identifier**.
 
 ---
 

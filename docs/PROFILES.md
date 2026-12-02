@@ -24,7 +24,7 @@ Public handle/display identity (**`DC2`**); contribution stats (placements, reta
 The owner sees: own settings/preferences, own membership/verification status, own report/moderation-status views (as appropriate). **Own email is visible to self only, never public** (`DC3`). No password (none exists).
 
 ## 6. Public Handle Policy
-**`DC2` public, `DC3` never public** (`P-ATTR-4`, `AUTHENTICATION.md` §14). **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; set at onboarding, changeable in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**. This doc enforces the `DC2`/`DC3` boundary.
+**`DC2` public, `DC3` never public** (`P-ATTR-4`, `AUTHENTICATION.md` §14). **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; a random `user_<hex>` placeholder until the member changes it in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**. This doc enforces the `DC2`/`DC3` boundary.
 
 ## 7. Profile Stats
 Placements · currently-retained pixels · longest-surviving pixel · current streak · favorite color · per-term contribution · lifetime participation · archive history (which terms the user took part in). All **derived** from analytics/projections (`PROFILE-INV-1`).

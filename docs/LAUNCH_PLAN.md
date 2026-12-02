@@ -66,7 +66,7 @@ Launch readiness is the conjunction of these dimensions. Each names its **owning
 - **Terms of Service:** drafted in **`docs/TERMS.md`** (served at `/terms`).
 - **Privacy Policy:** drafted in **`docs/PRIVACY.md`** (served at `/privacy`). It is grounded in what the system actually stores (email private, handle and placements public, no analytics, a DC-safe access log). FERPA doesn't apply: the operator is not the institution and holds no education records.
 - **Public-handle/data-exposure (`P-Q-1`, decided):** user-chosen handle, email never public, every member ranked (no opt-out).
-- **Software license:** not required while the repository is private (see `README.md`).
+- **Software license:** MIT (see `LICENSE` and `README.md`).
 - **Still required before public launch:**
   - fill the remaining `[BRACKETED]` placeholders (hosting provider, effective date) in the docs and the `/terms` and `/privacy` pages, which are served and linked from sign-in;
   - an account-deletion procedure matching `PRIVACY.md` §6 (erase the email, anonymize the handle).

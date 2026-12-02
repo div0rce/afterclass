@@ -66,8 +66,8 @@ export default async function TermsPage(): Promise<React.ReactElement> {
 
           <h2>4. Your handle</h2>
           <p>
-            You choose a public handle (3 to 24 letters, numbers, underscores or hyphens). You can change it later in
-            settings. Your email address is never shown publicly. Don&apos;t pick a handle that impersonates someone, is
+            You get a random placeholder handle when you first sign in, and you can change it in settings to one you
+            choose (3 to 24 letters, numbers, underscores or hyphens). Your email address is never shown publicly. Don&apos;t pick a handle that impersonates someone, is
             offensive, or reveals private information. We may change or remove a handle that breaks these Terms.
           </p>
 

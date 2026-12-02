@@ -330,7 +330,7 @@ MVP is acceptable only if all hold (each is testable; specs translate these into
 
 Genuine product decisions to resolve before or during the relevant milestone (not architecture details):
 
-- **`P-Q-1` Public handle policy.** Is the public handle the raw NetID, a derived handle, or a user-chosen display name? Default visibility? (Privacy vs. accountability trade-off; affects §9–§11.) **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; set at onboarding, changeable in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**.
+- **`P-Q-1` Public handle policy.** Is the public handle the raw NetID, a derived handle, or a user-chosen display name? Default visibility? (Privacy vs. accountability trade-off; affects §9–§11.) **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; a random `user_<hex>` placeholder until the member changes it in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**.
 - **`P-Q-2` Read-only access for non-members.** Can unverified visitors view the live canvas/replays, or is everything gated behind verification? **Decided:** yes, anyone can view; placing requires a verified Rutgers email.
 - **`P-Q-3` Canvas dimensions & growth.** Default size per tenant; does the canvas ever expand mid-term, or is it fixed for the term?
 - **`P-Q-4` Term cadence generalization.** Commit to "semester" for MVP, or model arbitrary terms now (affects multi-tenant breadth)?
