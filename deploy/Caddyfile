@@ -2,12 +2,14 @@
 # `/api/*` (including the WebSocket at /api/v1/canvas/current/ws) → the API; everything else → the
 # Next.js app. Caddy v2 preserves the incoming Host header by default, so the API resolves the tenant
 # from it (no default tenant; TENANT-INV-1) — and upgrades WebSocket connections automatically.
-# QUAD_EDGE_TRUSTED_PROXIES: proxies in front of the edge whose X-Forwarded-For is kept (e.g.
-# private_ranges behind a Cloudflare Tunnel). Default trusts only loopback, so a direct client can't
-# spoof its IP past the per-IP rate limit.
+# QUAD_EDGE_TRUSTED_PROXIES: proxies in front of the edge (e.g. private_ranges behind a Cloudflare
+# Tunnel). The client IP is the rightmost X-Forwarded-For entry that is NOT a trusted proxy
+# (trusted_proxies_strict), and upstreams receive only that one verified address, so a client can't
+# prepend a fake entry to slip past the per-IP rate limit. Default trusts only loopback.
 {
 	servers {
 		trusted_proxies static {$QUAD_EDGE_TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
 	}
 }
 
@@ -15,10 +17,14 @@
 {$QUAD_SITE_ADDRESS::80} {
 	@api path /api/*
 	handle @api {
-		reverse_proxy api:3000
+		reverse_proxy api:3000 {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 }
