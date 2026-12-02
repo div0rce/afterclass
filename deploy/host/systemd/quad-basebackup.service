@@ -1,0 +1,5 @@
+[Unit]
+Description=Quad weekly base backup (PITR)
+[Service]
+Type=oneshot
+ExecStart=%h/quad/bin/basebackup.sh

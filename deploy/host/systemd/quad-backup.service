@@ -1,0 +1,5 @@
+[Unit]
+Description=Quad nightly database backup
+[Service]
+Type=oneshot
+ExecStart=%h/quad/bin/backup.sh

@@ -1,0 +1,7 @@
+[Unit]
+Description=Quad Postgres 17
+[Service]
+ExecStart=%h/quad/env/bin/postgres -D %h/quad/data/pg
+Restart=always
+[Install]
+WantedBy=default.target

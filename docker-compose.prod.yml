@@ -65,6 +65,12 @@ services:
       # Opt-in DEV knob: log the masked verification link token so sign-in works without a mail
       # provider. Leave 0 anywhere real; tokens in logs are a secret-hygiene risk.
       QUAD_LOG_MAIL_TOKEN: ${QUAD_LOG_MAIL_TOKEN:-0}
+      # Sign-in email (Resend). Unset → the API logs that mail is not configured (dev only).
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      WEB_BASE_URL: ${WEB_BASE_URL:-}
+      QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
     # Loopback-only: reachable on the host for debugging, NOT off-host. Only the edge proxy is published
     # publicly — otherwise a direct caller could spoof X-Forwarded-For (with TRUST_PROXY=true) and bypass
     # the per-IP rate limit. To expose the API directly, pin TRUST_PROXY to the edge's IP/CIDR instead.
@@ -85,6 +91,7 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       PORT: "3000"
+      QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
       AFTERCLASS_PLATFORM_HOST: ${AFTERCLASS_PLATFORM_HOST:-}
       AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}
       AFTERCLASS_GAMES_FILE: ${AFTERCLASS_GAMES_FILE:-}
@@ -111,13 +118,34 @@ services:
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - quad_caddy:/data
+    environment:
+      # Set to the public host(s), e.g. "rutgers.example.com", and Caddy obtains a TLS certificate
+      # automatically (ports 80 and 443 must be reachable). Unset → plain HTTP on :80 (local/CI).
+      QUAD_SITE_ADDRESS: ${QUAD_SITE_ADDRESS:-:80}
+      QUAD_EDGE_TRUSTED_PROXIES: ${QUAD_EDGE_TRUSTED_PROXIES:-127.0.0.1/32}
     ports:
       - "${EDGE_PORT:-8088}:80"
+      - "${EDGE_TLS_PORT:-8443}:443"
     depends_on:
       web:
         condition: service_healthy
       api:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Optional (profile `tunnel`): publish the edge through a Cloudflare Tunnel instead of open ports.
+  # Cloudflare terminates HTTPS; point the tunnel's public hostname at http://edge:80, keep
+  # QUAD_SITE_ADDRESS=:80, bind EDGE_PORT to loopback, and set QUAD_EDGE_TRUSTED_PROXIES=private_ranges.
+  #   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile tunnel up -d
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      edge:
+        condition: service_started
+    profiles: ["tunnel"]
     restart: unless-stopped
 
 volumes:

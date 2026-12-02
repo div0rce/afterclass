@@ -1,0 +1,5 @@
+[Unit]
+Description=Quad health check
+[Service]
+Type=oneshot
+ExecStart=%h/quad/bin/healthcheck.sh

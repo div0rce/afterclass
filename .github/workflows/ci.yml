@@ -49,6 +49,10 @@ jobs:
       - name: Migration safety
         run: pnpm check:migrations
 
+      # The operator host's switch, switch-back and release lock, against stand-in services.
+      - name: Host release script
+        run: bash deploy/host/release.test.sh
+
       # Turbo schedules independent workspace checks in parallel while respecting package build
       # dependencies. The root ESLint invocation covers scripts/config outside workspaces.
       - name: Lint, typecheck, and unit tests

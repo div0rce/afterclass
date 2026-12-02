@@ -1,0 +1,10 @@
+[Unit]
+Description=Quad edge (Caddy)
+After=quad-web.service quad-api.service
+[Service]
+EnvironmentFile=%h/quad/quad.env
+ExecStart=%h/quad/bin/caddy run --config %h/quad/current/Caddyfile --adapter caddyfile
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=default.target

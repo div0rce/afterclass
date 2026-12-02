@@ -1,0 +1,13 @@
+[Unit]
+Description=Quad API
+After=quad-postgres.service quad-redis.service
+Requires=quad-postgres.service quad-redis.service
+[Service]
+EnvironmentFile=%h/quad/quad.env
+Environment=HOST=127.0.0.1 PORT=3001
+WorkingDirectory=%h/quad/current/api
+ExecStart=%h/quad/bin/node dist/index.js
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=default.target

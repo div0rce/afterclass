@@ -1,0 +1,12 @@
+[Unit]
+Description=Quad web
+After=quad-api.service
+[Service]
+EnvironmentFile=%h/quad/quad.env
+Environment=HOSTNAME=127.0.0.1 PORT=3002
+WorkingDirectory=%h/quad/current/web
+ExecStart=%h/quad/bin/node apps/web/server.js
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=default.target
