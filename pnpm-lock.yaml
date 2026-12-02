@@ -6,7 +6,7 @@ settings:
   injectWorkspacePackages: true
 
 overrides:
-  tinypool: '>=2.1.2'
+  tinypool: ^2.1.2
   effect: ^3.22.1
 
 importers:
