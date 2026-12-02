@@ -66,6 +66,7 @@ Routes are tenant-scoped (the active tenant is resolved upstream, mechanism in `
 | **Replay** (per-term) | Client | Public/`B2` | REST/asset (replay data) | Play/pause/scrub/speed/jump (`P-REPLAY-2`) |
 | **Report flow** | Client dialog | `B2` | Submits report intent (REST) | Available to participants (`P-JOURNEY-6`) |
 | **Moderator / admin surfaces** | Client **UI shells only** | `B3` (role-gated UX) | Submit intents (REST); read queues | **Authority is server-side**; gating is UX, not security (`FE-INV-10`) |
+| **Terms / Privacy** (`/terms`, `/privacy`) | Server-rendered, static | Public | None | Mirror `TERMS.md` and `PRIVACY.md` (the docs are authoritative); linked from sign-in |
 
 ---
 

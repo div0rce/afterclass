@@ -108,7 +108,7 @@ Each link is built and verified per layer; integration is Docker-backed against 
 
 **Deploy, verified end-to-end:** `docker-compose.prod.yml` runs Postgres + Redis + a one-shot migrate + the API + the web (Next standalone) + a Caddy edge proxy (one origin: `/api/*` and the WebSocket → api by tenant Host, else → web). Built the images, brought the stack up, and confirmed migrate exit 0 → API `/readyz` 200 → web `/` 200 → through the edge, tenant Host resolves and an unknown Host → 404.
 
-**Remaining for G6:** `LG-9` (legal/ToS/university approval) and the live cloud deployment itself, both external/organizational. On-call wiring pairs with the live target.
+**Remaining for G6:** `LG-9`: the ToS and privacy policy are drafted (`TERMS.md`, `PRIVACY.md`); no university approval is needed (independent project, `LAUNCH_PLAN.md` §2.8). They are served at `/terms` and `/privacy` and linked from sign-in; what is left is filling the hosting-provider and effective-date placeholders and an account-deletion procedure. The live cloud deployment is also still to do. On-call wiring pairs with the live target.
 
 ## 5. Checkpoint Template
 

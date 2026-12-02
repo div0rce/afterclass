@@ -127,6 +127,10 @@ export default function SignInPage(): React.ReactElement {
                 >
                   {busy ? 'Sending…' : 'Email me a link'}
                 </button>
+                <p style={{ fontSize: 16, color: 'var(--muted-tag)', margin: '12px 0 0', textAlign: 'center' }}>
+                  By signing in you agree to the <a href="/terms">Terms</a> and{' '}
+                  <a href="/privacy">Privacy Policy</a>.
+                </p>
               </form>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>

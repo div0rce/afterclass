@@ -208,7 +208,7 @@ sequenceDiagram
 
 - **`DC2` is the public face**: attribution, profiles, leaderboards show the public handle/display name only.
 - **`DC3` (email) is private**: used for verification + authorized access; **never public** (`AUTH-INV-6`).
-- **Unresolved handle questions (`P-Q-1`):** is the handle the raw NetID, a derived handle, or a user-chosen display name? What is the default visibility, and may users change it? These are **product decisions** (privacy ↔ accountability) consumed by `PROFILES.md`; auth enforces only that **the email is never the public identifier**.
+- **Handle policy (`P-Q-1`, decided):** the handle is user-chosen (3–24 letters, numbers, `_` or `-`), set at onboarding and changeable in settings; it is never derived from the NetID or email. Auth still enforces that **the email is never the public identifier**.
 
 ---
 

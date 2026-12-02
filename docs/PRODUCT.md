@@ -330,8 +330,8 @@ MVP is acceptable only if all hold (each is testable; specs translate these into
 
 Genuine product decisions to resolve before or during the relevant milestone (not architecture details):
 
-- **`P-Q-1` Public handle policy.** Is the public handle the raw NetID, a derived handle, or a user-chosen display name? Default visibility? (Privacy vs. accountability trade-off; affects §9–§11.)
-- **`P-Q-2` Read-only access for non-members.** Can unverified visitors view the live canvas/replays, or is everything gated behind verification?
+- **`P-Q-1` Public handle policy.** Is the public handle the raw NetID, a derived handle, or a user-chosen display name? Default visibility? (Privacy vs. accountability trade-off; affects §9–§11.) **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; set at onboarding, changeable in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**.
+- **`P-Q-2` Read-only access for non-members.** Can unverified visitors view the live canvas/replays, or is everything gated behind verification? **Decided:** yes, anyone can view; placing requires a verified Rutgers email.
 - **`P-Q-3` Canvas dimensions & growth.** Default size per tenant; does the canvas ever expand mid-term, or is it fixed for the term?
 - **`P-Q-4` Term cadence generalization.** Commit to "semester" for MVP, or model arbitrary terms now (affects multi-tenant breadth)?
 - **`P-Q-5` Moderator sourcing & scope.** Who can be a moderator (staff, elected students), and what's the exact permission ladder vs. admins?
@@ -340,7 +340,7 @@ Genuine product decisions to resolve before or during the relevant milestone (no
 - **`P-Q-8` Multi-account/device limits vs. shared campus networks.** How aggressive can device/IP limits be without harming legitimate dorm/library users? (Product tolerance feeds `SECURITY.md`.)
 - **`P-Q-9` Cooldown transparency.** Do we show *why* the cooldown is at its current value (e.g., "high activity"), or just the number?
 - **`P-Q-10` Final-image & replay sharing.** What sharing/export is in scope for MVP vs. post-MVP (`P-REPLAY-5`, `P-POST-5`)?
-- **`P-Q-11` Content policy.** What is the tenant's content standard (the basis for "offensive"), and who owns it?
+- **`P-Q-11` Content policy.** What is the tenant's content standard (the basis for "offensive"), and who owns it? **Decided:** `CONTENT_POLICY.md` is the standard, owned and approved by the operator.
 
 ---
 
