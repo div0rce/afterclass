@@ -15,8 +15,11 @@ export function Countdown({ target, serverNow, label }: { readonly target: strin
   const router = useRouter();
   useEffect(() => {
     if (Date.parse(target) <= serverNow) return; // already at zero: nothing to tick or refresh
+    // Tick on the server's clock (elapsed time since render), so a browser clock that runs ahead can't
+    // reach zero early and refresh while the server still says "upcoming".
+    const skew = serverNow - Date.now();
     const id = setInterval(() => {
-      const t = Date.now();
+      const t = Date.now() + skew;
       setNow(t);
       // At zero the lineup changes (a game goes live or ends): re-render the page once from the server.
       if (Date.parse(target) <= t) {
