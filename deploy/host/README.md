@@ -9,9 +9,11 @@ units. Public traffic arrives over a Cloudflare Tunnel, so no inbound ports are 
 | Path | What |
 | --- | --- |
 | `env/` | Postgres 17 and Redis from conda-forge (`micromamba create -p ~/quad/env -c conda-forge postgresql=17 redis-server`) |
-| `bin/` | `node` (symlink to nvm's Node 22), `caddy`, `cloudflared`, and the scripts in this folder |
+| `bin/` | `node` (symlink to nvm's Node 22), `caddy`, `cloudflared`, and the scripts in this folder (`release.sh` refreshes its own copy on every release) |
 | `quad.env` | Secrets and settings, mode 600. Keys: see below |
-| `releases/<stamp>/`, `current` | `pnpm deploy` trees (`api`, `db`) plus the Next standalone `web` and `Caddyfile`; `current` is a symlink |
+| `app.new/` | The source tree `ship.sh` sends, with its own `node_modules`; releases are built here |
+| `releases/<stamp>/`, `current` | `pnpm deploy` trees (`api`, `db`) plus the Next standalone `web`, `Caddyfile` and `REVISION` (the commit); `current` is a symlink |
+| `run/previous-release` | Where `release.sh rollback` goes |
 | `data/pg`, `data/redis` | Database files |
 | `wal/`, `base/`, `backups/` | WAL archive, weekly base backups, nightly logical dumps |
 | `tunnel.token` | Cloudflare Tunnel token, mode 600. `quad-tunnel` starts only when it exists |
@@ -40,7 +42,16 @@ All long-running units use `Restart=always`.
 `QUAD_DYNAMIC_COOLDOWN=1`, `QUAD_LOG_MAIL_TOKEN=0`, `QUAD_TENANT_HOSTS` (`rutgers=<public host>`),
 `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEB_BASE_URL` (`https://<public host>`),
 `QUAD_SITE_ADDRESS=:8088`, `QUAD_EDGE_BIND=127.0.0.1` (only the tunnel reaches the edge), `QUAD_API_UPSTREAM=127.0.0.1:3001`, `QUAD_WEB_UPSTREAM=127.0.0.1:3002`,
-`QUAD_EDGE_TRUSTED_PROXIES=127.0.0.1/32` (cloudflared connects over loopback), `QUAD_ALERT_TO`.
+`QUAD_EDGE_TRUSTED_PROXIES=127.0.0.1/32` (cloudflared connects over loopback), `QUAD_ALERT_TO`,
+`AFTERCLASS_PLATFORM_HOST` (the root host that serves the Afterclass homepage), `AFTERCLASS_WEEK1_AT`,
+and optionally `AFTERCLASS_GAMES_FILE` (`docs/MULTI_TENANCY.md` §12a).
+
+Who reads what: the api and web units and the edge load the whole file; `backup.sh`, `basebackup.sh`
+(`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) source it.
+Nothing else belongs here. The tunnel token lives only in `tunnel.token`, so the services never
+see it. Before removing a key, check that no release you might roll back to still reads it
+(`grep -rl <KEY> ~/quad/releases/*/api/dist ~/quad/releases/*/web/apps/web/.next/server`) and keep a
+dated copy of the file (`cp -p quad.env quad.env.bak-<date>`): restoring that copy is the way back.
 
 ## Point-in-time recovery
 
@@ -62,14 +73,42 @@ Not yet covered: copies held off this machine (`docs/DISASTER_RECOVERY.md`).
 
 ## Deploy a release
 
+From a checkout on the machine you develop on:
+
 ```bash
-set -e  # a failed step, migration included, stops before `current` moves or anything restarts
-pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=api --filter=web
-pnpm --filter api deploy --prod $R/api && cp apps/api/package.json $R/api/
-pnpm --filter @quad/db deploy $R/db
-cp -r apps/web/.next/standalone $R/web && cp -r apps/web/.next/static $R/web/apps/web/.next/
-cp deploy/Caddyfile $R/
-(set -a; . ~/quad/quad.env; set +a; cd $R/db && node node_modules/prisma/build/index.js migrate deploy)
-ln -sfn $R ~/quad/current
-systemctl --user restart quad-api quad-web quad-edge
+deploy/host/ship.sh <ssh host>                    # origin/main
+deploy/host/ship.sh <ssh host> <git ref> --stage  # build and prove it, but do not switch
 ```
+
+`ship.sh` sends the committed tree at that ref to `~/quad/app.new` (never the working tree), records
+the commit in `REVISION`, and runs `release.sh` there. `release.sh`:
+
+1. Builds a new `releases/<stamp>/`. When the ref changes nothing the API runs (`apps/api`, the
+   packages it depends on, the lockfile), only the web app is rebuilt and the `api` and `db` trees
+   are hard-linked from the live release, so the API and its open WebSockets are never restarted.
+2. Refuses an edge config that does not read this host's upstreams.
+3. For a full release: runs `backup.sh`, applies migrations, and starts the new API on `:3011`
+   against the live settings until `/readyz` answers.
+4. Starts the new web app on `:3012` until it answers.
+5. Moves `current`, restarts only the services whose files changed, and checks the site through the
+   edge. A release that does not answer there is switched back and the script exits non-zero.
+
+A failed step stops before `current` moves; the unfinished `releases/<stamp>/` stays on disk for
+inspection and can be deleted. Migrations must be additive: they are applied while the previous
+release is still serving, and that is also what makes a rollback safe.
+
+To look at a staged release before it is live, start its web app on a spare port with
+`AFTERCLASS_PLATFORM_HOST` and `QUAD_TENANT_HOSTS` set to `*.localhost` names and forward the port
+over SSH.
+
+## Roll back
+
+```bash
+~/quad/bin/release.sh rollback          # the release that was live before the last switch
+~/quad/bin/release.sh switch <release>  # any release still on disk
+```
+
+Both restart only what differs and run the same check through the edge. The database is not rolled
+back: an older release keeps working because migrations are additive. To undo data, restore the
+dump `backup.sh` took before the release, or use point-in-time recovery (above). A release older
+than a settings cleanup may need the dated copy of `quad.env` from that day.
