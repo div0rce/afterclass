@@ -1,0 +1,624 @@
+/* ============================================================================
+ * Afterclass platform — "the arcade you found at 1 a.m."
+ * Cabinet black, phosphor ink, marquee amber for platform chrome. Games bring
+ * their own colors through --g-primary / --g-accent / --g-bg; nothing here
+ * overrides a game's identity. Pixel face (--font-pixel) for marks and
+ * numbers, Archivo (--font-ui) for anything people need to read.
+ * ==========================================================================*/
+
+.ac-root {
+  --ac-black: #07060b;
+  --ac-panel: #100e17;
+  --ac-line: #26232f;
+  --ac-ink: #ece6d6;
+  --ac-dim: #9b95a8;
+  --ac-amber: #ffb000;
+  --ac-cyan: #57d9e6;
+
+  position: relative;
+  min-height: 100vh;
+  padding-bottom: 6.5rem; /* room for the release bar */
+  background: var(--ac-black);
+  color: var(--ac-ink);
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-x: hidden;
+}
+
+/* Faint CRT scanlines over the whole arcade. */
+.ac-root::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px);
+  z-index: 3;
+}
+
+.ac-root a {
+  color: inherit;
+}
+
+.ac-root :focus-visible {
+  outline: 3px solid var(--ac-amber);
+  outline-offset: 3px;
+}
+
+.ac-root main,
+.ac-nav,
+.ac-footer {
+  width: min(1180px, 100% - 2.5rem);
+  margin-inline: auto;
+}
+
+/* --- Navigation ----------------------------------------------------------- */
+
+.ac-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding: 1.5rem 0;
+}
+
+.ac-wordmark {
+  font-family: var(--font-pixel), monospace;
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  color: var(--ac-amber) !important;
+  text-decoration: none;
+  text-shadow: 3px 3px 0 #4a3100;
+}
+
+.ac-wordmark span {
+  color: var(--ac-ink);
+  text-shadow: 3px 3px 0 #3a3546;
+}
+
+.ac-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
+.ac-nav a {
+  text-decoration: none;
+}
+
+.ac-nav a:hover {
+  color: var(--ac-amber);
+}
+
+.ac-nav-signin {
+  padding: 0.35rem 0.8rem;
+  border: 2px solid var(--ac-ink);
+}
+
+.ac-soon {
+  color: var(--ac-dim);
+  cursor: default;
+}
+
+.ac-soon i,
+.ac-features i {
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--ac-line);
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.5rem;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  vertical-align: 0.2em;
+  color: var(--ac-dim);
+}
+
+/* --- Marquee -------------------------------------------------------------- */
+
+.ac-marquee {
+  padding: 1.25rem 0 2rem;
+}
+
+.ac-marquee h1 {
+  max-width: 32ch;
+  margin: 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(1.05rem, 3vw, 1.9rem);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--ac-ink);
+  text-shadow: 3px 3px 0 #2b2733;
+}
+
+.ac-marquee p {
+  max-width: 52ch;
+  margin: 1rem 0 0;
+  color: var(--ac-dim);
+  font-size: 1.1rem;
+}
+
+.ac-marquee strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--ac-amber);
+}
+
+/* --- Hero: the featured game --------------------------------------------- */
+
+.ac-hero {
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
+  padding: 2.5rem 0 3.5rem;
+  border-top: 2px solid var(--ac-line);
+}
+
+@media (min-width: 900px) {
+  .ac-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 4rem;
+  }
+}
+
+.ac-hero-week {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.75rem;
+  color: var(--ac-dim);
+}
+
+.ac-pill {
+  padding: 0.35rem 0.55rem;
+  font-size: 0.62rem;
+  color: var(--ac-black);
+  background: var(--ac-dim);
+}
+
+.ac-pill.ac-state-live {
+  background: var(--g-primary);
+  color: #fff;
+}
+
+.ac-hero-name {
+  margin: 1.1rem 0 0.6rem;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(3.2rem, 13vw, 6.5rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--g-primary);
+  text-shadow: 6px 6px 0 color-mix(in srgb, var(--g-primary) 30%, black);
+}
+
+.ac-hero-tagline {
+  margin: 0;
+  font-size: clamp(1.3rem, 3vw, 1.7rem);
+  font-weight: 800;
+}
+
+.ac-hero-desc {
+  max-width: 46ch;
+  margin: 0.6rem 0 0;
+  color: var(--ac-dim);
+}
+
+.ac-hero-timer {
+  margin-top: 1.8rem;
+}
+
+.ac-hero-timer p {
+  margin: 0 0 0.4rem;
+  color: var(--ac-dim);
+  font-size: 0.9rem;
+}
+
+.ac-countdown {
+  display: inline-flex;
+  gap: 0.9rem;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(1.1rem, 3.4vw, 1.6rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-countdown small {
+  margin-left: 0.15rem;
+  font-size: 0.5em;
+  color: var(--ac-dim);
+}
+
+.ac-play {
+  display: inline-block;
+  margin-top: 2rem;
+  padding: 1.15rem 1.9rem;
+  font-family: var(--font-pixel), monospace;
+  font-size: 1rem;
+  text-decoration: none;
+  color: #fff !important;
+  background: var(--g-primary);
+  box-shadow: 6px 6px 0 var(--g-accent);
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2);
+}
+
+.ac-play:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 var(--g-accent);
+}
+
+.ac-play:active {
+  transform: translate(4px, 4px);
+  box-shadow: 2px 2px 0 var(--g-accent);
+}
+
+/* The cabinet: a bezel around the real canvas. The one memorable thing on the page. */
+.ac-cabinet {
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+  padding: 1.1rem 1.1rem 1.3rem;
+  background: linear-gradient(#1d1a25, #121019);
+  border: 2px solid #2e2a38;
+  box-shadow: 10px 10px 0 #000;
+}
+
+.ac-screen {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #16151c;
+  border: 10px solid #050408;
+  animation: ac-power-on 700ms steps(7) both;
+}
+
+.ac-screen-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.ac-screen-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.18) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 30% 20%, rgb(255 255 255 / 0.07), transparent 55%);
+  box-shadow: inset 0 0 60px rgb(0 0 0 / 0.65);
+}
+
+.ac-screen-art {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1rem;
+}
+
+.ac-screen-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 1.5rem;
+  text-align: center;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(0.65rem, 1.8vw, 0.85rem);
+  line-height: 1.8;
+  color: var(--ac-dim);
+}
+
+.ac-screen-empty strong {
+  color: var(--g-primary);
+  font-weight: 400;
+}
+
+.ac-screen-note {
+  margin: 0;
+  color: var(--ac-dim);
+  font-size: 0.9rem;
+}
+
+@keyframes ac-power-on {
+  from {
+    clip-path: inset(50% 0 50% 0);
+    filter: brightness(3);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1);
+  }
+}
+
+.ac-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.1rem 0 0;
+}
+
+.ac-stats div {
+  min-width: 0;
+}
+
+.ac-stats dt {
+  color: var(--ac-dim);
+  font-size: 0.78rem;
+}
+
+.ac-stats dd {
+  margin: 0.3rem 0 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(0.75rem, 2.4vw, 1rem);
+  overflow-wrap: anywhere;
+}
+
+/* --- Game library: cartridges -------------------------------------------- */
+
+.ac-library {
+  padding: 3rem 0;
+  border-top: 2px solid var(--ac-line);
+}
+
+.ac-library h2,
+.ac-features h2 {
+  margin: 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(1rem, 2.8vw, 1.35rem);
+  font-weight: 400;
+  color: var(--ac-amber);
+}
+
+.ac-library-note {
+  margin: 0.8rem 0 2rem;
+  color: var(--ac-dim);
+}
+
+.ac-carts {
+  display: grid;
+  gap: 1.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 640px) {
+  .ac-carts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1080px) {
+  .ac-carts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ac-cart {
+  /* Cartridge silhouette: notched top corners. */
+  clip-path: polygon(0 14px, 14px 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  background: var(--g-bg);
+}
+
+.ac-cart-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.1rem;
+  height: 100%;
+  padding: 1.3rem 1.2rem 1.2rem;
+  border-bottom: 6px solid color-mix(in srgb, var(--g-primary) 55%, black);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.ac-cart:not(.ac-cart-playable) .ac-cart-art {
+  filter: saturate(0.55) brightness(0.8);
+}
+
+.ac-cart-playable .ac-cart-link:hover {
+  background: color-mix(in srgb, var(--g-primary) 12%, var(--g-bg));
+}
+
+.ac-cart-art {
+  padding: 0.5rem;
+  align-self: start;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px) 0 0 / 8px 8px,
+    linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px) 0 0 / 8px 8px,
+    rgb(0 0 0 / 0.35);
+}
+
+.ac-cart-art svg {
+  display: block;
+  width: 72px;
+  height: 72px;
+}
+
+.ac-cart-body p {
+  margin: 0;
+}
+
+.ac-cart-week {
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.6rem;
+  color: var(--ac-dim);
+}
+
+.ac-cart-name {
+  margin: 0.45rem 0 0.35rem;
+  font-family: var(--font-pixel), monospace;
+  font-size: 1.05rem;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--g-primary);
+}
+
+.ac-cart-tagline {
+  font-weight: 800;
+}
+
+.ac-cart-desc {
+  margin-top: 0.35rem !important;
+  color: var(--ac-dim);
+  font-size: 0.92rem;
+}
+
+.ac-cart-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.9rem !important;
+  font-size: 0.85rem;
+}
+
+.ac-cart-meta em,
+.ac-next em {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.3rem;
+  border: 1px solid currentColor;
+  font-style: normal;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.ac-date-anticipated {
+  color: var(--ac-dim);
+}
+
+.ac-date-confirmed {
+  color: var(--ac-cyan);
+}
+
+.ac-cart-state {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  margin-top: 1rem !important;
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.62rem;
+  color: var(--ac-amber);
+}
+
+.ac-cart-state.ac-state-live {
+  color: var(--g-primary);
+}
+
+.ac-cart-play {
+  padding: 0.35rem 0.6rem;
+  color: #fff;
+  background: var(--g-primary);
+}
+
+/* --- Platform features ---------------------------------------------------- */
+
+.ac-features {
+  padding: 3rem 0 2rem;
+  border-top: 2px solid var(--ac-line);
+}
+
+.ac-features ul {
+  display: grid;
+  gap: 0.7rem 2.5rem;
+  margin: 1.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ac-dim);
+}
+
+@media (min-width: 720px) {
+  .ac-features ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ac-features li::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 0.75rem;
+  background: var(--ac-line);
+}
+
+.ac-features .ac-feature-ready {
+  color: var(--ac-ink);
+}
+
+.ac-features .ac-feature-ready::before {
+  background: var(--ac-amber);
+}
+
+/* --- Footer + next-release bar ------------------------------------------- */
+
+.ac-footer {
+  padding: 2rem 0;
+  color: var(--ac-dim);
+  font-size: 0.85rem;
+}
+
+.ac-next {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 1.6rem;
+  padding: 0.75rem 1.25rem;
+  background: rgb(16 14 23 / 0.96);
+  border-top: 2px solid var(--ac-amber);
+}
+
+.ac-next-game {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.ac-next-game strong {
+  font-family: var(--font-pixel), monospace;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ac-amber);
+}
+
+.ac-next-game span {
+  margin-left: 0.4rem;
+  color: var(--ac-dim);
+}
+
+.ac-next .ac-countdown {
+  font-size: 0.95rem;
+}
+
+.ac-next-notify {
+  font-size: 0.85rem;
+}
+
+@media (max-width: 560px) {
+  .ac-next {
+    justify-content: space-between;
+  }
+  .ac-next-notify {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-screen {
+    animation: none;
+  }
+  .ac-play {
+    transition: none;
+  }
+}

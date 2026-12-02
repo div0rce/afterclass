@@ -143,6 +143,19 @@ flowchart TB
 
 ---
 
+### 12a. Games vs. university tenants (Afterclass)
+
+Afterclass (`afterclass.lol`) is the parent platform; each **game** gets its own subdomain (`quad.afterclass.lol`, later `rps.`, `sixdegrees.`, …). Games and tenants are separate axes:
+
+- A **tenant** is whose campus it is (`@quad/config` `TENANTS`, resolved by Host as above). It owns users, memberships, data isolation and auth.
+- A **game** is what you play. The game registry (`apps/web/src/platform/games.ts`) only drives the platform landing page: name, art, theme, schedule and URL. It never resolves a tenant and holds no user data.
+- Today Quad is the only game, and its subdomain is a tenant host alias (`QUAD_TENANT_HOSTS=rutgers=quad.afterclass.lol`). A game at a second university gets its own host alias per tenant; the registry does not change the tenant model.
+- The platform root host (`AFTERCLASS_PLATFORM_HOST`) is **never** a tenant host: `isPlatformHost` returns false for any host that resolves a tenant, and the root host serves only the landing page.
+
+The schedule is runtime config: `AFTERCLASS_WEEK1_AT` sets Week 01 (later weeks follow at 7-day steps), and `AFTERCLASS_GAMES_FILE` (JSON keyed by game id) pins `releaseAt`/`endsAt`/`releaseConfirmed`/`enabled`/`url` or archives a game. A game is only linked or shown as playable when it is `enabled` **and** released, so an unreleased game cannot become public by date alone.
+
+---
+
 ## 13. Tenant Config Example (Illustrative: not a created file)
 
 Two tenants, **identical in mechanism**, proving generality. This is documentation of the *shape*; the real registry lives in `@quad/config` at implementation.

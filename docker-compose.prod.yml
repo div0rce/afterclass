@@ -85,6 +85,10 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       PORT: "3000"
+      AFTERCLASS_PLATFORM_HOST: ${AFTERCLASS_PLATFORM_HOST:-}
+      AFTERCLASS_API_ORIGIN: ${AFTERCLASS_API_ORIGIN:-http://api:3000}
+      AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}
+      AFTERCLASS_GAMES_FILE: ${AFTERCLASS_GAMES_FILE:-}
     # The Next bundle ships with NEXT_PUBLIC_API_BASE='' (same-origin). The edge service below fronts
     # both apps on one origin and routes /api + /ws to `api` by tenant Host (DEPLOYMENT.md §9). WEB_PORT
     # remains a direct/debug surface; browser API calls on that port alone do not resolve.
