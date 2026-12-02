@@ -22,9 +22,14 @@
     "check:migrations": "node scripts/check-migrations.mjs"
   },
   "devDependencies": {
-    "eslint": "^9.39.3",
-    "playwright": "^1.61.0",
-    "turbo": "^2",
-    "typescript": "^5.9"
+    "eslint": "^9.39.5",
+    "playwright": "^1.65.2",
+    "turbo": "^2.11.13",
+    "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "tinypool": ">=2.1.2"
+    }
   }
 }
