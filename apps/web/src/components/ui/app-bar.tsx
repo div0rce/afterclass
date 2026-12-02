@@ -6,6 +6,8 @@ export interface NavItem {
   readonly label: string;
   readonly href: string;
   readonly active?: boolean;
+  /** Leaves this game for Afterclass (another host): a plain link, never a client-side route. */
+  readonly away?: boolean;
 }
 
 /**
@@ -45,16 +47,22 @@ export function AppBar({
         </div>
         {nav && nav.length > 0 ? (
           <nav className="quad-nav">
-            {nav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={item.active ? 'page' : undefined}
-                className={item.active ? 'quad-navlink quad-navlink--active' : 'quad-navlink'}
-              >
-                {item.label}
-              </Link>
-            ))}
+            {nav.map((item) =>
+              item.away ? (
+                <a key={item.href} href={item.href} className="quad-navlink">
+                  {item.label}
+                </a>
+              ) : (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={item.active ? 'page' : undefined}
+                  className={item.active ? 'quad-navlink quad-navlink--active' : 'quad-navlink'}
+                >
+                  {item.label}
+                </Link>
+              ),
+            )}
           </nav>
         ) : null}
       </div>

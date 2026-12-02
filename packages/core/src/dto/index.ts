@@ -56,6 +56,17 @@ export interface PlacePixelResultResponse {
   readonly cooldownMs: number;
 }
 
+/**
+ * Where the caller's cooldown stands right now, so a screen can show the right thing on load.
+ * Display only: the server still decides at placement time (`COOLDOWN.md`).
+ */
+export interface CooldownResponse {
+  /** The cooldown a placement made now would start (ms). */
+  readonly cooldownMs: number;
+  /** How much of the caller's current cooldown is left (ms); 0 when they can place. */
+  readonly remainingMs: number;
+}
+
 /** Current state of a single cell (DC2 attribution only). */
 export interface PixelResponse {
   readonly at: Coordinate;

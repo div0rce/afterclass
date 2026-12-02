@@ -35,8 +35,8 @@ Every requirement of the platform brief, its status, what it depends on, and the
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| C1 | Mobile redesign: the canvas is the screen; one-thumb placement; clear cooldown | planned | — | |
-| C2 | Desktop experience preserved or improved | planned | C1 | |
+| C1 | Mobile redesign: the canvas is the screen; one-thumb placement; clear cooldown | done | — | Game screen in three arrangements (`FRONTEND.md` §9a; `apps/web/src/canvas/canvas-view.tsx`, `game.css`). Unit: `gestures.test.ts` (fit, rest, pan limits), `placement.test.ts` (`placeState`), `canvas-view.test.tsx`. Browser: the phone pass of `scripts/e2e-canvas.mjs` (16 checks with real touch input). Cooldown shown on load: `GET /canvas/current/cooldown`, `apps/api/src/__tests__/placement.integration.test.ts`. One real placement end to end on the local stack with a synthetic account (accepted, ring, countdown, countdown restored after reload). Before and after: `docs/evidence/quad-mobile/` |
+| C2 | Desktop experience preserved or improved | done | C1 | App bar kept; the rail carries every control, so nothing covers the board; a live-feed row flies to its pixel; exact RGB entry is now exact. The desk pass of `scripts/e2e-canvas.mjs` (select, wheel zoom, drag pan, pinch, color mixer, layout contract) |
 | C3 | Quad guild pages and navigation removed; guilds live on Afterclass | planned | G | |
 | C4 | Existing guild data kept as history; members' active guild carried over | planned | G1 | |
 | C5 | Game onboarding framework: steps, interactions, completion per player, game and version | planned | A1 | |
@@ -129,7 +129,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | L2 | Game and university tenancy kept independent; documented platform interface for games | planned | A | |
 | L3 | Unit, integration and browser suites for every feature; reusable regression suites for both sites | planned | all | |
 | L4 | Production backup, additive migrations, deploy, verification on the public domains | planned | all | |
-| L5 | Device coverage | planned | C1 | Emulation and simulator only; no physical-device run is possible from here |
+| L5 | Device coverage | in progress | C1 | Quad's game screen swept at 18 viewport sizes from 320×568 to 1920×1080 (upright and sideways phones, tablets, desks) in Chrome with touch emulation: no page scroll, no control overlapping another or leaving the screen. Emulation only; no physical-device run is possible from here |
 
 ## Known blockers
 

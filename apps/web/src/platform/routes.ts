@@ -93,6 +93,10 @@ export function routePage(rawHost: string | null, pathname: string, search: stri
 
   if (!resolveTenantByHost(rawHost)) return NEXT;
 
+  // "All games": a game's way out to the arcade. A university host that stands alone has no arcade
+  // to go to, so it lands on its own front door.
+  if (pathname === '/afterclass') return { kind: 'redirect', to: `${platformRootFor(rawHost, env) ? site.platform : `${proto}://${rawHost}`}/` };
+
   let path = pathname;
   for (const [from, to] of MOVED) {
     if (under(path, from)) {

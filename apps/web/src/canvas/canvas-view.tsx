@@ -1,35 +1,69 @@
 'use client';
 
-// apps/web — live canvas view + placement. Drives the framework-agnostic CanvasClient and paints the
-// buffer's dirty regions to a <canvas>. Placement is a TWO-STEP confirm: click a cell to select it,
-// then pick a color and Confirm — the write POSTs to the server (the authoritative path) with the
-// session cookie and an idempotency key, and the result returns as a WS delta. Anonymous users get a
-// clear "sign in" message (no anonymous writes). Server-authoritative: the UI never mutates locally.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// apps/web — the Quad game screen: the live canvas, its HUD and the paint tray. Drives the
+// framework-agnostic CanvasClient and paints the buffer's dirty regions to a <canvas>. Placement is
+// deliberate (FE-INV-8): hold a color, pick a cell, then press Place — the write POSTs to the server
+// (the authoritative path) with the session cookie and an idempotency key, and the result returns as
+// a WS delta. Visitors are sent to sign in (no anonymous writes). Server-authoritative: the UI never
+// mutates locally. Layout lives in game.css — one DOM, arranged for a desk, a phone on its side and
+// a phone upright.
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import type { domain, dto, ws } from '@quad/core';
 import { colorHexForValue, colorNameForValue, encodeCustomColor, getPaletteByKey } from '@quad/config';
 import type { CanvasBuffer, Viewport } from '@quad/render';
 import { EMPTY_CELL, zoomAt, clampScale } from '@quad/render';
 import { CanvasClient, type SocketLike } from './canvas-client';
-import { cellFromPoint, moveCell, placementIntentIsSettled, placementStatusMessage, type CellArrowKey } from './placement';
+import {
+  cellFromPoint,
+  moveCell,
+  placeState,
+  placementIntentIsSettled,
+  placementStatusMessage,
+  type Cell,
+  type CellArrowKey,
+} from './placement';
 import { fetchCurrentPixel, quickLookLabel, type CurrentPixelResult } from './quick-look-client';
-import { pinchScale } from './gestures';
+import { clampAxis, fitCell, maxZoom, pinchScale, restAt, type Pads } from './gestures';
 import {
   isCanvasMetaResponse,
   isCanvasRecentPlacementsResponse,
+  isCooldownResponse,
   isCanvasSnapshotResponse,
   isPlacePixelResultResponse,
   isRecord,
 } from '@/lib/api-response';
 import { apiBase, apiPath, websocketApiBase } from '@/lib/api-base';
-import { fetchSession, type SessionInfo } from '@/auth/auth-client';
-
-const SCALE_MIN = 1; // fit-to-width
-const SCALE_MAX = 8;
+import { fetchSession, signOut, type SessionInfo } from '@/auth/auth-client';
+import { SessionBadgeView } from '@/auth/session-badge';
+import { AppBar } from '@/components/ui/app-bar';
+import { PixelLogo } from '@/components/ui/pixel-logo';
+import { mainNav } from '@/components/main-nav';
 import { formatCountdown, remainingMs } from './cooldown';
 import { ReportControl } from './report-control';
 import { PixelInspector } from './pixel-inspector';
 
+const SCALE_MIN = 1; // the whole board fits the stage
+const TAP_CELL_PX = 16; // a finger can't single out a cell drawn smaller than this
+const FOCUS_CELL_PX = 28; // where a touch on too-small cells zooms to
+const GRID_CELL_PX = 10; // cell lines only once cells are big enough to carry them
+const STATUS_MS = 5000; // how long a placement message stays up
+const GLIDE_MS = 220; // a view jump's animation; game.css's .quad-glide uses the same number
+const POP_MS = 700; // how long a landed pixel rings
+// The three arrangements; the queries are game.css's.
+const COMPACT = '(max-width: 760px), (max-height: 520px), (max-width: 1024px) and (orientation: portrait)';
+const STACKED = '(max-width: 540px), (max-width: 1024px) and (orientation: portrait)';
+type Layout = 'roomy' | 'rail' | 'stacked';
+// The strips of floating controls a fitted board rests clear of when it can (game.css puts them
+// there): the HUD row over a stacked board, the zoom buttons under it or down a rail's edge. At a
+// desk nothing floats over the stage: the rail carries it all.
+const HUD_STRIP = 52;
+const ZOOM_STRIP = 54;
+const PADS: Record<Layout, Pads> = {
+  roomy: { top: 0, right: 0, bottom: 0 },
+  rail: { top: 0, right: ZOOM_STRIP, bottom: 0 },
+  stacked: { top: HUD_STRIP, right: 0, bottom: ZOOM_STRIP },
+};
 const CELL_PX = 8;
 const EMPTY_HEX = '#F4F4F4';
 const DEFAULT_CUSTOM_HEX = '#1D70B8';
@@ -85,6 +119,7 @@ interface BoardFit {
   readonly cell: number;
   readonly baseX: number;
   readonly baseY: number;
+  readonly pads: Pads;
 }
 
 interface PlacementFeedEntry {
@@ -138,15 +173,16 @@ function rgbToHsv(color: RgbColor): HsvColor {
         : max === g
           ? 60 * ((b - r) / delta + 2)
           : 60 * ((r - g) / delta + 4);
+  // Unrounded: a typed RGB value has to survive the trip through the mixer's HSV state exactly.
   return {
-    h: colorHue(h),
-    s: max === 0 ? 0 : colorPercent((delta / max) * 100),
-    v: colorPercent(max * 100),
+    h: ((h % 360) + 360) % 360,
+    s: max === 0 ? 0 : (delta / max) * 100,
+    v: max * 100,
   };
 }
 
 function hsvToRgb(color: HsvColor): RgbColor {
-  const h = colorHue(color.h);
+  const h = ((color.h % 360) + 360) % 360;
   const s = color.s / 100;
   const v = color.v / 100;
   const c = v * s;
@@ -197,18 +233,12 @@ function currentPixelLabel(result: CurrentPixelResult, paletteKey: string): stri
   return quickLookLabel(result, colorName);
 }
 
-function clampAxis(offset: number, stage: number, content: number, base: number, scale: number): number {
-  const scaled = content * scale;
-  if (scaled <= stage) return (stage - scaled) / 2 - base;
-  return Math.min(-base, Math.max(stage - scaled - base, offset));
-}
-
-function clampCanvasPan(vp: Viewport, stage: StageSize, fit: BoardFit): Viewport {
-  const scale = clampScale(vp.scale, SCALE_MIN, SCALE_MAX);
+function clampCanvasPan(vp: Viewport, stage: StageSize, fit: BoardFit, maxScale: number): Viewport {
+  const scale = clampScale(vp.scale, SCALE_MIN, maxScale);
   return {
     scale,
-    offsetX: clampAxis(vp.offsetX, stage.width, fit.width, fit.baseX, scale),
-    offsetY: clampAxis(vp.offsetY, stage.height, fit.height, fit.baseY, scale),
+    offsetX: clampAxis(vp.offsetX, stage.width, fit.width, fit.baseX, scale, 0, fit.pads.right),
+    offsetY: clampAxis(vp.offsetY, stage.height, fit.height, fit.baseY, scale, fit.pads.top, fit.pads.bottom),
   };
 }
 
@@ -297,7 +327,26 @@ function writeStoredPlacementFeed(entries: readonly PlacementFeedEntry[]): void 
   }
 }
 
-export function CanvasView(): React.ReactElement {
+function readLayout(): Layout {
+  if (window.matchMedia(STACKED).matches) return 'stacked';
+  return window.matchMedia(COMPACT).matches ? 'rail' : 'roomy';
+}
+
+function subscribeLayout(onChange: () => void): () => void {
+  const queries = [window.matchMedia(COMPACT), window.matchMedia(STACKED)];
+  for (const query of queries) query.addEventListener('change', onChange);
+  return () => {
+    for (const query of queries) query.removeEventListener('change', onChange);
+  };
+}
+
+/** The cell a live-feed entry names ("(12, 34)"). */
+function feedCell(entry: PlacementFeedEntry): Cell | null {
+  const at = /^\((\d+), (\d+)\)$/.exec(entry.coord);
+  return at ? { x: Number(at[1]), y: Number(at[2]) } : null;
+}
+
+export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: string | null }): React.ReactElement {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const placementDialogRef = useRef<HTMLDivElement>(null);
   const customSvRef = useRef<HTMLDivElement>(null);
@@ -314,35 +363,72 @@ export function CanvasView(): React.ReactElement {
   const multiTouched = useRef(false); // a second pointer touched during this gesture → not a tap
   const [dims, setDims] = useState<Dims | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [selected, setSelected] = useState<{ x: number; y: number } | null>(null);
-  const [pointerCell, setPointerCell] = useState<{ x: number; y: number } | null>(null);
-  const [keyboardCell, setKeyboardCell] = useState<{ x: number; y: number } | null>(null);
+  const [selected, setSelected] = useState<Cell | null>(null);
+  const [pointerCell, setPointerCell] = useState<Cell | null>(null);
+  const [keyboardCell, setKeyboardCell] = useState<Cell | null>(null);
   const [keyboardQuickLook, setKeyboardQuickLook] = useState<{ key: string; label: string } | null>(null);
   const [pendingColor, setPendingColor] = useState<number | null>(null);
   const [customEditorOpen, setCustomEditorOpen] = useState(false);
   const [customDraftHsv, setCustomDraftHsv] = useState<HsvColor>(() => hexToHsv(DEFAULT_CUSTOM_HEX));
   const [status, setStatus] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
-  const [inspectorNonce, setInspectorNonce] = useState(0); // bumps to refetch the inspector after a placement
+  const [storyOpen, setStoryOpen] = useState(false); // the cell's history, where the tray has no room to show it always
+  const [glide, setGlide] = useState(false); // animate the next viewport change (a jump, not a drag)
+  const [popAt, setPopAt] = useState<(Cell & { readonly at: number }) | null>(null); // a cell to ring once: a pixel just landed, or the feed pointed here
+  const layout = useSyncExternalStore(subscribeLayout, readLayout, (): Layout => 'roomy');
+  const roomy = layout === 'roomy';
+  const gridRef = useRef<HTMLCanvasElement>(null);
   const [cooldownUntil, setCooldownUntil] = useState(0); // epoch ms the cooldown ends (display only)
+  const [cooldownSpan, setCooldownSpan] = useState(0); // its full length, for the recharge bar
   const [nowTick, setNowTick] = useState(0); // latest clock sample; updated outside render only
   const [session, setSession] = useState<SessionInfo | null>(null);
-  const [placementFeed, setPlacementFeed] = useState<readonly PlacementFeedEntry[]>(() => readStoredPlacementFeed());
+  const [placementFeed, setPlacementFeed] = useState<readonly PlacementFeedEntry[]>([]);
 
   const boardFit = useMemo<BoardFit | null>(() => {
     if (!dims || stageSize.width <= 0 || stageSize.height <= 0) return null;
-    const rawCell = Math.min(stageSize.width / dims.width, stageSize.height / dims.height);
-    const cell = rawCell >= 1 ? Math.max(1, Math.floor(rawCell)) : rawCell;
+    const pads = PADS[layout];
+    const rawCell = fitCell(stageSize.width, stageSize.height, dims.width, dims.height, pads);
+    // Whole-pixel cells are crisper, but flooring 1.5 → 1 would shrink a phone's board by a third.
+    const cell = rawCell >= 3 ? Math.floor(rawCell) : rawCell;
     const width = dims.width * cell;
     const height = dims.height * cell;
     return {
       width,
       height,
       cell,
-      baseX: (stageSize.width - width) / 2,
-      baseY: (stageSize.height - height) / 2,
+      baseX: restAt(stageSize.width, width, 0, pads.right),
+      baseY: restAt(stageSize.height, height, pads.top, pads.bottom),
+      pads,
     };
-  }, [dims, stageSize.height, stageSize.width]);
+  }, [dims, layout, stageSize.height, stageSize.width]);
+  const maxScale = maxZoom(boardFit?.cell ?? 1);
+
+  // Re-clamp the offset (and pin scale ≥ fit) against the stage's current size.
+  const settle = useCallback((vp: Viewport): Viewport => {
+    if (!boardFit || stageSize.width <= 0 || stageSize.height <= 0) {
+      return { scale: clampScale(vp.scale, SCALE_MIN, maxScale), offsetX: 0, offsetY: 0 };
+    }
+    return clampCanvasPan(vp, stageSize, boardFit, maxScale);
+  }, [boardFit, maxScale, stageSize]);
+
+  // The viewport that puts `cell` in the middle of the stage at `scale`.
+  const centerOn = useCallback((cell: Cell, scale: number): Viewport => {
+    if (!boardFit) return settle({ scale, offsetX: 0, offsetY: 0 });
+    const size = boardFit.cell * scale;
+    return settle({
+      scale,
+      offsetX: stageSize.width / 2 - boardFit.baseX - (cell.x + 0.5) * size,
+      offsetY: stageSize.height / 2 - boardFit.baseY - (cell.y + 0.5) * size,
+    });
+  }, [boardFit, settle, stageSize]);
+
+  // A jump (zoom button, tap-to-focus) animates; a drag or a pinch must not lag behind the finger.
+  const glideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startGlide = useCallback(() => {
+    setGlide(true);
+    if (glideTimer.current) clearTimeout(glideTimer.current);
+    glideTimer.current = setTimeout(() => setGlide(false), GLIDE_MS + 40);
+  }, []);
 
   // Tick once a second while a cooldown is pending so the countdown updates (server still enforces).
   useEffect(() => {
@@ -350,17 +436,34 @@ export function CanvasView(): React.ReactElement {
     const id = setInterval(() => {
       const now = Date.now();
       setNowTick(now);
-      if (now >= cooldownUntil) clearInterval(id);
+      if (now >= cooldownUntil) {
+        clearInterval(id);
+        setStatus('Your next pixel is ready.');
+      }
     }, 1000);
     return () => clearInterval(id);
   }, [cooldownUntil]);
 
   const cooldownRemainingMs = remainingMs(cooldownUntil, nowTick);
-  const startCooldown = useCallback((durationMs: number) => {
+  const startCooldown = useCallback((durationMs: number, spanMs = durationMs) => {
     const now = Date.now();
     setNowTick(now);
     setCooldownUntil(now + durationMs);
+    setCooldownSpan(Math.max(spanMs, durationMs));
   }, []);
+
+  useEffect(() => {
+    if (!popAt) return undefined;
+    const id = setTimeout(() => setPopAt(null), POP_MS);
+    return () => clearTimeout(id);
+  }, [popAt]);
+
+  // A placement message is a toast, not a fixture.
+  useEffect(() => {
+    if (!status) return undefined;
+    const id = setTimeout(() => setStatus(''), STATUS_MS);
+    return () => clearTimeout(id);
+  }, [status]);
 
   useEffect(() => {
     let active = true;
@@ -371,6 +474,23 @@ export function CanvasView(): React.ReactElement {
       active = false;
     };
   }, []);
+
+  // A returning player may still be cooling down from before this page load: ask once who they are
+  // is known, so the Place button never offers a press the server would refuse.
+  const signedIn = session?.authenticated === true;
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    let active = true;
+    void fetch(apiPath('/api/v1/canvas/current/cooldown'), { credentials: 'include' })
+      .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
+      .then((body) => {
+        if (active && isCooldownResponse(body) && body.remainingMs > 0) startCooldown(body.remainingMs, body.cooldownMs);
+      })
+      .catch(() => undefined); // display only: a failed read just leaves the button as it was
+    return () => {
+      active = false;
+    };
+  }, [signedIn, startCooldown]);
 
   const hydrateStoredPlacementFeed = useCallback(() => {
     const stored = readStoredPlacementFeed();
@@ -458,7 +578,7 @@ export function CanvasView(): React.ReactElement {
   // Select the cell at a screen point. Driven by pointer-UP (a tap), not click — with pointer capture a
   // click can target the capturing container rather than the canvas, which would break selection.
   const selectAt = useCallback(
-    (clientX: number, clientY: number) => {
+    (clientX: number, clientY: number, pointerType: string) => {
       const canvas = canvasRef.current;
       if (!canvas || !dims || loadState !== 'ready' || submitting) return; // ignore until loaded / while placing
       const cell = cellFromPoint(canvas.getBoundingClientRect(), clientX, clientY, dims.width, dims.height);
@@ -467,23 +587,27 @@ export function CanvasView(): React.ReactElement {
         hoverCell.current = '';
         setHover(null);
         setKeyboardCell(cell);
-        setSelected(cell); // step 1 — select the cell
-        setPendingColor(null);
+        setSelected(cell); // picking a cell never places — Place is its own press (FE-INV-8)
         setStatus('');
+        // A finger can't single out a 2px cell: the first touch dives to where cells are tappable and
+        // the next one picks exactly. A mouse is precise at any zoom, so it never moves the view.
+        if (pointerType !== 'mouse' && boardFit && boardFit.cell * viewport.scale < TAP_CELL_PX) {
+          startGlide();
+          setViewport(centerOn(cell, clampScale(FOCUS_CELL_PX / boardFit.cell, SCALE_MIN, maxScale)));
+        }
       }
     },
-    [dims, loadState, submitting],
+    [boardFit, centerOn, dims, loadState, maxScale, startGlide, submitting, viewport.scale],
   );
 
-  // The confirmation controls are a fixed bottom sheet so selecting a cell never puts the deliberate
-  // second step below a tall/zoomed canvas. Move focus without scrolling the canvas out from under the
-  // user; Escape and Cancel restore focus to the keyboard-operable canvas surface.
+  // The tray is always on screen, so picking a cell never hides the deliberate second step. Move
+  // focus to it without scrolling; Escape and Cancel hand focus back to the keyboard-operable canvas.
   useEffect(() => {
     if (!selected) return;
     placementDialogRef.current?.focus({ preventScroll: true });
   }, [selected]);
 
-  // The selected cell's quick-look (device-agnostic; refreshes after a placement via inspectorNonce).
+  // The selected cell's quick-look (device-agnostic: touch has no hover, so the tray shows it).
   useEffect(() => {
     if (!selected) return;
     const key = `${selected.x},${selected.y}`;
@@ -496,7 +620,7 @@ export function CanvasView(): React.ReactElement {
     return () => {
       active = false;
     };
-  }, [selected, inspectorNonce, dims?.palette]);
+  }, [selected, dims?.palette]);
 
   // Keyboard focus has the same coordinate/color/owner/time parallel as pointer quick-look, without
   // opening the placement sheet until Enter/Space is pressed.
@@ -511,7 +635,7 @@ export function CanvasView(): React.ReactElement {
     return () => {
       active = false;
     };
-  }, [keyboardCell, keyboardQuickLook?.key, selected, loadState, inspectorNonce, dims?.palette]);
+  }, [keyboardCell, keyboardQuickLook?.key, selected, loadState, dims?.palette]);
 
   const onCanvasMove = useCallback(
     (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -561,9 +685,10 @@ export function CanvasView(): React.ReactElement {
     hoverCell.current = '';
   }, [selected]);
 
-  // Cancel a pending quick-look debounce on unmount (no setState-after-unmount / timer leak).
+  // Cancel pending timers on unmount (no setState-after-unmount / timer leak).
   useEffect(() => () => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    if (glideTimer.current) clearTimeout(glideTimer.current);
   }, []);
 
   // --- Pan / zoom (P-AC-11). The canvas + selected highlight live in a transformed layer; the
@@ -573,14 +698,6 @@ export function CanvasView(): React.ReactElement {
     const rect = containerRef.current?.getBoundingClientRect();
     return rect ? { x: clientX - rect.left, y: clientY - rect.top } : { x: clientX, y: clientY };
   }, []);
-
-  // Re-clamp the offset (and pin scale ≥ fit) against the container's current size.
-  const settle = useCallback((vp: Viewport): Viewport => {
-    if (!boardFit || stageSize.width <= 0 || stageSize.height <= 0) {
-      return { scale: clampScale(vp.scale, SCALE_MIN, SCALE_MAX), offsetX: 0, offsetY: 0 };
-    }
-    return clampCanvasPan(vp, stageSize, boardFit);
-  }, [boardFit, stageSize]);
 
   const zoomViewportAt = useCallback(
     (vp: Viewport, anchorX: number, anchorY: number, nextScale: number): Viewport => {
@@ -600,21 +717,40 @@ export function CanvasView(): React.ReactElement {
     [boardFit, settle],
   );
 
-  const resetView = useCallback(() => setViewport({ scale: SCALE_MIN, offsetX: 0, offsetY: 0 }), []);
+  const fitView = useCallback(() => {
+    startGlide();
+    setViewport({ scale: SCALE_MIN, offsetX: 0, offsetY: 0 });
+  }, [startGlide]);
 
-  // Zoom to an absolute scale, anchored at the stage center — backs the discrete 1x/2x/4x HUD
-  // buttons while staying inside the same continuous, clamped zoom model (no separate state).
-  const zoomTo = useCallback(
-    (target: number) => {
-      const el = containerRef.current;
-      const next = clampScale(target, SCALE_MIN, SCALE_MAX);
-      if (!el) {
-        setViewport((vp) => settle({ scale: next, offsetX: vp.offsetX, offsetY: vp.offsetY }));
-        return;
-      }
-      setViewport((vp) => zoomViewportAt(vp, el.clientWidth / 2, el.clientHeight / 2, next));
+  // The − / + buttons: halve or double inside the same continuous, clamped zoom model, anchored on
+  // the selected cell when there is one (so zooming never loses it), else on the stage center.
+  const zoomBy = useCallback(
+    (factor: number) => {
+      startGlide();
+      setViewport((vp) => {
+        const next = clampScale(vp.scale * factor, SCALE_MIN, maxScale);
+        if (!boardFit) return settle({ scale: next, offsetX: vp.offsetX, offsetY: vp.offsetY });
+        const size = boardFit.cell * vp.scale;
+        const anchorX = selected ? boardFit.baseX + vp.offsetX + (selected.x + 0.5) * size : stageSize.width / 2;
+        const anchorY = selected ? boardFit.baseY + vp.offsetY + (selected.y + 0.5) * size : stageSize.height / 2;
+        return zoomViewportAt(vp, anchorX, anchorY, next);
+      });
     },
-    [settle, zoomViewportAt],
+    [boardFit, maxScale, selected, settle, stageSize, startGlide, zoomViewportAt],
+  );
+
+  // The live feed is a map as much as a list: pressing an entry flies to the pixel it names.
+  const showPlacement = useCallback(
+    (entry: PlacementFeedEntry) => {
+      const cell = feedCell(entry);
+      if (!cell || !boardFit) return;
+      startGlide();
+      setSelected(null);
+      setKeyboardCell(cell);
+      setPopAt({ ...cell, at: Date.now() });
+      setViewport(centerOn(cell, clampScale(Math.max(viewport.scale, FOCUS_CELL_PX / boardFit.cell), SCALE_MIN, maxScale)));
+    },
+    [boardFit, centerOn, maxScale, startGlide, viewport.scale],
   );
 
   // Wheel zoom needs a non-passive listener so the page doesn't scroll.
@@ -623,14 +759,15 @@ export function CanvasView(): React.ReactElement {
     if (!el) return undefined;
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
+      setGlide(false);
       const anchor = containerPoint(e.clientX, e.clientY);
       setViewport((vp) =>
-        zoomViewportAt(vp, anchor.x, anchor.y, clampScale(vp.scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), SCALE_MIN, SCALE_MAX)),
+        zoomViewportAt(vp, anchor.x, anchor.y, clampScale(vp.scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), SCALE_MIN, maxScale)),
       );
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [containerPoint, zoomViewportAt]);
+  }, [containerPoint, maxScale, zoomViewportAt]);
 
   // Re-clamp the viewport when the container resizes (window resize / orientation change) — an old
   // panned offset can fall outside the new valid range.
@@ -644,15 +781,47 @@ export function CanvasView(): React.ReactElement {
     return () => ro.disconnect();
   }, []);
 
+  // Whenever the stage or the cell in play changes, settle the view again. A stage that changed size
+  // (the tray grew, the phone turned) re-fits a fitted board; a zoomed-in one keeps its cells the
+  // size they were and the same spot in the middle. The cell in play is never left off screen.
+  const lastStage = useRef<{ fit: BoardFit; stage: StageSize } | null>(null);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setViewport((vp) => settle(vp)));
+    const frame = requestAnimationFrame(() => {
+      const before = lastStage.current;
+      if (boardFit) lastStage.current = { fit: boardFit, stage: stageSize };
+      const resized = before !== null && before.fit !== boardFit;
+      const cell = selected ?? (document.activeElement === canvasRef.current ? keyboardCell : null);
+      setViewport((vp) => {
+        if (!boardFit) return settle(vp);
+        let next = vp;
+        if (before && resized && vp.scale > SCALE_MIN) {
+          const scale = clampScale((vp.scale * before.fit.cell) / boardFit.cell, SCALE_MIN, maxScale);
+          const was = before.fit.cell * vp.scale;
+          const size = boardFit.cell * scale;
+          next = {
+            scale,
+            offsetX: stageSize.width / 2 - boardFit.baseX - ((before.stage.width / 2 - before.fit.baseX - vp.offsetX) / was) * size,
+            offsetY: stageSize.height / 2 - boardFit.baseY - ((before.stage.height / 2 - before.fit.baseY - vp.offsetY) / was) * size,
+          };
+        }
+        next = settle(next);
+        if (!cell) return next;
+        if (selected && resized) return centerOn(cell, next.scale);
+        const size = boardFit.cell * next.scale;
+        const left = boardFit.baseX + next.offsetX + cell.x * size;
+        const top = boardFit.baseY + next.offsetY + cell.y * size;
+        const inView = left >= 0 && top >= 0 && left + size <= stageSize.width && top + size <= stageSize.height;
+        return inView ? next : centerOn(cell, next.scale);
+      });
+    });
     return () => cancelAnimationFrame(frame);
-  }, [settle]);
+  }, [boardFit, centerOn, keyboardCell, maxScale, selected, settle, stageSize]);
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverCell.current = '';
     setHover(null);
+    setGlide(false); // a finger on the board takes over from any animation in flight
     try {
       containerRef.current?.setPointerCapture?.(e.pointerId);
     } catch {
@@ -682,7 +851,7 @@ export function CanvasView(): React.ReactElement {
         pinchRef.current = dist;
         const mid = containerPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
         dragMoved.current = true;
-        setViewport((vp) => zoomViewportAt(vp, mid.x, mid.y, pinchScale(vp.scale, dist, prevDist, SCALE_MIN, SCALE_MAX)));
+        setViewport((vp) => zoomViewportAt(vp, mid.x, mid.y, pinchScale(vp.scale, dist, prevDist, SCALE_MIN, maxScale)));
         return;
       }
       // Cumulative distance from the press origin — a slow multi-step drag still counts as a drag, not a tap.
@@ -691,7 +860,7 @@ export function CanvasView(): React.ReactElement {
       if (!dragMoved.current) return; // still within the tap dead-zone — don't pan on jitter
       setViewport((vp) => settle({ scale: vp.scale, offsetX: vp.offsetX + (cur.x - prev.x), offsetY: vp.offsetY + (cur.y - prev.y) }));
     },
-    [containerPoint, settle, zoomViewportAt],
+    [containerPoint, maxScale, settle, zoomViewportAt],
   );
 
   const onPointerUp = useCallback(
@@ -700,7 +869,7 @@ export function CanvasView(): React.ReactElement {
       pointers.current.delete(e.pointerId);
       if (pointers.current.size < 2) pinchRef.current = null;
       // A tap: the last pointer lifted, it never dragged, and no second pointer touched this gesture.
-      if (wasSingle && !dragMoved.current && !multiTouched.current) selectAt(e.clientX, e.clientY);
+      if (wasSingle && !dragMoved.current && !multiTouched.current) selectAt(e.clientX, e.clientY, e.pointerType);
       if (pointers.current.size === 0) multiTouched.current = false; // reset for the next gesture
     },
     [selectAt],
@@ -735,7 +904,6 @@ export function CanvasView(): React.ReactElement {
         event.preventDefault();
         setKeyboardCell(cell);
         setSelected(cell);
-        setPendingColor(null);
         setStatus('');
       }
     },
@@ -821,7 +989,7 @@ export function CanvasView(): React.ReactElement {
   const confirm = useCallback(async () => {
     if (!selected || pendingColor === null || submitting) return; // single in-flight placement only
     setSubmitting(true);
-    setStatus('Placing…');
+    setStatus(''); // the Place button itself says "Placing…"
     const fingerprint = JSON.stringify([selected.x, selected.y, pendingColor]);
     const placementCanvasId = clientRef.current?.canvasId ?? null;
     const priorIntent = placementIntentRef.current;
@@ -848,8 +1016,12 @@ export function CanvasView(): React.ReactElement {
         clientRef.current?.applyConfirmedPlacement(body, placementCanvasId, sessionIdentity(session));
         if (body.cooldownMs > 0) startCooldown(body.cooldownMs); // display the countdown
         setStatus(placementStatusMessage(201));
-        setPendingColor(null);
-        setInspectorNonce((n) => n + 1); // keep the cell selected; refresh its history to show the placement
+        // Let go of the cell so the new pixel shows unobstructed and a stray press can't spend the
+        // next cooldown on the same spot; the color stays in hand for the next one.
+        setPopAt({ ...selected, at: Date.now() });
+        navigator.vibrate?.(12); // a tick under the thumb, where the phone can
+        setSelected(null);
+        canvasRef.current?.focus({ preventScroll: true });
       } else {
         if (placementIntentIsSettled(res.status, false)) placementIntentRef.current = null;
         const body = (await res.json().catch(() => null)) as unknown;
@@ -871,9 +1043,15 @@ export function CanvasView(): React.ReactElement {
 
   const cancel = useCallback(() => {
     setSelected(null);
-    setPendingColor(null);
     setStatus('');
     canvasRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const onSignOut = useCallback(() => {
+    // Reload whatever the outcome (re-reads the session) and never leak an unhandled rejection.
+    void signOut()
+      .catch(() => undefined)
+      .finally(() => window.location.reload());
   }, []);
 
   const palette = dims ? getPaletteByKey(dims.palette) : null;
@@ -882,28 +1060,161 @@ export function CanvasView(): React.ReactElement {
   const customDraftRgb = hsvToRgb(customDraftHsv);
   const customDraftHueHex = hsvToHex({ h: customDraftHsv.h, s: 100, v: 100 });
   const customDraftColorValue = encodeCustomColor(customDraftHex);
-  const confirmReady = pendingColor !== null && !submitting && cooldownRemainingMs === 0;
-  const confirmLabel = submitting
-    ? 'Placing…'
-    : cooldownRemainingMs > 0
-      ? `Wait ${formatCountdown(cooldownRemainingMs)}`
-      : pendingColor === null
-        ? 'Pick a color'
-        : 'Confirm';
-  const cdBig = cooldownRemainingMs > 0 ? formatCountdown(cooldownRemainingMs) : loadState === 'error' ? 'Offline' : 'Ready';
+  const state = placeState({
+    load: loadState,
+    signedOut: session !== null && !session.authenticated,
+    submitting,
+    cooldownMs: cooldownRemainingMs,
+    hasCell: selected !== null,
+    hasColor: pendingColor !== null,
+  });
+  const countdown = formatCountdown(cooldownRemainingMs);
+  const placeLabel = {
+    loading: 'Loading…',
+    offline: 'Offline',
+    signin: 'Sign in to place',
+    placing: 'Placing…',
+    cooldown: `Next pixel in ${countdown}`,
+    'pick-color': 'Pick a color',
+    'pick-pixel': 'Pick a pixel',
+    ready: 'Place pixel',
+  }[state];
+  const nextPixel = cooldownRemainingMs > 0 ? countdown : loadState === 'error' ? 'Offline' : 'Ready';
+  const charge = cooldownSpan > 0 ? 1 - cooldownRemainingMs / cooldownSpan : 1; // 0 → 1 as the cooldown runs out
   const coordinateCell = pointerCell ?? selected ?? keyboardCell;
   const coordinateLabel = coordinateCell ? `(${coordinateCell.x}, ${coordinateCell.y})` : '(--, --)';
-  const showGrid = Boolean(dims && boardFit && viewport.scale > 1.25);
-  const statusLine = (
-    <p role="status" aria-live="polite" style={{ minHeight: '1.2em', margin: 0, fontSize: 18, color: 'var(--ink-soft)' }}>
-      {status}
-    </p>
+  // Where the board and its cells sit on the stage, in real screen pixels. The marks drawn from these
+  // (cell lines, the selection reticle) stay hairline-sharp at any zoom because they are never scaled.
+  const cellSize = boardFit ? boardFit.cell * viewport.scale : 0;
+  const boardLeft = boardFit ? boardFit.baseX + viewport.offsetX : 0;
+  const boardTop = boardFit ? boardFit.baseY + viewport.offsetY : 0;
+  const cellBox = (cell: Cell): React.CSSProperties => ({
+    left: boardLeft + cell.x * cellSize,
+    top: boardTop + cell.y * cellSize,
+    width: cellSize,
+    height: cellSize,
+  });
+  const pendingHex = pendingColor !== null && dims ? colorHexForValue(dims.palette, pendingColor, EMPTY_HEX) : undefined;
+  const look = selected && keyboardQuickLook?.key === `${selected.x},${selected.y}` ? keyboardQuickLook.label : '';
+  const latest = placementFeed[0];
+  const badge = session ? <SessionBadgeView session={session} onSignOut={onSignOut} /> : null;
+  const nav = mainNav('canvas');
+  const live = (
+    <span className="quad-hud quad-hud--live">
+      <span className="quad-dot quad-blink" style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
+      <span>{loadState === 'ready' ? 'LIVE' : loadState === 'error' ? 'OFFLINE' : 'LOADING'}</span>
+    </span>
   );
+  // Over the stage on a phone; in the rail's top bar at a desk, where nothing floats over the board.
+  const zoom = (
+    <div className="quad-zoom">
+      <button
+        type="button"
+        className="quad-hud-btn"
+        aria-label="Zoom out"
+        disabled={viewport.scale <= SCALE_MIN + 0.001}
+        onClick={() => zoomBy(0.5)}
+      >
+        <svg aria-hidden width="14" height="14" viewBox="0 0 7 7" shapeRendering="crispEdges">
+          <path d="M1 3h5v1H1z" fill="currentColor" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="quad-hud-btn"
+        aria-label="Zoom in"
+        disabled={viewport.scale >= maxScale - 0.001}
+        onClick={() => zoomBy(2)}
+      >
+        <svg aria-hidden width="14" height="14" viewBox="0 0 7 7" shapeRendering="crispEdges">
+          <path d="M1 3h2V1h1v2h2v1H4v2H3V4H1z" fill="currentColor" />
+        </svg>
+      </button>
+      <button type="button" className="quad-hud-btn" aria-label="Fit the whole canvas" onClick={fitView}>
+        <svg aria-hidden width="14" height="14" viewBox="0 0 7 7" shapeRendering="crispEdges">
+          <path d="M0 0h3v1H1v2H0zM4 0h3v3H6V1H4zM0 4h1v2h2v1H0zM6 4h1v3H4V6h2z" fill="currentColor" />
+        </svg>
+      </button>
+    </div>
+  );
+  // The newest placement as a one-line ticker, where there is no room for the whole feed.
+  const ticker = (className: string): React.ReactElement | null =>
+    latest ? (
+      <button
+        type="button"
+        className={className}
+        aria-label={`${latest.by} placed ${latest.coord}. Show this pixel`}
+        onClick={() => showPlacement(latest)}
+      >
+        <span className="quad-dot quad-blink" style={{ background: 'var(--live-red)' }} />
+        <span className="quad-just-placed__swatch" style={{ background: latest.hex }} />
+        <span className="quad-dock-look">{latest.by}</span>
+        <span>{latest.coord}</span>
+      </button>
+    ) : null;
+
+  // Cell lines, drawn straight onto device pixels: a line never blurs or goes missing at an odd zoom.
+  useEffect(() => {
+    const canvas = gridRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx || !dims) return;
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(stageSize.width * dpr);
+    const height = Math.round(stageSize.height * dpr);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    ctx.clearRect(0, 0, width, height);
+    if (cellSize < GRID_CELL_PX) return;
+    const px = (value: number): number => Math.round(value * dpr);
+    const line = Math.max(1, Math.round(dpr / 1.5)); // a hairline on any screen
+    const left = Math.max(0, px(boardLeft));
+    const top = Math.max(0, px(boardTop));
+    const right = Math.min(width, px(boardLeft + dims.width * cellSize));
+    const bottom = Math.min(height, px(boardTop + dims.height * cellSize));
+    ctx.beginPath(); // one path, so crossings are no darker than the lines
+    for (let x = Math.max(0, Math.ceil(-boardLeft / cellSize)); x <= dims.width && px(boardLeft + x * cellSize) <= width; x += 1) {
+      ctx.rect(px(boardLeft + x * cellSize), top, line, bottom - top);
+    }
+    for (let y = Math.max(0, Math.ceil(-boardTop / cellSize)); y <= dims.height && px(boardTop + y * cellSize) <= height; y += 1) {
+      ctx.rect(left, px(boardTop + y * cellSize), right - left, line);
+    }
+    ctx.fillStyle = '#0000002e';
+    ctx.fill();
+  }, [boardLeft, boardTop, cellSize, dims, stageSize]);
 
   return (
-    <div className="quad-canvas-main">
-      <div className="quad-canvas-body">
-        <div className="quad-canvas-col">
+    <div className="quad-game">
+      <AppBar tenantLabel={tenantLabel} nav={nav} right={badge} />
+      <h1 className="quad-sr-only">Live canvas</h1>
+      <div className="quad-game-body">
+        <div className="quad-game-hud">
+          <div>
+            <button type="button" className="quad-hud quad-hud--menu" popoverTarget="quad-game-menu" aria-label="Quad menu">
+              <PixelLogo size={6} />
+              <span className="quad-wordmark">Quad</span>
+              <span aria-hidden className="quad-hud__caret">
+                ▾
+              </span>
+            </button>
+            {live}
+          </div>
+          <div className="quad-game-hud__me">{badge}</div>
+        </div>
+        <nav id="quad-game-menu" popover="auto" className="quad-game-menu" aria-label="Quad">
+          {nav.map((item) =>
+            item.away ? (
+              <a key={item.href} href={item.href}>
+                {item.label}
+              </a>
+            ) : (
+              <Link key={item.href} href={item.href} aria-current={item.active ? 'page' : undefined}>
+                {item.label}
+              </Link>
+            ),
+          )}
+        </nav>
+
+        <div className="quad-game-board">
           <div
             ref={containerRef}
             onPointerDown={onPointerDown}
@@ -923,7 +1234,7 @@ export function CanvasView(): React.ReactElement {
               }}
             >
               <div
-                className="quad-canvas-layer"
+                className={glide ? 'quad-canvas-layer quad-glide' : 'quad-canvas-layer'}
                 style={{
                   transform: `translate(${viewport.offsetX}px, ${viewport.offsetY}px) scale(${viewport.scale})`,
                 }}
@@ -940,91 +1251,25 @@ export function CanvasView(): React.ReactElement {
                   className="quad-canvas"
                   style={{ width: '100%', height: '100%', display: 'block', cursor: dims && loadState === 'ready' ? 'crosshair' : 'default' }}
                 />
-                {showGrid && dims && (
-                  <div
-                    aria-hidden
-                    className="quad-canvas-grid"
-                    style={{ backgroundSize: `${100 / dims.width}% ${100 / dims.height}%` }}
-                  />
-                )}
-                {selected && dims && (
-                  <div
-                    aria-hidden
-                    className="quad-marquee"
-                    style={{
-                      left: `${(selected.x / dims.width) * 100}%`,
-                      top: `${(selected.y / dims.height) * 100}%`,
-                      width: `${100 / dims.width}%`,
-                      height: `${100 / dims.height}%`,
-                    }}
-                  />
-                )}
-                {!selected && keyboardCell && dims && (
-                  <div
-                    aria-hidden
-                    style={{
-                      position: 'absolute',
-                      left: `${(keyboardCell.x / dims.width) * 100}%`,
-                      top: `${(keyboardCell.y / dims.height) * 100}%`,
-                      width: `${100 / dims.width}%`,
-                      height: `${100 / dims.height}%`,
-                      outline: '2px dashed var(--qa)',
-                      outlineOffset: '-1px',
-                      boxSizing: 'border-box',
-                      pointerEvents: 'none',
-                    }}
-                  />
-                )}
               </div>
             </div>
 
-            <div className="quad-hud" style={{ top: 12, left: 12, pointerEvents: 'none' }}>
-              <span className="quad-dot quad-blink" style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
-              <span>{loadState === 'ready' ? 'LIVE' : loadState === 'error' ? 'OFFLINE' : 'LOADING'}</span>
-            </div>
-            <div
-              className="quad-coordinate-readout quad-pixel"
-              style={{ bottom: 12, left: 12, pointerEvents: 'none' }}
-            >
-              {coordinateLabel}
-            </div>
-            <div
-              style={{ position: 'absolute', bottom: 12, right: 12, display: 'flex', gap: 6 }}
-              onPointerDown={(event) => event.stopPropagation()}
-              onPointerUp={(event) => event.stopPropagation()}
-            >
-              {[1, 2, 4].map((z) => (
-                <button
-                  key={z}
-                  type="button"
-                  className="quad-hud-btn"
-                  aria-label={`Zoom ${z}x`}
-                  aria-pressed={z === 1 ? viewport.scale <= SCALE_MIN + 0.001 : Math.abs(viewport.scale - z) < 0.05}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onPointerUp={(event) => event.stopPropagation()}
-                  onClick={() => (z === 1 ? resetView() : zoomTo(z))}
-                >
-                  {z}x
-                </button>
-              ))}
-            </div>
+            {boardFit && dims && (
+              <div aria-hidden className={glide ? 'quad-canvas-marks quad-glide' : 'quad-canvas-marks'}>
+                <canvas ref={gridRef} className="quad-canvas-grid" />
+                {popAt && <div key={popAt.at} className="quad-pop" style={cellBox(popAt)} />}
+                {selected ? (
+                  // The reticle's ring holds still; the color in hand blinks inside it: a preview,
+                  // never mistaken for a placed pixel.
+                  <div className="quad-marquee" style={{ ...cellBox(selected), '--fill': pendingHex } as React.CSSProperties} />
+                ) : keyboardCell ? (
+                  <div className="quad-keycell" style={cellBox(keyboardCell)} />
+                ) : null}
+              </div>
+            )}
 
             {loadState !== 'ready' && (
-              <div
-                role={loadState === 'error' ? 'alert' : 'status'}
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'grid',
-                  placeItems: 'center',
-                  padding: '1rem',
-                  color: 'var(--ink)',
-                  background: 'rgba(244, 244, 244, 0.92)',
-                  textAlign: 'center',
-                  fontSize: 20,
-                  zIndex: 2,
-                }}
-              >
+              <div role={loadState === 'error' ? 'alert' : 'status'} className="quad-canvas-veil">
                 {loadState === 'error' ? 'Could not load the canvas. Please refresh to retry.' : 'Loading canvas…'}
               </div>
             )}
@@ -1035,231 +1280,236 @@ export function CanvasView(): React.ReactElement {
                 className="quad-tooltip"
                 style={{ left: hover.left, top: hover.top, transform: 'translate(12px, 12px)' }}
               >
-                <div style={{ fontSize: 18, color: 'var(--ink-soft)' }}>{hover.label}</div>
+                {hover.label}
               </div>
             )}
           </div>
+
+          {ticker('quad-ticker')}
+          {!roomy && zoom}
+          <p role="status" aria-live="polite" className="quad-toast">
+            {status}
+          </p>
         </div>
 
-        <div className="quad-canvas-rail">
-          {selected ? (
-            <div
-              ref={placementDialogRef}
-              role="dialog"
-              aria-label="Place a pixel"
-              tabIndex={-1}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && !submitting) cancel();
-              }}
-              className="quad-placement-panel"
-            >
-              <div>
-                <div className="quad-placement-head">
-                  <span className="quad-eyebrow">
-                    Place a pixel
-                  </span>
-                  <span className="quad-pixel">
-                    ({selected.x}, {selected.y})
-                  </span>
-                </div>
-                <div
-                  role="group"
-                  aria-label="Choose a color"
-                  className="quad-color-grid"
-                >
-                  {pickerColors.map((c) => (
-                    <button
-                      key={c.index}
-                      type="button"
-                      data-palette-color
-                      aria-label={c.name}
-                      aria-pressed={pendingColor === c.index}
-                      disabled={submitting}
-                      onClick={() => selectPaletteColor(c.index)}
-                      className={pendingColor === c.index ? 'quad-swatch quad-swatch--selected' : 'quad-swatch'}
-                      style={{ background: c.hex }}
-                    />
-                  ))}
-                  <button
-                    type="button"
-                    aria-label="Custom color editor"
-                    aria-expanded={customEditorOpen}
-                    aria-controls="quad-custom-color-editor"
-                    title="Custom color editor"
-                    disabled={submitting}
-                    onClick={openCustomEditor}
-                    className={
-                      customEditorOpen || pendingColor === customDraftColorValue
-                        ? 'quad-swatch quad-swatch--custom-toggle quad-swatch--selected'
-                        : 'quad-swatch quad-swatch--custom-toggle'
-                    }
-                  >
-                    <span aria-hidden="true" className="quad-custom-plus" />
-                  </button>
-                </div>
-                {customEditorOpen && (
-                  <div
-                    id="quad-custom-color-editor"
-                    className="quad-custom-editor"
-                    style={
-                      {
-                        '--custom-color': customDraftHex,
-                        '--custom-hue': customDraftHueHex,
-                        '--sv-x': `${customDraftHsv.s}%`,
-                        '--sv-y': `${100 - customDraftHsv.v}%`,
-                        '--hue-x': `${(customDraftHsv.h / 359) * 100}%`,
-                      } as React.CSSProperties
-                    }
-                  >
-                    <div
-                      ref={customSvRef}
-                      className="quad-custom-sv"
-                      role="slider"
-                      aria-label="Color shade"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.round(customDraftHsv.v)}
-                      aria-valuetext={customDraftHex}
-                      tabIndex={0}
-                      onPointerDown={onCustomSvPointerDown}
-                      onPointerMove={onCustomSvPointerMove}
-                      onKeyDown={(event) => {
-                        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                          event.preventDefault();
-                          setCustomDraftHsv((hsv) => {
-                            const next =
-                              event.key === 'ArrowLeft'
-                                ? { ...hsv, s: colorPercent(hsv.s - 2) }
-                                : event.key === 'ArrowRight'
-                                  ? { ...hsv, s: colorPercent(hsv.s + 2) }
-                                  : event.key === 'ArrowUp'
-                                    ? { ...hsv, v: colorPercent(hsv.v + 2) }
-                                    : { ...hsv, v: colorPercent(hsv.v - 2) };
-                            selectCustomDraft(next);
-                            return next;
-                          });
-                        }
-                      }}
-                    >
-                      <span className="quad-custom-sv__thumb" />
-                    </div>
-                    <div className="quad-custom-native-row">
-                      <button type="button" className="quad-eyedropper-btn" onClick={() => void pickScreenColor()} disabled={submitting} aria-label="Eyedropper">
-                        <span aria-hidden="true" className="quad-eyedropper-icon" />
-                      </button>
-                      <span className="quad-native-color-shell" title={customDraftHex} aria-hidden="true" />
-                      <label className="quad-hue-slider">
-                        <span className="quad-sr-only">Hue</span>
-                        <input
-                          type="range"
-                          min="0"
-                          max="359"
-                          value={customDraftHsv.h}
-                          onChange={(event) => setCustomHue(Number(event.currentTarget.value))}
-                        />
-                      </label>
-                    </div>
-                    <div className="quad-custom-rgb">
-                      {RGB_CHANNELS.map((channel) => (
-                        <label key={channel.key} className="quad-color-number">
-                          <input
-                            id={`quad-custom-color-${channel.key}`}
-                            type="number"
-                            min="0"
-                            max="255"
-                            value={customDraftRgb[channel.key]}
-                            onChange={(event) => setCustomChannel(channel.key, Number(event.currentTarget.value))}
-                            aria-label={`${channel.label} channel`}
-                          />
-                          <span>{channel.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div className="quad-placement-actions">
-                  <button
-                    type="button"
-                    onClick={() => void confirm()}
-                    disabled={pendingColor === null || submitting || cooldownRemainingMs > 0}
-                    className={confirmReady ? 'quad-btn quad-btn--primary' : 'quad-btn'}
-                    style={{ flex: 1 }}
-                  >
-                    {confirmLabel}
-                  </button>
-                  <button type="button" onClick={cancel} disabled={submitting} className="quad-btn">
-                    Cancel
-                  </button>
-                </div>
-                <div className="quad-report-slot">
-                  <ReportControl key={`${selected.x},${selected.y}`} x={selected.x} y={selected.y} />
-                </div>
-              </div>
+        <div
+          ref={placementDialogRef}
+          role={selected ? 'dialog' : 'region'}
+          aria-label={selected ? 'Place a pixel' : 'Your next pixel'}
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && selected && !submitting) cancel();
+          }}
+          className="quad-game-dock"
+        >
+          <div className="quad-dock-bar">
+            {live}
+            <span className="quad-coordinate-readout quad-pixel">{coordinateLabel}</span>
+            {roomy && zoom}
+          </div>
 
-              <div className="quad-pixel-story">
-                <span className="quad-eyebrow">
-                  Pixel story
+          <div className="quad-dock-status">
+            <div className="quad-eyebrow">Your next pixel</div>
+            <div className="quad-pixel quad-dock-status__value">{nextPixel}</div>
+          </div>
+
+          <div className={selected ? 'quad-dock-head' : 'quad-dock-head quad-dock-head--idle'}>
+            {selected ? (
+              <>
+                <span className="quad-pixel quad-dock-coord">
+                  ({selected.x}, {selected.y})
                 </span>
-                {dims && (
-                  <div className="quad-pixel-story__body">
-                    <PixelInspector
-                      key={`${selected.x},${selected.y}:${inspectorNonce}`}
-                      x={selected.x}
-                      y={selected.y}
-                      palette={dims.palette}
+                <span className="quad-dock-look">{look}</span>
+                {!roomy && (
+                  <button
+                    type="button"
+                    className="quad-dock-link"
+                    aria-expanded={storyOpen}
+                    onClick={() => setStoryOpen((open) => !open)}
+                  >
+                    History
+                  </button>
+                )}
+                <button type="button" className="quad-dock-close" aria-label="Cancel selection" disabled={submitting} onClick={cancel}>
+                  ✕
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="quad-dock-hint">Pick a color, then a pixel. It lands for everyone at once.</span>
+                {ticker('quad-dock-ticker') ?? <span className="quad-dock-ticker">Pick a color, then a pixel</span>}
+              </>
+            )}
+          </div>
+
+          <div role="group" aria-label="Choose a color" className="quad-color-grid">
+            {pickerColors.map((c) => (
+              <button
+                key={c.index}
+                type="button"
+                data-palette-color
+                aria-label={c.name}
+                aria-pressed={pendingColor === c.index}
+                disabled={submitting}
+                onClick={() => selectPaletteColor(c.index)}
+                className={pendingColor === c.index ? 'quad-swatch quad-swatch--selected' : 'quad-swatch'}
+                style={{ background: c.hex }}
+              />
+            ))}
+            <button
+              type="button"
+              aria-label="Custom color editor"
+              aria-expanded={customEditorOpen}
+              aria-controls="quad-custom-color-editor"
+              title="Custom color editor"
+              disabled={submitting}
+              onClick={openCustomEditor}
+              className={
+                customEditorOpen || pendingColor === customDraftColorValue
+                  ? 'quad-swatch quad-swatch--custom-toggle quad-swatch--selected'
+                  : 'quad-swatch quad-swatch--custom-toggle'
+              }
+            >
+              <span aria-hidden="true" className="quad-custom-plus" />
+            </button>
+          </div>
+
+          {customEditorOpen && (
+            <div
+              id="quad-custom-color-editor"
+              className="quad-custom-editor"
+              style={
+                {
+                  '--custom-color': customDraftHex,
+                  '--custom-hue': customDraftHueHex,
+                  '--sv-x': `${customDraftHsv.s}%`,
+                  '--sv-y': `${100 - customDraftHsv.v}%`,
+                  '--hue-x': `${(customDraftHsv.h / 359) * 100}%`,
+                } as React.CSSProperties
+              }
+            >
+              <div
+                ref={customSvRef}
+                className="quad-custom-sv"
+                role="slider"
+                aria-label="Color shade"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(customDraftHsv.v)}
+                aria-valuetext={customDraftHex}
+                tabIndex={0}
+                onPointerDown={onCustomSvPointerDown}
+                onPointerMove={onCustomSvPointerMove}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setCustomDraftHsv((hsv) => {
+                      const next =
+                        event.key === 'ArrowLeft'
+                          ? { ...hsv, s: colorPercent(hsv.s - 2) }
+                          : event.key === 'ArrowRight'
+                            ? { ...hsv, s: colorPercent(hsv.s + 2) }
+                            : event.key === 'ArrowUp'
+                              ? { ...hsv, v: colorPercent(hsv.v + 2) }
+                              : { ...hsv, v: colorPercent(hsv.v - 2) };
+                      selectCustomDraft(next);
+                      return next;
+                    });
+                  }
+                }}
+              >
+                <span className="quad-custom-sv__thumb" />
+              </div>
+              <div className="quad-custom-native-row">
+                <button type="button" className="quad-eyedropper-btn" onClick={() => void pickScreenColor()} disabled={submitting} aria-label="Eyedropper">
+                  <span aria-hidden="true" className="quad-eyedropper-icon" />
+                </button>
+                <span className="quad-native-color-shell" title={customDraftHex} aria-hidden="true" />
+                <label className="quad-hue-slider">
+                  <span className="quad-sr-only">Hue</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="359"
+                    value={Math.round(customDraftHsv.h)}
+                    onChange={(event) => setCustomHue(Number(event.currentTarget.value))}
+                  />
+                </label>
+              </div>
+              <div className="quad-custom-rgb">
+                {RGB_CHANNELS.map((channel) => (
+                  <label key={channel.key} className="quad-color-number">
+                    <input
+                      id={`quad-custom-color-${channel.key}`}
+                      type="number"
+                      min="0"
+                      max="255"
+                      value={customDraftRgb[channel.key]}
+                      onChange={(event) => setCustomChannel(channel.key, Number(event.currentTarget.value))}
+                      aria-label={`${channel.label} channel`}
                     />
-                  </div>
+                    <span>{channel.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {state === 'signin' ? (
+            <a className="quad-place" data-state="signin" href="/signin">
+              {placeLabel}
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="quad-place"
+              data-state={state}
+              disabled={state !== 'ready'}
+              onClick={() => void confirm()}
+              style={state === 'cooldown' ? ({ '--charge': charge } as React.CSSProperties) : undefined}
+            >
+              {placeLabel}
+            </button>
+          )}
+
+          {selected && dims && (roomy || storyOpen) && (
+            <div className="quad-pixel-story">
+              <span className="quad-eyebrow">Pixel story</span>
+              <PixelInspector key={`${selected.x},${selected.y}`} x={selected.x} y={selected.y} palette={dims.palette} />
+              <div className="quad-report-slot">
+                <ReportControl key={`${selected.x},${selected.y}`} x={selected.x} y={selected.y} />
+              </div>
+            </div>
+          )}
+
+          {!selected && (
+            <div className="quad-just-placed">
+              <div className="quad-just-placed__title">
+                <span className="quad-dot quad-blink" style={{ background: 'var(--live-red)' }} />
+                <span>Just placed</span>
+              </div>
+              <div className="quad-just-placed__list">
+                {placementFeed.length > 0 ? (
+                  placementFeed.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="quad-just-placed__row"
+                      aria-label={`${entry.by} placed ${entry.coord}. Show this pixel`}
+                      onClick={() => showPlacement(entry)}
+                    >
+                      <span className="quad-just-placed__swatch" style={{ background: entry.hex }} />
+                      <span>{entry.by}</span>
+                      <span>{entry.coord}</span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="quad-just-placed__empty">Waiting for live placements.</div>
                 )}
               </div>
-
-              {statusLine}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div className="quad-card quad-card--sm" style={{ background: 'var(--qa-tint2)', padding: 16 }}>
-                <div className="quad-eyebrow" style={{ fontSize: 16 }}>
-                  Your next pixel
-                </div>
-                <div className="quad-pixel" style={{ fontSize: 26, color: 'var(--ink)', marginTop: 10 }}>
-                  {cdBig}
-                </div>
-              </div>
-              <div style={{ textAlign: 'center', padding: '10px 8px' }}>
-                <div style={{ fontSize: 20, color: 'var(--ink)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  Tap any cell to place
-                </div>
-                <p style={{ fontSize: 18, color: 'var(--muted-tag)', margin: '4px 0 0', lineHeight: 1.45 }}>
-                  Pick a color, confirm, and your pixel appears for everyone at once.
-                </p>
-              </div>
-              <div className="quad-just-placed">
-                <div className="quad-just-placed__title">
-                  <span className="quad-dot quad-blink" style={{ background: 'var(--live-red)' }} />
-                  <span>Just placed</span>
-                </div>
-                <div className="quad-just-placed__list">
-                  {placementFeed.length > 0 ? (
-                    placementFeed.map((entry) => (
-                      <div key={entry.id} className="quad-just-placed__row">
-                        <span className="quad-just-placed__swatch" style={{ background: entry.hex }} />
-                        <span>{entry.by}</span>
-                        <span>{entry.coord}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="quad-just-placed__empty">Waiting for live placements.</div>
-                  )}
-                </div>
-              </div>
-              {statusLine}
             </div>
           )}
         </div>
-      </div>
-
-      <div className="quad-canvas-footer">
-        <span>{dims ? `Canvas ${dims.width} x ${dims.height}` : loadState === 'error' ? 'Canvas unavailable' : 'Canvas loading…'}</span>
-        <span>Zoom {viewport.scale.toFixed(1)}× / pan to explore</span>
       </div>
     </div>
   );

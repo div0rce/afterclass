@@ -13,7 +13,7 @@ import { mainNav } from '@/components/main-nav';
 import { SessionBadge } from '@/auth/session-badge';
 import { useTenant } from '@/components/tenant-provider';
 
-const NAV = mainNav('guilds');
+const NAV = mainNav();
 
 export default function GuildProfilePage(): React.ReactElement {
   const router = useRouter();

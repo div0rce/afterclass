@@ -152,8 +152,10 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/canvas/current` | public¹ | resolved | — | `CanvasMetaResponse` | 404 | `EVENT_SOURCING`/`DATABASE` |
 | GET | `/api/v1/canvas/current/snapshot` | public¹ | resolved | — | `CanvasSnapshotResponse`² | 404 | `RENDERING`/`DATABASE` |
 | POST | `/api/v1/canvas/current/pixels` | participant | resolved | `PlacePixelCommand` | `PlacePixelResultResponse` | 401,403,422,**429 COOLDOWN_ACTIVE**,409 | `EVENT_SOURCING`/`COOLDOWN` |
+| GET | `/api/v1/canvas/current/cooldown` | participant | resolved | — | `CooldownResponse` | 401,404 | `COOLDOWN` |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}` | public¹ | resolved | — | `PixelResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}/history` | public¹ | resolved | — | `PixelHistoryListResponse` (DC2) | 404 | `EVENT_SOURCING` |
+| GET | `/api/v1/canvas/current/placements/recent` | public¹ | resolved | `limit` | `CanvasRecentPlacementsResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/profiles/me` | participant | resolved | — | `MyProfileResponse` | 401 | `PROFILES` |
 | GET | `/api/v1/profiles/{handle}` | public¹ | resolved | — | `ProfileResponse` (DC2) | 404 | `PROFILES` |
 | GET | `/api/v1/leaderboards` | public¹ | resolved | `ListLeaderboardQuery` | `LeaderboardResponse` (DC2) | 422 | `LEADERBOARDS` |
@@ -186,6 +188,8 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 - **Session / auth state**: `GET /session` reflects the current identity (or anonymous); `auth/verify/*` and `signout` are thin entry points whose mechanics live in `AUTHENTICATION.md` (no passwords, `NG-ANON`).
 - **Canvas snapshot/metadata**: `GET /canvas/current` returns term/state/dimensions/palette ref; `GET /canvas/current/snapshot` returns the current projection for initial paint (then the client subscribes via WS for deltas, `§16`).
 - **Placement command**: `POST /canvas/current/pixels` accepts `PlacePixelCommand` (x, y, color) + `Idempotency-Key`; the server validates, checks cooldown, appends `PixelPlaced`, updates the projection, and publishes via WS; returns `PlacePixelResultResponse` or `429 COOLDOWN_ACTIVE` (`§8/§9`).
+- **Own cooldown (display)**: `GET /canvas/current/cooldown` returns the caller's `remainingMs` and the `cooldownMs` a placement made now would start, so a screen opened mid-cooldown shows the right countdown. It is `no-store`, never decides anything (the placement command still does), and answers 404 when no canvas is open for placement.
+- **Recent placements**: `GET /canvas/current/placements/recent?limit=` returns the newest placements on the current canvas (DC2 attribution only), used to seed the live feed and to recover events missed while a tab was inactive.
 - **Pixel history**: `GET .../pixels/{x}/{y}` (current cell + `DC2` attribution) and `.../history` (ordered per-pixel events as `DC2`), paginated.
 - **Profiles**: `me` (own stats) and `{handle}` (public stats + heatmap, `DC2`, honoring privacy `P-PROF-4`).
 - **Leaderboards**: ranked queries by `category` + `window` (allow-listed), `DC2`, paginated.

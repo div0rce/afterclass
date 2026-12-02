@@ -59,6 +59,12 @@ describe('routePage on a game host', () => {
     expect(to('quad.afterclass.lol', '/home')).toBe('https://quad.afterclass.lol/canvas');
   });
 
+  it('leads from a game out to the arcade', () => {
+    vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
+    expect(to('quad.afterclass.lol', '/afterclass')).toBe('https://afterclass.lol/');
+    expect(to('rutgers.localhost', '/afterclass')).toBe('https://rutgers.localhost/');
+  });
+
   it('keeps the port and scheme of a local stack', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.localhost');
     const r = routePage('quad.afterclass.localhost:8088', '/shop', '', 'http', {});

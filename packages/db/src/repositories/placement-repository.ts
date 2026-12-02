@@ -455,6 +455,9 @@ export interface PlacementRepository {
   findCanvasById(tenantId: string, canvasId: string): Promise<CurrentCanvasRow | null>;
   /** Count of placements on a canvas since `since` — the load input for the dynamic cooldown. */
   countRecentPlacements(canvasId: string, since: Date): Promise<number>;
+  /** Milliseconds since the user's last placement on a canvas, on the database clock (the clock
+   *  the cooldown is enforced on), or null if they have never placed there. */
+  sinceLastPlacementMs(canvasId: string, userId: string): Promise<number | null>;
   /** Latest placement events on a canvas, newest first (public DC2 attribution only). */
   listRecentCanvasPlacements(canvasId: string, limit: number): Promise<readonly RecentPlacementRow[]>;
   /** The user's ACTIVE membership role in the tenant, or null (suspended/banned/none) — for auth. */
@@ -848,6 +851,14 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
 
     async countRecentPlacements(canvasId, since) {
       return prisma.pixelEvent.count({ where: { canvasId, type: 'PixelPlaced', createdAt: { gte: since } } });
+    },
+
+    async sinceLastPlacementMs(canvasId, userId) {
+      const [row] = await prisma.$queryRaw<Array<{ elapsed: number | null }>>`
+        SELECT (EXTRACT(EPOCH FROM (clock_timestamp() - MAX(created_at))) * 1000)::float8 AS elapsed
+        FROM pixel_events
+        WHERE canvas_id = ${canvasId} AND user_id = ${userId} AND type = 'PixelPlaced'`;
+      return row?.elapsed == null ? null : Math.max(0, row.elapsed);
     },
 
     async listRecentCanvasPlacements(canvasId, limit) {

@@ -61,7 +61,7 @@ export default function LeaderboardsPage(): React.ReactElement {
       <div className="quad-panel">
         <AppBar
           tenantLabel={tenant?.title ?? null}
-          nav={mainNav('leaderboard')}
+          nav={mainNav()}
           right={<SessionBadge />}
         />
 

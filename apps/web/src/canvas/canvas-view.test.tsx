@@ -14,4 +14,15 @@ describe('CanvasView', () => {
     expect(html).toContain('Just placed');
     expect(html).not.toContain('One pixel at a time. The cooldown is the same for everyone on campus.');
   });
+
+  it('is a game screen: the tray and its one action are there before anything is picked', () => {
+    const html = renderToStaticMarkup(<CanvasView tenantLabel="Rutgers Quad" />);
+
+    expect(html).toContain('class="quad-game"');
+    expect(html).toContain('role="region" aria-label="Your next pixel"'); // a dialog only once a cell is in play
+    expect(html).toContain('class="quad-place" data-state="loading"');
+    expect(html).toContain('aria-label="Zoom in"');
+    expect(html).toContain('href="/afterclass"'); // the way out to the arcade
+    expect(html).not.toContain('quad-canvas-footer'); // no page chrome under the board
+  });
 });

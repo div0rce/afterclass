@@ -205,6 +205,7 @@ Conceptual keys (names illustrative; tenant/canvas-scoped):
 ## 14. API Relationship
 
 - A blocked placement returns **`429 COOLDOWN_ACTIVE`** with a **`Retry-After`** header and `details` (remaining ms, current cooldown), distinct from **`RATE_LIMITED`** (abuse throttle) even though both are `429` (`API.md` §8, `API-INV-9`).
+- A participant can **read their own remaining cooldown** (`GET /canvas/current/cooldown` → `CooldownResponse`), so the countdown is right the moment a screen opens (`P-COOL-5`). It reports the same clock the placement command enforces (time since the caller's last accepted placement on the current canvas against the cooldown in force) and is **display-only** (`COOL-DP-4`): placement is still decided, and the timer still set, only by the command in §10.
 
 ---
 

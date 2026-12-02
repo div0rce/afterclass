@@ -88,6 +88,11 @@ export function isCanvasSnapshotResponse(value: unknown): value is dto.CanvasSna
   );
 }
 
+export function isCooldownResponse(value: unknown): value is dto.CooldownResponse {
+  const ok = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  return isRecord(value) && ok(value['cooldownMs']) && ok(value['remainingMs']);
+}
+
 export function isPlacePixelResultResponse(value: unknown): value is dto.PlacePixelResultResponse {
   return (
     isRecord(value) &&

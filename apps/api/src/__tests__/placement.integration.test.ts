@@ -4,7 +4,7 @@ import { encodeCustomColor } from '@quad/config';
 import { createPrismaClient, createPlacementRepository } from '@quad/db';
 import { InMemoryRealtimeBus } from '@quad/realtime';
 import { buildApp } from '../app.js';
-import { placePixel } from '../services/placement.js';
+import { cooldownStatus, placePixel } from '../services/placement.js';
 import type { PlacementDeps } from '../services/placement.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryRateCounter } from '../services/rate-counter.js';
@@ -151,6 +151,23 @@ describe('placement service', () => {
     expect(second.ok === false && typeof second.error.details?.['retryAfterMs']).toBe('number');
   });
 
+  it('reports where a member\'s cooldown stands without touching it', async () => {
+    const s = await seed();
+    // Never placed: nothing to wait for.
+    expect(await cooldownStatus(deps(60_000), principal(s))).toEqual({ cooldownMs: 60_000, remainingMs: 0 });
+
+    await placePixel(deps(60_000), principal(s), { id: s.tenantId, palette: 'default' }, { x: 0, y: 0, color: 0, idempotencyKey: 'cd-1' });
+    const during = await cooldownStatus(deps(60_000), principal(s));
+    expect(during?.cooldownMs).toBe(60_000);
+    expect(during?.remainingMs).toBeGreaterThan(55_000);
+    expect(during?.remainingMs).toBeLessThanOrEqual(60_000);
+
+    // Reading is not placing: the log still holds exactly the one event.
+    expect(await prisma.pixelEvent.count({ where: { canvasId: s.canvasId } })).toBe(1);
+    // A shorter cooldown that has already run out reads as ready (never negative).
+    expect((await cooldownStatus(deps(0), principal(s)))?.remainingMs).toBe(0);
+  });
+
   it('uses the database clock for cooldown so API-node clock skew cannot bypass it', async () => {
     const s = await seed();
     const skewed = deps(60_000, () => new Date(Date.now() + 24 * 60 * 60 * 1000));
@@ -280,6 +297,18 @@ describe('placement routes (HTTP)', () => {
     }
   });
 
+  it('keeps the cooldown read to signed-in members (401) and out of caches', async () => {
+    await seed({ tenantId: 'ten_rutgers' });
+    const app = await buildApp({ placement: deps(0) });
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/canvas/current/cooldown', headers: { host: 'rutgers.localhost' } });
+      expect(res.statusCode).toBe(401);
+      expect(res.headers['cache-control']).toBe('no-store');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('reads a placed cell as DC2 only (no private email)', async () => {
     const s = await seed({ tenantId: 'ten_rutgers', handle: 'scarletKnight', email: 'private-dc3@scarletmail.rutgers.edu' });
     await placePixel(deps(0), principal(s), { id: 'ten_rutgers', palette: 'default' }, { x: 2, y: 3, color: 1, idempotencyKey: 'k' });
@@ -391,6 +420,35 @@ describe('canvas read endpoints (HTTP)', () => {
 });
 
 describe('authenticated placement (HTTP)', () => {
+  it('tells a signed-in member how long is left on their cooldown', async () => {
+    const s = await seed({ tenantId: 'ten_rutgers' });
+    const sessions = new InMemorySessionStore();
+    const sessionId = await sessions.create({ userId: s.userId, tenantId: 'ten_rutgers' }, 3600);
+    const app = await buildApp({ placement: deps(60_000), auth: { sessionStore: sessions } });
+    const headers = { host: 'rutgers.localhost', cookie: `ac_session=${sessionId}` };
+    try {
+      const before = await app.inject({ method: 'GET', url: '/api/v1/canvas/current/cooldown', headers });
+      expect(before.statusCode).toBe(200);
+      expect(before.json()).toEqual({ cooldownMs: 60_000, remainingMs: 0 });
+
+      const placed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/canvas/current/pixels',
+        headers: { ...headers, 'idempotency-key': 'cd-http', 'content-type': 'application/json' },
+        payload: { at: { x: 1, y: 1 }, color: 2 },
+      });
+      expect(placed.statusCode).toBe(201);
+
+      const after = await app.inject({ method: 'GET', url: '/api/v1/canvas/current/cooldown', headers });
+      const body = after.json() as { cooldownMs: number; remainingMs: number };
+      expect(body.cooldownMs).toBe(60_000);
+      expect(body.remainingMs).toBeGreaterThan(55_000);
+      expect(body.remainingMs).toBeLessThanOrEqual(60_000);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('accepts a placement carrying a valid session cookie', async () => {
     const s = await seed({ tenantId: 'ten_rutgers' });
     const sessions = new InMemorySessionStore();

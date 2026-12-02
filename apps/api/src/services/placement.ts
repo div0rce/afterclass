@@ -73,6 +73,32 @@ function success(row: PlacedRow, cooldownMs: number): PlacementResult {
 }
 
 /**
+ * The cooldown in force on a canvas right now: the fixed floor, or — when load-based cooldown is
+ * configured — a value between floor and ceiling driven by the recent canvas-wide placement rate
+ * (count over the last window = per-minute rate). A CURRENT estimate, recomputed per request.
+ */
+async function cooldownInForce(deps: PlacementDeps, canvasId: string): Promise<number> {
+  if (!deps.dynamicCooldown) return deps.cooldownMs;
+  // Fast path: the Redis window counter when wired; otherwise the indexed DB count (fallback).
+  const recentRatePerMin = deps.rateCounter
+    ? await deps.rateCounter.recent(canvasId)
+    : await deps.repo.countRecentPlacements(canvasId, new Date(deps.now().getTime() - LOAD_WINDOW_MS));
+  return dynamicCooldownMs(recentRatePerMin, deps.dynamicCooldown);
+}
+
+/**
+ * Where a member's cooldown stands (display only — placement still enforces it inside its own
+ * transaction). Null when the tenant has no canvas open for placement.
+ */
+export async function cooldownStatus(deps: PlacementDeps, principal: domain.Principal): Promise<dto.CooldownResponse | null> {
+  const canvas = await deps.repo.findCurrentCanvas(principal.tenantId);
+  if (!canvas) return null;
+  const cooldownMs = await cooldownInForce(deps, canvas.id);
+  const elapsed = await deps.repo.sinceLastPlacementMs(canvas.id, principal.userId);
+  return { cooldownMs, remainingMs: elapsed === null ? 0 : Math.max(0, Math.ceil(cooldownMs - elapsed)) };
+}
+
+/**
  * Execute a placement for a verified principal. Returns a discriminated result (no HTTP/Fastify
  * coupling) so it is unit/integration-testable with an injected principal + repository.
  */
@@ -126,21 +152,12 @@ export async function placePixel(
     return fail('VALIDATION_ERROR', 'Color is not in the tenant palette or a valid custom color.');
   }
 
-  // Cooldown: fixed floor, or load-based when configured — the recent canvas-wide placement rate
-  // (count over the last window = per-minute rate) drives the value between the floor and ceiling.
-  // The dynamic value is a CURRENT estimate, recomputed each request: the server always enforces the
-  // value at the time of the gated request (COOLDOWN.md — clients display, never enforce), so the
-  // figure returned here is advisory. The sample is taken before appendPlacement's per-canvas lock,
-  // so a concurrent burst may briefly under-count — acceptable for a fairness throttle. (A retried/
-  // idempotency-replayed request returns the floor above, since it short-circuits before this.)
-  let effectiveCooldownMs = deps.cooldownMs;
-  if (deps.dynamicCooldown) {
-    // Fast path: the Redis window counter when wired; otherwise the indexed DB count (fallback).
-    const recentRatePerMin = deps.rateCounter
-      ? await deps.rateCounter.recent(canvas.id)
-      : await deps.repo.countRecentPlacements(canvas.id, new Date(deps.now().getTime() - LOAD_WINDOW_MS));
-    effectiveCooldownMs = dynamicCooldownMs(recentRatePerMin, deps.dynamicCooldown);
-  }
+  // The server always enforces the cooldown in force at the time of the gated request (COOLDOWN.md —
+  // clients display, never enforce), so the figure returned here is advisory. The sample is taken
+  // before appendPlacement's per-canvas lock, so a concurrent burst may briefly under-count —
+  // acceptable for a fairness throttle. (A retried/idempotency-replayed request returns the floor
+  // above, since it short-circuits before this.)
+  const effectiveCooldownMs = await cooldownInForce(deps, canvas.id);
 
   const outcome = await deps.repo.appendPlacement({
     tenantId: principal.tenantId,
