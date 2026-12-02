@@ -164,3 +164,31 @@ export async function place(world: World, player: Player, x: number, y: number, 
   });
   return res.status;
 }
+
+let grants = 0;
+
+/** Hand a player tickets through the real ledger. */
+export async function give(player: Player, tickets: number): Promise<void> {
+  await platformRepo.economy.apply({ userId: player.userId, delta: tickets, kind: 'test.grant', idempotencyKey: `test:${++grants}` });
+}
+
+/** Make two players friends through the real request and accept calls. */
+export async function befriend(world: World, a: Player, b: Player): Promise<void> {
+  const asked = await call(world, a, 'POST', '/api/v1/friends/requests', { handle: b.handle });
+  if (asked.status !== 201) throw new Error(`friend request failed: ${asked.status} ${asked.raw}`);
+  const accepted = await call(world, b, 'POST', `/api/v1/friends/requests/${a.handle}/accept`);
+  if (accepted.status !== 200) throw new Error(`friend accept failed: ${accepted.status} ${accepted.raw}`);
+}
+
+/** Give a player a staff role at their university. */
+export async function promote(player: Player, role: 'moderator' | 'admin'): Promise<void> {
+  await prisma.membership.updateMany({ where: { tenantId: TENANT_ID, userId: player.userId }, data: { role } });
+}
+
+/** A student of some other university, written straight to the database, for isolation tests. */
+export async function outsider(handle: string): Promise<string> {
+  await prisma.tenant.upsert({ where: { id: 'ten_other' }, create: { id: 'ten_other', slug: 'other', publicTitle: 'Other U', status: 'active' }, update: {} });
+  const user = await prisma.user.create({ data: { email: `${handle}@other.example`, status: 'active', publicHandle: handle, handleKey: handle.toLowerCase() } });
+  await prisma.membership.create({ data: { tenantId: 'ten_other', userId: user.id, role: 'participant', status: 'active' } });
+  return user.id;
+}

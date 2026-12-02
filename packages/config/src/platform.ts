@@ -42,6 +42,11 @@ export function universityName(config: Pick<tenant.TenantConfig, 'publicTitle'>)
   return config.publicTitle.replace(/\s+Quad$/i, '');
 }
 
+/** The game that is live now: the latest enabled one in the lineup. */
+export function currentGame(): GameSeed {
+  return GAMES.findLast((g) => g.enabled) ?? (GAMES[0] as GameSeed);
+}
+
 export function getGame(id: string): GameSeed | undefined {
   return GAMES.find((g) => g.id === id);
 }

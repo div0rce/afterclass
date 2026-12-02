@@ -64,7 +64,7 @@ model User {
   onboardedAt           DateTime?
   profileVisibility     String    @default("public") // public | friends | private
   friendRequestPolicy   String    @default("everyone") // everyone | nobody
-  activityVisibility    String    @default("friends") // friends | nobody
+  activityVisibility    String    @default("nobody") // friends | nobody (opt-in: off until the player turns it on)
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -97,6 +97,8 @@ model User {
   eventEntries      EventEntry[]
   contentReports    ContentReport[]
   releaseNotices    ReleaseNotice[]
+  gameDays          GameDay[]
+  phoneVerification PhoneVerification?
 }
 
 model Membership {
@@ -283,6 +285,8 @@ model Guild {
   visibility      String   @default("public") // public (anyone joins) | request (approval) | invite (invite only, unlisted)
   emblem          Json? // { shape, fg, bg } from the emblem presets
   status          String   @default("active") // active | suspended | disbanded
+  // What officers may do, set by the owner: { invite, approve, kick, edit }. null = the defaults.
+  permissions     Json?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   createdBy User              @relation("guildCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
@@ -729,4 +733,36 @@ model ReleaseNotice {
 
   @@id([userId, gameId])
   @@map("release_notices")
+}
+
+// One row per player, game and UTC day: the points a game reported for that player that day.
+// This is the platform's score rollup (weekly boards, streaks, challenges). A game is the source of
+// truth for its own scores and can rebuild its rows here at any time.
+model GameDay {
+  userId   String   @map("user_id")
+  gameId   String   @map("game_id")
+  day      DateTime @db.Date
+  tenantId String   @map("tenant_id")
+  score    Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, gameId, day])
+  @@index([tenantId, gameId, day])
+  @@map("game_days")
+}
+
+// A phone number waiting for its code. DC3 like the number itself; the code is stored hashed.
+model PhoneVerification {
+  userId          String   @id @map("user_id")
+  phoneE164       String   @map("phone_e164")
+  codeHash        String   @map("code_hash")
+  attempts        Int      @default(0)
+  sends           Int      @default(1)
+  windowStartedAt DateTime @map("window_started_at")
+  expiresAt       DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("phone_verifications")
 }

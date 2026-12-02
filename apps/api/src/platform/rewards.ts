@@ -50,6 +50,9 @@ export interface RewardsConfig {
     /** Tickets to found a guild (a sink, and a brake on throwaway guilds). */
     readonly createCost: number;
     readonly maxMembers: number;
+    /** A guild's score counts its best `scoreTop` members, each capped at `scoreMemberCap` points. */
+    readonly scoreTop: number;
+    readonly scoreMemberCap: number;
   };
 }
 
@@ -73,7 +76,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     gameBoostMultiplier: 2,
   },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
-  guild: { createCost: 100, maxMembers: 50 },
+  guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

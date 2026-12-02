@@ -64,6 +64,14 @@ export function progress(db: Db) {
     });
   }
 
+  /** Whether a notification of this type, with these exact fields, reached a player since `since`. */
+  async function notifiedSince(userId: string, type: string, match: Record<string, string>, since: Date): Promise<boolean> {
+    const n = await db.notification.count({
+      where: { userId, type, createdAt: { gte: since }, AND: Object.entries(match).map(([key, value]) => ({ data: { path: [key], equals: value } })) },
+    });
+    return n > 0;
+  }
+
   async function unlocked(userId: string): Promise<ReadonlyMap<string, Date>> {
     const rows = await db.userAchievement.findMany({ where: { userId }, select: { achievementId: true, unlockedAt: true } });
     return new Map(rows.map((r) => [r.achievementId, r.unlockedAt]));
@@ -167,6 +175,6 @@ export function progress(db: Db) {
 
   return {
     notify: (userId: string, type: string, data: Record<string, unknown>) => notify(db, userId, type, data),
-    notifications, unreadCount, markRead, unlocked, unlock, stats, unlockCounts,
+    notifications, unreadCount, markRead, notifiedSince, unlocked, unlock, stats, unlockCounts,
   };
 }

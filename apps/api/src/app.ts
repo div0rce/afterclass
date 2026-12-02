@@ -23,8 +23,6 @@ import { makeSessionRoutes } from './routes/session.js';
 import { makeModerationRoutes } from './routes/moderation.js';
 import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
-import { makeFriendRoutes } from './routes/friends.js';
-import { makeGuildRoutes } from './routes/guilds.js';
 import { makeArchiveRoutes } from './routes/archives.js';
 import { makeProfileRoutes } from './routes/profiles.js';
 import { makeLeaderboardRoutes } from './routes/leaderboards.js';
@@ -40,6 +38,9 @@ import type { PlatformRepository } from '@quad/db';
 import type { Platform } from './platform/platform.js';
 import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
+import { makeSocialRoutes } from './platform/social.js';
+import { makeGuildRoutes } from './platform/guilds.js';
+import { makeStaffRoutes } from './platform/staff.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -159,6 +160,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       rewards: opts.platform.rewards ?? DEFAULT_REWARDS,
       now: opts.platform.now ?? (() => new Date()),
       warn: (message, err) => app.log.warn({ err }, message),
+      limit: (bucket, limit, windowSec) => makeRateLimit(limiter, { bucket, limit, windowSec }),
     };
   }
 
@@ -176,14 +178,15 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
 
   if (platform) {
     await app.register(makeAccountRoutes(platform));
+    await app.register(makeSocialRoutes(platform));
+    await app.register(makeGuildRoutes(platform));
+    await app.register(makeStaffRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {
     await app.register(makeModerationRoutes(opts.placement.repo, opts.auth.sessionStore, opts.placement.bus));
     await app.register(makeAdminRoutes(opts.placement.repo, opts.auth.sessionStore, opts.placement.bus));
     await app.register(makeReportRoutes(opts.placement.repo, reportRateLimit));
-    await app.register(makeFriendRoutes(opts.placement.repo));
-    await app.register(makeGuildRoutes(opts.placement.repo));
   }
 
   if (opts.placement) {

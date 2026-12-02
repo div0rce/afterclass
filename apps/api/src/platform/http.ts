@@ -65,7 +65,6 @@ export function intParam(raw: string | undefined, fallback: number, min: number,
 /** Trim and bound free text; null when empty. Control characters are dropped. */
 export function cleanText(raw: unknown, max: number): string | null {
   if (typeof raw !== 'string') return null;
-  // eslint-disable-next-line no-control-regex
   const text = raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
   return text.length === 0 ? null : text.slice(0, max);
 }
@@ -86,4 +85,20 @@ export function toCard(row: CardRow): contracts.PlayerCard {
     ...(row.title ? { title: row.title } : {}),
     ...(row.guild?.tag ? { guildTag: row.guild.tag } : {}),
   };
+}
+
+/** Monday 00:00 UTC of the week `now` falls in: where weekly boards and challenges start over. */
+export function weekStart(now: Date): Date {
+  const day = (now.getUTCDay() + 6) % 7; // Monday = 0
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - day));
+}
+
+/** Cards for a list of player ids, in the same order, skipping any that no longer resolve. */
+export function cardsOf<T extends { readonly userId: string }>(rows: readonly T[], cards: ReadonlyMap<string, CardRow>): Array<T & { readonly card: contracts.PlayerCard }> {
+  const out: Array<T & { readonly card: contracts.PlayerCard }> = [];
+  for (const row of rows) {
+    const card = cards.get(row.userId);
+    if (card) out.push({ ...row, card: toCard(card) });
+  }
+  return out;
 }

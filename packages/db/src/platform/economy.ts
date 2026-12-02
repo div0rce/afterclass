@@ -321,6 +321,15 @@ export function economy(db: Db) {
     }));
   }
 
+  /** The kind of an item this player owns and may show, or null. */
+  async function ownedKind(userId: string, itemId: string): Promise<string | null> {
+    const owned = await db.inventoryItem.findUnique({
+      where: { userId_itemId: { userId, itemId } },
+      select: { item: { select: { kind: true, status: true } } },
+    });
+    return owned && owned.item.status !== 'removed' ? owned.item.kind : null;
+  }
+
   /** Put an owned item into its slot (replacing whatever was there). */
   async function equip(userId: string, itemId: string, slot: string): Promise<'ok' | 'not_owned'> {
     const owned = await db.inventoryItem.findUnique({
@@ -345,5 +354,5 @@ export function economy(db: Db) {
     return e && e.owned.item.status !== 'removed' ? e.owned.item.art : null;
   }
 
-  return { wallet, apply, history, syncCatalog, listShop, getItem, purchase, inventory, equip, unequip, equippedArt, grant: (userId: string, itemId: string, source: string, refId?: string) => grantItem(db, userId, itemId, source, refId) };
+  return { wallet, apply, history, syncCatalog, listShop, getItem, purchase, inventory, ownedKind, equip, unequip, equippedArt, grant: (userId: string, itemId: string, source: string, refId?: string) => grantItem(db, userId, itemId, source, refId) };
 }
