@@ -6,11 +6,14 @@ set -a; . "$HOME/quad/quad.env"; set +a
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 S="$HOME/quad/run/health"; mkdir -p "$S"
 host="${QUAD_TENANT_HOSTS#*=}"; host="${host%%,*}"
-alert() {
+alert() { # subject text
   [ -n "${RESEND_API_KEY:-}" ] && [ -n "${QUAD_ALERT_TO:-}" ] || return 0
-  body=$(printf '{"from":"%s","to":["%s"],"subject":"[Quad] %s","text":"%s"}' "$EMAIL_FROM" "$QUAD_ALERT_TO" "$1" "$2")
-  curl -s -m 10 https://api.resend.com/emails -H "Authorization: Bearer $RESEND_API_KEY" \
-    -H "Content-Type: application/json" -d "$body" >/dev/null || true
+  # Encoded by JSON.stringify: a sender such as "Quad" <alerts@example.com> carries quotes.
+  body=$(SUBJECT="[Quad] $1" TEXT="$2" "$HOME/quad/bin/node" -e 'const e = process.env;
+    console.log(JSON.stringify({ from: e.EMAIL_FROM, to: [e.QUAD_ALERT_TO], subject: e.SUBJECT, text: e.TEXT }))')
+  # A refused alert goes to the journal (journalctl --user -u quad-health), never silently away.
+  curl -fsS -m 10 -o /dev/null https://api.resend.com/emails -H "Authorization: Bearer $RESEND_API_KEY" \
+    -H "Content-Type: application/json" -d "$body" || echo "healthcheck: alert mail was not accepted: $1" >&2
 }
 check() { # name url service
   local name="${1:?}" url="${2:?}" svc="${3:?}"
