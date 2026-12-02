@@ -1,0 +1,38 @@
+import { expect, it } from 'vitest';
+import { createMural, HEIGHT, WIDTH } from './campus-territories';
+
+function seeded(seed: number) {
+  return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+}
+
+it('covers every pixel with flags or art, with the scarlet set pieces on the board', () => {
+  const mural = createMural(seeded(7), true);
+  expect(mural.pixels.length).toBe(WIDTH * HEIGHT);
+  expect(mural.pixels.every(p => p >>> 24 === 0xff)).toBe(true);
+  expect(mural.pieces.filter(p => p.art.top).map(p => p.art.name).sort()).toEqual(['RU', 'RUTGERS']);
+});
+
+it('keeps raiding forever without ever showing the same crew twice', () => {
+  const mural = createMural(seeded(11));
+  for (let t = 0; t < 90_000; t += 16) {
+    mural.step(16);
+    const names = mural.onBoard();
+    expect(new Set(names).size).toBe(names.length);
+  }
+  expect(mural.raids).toBeGreaterThan(12);
+  // The undisputed marks are pixel-perfect: no raid, cleanup or stray ever lands on them.
+  const tops = mural.pieces.filter(p => p.art.top);
+  expect(tops).toHaveLength(2);
+  for (const { s, x, y } of tops) for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
+    const c = s.px[j * s.w + i]!;
+    if (c) expect(mural.pixels[(y + j) * WIDTH + x + i]).toBe(c);
+  }
+});
+
+it('settles a half-painted opening to the finished board', () => {
+  const finished = createMural(seeded(5), true).pixels;
+  const mural = createMural(seeded(5));
+  for (let t = 0; t < 3000; t += 16) mural.step(16);
+  mural.settle();
+  expect(mural.pixels).toEqual(finished);
+});

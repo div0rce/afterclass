@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import { AppBar } from '@/components/ui/app-bar';
 import { SessionBadge } from '@/auth/session-badge';
 import { useTenant } from '@/components/tenant-provider';
+import { PixelTimelapse } from '@/components/pixel-timelapse';
 
 /**
  * Tenant marketing home — what a visitor sees before signing in. Pure presentation over the
@@ -61,10 +62,11 @@ export function AppShell(): React.ReactElement {
     );
   }
 
+  const pixelWar = tenant.hero === 'pixel-war';
   return (
     <main className="quad-page">
       <p className="quad-board-label">Landing</p>
-      <div className="quad-panel">
+      <div className={pixelWar ? "quad-panel pixel-war-landing" : "quad-panel"}>
         <AppBar
           tenantLabel={tenant.title}
           nav={[
@@ -77,7 +79,8 @@ export function AppShell(): React.ReactElement {
 
         {/* ----- Hero ----- */}
         <section
-          style={{
+          className={pixelWar ? 'pixel-war-hero' : undefined}
+          style={pixelWar ? undefined : {
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
             gap: 44,
@@ -85,7 +88,8 @@ export function AppShell(): React.ReactElement {
             alignItems: 'center',
           }}
         >
-          <div>
+          {pixelWar && <div className="pixel-war-hero__track" aria-hidden><PixelTimelapse /></div>}
+          <div className={pixelWar ? 'pixel-war-hero__copy' : undefined}>
             <div style={{ marginBottom: 26 }}>
               <span className="quad-pill">
                 <span className="quad-dot" style={{ background: 'var(--live-green)' }} />
@@ -129,8 +133,7 @@ export function AppShell(): React.ReactElement {
             </div>
           </div>
 
-          {/* Decorative canvas preview — no live data, no fabricated stats. */}
-          <div
+          {!pixelWar && <div
             style={{
               background: 'var(--surface)',
               border: 'var(--border-structural) solid var(--ink)',
@@ -165,12 +168,8 @@ export function AppShell(): React.ReactElement {
                   [...row].map((ch, x) => <span key={`${x}-${y}`} style={{ background: MOTIF_COLOR[ch] ?? 'transparent' }} />),
                 )}
               </div>
-              <div className="quad-hud" style={{ top: 11, left: 11 }}>
-                <span className="quad-dot quad-blink" style={{ background: 'var(--live-red)' }} />
-                <span>LIVE</span>
-              </div>
             </div>
-          </div>
+          </div>}
         </section>
 
         {/* ----- Feature cards ----- */}

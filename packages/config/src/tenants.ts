@@ -21,7 +21,7 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
     hosts: ['rutgers.localhost'], // local-dev-safe; real host(s) set per deployment
     domains: ['rutgers.edu', 'scarletmail.rutgers.edu'],
     authProvider: { type: 'email-verification' },
-    theme: { primary: '#CC0033', logo: 'rutgers' },
+    theme: { primary: '#CC0033', logo: 'rutgers', hero: 'pixel-war' },
     palette: 'default',
     featureFlags: { readOnlyViewing: true, archiveVisibility: 'public' },
     termCadence: 'semester',

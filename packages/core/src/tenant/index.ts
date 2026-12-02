@@ -22,6 +22,8 @@ export interface FeatureFlags {
 export interface ThemeTokens {
   readonly primary?: string;
   readonly logo?: string;
+  /** Landing hero background; omitted → the static motif preview. */
+  readonly hero?: 'pixel-war';
 }
 
 /** Per-tenant configuration shape consumed from @quad/config (no tenant hardcoded in platform code). */
