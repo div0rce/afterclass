@@ -406,6 +406,10 @@ export interface StaffReport {
   readonly note?: string;
   readonly reporter?: string;
   readonly at: string;
+  /** The reported thing itself, so staff judge what they can see. Exactly one is present when it still exists. */
+  readonly card?: PlayerCard;
+  readonly guild?: { readonly name: string; readonly tag?: string; readonly description?: string; readonly status: string };
+  readonly item?: { readonly kind: ItemKind; readonly name: string; readonly description?: string; readonly art: ItemArt; readonly status: string; readonly source: string; readonly creator?: string };
 }
 
 /** GET /api/v1/staff/reports */
@@ -830,4 +834,244 @@ export interface StaffLedgerResponse extends Paginated<StaffLedgerLine> {
   readonly handle: string;
   readonly balance: number;
   readonly lifetimeEarned: number;
+}
+
+// ---- Events ----------------------------------------------------------------------------------------
+// Competitive events are free: prizes are tickets and catalog items. No type here carries money.
+
+export type EventFormat = 'leaderboard' | 'bracket';
+export type EventEntryKind = 'solo' | 'guild';
+
+/**
+ * Where an event stands. Always worked out by the server from the stored times and status:
+ * `upcoming` (published, registration not open yet), `registration`, `closed` (registration over,
+ * not started), `live`, `ended` (over, results not final yet), `completed` (results final).
+ */
+export type EventState = 'draft' | 'upcoming' | 'registration' | 'closed' | 'live' | 'ended' | 'completed' | 'cancelled';
+export type EventEntryStatus = 'registered' | 'withdrawn' | 'forfeit' | 'disqualified';
+
+/** Who may enter, checked by the server when they try. */
+export interface EventEligibility {
+  /** The account must be at least this many days old. */
+  readonly minAccountAgeDays?: number;
+  /** The player must already have played the event's game. */
+  readonly mustHavePlayed?: boolean;
+}
+
+/** What one finishing place wins. Everyone who shares the place gets it. */
+export interface EventPrize {
+  readonly rank: number;
+  readonly tickets: number;
+  readonly item?: { readonly id: string; readonly name: string; readonly kind: ItemKind; readonly art: ItemArt };
+}
+
+export interface EventSummary {
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly format: EventFormat;
+  readonly entryKind: EventEntryKind;
+  readonly state: EventState;
+  /** Staff marked it major: players who turned on event texts may get one before it starts. */
+  readonly major: boolean;
+  readonly game?: { readonly id: string; readonly name: string };
+  readonly registrationOpensAt: string;
+  readonly registrationClosesAt: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly capacity?: number;
+  /** Entries that stand right now. */
+  readonly entries: number;
+  readonly prizes: readonly EventPrize[];
+  /** The viewer (or, in a guild event, their guild) is entered. */
+  readonly entered: boolean;
+}
+
+/** GET /api/v1/events */
+export interface EventsResponse {
+  readonly upcoming: readonly EventSummary[];
+  readonly live: readonly EventSummary[];
+  readonly past: readonly EventSummary[];
+}
+
+/** One entry: a player, or a guild in a guild event. `id` names it in a bracket. */
+export interface EventEntrant {
+  readonly id: string;
+  readonly card?: PlayerCard;
+  readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string };
+  readonly status: EventEntryStatus;
+  readonly seed?: number;
+  /** Live while the event runs, frozen once results are final. */
+  readonly score?: number;
+  readonly rank?: number;
+  /** Staff's reason for a forfeit or disqualification. Sent to staff and to the entrant only. */
+  readonly note?: string;
+}
+
+/** One bracket match. `a`, `b` and `winner` are entry ids; an empty side in round 1 is a bye. */
+export interface EventMatch {
+  readonly round: number;
+  readonly slot: number;
+  readonly a?: string;
+  readonly b?: string;
+  readonly winner?: string;
+  readonly scoreA?: number;
+  readonly scoreB?: number;
+  /** pending: waiting for players. ready: can be played and reported. decided: over. */
+  readonly status: 'pending' | 'ready' | 'decided';
+}
+
+/** Why the viewer cannot enter right now, in the order the server checks. */
+export type EventEntryRefusal = 'not_open' | 'entered' | 'no_guild' | 'not_officer' | 'too_new' | 'not_played' | 'full';
+
+/** GET /api/v1/events/:slug */
+export interface EventDetail extends EventSummary {
+  /** The server's clock, so a countdown never trusts the device's. */
+  readonly now: string;
+  readonly eligibility: EventEligibility;
+  /** A leaderboard event: the UTC days whose plays count, first and last. */
+  readonly window?: { readonly from: string; readonly to: string };
+  /** A guild leaderboard event: how a guild's score is counted. */
+  readonly guildScoring?: { readonly top: number; readonly memberCap: number };
+  /** What one point is ("pixels"), for a leaderboard event. */
+  readonly unit?: string;
+  /** Ranked entries first, by rank; then the rest by name. */
+  readonly entrants: readonly EventEntrant[];
+  /** A bracket event, once it is drawn. */
+  readonly bracket?: { readonly rounds: number; readonly matches: readonly EventMatch[] };
+  readonly finalizedAt?: string;
+  readonly viewer: {
+    readonly entryId?: string;
+    readonly status?: EventEntryStatus;
+    readonly canEnter: boolean;
+    readonly refusal?: EventEntryRefusal;
+    readonly canWithdraw: boolean;
+    /** In a guild event: the guild the viewer would enter. */
+    readonly guild?: { readonly slug: string; readonly name: string; readonly role: GuildRole };
+  };
+}
+
+/** One line of an event's prize table as staff write it. */
+export interface EventPrizeInput {
+  readonly rank: number;
+  readonly tickets: number;
+  readonly itemId?: string;
+}
+
+/**
+ * POST /api/v1/staff/events and PATCH /api/v1/staff/events/:slug (a draft only). `entryFeeCents`
+ * and `cashPrizeCents` exist so that a request carrying either is refused out loud: both must be 0.
+ */
+export interface StaffEventCommand {
+  readonly title: string;
+  readonly description: string;
+  readonly format: EventFormat;
+  readonly entryKind: EventEntryKind;
+  readonly gameId?: string | null;
+  readonly registrationOpensAt: string;
+  readonly registrationClosesAt: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly capacity?: number | null;
+  readonly eligibility?: EventEligibility;
+  readonly prizes: readonly EventPrizeInput[];
+  readonly major?: boolean;
+  readonly entryFeeCents?: number;
+  readonly cashPrizeCents?: number;
+}
+
+/** GET /api/v1/staff/events: every event of the university, drafts included, newest first. */
+export interface StaffEventsResponse {
+  /** Always false: paid entry and cash prizes are disabled and no request can turn them on. */
+  readonly paidEventsEnabled: boolean;
+  readonly events: readonly EventSummary[];
+  readonly games: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}
+
+// ---- Workshop --------------------------------------------------------------------------------------
+// Players draw cosmetics as pixel data (see `art`). Nothing is uploaded: there is no file, URL or
+// markup anywhere in a submission.
+
+/** pending: waiting for review. active: on the Community shelf. retired: off the shelf, still owned. removed: taken down everywhere. */
+export type WorkshopStatus = 'pending' | 'active' | 'rejected' | 'retired' | 'removed';
+
+/** POST /api/v1/workshop */
+export interface SubmitWorkshopItemCommand {
+  readonly kind: ItemKind;
+  readonly name: string;
+  readonly description?: string;
+  /** Tickets, within the limits `WorkshopResponse.limits` states. */
+  readonly price: number;
+  readonly art: { readonly type: 'pixels'; readonly palette: readonly string[]; readonly rows: readonly string[] };
+}
+
+export interface WorkshopSubmission {
+  readonly id: string;
+  readonly kind: ItemKind;
+  readonly name: string;
+  readonly description?: string;
+  readonly price: number;
+  readonly art: ItemArt;
+  readonly status: WorkshopStatus;
+  /** What staff said when they rejected or removed it. */
+  readonly note?: string;
+  readonly submittedAt: string;
+  readonly reviewedAt?: string;
+  /** Sales that paid the creator, and what they paid in all. Both read from the ticket ledger. */
+  readonly sold: number;
+  readonly earned: number;
+}
+
+/** GET /api/v1/workshop: the limits, and the caller's own submissions, newest first. */
+export interface WorkshopResponse {
+  readonly limits: { readonly minPrice: number; readonly maxPrice: number; readonly maxPending: number; readonly shareBps: number };
+  readonly pending: number;
+  readonly items: readonly WorkshopSubmission[];
+}
+
+export interface StaffWorkshopItem extends WorkshopSubmission {
+  readonly creator?: string;
+  /** Open reports about it. */
+  readonly reports: number;
+  /** Players who own a copy. */
+  readonly owners: number;
+}
+
+/** GET /api/v1/staff/workshop?status= */
+export interface StaffWorkshopResponse {
+  readonly items: readonly StaffWorkshopItem[];
+}
+
+// ---- Staff desk ------------------------------------------------------------------------------------
+
+/** A player currently removed from one scoreboard, or from all of them ("*"). */
+export interface StaffExclusion {
+  readonly handle: string;
+  readonly board: string;
+  readonly reason: string;
+  readonly by?: string;
+  readonly at: string;
+}
+
+/** GET /api/v1/staff/scores/exclusions */
+export interface StaffExclusionsResponse {
+  readonly exclusions: readonly StaffExclusion[];
+}
+
+/** One line of the staff record: who did what to what, and why when a reason was given. */
+export interface StaffActivityEntry {
+  readonly id: string;
+  /** `thing.verb`: "event.publish", "workshop.approve". */
+  readonly action: string;
+  readonly targetType: string;
+  /** A name fit to read: a title, an item name, a username. */
+  readonly target: string;
+  readonly by?: string;
+  readonly reason?: string;
+  readonly at: string;
+}
+
+/** GET /api/v1/staff/activity */
+export interface StaffActivityResponse {
+  readonly entries: readonly StaffActivityEntry[];
 }

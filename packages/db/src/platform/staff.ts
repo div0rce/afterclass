@@ -72,5 +72,22 @@ export function staff(db: Db) {
     return res.count;
   }
 
-  return { report, reports, resolveReport, resolveReportsAbout, audit: (entry: StaffActionInput) => audit(db, entry) };
+  /** What this university's staff did lately, newest first. */
+  async function activity(tenantId: string, limit: number): Promise<Array<{ id: string; actorId: string; action: string; targetType: string; targetId: string; details: unknown; createdAt: Date }>> {
+    return db.staffAction.findMany({
+      where: { actor: { memberships: { some: { tenantId } } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: Math.max(1, Math.min(limit, 100)),
+      select: { id: true, actorId: true, action: true, targetType: true, targetId: true, details: true, createdAt: true },
+    });
+  }
+
+  /** Open reports about each of these things, as a count per target id. */
+  async function openReportCounts(tenantId: string, targetType: string, targetIds: readonly string[]): Promise<Map<string, number>> {
+    if (targetIds.length === 0) return new Map();
+    const rows = await db.contentReport.groupBy({ by: ['targetId'], where: { tenantId, targetType, status: 'open', targetId: { in: [...targetIds] } }, _count: { _all: true } });
+    return new Map(rows.map((r) => [r.targetId, r._count._all]));
+  }
+
+  return { report, reports, resolveReport, resolveReportsAbout, activity, openReportCounts, audit: (entry: StaffActionInput) => audit(db, entry) };
 }

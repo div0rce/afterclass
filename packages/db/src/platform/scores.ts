@@ -8,16 +8,21 @@ export interface ScoreRow {
   readonly score: number;
 }
 
-/** Since a day (the day tally), one season, or every season (null). */
-export type GameWindow = { readonly since: Date } | { readonly instanceId: string } | null;
+/** Since a day and, optionally, up to and including another (the day tally), one season, or every season (null). */
+export type GameWindow = { readonly since: Date; readonly until?: Date } | { readonly instanceId: string } | null;
+
+/** The UTC day, as the day tally counts it. */
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
 export function scores(db: Db) {
   /** Each player's points in one game at one university, over a window. */
   async function game(tenantId: string, gameId: string, window: GameWindow): Promise<ScoreRow[]> {
     if (window && 'since' in window) {
+      const until = window.until ? utcDay(window.until) : null;
       return db.$queryRaw<ScoreRow[]>`
         SELECT user_id AS id, sum(score)::int AS score FROM game_days
-        WHERE tenant_id = ${tenantId} AND game_id = ${gameId} AND day >= ${window.since.toISOString().slice(0, 10)}::date
+        WHERE tenant_id = ${tenantId} AND game_id = ${gameId} AND day >= ${utcDay(window.since)}::date
+          AND (${until}::date IS NULL OR day <= ${until}::date)
         GROUP BY user_id HAVING sum(score) > 0`;
     }
     if (window) {
@@ -53,11 +58,12 @@ export function scores(db: Db) {
 
   /**
    * Of these players, the ones a board may show: active members of the university who have a
-   * username and are not removed from this board. Maps each to their sort key (the lowercased
-   * username), which breaks ties the same way on every request.
+   * username and are not removed from this board (or from any of these boards). Maps each to their
+   * sort key (the lowercased username), which breaks ties the same way on every request.
    */
-  async function eligible(tenantId: string, boardId: string, userIds: readonly string[]): Promise<Map<string, string>> {
+  async function eligible(tenantId: string, boardId: string | readonly string[], userIds: readonly string[]): Promise<Map<string, string>> {
     if (userIds.length === 0) return new Map();
+    const boards = ['*', ...(typeof boardId === 'string' ? [boardId] : boardId)];
     const rows = await db.$queryRaw<Array<{ id: string; key: string }>>`
       SELECT u.id, u."handleKey" AS key
       FROM "Membership" m JOIN "User" u ON u.id = m."userId"
@@ -65,7 +71,7 @@ export function scores(db: Db) {
         AND m."userId" = ANY(${[...userIds]}::text[])
         AND NOT EXISTS (
           SELECT 1 FROM leaderboard_exclusions x
-          WHERE x.tenant_id = m."tenantId" AND x.user_id = m."userId" AND x.lifted_at IS NULL AND x.board_id IN ('*', ${boardId}))`;
+          WHERE x.tenant_id = m."tenantId" AND x.user_id = m."userId" AND x.lifted_at IS NULL AND x.board_id = ANY(${boards}::text[]))`;
     return new Map(rows.map((r) => [r.id, r.key]));
   }
 
@@ -136,5 +142,15 @@ export function scores(db: Db) {
     return { days: Number(days[0]?.n ?? 0), seasons: Number(seasons[0]?.n ?? 0) };
   }
 
-  return { game, points, invites, eligible, exclude, lift, recountQuad };
+  /** Everyone currently removed from a board at this university, newest first. */
+  async function exclusions(tenantId: string): Promise<Array<{ userId: string; boardId: string; reason: string; createdByUserId: string; createdAt: Date }>> {
+    return db.leaderboardExclusion.findMany({
+      where: { tenantId, liftedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 200,
+      select: { userId: true, boardId: true, reason: true, createdByUserId: true, createdAt: true },
+    });
+  }
+
+  return { game, points, invites, eligible, exclude, lift, exclusions, recountQuad };
 }
