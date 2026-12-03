@@ -4,6 +4,7 @@
 import './platform.css';
 import './rooms.css';
 import type { CSSProperties } from 'react';
+import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
@@ -97,6 +98,10 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
             <p className="ac-motto">New game every week.</p>
             {/* Your account, kept to one corner: the page stays about the games. */}
             <div className="ac-bar-end">
+              {/* One quiet line for students somewhere else. It never outranks a game. */}
+              <Link className="ac-campus" href="/schools">
+                Don&apos;t see your school? <span>Bring Afterclass to your campus</span>
+              </Link>
               <BarEnd />
             </div>
           </div>

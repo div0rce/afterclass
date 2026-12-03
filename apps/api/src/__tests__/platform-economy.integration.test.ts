@@ -15,6 +15,10 @@ import {
 
 useGameHost();
 
+// Achievements pay tickets too, and have scenarios of their own (platform-achievements). Here
+// nothing unlocks, so every number below is the economy's alone.
+vi.mock('../platform/achievements.js', async (original) => ({ ...(await original<object>()), checkAchievements: async () => undefined }));
+
 const DAY = 24 * 60 * 60 * 1000;
 const WEEK_SECONDS = 7 * 24 * 60 * 60;
 const PIXELS = { type: 'pixels', palette: ['#ffd635'], rows: ['00', '00'] };

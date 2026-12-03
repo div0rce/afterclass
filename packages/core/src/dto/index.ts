@@ -224,26 +224,6 @@ export interface CreateCanvasCommand {
   readonly height: number;
 }
 
-/** One ranked entry in a leaderboard (DC2 only). */
-export interface LeaderboardEntry {
-  readonly rank: number;
-  readonly handle: string;
-  readonly displayName?: string;
-  /** The value this response is ranked by (category + window). */
-  readonly score: number;
-  /** Placement count for the selected window. */
-  readonly pixelsPlaced: number;
-  /** Current surviving-pixel count for the selected window. */
-  readonly survivingPixels: number;
-}
-
-/** A ranked leaderboard for a (category, window). DC2; eventually consistent. */
-export interface LeaderboardResponse {
-  readonly category: string;
-  readonly window: string;
-  readonly entries: readonly LeaderboardEntry[];
-}
-
 /** A past-term canvas archive (immutable; public metadata only). */
 export interface ArchiveSummary {
   readonly id: string;

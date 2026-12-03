@@ -4,6 +4,7 @@
 // phone is whether it is verified and a masked form with its last four numbers.
 import type { ItemArt, ItemKind } from '../art/index.js';
 import type { Role } from '../domain/identity.js';
+import type { TenantConfig } from '../tenant/index.js';
 import type { Paginated } from '../dto/index.js';
 
 /** How a player appears anywhere on the platform: name plus the cosmetics they have equipped. */
@@ -226,6 +227,13 @@ export interface PlayerProfile {
   readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: GuildRole };
   readonly friends?: number;
   readonly games?: readonly ProfileGame[];
+  /** What they have unlocked: counts, points and the newest few. */
+  readonly achievements?: {
+    readonly unlocked: number;
+    readonly total: number;
+    readonly points: number;
+    readonly recent: ReadonlyArray<{ readonly id: string; readonly name: string; readonly at: string }>;
+  };
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------
@@ -403,6 +411,269 @@ export interface StaffReport {
 /** GET /api/v1/staff/reports */
 export interface StaffReportsResponse {
   readonly reports: readonly StaffReport[];
+}
+
+// ---- Schools ("Add your school") -------------------------------------------------------------------
+
+/**
+ * Where a school stands, as anyone may see it. `live`: its students can play now. `approved`: staff
+ * decided to open it (there is still no date). `requested`: at least one student confirmed a
+ * university address. `unrequested`: a listed school nobody has asked for yet.
+ */
+export type SchoolStatus = 'live' | 'approved' | 'requested' | 'unrequested';
+
+export interface SchoolView {
+  readonly slug: string;
+  readonly name: string;
+  readonly status: SchoolStatus;
+  /** Students who confirmed a university address. An unconfirmed request is never in this number. */
+  readonly count: number;
+  /** How many confirmed students it takes before staff review the school. It is not a launch promise. */
+  readonly threshold: number;
+  /** Email domains a student of this school registers with. */
+  readonly domains: readonly string[];
+  /** On the Afterclass list or confirmed by staff. False for a school students typed in themselves. */
+  readonly recognized: boolean;
+  /** For a live school: the host its students play on, when one is configured. */
+  readonly playHost?: string;
+}
+
+/** GET /api/v1/schools?q= */
+export interface SchoolsResponse {
+  readonly schools: readonly SchoolView[];
+}
+
+/** GET /api/v1/schools/:slug and POST /api/v1/schools/interest/confirm */
+export interface SchoolResponse {
+  readonly school: SchoolView;
+}
+
+export type StaffSchoolStatus = 'requested' | 'eligible' | 'approved' | 'rejected';
+
+/** What a person copies into the tenant registry to open an approved school. Nothing applies it. */
+export interface LaunchSheet {
+  /** The entry for TENANTS in packages/config/src/tenants.ts. */
+  readonly tenant: TenantConfig;
+  /** The entry to append to QUAD_TENANT_HOSTS, with a suggested host. */
+  readonly tenantHosts: string;
+  /** Game ids planned for this campus. */
+  readonly games: readonly string[];
+}
+
+/** One row of the staff table. Counts only: no address is ever part of it. */
+export interface StaffSchool {
+  readonly slug: string;
+  readonly name: string;
+  readonly status: StaffSchoolStatus;
+  /** A tenant with this slug exists: students there can play. */
+  readonly live: boolean;
+  /** On the Afterclass list (packages/config). */
+  readonly listed: boolean;
+  /** Staff confirmed the school is real and that the domains are its own. */
+  readonly verified: boolean;
+  readonly domains: readonly string[];
+  readonly count: number;
+  readonly unconfirmed: number;
+  /** Confirmed students waiting for the launch notice. */
+  readonly notify: number;
+  readonly threshold: number;
+  readonly thresholdOverride?: number;
+  readonly launchGames: readonly string[];
+  /** Slug of the school this one was merged into. */
+  readonly mergedInto?: string;
+  /** Other schools with the same name or a shared email domain. */
+  readonly duplicates: readonly string[];
+  readonly launchNotifiedAt?: string;
+  readonly createdAt: string;
+  /** Present once the school is approved. */
+  readonly launchSheet?: LaunchSheet;
+}
+
+/** GET /api/v1/staff/schools */
+export interface StaffSchoolsResponse {
+  readonly schools: readonly StaffSchool[];
+  /** The configured review threshold, used where a school has no override. */
+  readonly threshold: number;
+  readonly games: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}
+
+/** PATCH /api/v1/staff/schools/:slug */
+export interface UpdateSchoolCommand {
+  readonly name?: string;
+  readonly slug?: string;
+  readonly domains?: readonly string[];
+  readonly verified?: boolean;
+  readonly status?: StaffSchoolStatus;
+  /** null clears the override. */
+  readonly threshold?: number | null;
+  readonly launchGames?: readonly string[];
+}
+
+// ---- Achievements ----------------------------------------------------------------------------------
+
+/**
+ * One achievement as its owner sees it. A secret one they have not unlocked carries only `id` (an
+ * opaque placeholder), `group`, `secret: true` and the name "Secret".
+ */
+export interface AchievementEntry {
+  readonly id: string;
+  readonly group: string;
+  readonly name: string;
+  readonly secret?: true;
+  readonly description?: string;
+  /** Tickets paid once, when it unlocks. */
+  readonly tickets?: number;
+  /** What it adds to the achievement points board. */
+  readonly points?: number;
+  /** A collectible granted with it. `name` and `art` are present once the catalog has the item. */
+  readonly item?: { readonly id: string; readonly name?: string; readonly art?: ItemArt };
+  readonly unlockedAt?: string;
+  /** Locked only: how far along. */
+  readonly progress?: { readonly have: number; readonly need: number };
+  /** How many active players of the university hold it. */
+  readonly holders?: number;
+}
+
+/** GET /api/v1/achievements */
+export interface AchievementsResponse {
+  /** In display order. */
+  readonly groups: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly achievements: readonly AchievementEntry[];
+  readonly unlocked: number;
+  readonly total: number;
+  readonly points: number;
+  /** Active players at the university: what `holders` is a share of. Never zero. */
+  readonly players: number;
+}
+
+// ---- Scoreboards -----------------------------------------------------------------------------------
+
+export type ScoreScope = 'university' | 'friends' | 'guild';
+export type ScorePeriod = 'week' | 'season' | 'all';
+
+/** One scoreboard. A board counts one thing in one game (or one platform-wide number), never a mix. */
+export interface ScoreBoard {
+  readonly id: string;
+  readonly name: string;
+  /** What one point is: "pixels", "points", "invites". */
+  readonly unit: string;
+  readonly kind: 'players' | 'guilds';
+  readonly game?: { readonly id: string; readonly name: string };
+  readonly periods: readonly ScorePeriod[];
+  readonly scopes: readonly ScoreScope[];
+  /** The university scope can be read without signing in. */
+  readonly public: boolean;
+}
+
+/** GET /api/v1/scores/boards */
+export interface ScoreBoardsResponse {
+  readonly boards: readonly ScoreBoard[];
+}
+
+/** Ties share a rank and the next rank skips (1, 2, 2, 4). `card` on player boards, `guild` on guild boards. */
+export interface ScoreRow {
+  readonly rank: number;
+  readonly score: number;
+  readonly card?: PlayerCard;
+  readonly guild?: GuildSummary;
+}
+
+/** GET /api/v1/scores */
+export interface ScoresResponse {
+  readonly board: ScoreBoard;
+  readonly scope: ScoreScope;
+  readonly period: ScorePeriod;
+  readonly rows: readonly ScoreRow[];
+  /** The caller's own row (their guild's on a guild board), on this page or not. Null with no score. */
+  readonly you: ScoreRow | null;
+  /** Pass back as `cursor` for the next page; null on the last one. */
+  readonly nextCursor: string | null;
+  /** How many hold a rank on this board in this scope. */
+  readonly total: number;
+}
+
+// ---- Invites ---------------------------------------------------------------------------------------
+
+/** One stop on the lifetime track: what it pays, and whether the player has reached it. */
+export interface InviteMilestone {
+  readonly count: number;
+  readonly tickets: number;
+  /** Present once the item is in the catalog. */
+  readonly item?: { readonly id: string; readonly name: string; readonly kind: string; readonly art: ItemArt };
+  readonly reached: boolean;
+}
+
+/** `waiting` until the invited player plays, which is the moment an invite counts. */
+export type InviteState = 'waiting' | 'played';
+
+/** A player someone brought in. Only their public card: never how to reach them. */
+export interface InvitedFriend {
+  readonly card: PlayerCard;
+  /** The day they followed the link. */
+  readonly since: string;
+  /** Set when they made their account through the link: counts toward the lifetime track. */
+  readonly lifetime?: InviteState;
+  /** Set when they followed the link to the current game this season: counts toward its reward. */
+  readonly season?: InviteState;
+}
+
+/** GET /api/v1/invites */
+export interface InvitesResponse {
+  /** Built by the server on the platform's own host. `game` is absent when no game runs invites. */
+  readonly links: { readonly platform: string; readonly game?: string };
+  readonly lifetime: {
+    readonly qualified: number;
+    readonly waiting: number;
+    /** Tickets to the inviter, and to the friend, each time an invite counts. */
+    readonly perFriend: number;
+    readonly welcome: number;
+  };
+  readonly milestones: readonly InviteMilestone[];
+  /** "Invite three friends. Unlock a reward." for the current game. It starts over every season. */
+  readonly game?: {
+    readonly gameId: string;
+    readonly name: string;
+    /** False between seasons: a link followed then cannot count toward anything yet. */
+    readonly open: boolean;
+    readonly have: number;
+    readonly waiting: number;
+    readonly goal: number;
+    readonly unlocked: boolean;
+    readonly reward: { readonly tickets: number; readonly label: string };
+  };
+  readonly friends: readonly InvitedFriend[];
+}
+
+// ---- First run and tutorials -----------------------------------------------------------------------
+
+/** GET /api/v1/account/onboarding */
+export interface OnboardingResponse {
+  /** Tickets for finishing first run (paid once). */
+  readonly reward: number;
+  /** Free avatars a new player may start with. Empty when the catalog has none. */
+  readonly starters: ReadonlyArray<{ readonly id: string; readonly name: string; readonly art: ItemArt }>;
+}
+
+/** POST /api/v1/account/onboarding/complete */
+export interface CompleteOnboardingResponse {
+  readonly onboarded: true;
+  /** Tickets paid by this call: the reward the first time, 0 after. */
+  readonly granted: number;
+  /** Where to go now: a validated same-site path or trusted absolute URL. */
+  readonly next: string;
+}
+
+/** GET /api/v1/tutorials/:gameId */
+export interface TutorialResponse {
+  readonly gameId: string;
+  /** The game's current tutorial. A new version can be completed, and paid, again. */
+  readonly version: number;
+  readonly completed: boolean;
+}
+
+/** POST /api/v1/tutorials/:gameId/complete */
+export interface CompleteTutorialResponse extends TutorialResponse {
+  readonly granted: number;
 }
 
 // ---- Tickets, the shop and the locker --------------------------------------------------------------

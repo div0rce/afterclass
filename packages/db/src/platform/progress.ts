@@ -14,7 +14,9 @@ export interface NotificationRow {
 export interface PlayerStats {
   readonly placements: number;
   readonly surviving: number;
+  /** Days with at least one pixel placed, and the longest run of such days in a row (UTC days). */
   readonly quadDays: number;
+  readonly quadStreak: number;
   readonly pioneer: boolean;
   readonly friends: number;
   readonly inGuild: boolean;
@@ -37,6 +39,9 @@ export interface PlayerStats {
 export async function notify(conn: Conn, userId: string, type: string, data: Record<string, unknown>): Promise<void> {
   await conn.notification.create({ data: { userId, type, data: data as object } });
 }
+
+/** The UTC day, as the scores tables count it. */
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
 export function progress(db: Db) {
   async function notifications(userId: string, limit: number): Promise<{ items: readonly NotificationRow[]; unread: number }> {
@@ -77,17 +82,24 @@ export function progress(db: Db) {
    * game. Two single statements, each atomic, so reports that land together add up and never collide.
    */
   async function played(input: { tenantId: string; userId: string; gameId: string; instanceId: string; score: number; now: Date }): Promise<void> {
-    const day = input.now.toISOString().slice(0, 10); // the UTC day, as the scores tables count it
     await db.$transaction([
       db.$executeRaw`
-        INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at)
-        VALUES (${input.userId}, ${input.gameId}, ${input.instanceId}, ${input.tenantId}, ${input.now}, ${input.now})
-        ON CONFLICT (user_id, game_id, instance_id) DO UPDATE SET last_at = EXCLUDED.last_at`,
+        INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at, score)
+        VALUES (${input.userId}, ${input.gameId}, ${input.instanceId}, ${input.tenantId}, ${input.now}, ${input.now}, ${input.score})
+        ON CONFLICT (user_id, game_id, instance_id) DO UPDATE SET last_at = EXCLUDED.last_at, score = game_participation.score + EXCLUDED.score`,
       db.$executeRaw`
         INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
-        VALUES (${input.userId}, ${input.gameId}, ${day}::date, ${input.tenantId}, ${input.score})
+        VALUES (${input.userId}, ${input.gameId}, ${utcDay(input.now)}::date, ${input.tenantId}, ${input.score})
         ON CONFLICT (user_id, game_id, day) DO UPDATE SET score = game_days.score + EXCLUDED.score`,
     ]);
+  }
+
+  /** A player's points in one game: on the UTC day of `at`, and ever. A few rows by primary key. */
+  async function playTotals(userId: string, gameId: string, at: Date): Promise<{ today: number; total: number }> {
+    const rows = await db.$queryRaw<Array<{ today: number; total: number }>>`
+      SELECT coalesce(sum(score) FILTER (WHERE day = ${utcDay(at)}::date), 0)::int AS today, coalesce(sum(score), 0)::int AS total
+      FROM game_days WHERE user_id = ${userId} AND game_id = ${gameId}`;
+    return { today: Number(rows[0]?.today ?? 0), total: Number(rows[0]?.total ?? 0) };
   }
 
   /** The games a player has taken part in: first and last time, how many seasons and how many days. */
@@ -137,10 +149,27 @@ export function progress(db: Db) {
           memo: input.name,
         });
       }
-      if (input.itemId) await grantItem(tx, input.userId, input.itemId, 'reward', input.achievementId);
+      // A reward item the catalog does not have yet must not undo the unlock: `grantOwed` hands it
+      // over once it exists.
+      if (input.itemId && (await tx.item.findUnique({ where: { id: input.itemId }, select: { id: true } }))) {
+        await grantItem(tx, input.userId, input.itemId, 'reward', input.achievementId);
+      }
       await notify(tx, input.userId, 'achievement', { id: input.achievementId, name: input.name, tickets: input.tickets });
       return true;
     });
+  }
+
+  /**
+   * Hand over reward items a player earned before the catalog had them. `owed` lists achievements
+   * the player holds; an inventory row is permanent and unique per item, so this grants each once.
+   */
+  async function grantOwed(userId: string, owed: ReadonlyArray<{ readonly achievementId: string; readonly itemId: string }>): Promise<void> {
+    if (owed.length === 0) return;
+    const missing = await db.item.findMany({ where: { id: { in: owed.map((o) => o.itemId) }, owners: { none: { userId } } }, select: { id: true } });
+    for (const { id } of missing) {
+      const from = owed.find((o) => o.itemId === id);
+      if (from) await grantItem(db, userId, id, 'reward', from.achievementId);
+    }
   }
 
   async function stats(tenantId: string, userId: string): Promise<PlayerStats> {
@@ -148,9 +177,15 @@ export function progress(db: Db) {
       await Promise.all([
         db.pixelEvent.count({ where: { tenantId, actorUserId: userId, type: 'PixelPlaced' } }),
         db.pixel.count({ where: { tenantId, ownerUserId: userId } }),
-        db.$queryRaw<Array<{ days: number }>>`
-          SELECT count(DISTINCT date_trunc('day', created_at))::int AS days FROM pixel_events
-          WHERE tenant_id = ${tenantId} AND user_id = ${userId} AND type = 'PixelPlaced'`,
+        // Days played and the longest run of consecutive days, from the day tally (a few rows by
+        // primary key). A run is the days that share `day - row_number()`.
+        db.$queryRaw<Array<{ days: number; streak: number }>>`
+          SELECT count(*)::int AS days, coalesce(max(run), 0)::int AS streak FROM (
+            SELECT count(*) OVER (PARTITION BY grp) AS run FROM (
+              SELECT day - (row_number() OVER (ORDER BY day))::int AS grp FROM game_days
+              WHERE user_id = ${userId} AND game_id = 'quad' AND tenant_id = ${tenantId} AND score > 0
+            ) d
+          ) r`,
         db.canvas.findFirst({ where: { tenantId }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
         db.friendship.count({ where: { tenantId, status: 'accepted', OR: [{ requesterUserId: userId }, { addresseeUserId: userId }] } }),
         db.guildMember.findUnique({
@@ -177,6 +212,7 @@ export function progress(db: Db) {
       placements,
       surviving,
       quadDays: Number(days[0]?.days ?? 0),
+      quadStreak: Number(days[0]?.streak ?? 0),
       pioneer,
       friends,
       inGuild,
@@ -205,8 +241,13 @@ export function progress(db: Db) {
     return new Map(rows.map((r) => [r.achievement_id, Number(r.n)]));
   }
 
+  /** Active players of a university: what "held by x% of players" is a share of. */
+  async function activePlayers(tenantId: string): Promise<number> {
+    return db.membership.count({ where: { tenantId, status: 'active' } });
+  }
+
   return {
     notify: (userId: string, type: string, data: Record<string, unknown>) => notify(db, userId, type, data),
-    notifications, unreadCount, markRead, notifiedSince, played, gamesPlayed, unlocked, unlock, stats, unlockCounts,
+    notifications, unreadCount, markRead, notifiedSince, played, playTotals, gamesPlayed, unlocked, unlock, grantOwed, stats, unlockCounts, activePlayers,
   };
 }

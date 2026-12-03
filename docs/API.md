@@ -47,7 +47,7 @@ The REST API is the **command-and-query boundary** between clients and the autho
 - **Versioned base path:** `/api/v1/...` (health/readiness are unversioned, §13).
 - **Idempotency:** state-changing commands require an **`Idempotency-Key`** header (`§9`).
 - **Pagination:** cursor-based for large/append-heavy collections (history, leaderboards), via `?cursor=&limit=`; responses carry a `page` meta with `nextCursor`.
-- **Filtering/sorting:** explicit, allow-listed query params per endpoint (e.g., leaderboard `?category=&window=`); never arbitrary client-controlled SQL-like filters.
+- **Filtering/sorting:** explicit, allow-listed query params per endpoint (e.g., scoreboard `?board=&scope=&period=`); never arbitrary client-controlled SQL-like filters.
 - **Timestamps:** ISO-8601 UTC in responses (display only; ordering authority is the event sequence, `ES-INV-4`).
 - **Correlation:** clients may send `X-Request-Id`; the server generates one if absent and echoes it in responses/errors and logs (no `DC3` in logs, `BE-INV-10`).
 
@@ -126,7 +126,8 @@ All errors share one envelope: `{ "error": { "code": string, "message": string, 
 | **Current canvas** | Live canvas metadata + snapshot for initial paint |
 | **Pixels** | Placement command; hover/quick-look; per-pixel history |
 | **Profiles** | Per-user stats + contribution heatmap |
-| **Leaderboards** | Ranked activity by category/window |
+| **Scores** | Scoreboards: one board per game or platform number, by scope and period |
+| **Achievements** | What a player can unlock, their progress and rewards |
 | **Archives** | Past terms: metadata + artifact pointers |
 | **Replay** | Replay metadata/pointers (assets in object storage; derivation in `EVENT_SOURCING`) |
 | **Reports** | Submit/track reports |
@@ -149,6 +150,12 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | POST | `/api/v1/auth/verify/request` | public | resolved | `RequestVerificationCommand` | `VerificationStartedResponse` | 422,429 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/verify/confirm` | public | resolved | `ConfirmVerificationCommand` | `SessionResponse` | 422,409 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/signout` | participant | resolved | — | `SignOutResponse` | 401 | `AUTHENTICATION` |
+| GET | `/api/v1/invites` | participant | account | — | `InvitesResponse` (DC2) | 401,404,429 | `INVITES` |
+| GET | `/api/v1/account/onboarding` | participant | account | — | `OnboardingResponse` | 401 | `FRONTEND` §9b |
+| POST | `/api/v1/account/onboarding/avatar` | participant | account | `{ itemId }` | `{ status: 'equipped' }` | 401,404,429 | `FRONTEND` §9b |
+| POST | `/api/v1/account/onboarding/complete` | participant | account | `{ next? }` | `CompleteOnboardingResponse` | 401,429 | `FRONTEND` §9b |
+| GET | `/api/v1/tutorials/{gameId}` | participant | account | — | `TutorialResponse` | 401,404 | `FRONTEND` §9b |
+| POST | `/api/v1/tutorials/{gameId}/complete` | participant | account | `{ version }` | `CompleteTutorialResponse` | 401,404,409,422,429 | `FRONTEND` §9b |
 | GET | `/api/v1/canvas/current` | public¹ | resolved | — | `CanvasMetaResponse` | 404 | `EVENT_SOURCING`/`DATABASE` |
 | GET | `/api/v1/canvas/current/snapshot` | public¹ | resolved | — | `CanvasSnapshotResponse`² | 404 | `RENDERING`/`DATABASE` |
 | POST | `/api/v1/canvas/current/pixels` | participant | resolved | `PlacePixelCommand` | `PlacePixelResultResponse` | 401,403,422,**429 COOLDOWN_ACTIVE**,409 | `EVENT_SOURCING`/`COOLDOWN` |
@@ -156,7 +163,11 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}` | public¹ | resolved | — | `PixelResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}/history` | public¹ | resolved | — | `PixelHistoryListResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/placements/recent` | public¹ | resolved | `limit` | `CanvasRecentPlacementsResponse` (DC2) | 404 | `EVENT_SOURCING` |
-| GET | `/api/v1/leaderboards` | public¹ | resolved | `ListLeaderboardQuery` | `LeaderboardResponse` (DC2) | 422 | `LEADERBOARDS` |
+| GET | `/api/v1/scores/boards` | public | none | — | `ScoreBoardsResponse` | 429 | `LEADERBOARDS` |
+| GET | `/api/v1/scores` | public⁶ | account's university⁶ | `board`, `scope`, `period`, `cursor`, `limit`, `university` | `ScoresResponse` (DC2) | 401,404,422,429 | `LEADERBOARDS` |
+| PUT | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: true, board }` | 401,403,404,422 | `LEADERBOARDS` |
+| DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: false, board }` | 401,403,404,422 | `LEADERBOARDS` |
+| GET | `/api/v1/achievements` | participant | account's university | — | `AchievementsResponse` | 401,429 | `ACHIEVEMENTS` |
 | GET | `/api/v1/archives` | public¹ | resolved | `ListArchivesQuery` | `ArchiveListResponse` | — | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}` | public¹ | resolved | — | `ArchiveResponse` | 404 | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}/replay` | public¹ | resolved | — | `ReplayMetaResponse` | 404 | `REPLAY` |
@@ -171,6 +182,15 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/analytics/canvas` | participant¹ | resolved | `AnalyticsQuery` | `AnalyticsResponse` | 422 | `ANALYTICS`/`HEATMAPS` |
 | POST | `/api/v1/platform/tenants` | operator | cross-tenant | `OnboardTenantCommand` | `TenantMetaResponse` | 401,403,422 | `MULTI_TENANCY` |
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
+| GET | `/api/v1/schools` | public | none | `q` | `SchoolsResponse` | 429 | `MULTI_TENANCY` §14a |
+| GET | `/api/v1/schools/{slug}` | public | none | — | `SchoolResponse` | 404 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁵ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest/confirm` | public | none | `{ token }` | `SchoolResponse` | 409 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest/unsubscribe` | public | none | `{ token }` | `{ status: 'unsubscribed' }` | 422 | `PRIVACY` |
+| GET | `/api/v1/staff/schools` | admin | cross-tenant | — | `StaffSchoolsResponse` | 401,403 | `MULTI_TENANCY` §14a |
+| PATCH | `/api/v1/staff/schools/{slug}` | admin | cross-tenant | `UpdateSchoolCommand` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/staff/schools/{slug}/merge` | admin | cross-tenant | `{ into }` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/staff/schools/{slug}/notify-launch` | admin | cross-tenant | — | `{ sent, failed }` | 401,403,404,409 | `MULTI_TENANCY` §14a |
 | GET | `/healthz` | public | none | — | `HealthResponse` | — | `OBSERVABILITY` |
 | GET | `/readyz` | public | none | — | `ReadinessResponse` | 503 | `OBSERVABILITY` |
 
@@ -218,6 +238,9 @@ No response on this list carries an email address, a phone number or another pla
 ¹ *Public vs participant on read endpoints depends on the read-only-viewing decision `P-Q-2` (`MULTI_TENANCY.md`); if read-only is disabled, these require `participant`.*
 ² *Snapshot may use an efficient/binary encoding for the initial paint (shape owned by `RENDERING.md`); it is the documented non-JSON exception.*
 ³ *`CanvasLifecycleCommand` covers create/activate/freeze/archive transitions, each producing the corresponding lifecycle event (`EVENT_SOURCING.md` §7); destructive deletion is not offered.*
+⁵ *School requests ("Add your school"). `school` is a slug from the search, or `{ name }` for a school that is not listed. No account is needed. The answer is the same `202` whether the address is new, waiting for confirmation or already counted, so it cannot be used to learn who registered; only a fault in the request itself is refused (not a university address `422`, an address from another school `422`, a school that already plays `409`). The email address and both tokens (confirm: 64 hex characters, valid 24 hours until used; unsubscribe: `<id>.<signature>`) travel only in the mailed links and in these request bodies. They are never part of a response or a log line. `count` in `SchoolView` is the number of confirmed addresses; `threshold` is when staff review a school, not a launch promise. Budgets: reads 600/min and requests 20/10 min per IP, 5 requests/hour per address, confirm and unsubscribe 30/10 min per IP. Approving a school changes no tenant: `launchSheet` in the staff answer is text for a person to apply.*
+
+⁶ *Signed out, only the `university` scope of a board marked `public` can be read; the university is the game host's, or `?university=<slug>` on the platform host. Every other board and scope needs an account and reads that account's university.*
 
 ### 12.1 Afterclass: tickets, shop and locker
 
@@ -261,13 +284,17 @@ No response carries a phone number back in full, and no endpoint accepts anyone'
 
 - **Tenant / meta**: public reads of tenant identity, palette, and feature flags from `@quad/config`; cacheable (short TTL/ETag).
 - **Session / auth state**: `GET /session` reflects the current identity (or anonymous); `auth/verify/*` and `signout` are thin entry points whose mechanics live in `AUTHENTICATION.md` (no passwords, `NG-ANON`).
+- **Invites**: `GET /invites` returns the caller's two invite links (built by the server on the platform host of the request, never from client input), lifetime numbers and milestone track, the current game's season progress toward its reward, and the public cards of the players they invited with whether each has played. `no-store`; never an email address. Invites are recorded from the `ac_ref` cookie (`AUTHENTICATION.md` §9a), so there is no claim endpoint. Tenant scope `account` in the catalog means the university comes from the signed-in account rather than the host: these endpoints answer on the platform host and on every game host. Rules in `INVITES.md`.
+- **First run**: `GET /account/onboarding` lists what first run offers (its reward and the free starter avatars; an empty list is normal). `POST /account/onboarding/avatar` adds one of those to the inventory (source `grant`) and equips it, and nothing else (404 otherwise); the same item can also be claimed in the shop and worn from the locker. `POST /account/onboarding/complete` marks first run done whether it was finished or skipped, pays `rewards.onboarding` once however often it is called, and returns `next`: the caller's `next` when it passes the same allow-list as sign-in return URLs, otherwise the current game. A bad `next` is replaced, not refused.
+- **Tutorials**: `GET /tutorials/{gameId}` returns the game's current tutorial version and whether the caller has completed it. `POST /tutorials/{gameId}/complete` with that version records it and pays `rewards.tutorial` once per game and version; an unknown game is 404, a version that is not the current one is 409, a missing or non-integer version is 422.
 - **Canvas snapshot/metadata**: `GET /canvas/current` returns term/state/dimensions/palette ref; `GET /canvas/current/snapshot` returns the current projection for initial paint (then the client subscribes via WS for deltas, `§16`).
 - **Placement command**: `POST /canvas/current/pixels` accepts `PlacePixelCommand` (x, y, color) + `Idempotency-Key`; the server validates, checks cooldown, appends `PixelPlaced`, updates the projection, and publishes via WS; returns `PlacePixelResultResponse` or `429 COOLDOWN_ACTIVE` (`§8/§9`).
 - **Own cooldown (display)**: `GET /canvas/current/cooldown` returns the caller's `remainingMs` and the `cooldownMs` a placement made now would start, so a screen opened mid-cooldown shows the right countdown. It is `no-store`, never decides anything (the placement command still does), and answers 404 when no canvas is open for placement.
 - **Recent placements**: `GET /canvas/current/placements/recent?limit=` returns the newest placements on the current canvas (DC2 attribution only), used to seed the live feed and to recover events missed while a tab was inactive.
 - **Pixel history**: `GET .../pixels/{x}/{y}` (current cell + `DC2` attribution) and `.../history` (ordered per-pixel events as `DC2`), paginated.
 - **Profiles**: `me` (own stats) and `{handle}` (public stats + heatmap, `DC2`, honoring privacy `P-PROF-4`).
-- **Leaderboards**: ranked queries by `category` + `window` (allow-listed), `DC2`, paginated.
+- **Scores**: `GET /scores/boards` lists the boards; `GET /scores` returns one board for a scope (`university`, `friends`, `guild`) and period (`week`, `season`, `all`) with competition ranks, the caller's own row and an opaque cursor. Staff remove a player from a board, or put them back, with a reason. `DC2` only (`LEADERBOARDS.md`).
+- **Achievements**: `GET /achievements` returns every definition with the caller's progress or unlock date, its reward and how many players hold it; a locked secret is sent without its rule (`ACHIEVEMENTS.md`).
 - **Archives**: list + per-term metadata with artifact pointers (immutable; strongly cacheable).
 - **Replay metadata**: `ReplayMetaResponse` pointers; **assets** live in object storage and **derivation** in `EVENT_SOURCING.md`/`REPLAY.md` (sanitized default, §15 there).
 - **Reports**: participants submit reports (rate-limited); status visible to the reporter as appropriate.

@@ -25,6 +25,8 @@ we have no access to your education records.
 | **Reports you file** and moderation actions about your account | Keeping the canvas safe | You (your own reports) and moderators |
 | **A session cookie** | Keeping you signed in | Only your browser and our server |
 | **Your IP address**, briefly, held in memory or cache | Rate limiting and abuse prevention | Not stored in logs. Held only for the rate-limit window |
+| **A keyed hash of your university email**, if you ask for Afterclass at your school ("Add your school") | So one address counts once. The hash cannot be turned back into the address | Nobody. Only the number of confirmed students per school is public |
+| **Your university email itself**, only if you tick "Email me when Afterclass opens" on that request | To send that one email | Only the operator. Never shown publicly, and not shown to staff |
 
 We **don't** collect passwords (sign-in is by emailed link), we don't use advertising or tracking
 cookies, and we don't run third-party analytics. The link in a text is our own: it records that it was
@@ -49,8 +51,8 @@ Only to run Quad:
 
 ## 3. Who else handles it
 
-- **Email delivery:** [Resend](https://resend.com) sends your sign-in links, so it processes your email
-  address.
+- **Email delivery:** [Resend](https://resend.com) sends your sign-in links, and the confirmation and
+  opening emails for a school request, so it processes your email address.
 - **Text messages:** [Telnyx](https://telnyx.com) delivers our texts, so it processes your mobile
   number and the words of each text. Only if you add a number.
 - **Hosting:** the service and its database run on **[HOSTING PROVIDER]** servers in the United States.
@@ -77,6 +79,11 @@ out. There are no other cookies.
 - **Moderation audit log:** kept permanently, so moderation stays accountable.
 - **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 12 hours.
 - **Rate-limit counters:** only for their short window.
+- **School requests:** asking for a school needs no account. We email a link to the address you give to
+  confirm it is yours, and keep a keyed hash of the address so it counts once. We keep the address itself
+  only if you ticked the box for the opening email, and delete it when that email is sent, when you
+  unsubscribe (every such email has the link), or, if you never confirm, once the 24-hour link has expired (at the next request anyone makes; it is never used meanwhile). The hash stays so
+  the count stays true; email us to have it removed.
 - **Backups:** we keep rolling backups for disaster recovery. Deleted data disappears from them as old
   backups age out.
 
@@ -130,6 +137,7 @@ changes.
   - `OBSERVABILITY.md` and `apps/api/src/plugins/access-log.ts`: DC-safe access log.
   - `MODERATION.md`: the audit log.
   - `ARCHIVES.md`: permanent archive.
+  - `MULTI_TENANCY.md` §14a and `DATABASE.md` §7: school requests (keyed hash, consent-only address).
   - `NOTIFICATIONS.md`: texts, consent records, the stop list and their retention.
 - **Required before launch:** the account-deletion flow in §6 (email erasure plus handle
   anonymisation). It is a manual operator procedure until built; tracked in `LAUNCH_PLAN.md` §2.8.

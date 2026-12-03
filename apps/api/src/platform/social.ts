@@ -9,6 +9,7 @@ import { getGame } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cardsOf, fail, noStore, param, query, requireAccount, toCard } from './http.js';
 import { friendRequest } from './texts/messages.js';
+import { checkAchievements } from './achievements.js';
 
 const SEARCH = /^[a-zA-Z0-9_ -]{2,24}$/;
 
@@ -29,6 +30,11 @@ export function makeSocialRoutes(platform: Platform): FastifyPluginAsync {
 
   async function myHandle(account: domain.Account): Promise<string> {
     return (await repo.accounts.get(account.userId))?.handle ?? '';
+  }
+
+  /** A new friendship can earn both players something. */
+  async function befriended(tenantId: string, a: string, b: string): Promise<void> {
+    await Promise.all([checkAchievements(platform, tenantId, a), checkAchievements(platform, tenantId, b)]);
   }
 
   return async (app) => {
@@ -88,6 +94,7 @@ export function makeSocialRoutes(platform: Platform): FastifyPluginAsync {
         case 'already_sent':
           return reply.send({ status: 'pending' });
         case 'accepted':
+          await befriended(account.tenantId, account.userId, target.userId);
           return reply.send({ status: 'friends' });
         case 'already_friends':
           return fail(reply, request, 409, 'CONFLICT', 'You are already friends.');
@@ -107,6 +114,7 @@ export function makeSocialRoutes(platform: Platform): FastifyPluginAsync {
       const result = await repo.social.accept({ tenantId: account.tenantId, userId: account.userId, handle: await myHandle(account), fromId: target.userId });
       if (result === 'not_found') return fail(reply, request, 404, 'NOT_FOUND', 'That request is gone.');
       if (result === 'too_many') return fail(reply, request, 409, 'CONFLICT', 'One of you has a full friends list.');
+      await befriended(account.tenantId, account.userId, target.userId);
       return reply.send({ status: 'friends' });
     });
 

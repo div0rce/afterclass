@@ -1,6 +1,26 @@
 // @quad/db — what staff work from: player reports about content, and the record of what was decided.
-import type { Db } from './shared.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import type { Conn, Db } from './shared.js';
 import { isUniqueViolation } from './shared.js';
+
+export interface StaffActionInput {
+  readonly actorId: string;
+  /** What was done, as `thing.verb`: "school.approve". */
+  readonly action: string;
+  readonly targetType: string;
+  readonly targetId: string;
+  /** Facts worth keeping about the action. Never an email address or a phone number. */
+  readonly details?: Record<string, unknown>;
+}
+
+/**
+ * Record one staff action. Pass the open transaction so the action and its record commit together.
+ * staff_actions is append-only: the database rejects UPDATE and DELETE.
+ */
+export async function audit(conn: Conn, entry: StaffActionInput): Promise<void> {
+  const { details, ...rest } = entry;
+  await conn.staffAction.create({ data: { ...rest, ...(details ? { details: details as Prisma.InputJsonObject } : {}) } });
+}
 
 export interface ContentReportRow {
   readonly id: string;
@@ -52,5 +72,5 @@ export function staff(db: Db) {
     return res.count;
   }
 
-  return { report, reports, resolveReport, resolveReportsAbout };
+  return { report, reports, resolveReport, resolveReportsAbout, audit: (entry: StaffActionInput) => audit(db, entry) };
 }

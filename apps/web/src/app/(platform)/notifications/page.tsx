@@ -24,6 +24,7 @@ interface Line {
 
 const text = (data: Data, key: string, otherwise = ''): string => (typeof data[key] === 'string' || typeof data[key] === 'number' ? String(data[key]) : otherwise);
 const who = (data: Data): string => (data['handle'] ? `@${text(data, 'handle')}` : 'Someone');
+const tickets = (data: Data): string => (Number(data['tickets']) > 0 ? ` (+${Number(data['tickets']).toLocaleString('en-US')} tickets)` : '');
 const guildOf = (data: Data): string => text(data, 'guild', 'a guild');
 const guildPage = (data: Data): string => (data['slug'] ? `/guilds/${seg(text(data, 'slug'))}` : '/guilds');
 
@@ -44,6 +45,14 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'guild.removed': (d) => ({ room: 'guilds', text: `You were removed from ${guildOf(d)}`, href: '/guilds' }),
   'guild.role': (d) => ({ room: 'guilds', icon: 'crown', text: `You are now ${GUILD_ROLE[text(d, 'role')] ?? 'a member'} of ${guildOf(d)}`, href: guildPage(d) }),
   'guild.disbanded': (d) => ({ room: 'guilds', text: `${guildOf(d)} was disbanded`, href: '/guilds' }),
+  'invite.welcome': (d) => ({ room: 'invite', text: `Welcome. ${who(d)} invited you${tickets(d)}`, href: '/locker' }),
+  'invite.joined': (d) => ({ room: 'invite', text: `${who(d)} joined through your link and played${tickets(d)}`, href: '/invite' }),
+  'invite.milestone': (d) => ({
+    room: 'invite',
+    text: `${text(d, 'count')} ${Number(d['count']) === 1 ? 'friend you invited now plays' : 'friends you invited now play'}${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`,
+    href: '/invite',
+  }),
+  'invite.goal': (d) => ({ room: 'invite', text: `Invite goal reached. Your reward is unlocked${tickets(d)}`, href: '/invite' }),
   achievement: (d) => ({
     room: 'achievements',
     text: `Achievement unlocked: ${text(d, 'name', 'a new one')}${Number(d['tickets']) > 0 ? ` (+${Number(d['tickets']).toLocaleString('en-US')} tickets)` : ''}`,

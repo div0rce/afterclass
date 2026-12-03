@@ -10,6 +10,7 @@ import { art } from '@quad/core';
 import type { domain, platform as contracts } from '@quad/core';
 import type { ItemRow, LedgerCursor, LedgerRow, ShopItemRow } from '@quad/db';
 import { readIdempotencyKey } from '../routes/idempotency.js';
+import { checkAchievements } from './achievements.js';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff, toCard } from './http.js';
 import { earnByPlaying } from './play.js';
@@ -213,6 +214,7 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
       noStore(reply);
       switch (result.kind) {
         case 'ok': // the same answer whether this request made the purchase or repeated it
+          if (!result.replayed) await checkAchievements(platform, account.tenantId, account.userId);
           return reply.status(201).send({ itemId, price: result.price, balance: result.balance } satisfies contracts.BuyItemResponse);
         case 'not_found':
           return fail(reply, request, 404, 'NOT_FOUND', 'No such item.');

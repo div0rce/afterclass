@@ -24,7 +24,6 @@ import { makeModerationRoutes } from './routes/moderation.js';
 import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
 import { makeArchiveRoutes } from './routes/archives.js';
-import { makeLeaderboardRoutes } from './routes/leaderboards.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limit/rate-limiter.js';
 import { makeRateLimit } from './rate-limit/prehandler.js';
 import { toRole } from './auth/roles.js';
@@ -34,14 +33,21 @@ import type { AuthService } from './auth/auth-service.js';
 import { makeAuthRoutes } from './routes/auth.js';
 import csrfPlugin from './plugins/csrf.js';
 import type { PlatformRepository } from '@quad/db';
+import { DEV_PLATFORM_HOST } from '@quad/config';
+import { NullMailTransport, type MailTransport } from './auth/mail.js';
 import type { Platform } from './platform/platform.js';
 import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
+import { makeSchoolRoutes } from './platform/schools.js';
 import { makeProfileRoutes } from './platform/profile.js';
+import { makeAchievementRoutes } from './platform/achievements.js';
+import { makeScoreRoutes } from './platform/scores.js';
 import { makeEconomyRoutes } from './platform/economy.js';
+import { makeInviteRoutes } from './platform/invites.js';
+import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { recordPlay } from './platform/play.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
@@ -67,6 +73,12 @@ export interface BuildAppOptions {
     readonly repo: PlatformRepository;
     readonly rewards?: RewardsConfig;
     readonly now?: () => Date;
+    /** Mail for flows other than sign-in (school requests). Default: nothing is delivered. */
+    readonly mail?: MailTransport;
+    /** Origin of the platform site, for links in that mail. */
+    readonly siteUrl?: string;
+    /** Keys the hashes of school-request addresses. Without it those requests are refused. */
+    readonly hashSecret?: string;
     /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
     readonly texts?: Texts;
   };
@@ -172,6 +184,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       warn,
       limit: (bucket, limit, windowSec, by) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(by ? { by } : {}) }),
       texts,
+      mail: opts.platform.mail ?? new NullMailTransport(),
+      siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
+      ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
     };
     // "Is this player here right now" is what keeps a reminder from reaching someone mid-game.
     app.addHook('onRequest', async (request) => {
@@ -192,11 +207,17 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   }
 
   if (platform) {
+    // First: its hook reads the invite cookie ahead of every route registered after it, games included.
+    await app.register(makeInviteRoutes(platform));
+    await app.register(makeOnboardingRoutes(platform));
     await app.register(makeAccountRoutes(platform));
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
+    await app.register(makeSchoolRoutes(platform));
     await app.register(makeProfileRoutes(platform));
+    await app.register(makeAchievementRoutes(platform));
+    await app.register(makeScoreRoutes(platform));
     await app.register(makeEconomyRoutes(platform));
     await app.register(makeTextRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));
@@ -220,7 +241,6 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makePixelRoutes(placement, placementRateLimit));
     await app.register(makeSessionRoutes(opts.placement.repo));
     await app.register(makeArchiveRoutes(opts.placement.repo));
-    await app.register(makeLeaderboardRoutes(opts.placement.repo));
     const registry = new SubscriptionRegistry();
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));
     app.addHook('onClose', async () => {

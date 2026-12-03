@@ -3,8 +3,18 @@
 // at the composition root. Email is DC3 — never log the full address.
 import { Resend, type CreateEmailOptions, type CreateEmailResponse } from 'resend';
 
+/** A message the caller wrote. `to` is DC3: a transport delivers it and never logs it. */
+export interface MailMessage {
+  readonly to: string;
+  readonly subject: string;
+  readonly text: string;
+  readonly html: string;
+}
+
 export interface MailTransport {
   sendVerificationLink(email: string, token: string): Promise<void>;
+  /** Any mail that is not a sign-in link (a school request to confirm, a launch notice). */
+  send(message: MailMessage): Promise<void>;
 }
 
 interface ResendEmailClient {
@@ -33,7 +43,7 @@ function verificationUrl(baseUrl: URL, token: string): string {
   return url.toString();
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
@@ -72,6 +82,14 @@ export class ResendMailTransport implements MailTransport {
     }
     this.#log(`verification email submitted for ${maskEmail(email)} (resend id ${data?.id ?? 'unknown'})`);
   }
+
+  async send(message: MailMessage): Promise<void> {
+    const { data, error } = await this.#client.emails.send({ from: this.#from, ...message });
+    if (error) {
+      throw new Error(`Resend email failed: ${error.message}`);
+    }
+    this.#log(`email "${message.subject}" submitted (resend id ${data?.id ?? 'unknown'})`);
+  }
 }
 
 /** Dev-only transport: logs the token + masked recipient so a developer can complete the flow with no
@@ -86,6 +104,12 @@ export class LogMailTransport implements MailTransport {
 
   sendVerificationLink(email: string, token: string): Promise<void> {
     this.#log(`verification link issued for ${maskEmail(email)} (token ${token})`);
+    return Promise.resolve();
+  }
+
+  // The body carries the link a developer needs to finish the flow locally; it has no address in it.
+  send(message: MailMessage): Promise<void> {
+    this.#log(`email "${message.subject}" for ${maskEmail(message.to)}:\n${message.text}`);
     return Promise.resolve();
   }
 }
@@ -103,6 +127,11 @@ export class NullMailTransport implements MailTransport {
   sendVerificationLink(email: string, token: string): Promise<void> {
     void token;
     this.#log(`verification link requested for ${maskEmail(email)} (no mail provider configured; not delivered)`);
+    return Promise.resolve();
+  }
+
+  send(message: MailMessage): Promise<void> {
+    this.#log(`email "${message.subject}" requested for ${maskEmail(message.to)} (no mail provider configured; not delivered)`);
     return Promise.resolve();
   }
 }

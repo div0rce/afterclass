@@ -2,6 +2,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TENANTS } from '@quad/config';
+import type { tenant } from '@quad/core';
 import { DEFAULT_WEEK1_AT, lineup, loadGames, withStatus } from './games';
 import { countdownParts } from './countdown';
 
@@ -53,6 +55,18 @@ describe('loadGames', () => {
 
   it('ignores an unreadable games file', () => {
     expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: '/nonexistent/games.json' })).toHaveLength(6);
+  });
+
+  it('does not offer a game that no active campus lists', () => {
+    const campuses = TENANTS as tenant.TenantConfig[];
+    const campus = campuses[0]!;
+    campuses[0] = { ...campus, games: ['rps'] };
+    try {
+      expect(loadGames(env).filter((g) => g.enabled)).toEqual([]);
+    } finally {
+      campuses[0] = campus;
+    }
+    expect(loadGames(env).filter((g) => g.enabled).map((g) => g.id)).toEqual(['quad']);
   });
 });
 
