@@ -278,6 +278,27 @@ A verified phone and consent to texts are separate: verifying turns nothing on, 
 
 No response carries a phone number back in full, and no endpoint accepts anyone's number but the caller's own.
 
+### 12.3 Afterclass: events
+
+Free competitions inside the caller's university. Where an event stands (`state`) is derived on the server from its stored times and the server clock on every response. A draft answers `404` to anyone who is not staff. Refusals to enter carry `error.details.reason`. Rules: `EVENTS.md`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/events` | participant | own university | — | `EventsResponse` (upcoming, live, past) | 401,429 | `EVENTS` |
+| GET | `/api/v1/events/{slug}` | participant | own university | — | `EventDetail` (rules, entrants, standings or bracket, results, what the caller may do) | 401,404,429 | `EVENTS` |
+| POST | `/api/v1/events/{slug}/enter` | participant | own university | — (a guild event enters the caller's guild) | `{entered: true}` (201) | 401,**403** (`not_officer`, `too_new`, `not_played`),404,**409** (`not_open`, `entered`, `no_guild`, `full`),429 | `EVENTS` |
+| DELETE | `/api/v1/events/{slug}/enter` | participant | own university | — | `{entered: false}` | 401,403,404,409 (registration closed),429 | `EVENTS` |
+| GET | `/api/v1/staff/events` | moderator | own university | — | `StaffEventsResponse` (drafts included; `paidEventsEnabled` is always `false`) | 401,403 | `EVENTS` |
+| POST | `/api/v1/staff/events` | admin | own university | `StaffEventCommand` | `{slug}` (201) | 401,403,409,**422** (`paid_events_disabled` for any entry fee or cash prize other than 0) | `EVENTS` |
+| PATCH | `/api/v1/staff/events/{slug}` | admin | own university | `StaffEventCommand` (the whole definition; drafts only) | `{slug}` | 401,403,404,409,422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/publish` | admin | own university | — | `{status}` | 401,403,404,409 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/cancel` | admin | own university | `{reason}` | `{status}` | 401,403,404,409 (results are final),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/entries/{entryId}` | moderator | own university | `{status: "disqualified" \| "forfeit" \| "registered", note}` | `{status}` | 401,403,404,409,422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/matches/{round}/{slot}` | moderator | own university | `{winner, scoreA?, scoreB?}` (`winner` is an entry id) | `{reported, done}` | 401,403,404,409 (not ready; too late to correct),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/finalize` | moderator | own university | — | `{status: "completed", already}`; safe to repeat | 401,403,404,409 (not over; bracket unfinished; cancelled) | `EVENTS` |
+
+No endpoint takes an entry fee or pays a cash prize, and none exists to withdraw anything: prizes are tickets and catalog items.
+
 ---
 
 ## 13. Endpoint Specs by Group (Architecture Level)

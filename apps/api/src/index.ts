@@ -14,14 +14,14 @@ const PORT = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65
 async function main(): Promise<void> {
   const { app, cleanups: appCleanups, dispatchTexts } = await createRuntimeApp({ logger: true });
 
-  // The text dispatcher: every 30 seconds, one pass at a time. It runs here and not in the
-  // serverless export, which has no process to keep a timer in.
+  // The text dispatcher and the timed event steps: every 30 seconds each, one pass at a time. They
+  // run here and not in the serverless export, which has no process to keep a timer in.
   const cleanups = [...appCleanups];
-  if (dispatchTexts) {
+  const every30s = (work: () => Promise<void>, failed: string): void => {
     let pass: Promise<void> | null = null;
     const timer = setInterval(() => {
-      pass ??= dispatchTexts()
-        .catch((err: unknown) => app.log.warn({ err }, 'texts: a dispatcher pass failed'))
+      pass ??= work()
+        .catch((err: unknown) => app.log.warn({ err }, failed))
         .finally(() => {
           pass = null;
         });
@@ -31,7 +31,10 @@ async function main(): Promise<void> {
       clearInterval(timer);
       await pass;
     });
-  }
+  };
+  if (dispatchTexts) every30s(dispatchTexts, 'texts: a dispatcher pass failed');
+  const runEvents = app.runEvents;
+  if (runEvents) every30s(runEvents, 'events: a timed pass failed');
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

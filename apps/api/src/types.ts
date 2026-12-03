@@ -5,6 +5,10 @@ import type { domain, tenant } from '@quad/core';
 export type TenantContext = tenant.TenantConfig;
 
 declare module 'fastify' {
+  interface FastifyInstance {
+    /** Take every timed event step that is due. Present when the platform layer is. */
+    runEvents?: () => Promise<void>;
+  }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */
     tenant: TenantContext | null;
