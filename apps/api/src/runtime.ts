@@ -10,6 +10,7 @@ import { LogMailTransport, NullMailTransport, ResendMailTransport, type MailTran
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
+import { inviteSignIn } from './platform/invites.js';
 import { loadRewards } from './platform/rewards.js';
 import { RedisRateLimiter } from './rate-limit/rate-limiter.js';
 import type { ReadinessCheck } from './routes/health.js';
@@ -212,7 +213,6 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     const mail = mailSelection.mail;
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
     platformRepo = createPlatformRepository(prisma);
-    const platform = platformRepo;
     authService = new AuthService({
       verifications,
       mail,
@@ -220,7 +220,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       sessions: sessionStore,
       verificationTtlSeconds: VERIFICATION_TTL_SECONDS,
       sessionTtlSeconds: SESSION_TTL_SECONDS,
-      onSignIn: (event) => platform.accounts.ensureDefaults(event.userId),
+      onSignIn: inviteSignIn({ repo: platformRepo, quad: placement.repo, now: () => new Date() }),
     });
   }
 

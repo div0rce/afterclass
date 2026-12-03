@@ -4,6 +4,7 @@
 //
 // Everything that follows a play is best-effort and safe to repeat. A failure here is logged and
 // never undoes or fails the move itself, which the game has already committed.
+import { qualifyInvites } from './invites.js';
 import type { Platform } from './platform.js';
 
 export interface Play {
@@ -25,8 +26,8 @@ type FollowUp = (platform: Platform, play: Play) => Promise<void>;
 const countIt: FollowUp = (platform, play) =>
   platform.repo.progress.played({ tenantId: play.tenantId, userId: play.userId, gameId: play.gameId, instanceId: play.instanceId, score: play.score, now: play.at });
 
-/** In order. Add a step here when a system needs to hear about plays. */
-const FOLLOW_UPS: readonly FollowUp[] = [countIt];
+/** In order. Add a step here when a system needs to hear about plays. Invites read what `countIt` wrote. */
+const FOLLOW_UPS: readonly FollowUp[] = [countIt, qualifyInvites];
 
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
   for (const step of FOLLOW_UPS) {

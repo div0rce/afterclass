@@ -7,6 +7,7 @@ import { buildApp } from '../app.js';
 import { AuthService } from '../auth/auth-service.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryVerificationStore } from '../auth/verification-store.js';
+import { inviteSignIn } from '../platform/invites.js';
 import { mergeRewards } from '../platform/rewards.js';
 
 const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
@@ -70,7 +71,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
     sessions,
     verificationTtlSeconds: 900,
     sessionTtlSeconds: over.sessionTtlSeconds ?? 3600,
-    onSignIn: (event) => platformRepo.accounts.ensureDefaults(event.userId),
+    onSignIn: inviteSignIn({ repo: platformRepo, quad, now: () => new Date(clock.now) }),
   });
   const app = await buildApp({
     placement: { repo: quad, cooldownMs: 0, now: () => new Date(clock.now), bus: new InMemoryRealtimeBus() },

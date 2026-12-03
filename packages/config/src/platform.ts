@@ -104,6 +104,21 @@ function isLocalHost(host: string): boolean {
 }
 
 /**
+ * The origin of the platform root a request arrived under, or of one game's subdomain of it. This
+ * is what links handed to players (invite links, "play now") are built on. The host always comes
+ * from the configured list, never from the request's own Host header, which a client controls;
+ * outside every platform root it is the configured root. Only a local-development root is plain
+ * http and keeps the request's port.
+ */
+export function platformOrigin(rawHost: string | null | undefined, gameSlug?: string, env: EnvShape = processEnv()): string {
+  const root = platformRootFor(rawHost, env) ?? (platformHosts(env)[0] as string);
+  const host = gameSlug ? `${gameSlug}.${root}` : root;
+  if (!isLocalHost(root)) return `https://${host}`;
+  const port = /:(\d{1,5})$/.exec((rawHost ?? '').trim())?.[1];
+  return `http://${host}${port ? `:${port}` : ''}`;
+}
+
+/**
  * Validate where a sign-in may send the player back to. Returns a same-site path ("/shop") or an
  * absolute URL on a trusted host, else null. Never trust this value without calling this first: an
  * unchecked return URL is an open redirect.

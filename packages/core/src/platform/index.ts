@@ -308,3 +308,87 @@ export interface StaffReport {
 export interface StaffReportsResponse {
   readonly reports: readonly StaffReport[];
 }
+
+// ---- Invites ---------------------------------------------------------------------------------------
+
+/** One stop on the lifetime track: what it pays, and whether the player has reached it. */
+export interface InviteMilestone {
+  readonly count: number;
+  readonly tickets: number;
+  /** Present once the item is in the catalog. */
+  readonly item?: { readonly id: string; readonly name: string; readonly kind: string; readonly art: ItemArt };
+  readonly reached: boolean;
+}
+
+/** `waiting` until the invited player plays, which is the moment an invite counts. */
+export type InviteState = 'waiting' | 'played';
+
+/** A player someone brought in. Only their public card: never how to reach them. */
+export interface InvitedFriend {
+  readonly card: PlayerCard;
+  /** The day they followed the link. */
+  readonly since: string;
+  /** Set when they made their account through the link: counts toward the lifetime track. */
+  readonly lifetime?: InviteState;
+  /** Set when they followed the link to the current game this season: counts toward its reward. */
+  readonly season?: InviteState;
+}
+
+/** GET /api/v1/invites */
+export interface InvitesResponse {
+  /** Built by the server on the platform's own host. `game` is absent when no game runs invites. */
+  readonly links: { readonly platform: string; readonly game?: string };
+  readonly lifetime: {
+    readonly qualified: number;
+    readonly waiting: number;
+    /** Tickets to the inviter, and to the friend, each time an invite counts. */
+    readonly perFriend: number;
+    readonly welcome: number;
+  };
+  readonly milestones: readonly InviteMilestone[];
+  /** "Invite three friends. Unlock a reward." for the current game. It starts over every season. */
+  readonly game?: {
+    readonly gameId: string;
+    readonly name: string;
+    /** False between seasons: a link followed then cannot count toward anything yet. */
+    readonly open: boolean;
+    readonly have: number;
+    readonly waiting: number;
+    readonly goal: number;
+    readonly unlocked: boolean;
+    readonly reward: { readonly tickets: number; readonly label: string };
+  };
+  readonly friends: readonly InvitedFriend[];
+}
+
+// ---- First run and tutorials -----------------------------------------------------------------------
+
+/** GET /api/v1/account/onboarding */
+export interface OnboardingResponse {
+  /** Tickets for finishing first run (paid once). */
+  readonly reward: number;
+  /** Free avatars a new player may start with. Empty when the catalog has none. */
+  readonly starters: ReadonlyArray<{ readonly id: string; readonly name: string; readonly art: ItemArt }>;
+}
+
+/** POST /api/v1/account/onboarding/complete */
+export interface CompleteOnboardingResponse {
+  readonly onboarded: true;
+  /** Tickets paid by this call: the reward the first time, 0 after. */
+  readonly granted: number;
+  /** Where to go now: a validated same-site path or trusted absolute URL. */
+  readonly next: string;
+}
+
+/** GET /api/v1/tutorials/:gameId */
+export interface TutorialResponse {
+  readonly gameId: string;
+  /** The game's current tutorial. A new version can be completed, and paid, again. */
+  readonly version: number;
+  readonly completed: boolean;
+}
+
+/** POST /api/v1/tutorials/:gameId/complete */
+export interface CompleteTutorialResponse extends TutorialResponse {
+  readonly granted: number;
+}

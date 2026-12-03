@@ -135,6 +135,16 @@ This is an architectural recommendation; the **formal decision (and any revisit)
 - **Signout/invalidation:** signout destroys the server-side session; ban/suspension/role-revocation invalidate all of the user's sessions.
 - **Redis vs Postgres:** session-validation state may live in Redis (ephemeral, losing it just forces re-login, no data loss, consistent with `DB-INV-12`); durable account/membership state is in Postgres.
 
+### 9a. The invite cookie (`ac_ref`)
+
+An invite link (`/r/<code>` or `/r/<code>/<game>`, `INVITES.md`) is turned into a second cookie by the web proxy: `ac_ref`, holding `CODE` or `CODE.game`, **HttpOnly, SameSite=Lax, 30 days**, Secure wherever the session cookie is, and scoped to the platform root so game subdomains send it too. It carries no authority: it is a claim about who brought the visitor here, and the server checks it against the database before it counts for anything.
+
+- **Shape.** Only `^[0-9A-Z]{6,16}(\.[a-z0-9]{2,24})?$` is accepted, by the proxy when it writes the cookie and by the API when it reads it. Anything else is treated as absent.
+- **Through sign-in.** `POST /auth/verify/request` stores the cookie's value (or the `ref` field of the request) with the pending sign-in, so it survives the email round trip even when the emailed link is opened in another browser. `POST /auth/verify/confirm` records the invite and **clears the cookie**.
+- **Already signed in.** The first API request that presents the cookie records the game invite before the route runs, and the same response clears the cookie. An existing account is never credited as a new one.
+- **Used once.** Cleared in the response that used it, and every record it can create is unique per invited player, so a replayed or copied cookie adds nothing.
+- **Never an error.** An unknown code, a code from another university or a code of the player's own is ignored; sign-in and the request proceed.
+
 ---
 
 ## 10. REST Auth Boundary

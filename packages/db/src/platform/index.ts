@@ -4,18 +4,22 @@ import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { economy } from './economy.js';
 import { guilds } from './guilds.js';
+import { invites } from './invites.js';
 import { progress } from './progress.js';
 import { social } from './social.js';
 import { staff } from './staff.js';
+import { tutorials } from './tutorials.js';
 
 export function createPlatformRepository(db: Db) {
   return {
     accounts: accounts(db),
     economy: economy(db),
     guilds: guilds(db),
+    invites: invites(db),
     progress: progress(db),
     social: social(db),
     staff: staff(db),
+    tutorials: tutorials(db),
   };
 }
 
@@ -23,6 +27,8 @@ export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow } from './accounts.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, ShopItemRow } from './economy.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
+export { INVITES_PER_DAY } from './invites.js';
+export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow } from './staff.js';

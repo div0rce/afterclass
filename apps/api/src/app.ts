@@ -41,6 +41,8 @@ import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeProfileRoutes } from './platform/profile.js';
+import { makeInviteRoutes } from './platform/invites.js';
+import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { recordPlay } from './platform/play.js';
 
 export interface BuildAppOptions {
@@ -178,6 +180,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   }
 
   if (platform) {
+    // First: its hook reads the invite cookie ahead of every route registered after it, games included.
+    await app.register(makeInviteRoutes(platform));
+    await app.register(makeOnboardingRoutes(platform));
     await app.register(makeAccountRoutes(platform));
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
