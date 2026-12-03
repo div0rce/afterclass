@@ -180,6 +180,25 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 ² *Snapshot may use an efficient/binary encoding for the initial paint (shape owned by `RENDERING.md`); it is the documented non-JSON exception.*
 ³ *`CanvasLifecycleCommand` covers create/activate/freeze/archive transitions, each producing the corresponding lifecycle event (`EVENT_SOURCING.md` §7); destructive deletion is not offered.*
 
+### 12.1 Afterclass: tickets, shop and locker
+
+These run on the Afterclass account, not on one game. "Own university" means the caller's account tenant; the shop also answers signed-out visitors with the first-party catalog. Commands marked ⁴ require an `Idempotency-Key` header (§9). `409` bodies carry `error.details.reason`. Rules and flows: `ECONOMY.md`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/wallet` | participant | own university | — | `WalletResponse` | 401 | `ECONOMY` |
+| GET | `/api/v1/wallet/history` | participant | own university | `before`, `limit` | `WalletHistoryResponse` | 401,422 | `ECONOMY` |
+| GET | `/api/v1/shop` | public | own university, else the host's | — | `ShopResponse` | 429 | `ECONOMY` |
+| POST | `/api/v1/shop/{itemId}/buy` ⁴ | participant | own university | `BuyItemCommand` | `BuyItemResponse` (201) | 401,404,**409** (`owned`, `sold_out`, `earned_only`, `refunded`, `price_changed`, `insufficient`),410,422,429 | `ECONOMY` |
+| GET | `/api/v1/locker` | participant | own university | — | `LockerResponse` | 401,404 | `ECONOMY` |
+| PUT | `/api/v1/locker/equipped/{slot}` | participant | own university | `EquipItemCommand` | `LockerResponse` | 401,404,422,429 | `ECONOMY` |
+| DELETE | `/api/v1/locker/equipped/{slot}` | participant | own university | — | `LockerResponse` | 401,404,429 | `ECONOMY` |
+| POST | `/api/v1/staff/tickets` ⁴ | admin | own university | `AdjustTicketsCommand` | `AdjustTicketsResponse` | 401,403,404,409,422,429 | `ECONOMY` |
+| POST | `/api/v1/staff/refunds` | admin | own university | `RefundItemCommand` | `RefundItemResponse` | 401,403,404,**409** (`not_bought`, `nothing_paid`),422,429 | `ECONOMY` |
+| GET | `/api/v1/staff/ledger` | admin | own university | `handle`, `before`, `limit` | `StaffLedgerResponse` | 401,403,404,422 | `ECONOMY` |
+
+No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells a retired item from an unknown one.
+
 ---
 
 ## 13. Endpoint Specs by Group (Architecture Level)

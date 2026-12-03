@@ -54,11 +54,11 @@ Every requirement of the platform brief, its status, what it depends on, and the
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| E1 | One currency with an append-only, auditable ledger | planned | A1 | |
-| E2 | Atomic, idempotent, server-authoritative grants and spends; no negative balance, replay or race exploits | planned | E1 | |
-| E3 | Central, configurable reward table (sources) and sinks | planned | E1 | |
-| E4 | Shop: categories, previews, purchase confirmation, ownership | planned | E2 | |
-| E5 | Inventory: equip and unequip, transaction history | planned | E4 | |
+| E1 | One currency with an append-only, auditable ledger | done | A1 | `docs/ECONOMY.md` §3; `apps/api/src/__tests__/platform-economy.integration.test.ts` (after every test the wallet equals the sum of its entries and each entry's running balance checks out; "can never go below zero, by a direct spend or by a race" also shows the database refusing edits and deletions) |
+| E2 | Atomic, idempotent, server-authoritative grants and spends; no negative balance, replay or race exploits | done | E1 | `apps/api/src/__tests__/platform-economy.integration.test.ts` ("answers a repeated key with the first result and charges once", "lets 20 purchases at once succeed only as far as the balance goes", "sells a limited item exactly as many times as there are", "never takes a price, a balance or a buyer from the client") |
+| E3 | Central, configurable reward table (sources) and sinks | in progress | E1 | Table: `apps/api/src/platform/rewards.ts`. Paid from it so far: Quad placements under a daily cap, the creator's share, the shop and guild sinks (`platform-economy.integration.test.ts`, "earning by playing"). Onboarding, tutorial, phone and invite amounts are in the table but nothing pays them yet. |
+| E4 | Shop: categories, previews, purchase confirmation, ownership | done | E2 | `/shop` (`apps/web/src/app/(platform)/shop/page.tsx`); `platform-economy.integration.test.ts` ("buying", "the shop"); browser run at 375 and 1280 wide: shelves, preview on the player's own card, confirmation with the balance before and after, success, not enough tickets |
+| E5 | Inventory: equip and unequip, transaction history | done | E4 | `/locker` (`apps/web/src/app/(platform)/locker/page.tsx`); `platform-economy.integration.test.ts` ("the locker", "the wallet"); browser run at 375 and 1280 wide |
 | E6 | Curated first-party catalog with original art | planned | E4 | |
 | E7 | Real-money purchasing | disabled by design | — | No payment code path exists |
 
