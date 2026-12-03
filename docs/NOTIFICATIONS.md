@@ -207,6 +207,23 @@ number. Check the current price list before relying on them.
 
 The default monthly budget ($40) covers about 4,000 texts. Raise it deliberately, with this table.
 
+### Is there a free way to send them?
+
+Looked into on 2026-12-03, from vendor and comparison pages, not from carrier or provider price
+lists: **no option found is both free and fit for sending codes to students at large.**
+
+| Option | What "free" means there | Why it does not carry the product |
+| --- | --- | --- |
+| Carrier email-to-text addresses | No charge | AT&T closed its gateway in June 2025, T-Mobile's stopped delivering in late 2024, Verizon drops much of what it gets and has announced its end. Also needs the player's carrier |
+| Provider trials (Telnyx, Twilio and the like) | A small credit | Trial accounts text only numbers the account owner verified by hand |
+| Firebase phone sign-in | First 10 texts a day unbilled | Needs a billing account; about $0.01 a text after that; verification only, no reminders |
+| Hosted verification with a free allowance (some advertise about 1,000 codes) | Free for a first batch or a few months | Paid afterwards; verification only; another company handles every player's number |
+| A personal phone as the gateway (self-hosted apps) | Uses the phone plan's own texts | A consumer line sending automated texts breaks carrier terms and gets blocked; no opt-out handling |
+
+Any sender of automated texts to US numbers also has to register the number and the use case with
+the carriers, whoever the provider is. The cheapest sound path stays the one above: one toll-free
+number, about a cent a text, capped by the budgets in this section.
+
 **Toll-free verification must be complete before any text can be sent.** The provider and the
 carriers review the use case, the opt-in screen and the message samples. It takes 1 to 2 weeks.
 Until then leave `TELNYX_API_KEY` unset: the site says "Texts are not available yet."
