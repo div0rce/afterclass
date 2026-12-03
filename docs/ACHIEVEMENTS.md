@@ -74,6 +74,7 @@ Days and streaks are counted in UTC from `game_days`, the same tally the weekly 
 | A guild joined, or a join request approved | The newcomer; the whole roster when the guild reaches a size some achievement asks for |
 | A guild left | The player who left |
 | Guild ownership transferred | The new owner |
+| A shop purchase (not a repeat of the same request) | The buyer |
 | `GET /api/v1/achievements` | The caller |
 
 A full check costs about twenty small queries, so a play triggers one only when it is the player's first play of the UTC day in that game, when their lifetime total in that game crosses a number some achievement asks for, or every tenth point. One read of `game_days` decides. The read is not atomic with the play, so a trigger can be missed under concurrency; it is then at most ten plays late, or settled by the page.
@@ -84,7 +85,7 @@ Any other code that moves a number in `PlayerStats` adds one line after its own 
 await checkAchievements(platform, tenantId, userId);
 ```
 
-Still to be added by the slices that own them: a shop purchase, a workshop item published (its maker), an invite qualifying (the inviter), a game invite counting (the inviter), account setup finished, a tutorial finished, an event entered, an event finalized (the winner).
+Still to be added by the slices that own them: a workshop item published (its maker), an invite qualifying (the inviter), a game invite counting (the inviter), account setup finished, a tutorial finished, an event entered, an event finalized (the winner).
 
 ## 4. API
 
@@ -104,7 +105,7 @@ No response or log line carries an email address or a phone number.
 ## 6. Tests
 
 - Unit (`achievements.test.ts`): definitions are valid; progress caps at `need`; the profile summary; the play trigger.
-- Integration (`platform-achievements.integration.test.ts`): unlock at the threshold and not before; rewards paid once; ten racing checks; item granted; missing item, then granted once when it appears; first-canvas rule; streak across days; friends and guild triggers; progress and totals; secrets hidden until unlocked; rarity ignores suspended members; no address in any response; open and limited profiles.
+- Integration (`platform-achievements.integration.test.ts`): unlock at the threshold and not before; rewards paid once; a first purchase paid on the purchase's own ledger and not again on a repeat; ten racing checks; item granted; missing item, then granted once when it appears; first-canvas rule; streak across days; friends and guild triggers; progress and totals; secrets hidden until unlocked; rarity ignores suspended members; no address in any response; open and limited profiles.
 
 ## 7. Known limits
 

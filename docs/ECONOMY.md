@@ -1,0 +1,140 @@
+# Afterclass: The Ticket Economy
+
+Tickets are the one currency of Afterclass. Players earn them by playing and spend them on cosmetics.
+This document says where tickets come from, where they go, how every movement is recorded, and what
+staff can do. Endpoints are listed in `API.md` §12.1.
+
+## 1. What tickets are, and are not
+
+- **Tickets have no cash value.** They cannot be bought, sold, transferred between players, or cashed out.
+- **No payment code path exists.** There is no price in money anywhere in the schema, no payment
+  provider, no checkout route. `402` is never returned. An integration test posts to the obvious
+  guesses (deposit, top-up, withdraw, transfer, checkout) and expects `404` and unchanged balances.
+- **Tickets buy cosmetics only.** Nothing in the shop changes a rule of play (ADR-0011).
+- **The server decides everything.** A client sends an item id and a key; it never sends a balance,
+  an amount to earn, or a price to charge. `expectedPrice` on a purchase can only cause a refusal.
+
+## 2. Sources and sinks
+
+Every amount lives in one table, `DEFAULT_REWARDS` in `apps/api/src/platform/rewards.ts`. To change
+one without a rebuild, point `AFTERCLASS_REWARDS_FILE` at a JSON file holding only the keys to
+override and restart the API. A file that cannot be read falls back to the defaults with a warning.
+
+### Sources
+
+| Source | Ledger kind | Default | Key in the reward table |
+| --- | --- | --- | --- |
+| A pixel placed on Quad | `quad.place` | 5 | `quad.placement` |
+| First pixel of the UTC day on Quad | `quad.first_of_day` | 20 | `quad.firstOfDay` |
+| Daily cap on the two rows above together | (limit, not an entry) | 150 | `quad.dailyCap` |
+| An achievement unlocked | `achievement` | 25 to 500, set on each achievement; paid once, keyed `ach:<id>` | — (`apps/api/src/platform/achievements.ts`, `ACHIEVEMENTS.md`) |
+| A community item of yours is bought | `creator.sale` | 70% of the price, rounded down | `creator.shareBps` (7000) |
+| Staff grant | `adjustment` | any, up to 100,000 a time | — |
+| Refund of a purchase | `shop.refund` | what was paid | — |
+
+Play is paid by `payForPlay` in `apps/api/src/platform/play.ts`, a follow-up that runs once for each
+play a game reports. A game is paid only if it has a row in the `PAY` table there; adding a game is
+adding a row. An amount set to `0` turns that source off. A payment that would cross the daily cap
+is cut down to what is left of the cap; at the cap nothing is recorded. The day is the UTC day of
+the play itself, not of the moment the server got round to paying it.
+
+The reward table also holds amounts for onboarding, the tutorial, phone verification and invites.
+Those are paid by the parts of the platform that own those flows, through the same ledger.
+
+### Sinks
+
+| Sink | Ledger kind | Amount |
+| --- | --- | --- |
+| Buying an item in the shop | `shop.purchase` | the item's price |
+| Founding a guild | `guild.create` | `guild.createCost` (100) |
+| Staff removal | `adjustment` | any, never below a zero balance |
+
+### The catalog
+
+First-party items are listed in `apps/api/src/platform/catalog.ts` and written to the `items` table
+each time the API starts (`shop catalog synced` in the log). If that write fails the API still
+serves, with the items it already had. A price of `null` means the item is earned, not sold; a price
+of `0` is free and is claimed with the same purchase call.
+
+## 3. The ledger
+
+`ledger_entries` is the record of every ticket that ever moved. `wallets` holds each player's
+current balance and lifetime earnings and is always equal to the sum of that player's entries.
+
+| Guarantee | How it is kept |
+| --- | --- |
+| Every movement is recorded | A balance only changes inside `applyLedger` (`packages/db/src/platform/economy.ts`), which updates the wallet and appends the entry in one transaction. |
+| Entries are never edited or removed | A database trigger rejects `UPDATE` and `DELETE` on `ledger_entries`. A mistake is corrected by a new entry. |
+| No negative balance | `applyLedger` refuses a spend larger than the balance, and `wallets` has a `CHECK (balance >= 0)` behind it. |
+| Nothing is applied twice | Each entry carries an idempotency key, unique per player. A second call with the same key returns the first result and writes nothing. |
+| No race between two requests | The wallet row is locked for the length of the transaction. A purchase locks the item row first, then the wallets in id order, so two purchases cannot deadlock or oversell. |
+| A total order per wallet | Each entry is stamped strictly after the wallet's previous one, and records the balance after it. History pages by `(createdAt, id)`. |
+
+Each entry holds: the player, the signed amount, the balance after it, a kind, the idempotency key,
+what it refers to (`refType`, `refId`) and a short memo shown in the player's history.
+
+## 4. Idempotency keys
+
+| Entry | Key | Effect |
+| --- | --- | --- |
+| Pay for a play | `play:<play key>` (Quad: `play:quad:<canvas>:<sequence>`) | One payment per placement, however often it is reported. |
+| First of the day | `first:<game>:<YYYY-MM-DD>` | One bonus per game per UTC day. |
+| Purchase | `buy:<item>:<Idempotency-Key header>` | A retried request charges once and returns the first answer. The key is also kept on the inventory row. |
+| Creator's share | `sale:<item>:<buyer>` | A creator is paid once per item and buyer, even if the buyer is refunded and buys again. |
+| Refund | `refund:<item>:<purchase key>` | A purchase is refunded at most once. |
+| Staff adjustment | `adjust:<staff member>:<Idempotency-Key header>` | A double-clicked grant lands once. |
+| Founding a guild | `guild:create:<guild>` | One charge per guild. |
+
+## 5. Buying
+
+`POST /api/v1/shop/{itemId}/buy` with an `Idempotency-Key` header. In one transaction:
+
+1. Lock the item. Unknown, another university's, or never published: `404`.
+2. If the player already owns it through this same key, return the first answer (`201`). Owned any
+   other way: `409 owned`.
+3. Retired, removed or past its closing time: `410`. Earned-only: `409 earned_only`. Price differs
+   from `expectedPrice`: `409 price_changed` with the current price. None left: `409 sold_out`.
+4. Lock the wallets and charge. Too few tickets: `409 insufficient` with `balance` and `price`.
+5. Add the item to the inventory, count it against the supply, and pay the creator's share if the
+   item is a community item made by someone else.
+
+A refused purchase writes nothing at all, so the same key can be sent again once the player can
+afford the item. A key that paid for a purchase which was later refunded answers `409 refunded`;
+buying again takes a new key.
+
+## 6. The locker
+
+A player owns items and wears at most one per slot: avatar, frame, banner, title, and one reticle
+per game. `PUT /api/v1/locker/equipped/{slot}` wears an owned item of the right kind;
+`DELETE` takes it off. Collectibles are kept, not worn; a guild emblem is flown by a guild, not a
+player. Items removed by moderation leave the locker and every card. Retired items stay owned and
+wearable. The server sends each item's slot, so no client carries its own slot table.
+
+## 7. What staff can do
+
+All three need the `admin` role and act only on players of the staff member's own university.
+Moderators cannot use them.
+
+| Action | Endpoint | Recorded as |
+| --- | --- | --- |
+| Give or take tickets | `POST /api/v1/staff/tickets` | An `adjustment` entry naming the staff member (`refType: staff`) with the reason as its memo. A reason is required; taking more than the balance is refused. |
+| Refund a purchase | `POST /api/v1/staff/refunds` | A `shop.refund` entry for exactly what was paid, naming the staff member and the reason. The item leaves the inventory and every slot, and goes back into the supply. |
+| Read a player's ledger | `GET /api/v1/staff/ledger?handle=` | Nothing; it is a read. Lines made by staff show who made them. |
+
+Only bought items can be refunded: a granted item is `409 not_bought`, a free one `409 nothing_paid`.
+A creator keeps the share already paid on a refunded sale; taking it back is a separate adjustment
+with its own reason.
+
+## 8. Known limits
+
+- A refunded guild emblem stays on a guild that is already flying it.
+- A reticle can be worn but Quad's game screen does not draw it yet.
+- The staff endpoints are rate limited per staff account; they are not listed in a general staff
+  audit table, only in the ledger itself.
+- Lifetime earnings count every credit, including refunds and staff grants.
+
+## Document Control
+
+- **Path:** `docs/ECONOMY.md`
+- **Purpose:** The ticket economy as built: sources, sinks, the ledger and its guarantees, purchase and refund flows, staff tools.
+- **Dependencies:** `API.md`, `DATABASE.md`, `PLATFORM_MANIFEST.md` (section E), ADR-0011.

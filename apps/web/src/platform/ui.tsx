@@ -35,7 +35,7 @@ export function Room({
       <header className="ac-marquee">
         <Sprite name={icon ?? ROOMS[room].icon} size="100%" className="ac-marquee-art" />
         <div className="ac-marquee-text">
-          <h1>{heading}</h1>
+          <h1 {...(heading.length > 10 ? { 'data-long': '' } : {})}>{heading}</h1>
           {lede ? <p>{lede}</p> : null}
         </div>
         {aside ? <div className="ac-marquee-aside">{aside}</div> : null}

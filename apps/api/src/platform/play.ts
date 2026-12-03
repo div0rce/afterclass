@@ -4,8 +4,10 @@
 //
 // Everything that follows a play is best-effort and safe to repeat. A failure here is logged and
 // never undoes or fails the move itself, which the game has already committed.
+import type { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
 import { checkAchievements, playCouldUnlock } from './achievements.js';
+import type { RewardsConfig } from './rewards.js';
 
 export interface Play {
   readonly tenantId: string;
@@ -32,8 +34,49 @@ const checkIt: FollowUp = async (platform, play) => {
   if (playCouldUnlock(play.score, tally)) await checkAchievements(platform, play.tenantId, play.userId);
 };
 
+/** What a play pays in each game: the amounts come from the reward table. A game with no entry pays nothing. */
+const PAY: Readonly<Record<string, { readonly amounts: (rewards: RewardsConfig) => RewardsConfig['quad']; readonly way: string; readonly memo: string; readonly first: string }>> = {
+  quad: { amounts: (rewards) => rewards.quad, way: 'Place a pixel on Quad', memo: 'Placed a pixel on Quad', first: 'First pixel of the day on Quad' },
+};
+
+/** The ledger kinds of a game's play rewards. They share that game's daily cap. */
+const playKinds = (gameId: string): readonly [string, string] => [`${gameId}.place`, `${gameId}.first_of_day`];
+
+/**
+ * Tickets for the move: so much per play, more for the first one of the UTC day, and never more than
+ * the daily cap from both together. The move's own key names its entry and the day names the bonus,
+ * so a repeat of either pays nothing. The day is the one the move was made on, whenever this runs.
+ */
+const payForPlay: FollowUp = async (platform, play) => {
+  const pay = PAY[play.gameId];
+  if (!pay) return;
+  const { placement, firstOfDay, dailyCap } = pay.amounts(platform.rewards);
+  const [place, first] = playKinds(play.gameId);
+  const cap = { kinds: [place, first], limit: dailyCap };
+  const entry = { userId: play.userId, refType: 'game', refId: play.gameId };
+  const { apply } = platform.repo.economy;
+  if (placement > 0) await apply({ ...entry, delta: placement, kind: place, idempotencyKey: `play:${play.key}`, memo: pay.memo }, cap, play.at);
+  if (firstOfDay > 0) await apply({ ...entry, delta: firstOfDay, kind: first, idempotencyKey: `first:${play.gameId}:${play.at.toISOString().slice(0, 10)}`, memo: pay.first }, cap, play.at);
+};
+
+/** What the wallet says about earning by playing: the ways and their amounts, and the day's limit. */
+export function earnByPlaying(rewards: RewardsConfig): { readonly ways: readonly contracts.EarnWay[]; readonly kinds: readonly string[]; readonly cap: number } {
+  const ways: contracts.EarnWay[] = [];
+  const kinds: string[] = [];
+  let cap = 0;
+  for (const [gameId, pay] of Object.entries(PAY)) {
+    const { placement, firstOfDay, dailyCap } = pay.amounts(rewards);
+    const [place, first] = playKinds(gameId);
+    kinds.push(place, first);
+    // ponytail: one cap for the day because one game pays; when a second does, report each game's on its own.
+    cap += dailyCap;
+    ways.push({ id: place, label: pay.way, tickets: placement }, { id: first, label: pay.first, tickets: firstOfDay });
+  }
+  return { ways: ways.filter((w) => w.tickets > 0), kinds, cap };
+}
+
 /** In order. Add a step here when a system needs to hear about plays. Keep `checkIt` last: it judges what the earlier steps wrote. */
-const FOLLOW_UPS: readonly FollowUp[] = [countIt, checkIt];
+const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, checkIt];
 
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
   for (const step of FOLLOW_UPS) {

@@ -31,10 +31,11 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Why:** Comments recreate chat's moderation/harassment problems and clutter the artifact.
 **Anti-backdoor:** no "reactions with text," "pixel captions by others," "annotations," or "discussion" surfaces. (Read-only attribution/history is **not** a comment, see scope note below.)
 
-### `NG-SOCIAL-GRAPH`: No following / social graph
-**Excluded:** follow/followers, friends, subscriptions to users.
-**Why:** A social graph shifts focus from the shared canvas to interpersonal status games and creates new harassment vectors.
-**Anti-backdoor:** no "follow this artist," "favorite a user," "notify me when X places," or friend lists. (Leaderboards rank *activity*, not relationships, and are fine, `NG` does not forbid leaderboards.)
+### `NG-SOCIAL-GRAPH`: No following, feeds or audiences
+**Excluded:** follow/followers, subscriptions to users, activity feeds, and anything that gives one player an audience.
+**Why:** One-way following shifts focus from the game to interpersonal status and creates new harassment vectors.
+**Allowed since the Afterclass platform (ADR-0011):** a mutual **friends list** and **guilds** on the Afterclass account, shared by every game. Both sides agree to a friendship; either can end it or block the other; nobody is "online now"; a friend sees the game you last played, by day, only if you chose to share it. A guild is a roster, an emblem and a score, with no chat (`NG-CHAT` still holds).
+**Anti-backdoor:** no "follow this artist," "favorite a user," "notify me when X places," no feed of what friends did, and no friend suggestions built from contact lists or location. (Leaderboards rank *activity*, not relationships, and are fine.)
 
 ---
 

@@ -8,6 +8,8 @@ export interface ApiResult<T> {
   readonly data: T | null;
   /** A message fit to show a player when `ok` is false. */
   readonly message: string;
+  /** What the server said about a refusal (`error.details`), when it said anything. */
+  readonly details?: Record<string, unknown>;
 }
 
 const FALLBACK: Readonly<Record<number, string>> = {
@@ -17,21 +19,28 @@ const FALLBACK: Readonly<Record<number, string>> = {
   429: 'Too many tries. Give it a moment.',
 };
 
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<ApiResult<T>> {
+export async function api<T>(
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+  headers: Readonly<Record<string, string>> = {},
+): Promise<ApiResult<T>> {
   try {
     const res = await fetch(path, {
       method,
       credentials: 'include',
       cache: 'no-store',
-      ...(body !== undefined ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    const parsed = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    const parsed = (await res.json().catch(() => null)) as { error?: { message?: string; details?: Record<string, unknown> } } | null;
     if (res.ok) return { ok: true, status: res.status, data: parsed as T, message: '' };
     return {
       ok: false,
       status: res.status,
       data: null,
       message: parsed?.error?.message ?? FALLBACK[res.status] ?? 'Something went wrong. Try again.',
+      ...(parsed?.error?.details ? { details: parsed.error.details } : {}),
     };
   } catch {
     return { ok: false, status: 0, data: null, message: "Can't reach Afterclass. Check your connection." };

@@ -46,41 +46,41 @@ Every requirement of the platform brief, its status, what it depends on, and the
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| D1 | Universal profile: username, avatar, banner, cosmetics, university, joined date, games, stats, achievements, guild | planned | A1, E, I | |
-| D2 | Private views: ticket balance, inventory, referral progress, history | planned | D1 | |
-| D3 | Privacy settings; email, phone and account metadata never exposed | planned | D1 | |
+| D1 | Universal profile: username, avatar, banner, cosmetics, university, joined date, games, stats, achievements, guild | in progress | A1, E, I | Profile page `/u/<username>` with banner, avatar, title, guild tag, university, joined month, friends, guild and per-game stats beside your own (`apps/web/src/app/(platform)/u/[handle]/page.tsx`; `apps/api/src/__tests__/platform-profile.integration.test.ts`). Achievements, trophies and inventory join with I and E |
+| D2 | Private views: ticket balance, inventory, referral progress, history | in progress | D1 | Own profile shows the ticket balance and doors to the locker and invites to the owner only; inventory, referral progress and history land with E and H |
+| D3 | Privacy settings; email, phone and account metadata never exposed | done | D1 | Profile, friend-request and activity visibility in Settings; a limited profile shows the crest only. `apps/api/src/__tests__/platform-profile.integration.test.ts` (private and friends-only profiles, no email, phone or balance in any response) |
 
 ## E. Currency, shop, inventory (brief §9, §10)
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| E1 | One currency with an append-only, auditable ledger | planned | A1 | |
-| E2 | Atomic, idempotent, server-authoritative grants and spends; no negative balance, replay or race exploits | planned | E1 | |
-| E3 | Central, configurable reward table (sources) and sinks | planned | E1 | |
-| E4 | Shop: categories, previews, purchase confirmation, ownership | planned | E2 | |
-| E5 | Inventory: equip and unequip, transaction history | planned | E4 | |
-| E6 | Curated first-party catalog with original art | planned | E4 | |
+| E1 | One currency with an append-only, auditable ledger | done | A1 | `docs/ECONOMY.md` §3; `apps/api/src/__tests__/platform-economy.integration.test.ts` (after every test the wallet equals the sum of its entries and each entry's running balance checks out; "can never go below zero, by a direct spend or by a race" also shows the database refusing edits and deletions) |
+| E2 | Atomic, idempotent, server-authoritative grants and spends; no negative balance, replay or race exploits | done | E1 | `apps/api/src/__tests__/platform-economy.integration.test.ts` ("answers a repeated key with the first result and charges once", "lets 20 purchases at once succeed only as far as the balance goes", "sells a limited item exactly as many times as there are", "never takes a price, a balance or a buyer from the client") |
+| E3 | Central, configurable reward table (sources) and sinks | in progress | E1 | Table: `apps/api/src/platform/rewards.ts`. Paid from it so far: Quad placements under a daily cap, the creator's share, the shop and guild sinks (`platform-economy.integration.test.ts`, "earning by playing"). Onboarding, tutorial, phone and invite amounts are in the table but nothing pays them yet. |
+| E4 | Shop: categories, previews, purchase confirmation, ownership | done | E2 | `/shop` (`apps/web/src/app/(platform)/shop/page.tsx`); `platform-economy.integration.test.ts` ("buying", "the shop"); browser run at 375 and 1280 wide: shelves, preview on the player's own card, confirmation with the balance before and after, success, not enough tickets |
+| E5 | Inventory: equip and unequip, transaction history | done | E4 | `/locker` (`apps/web/src/app/(platform)/locker/page.tsx`); `platform-economy.integration.test.ts` ("the locker", "the wallet"); browser run at 375 and 1280 wide |
+| E6 | Curated first-party catalog with original art | done | E4 | 64 cosmetics as data in `apps/api/src/platform/catalog.ts`, held to the art format, id, price and no-duplicate rules by `catalog.test.ts`; every piece at tile and avatar size in `docs/evidence/shop/catalog-sheet.png` |
 | E7 | Real-money purchasing | disabled by design | — | No payment code path exists |
 
 ## F. Friends (brief §7)
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| F1 | Find by username; send, accept, decline, cancel; remove | planned | A1 | |
-| F2 | Block and unblock; privacy controls | planned | F1 | |
-| F3 | Notifications for requests and acceptances | planned | F1, K1 | |
-| F4 | Invite friends to games and guilds; see friends' achievements | planned | F1, G, I | |
+| F1 | Find by username; send, accept, decline, cancel; remove | done | A1 | `/friends` (search, incoming, friends, outgoing); `apps/api/src/__tests__/platform-social.integration.test.ts`; before and after screenshots in `docs/evidence/social/` |
+| F2 | Block and unblock; privacy controls | done | F1 | Block and unblock from Friends and from a profile; who may send requests is a privacy setting. `apps/api/src/__tests__/platform-social.integration.test.ts` (a blocked player cannot find, add or invite) |
+| F3 | Notifications for requests and acceptances | done | F1, K1 | Inbox entries for requests and acceptances (`apps/web/src/app/(platform)/notifications/page.tsx`); `apps/api/src/__tests__/platform-social.integration.test.ts` |
+| F4 | Invite friends to games and guilds; see friends' achievements | in progress | F1, G, I | Invite a friend to the current game (one per friend, per game, per day) and to your guild; friends' achievements land with I |
 | F5 | Friends-only leaderboards | done | F1, J | `scope=friends` on every player board; `apps/api/src/__tests__/platform-scores.integration.test.ts` ("friends scope"); `/scores` page |
 
 ## G. Guilds (brief §8)
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| G1 | Create with unique name and tag, emblem, description, visibility | planned | A1 | |
-| G2 | Invitations, join requests, roles, member management, ownership transfer, leave, remove | planned | G1 | |
-| G3 | Discovery, guild profile, history, statistics | planned | G1 | |
-| G4 | Guild leaderboards with scoring that does not reward size alone; progression | in progress | G1, J | Board `guilds` (best scorers only, each capped) and `scope=guild` inside a guild: `apps/api/src/__tests__/platform-scores.integration.test.ts`. Progression is not built |
-| G5 | Integrity: server-side permission checks, name rules, reporting, invite rate limits, admin intervention, audit events | planned | G2 | |
+| G1 | Create with unique name and tag, emblem, description, visibility | done | A1 | Founding sheet with name, tag, description, who can join and an emblem designer (`apps/web/src/platform/guild-ui.tsx`); founding costs tickets through the ledger. `apps/api/src/__tests__/platform-guilds.integration.test.ts` |
+| G2 | Invitations, join requests, roles, member management, ownership transfer, leave, remove | done | G1 | Guild page: join, ask, invite friends, accept or decline, officers, hand-over, leave, remove, disband, each confirmed and each decided again on the server. `apps/api/src/__tests__/platform-guilds.integration.test.ts` |
+| G3 | Discovery, guild profile, history, statistics | done | G1 | `/guilds` (search and list), guild page with week score, rank, all-time score, badges, trophies and a members-only log |
+| G4 | Guild leaderboards with scoring that does not reward size alone; progression | in progress | G1, J | A guild's week is its top scorers, each capped (`rewards.guild.scoreTop`, `scoreMemberCap`); the roster shows what each member adds. Board `guilds` ranks guilds by it and `scope=guild` ranks players inside one: `apps/api/src/__tests__/platform-scores.integration.test.ts`. Progression is not built |
+| G5 | Integrity: server-side permission checks, name rules, reporting, invite rate limits, admin intervention, audit events | in progress | G2 | Permissions, name and tag rules, reports, invitation limits, staff suspend/restore/disband and the audit log are enforced and tested on the server (`platform-guilds.integration.test.ts`); the staff desk screen lands with K5 |
 
 ## H. Referrals (brief §12)
 
@@ -113,7 +113,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| K1 | In-app notifications | planned | A1 | |
+| K1 | In-app notifications | done | A1 | Bell with unread count and `/notifications`; opening the inbox marks it read. `apps/api/src/__tests__/platform-profile.integration.test.ts` (inbox, read marks) |
 | K2 | Free events: registration windows, eligibility, capacity, solo and guild entry, scoring, forfeits, disqualification, results, prizes, archive | planned | E2, J1 | |
 | K3 | Paid entry, cash prizes, withdrawals | disabled by design | — | Server rejects them; no payment code path |
 | K4 | Creator submissions: draw, preview, price within limits, submit | planned | E4 | |

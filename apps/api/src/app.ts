@@ -42,6 +42,7 @@ import { makeStaffRoutes } from './platform/staff.js';
 import { makeProfileRoutes } from './platform/profile.js';
 import { makeAchievementRoutes } from './platform/achievements.js';
 import { makeScoreRoutes } from './platform/scores.js';
+import { makeEconomyRoutes } from './platform/economy.js';
 import { recordPlay } from './platform/play.js';
 
 export interface BuildAppOptions {
@@ -186,6 +187,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeProfileRoutes(platform));
     await app.register(makeAchievementRoutes(platform));
     await app.register(makeScoreRoutes(platform));
+    await app.register(makeEconomyRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {

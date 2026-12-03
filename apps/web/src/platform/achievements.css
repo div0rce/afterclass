@@ -1,17 +1,6 @@
 /* apps/web — the Achievements room: the totals in the marquee and the medal tiles. Cards, grids
    and type are the kit's (rooms.css); only what this room adds lives here. */
 
-/* The page's own wrapper is only a hook: its children lay out as the room's. */
-.av-page {
-  display: contents;
-}
-
-/* "Achievements" is one long word: on a phone it has to shrink to stay on one line. */
-.ac-room:has(.av-page) .ac-marquee h1 {
-  font-size: clamp(1.5rem, 7vw, 4.6rem);
-  overflow-wrap: normal;
-}
-
 /* ---- Totals, in the marquee ------------------------------------------------------------------------ */
 
 .av-totals {

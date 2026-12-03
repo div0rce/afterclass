@@ -34,7 +34,9 @@ afterAll(async () => {
 const held = async (p: Player): Promise<string[]> => [...(await platformRepo.progress.unlocked(p.userId)).keys()].sort();
 const page = async (p: Player) => (await call<contracts.AchievementsResponse>(world, p, 'GET', '/api/v1/achievements')).body;
 const entry = (body: contracts.AchievementsResponse, id: string) => body.achievements.find((a) => a.id === id);
-const tickets = async (p: Player) => (await platformRepo.economy.wallet(p.userId)).balance;
+/** What achievements have paid a player. Playing pays too, so the balance alone would not say. */
+const tickets = async (p: Player) =>
+  (await prisma.ledgerEntry.aggregate({ where: { userId: p.userId, kind: 'achievement' }, _sum: { delta: true } }))._sum.delta ?? 0;
 
 /** Place `n` pixels on cells nobody has used yet in this test. */
 let cell = 0;
@@ -67,6 +69,22 @@ describe('unlocking', () => {
     expect(await tickets(ana)).toBe(125);
     const inbox = await call<contracts.NotificationsResponse>(world, ana, 'GET', '/api/v1/notifications');
     expect(inbox.body.items.filter((n) => n.type === 'achievement').map((n) => n.data['name']).sort()).toEqual(['First pixel', 'Original Quad']);
+  });
+
+  it('pays a first purchase through the same ledger as the purchase, and a repeat of it nothing', async () => {
+    await platformRepo.economy.syncCatalog([{ id: 'hat', kind: 'avatar', name: 'Hat', rarity: 'common', price: 100, art: { type: 'pixels', palette: ['#ffd635'], rows: ['0'] } }]);
+    await give(ana, 100);
+    const buy = () => call<contracts.BuyItemResponse>(world, ana, 'POST', '/api/v1/shop/hat/buy', undefined, { 'idempotency-key': 'one-hat' });
+    expect((await buy()).body).toEqual({ itemId: 'hat', price: 100, balance: 0 });
+    expect(await held(ana)).toEqual(['shop.first-buy']);
+    expect((await buy()).status).toBe(201);
+    const lines = await prisma.ledgerEntry.findMany({ where: { userId: ana.userId }, orderBy: { balanceAfter: 'desc' }, select: { kind: true, delta: true, balanceAfter: true, memo: true } });
+    expect(lines).toEqual([
+      { kind: 'test.grant', delta: 100, balanceAfter: 100, memo: null },
+      { kind: 'achievement', delta: 25, balanceAfter: 25, memo: 'Treat yourself' },
+      { kind: 'shop.purchase', delta: -100, balanceAfter: 0, memo: 'Hat' },
+    ]);
+    expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(25);
   });
 
   it('unlocks exactly once when ten checks race: one ledger entry, one notification', async () => {

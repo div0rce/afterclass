@@ -24,30 +24,6 @@ function isPublicIdentity(value: unknown): boolean {
   );
 }
 
-function isProfileStats(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    isNonNegativeInteger(value['pixelsPlaced']) &&
-    isNonNegativeInteger(value['survivingPixels']) &&
-    isNonNegativeInteger(value['streakDays']) &&
-    isNonNegativeInteger(value['longestStreakDays']) &&
-    isNonNegativeInteger(value['canvasesParticipated']) &&
-    (value['favoriteColor'] === undefined || isNonNegativeInteger(value['favoriteColor']))
-  );
-}
-
-function isProfileRecentPlacement(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value['id'] === 'string' &&
-    typeof value['term'] === 'string' &&
-    isCoordinate(value['at']) &&
-    isNonNegativeInteger(value['color']) &&
-    typeof value['placedAt'] === 'string' &&
-    typeof value['surviving'] === 'boolean'
-  );
-}
-
 export function isCanvasMetaResponse(value: unknown): value is dto.CanvasMetaResponse {
   return (
     isRecord(value) &&
@@ -150,26 +126,6 @@ export function isSessionResponse(value: unknown): value is dto.SessionResponse 
     typeof value['authenticated'] === 'boolean' &&
     (value['user'] === undefined || isPublicIdentity(value['user'])) &&
     (value['role'] === undefined || typeof value['role'] === 'string')
-  );
-}
-
-export function isProfileResponse(value: unknown): value is dto.ProfileResponse {
-  return (
-    isRecord(value) &&
-    typeof value['handle'] === 'string' &&
-    (value['displayName'] === undefined || typeof value['displayName'] === 'string') &&
-    typeof value['role'] === 'string' &&
-    typeof value['joinedAt'] === 'string' &&
-    isNonNegativeInteger(value['pixelsPlaced']) &&
-    isNonNegativeInteger(value['currentTermPixelsPlaced']) &&
-    Array.isArray(value['contributions']) &&
-    value['contributions'].every(
-      (entry) => isRecord(entry) && typeof entry['date'] === 'string' && isNonNegativeInteger(entry['count']),
-    ) &&
-    isProfileStats(value['lifetimeStats']) &&
-    isProfileStats(value['currentTermStats']) &&
-    Array.isArray(value['recentPlacements']) &&
-    value['recentPlacements'].every(isProfileRecentPlacement)
   );
 }
 

@@ -104,24 +104,21 @@ export default function AchievementsPage(): ReactElement {
         ) : null
       }
     >
-      {/* Marks the room for achievements.css; adds no box of its own. */}
-      <div className="av-page">
-        <Gate loading={player === undefined || (player !== null && data === undefined)} error={error} signedOut={player === null}>
-          {data?.groups.map((group) => {
-            const entries = data.achievements.filter((a) => a.group === group.id);
-            if (entries.length === 0) return null;
-            return (
-              <Section key={group.id} title={group.name} action={<span className="ac-dim ac-small">{`${entries.filter((a) => a.unlockedAt).length} of ${entries.length}`}</span>}>
-                <ul className="ac-grid av-grid">
-                  {entries.map((entry) => (
-                    <Tile key={entry.id} entry={entry} players={data.players} />
-                  ))}
-                </ul>
-              </Section>
-            );
-          })}
-        </Gate>
-      </div>
+      <Gate loading={player === undefined || (player !== null && data === undefined)} error={error} signedOut={player === null}>
+        {data?.groups.map((group) => {
+          const entries = data.achievements.filter((a) => a.group === group.id);
+          if (entries.length === 0) return null;
+          return (
+            <Section key={group.id} title={group.name} action={<span className="ac-dim ac-small">{`${entries.filter((a) => a.unlockedAt).length} of ${entries.length}`}</span>}>
+              <ul className="ac-grid av-grid">
+                {entries.map((entry) => (
+                  <Tile key={entry.id} entry={entry} players={data.players} />
+                ))}
+              </ul>
+            </Section>
+          );
+        })}
+      </Gate>
     </Room>
   );
 }
