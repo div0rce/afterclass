@@ -7,6 +7,7 @@ import { buildApp } from '../app.js';
 import { AuthService } from '../auth/auth-service.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryVerificationStore } from '../auth/verification-store.js';
+import type { MailMessage } from '../auth/mail.js';
 import { mergeRewards } from '../platform/rewards.js';
 import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.js';
 import { createTexts, type Texts } from '../platform/texts/service.js';
@@ -31,8 +32,8 @@ export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   try {
-    // Every platform table hangs off User or Tenant, so CASCADE clears them all.
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","text_stops","text_webhook_events" CASCADE');
+    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools and the text stop list stand alone.
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events" CASCADE');
   } finally {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
@@ -48,8 +49,17 @@ export async function seedWorld(): Promise<string> {
 
 export class CaptureMail {
   readonly sent: Array<{ email: string; token: string }> = [];
+  /** Everything that is not a sign-in link. */
+  readonly messages: MailMessage[] = [];
+  /** Set to make general sends fail, as a mail provider outage would. */
+  failing = false;
   sendVerificationLink(email: string, token: string): Promise<void> {
     this.sent.push({ email, token });
+    return Promise.resolve();
+  }
+  send(message: MailMessage): Promise<void> {
+    if (this.failing) return Promise.reject(new Error(`provider refused ${message.to}`));
+    this.messages.push(message);
     return Promise.resolve();
   }
 }
@@ -84,7 +94,10 @@ export interface World {
   readonly warnings: string[];
 }
 
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[] } = {}): Promise<World> {
+export const SITE_URL = `http://${PLATFORM_HOST}`;
+
+/** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -113,7 +126,15 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
     ...(logs ? { logger: { level: 'debug', stream: { write: (line: string) => void logs.push(line) } } } : {}),
     placement: { repo: quad, cooldownMs: 0, now: () => new Date(clock.now), bus: new InMemoryRealtimeBus() },
     auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600 },
-    platform: { repo: platformRepo, rewards: mergeRewards(over.rewards ?? {}), now: () => new Date(clock.now), texts },
+    platform: {
+      repo: platformRepo,
+      rewards: mergeRewards(over.rewards ?? {}),
+      now: () => new Date(clock.now),
+      texts,
+      mail,
+      siteUrl: SITE_URL,
+      ...(over.hashSecret === null ? {} : { hashSecret: 'test-only-key-for-hashing-school-request-addresses' }),
+    },
     authRateLimit: { limit: 10_000, windowSec: 60 },
   });
   return { app, mail, sessions, clock, sms, texts, warnings };

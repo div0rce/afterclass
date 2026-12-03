@@ -30,7 +30,8 @@ export interface SignInEvent {
 
 export interface AuthServiceDeps {
   readonly verifications: VerificationStore;
-  readonly mail: MailTransport;
+  /** Sign-in needs only the link mail; the transport's general `send` belongs to other flows. */
+  readonly mail: Pick<MailTransport, 'sendVerificationLink'>;
   readonly repo: AuthRepository;
   readonly sessions: SessionStore;
   readonly verificationTtlSeconds: number;

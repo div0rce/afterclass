@@ -6,7 +6,7 @@
 // The schedule is read at request time from the server environment, so launching a week is a config
 // change (AFTERCLASS_WEEK1_AT / AFTERCLASS_GAMES_FILE) and a web restart, never a rebuild.
 import { readFileSync } from 'node:fs';
-import { GAMES } from '@quad/config';
+import { GAMES, listTenants } from '@quad/config';
 
 export type GameStatus = 'upcoming' | 'live' | 'ended' | 'archived';
 
@@ -70,6 +70,10 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
   const week1 = Date.parse(validIso(env['AFTERCLASS_WEEK1_AT']) ?? DEFAULT_WEEK1_AT);
   const parent = env['AFTERCLASS_PLATFORM_HOST']?.trim() || 'afterclass.lol';
   const overrides = readOverrides(env);
+  // A campus may list the games it offers (none listed: all of them). A game that no active
+  // campus offers is not playable from here, whatever its dates say.
+  const campuses = listTenants().filter((t) => t.status === 'active');
+  const offered = (id: string): boolean => campuses.some((t) => !t.games || t.games.includes(id));
   return LINEUP.map((seed) => {
     const o = overrides[seed.id] ?? {};
     const releaseAt = validIso(o.releaseAt) ?? new Date(week1 + (seed.week - 1) * WEEK_MS).toISOString();
@@ -80,7 +84,7 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
       endsAt,
       ...(o.status === 'archived' ? { status: 'archived' as const } : {}),
       url: o.url ?? originOf?.(seed.slug) ?? `https://${seed.slug}.${parent}`,
-      enabled: o.enabled ?? seed.enabled ?? false,
+      enabled: (o.enabled ?? seed.enabled ?? false) && offered(seed.id),
     };
   });
 }

@@ -4,6 +4,7 @@
 // phone is whether it is verified and a masked form with its last four numbers.
 import type { ItemArt, ItemKind } from '../art/index.js';
 import type { Role } from '../domain/identity.js';
+import type { TenantConfig } from '../tenant/index.js';
 import type { Paginated } from '../dto/index.js';
 
 /** How a player appears anywhere on the platform: name plus the cosmetics they have equipped. */
@@ -403,6 +404,102 @@ export interface StaffReport {
 /** GET /api/v1/staff/reports */
 export interface StaffReportsResponse {
   readonly reports: readonly StaffReport[];
+}
+
+// ---- Schools ("Add your school") -------------------------------------------------------------------
+
+/**
+ * Where a school stands, as anyone may see it. `live`: its students can play now. `approved`: staff
+ * decided to open it (there is still no date). `requested`: at least one student confirmed a
+ * university address. `unrequested`: a listed school nobody has asked for yet.
+ */
+export type SchoolStatus = 'live' | 'approved' | 'requested' | 'unrequested';
+
+export interface SchoolView {
+  readonly slug: string;
+  readonly name: string;
+  readonly status: SchoolStatus;
+  /** Students who confirmed a university address. An unconfirmed request is never in this number. */
+  readonly count: number;
+  /** How many confirmed students it takes before staff review the school. It is not a launch promise. */
+  readonly threshold: number;
+  /** Email domains a student of this school registers with. */
+  readonly domains: readonly string[];
+  /** On the Afterclass list or confirmed by staff. False for a school students typed in themselves. */
+  readonly recognized: boolean;
+  /** For a live school: the host its students play on, when one is configured. */
+  readonly playHost?: string;
+}
+
+/** GET /api/v1/schools?q= */
+export interface SchoolsResponse {
+  readonly schools: readonly SchoolView[];
+}
+
+/** GET /api/v1/schools/:slug and POST /api/v1/schools/interest/confirm */
+export interface SchoolResponse {
+  readonly school: SchoolView;
+}
+
+export type StaffSchoolStatus = 'requested' | 'eligible' | 'approved' | 'rejected';
+
+/** What a person copies into the tenant registry to open an approved school. Nothing applies it. */
+export interface LaunchSheet {
+  /** The entry for TENANTS in packages/config/src/tenants.ts. */
+  readonly tenant: TenantConfig;
+  /** The entry to append to QUAD_TENANT_HOSTS, with a suggested host. */
+  readonly tenantHosts: string;
+  /** Game ids planned for this campus. */
+  readonly games: readonly string[];
+}
+
+/** One row of the staff table. Counts only: no address is ever part of it. */
+export interface StaffSchool {
+  readonly slug: string;
+  readonly name: string;
+  readonly status: StaffSchoolStatus;
+  /** A tenant with this slug exists: students there can play. */
+  readonly live: boolean;
+  /** On the Afterclass list (packages/config). */
+  readonly listed: boolean;
+  /** Staff confirmed the school is real and that the domains are its own. */
+  readonly verified: boolean;
+  readonly domains: readonly string[];
+  readonly count: number;
+  readonly unconfirmed: number;
+  /** Confirmed students waiting for the launch notice. */
+  readonly notify: number;
+  readonly threshold: number;
+  readonly thresholdOverride?: number;
+  readonly launchGames: readonly string[];
+  /** Slug of the school this one was merged into. */
+  readonly mergedInto?: string;
+  /** Other schools with the same name or a shared email domain. */
+  readonly duplicates: readonly string[];
+  readonly launchNotifiedAt?: string;
+  readonly createdAt: string;
+  /** Present once the school is approved. */
+  readonly launchSheet?: LaunchSheet;
+}
+
+/** GET /api/v1/staff/schools */
+export interface StaffSchoolsResponse {
+  readonly schools: readonly StaffSchool[];
+  /** The configured review threshold, used where a school has no override. */
+  readonly threshold: number;
+  readonly games: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}
+
+/** PATCH /api/v1/staff/schools/:slug */
+export interface UpdateSchoolCommand {
+  readonly name?: string;
+  readonly slug?: string;
+  readonly domains?: readonly string[];
+  readonly verified?: boolean;
+  readonly status?: StaffSchoolStatus;
+  /** null clears the override. */
+  readonly threshold?: number | null;
+  readonly launchGames?: readonly string[];
 }
 
 // ---- Tickets, the shop and the locker --------------------------------------------------------------

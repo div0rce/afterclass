@@ -90,6 +90,30 @@ body:has(.ac-root) {
   font-weight: 800;
 }
 
+/* A room's bar keeps this corner rigid. Here it shares a row with a line of text, so it gives way
+   and that line wraps before the account button leaves the screen. */
+.ac-mast-end .ac-bar-end {
+  flex: 0 1 auto;
+}
+
+/* For students whose school is not here yet: one line in the masthead, quieter than anything a game owns. */
+.ac-campus {
+  margin-right: 6px;
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.ac-campus span {
+  /* Breaks before the invitation, never inside it, when the line is short of room. */
+  display: inline-block;
+  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ---- This week's game -------------------------------------------------------------------------- */
 
 .ac-hero {

@@ -22,6 +22,8 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Reports you file and moderation actions about your account', 'Keeping the canvas safe', 'You (your own reports) and moderators'],
   ['A session cookie', 'Keeping you signed in', 'Only your browser and our server'],
   ['Your IP address, briefly, held in memory or cache', 'Rate limiting and abuse prevention', 'Not stored in logs. Held only for the rate-limit window'],
+  ['A keyed hash of your university email, if you ask for Afterclass at your school ("Add your school")', 'So one address counts once. The hash cannot be turned back into the address', 'Nobody. Only the number of confirmed students per school is public'],
+  ['Your university email itself, only if you tick "Email me when Afterclass opens" on that request', 'To send that one email', 'Only the operator. Never shown publicly, and not shown to staff'],
 ];
 
 export default async function PrivacyPage(): Promise<React.ReactElement> {
@@ -84,7 +86,7 @@ export default async function PrivacyPage(): Promise<React.ReactElement> {
 
           <h2>3. Who else handles it</h2>
           <ul>
-            <li><strong>Email delivery:</strong> <a href="https://resend.com">Resend</a> sends your sign-in links, so it processes your email address.</li>
+            <li><strong>Email delivery:</strong> <a href="https://resend.com">Resend</a> sends your sign-in links, and the confirmation and opening emails for a school request, so it processes your email address.</li>
             <li><strong>Text messages:</strong> <a href="https://telnyx.com">Telnyx</a> delivers our texts, so it processes your mobile number and the words of each text. Only if you add a number.</li>
             <li><strong>Hosting:</strong> the service and its database run on [HOSTING PROVIDER] servers in the United States.</li>
           </ul>
@@ -110,6 +112,13 @@ export default async function PrivacyPage(): Promise<React.ReactElement> {
             <li><strong>Moderation audit log:</strong> kept permanently, so moderation stays accountable.</li>
             <li><strong>Sign-in links:</strong> single-use, and they expire after 15 minutes. <strong>Sessions:</strong> 12 hours.</li>
             <li><strong>Rate-limit counters:</strong> only for their short window.</li>
+            <li>
+              <strong>School requests:</strong> asking for a school needs no account. We email a link to the address you
+              give to confirm it is yours, and keep a keyed hash of the address so it counts once. We keep the address
+              itself only if you ticked the box for the opening email, and delete it when that email is sent, when you
+              unsubscribe (every such email has the link), or, if you never confirm, once the 24-hour link has expired (at the next request anyone makes; it is never used meanwhile). The hash stays so the
+              count stays true; email us to have it removed.
+            </li>
             <li><strong>Backups:</strong> we keep rolling backups for disaster recovery. Deleted data disappears from them as old backups age out.</li>
           </ul>
 

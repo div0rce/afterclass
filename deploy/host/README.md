@@ -44,7 +44,8 @@ All long-running units use `Restart=always`.
 `QUAD_SITE_ADDRESS=:8088`, `QUAD_EDGE_BIND=127.0.0.1` (only the tunnel reaches the edge), `QUAD_API_UPSTREAM=127.0.0.1:3001`, `QUAD_WEB_UPSTREAM=127.0.0.1:3002`,
 `QUAD_EDGE_TRUSTED_PROXIES=127.0.0.1/32` (cloudflared connects over loopback), `QUAD_ALERT_TO`,
 `AFTERCLASS_PLATFORM_HOST` (the root host that serves the Afterclass homepage), `AFTERCLASS_WEEK1_AT`,
-and optionally `AFTERCLASS_GAMES_FILE` (`docs/MULTI_TENANCY.md` §12a).
+`AFTERCLASS_HASH_SECRET` (school requests; `openssl rand -hex 32`, set once and never changed:
+`docs/DEPLOYMENT.md` §10), and optionally `AFTERCLASS_GAMES_FILE` (`docs/MULTI_TENANCY.md` §12a).
 
 Text messages, only once toll-free verification is complete (`docs/NOTIFICATIONS.md` §7; without the
 key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`, optionally

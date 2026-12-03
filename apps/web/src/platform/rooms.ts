@@ -24,6 +24,7 @@ export const ROOMS = {
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
   workshop: { href: '/workshop', label: 'Workshop', icon: 'pencil', color: '#ff99aa', ink: INK },
+  schools: { href: '/schools', label: 'Schools', icon: 'flag', color: '#8fa8ff', ink: INK },
   notifications: { href: '/notifications', label: 'Notifications', icon: 'bell', color: '#f7f4ea', ink: INK },
   settings: { href: '/settings', label: 'Settings', icon: 'gear', color: '#f7f4ea', ink: INK },
   admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
