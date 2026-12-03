@@ -25,4 +25,16 @@ describe('CanvasView', () => {
     expect(html).toContain('href="/afterclass"'); // the way out to the arcade
     expect(html).not.toContain('quad-canvas-footer'); // no page chrome under the board
   });
+
+  it('shows no arcade chrome until the server has said there is something to show', () => {
+    const html = renderToStaticMarkup(<CanvasView />);
+
+    expect(html).not.toContain('quad-battery'); // no standing yet: no pips
+    expect(html).not.toContain('quad-slot"'); // nothing in hand: no slots
+    expect(html).toContain('<div role="status" class="quad-event"></div>'); // the banner's live region, empty
+    expect(html).not.toContain('quad-shield');
+    expect(html).toContain('How it works'); // the rules are one press away, not on screen
+    expect(html).toContain('Practice round');
+    expect(html).toContain('Sound: on');
+  });
 });

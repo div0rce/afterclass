@@ -113,9 +113,15 @@ export default function ModerationPage(): React.ReactElement {
                 Resolve or dismiss open reports. Removal hides a placement; it never destroys history.
               </p>
             </div>
-            <a href="/policy" className="quad-btn" style={{ flex: 'none' }}>
-              Content policy ▸
-            </a>
+            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              {/* Admins only on the server; a moderator who follows it is told so there. */}
+              <a href="/moderation/quad" className="quad-btn" style={{ flex: 'none' }}>
+                Game controls ▸
+              </a>
+              <a href="/policy" className="quad-btn" style={{ flex: 'none' }}>
+                Content policy ▸
+              </a>
+            </span>
           </header>
 
           {message && (

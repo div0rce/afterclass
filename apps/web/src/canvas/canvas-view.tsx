@@ -9,7 +9,7 @@
 // a phone upright.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import type { domain, dto, ws } from '@quad/core';
+import { gameplay, type domain, type dto, type platform, type ws } from '@quad/core';
 import { colorHexForValue, colorNameForValue, encodeCustomColor, getPaletteByKey } from '@quad/config';
 import type { CanvasBuffer, Viewport } from '@quad/render';
 import { EMPTY_CELL, zoomAt, clampScale } from '@quad/render';
@@ -42,6 +42,13 @@ import { mainNav } from '@/components/main-nav';
 import { formatCountdown, remainingMs } from './cooldown';
 import { ReportControl } from './report-control';
 import { PixelInspector } from './pixel-inspector';
+import { api } from '@/platform/api';
+import { shouldOffer, tutorialSeen } from '@/tutorial/tutorial';
+import { armedRect, banner as eventBanner, isPlacementGame, isPowerupResponse, placedMessage, refillProgress, refusalMessage, shieldAt, turn } from './game';
+import { Battery, EventBanner, HowItWorks, PowerupSlots } from './game-hud';
+import { QUAD_TUTORIAL_VERSION, QuadTutorial } from './quad-tutorial';
+import { play, setSoundOn, soundOn, subscribeSound, unlock } from './sound';
+import { useGame } from './use-game';
 
 const SCALE_MIN = 1; // the whole board fits the stage
 const TAP_CELL_PX = 16; // a finger can't single out a cell drawn smaller than this
@@ -59,6 +66,7 @@ type Layout = 'roomy' | 'rail' | 'stacked';
 // desk nothing floats over the stage: the rail carries it all.
 const HUD_STRIP = 52;
 const ZOOM_STRIP = 54;
+const BANNER_STRIP = 38; // the event banner's line over the board, while there is one (game.css)
 const PADS: Record<Layout, Pads> = {
   roomy: { top: 0, right: 0, bottom: 0 },
   rail: { top: 0, right: ZOOM_STRIP, bottom: 0 },
@@ -374,7 +382,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const [submitting, setSubmitting] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false); // the cell's history, where the tray has no room to show it always
   const [glide, setGlide] = useState(false); // animate the next viewport change (a jump, not a drag)
-  const [popAt, setPopAt] = useState<(Cell & { readonly at: number }) | null>(null); // a cell to ring once: a pixel just landed, or the feed pointed here
+  const [popAt, setPopAt] = useState<(Cell & { readonly w?: number; readonly h?: number; readonly at: number }) | null>(null); // a cell to ring once: a pixel just landed, or the feed pointed here
   const layout = useSyncExternalStore(subscribeLayout, readLayout, (): Layout => 'roomy');
   const roomy = layout === 'roomy';
   const gridRef = useRef<HTMLCanvasElement>(null);
@@ -383,10 +391,24 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const [nowTick, setNowTick] = useState(0); // latest clock sample; updated outside render only
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [placementFeed, setPlacementFeed] = useState<readonly PlacementFeedEntry[]>([]);
+  // The arcade layer (docs/GAMEPLAY.md): the battery, power-ups in hand, events and shields, all as
+  // the server reports them and on the server's clock.
+  const arcade = useGame();
+  const { onMessage: onGameMessage, setMe: setStanding, reload: reloadGame } = arcade;
+  const g = arcade.game;
+  const me = g?.me;
+  const serverNow = arcade.now;
+  const [armed, setArmed] = useState<number | null>(null); // the slot of the power-up the button will use
+  const armedKind = armed !== null ? (me?.powerups[armed] ?? null) : null;
+  const liveBanner = g && serverNow ? eventBanner(g.events, serverNow) : null;
+  const hasBanner = liveBanner !== null;
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const howRef = useRef<HTMLDialogElement>(null);
+  const sound = useSyncExternalStore(subscribeSound, soundOn, () => true);
 
   const boardFit = useMemo<BoardFit | null>(() => {
     if (!dims || stageSize.width <= 0 || stageSize.height <= 0) return null;
-    const pads = PADS[layout];
+    const pads = hasBanner ? { ...PADS[layout], top: PADS[layout].top + BANNER_STRIP } : PADS[layout];
     const rawCell = fitCell(stageSize.width, stageSize.height, dims.width, dims.height, pads);
     // Whole-pixel cells are crisper, but flooring 1.5 → 1 would shrink a phone's board by a third.
     const cell = rawCell >= 3 ? Math.floor(rawCell) : rawCell;
@@ -400,7 +422,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
       baseY: restAt(stageSize.height, height, pads.top, pads.bottom),
       pads,
     };
-  }, [dims, layout, stageSize.height, stageSize.width]);
+  }, [dims, hasBanner, layout, stageSize.height, stageSize.width]);
   const maxScale = maxZoom(boardFit?.cell ?? 1);
 
   // Re-clamp the offset (and pin scale ≥ fit) against the stage's current size.
@@ -557,6 +579,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
         setLoadState('ready');
       },
       onPlacement: (message, ctx) => addPlacementToFeed(message, ctx.palette),
+      onGame: onGameMessage,
     });
     clientRef.current = client;
     // Surface a load failure instead of leaving a blank canvas, and never let the initial load reject
@@ -566,7 +589,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
       client.stop();
       clientRef.current = null;
     };
-  }, [addPlacementToFeed]);
+  }, [addPlacementToFeed, onGameMessage]);
 
   // Quick-look: the current cell's owner + time, lighter than the click-to-open history. On desktop it
   // follows the pointer (hover); on every device a selected cell shows the same quick-look line (so touch
@@ -821,6 +844,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverCell.current = '';
     setHover(null);
+    unlock(); // a press: from here the game may make its sounds
     setGlide(false); // a finger on the board takes over from any animation in flight
     try {
       containerRef.current?.setPointerCapture?.(e.pointerId);
@@ -986,27 +1010,73 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
     setStatus('Eyedropper is unavailable in this browser.');
   }, [chooseAndSelectCustomHex]);
 
+  // A new player is offered the practice round once; the menu replays it any time.
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    let active = true;
+    void api<platform.TutorialResponse>('GET', '/api/v1/tutorials/quad').then((res) => {
+      if (active && shouldOffer(res.data, tutorialSeen('quad', QUAD_TUTORIAL_VERSION))) setTutorialOpen(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [signedIn]);
+
+  // An event starting is heard once (only after a press has let the page make sound).
+  const runningEvent = liveBanner?.running ? liveBanner.id : '';
+  const heardEvent = useRef('');
+  useEffect(() => {
+    if (runningEvent && heardEvent.current !== runningEvent) play('event');
+    heardEvent.current = runningEvent;
+  }, [runningEvent]);
+
+  // The one button does the one thing in hand: place, or the armed power-up (arm, then act). Every
+  // press is one idempotent command; pressing again after a lost answer repeats the same key.
   const confirm = useCallback(async () => {
-    if (!selected || pendingColor === null || submitting) return; // single in-flight placement only
+    if (submitting) return; // single in-flight play only
+    const act = armedKind ?? 'place';
+    const paints = act === 'place' || act === 'burst';
+    if ((act !== 'second_wind' && !selected) || (paints && pendingColor === null)) return;
+    unlock();
     setSubmitting(true);
     setStatus(''); // the Place button itself says "Placing…"
-    const fingerprint = JSON.stringify([selected.x, selected.y, pendingColor]);
+    const fingerprint = JSON.stringify([act, selected?.x, selected?.y, paints ? pendingColor : null]);
     const placementCanvasId = clientRef.current?.canvasId ?? null;
     const priorIntent = placementIntentRef.current;
     const idempotencyKey = priorIntent?.fingerprint === fingerprint ? priorIntent.key : crypto.randomUUID();
     placementIntentRef.current = { fingerprint, key: idempotencyKey };
+    const path = paints ? 'pixels' : act === 'shield' ? 'shields' : 'powerups/second-wind';
+    const command = paints ? { at: selected, color: pendingColor, ...(act === 'burst' ? { use: 'burst' } : {}) } : act === 'shield' ? { at: selected } : {};
     try {
-      const res = await fetch(apiPath('/api/v1/canvas/current/pixels'), {
+      const res = await fetch(apiPath(`/api/v1/canvas/current/${path}`), {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
         credentials: 'include', // send the session cookie; anonymous → 401
-        body: JSON.stringify({ at: selected, color: pendingColor }),
+        body: JSON.stringify(command),
       });
-      if (res.status === 201) {
+      const body = (await res.json().catch(() => null)) as unknown;
+      if (res.ok && !paints) {
+        if (!isPowerupResponse(body)) {
+          setStatus('The server returned an invalid response. Try again.');
+          return;
+        }
+        placementIntentRef.current = null;
+        if (body.me) setStanding(body.me, body.now);
+        else reloadGame();
+        setArmed(null);
+        play('earn');
+        if (body.shield) {
+          onGameMessage({ type: 'ShieldRaised', shield: body.shield, now: body.now });
+          setStatus(`Shield up for ${formatCountdown(body.shield.endsAt - body.now)}.`);
+          setSelected(null);
+          canvasRef.current?.focus({ preventScroll: true });
+        } else {
+          setStatus('Second Wind: one charge back.');
+        }
+      } else if (res.status === 201 && selected) {
         // Feed the REST result through the controller's normal sequence/gap guard. It may apply the
         // next contiguous event immediately; if another user's lower sequence is missing, it will
         // resnapshot instead of painting stale state or advancing past the gap.
-        const body = (await res.json().catch(() => null)) as unknown;
         const validResult = isPlacePixelResultResponse(body);
         if (placementIntentIsSettled(res.status, validResult)) placementIntentRef.current = null;
         if (!validResult) {
@@ -1014,32 +1084,40 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
           return;
         }
         clientRef.current?.applyConfirmedPlacement(body, placementCanvasId, sessionIdentity(session));
-        if (body.cooldownMs > 0) startCooldown(body.cooldownMs); // display the countdown
-        setStatus(placementStatusMessage(201));
+        const result = isPlacementGame(body.game) ? body.game : undefined;
+        if (result?.me) setStanding(result.me, result.now);
+        else if (me) reloadGame(); // a replayed command carries no standing: ask
+        else if (body.cooldownMs > 0) startCooldown(body.cooldownMs); // display the countdown
+        setArmed(null);
+        setStatus(placedMessage(body.cells?.length ?? 1, result));
+        play(result && result.earned.length > 0 ? 'earn' : 'place');
         // Let go of the cell so the new pixel shows unobstructed and a stray press can't spend the
-        // next cooldown on the same spot; the color stays in hand for the next one.
-        setPopAt({ ...selected, at: Date.now() });
+        // next charge on the same spot; the color stays in hand for the next one.
+        const landed = act === 'burst' && g && dims ? armedRect(g, 'burst', selected, dims.width, dims.height) : null;
+        setPopAt({ ...(landed ?? selected), at: Date.now() });
         navigator.vibrate?.(12); // a tick under the thumb, where the phone can
         setSelected(null);
         canvasRef.current?.focus({ preventScroll: true });
       } else {
         if (placementIntentIsSettled(res.status, false)) placementIntentRef.current = null;
-        const body = (await res.json().catch(() => null)) as unknown;
         const error = isRecord(body) && isRecord(body['error']) ? body['error'] : null;
         const details = error && isRecord(error['details']) ? error['details'] : null;
-        // The server is on cooldown — reflect its retry-after as the countdown.
+        // The server knows better than the screen did: with a battery, ask where it stands; without
+        // one, reflect its retry-after as the countdown.
         const retryAfterMs = details?.['retryAfterMs'];
-        if (typeof retryAfterMs === 'number' && retryAfterMs > 0) startCooldown(retryAfterMs);
+        if (me && (res.status === 409 || res.status === 429)) reloadGame();
+        else if (typeof retryAfterMs === 'number' && retryAfterMs > 0) startCooldown(retryAfterMs);
+        if (details?.['reason'] === 'no_powerup') setArmed(null);
         const code = typeof error?.['code'] === 'string' ? error['code'] : undefined;
         const message = typeof error?.['message'] === 'string' ? error['message'] : undefined;
-        setStatus(placementStatusMessage(res.status, code, message));
+        setStatus(refusalMessage(details?.['reason']) ?? placementStatusMessage(res.status, code, message));
       }
     } catch {
       setStatus('Network error — could not reach the server.');
     } finally {
       setSubmitting(false);
     }
-  }, [selected, pendingColor, submitting, startCooldown, session]);
+  }, [armedKind, dims, g, me, onGameMessage, reloadGame, setStanding, selected, pendingColor, submitting, startCooldown, session]);
 
   const cancel = useCallback(() => {
     setSelected(null);
@@ -1060,15 +1138,23 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const customDraftRgb = hsvToRgb(customDraftHsv);
   const customDraftHueHex = hsvToHex({ h: customDraftHsv.h, s: 100, v: 100 });
   const customDraftColorValue = encodeCustomColor(customDraftHex);
+  // What the button is for: a placement, or the power-up in hand. A Second Wind needs neither a cell
+  // nor a color, a Shield no color; neither waits on the battery.
+  const act = armedKind ?? 'place';
+  const paints = act === 'place' || act === 'burst';
+  const shield = g && act !== 'second_wind' ? shieldAt(g.shields, selected, serverNow) : null;
+  const myTurn = g && me && serverNow ? turn(g, selected, serverNow, act === 'burst') : null;
+  const waitMs = myTurn ? (myTurn.can ? 0 : myTurn.waitMs) : cooldownRemainingMs;
   const state = placeState({
     load: loadState,
     signedOut: session !== null && !session.authenticated,
     submitting,
-    cooldownMs: cooldownRemainingMs,
-    hasCell: selected !== null,
-    hasColor: pendingColor !== null,
+    cooldownMs: paints ? waitMs : 0,
+    hasCell: act === 'second_wind' || selected !== null,
+    hasColor: !paints || pendingColor !== null,
+    blocked: act === 'second_wind' ? me !== undefined && me.charges >= me.cap : act !== 'burst' && shield !== null,
   });
-  const countdown = formatCountdown(cooldownRemainingMs);
+  const countdown = formatCountdown(waitMs);
   const placeLabel = {
     loading: 'Loading…',
     offline: 'Offline',
@@ -1076,11 +1162,13 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
     placing: 'Placing…',
     cooldown: `Next pixel in ${countdown}`,
     'pick-color': 'Pick a color',
-    'pick-pixel': 'Pick a pixel',
-    ready: 'Place pixel',
+    'pick-pixel': act === 'shield' ? 'Pick a spot to shield' : 'Pick a pixel',
+    blocked: shield ? `Shielded ${formatCountdown(shield.endsAt - serverNow)}` : 'Battery full',
+    ready: act === 'burst' ? 'Burst here' : act === 'shield' ? 'Raise shield' : act === 'second_wind' ? 'Use Second Wind' : myTurn?.free ? 'Place free pixel' : 'Place pixel',
   }[state];
-  const nextPixel = cooldownRemainingMs > 0 ? countdown : loadState === 'error' ? 'Offline' : 'Ready';
-  const charge = cooldownSpan > 0 ? 1 - cooldownRemainingMs / cooldownSpan : 1; // 0 → 1 as the cooldown runs out
+  const nextPixel = waitMs > 0 ? countdown : loadState === 'error' ? 'Offline' : 'Ready';
+  // 0 → 1 as the next charge (or the plain cooldown) comes back.
+  const charge = me && serverNow ? refillProgress(me, serverNow) : cooldownSpan > 0 ? 1 - cooldownRemainingMs / cooldownSpan : 1;
   const coordinateCell = pointerCell ?? selected ?? keyboardCell;
   const coordinateLabel = coordinateCell ? `(${coordinateCell.x}, ${coordinateCell.y})` : '(--, --)';
   // Where the board and its cells sit on the stage, in real screen pixels. The marks drawn from these
@@ -1088,14 +1176,48 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const cellSize = boardFit ? boardFit.cell * viewport.scale : 0;
   const boardLeft = boardFit ? boardFit.baseX + viewport.offsetX : 0;
   const boardTop = boardFit ? boardFit.baseY + viewport.offsetY : 0;
-  const cellBox = (cell: Cell): React.CSSProperties => ({
-    left: boardLeft + cell.x * cellSize,
-    top: boardTop + cell.y * cellSize,
-    width: cellSize,
-    height: cellSize,
+  const rectBox = (rect: gameplay.Rect): React.CSSProperties => ({
+    left: boardLeft + rect.x * cellSize,
+    top: boardTop + rect.y * cellSize,
+    width: rect.w * cellSize,
+    height: rect.h * cellSize,
   });
+  const cellBox = (cell: Cell & { readonly w?: number; readonly h?: number }): React.CSSProperties => rectBox({ x: cell.x, y: cell.y, w: cell.w ?? 1, h: cell.h ?? 1 });
+  const preview = g && dims ? armedRect(g, armedKind, selected, dims.width, dims.height) : null;
+  const zone = liveBanner?.zone ?? null;
+  const showZone = (): void => {
+    if (!zone || !boardFit) return;
+    startGlide();
+    const scale = Math.min(stageSize.width, stageSize.height) / (boardFit.cell * Math.max(zone.w, zone.h) * 1.5);
+    setViewport(centerOn({ x: zone.x + Math.floor(zone.w / 2), y: zone.y + Math.floor(zone.h / 2) }, clampScale(scale, SCALE_MIN, maxScale)));
+  };
+  // The game's own corner of the menu: the rules, the practice round, the sound switch.
+  const extras = (
+    <>
+      <button type="button" popoverTarget="quad-game-menu" popoverTargetAction="hide" disabled={!g} onClick={() => howRef.current?.showModal()}>
+        How it works
+      </button>
+      <button type="button" popoverTarget="quad-game-menu" popoverTargetAction="hide" onClick={() => setTutorialOpen(true)}>
+        Practice round
+      </button>
+      <button
+        type="button"
+        aria-pressed={sound}
+        onClick={() => {
+          unlock();
+          setSoundOn(!sound);
+        }}
+      >
+        Sound: {sound ? 'on' : 'off'}
+      </button>
+    </>
+  );
   const pendingHex = pendingColor !== null && dims ? colorHexForValue(dims.palette, pendingColor, EMPTY_HEX) : undefined;
-  const look = selected && keyboardQuickLook?.key === `${selected.x},${selected.y}` ? keyboardQuickLook.label : '';
+  const look = shield
+    ? `Shielded: nobody can paint here for ${formatCountdown(shield.endsAt - serverNow)}`
+    : selected && keyboardQuickLook?.key === `${selected.x},${selected.y}`
+      ? keyboardQuickLook.label
+      : '';
   const latest = placementFeed[0];
   const badge = session ? <SessionBadgeView session={session} onSignOut={onSignOut} /> : null;
   const nav = mainNav('canvas');
@@ -1212,6 +1334,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
               </Link>
             ),
           )}
+          {extras}
         </nav>
 
         <div className="quad-game-board">
@@ -1257,6 +1380,9 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
             {boardFit && dims && (
               <div aria-hidden className={glide ? 'quad-canvas-marks quad-glide' : 'quad-canvas-marks'}>
                 <canvas ref={gridRef} className="quad-canvas-grid" />
+                {zone && <div className="quad-zone" style={rectBox(zone)} />}
+                {g?.shields.filter((s) => serverNow < s.endsAt).map((s) => <div key={s.id} className="quad-shield" style={rectBox(s)} />)}
+                {preview && <div className="quad-armed" data-kind={armedKind} style={rectBox(preview)} />}
                 {popAt && <div key={popAt.at} className="quad-pop" style={cellBox(popAt)} />}
                 {selected ? (
                   // The reticle's ring holds still; the color in hand blinks inside it: a preview,
@@ -1285,6 +1411,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
             )}
           </div>
 
+          <EventBanner banner={liveBanner} {...(zone ? { onShowZone: showZone } : {})} />
           {ticker('quad-ticker')}
           {!roomy && zoom}
           <p role="status" aria-live="polite" className="quad-toast">
@@ -1455,6 +1582,21 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
             </div>
           )}
 
+          {me && serverNow > 0 && (
+            <div className="quad-play-row">
+              <Battery me={me} now={serverNow} />
+              <PowerupSlots
+                held={me.powerups}
+                armed={armed}
+                disabled={submitting}
+                onArm={(slot) => {
+                  unlock();
+                  setArmed(slot);
+                }}
+              />
+            </div>
+          )}
+
           {state === 'signin' ? (
             <a className="quad-place" data-state="signin" href="/signin">
               {placeLabel}
@@ -1471,6 +1613,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
               {placeLabel}
             </button>
           )}
+          <div className="quad-dock-extras">{extras}</div>
 
           {selected && dims && (roomy || storyOpen) && (
             <div className="quad-pixel-story">
@@ -1511,6 +1654,18 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
           )}
         </div>
       </div>
+      <dialog ref={howRef} className="quad-sheet" aria-labelledby="quad-how-title">
+        <header>
+          <h2 id="quad-how-title">How Quad works</h2>
+          <form method="dialog">
+            <button type="submit" className="quad-dock-close" aria-label="Close">
+              ✕
+            </button>
+          </form>
+        </header>
+        {g && <HowItWorks game={g} />}
+      </dialog>
+      {tutorialOpen && <QuadTutorial paletteKey={dims?.palette ?? 'default'} report={signedIn} onClose={() => setTutorialOpen(false)} />}
     </div>
   );
 }

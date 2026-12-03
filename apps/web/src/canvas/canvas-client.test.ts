@@ -376,4 +376,67 @@ describe('CanvasClient', () => {
     }, 'canvas_1');
     expect(client.buffer?.colorAt(0, 0)).toBe(-1);
   });
+
+  it('hands game messages to the screen without touching the buffer, and drops malformed ones', async () => {
+    const socket = fakeSocket();
+    const seen: string[] = [];
+    let updates = 0;
+    const client = new CanvasClient({
+      fetchMeta: () => Promise.resolve(meta),
+      fetchSnapshot: () => Promise.resolve(emptySnapshot),
+      openSocket: () => socket,
+      onUpdate: () => {
+        updates += 1;
+      },
+      onGame: (message) => seen.push(message.type),
+    });
+    const started = client.start();
+    await nextTurn();
+    acknowledge(socket);
+    await started;
+    const send = (message: unknown): void => socket.onmessage?.({ data: JSON.stringify(message) });
+    const event = { id: 'e1', kind: 'frenzy', source: 'director', announcedAt: 1, startsAt: 2, endsAt: 3, freeEverySec: 30 };
+    send({ type: 'GameEventAnnounced', event, now: 1 });
+    send({ type: 'GameEventAnnounced', event: { ...event, kind: 'meteor' }, now: 1 }); // not an event this screen knows
+    send({ type: 'GameEventCancelled', id: 'e1' });
+    send({ type: 'GameEventCancelled' });
+    send({ type: 'ShieldRaised', shield: { id: 's1', x: 0, y: 0, w: 8, h: 8, endsAt: 9 }, now: 1 });
+    send({ type: 'ShieldRaised', shield: { id: 's1' }, now: 1 });
+    send({ type: 'GameRulesChanged' });
+    expect(seen).toEqual(['GameEventAnnounced', 'GameEventCancelled', 'ShieldRaised', 'GameRulesChanged']);
+    expect(updates).toBe(1); // only the snapshot repaint
+    expect(client.buffer?.seq).toBe(0);
+  });
+
+  it('applies every cell of a confirmed Burst', async () => {
+    const socket = fakeSocket();
+    const client = new CanvasClient({
+      fetchMeta: () => Promise.resolve(meta),
+      fetchSnapshot: () => Promise.resolve(emptySnapshot),
+      openSocket: () => socket,
+      onUpdate: () => undefined,
+    });
+    const started = client.start();
+    await nextTurn();
+    acknowledge(socket);
+    await started;
+    const seq = (n: number): domain.PerCanvasSequence => n as domain.PerCanvasSequence;
+    client.applyConfirmedPlacement(
+      {
+        at: { x: 0, y: 0 },
+        color: 5 as domain.ColorIndex,
+        seq: seq(1),
+        placedAt: '2026-01-01T00:00:00.000Z',
+        cooldownMs: 0,
+        cells: [
+          { at: { x: 0, y: 0 }, seq: seq(1) },
+          { at: { x: 1, y: 0 }, seq: seq(2) },
+          { at: { x: 0, y: 1 }, seq: seq(3) },
+        ],
+      },
+      'canvas_1',
+    );
+    expect([client.buffer?.colorAt(0, 0), client.buffer?.colorAt(1, 0), client.buffer?.colorAt(0, 1)]).toEqual([5, 5, 5]);
+    expect(client.buffer?.seq).toBe(3);
+  });
 });

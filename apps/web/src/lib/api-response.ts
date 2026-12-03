@@ -78,7 +78,9 @@ export function isPlacePixelResultResponse(value: unknown): value is dto.PlacePi
     typeof value['placedAt'] === 'string' &&
     typeof value['cooldownMs'] === 'number' &&
     Number.isFinite(value['cooldownMs']) &&
-    value['cooldownMs'] >= 0
+    value['cooldownMs'] >= 0 &&
+    (value['cells'] === undefined ||
+      (Array.isArray(value['cells']) && value['cells'].every((cell) => isRecord(cell) && isCoordinate(cell['at']) && isNonNegativeInteger(cell['seq']))))
   );
 }
 

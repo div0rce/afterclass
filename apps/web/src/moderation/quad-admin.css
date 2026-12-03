@@ -1,0 +1,165 @@
+/* Quad — the admin game controls (/moderation/quad). Plain on purpose: one column on a phone,
+ * controls a thumb can hit, nothing that needs a wide screen. */
+.quad-admin__body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.quad-admin__body section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: var(--border-component) solid var(--hairline-2);
+}
+.quad-admin__body section:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+.quad-admin__body :is(h1, h2, legend) {
+  margin: 0;
+  font-family: var(--font-pixel), var(--font-pixel-fallback);
+  font-size: 12px;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.quad-admin__body h1 {
+  font-size: 16px;
+}
+.quad-admin__body p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+/* What the last press did. It stays in view while the page under it reloads. */
+.quad-admin__said {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  padding: 10px 14px;
+  background: var(--paper);
+  border: var(--border-component) solid var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+.quad-admin__said:empty {
+  display: none;
+}
+.quad-admin__switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  background: var(--qa-tint2);
+  border: var(--border-component) solid var(--ink);
+}
+.quad-admin__switch > div {
+  flex: 1 1 240px;
+}
+.quad-admin__switch[data-off] {
+  background: var(--ink);
+}
+.quad-admin__switch[data-off] :is(h2, p) {
+  color: #fff;
+}
+.quad-admin__body .quad-btn {
+  flex: none;
+  min-height: 46px;
+}
+.quad-admin__row,
+.quad-admin__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.quad-admin__body label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 17px;
+}
+.quad-admin__body :is(input:not([type='checkbox']), select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: var(--border-component) solid var(--ink);
+  font: inherit;
+  font-size: 18px;
+  color: var(--ink);
+}
+.quad-admin__body label.quad-admin__check {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+}
+.quad-admin__check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  accent-color: var(--ink);
+}
+.quad-admin__body small {
+  font-size: 15px;
+  color: var(--muted-tag);
+}
+.quad-admin__body fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: var(--border-component) solid var(--hairline-2);
+}
+.quad-admin__body legend {
+  padding: 0 6px;
+  font-size: 10px;
+  color: var(--muted-label);
+}
+.quad-admin__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quad-admin__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border: var(--border-component) solid var(--ink);
+}
+.quad-admin__list li span {
+  flex: 1 1 200px;
+  color: var(--ink-soft);
+}
+/* A table wider than a phone scrolls inside its own box; the page never scrolls sideways. */
+.quad-admin__scroll {
+  max-height: 320px;
+  overflow: auto;
+  border: var(--border-component) solid var(--hairline-2);
+}
+.quad-admin__scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+.quad-admin__scroll :is(th, td) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline-2);
+  text-align: left;
+  white-space: nowrap;
+}
+.quad-admin__scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+}

@@ -81,4 +81,9 @@ describe('placeState', () => {
     expect(placeState({ ...ready, submitting: true })).toBe('placing');
     expect(placeState({ ...ready, cooldownMs: 1 })).toBe('cooldown');
   });
+
+  it('holds back a press the screen knows would be refused (a shielded cell, a full battery)', () => {
+    expect(placeState({ ...ready, blocked: true })).toBe('blocked');
+    expect(placeState({ ...ready, blocked: true, hasCell: false })).toBe('pick-pixel'); // nothing to block yet
+  });
 });
