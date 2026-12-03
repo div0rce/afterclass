@@ -566,11 +566,14 @@ model GameParticipation {
   tenantId   String   @map("tenant_id")
   firstAt    DateTime @default(now()) @map("first_at")
   lastAt     DateTime @default(now()) @map("last_at")
+  // The player's points in this season: the tally that season and all-time scoreboards read.
+  score      Int      @default(0)
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@id([userId, gameId, instanceId])
   @@index([gameId, instanceId])
+  @@index([tenantId, gameId])
   @@map("game_participation")
 }
 
@@ -616,6 +619,8 @@ model LeaderboardExclusion {
   createdByUserId String    @map("created_by_user_id")
   createdAt       DateTime  @default(now()) @map("created_at")
   liftedAt        DateTime? @map("lifted_at")
+  liftedByUserId  String?   @map("lifted_by_user_id")
+  liftReason      String?   @map("lift_reason")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

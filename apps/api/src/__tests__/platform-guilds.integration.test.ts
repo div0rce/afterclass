@@ -52,7 +52,8 @@ describe('founding a guild', () => {
     const made = await found(ana, 'Night Owls', 'owl');
     expect(made.status).toBe(201);
     expect(made.body.slug).toBe('night-owls');
-    expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(0);
+    // The 100 given went on the guild; joining and owning one are achievements worth 50 and 100.
+    expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(150);
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'guild.create', delta: -100 } })).toBe(1);
 
     const guild = await detail(ana, 'night-owls');
@@ -81,7 +82,8 @@ describe('founding a guild', () => {
     // One guild per player.
     const second = await tryName(ana, 'Second Home', 'SH');
     expect(second.status).toBe(409);
-    expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(400);
+    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'guild.create' } })).toBe(1);
+    expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(550);
   });
 
   it('slows down a player who hammers the form', async () => {
@@ -99,7 +101,8 @@ describe('founding a guild', () => {
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await prisma.guildMember.count({ where: { userId: ana.userId } })).toBe(1);
     expect(await prisma.guild.count()).toBe(1);
-    expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(100);
+    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'guild.create' } })).toBe(1);
+    expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(250);
   });
 });
 

@@ -173,25 +173,6 @@ export function isProfileResponse(value: unknown): value is dto.ProfileResponse 
   );
 }
 
-export function isLeaderboardResponse(value: unknown): value is dto.LeaderboardResponse {
-  return (
-    isRecord(value) &&
-    typeof value['category'] === 'string' &&
-    typeof value['window'] === 'string' &&
-    Array.isArray(value['entries']) &&
-    value['entries'].every(
-      (entry) =>
-        isRecord(entry) &&
-        isNonNegativeInteger(entry['rank']) &&
-        typeof entry['handle'] === 'string' &&
-        (entry['displayName'] === undefined || typeof entry['displayName'] === 'string') &&
-        isNonNegativeInteger(entry['score']) &&
-        isNonNegativeInteger(entry['pixelsPlaced']) &&
-        isNonNegativeInteger(entry['survivingPixels']),
-    )
-  );
-}
-
 function isCanvasRecentPlacement(value: unknown): boolean {
   return (
     isRecord(value) &&

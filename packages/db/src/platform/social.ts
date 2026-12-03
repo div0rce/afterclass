@@ -199,8 +199,17 @@ export function social(db: Db) {
     return rows.map((r) => r.id);
   }
 
+  /** Everyone this player has blocked or been blocked by: each is hidden from the other. */
+  async function blockedWith(userId: string): Promise<Set<string>> {
+    const rows = await db.block.findMany({
+      where: { OR: [{ blockerUserId: userId }, { blockedUserId: userId }] },
+      select: { blockerUserId: true, blockedUserId: true },
+    });
+    return new Set(rows.map((r) => (r.blockerUserId === userId ? r.blockedUserId : r.blockerUserId)));
+  }
+
   return {
-    overview, relations, friendIds, request, accept, drop, block, unblock, search,
+    overview, relations, friendIds, request, accept, drop, block, unblock, search, blockedWith,
     blockedEither: (a: string, b: string) => blockedEither(db, a, b),
     areFriends: (tenantId: string, a: string, b: string) => areFriends(db, tenantId, a, b),
   };

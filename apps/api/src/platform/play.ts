@@ -5,6 +5,7 @@
 // Everything that follows a play is best-effort and safe to repeat. A failure here is logged and
 // never undoes or fails the move itself, which the game has already committed.
 import type { Platform } from './platform.js';
+import { checkAchievements, playCouldUnlock } from './achievements.js';
 
 export interface Play {
   readonly tenantId: string;
@@ -25,8 +26,14 @@ type FollowUp = (platform: Platform, play: Play) => Promise<void>;
 const countIt: FollowUp = (platform, play) =>
   platform.repo.progress.played({ tenantId: play.tenantId, userId: play.userId, gameId: play.gameId, instanceId: play.instanceId, score: play.score, now: play.at });
 
-/** In order. Add a step here when a system needs to hear about plays. */
-const FOLLOW_UPS: readonly FollowUp[] = [countIt];
+/** The achievement check, on the plays that could unlock something (see `playCouldUnlock`). */
+const checkIt: FollowUp = async (platform, play) => {
+  const tally = await platform.repo.progress.playTotals(play.userId, play.gameId, play.at);
+  if (playCouldUnlock(play.score, tally)) await checkAchievements(platform, play.tenantId, play.userId);
+};
+
+/** In order. Add a step here when a system needs to hear about plays. Keep `checkIt` last: it judges what the earlier steps wrote. */
+const FOLLOW_UPS: readonly FollowUp[] = [countIt, checkIt];
 
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
   for (const step of FOLLOW_UPS) {

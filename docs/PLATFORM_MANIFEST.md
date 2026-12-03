@@ -70,7 +70,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | F2 | Block and unblock; privacy controls | planned | F1 | |
 | F3 | Notifications for requests and acceptances | planned | F1, K1 | |
 | F4 | Invite friends to games and guilds; see friends' achievements | planned | F1, G, I | |
-| F5 | Friends-only leaderboards | planned | F1, J | |
+| F5 | Friends-only leaderboards | done | F1, J | `scope=friends` on every player board; `apps/api/src/__tests__/platform-scores.integration.test.ts` ("friends scope"); `/scores` page |
 
 ## G. Guilds (brief §8)
 
@@ -79,7 +79,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | G1 | Create with unique name and tag, emblem, description, visibility | planned | A1 | |
 | G2 | Invitations, join requests, roles, member management, ownership transfer, leave, remove | planned | G1 | |
 | G3 | Discovery, guild profile, history, statistics | planned | G1 | |
-| G4 | Guild leaderboards with scoring that does not reward size alone; progression | planned | G1, J | |
+| G4 | Guild leaderboards with scoring that does not reward size alone; progression | in progress | G1, J | Board `guilds` (best scorers only, each capped) and `scope=guild` inside a guild: `apps/api/src/__tests__/platform-scores.integration.test.ts`. Progression is not built |
 | G5 | Integrity: server-side permission checks, name rules, reporting, invite rate limits, admin intervention, audit events | planned | G2 | |
 
 ## H. Referrals (brief §12)
@@ -97,17 +97,17 @@ Every requirement of the platform brief, its status, what it depends on, and the
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| I1 | Event-driven achievement engine, rewards issued exactly once | planned | E2 | |
-| I2 | Achievements across games, social, referrals, shop, events; Quad participation record | planned | I1 | |
-| I3 | Unlock notifications | planned | I1, K1 | |
+| I1 | Event-driven achievement engine, rewards issued exactly once | done | E2 | `docs/ACHIEVEMENTS.md`; `apps/api/src/__tests__/platform-achievements.integration.test.ts` (threshold, paid once, ten racing checks, late item granted once); `/achievements` page |
+| I2 | Achievements across games, social, referrals, shop, events; Quad participation record | in progress | I1 | 30 definitions across all six groups, including the first-canvas record. Checked after plays, friendships and guild changes (`apps/api/src/__tests__/platform-achievements.integration.test.ts`); shop, invite, event and setup code still has to call the check (`docs/ACHIEVEMENTS.md` §3) |
+| I3 | Unlock notifications | in progress | I1, K1 | One notification per unlock, written with it (`apps/api/src/__tests__/platform-achievements.integration.test.ts`); shown wherever the inbox is (K1) |
 
 ## J. Leaderboards (brief §13)
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| J1 | Per game, weekly, all-time; achievements; referrals; cross-game score | planned | I1, H2 | |
-| J2 | University, friends-only and guild scopes | planned | F1, G1 | |
-| J3 | Pagination, ties, inactive accounts, disqualification; computed from real activity only | planned | J1 | |
+| J1 | Per game, weekly, all-time; achievements; referrals; cross-game score | in progress | I1, H2 | Boards `quad.placed` (week, season, all), `quad.standing`, `points` (the one cross-game score), `invites`, `guilds`: `apps/api/src/__tests__/platform-scores.integration.test.ts`; `docs/LEADERBOARDS.md`. The invites board stays empty until H2 qualifies referrals |
+| J2 | University, friends-only and guild scopes | done | F1, G1 | `apps/api/src/__tests__/platform-scores.integration.test.ts` (friends, guild, another university never appears) |
+| J3 | Pagination, ties, inactive accounts, disqualification; computed from real activity only | done | J1 | `apps/api/src/platform/ranking.test.ts`; `apps/api/src/__tests__/platform-scores.integration.test.ts` (ties, paging, suspended and unnamed accounts, blocks, staff removal and return, recount from the event log) |
 
 ## K. Events, creator marketplace, moderation (brief §11, §15)
 

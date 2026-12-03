@@ -24,7 +24,6 @@ import { makeModerationRoutes } from './routes/moderation.js';
 import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
 import { makeArchiveRoutes } from './routes/archives.js';
-import { makeLeaderboardRoutes } from './routes/leaderboards.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limit/rate-limiter.js';
 import { makeRateLimit } from './rate-limit/prehandler.js';
 import { toRole } from './auth/roles.js';
@@ -41,6 +40,8 @@ import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeProfileRoutes } from './platform/profile.js';
+import { makeAchievementRoutes } from './platform/achievements.js';
+import { makeScoreRoutes } from './platform/scores.js';
 import { recordPlay } from './platform/play.js';
 
 export interface BuildAppOptions {
@@ -183,6 +184,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeProfileRoutes(platform));
+    await app.register(makeAchievementRoutes(platform));
+    await app.register(makeScoreRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {
@@ -203,7 +206,6 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makePixelRoutes(placement, placementRateLimit));
     await app.register(makeSessionRoutes(opts.placement.repo));
     await app.register(makeArchiveRoutes(opts.placement.repo));
-    await app.register(makeLeaderboardRoutes(opts.placement.repo));
     const registry = new SubscriptionRegistry();
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));
     app.addHook('onClose', async () => {
