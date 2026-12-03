@@ -1,0 +1,499 @@
+/* apps/web — first run. One job at a time on a phone held in one hand: the step's heading, the player
+   card being built, then the step with its button directly under what was just touched (so an
+   on-screen keyboard never sits on it). Loaded with start.tsx, after rooms.css. Every animation here
+   decorates a state that is complete without it; platform.css switches them all off for
+   prefers-reduced-motion. */
+
+.st-flow {
+  display: grid;
+  grid-template-areas: 'head' 'card' 'body';
+  gap: clamp(14px, 2.4vw, 22px);
+  width: min(100%, 560px);
+  margin: 0 auto;
+}
+
+/* ---- Where you are ---------------------------------------------------------------------------------- */
+
+.st-head {
+  grid-area: head;
+  display: grid;
+  gap: 8px;
+}
+
+.st-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--dim);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.st-pips {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-pips li {
+  width: 26px;
+  height: 10px;
+  background: var(--line);
+}
+
+.st-pips .is-done,
+.st-pips .is-here {
+  background: var(--room);
+}
+
+.st-pips .is-here {
+  animation: st-blink 1.1s steps(2, jump-none) infinite;
+}
+
+.st-head h1 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.8rem, 8vw, 3.5rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* Focus is sent here when the step changes; it is a place to start reading, not a control. */
+.st-head h1:focus {
+  outline: none;
+}
+
+.st-head p {
+  color: var(--dim);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+/* ---- The player card: the one loud thing on the page -------------------------------------------------- */
+
+.st-card {
+  grid-area: card;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--room) 55%, #000);
+}
+
+.st-pop {
+  display: block;
+  animation: st-pop 160ms ease-out;
+}
+
+.st-card-text {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.st-card-text strong {
+  max-width: 100%;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.25rem, 5vw, 1.6rem);
+  font-weight: 400;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-card-sub {
+  font-size: 0.85rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.st-card-prize {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--room-ink);
+  color: var(--paper);
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---- A step -------------------------------------------------------------------------------------------- */
+
+.st-body {
+  grid-area: body;
+  display: grid;
+  gap: 14px;
+  animation: st-in 220ms ease-out both;
+}
+
+.st-step {
+  display: grid;
+  gap: 16px;
+}
+
+/* The name step keeps its button on the field's own row on a phone: whatever an on-screen keyboard
+   leaves in view of the field, it leaves of the button. The field's border repeats the verdict, in
+   case the line under it is what the keyboard covers. */
+.st-name {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+}
+
+.st-name > * {
+  grid-column: 1 / -1;
+}
+
+.st-name > label {
+  font-weight: 800;
+}
+
+.st-name > .ac-input {
+  grid-column: 1;
+}
+
+.st-name > .ac-btn {
+  grid-area: 2 / 2;
+  min-height: 50px;
+  padding: 0 18px;
+}
+
+.st-name > .ac-input[data-tone='good'] {
+  border-color: var(--good);
+}
+
+.st-name > .ac-input[data-tone='bad'] {
+  border-color: var(--bad);
+}
+
+.st-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  /* Two lines held open, so nothing below jumps as the message changes. */
+  min-height: 2.6em;
+}
+
+.st-hint .ac-sprite {
+  margin-top: 3px;
+}
+
+.st-hint--good {
+  color: var(--good);
+}
+
+.st-hint--bad {
+  color: var(--bad);
+}
+
+/* The way on is first in the markup and widest under the thumb; Skip sits quietly beside it. */
+.st-actions {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 10px;
+}
+
+.st-actions .ac-btn {
+  min-height: 54px;
+}
+
+.st-actions .ac-btn:first-child {
+  flex: 1;
+  font-size: 1.1rem;
+}
+
+/* ---- Pick a look ---------------------------------------------------------------------------------------- */
+
+.st-looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.st-look {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 6px 10px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+.st-look:has(input:checked) {
+  border-color: var(--room);
+  background: var(--deck);
+  box-shadow: inset 0 0 0 2px var(--room);
+}
+
+.st-look:has(input:focus-visible) {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+.st-look-art {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 22%;
+  background: var(--deck-2);
+  overflow: hidden;
+}
+
+.st-look-name {
+  max-width: 100%;
+  font-size: 0.9rem;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- How Afterclass works: three small scenes ------------------------------------------------------------ */
+
+.st-how {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-how li {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.st-how p {
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+.st-scene {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 132px;
+  height: 72px;
+}
+
+/* Covers take their turn, one a week. */
+.st-cover {
+  width: 36px;
+  aspect-ratio: 3 / 4;
+  border-radius: 6px;
+  overflow: hidden;
+  animation: st-turn 3.6s ease-in-out infinite;
+}
+
+.st-cover:nth-child(2) {
+  animation-delay: 1.2s;
+}
+
+.st-cover:nth-child(3) {
+  animation-delay: 2.4s;
+}
+
+/* The same you, hopping from game to game. */
+.st-seat {
+  width: 36px;
+  height: 48px;
+  border-radius: 6px;
+}
+
+.st-you {
+  position: absolute;
+  top: 22px;
+  left: 8px;
+  border-radius: 22%;
+  box-shadow: 0 0 0 3px var(--night);
+  animation: st-hop 3.6s ease-in-out infinite;
+}
+
+/* Play, and tickets land. */
+.st-scene--tix {
+  gap: 6px;
+  color: var(--paper);
+}
+
+.st-scene--tix > :first-child {
+  margin-right: 6px;
+}
+
+.st-tick {
+  color: var(--ticket);
+  animation: st-land 2.4s ease-out infinite;
+}
+
+.st-tick:nth-child(3) {
+  animation-delay: 0.25s;
+}
+
+.st-tick:nth-child(4) {
+  animation-delay: 0.5s;
+}
+
+@keyframes st-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes st-pop {
+  from {
+    transform: scale(0.86);
+  }
+}
+
+@keyframes st-blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes st-turn {
+  0%,
+  36%,
+  100% {
+    opacity: 0.4;
+    transform: none;
+  }
+  8%,
+  28% {
+    opacity: 1;
+    transform: translateY(-5px) rotate(-3deg);
+  }
+}
+
+@keyframes st-hop {
+  0%,
+  22%,
+  100% {
+    transform: translate(0, 0);
+  }
+  28% {
+    transform: translate(22px, -12px);
+  }
+  34%,
+  56% {
+    transform: translate(44px, 0);
+  }
+  62% {
+    transform: translate(66px, -12px);
+  }
+  68%,
+  90% {
+    transform: translate(88px, 0);
+  }
+}
+
+@keyframes st-land {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.15);
+  }
+  20%,
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- Wider screens: the card stands beside the steps ------------------------------------------------------ */
+
+@media (min-width: 860px) {
+  .st-flow {
+    grid-template-areas: 'head card' 'body card';
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 22px clamp(28px, 5vw, 64px);
+    width: min(100%, 940px);
+    padding-top: clamp(12px, 4vh, 48px);
+  }
+
+  /* Room to spare and no on-screen keyboard: the button goes back under the field, full width. */
+  .st-name > .ac-input {
+    grid-column: 1 / -1;
+  }
+
+  .st-name > .ac-btn {
+    grid-area: auto / 1 / auto / -1;
+    min-height: 54px;
+    margin-top: 6px;
+    font-size: 1.1rem;
+  }
+
+  .st-hint {
+    min-height: 1.3em;
+  }
+
+  .st-card {
+    position: sticky;
+    top: var(--pad);
+    align-self: start;
+    flex-direction: column;
+    gap: 14px;
+    padding: 32px 22px 26px;
+    text-align: center;
+    box-shadow: 0 10px 0 color-mix(in srgb, var(--room) 55%, #000);
+  }
+
+  .st-card .ac-avatar {
+    width: 128px;
+    height: 128px;
+    padding: 0;
+  }
+
+  .st-card .ac-avatar--mark {
+    padding: 20px;
+  }
+
+  .st-card-text {
+    flex: none;
+    justify-items: center;
+    max-width: 100%;
+  }
+
+  .st-card-prize {
+    margin-top: 10px;
+  }
+
+  .st-card-text strong {
+    font-size: 2rem;
+  }
+}
