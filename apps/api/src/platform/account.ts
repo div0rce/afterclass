@@ -52,7 +52,7 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send(await accountResponse(platform, request.account));
     });
 
-    app.patch('/api/v1/account', async (request, reply) => {
+    app.patch('/api/v1/account', { preHandler: platform.limit('account-edit', 30, 3600) }, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const input = body(request);

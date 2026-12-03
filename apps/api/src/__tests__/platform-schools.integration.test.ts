@@ -113,12 +113,15 @@ describe('asking for a school', () => {
   it('counts one address once, however it is spelled', async () => {
     expect((await join('princeton', 'student@princeton.edu')).count).toBe(1);
     const mails = world.mail.messages.length;
-    for (const again of ['student@princeton.edu', 'Student@Princeton.EDU', 'student+quad@princeton.edu', '  student@princeton.edu ']) {
+    // The last one is the same mailbox name at another of the school's mail hosts: still one student.
+    // Four tries: with the first ask they use up the address's whole hourly budget, since every spelling is one address.
+    for (const again of ['student@princeton.edu', 'Student@Princeton.EDU', '  student+quad@princeton.edu ', 'student@cs.princeton.edu']) {
       expect((await ask('princeton', again)).status, again).toBe(202);
     }
     expect(world.mail.messages.length).toBe(mails);
     expect((await school('princeton')).body.school.count).toBe(1);
     expect(await prisma.schoolInterest.count()).toBe(1);
+    expect((await ask('princeton', 'STUDENT@cs.princeton.edu')).status).toBe(429);
   });
 
   it('counts one address for one school, whichever it asks for later', async () => {

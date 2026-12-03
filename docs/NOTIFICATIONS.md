@@ -59,6 +59,8 @@ request carries `consent: true` and the version of the disclosure the screen sho
 
 - US numbers only, stored as E.164. Toll-free, premium, Canadian and Caribbean `+1` codes are refused.
 - Only a hash of the code is stored. It expires after 10 minutes and locks after 5 wrong tries.
+- A try at a number that replied STOP sends nothing, answers 409, and still counts against the
+  account's own limits below, so the answer cannot be used to probe numbers freely.
 - Limits, all enforced in the database under one lock: 3 codes an hour and 5 a day per account,
   3 a day per number across all accounts, `TEXTS_VERIFY_IP_HOURLY` (30) an hour per IP address, and
   `TEXTS_VERIFY_DAILY_CAP` (200) a day for the whole platform. Codes have their own cap so that an

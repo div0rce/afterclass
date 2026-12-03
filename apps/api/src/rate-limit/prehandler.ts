@@ -24,7 +24,9 @@ export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
     const { by } = opts;
     const subject = by === 'ip' ? request.ip : by ? by(request) : (request.account?.userId ?? request.ip);
     if (subject === null) return;
-    const tenantId = by === 'ip' ? 'global' : (request.tenant?.id ?? request.account?.tenantId ?? 'global');
+    // Scoped by the account's own university, never by the host asked: one session works on every
+    // host, so a budget keyed on the host would be a fresh one per host.
+    const tenantId = by === 'ip' ? 'global' : (request.account?.tenantId ?? 'global');
     const key = `${opts.bucket}:${tenantId}:${subject}`;
     let result;
     try {
