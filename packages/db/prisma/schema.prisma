@@ -35,6 +35,7 @@ model Tenant {
   guildMembers      GuildMember[]
   events            Event[]
   exclusions        LeaderboardExclusion[]
+  quadRules         QuadRules?
 }
 
 model User {
@@ -102,6 +103,9 @@ model User {
   textPreference    TextPreference?
   textConsents      TextConsent[]
   textMessages      TextMessage[]
+  quadStates        QuadPlayerState[]
+  quadShields       QuadShield[]
+  quadPowerupUses   QuadPowerupUse[]
 }
 
 model Membership {
@@ -140,6 +144,12 @@ model Canvas {
   pixelEvents PixelEvent[]
   pixels      Pixel[]
   reports     Report[]
+
+  quadStates      QuadPlayerState[]
+  quadShields     QuadShield[]
+  quadPowerupUses QuadPowerupUse[]
+  quadEvents      QuadEvent[]
+  quadDecisions   QuadDirectorDecision[]
 
   // One canvas per term per tenant (tenant-scoped).
   @@unique([tenantId, termLabel])
@@ -879,4 +889,127 @@ model TextWebhookEvent {
 
   @@index([receivedAt])
   @@map("text_webhook_events")
+}
+
+// ---- Quad arcade gameplay (ADR-0012, docs/GAMEPLAY.md) ------------------------------------------
+
+// A tenant's changes to the default rules: only the keys an admin set, validated on every read.
+model QuadRules {
+  tenantId  String   @id @map("tenant_id")
+  overrides Json
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("quad_rules")
+}
+
+// One player's battery and power-ups on one canvas. No row means a full battery and nothing held.
+// Written only inside the canvas-serialized placement transaction, stamped with the database clock.
+model QuadPlayerState {
+  canvasId        String    @map("canvas_id")
+  userId          String    @map("user_id")
+  tenantId        String    @map("tenant_id")
+  charges         Int
+  refillStartedAt DateTime? @map("refill_started_at")
+  placements      Int       @default(0)
+  powerups        String[]
+  freeAt          DateTime? @map("free_at")
+  supplyEventId   String?   @map("supply_event_id")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([canvasId, userId])
+  @@index([canvasId, refillStartedAt])
+  @@map("quad_player_state")
+}
+
+// A block closed to painting for a while. Rows are kept after they end: the relock rule reads them.
+model QuadShield {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  canvasId  String   @map("canvas_id")
+  userId    String   @map("user_id")
+  x         Int
+  y         Int
+  w         Int
+  h         Int
+  startsAt  DateTime @map("starts_at")
+  endsAt    DateTime @map("ends_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([canvasId, endsAt])
+  @@map("quad_shields")
+}
+
+// A Second Wind or a Shield spent, once per idempotency key: the replay record for those two
+// commands. (A Burst is a placement; its record is the placement's own events.)
+model QuadPowerupUse {
+  id             String   @id @default(cuid())
+  tenantId       String   @map("tenant_id")
+  canvasId       String   @map("canvas_id")
+  userId         String   @map("user_id")
+  kind           String
+  idempotencyKey String   @map("idempotency_key")
+  detail         Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([canvasId, createdAt])
+  @@map("quad_powerup_uses")
+}
+
+// An event the director or an admin started or scheduled. Power Hour and the Finale follow the
+// calendar and are computed, not stored. `params` holds the numbers the event was created with.
+model QuadEvent {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  canvasId    String    @map("canvas_id")
+  kind        String
+  source      String
+  announcedAt DateTime  @map("announced_at")
+  startsAt    DateTime  @map("starts_at")
+  endsAt      DateTime  @map("ends_at")
+  params      Json
+  zoneX       Int?      @map("zone_x")
+  zoneY       Int?      @map("zone_y")
+  zoneW       Int?      @map("zone_w")
+  zoneH       Int?      @map("zone_h")
+  major       Boolean   @default(false)
+  createdBy   String?   @map("created_by")
+  cancelledAt DateTime? @map("cancelled_at")
+  // Director events: the earliest the next one may start (gap plus this event's random jitter).
+  notBefore   DateTime? @map("not_before")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+
+  @@index([canvasId, endsAt])
+  @@map("quad_events")
+}
+
+// One row per canvas per minute: what the director saw, what it decided and why. The primary key
+// is also the lock: of several API nodes, only the one whose insert lands acts on that minute.
+model QuadDirectorDecision {
+  canvasId  String   @map("canvas_id")
+  minute    DateTime
+  tenantId  String   @map("tenant_id")
+  fired     String?
+  reason    String
+  inputs    Json
+  eventId   String?  @map("event_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+
+  @@id([canvasId, minute])
+  @@map("quad_director_decisions")
 }

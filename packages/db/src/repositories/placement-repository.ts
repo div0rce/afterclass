@@ -1,10 +1,12 @@
-// @quad/db — placement repository (Prisma-backed). The ONLY path that writes the pixel event
-// log + projection. A single transaction (serialized per-canvas via a Postgres advisory lock)
-// performs: idempotency replay → cooldown enforcement → per-canvas sequence allocation →
-// append PixelPlaced → upsert the projection. So duplicate-safety, cooldown fairness, and
-// ordering are all atomic with the append (docs/EVENT_SOURCING.md §9, DB-INV-4, COOL-DP-*).
+// @quad/db — placement repository (Prisma-backed): the canvas, its event log and projection, and
+// everything read from them. Placements themselves are appended by `game.place`
+// (gameplay-repository.ts), the ONLY path that writes a PixelPlaced event: one transaction,
+// serialized per canvas via a Postgres advisory lock, performs idempotency replay → battery and
+// rules → per-canvas sequence allocation → append → projection. So duplicate-safety, fairness and
+// ordering are all atomic with the append (docs/EVENT_SOURCING.md §9, DB-INV-4, docs/GAMEPLAY.md).
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '../client.js';
+import { createGameplayRepository, type GameplayRepository } from './gameplay-repository.js';
 
 /** The tenant's current (active) canvas. */
 export interface CurrentCanvasRow {
@@ -66,35 +68,6 @@ export interface PixelRow {
   readonly placedAt: Date;
   readonly seq: number;
 }
-
-/** The authoritative placed-cell facts (from the event), returned for placed + replayed results. */
-export interface PlacedRow {
-  readonly actorUserId: string;
-  readonly x: number;
-  readonly y: number;
-  readonly color: number;
-  readonly seq: number;
-  readonly placedAt: Date;
-}
-
-export interface AppendPlacementInput {
-  readonly tenantId: string;
-  readonly canvasId: string;
-  readonly actorUserId: string;
-  readonly x: number;
-  readonly y: number;
-  readonly color: number;
-  readonly idempotencyKey: string;
-  /** Server-authoritative cooldown window (ms); enforced inside the transaction. */
-  readonly cooldownMs: number;
-}
-
-export type AppendResult =
-  | { readonly kind: 'placed'; readonly row: PlacedRow }
-  | { readonly kind: 'duplicate'; readonly row: PlacedRow }
-  | { readonly kind: 'idempotency_conflict' }
-  | { readonly kind: 'cooldown'; readonly retryAfterMs: number }
-  | { readonly kind: 'inactive' };
 
 export interface ApplyMemberModerationInput {
   readonly tenantId: string;
@@ -433,6 +406,8 @@ export type CreateGuildResult =
 export type GuildMutationResult = { readonly kind: 'ok' | 'not_found' };
 
 export interface PlacementRepository {
+  /** Battery, power-ups, shields, events, and the one path that appends placements. */
+  readonly game: GameplayRepository;
   /** The tenant's current ACTIVE canvas (open for placement), or null. */
   findCurrentCanvas(tenantId: string): Promise<CurrentCanvasRow | null>;
   /** Cursor-paginated past-term archives (status archived), newest first. */
@@ -453,9 +428,6 @@ export interface PlacementRepository {
   findCanvasById(tenantId: string, canvasId: string): Promise<CurrentCanvasRow | null>;
   /** Count of placements on a canvas since `since` — the load input for the dynamic cooldown. */
   countRecentPlacements(canvasId: string, since: Date): Promise<number>;
-  /** Milliseconds since the user's last placement on a canvas, on the database clock (the clock
-   *  the cooldown is enforced on), or null if they have never placed there. */
-  sinceLastPlacementMs(canvasId: string, userId: string): Promise<number | null>;
   /** Latest placement events on a canvas, newest first (public DC2 attribution only). */
   listRecentCanvasPlacements(canvasId: string, limit: number): Promise<readonly RecentPlacementRow[]>;
   /** The user's ACTIVE membership role in the tenant, or null (suspended/banned/none) — for auth. */
@@ -499,10 +471,6 @@ export interface PlacementRepository {
   reconstructAt(canvasId: string, seq: number): Promise<Snapshot>;
   /** Cursor-paginated placement history for one cell (oldest→newest), DC2 attribution. */
   getPixelHistory(canvasId: string, x: number, y: number, query: HistoryQuery): Promise<HistoryPage>;
-  /** The persisted result for an idempotency key (tenant-scoped), or null — for replay. */
-  findByIdempotencyKey(tenantId: string, idempotencyKey: string): Promise<PlacedRow | null>;
-  /** Atomically enforce idempotency + cooldown, then append the event + update the projection. */
-  appendPlacement(input: AppendPlacementInput): Promise<AppendResult>;
 
   /** The caller's confirmed friends + pending requests (both directions), DC2 only. */
   listFriends(tenantId: string, userId: string): Promise<FriendsView>;
@@ -821,6 +789,8 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
   };
 
   return {
+    game: createGameplayRepository(prisma),
+
     async findCurrentCanvas(tenantId) {
       const c = await prisma.canvas.findFirst({
         where: { tenantId, status: 'active' },
@@ -849,14 +819,6 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
 
     async countRecentPlacements(canvasId, since) {
       return prisma.pixelEvent.count({ where: { canvasId, type: 'PixelPlaced', createdAt: { gte: since } } });
-    },
-
-    async sinceLastPlacementMs(canvasId, userId) {
-      const [row] = await prisma.$queryRaw<Array<{ elapsed: number | null }>>`
-        SELECT (EXTRACT(EPOCH FROM (clock_timestamp() - MAX(created_at))) * 1000)::float8 AS elapsed
-        FROM pixel_events
-        WHERE canvas_id = ${canvasId} AND user_id = ${userId} AND type = 'PixelPlaced'`;
-      return row?.elapsed == null ? null : Math.max(0, row.elapsed);
     },
 
     async listRecentCanvasPlacements(canvasId, limit) {
@@ -1302,102 +1264,6 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
       return { x: p.x, y: p.y, color: p.color, ownerHandle: p.owner.publicHandle, placedAt: p.placedAt, seq: p.seq };
     },
 
-    async findByIdempotencyKey(tenantId, idempotencyKey) {
-      const e = await prisma.pixelEvent.findUnique({
-        where: { tenantId_idempotencyKey: { tenantId, idempotencyKey } },
-        select: { actorUserId: true, x: true, y: true, newColor: true, seq: true, createdAt: true },
-      });
-      if (!e || e.x === null || e.y === null || e.newColor === null) return null; // only a coordinate placement is replayable
-      return { actorUserId: e.actorUserId, x: e.x, y: e.y, color: e.newColor, seq: e.seq, placedAt: e.createdAt };
-    },
-
-    async appendPlacement(input) {
-      const { tenantId, canvasId, actorUserId, x, y, color, idempotencyKey, cooldownMs } = input;
-      return prisma.$transaction(async (tx): Promise<AppendResult> => {
-        // Serialize all placements on this canvas → idempotency, cooldown, and seq are atomic.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${canvasId})::bigint)`;
-
-        const existing = await tx.pixelEvent.findUnique({
-          where: { tenantId_idempotencyKey: { tenantId, idempotencyKey } },
-          select: { actorUserId: true, x: true, y: true, newColor: true, seq: true, createdAt: true },
-        });
-        if (existing) {
-          if (
-            existing.actorUserId !== actorUserId ||
-            existing.x !== x ||
-            existing.y !== y ||
-            existing.newColor !== color
-          ) {
-            return { kind: 'idempotency_conflict' };
-          }
-          return {
-            kind: 'duplicate',
-            row: {
-              actorUserId: existing.actorUserId,
-              x: existing.x,
-              y: existing.y,
-              color,
-              seq: existing.seq,
-              placedAt: existing.createdAt,
-            },
-          };
-        }
-
-        // Re-check the canvas is still active INSIDE the lock — a freeze that committed between the
-        // service's canvas lookup and here must reject the placement (lifecycle/append serialize).
-        const canvasState = await tx.canvas.findUnique({ where: { id: canvasId }, select: { status: true } });
-        if (!canvasState || canvasState.status !== 'active') return { kind: 'inactive' };
-
-        const lastByActor = await tx.pixelEvent.findFirst({
-          // Cooldown is gated on the actor's last PLACEMENT, not moderation/compensating events.
-          where: { canvasId, actorUserId, type: 'PixelPlaced' },
-          orderBy: { createdAt: 'desc' },
-          select: { createdAt: true },
-        });
-        if (lastByActor) {
-          // Compare timestamps from one clock domain. Postgres assigns the event timestamps;
-          // using an API-node clock here allows positive skew to bypass cooldown and negative skew
-          // to over-extend it.
-          const [databaseClock] = await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`;
-          if (!databaseClock) throw new Error('Database clock query returned no row.');
-          const nowMs = databaseClock.now.getTime();
-          // Wall clocks can step backwards slightly during host/VM synchronization. Clamp that
-          // anomaly to zero: a positive cooldown remains fail-closed, while a configured zero
-          // cooldown never invents a delay from a negative wall-clock delta.
-          const elapsed = Math.max(0, nowMs - lastByActor.createdAt.getTime());
-          if (elapsed < cooldownMs) {
-            return { kind: 'cooldown', retryAfterMs: cooldownMs - elapsed };
-          }
-        }
-
-        const last = await tx.pixelEvent.findFirst({ where: { canvasId }, orderBy: { seq: 'desc' }, select: { seq: true } });
-        const seq = (last?.seq ?? 0) + 1;
-        const prev = await tx.pixel.findUnique({ where: { canvasId_x_y: { canvasId, x, y } }, select: { color: true } });
-        const event = await tx.pixelEvent.create({
-          data: {
-            tenantId,
-            canvasId,
-            actorUserId,
-            type: 'PixelPlaced',
-            seq,
-            x,
-            y,
-            prevColor: prev?.color ?? null,
-            newColor: color,
-            idempotencyKey,
-            schemaVersion: 1,
-          },
-          select: { id: true, createdAt: true },
-        });
-        await tx.pixel.upsert({
-          where: { canvasId_x_y: { canvasId, x, y } },
-          create: { tenantId, canvasId, x, y, color, ownerUserId: actorUserId, lastEventId: event.id, seq, placedAt: event.createdAt },
-          update: { tenantId, color, ownerUserId: actorUserId, lastEventId: event.id, seq, placedAt: event.createdAt },
-        });
-        return { kind: 'placed', row: { actorUserId, x, y, color, seq, placedAt: event.createdAt } };
-      });
-    },
-
     async createReport(input) {
       // Idempotency (API-INV-6): a retried key returns the ORIGINAL report instead of filing a duplicate
       // in the moderator queue. Pre-check, then create; the unique index is the race-safe backstop for
@@ -1556,7 +1422,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         // A new term supersedes the current one: the old active canvas becomes a past-term ARCHIVE
         // (it shows in /archives; one active canvas at a time).
         const active = await tx.canvas.findFirst({ where: { tenantId: input.tenantId, status: 'active' }, select: { id: true } });
-        // Take the OLD canvas's per-canvas lock (the same key appendPlacement uses) before archiving
+        // Take the OLD canvas's per-canvas lock (the same key a placement uses) before archiving
         // it, so an in-flight placement can't commit on a canvas this rollover is sealing. Deadlock-safe:
         // only createCanvas takes the tenant lock, so the tenant→canvas ordering forms no cycle.
         if (active) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${active.id})::bigint)`;
@@ -1667,7 +1533,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${canvasId})::bigint)`;
         // Idempotency: a retried rollback must NOT pop another placement. Under the per-canvas lock a
         // prior action with this key is already committed + visible, so a findUnique short-circuit is
-        // race-safe (same pattern as appendPlacement). Replay → no state change, no broadcast.
+        // race-safe (same pattern as a placement). Replay → no state change, no broadcast.
         const prior = await tx.moderationAction.findUnique({
           where: { tenantId_idempotencyKey: { tenantId, idempotencyKey: input.idempotencyKey } },
           select: { id: true, actorUserId: true, actionType: true, targetRef: true, reason: true, createdAt: true },
@@ -1875,7 +1741,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         const reason = `status set to ${input.status}`;
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'command:' + input.tenantId + ':' + input.idempotencyKey})::bigint)`;
         // Same per-canvas lock as placement — a freeze and an in-flight append serialize, so no
-        // pixel is accepted after the freeze commits (with appendPlacement's in-tx status re-check).
+        // pixel is accepted after the freeze commits (with the placement's in-tx status re-check).
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.canvasId})::bigint)`;
         const prior = await tx.moderationAction.findUnique({
           where: { tenantId_idempotencyKey: { tenantId: input.tenantId, idempotencyKey: input.idempotencyKey } },

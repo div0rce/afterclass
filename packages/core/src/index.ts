@@ -13,3 +13,4 @@ export * as cooldown from './cooldown/index.js';
 export * as tenant from './tenant/index.js';
 export * as art from './art/index.js';
 export * as platform from './platform/index.js';
+export * as gameplay from './gameplay/index.js';

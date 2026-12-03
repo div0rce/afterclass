@@ -3,6 +3,8 @@
 // (namespaced under `ws` in the barrel, so ws.PixelPlaced ≠ events.PixelPlaced — no collision).
 import type { Coordinate, ColorIndex, CanvasId, PerCanvasSequence } from '../domain/ids.js';
 import type { PublicIdentity } from '../domain/identity.js';
+import type { GameEvent } from '../gameplay/play.js';
+import type { ShieldView } from '../gameplay/views.js';
 
 // --- Server → client ---
 export interface CanvasSnapshotAvailable {
@@ -60,6 +62,26 @@ export interface PresenceUpdated {
   readonly type: 'PresenceUpdated';
   readonly approximateActive: number;
 }
+/** A swing moment was announced, or changed (a Land Rush got its zone). `now` is the server clock (ms). */
+export interface GameEventAnnounced {
+  readonly type: 'GameEventAnnounced';
+  readonly event: GameEvent;
+  readonly now: number;
+}
+export interface GameEventCancelled {
+  readonly type: 'GameEventCancelled';
+  readonly id: string;
+}
+/** A block is closed to painting until `shield.endsAt`. */
+export interface ShieldRaised {
+  readonly type: 'ShieldRaised';
+  readonly shield: ShieldView;
+  readonly now: number;
+}
+/** The rules in force changed (an admin edit, the emergency switch): read `GET /canvas/current/game` again. */
+export interface GameRulesChanged {
+  readonly type: 'GameRulesChanged';
+}
 export interface Heartbeat {
   readonly type: 'Heartbeat';
 }
@@ -86,6 +108,10 @@ export type ServerToClientMessage =
   | ReportStatusUpdated
   | ModerationActionApplied
   | PresenceUpdated
+  | GameEventAnnounced
+  | GameEventCancelled
+  | ShieldRaised
+  | GameRulesChanged
   | Heartbeat
   | ReconnectRequired
   | ErrorMessage;

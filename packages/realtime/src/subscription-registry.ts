@@ -90,6 +90,16 @@ export class SubscriptionRegistry {
     return this.#byCanvas.get(canvasId)?.size ?? 0;
   }
 
+  /** Distinct signed-in players subscribed to a canvas on this node (anonymous viewers are not players). */
+  playerCount(canvasId: string): number {
+    const players = new Set<string>();
+    for (const connectionId of this.#byCanvas.get(canvasId) ?? []) {
+      const userId = this.#connections.get(connectionId)?.conn.userId;
+      if (userId) players.add(userId);
+    }
+    return players.size;
+  }
+
   /** Total live connections. */
   connectionCount(): number {
     return this.#connections.size;

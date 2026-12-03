@@ -2,6 +2,7 @@
 // (no duplicate DTOs elsewhere). Public/participant responses expose DC2 only — never DC3.
 import type { Coordinate, ColorIndex, PerCanvasSequence, CanvasId } from '../domain/ids.js';
 import type { PublicIdentity, Role } from '../domain/identity.js';
+import type { PlacementGame } from '../gameplay/views.js';
 
 /**
  * Canonical REST error codes. `COOLDOWN_ACTIVE` (the fairness throttle) is DISTINCT from
@@ -40,6 +41,8 @@ export interface Paginated<T> {
 export interface PlacePixelCommand {
   readonly at: Coordinate;
   readonly color: ColorIndex;
+  /** Spend a held Burst on this placement: it paints the block around `at` (docs/GAMEPLAY.md). */
+  readonly use?: 'burst';
 }
 
 /**
@@ -54,6 +57,10 @@ export interface PlacePixelResultResponse {
   /** Display-only ISO-8601 timestamp. */
   readonly placedAt: string;
   readonly cooldownMs: number;
+  /** Every cell painted, in order: one for a placement, up to nine for a Burst (`at`/`seq` above are the first). */
+  readonly cells?: ReadonlyArray<{ readonly at: Coordinate; readonly seq: PerCanvasSequence }>;
+  /** Free placement, power-ups earned, and the caller's battery after it. */
+  readonly game?: PlacementGame;
 }
 
 /**

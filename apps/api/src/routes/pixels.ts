@@ -73,8 +73,11 @@ export function makePixelRoutes(placement: PlacementDeps, rateLimit?: PreHandler
       if (!at || typeof at.x !== 'number' || typeof at.y !== 'number' || typeof color !== 'number') {
         return sendError(reply, request, 'VALIDATION_ERROR', 'Body must be { at: { x, y }, color }.');
       }
+      if (body.use !== undefined && body.use !== 'burst') {
+        return sendError(reply, request, 'VALIDATION_ERROR', 'The only power-up a placement can use is "burst".');
+      }
 
-      const input: PlacementInput = { x: at.x, y: at.y, color, idempotencyKey: idempotency.key };
+      const input: PlacementInput = { x: at.x, y: at.y, color, idempotencyKey: idempotency.key, burst: body.use === 'burst' };
       const outcome = await placePixel(
         placement,
         request.principal,
