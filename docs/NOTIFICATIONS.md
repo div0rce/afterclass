@@ -20,6 +20,14 @@ This document must stay true of the code. Change both together.
 **Verifying a phone number is not consent to anything.** It proves the number is the player's, pays a
 one-time reward, and turns nothing on.
 
+**A new account must verify a phone number to finish first run** wherever a text provider is
+configured (`POST /api/v1/account/onboarding/complete` answers 409 until then; `FRONTEND.md` §9b).
+That requirement is about the account, not about messages: it still turns nothing on. Where no
+provider is configured no code can be sent, so the step is absent and the rule does not apply.
+Known limits of the rule: only US numbers can be verified (§2), so a student without one cannot
+finish first run; the daily cap on codes (`TEXTS_VERIFY_DAILY_CAP`, §6) is also the most new
+accounts that can finish in a day; and playing a game is not blocked on it.
+
 Consent is given per category, by the player, on the settings screen that prints the disclosure
 (`TEXT_DISCLOSURE` in `@quad/core`, versioned). The server refuses to turn a category on unless the
 request carries `consent: true` and the version of the disclosure the screen showed.
@@ -51,6 +59,8 @@ request carries `consent: true` and the version of the disclosure the screen sho
 
 - US numbers only, stored as E.164. Toll-free, premium, Canadian and Caribbean `+1` codes are refused.
 - Only a hash of the code is stored. It expires after 10 minutes and locks after 5 wrong tries.
+- A try at a number that replied STOP sends nothing, answers 409, and still counts against the
+  account's own limits below, so the answer cannot be used to probe numbers freely.
 - Limits, all enforced in the database under one lock: 3 codes an hour and 5 a day per account,
   3 a day per number across all accounts, `TEXTS_VERIFY_IP_HOURLY` (30) an hour per IP address, and
   `TEXTS_VERIFY_DAILY_CAP` (200) a day for the whole platform. Codes have their own cap so that an
@@ -198,6 +208,23 @@ number. Check the current price list before relying on them.
 | 20,000 | $393.10 | $1,177.10 | $2,941.10 |
 
 The default monthly budget ($40) covers about 4,000 texts. Raise it deliberately, with this table.
+
+### Is there a free way to send them?
+
+Looked into on 2026-12-03, from vendor and comparison pages, not from carrier or provider price
+lists: **no option found is both free and fit for sending codes to students at large.**
+
+| Option | What "free" means there | Why it does not carry the product |
+| --- | --- | --- |
+| Carrier email-to-text addresses | No charge | AT&T closed its gateway in June 2025, T-Mobile's stopped delivering in late 2024, Verizon drops much of what it gets and has announced its end. Also needs the player's carrier |
+| Provider trials (Telnyx, Twilio and the like) | A small credit | Trial accounts text only numbers the account owner verified by hand |
+| Firebase phone sign-in | First 10 texts a day unbilled | Needs a billing account; about $0.01 a text after that; verification only, no reminders |
+| Hosted verification with a free allowance (some advertise about 1,000 codes) | Free for a first batch or a few months | Paid afterwards; verification only; another company handles every player's number |
+| A personal phone as the gateway (self-hosted apps) | Uses the phone plan's own texts | A consumer line sending automated texts breaks carrier terms and gets blocked; no opt-out handling |
+
+Any sender of automated texts to US numbers also has to register the number and the use case with
+the carriers, whoever the provider is. The cheapest sound path stays the one above: one toll-free
+number, about a cent a text, capped by the budgets in this section.
 
 **Toll-free verification must be complete before any text can be sent.** The provider and the
 carriers review the use case, the opt-in screen and the message samples. It takes 1 to 2 weeks.

@@ -132,13 +132,23 @@ export function makeSchoolRoutes(platform: Platform): FastifyPluginAsync {
   // The second budget follows the address, whoever sends it: nobody can be mailed over and over.
   // It is keyed by the address's hash and counts every request alike, so hitting it says nothing
   // about whether the address was registered.
+  /**
+   * The stored hash of one student's address. Keyed on the school's own domain, so the same mailbox
+   * name at two of a school's mail hosts (student.x.edu and x.edu) is one student, counted once.
+   */
+  const interestHash = (key: string, email: string): string => {
+    const at = email.lastIndexOf('@');
+    const host = email.slice(at + 1);
+    return hmac(key, `school-interest:${email.slice(0, at)}@${academicDomain(host) ?? host}`);
+  };
+
   const asking = {
     preHandler: [
       platform.limit('school-ask', 20, 600),
       platform.limit('school-ask-address', 5, 3600, (request: FastifyRequest) => {
         const raw = body(request)['email'];
         const email = typeof raw === 'string' ? normalizeSchoolEmail(raw) : null;
-        return email && secret ? hmac(secret, `school-interest:${email}`) : null;
+        return email && secret ? interestHash(secret, email) : null;
       }),
     ],
   };
@@ -336,11 +346,12 @@ export function makeSchoolRoutes(platform: Platform): FastifyPluginAsync {
       const now = platform.now();
       const token = randomBytes(32).toString('hex');
       const notify = input['notify'] === true;
-      // The mail goes to the address as it was typed; the hash is of its one normal form.
-      const typed = String(input['email']).trim().toLowerCase();
+      // The mail goes to the address in its one normal form (no "+tag"): the same mailbox, and
+      // nothing a tag could smuggle into a recipient line.
+      const typed = email;
       const interestId = await repo.request({
         schoolId: chosen.school.id,
-        emailHash: hmac(secret, `school-interest:${email}`),
+        emailHash: interestHash(secret, email),
         tokenHash: sha256(token),
         tokenExpiresAt: new Date(now.getTime() + LINK_TTL_MS),
         notifyEmail: notify ? typed : null,

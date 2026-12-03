@@ -151,10 +151,11 @@ export function makeSocialRoutes(platform: Platform): FastifyPluginAsync {
       }
       const me = await repo.accounts.get(account.userId);
       if (!me) return fail(reply, request, 401, 'UNAUTHENTICATED', 'Sign in to do that.');
-      const match = { handle: me.handle, gameId: game.id };
+      // Matched on the invite code, which a player keeps for good: a new username is not a new sender.
+      const match = { code: me.referralCode, gameId: game.id };
       const since = new Date(platform.now().getTime() - 24 * 60 * 60 * 1000);
       if (await repo.progress.notifiedSince(target.userId, 'game.invite', match, since)) return reply.send({ status: 'already' });
-      await repo.progress.notify(target.userId, 'game.invite', { ...match, game: game.name, code: me.referralCode });
+      await repo.progress.notify(target.userId, 'game.invite', { ...match, handle: me.handle, game: game.name });
       return reply.status(201).send({ status: 'sent' });
     });
 

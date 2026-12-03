@@ -25,7 +25,7 @@ const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: strin
   name: { title: 'Pick your name', lede: 'This is how every player sees you, in every game.' },
   look: { title: 'Pick a look', lede: 'A starter, on the house. Swap it whenever you like.' },
   how: { title: 'How Afterclass works', lede: 'Three things, then you play.' },
-  phone: { title: 'Add your phone?', lede: 'Up to you. It earns tickets, and no texts are sent unless you switch them on.' },
+  phone: { title: 'Verify your phone', lede: 'One account per player. It earns tickets, and no texts are sent unless you switch them on.' },
   friends: { title: 'Bring friends?', lede: 'Up to you. Nothing is locked behind it.' },
 };
 
@@ -274,19 +274,23 @@ function HowStep({ player, onDone }: { readonly player: Player; readonly onDone:
   );
 }
 
-/** The same phone form as settings. It has forms of its own, so this step is not one. */
+/**
+ * The same phone form as settings. It has forms of its own, so this step is not one. There is no
+ * way past it but a verified number: the server refuses to end first run without one.
+ */
 function PhoneStep({ onDone }: { readonly onDone: () => void }): ReactElement {
   const { player } = usePlayer();
-  const verified = player?.phoneVerified === true;
   return (
     <div className="st-step">
       <Texts bare />
-      <div className="st-actions">
-        {/* One loud button at a time: the form's own until the number is checked, then this one. */}
-        <button type="button" className={verified ? 'ac-btn' : 'ac-btn ac-btn--quiet'} onClick={onDone}>
-          {verified ? 'Continue' : 'Skip'}
-        </button>
-      </div>
+      {player?.phoneVerified ? (
+        // Kept in view: the switches above it are optional reading, the way on is not.
+        <div className="st-actions st-actions--stick">
+          <button type="button" className="ac-btn" onClick={onDone}>
+            Continue
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -357,7 +361,10 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
 
   // Without a name there is only the first step, whatever a stale tab remembers. With one, carry on
   // where this tab left off, or just after the name.
-  const step: Step = named ? (steps.find((s) => s === at) ?? steps[1] ?? 'name') : 'name';
+  // A tab left on the phone step comes back with the number verified and that step gone: go on from it.
+  const resumed: Step = named ? (steps.find((s) => s === at) ?? (at === 'phone' ? 'friends' : (steps[1] ?? 'name'))) : 'name';
+  // Nothing after the phone step opens until the number is verified, whatever the tab remembers.
+  const step: Step = phone && !player.phoneVerified && steps.indexOf(resumed) > steps.indexOf('phone') ? 'phone' : resumed;
   const index = steps.indexOf(step);
 
   function onward(): void {

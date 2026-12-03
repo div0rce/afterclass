@@ -11,7 +11,8 @@ beforeEach(async () => {
   await world?.app.close();
   await reset();
   await seedWorld();
-  world = await makeWorld();
+  // No text provider here, so no phone is asked for; the phone rule has its own test below.
+  world = await makeWorld({ texts: 'not_configured' });
   ana = await signIn(world, 'ana');
 });
 afterAll(async () => {
@@ -95,6 +96,23 @@ describe('first run', () => {
     // The same inventory the locker reads: it is there, and worn.
     expect((await call<platform.LockerResponse>(world, ana, 'GET', '/api/v1/locker')).body.equipped).toEqual({ avatar: 'ava_free' });
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId } })).toBe(0);
+  });
+
+  it('cannot end without a verified phone where texts work, and ends once the number is verified', async () => {
+    await world.app.close();
+    world = await makeWorld();
+    const ben = await signIn(world, 'ben');
+    const refused = await complete(ben);
+    expect(refused.status).toBe(409);
+    expect((await account(ben)).onboarded).toBe(false);
+    expect(await paid(ben, 'onboarding')).toBe(0);
+
+    expect((await call(world, ben, 'POST', '/api/v1/account/phone', { phone: '+12015550100' })).status).toBe(200);
+    const code = /code: (\d{6})/.exec(world.sms.sent.at(-1)?.body ?? '')?.[1] ?? '';
+    expect((await call(world, ben, 'POST', '/api/v1/account/phone/verify', { code })).status).toBe(200);
+    expect((await complete(ben)).body).toMatchObject({ onboarded: true, granted: 150 });
+    // Verifying switched no text on.
+    expect((await account(ben)).consents.smsMarketing).toBe(false);
   });
 
   it('needs an account', async () => {

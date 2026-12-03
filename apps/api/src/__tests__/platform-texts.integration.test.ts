@@ -149,6 +149,15 @@ describe('phone verification', () => {
     expect(await prisma.textMessage.count()).toBe(0);
   });
 
+  it('counts a try at a number that replied STOP against the same limits, and sends nothing', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await said(phoneOf(9), 'STOP')).statusCode).toBe(200);
+    const before = world.sms.sent.length;
+    for (let i = 0; i < 3; i++) expect((await sendCode(ana, phoneOf(9))).status).toBe(409);
+    expect((await sendCode(ana, phoneOf(9))).status).toBe(429);
+    expect(world.sms.sent.length).toBe(before);
+  });
+
   it('limits codes to three an hour and five a day for one account', async () => {
     const ana = await signIn(world, 'ana');
     for (const n of [0, 1, 2]) expect((await sendCode(ana, phoneOf(n))).status).toBe(200);

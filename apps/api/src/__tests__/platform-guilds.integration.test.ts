@@ -204,6 +204,17 @@ describe('joining', () => {
     expect((again.body as { error: { message: string } }).error.message).toBe('You can invite friends only.');
   });
 
+  it('a player the owner blocked can neither ask to join nor walk in, and the owner hears nothing', async () => {
+    await found(ana, 'Night Owls', 'OWL', { visibility: 'request' });
+    await found(cat, 'Day Larks', 'LRK');
+    await call(world, ana, 'PUT', '/api/v1/blocks/ben');
+    await call(world, ben, 'PUT', '/api/v1/blocks/cat');
+    expect((await post(ben, 'night-owls/requests')).status).toBe(404);
+    expect((await post(ben, 'day-larks/join')).status).toBe(404);
+    expect(await prisma.notification.count({ where: { userId: ana.userId, type: 'guild.request' } })).toBe(0);
+    expect(await roles('day-larks')).toEqual({ cat: 'owner' });
+  });
+
   it('invitations are rate limited, and a guild holds only so many at once', async () => {
     await found(ana, 'Night Owls', 'OWL');
     let last = 0;
