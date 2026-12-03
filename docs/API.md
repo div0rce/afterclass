@@ -238,6 +238,23 @@ These run on the Afterclass account, not on one game. "Own university" means the
 
 No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells a retired item from an unknown one.
 
+### 12.2 Afterclass: phone and text messages
+
+A verified phone and consent to texts are separate: verifying turns nothing on, and each kind of text has its own switch that starts off. Rules, limits, costs and the provider: `NOTIFICATIONS.md`. With no provider configured the phone endpoints answer `503` and store nothing.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| POST | `/api/v1/account/phone` | participant | own university | `{phone}` (a US number, the caller's own) | `NotificationPreferencesResponse` | 401,409 (a number is already on the account; the number is on the stop list),422,429,502,503 | `NOTIFICATIONS` |
+| POST | `/api/v1/account/phone/verify` | participant | own university | `{code}` | `NotificationPreferencesResponse` | 401,409 (number on another account),422 (wrong or expired code),429 | `NOTIFICATIONS` |
+| DELETE | `/api/v1/account/phone` | participant | own university | — (also turns every switch off) | `NotificationPreferencesResponse` | 401,429 | `NOTIFICATIONS` |
+| GET | `/api/v1/notifications/preferences` | participant | own university | — | `NotificationPreferencesResponse` | 401 | `NOTIFICATIONS` |
+| PUT | `/api/v1/notifications/preferences` | participant | own university | `UpdateNotificationPreferencesCommand`; turning a switch on needs `consent: true` and the `disclosure` version shown | `NotificationPreferencesResponse` | 401,409 (no verified phone; the number replied STOP; the disclosure changed),422,429,503 | `NOTIFICATIONS` |
+| GET | `/api/v1/t/{code}` | public | — | — | 302 to a path on our own site; records the first open | 429 | `NOTIFICATIONS` |
+| GET | `/api/v1/staff/texts/stats` | admin | own university | `days` (1–90) | `StaffTextStatsResponse` (counts only) | 401,403 | `NOTIFICATIONS` |
+| POST | `/api/v1/texts/webhook/telnyx` | provider signature (Ed25519 over `<timestamp>\|<body>`) | — | delivery receipts, STOP, START, HELP | `{received}` | 401 (signature),422,429,503 | `NOTIFICATIONS` |
+
+No response carries a phone number back in full, and no endpoint accepts anyone's number but the caller's own.
+
 ---
 
 ## 13. Endpoint Specs by Group (Architecture Level)

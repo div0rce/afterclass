@@ -27,7 +27,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | --- | --- | --- | --- | --- |
 | B1 | First-run flow: username, avatar, how Afterclass works, friends and guilds, invites, notifications | planned | A, E, F | |
 | B2 | Completion stored on the server; returning players skip it; customization skippable | planned | B1 | |
-| B3 | Verified phone number (code by SMS), kept separate from marketing consent | planned | A1 | |
+| B3 | Verified phone number (code by SMS), kept separate from marketing consent | done (off in production, see blockers) | A1 | `platform-texts.integration.test.ts`, `texts/rules.test.ts`, `texts/transport.test.ts`; `NOTIFICATIONS.md` §1–§2. Verifying turns no switch on; each opt-in stores the disclosure version shown |
 | B4 | Text friends an invite link through the phone's own messaging app | planned | H1 | |
 | B5 | Optional release notifications (opt-in only) | planned | B1 | |
 

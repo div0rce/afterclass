@@ -78,6 +78,15 @@ permanent licence to display, store, archive, replay and share your placements a
 canvases, archives, replays and images of finished canvases, including in materials that describe
 Quad. You confirm you have the right to place what you place.
 
+## 7a. Text messages
+
+Texts are optional and never needed to play. Adding a phone number only proves the number is yours;
+it does not sign you up for anything. We text you only the kinds of message you switch on in
+settings (game reminders, major events, friend and guild invitations, weekly release announcements),
+and you can switch each one off on its own at any time. Message frequency varies. Message and data
+rates may apply. Reply **STOP** to any text to end all of them, or **HELP** for help. We never ask
+for, or text, anyone else's number on your behalf.
+
 ## 8. Ending your use
 
 You can stop using Quad at any time and ask us to delete your account (see the

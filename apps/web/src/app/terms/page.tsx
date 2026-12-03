@@ -113,6 +113,16 @@ export default async function TermsPage(): Promise<React.ReactElement> {
             confirm you have the right to place what you place.
           </p>
 
+          <h2>7a. Text messages</h2>
+          <p>
+            Texts are optional and never needed to play. Adding a phone number only proves the number is yours; it does
+            not sign you up for anything. We text you only the kinds of message you switch on in settings (game
+            reminders, major events, friend and guild invitations, weekly release announcements), and you can switch
+            each one off on its own at any time. Message frequency varies. Message and data rates may apply. Reply{' '}
+            <strong>STOP</strong> to any text to end all of them, or <strong>HELP</strong> for help. We never ask for,
+            or text, anyone else&apos;s number on your behalf.
+          </p>
+
           <h2>8. Ending your use</h2>
           <p>
             You can stop using Quad at any time and ask us to delete your account (see the{' '}
