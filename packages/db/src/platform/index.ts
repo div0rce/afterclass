@@ -7,6 +7,7 @@ import { guilds } from './guilds.js';
 import { progress } from './progress.js';
 import { social } from './social.js';
 import { staff } from './staff.js';
+import { texts } from './texts.js';
 
 export function createPlatformRepository(db: Db) {
   return {
@@ -16,6 +17,7 @@ export function createPlatformRepository(db: Db) {
     progress: progress(db),
     social: social(db),
     staff: staff(db),
+    texts: texts(db),
   };
 }
 
@@ -26,3 +28,7 @@ export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js'
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow } from './staff.js';
+export type {
+  DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
+  TextSwitches, TextVerdict, VerificationCheck, VerificationStart,
+} from './texts.js';

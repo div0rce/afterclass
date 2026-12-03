@@ -8,6 +8,7 @@ import type { domain, platform as contracts } from '@quad/core';
 import { getGame } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cardsOf, fail, noStore, param, query, requireAccount, toCard } from './http.js';
+import { friendRequest } from './texts/messages.js';
 
 const SEARCH = /^[a-zA-Z0-9_ -]{2,24}$/;
 
@@ -77,9 +78,12 @@ export function makeSocialRoutes(platform: Platform): FastifyPluginAsync {
       if (typeof handle !== 'string') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say who: { handle }.');
       const target = await other(request, reply, account, handle);
       if (!target) return reply;
-      const result = await repo.social.request({ tenantId: account.tenantId, fromId: account.userId, fromHandle: await myHandle(account), toId: target.userId });
+      const from = await myHandle(account);
+      const result = await repo.social.request({ tenantId: account.tenantId, fromId: account.userId, fromHandle: from, toId: target.userId });
       switch (result) {
         case 'sent':
+          // A text as well, only if they chose social texts and have been away a while. Never fails the request.
+          await platform.texts.social(target.userId, friendRequest(), from);
           return reply.status(201).send({ status: 'pending' });
         case 'already_sent':
           return reply.send({ status: 'pending' });

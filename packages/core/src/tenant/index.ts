@@ -39,4 +39,6 @@ export interface TenantConfig {
   readonly featureFlags: FeatureFlags;
   readonly termCadence: TermCadence;
   readonly status: TenantStatus;
+  /** IANA zone of the campus, for anything that must respect local time (texts are held overnight). */
+  readonly timeZone?: string;
 }

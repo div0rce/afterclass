@@ -71,6 +71,17 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-}
       WEB_BASE_URL: ${WEB_BASE_URL:-}
       QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
+      # Text messages (docs/NOTIFICATIONS.md). No key → texts are off and nothing is sent.
+      TELNYX_API_KEY: ${TELNYX_API_KEY:-}
+      TELNYX_FROM_NUMBER: ${TELNYX_FROM_NUMBER:-}
+      TELNYX_PUBLIC_KEY: ${TELNYX_PUBLIC_KEY:-}
+      TELNYX_MESSAGING_PROFILE_ID: ${TELNYX_MESSAGING_PROFILE_ID:-}
+      AFTERCLASS_SUPPORT_EMAIL: ${AFTERCLASS_SUPPORT_EMAIL:-}
+      TEXTS_COST_PER_SEGMENT_MICROS: ${TEXTS_COST_PER_SEGMENT_MICROS:-9800}
+      TEXTS_DAILY_BUDGET_CENTS: ${TEXTS_DAILY_BUDGET_CENTS:-300}
+      TEXTS_MONTHLY_BUDGET_CENTS: ${TEXTS_MONTHLY_BUDGET_CENTS:-4000}
+      TEXTS_VERIFY_DAILY_CAP: ${TEXTS_VERIFY_DAILY_CAP:-200}
+      TEXTS_HOLDOUT_PERCENT: ${TEXTS_HOLDOUT_PERCENT:-10}
     # Loopback-only: reachable on the host for debugging, NOT off-host. Only the edge proxy is published
     # publicly — otherwise a direct caller could spoof X-Forwarded-For (with TRUST_PROXY=true) and bypass
     # the per-IP rate limit. To expose the API directly, pin TRUST_PROXY to the edge's IP/CIDR instead.

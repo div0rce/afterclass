@@ -1,6 +1,7 @@
 // @quad/core — Afterclass platform contracts (REST shapes shared by apps/api and apps/web).
 // Everything here is DC2: a public handle, cosmetics and counts. An email address or a phone
-// number is never a field of any type in this file.
+// number is never a field of any type in this file. All a player is ever shown about their own
+// phone is whether it is verified and a masked form with its last four numbers.
 import type { ItemArt } from '../art/index.js';
 import type { Role } from '../domain/identity.js';
 
@@ -60,6 +61,100 @@ export interface ConfirmSignInResponse {
   readonly onboarded: boolean;
   /** Where to send the player next: a validated same-site path or trusted absolute URL. */
   readonly next: string | null;
+}
+
+// ---- Texts (SMS) -----------------------------------------------------------------------------------
+
+/** The four kinds of text a player can turn on. Each is its own switch and every one starts off. */
+export const TEXT_CATEGORIES = ['game', 'event', 'social', 'release'] as const;
+export type TextCategory = (typeof TEXT_CATEGORIES)[number];
+export type TextSwitches = Readonly<Record<TextCategory, boolean>>;
+
+/** What each switch means and how often it can text. Shown beside the switch, so it is part of what was agreed to. */
+export const TEXT_CATEGORY_INFO: Readonly<Record<TextCategory, { readonly label: string; readonly about: string }>> = {
+  game: { label: 'Game reminders', about: 'When your Quad battery is full or a reward unlocks. At most one a day.' },
+  event: { label: 'Major events', about: 'When a big event is about to start. At most one a day.' },
+  social: { label: 'Friends and guilds', about: 'When someone adds you or invites you to a guild while you are away. At most one a day.' },
+  release: { label: 'Weekly release', about: 'When the new game of the week opens. About one a week. This one is promotional.' },
+};
+
+/**
+ * What a player is shown before turning any switch on. The version is stored with every opt-in, so
+ * change the number whenever a word changes. The screen also links /terms and /privacy.
+ */
+export const TEXT_DISCLOSURE = {
+  version: 1,
+  text:
+    'Afterclass Texts. Turning a switch on means you agree to get automated text messages from Afterclass at the number you verified, ' +
+    'only for the kinds you turn on: game reminders, major event announcements, friend and guild invitations, and weekly release ' +
+    'announcements (promotional). Texts are optional and never needed to play. Message frequency varies. Msg & data rates may apply. ' +
+    'Reply STOP to cancel, HELP for help.',
+} as const;
+
+/** GET and PUT /api/v1/notifications/preferences, and the answer of the three /api/v1/account/phone calls. */
+export interface NotificationPreferencesResponse {
+  /** False when the server has no text provider: the form is not offered. */
+  readonly available: boolean;
+  readonly phone: {
+    readonly verified: boolean;
+    /** Like "•••• 0123". */
+    readonly masked?: string;
+    /** A code was sent and has not expired. */
+    readonly pending?: { readonly masked: string; readonly expiresAt: string };
+  };
+  /** The phone replied STOP: nothing can be turned on until it sends START. */
+  readonly stopped: boolean;
+  readonly texts: TextSwitches;
+  /** Tickets granted by the call that verified the number (present on that answer only). */
+  readonly rewarded?: number;
+}
+
+/** PUT /api/v1/notifications/preferences. Turning a switch on needs `consent: true` and the disclosure version shown. */
+export interface UpdateNotificationPreferencesCommand {
+  readonly texts: Partial<TextSwitches>;
+  readonly consent?: boolean;
+  readonly disclosure?: number;
+}
+
+/** One side of the with-and-without comparison: texts old enough to judge, and how many of those players played within a day. */
+export interface TextEffectGroup {
+  readonly texts: number;
+  readonly played: number;
+  readonly rate: number | null;
+}
+
+/** GET /api/v1/staff/texts/stats — one row per kind of text. Counts only; no phone number is involved. */
+export interface TextKindStats {
+  readonly kind: string;
+  readonly requested: number;
+  readonly queued: number;
+  readonly sent: number;
+  readonly delivered: number;
+  readonly failed: number;
+  readonly expired: number;
+  readonly suppressed: Readonly<Record<string, number>>;
+  readonly clicks: number;
+  readonly clickRate: number | null;
+  /** Players who replied STOP within a day of one of these texts. */
+  readonly stops: number;
+  readonly costUsd: number;
+  readonly effect: {
+    /** Always true: this compares two small groups; it does not prove a text caused anything. */
+    readonly estimate: true;
+    readonly sent: TextEffectGroup;
+    readonly holdout: TextEffectGroup;
+    /** sent.rate minus holdout.rate: null until both sides have at least 30 judged texts. */
+    readonly difference: number | null;
+    /** Cost of one sent text divided by the difference: null unless the difference is positive. */
+    readonly costPerReturnUsd: number | null;
+  };
+}
+
+export interface StaffTextStatsResponse {
+  readonly days: number;
+  readonly holdoutPercent: number;
+  readonly budget: { readonly dailyUsd: number; readonly monthlyUsd: number; readonly spentTodayUsd: number; readonly spentMonthUsd: number };
+  readonly kinds: readonly TextKindStats[];
 }
 
 // ---- Friends ---------------------------------------------------------------------------------------
