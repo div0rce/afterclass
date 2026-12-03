@@ -156,6 +156,23 @@ Quad holds verified-student identity, an immutable history, and a fairness guara
 | Overbroad moderator access | scoped + audited expanded context (`MOD-INV-9`) |
 | Object-storage artifact exposure | scoped access, controlled URLs, no `DC3` in artifacts |
 
+### Texts (`NOTIFICATIONS.md`)
+
+A phone number is `DC3`, exactly like an email address.
+
+| Threat | Mitigation |
+| --- | --- |
+| Phone number or code in a response, log, notification or message row | no public type has a phone field; the owner sees the last four digits; codes are stored hashed and their text is never stored; an integration test searches every response, log line and row |
+| Texting someone who did not ask | every category off by default; verifying a number turns nothing on; opt-in needs the versioned disclosure; append-only consent record; STOP outranks the settings screen |
+| Forged webhook (a fake STOP, START or receipt) | Ed25519 signature over timestamp and raw body, 5-minute window, 401 otherwise; 503 with no key configured; each event id handled once |
+| Code endpoint used to text strangers or to run up a bill | US numbers only; limits per account, per number, per IP address and per day for the platform; codes have their own daily cap, apart from the message budget |
+| Guessing a code | six digits, 10-minute life, locked after 5 wrong tries |
+| Learning whether a number has an account | sending a code answers the same either way; only the person holding the phone learns it is taken, at the verify step |
+| Open redirect through the link in a text | the link stores a path on our own site, checked when the text is asked for; the redirect is built from that path only |
+| Runaway sending or cost | per-player caps; daily and monthly budgets checked when a text is asked for and again before it is sent; one dispatcher at a time; nothing sent without a provider key |
+| The same text sent twice | unique dedupe key per player; advisory lock and `FOR UPDATE SKIP LOCKED` in the dispatcher |
+| Provider key exposure | `TELNYX_API_KEY` lives only in the API's environment (§17); the web app never sees it |
+
 ---
 
 ## 12. Integrity Threats

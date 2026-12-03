@@ -58,7 +58,7 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
       const input = body(request);
       const patch: {
         handle?: string; displayName?: string | null; bio?: string | null; profileVisibility?: string;
-        friendRequestPolicy?: string; activityVisibility?: string; smsMarketing?: boolean; releaseEmail?: boolean;
+        friendRequestPolicy?: string; activityVisibility?: string; releaseEmail?: boolean;
       } = {};
 
       if (input['handle'] !== undefined) {
@@ -98,12 +98,10 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
         const c = (consents && typeof consents === 'object' ? consents : {}) as Record<string, unknown>;
         if (c['smsMarketing'] !== undefined) {
           if (typeof c['smsMarketing'] !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Consent must be true or false.');
-          // Marketing texts are a separate, explicit choice, and only ever to a number the player verified.
-          if (c['smsMarketing']) {
-            const current = await platform.repo.accounts.get(account.userId);
-            if (!current?.phoneVerified) return fail(reply, request, 409, 'CONFLICT', 'Verify your phone number before opting in to texts.');
-          }
-          patch.smsMarketing = c['smsMarketing'];
+          // Promotional texts are the `release` switch. Turning it on happens only on the screen that
+          // shows the disclosure (PUT /api/v1/notifications/preferences); turning it off works from here too.
+          if (c['smsMarketing']) return fail(reply, request, 409, 'CONFLICT', 'Turn release texts on under Phone and texts in Settings.');
+          await platform.texts.setSwitches({ userId: account.userId, tenantId: account.tenantId, changes: { release: false } });
         }
         if (c['releaseEmail'] !== undefined) {
           if (typeof c['releaseEmail'] !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Consent must be true or false.');

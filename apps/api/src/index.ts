@@ -12,7 +12,26 @@ const parsedPort = rawPort ? Number(rawPort) : 3000;
 const PORT = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
 
 async function main(): Promise<void> {
-  const { app, cleanups } = await createRuntimeApp({ logger: true });
+  const { app, cleanups: appCleanups, dispatchTexts } = await createRuntimeApp({ logger: true });
+
+  // The text dispatcher: every 30 seconds, one pass at a time. It runs here and not in the
+  // serverless export, which has no process to keep a timer in.
+  const cleanups = [...appCleanups];
+  if (dispatchTexts) {
+    let pass: Promise<void> | null = null;
+    const timer = setInterval(() => {
+      pass ??= dispatchTexts()
+        .catch((err: unknown) => app.log.warn({ err }, 'texts: a dispatcher pass failed'))
+        .finally(() => {
+          pass = null;
+        });
+    }, 30_000);
+    // Stop the timer and let a pass that is under way finish before the database closes.
+    cleanups.unshift(async () => {
+      clearInterval(timer);
+      await pass;
+    });
+  }
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

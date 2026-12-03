@@ -28,6 +28,19 @@ describe('routePage on the platform root', () => {
   });
 });
 
+describe('the link in a text message', () => {
+  it('goes to the API on the same host, which records the click and redirects', () => {
+    vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
+    expect(to('afterclass.lol', '/t/0123456789')).toBe('https://afterclass.lol/api/v1/t/0123456789');
+    expect(to('quad.afterclass.lol', '/t/abcdef0123', '?utm=x')).toBe('https://quad.afterclass.lol/api/v1/t/abcdef0123');
+  });
+
+  it('is nothing special unless it is exactly a code, or on a host we do not serve', () => {
+    for (const path of ['/t/nope', '/t/0123456789/extra', '/t/0123456789abc', '/t/', '/t/ABCDEF0123']) expect(to('afterclass.lol', path)).toBe('https://afterclass.lol/');
+    expect(route('evil.example', '/t/0123456789')).toEqual({ kind: 'next' });
+  });
+});
+
 describe('routePage on a game host', () => {
   it('serves the game and leaves its own pages alone', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');

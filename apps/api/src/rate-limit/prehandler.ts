@@ -11,12 +11,14 @@ export interface RateLimitOptions {
   readonly windowSec: number;
   /** Namespace so different endpoints get independent budgets (e.g. 'place', 'verify'). */
   readonly bucket: string;
+  /** Count per address even for a signed-in account (many accounts behind one address share the budget). */
+  readonly by?: 'ip';
 }
 
 export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
   return async function rateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const subject = request.account?.userId ?? request.ip;
-    const tenantId = request.tenant?.id ?? request.account?.tenantId ?? 'global';
+    const subject = opts.by === 'ip' ? request.ip : (request.account?.userId ?? request.ip);
+    const tenantId = opts.by === 'ip' ? 'global' : (request.tenant?.id ?? request.account?.tenantId ?? 'global');
     const key = `${opts.bucket}:${tenantId}:${subject}`;
     let result;
     try {

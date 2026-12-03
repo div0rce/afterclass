@@ -12,6 +12,9 @@ import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verifi
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
 import { CATALOG } from './platform/catalog.js';
 import { loadRewards } from './platform/rewards.js';
+import { DEFAULT_TEXTS_CONFIG, loadTextsConfig } from './platform/texts/rules.js';
+import { createTexts, type Texts } from './platform/texts/service.js';
+import { LogTextTransport, TelnyxTransport, type TextTransport } from './platform/texts/transport.js';
 import { RedisRateLimiter } from './rate-limit/rate-limiter.js';
 import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
@@ -59,6 +62,11 @@ export type RuntimeCleanup = () => Promise<void>;
 export interface RuntimeApp {
   readonly app: FastifyInstance;
   readonly cleanups: readonly RuntimeCleanup[];
+  /**
+   * One pass of the text dispatcher, skipped when another API process is in the middle of one.
+   * Absent when no text provider is configured. The listener (index.ts) calls it on a timer.
+   */
+  readonly dispatchTexts?: () => Promise<void>;
 }
 
 export interface RuntimeAppOptions {
@@ -128,6 +136,10 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   let authService: AuthService | undefined;
   let platformRepo: PlatformRepository | undefined;
   let mailWarning: string | undefined;
+  let texts: Texts | undefined;
+  let textsNote = '';
+  // Until the app exists there is no logger; afterwards warnings go through it.
+  let textsWarn: (message: string, err?: unknown) => void = (message) => void process.stderr.write(`[texts] ${message}\n`);
   const readinessChecks: ReadinessCheck[] = [];
   const cleanups: RuntimeCleanup[] = [];
   if (DATABASE_URL) {
@@ -214,6 +226,31 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
     platformRepo = createPlatformRepository(prisma);
     const platform = platformRepo;
+    // Texts. The provider is wired only when its key and sending number are both set and there is a
+    // site for the links to open on; otherwise texts are "not configured": verification answers 503
+    // and nothing is queued. The log transport prints codes, so it is never wired in production.
+    const linkBase = SIGN_IN_BASE_URL?.replace(/\/+$/, '');
+    const telnyxKey = process.env['TELNYX_API_KEY']?.trim();
+    const telnyxFrom = process.env['TELNYX_FROM_NUMBER']?.trim();
+    const profile = process.env['TELNYX_MESSAGING_PROFILE_ID']?.trim();
+    let transport: TextTransport | undefined;
+    if (!linkBase) textsNote = 'texts are off: no platform host for links (AFTERCLASS_PLATFORM_HOST).';
+    else if (telnyxKey && telnyxFrom && /^\+1\d{10}$/.test(telnyxFrom)) {
+      transport = new TelnyxTransport({ apiKey: telnyxKey, from: telnyxFrom, ...(profile ? { messagingProfileId: profile } : {}) });
+      textsNote = 'texts are on (provider configured).';
+    } else if (!isProd && process.env['TEXTS_DEV_LOG'] === '1') {
+      transport = new LogTextTransport((m) => void process.stdout.write(`[texts] ${m}\n`));
+      textsNote = 'texts are printed to this log, not sent (TEXTS_DEV_LOG=1).';
+    } else {
+      textsNote = telnyxKey && telnyxFrom ? 'texts are off: TELNYX_FROM_NUMBER must look like +12015550123.' : 'texts are off: TELNYX_API_KEY and TELNYX_FROM_NUMBER are not both set.';
+    }
+    texts = createTexts({
+      repo: platform,
+      config: loadTextsConfig(process.env, linkBase ?? DEFAULT_TEXTS_CONFIG.linkBase, (m) => textsWarn(m)),
+      ...(transport ? { transport } : {}),
+      now: () => new Date(),
+      warn: (message, err) => textsWarn(message, err),
+    });
     authService = new AuthService({
       verifications,
       mail,
@@ -230,7 +267,9 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     trustProxy: TRUST_PROXY,
     ...(readinessChecks.length ? { readinessChecks } : {}),
     ...(placement ? { placement } : {}),
-    ...(platformRepo ? { platform: { repo: platformRepo, rewards: loadRewards(process.env, (m) => void process.stderr.write(`[platform] ${m}\n`)) } } : {}),
+    ...(platformRepo
+      ? { platform: { repo: platformRepo, rewards: loadRewards(process.env, (m) => void process.stderr.write(`[platform] ${m}\n`)), ...(texts ? { texts } : {}) } }
+      : {}),
     // Cross-node abuse protection when Redis is available (reuses the session client; distinct key
     // prefix). Without Redis, buildApp falls back to a single-node in-memory limiter.
     ...(sessionRedis ? { rateLimiter: new RedisRateLimiter(sessionRedis) } : {}),
@@ -259,6 +298,20 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       (err: unknown) => app.log.error({ err }, 'shop catalog sync failed: the shop keeps the items it already had'),
     );
   }
+  textsWarn = (message, err) => app.log.warn({ err }, message);
+  if (textsNote) app.log.info(textsNote);
 
-  return { app, cleanups };
+  const dispatcher = texts?.available ? texts : undefined;
+  const lock = platformRepo?.texts;
+  return {
+    app,
+    cleanups,
+    ...(dispatcher && lock
+      ? {
+          dispatchTexts: async () => {
+            await lock.asOnlyDispatcher(() => dispatcher.tick());
+          },
+        }
+      : {}),
+  };
 }
