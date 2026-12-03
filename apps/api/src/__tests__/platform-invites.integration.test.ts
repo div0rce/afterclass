@@ -59,6 +59,8 @@ describe('a platform invite', () => {
     expect(await paid(ben, 'referral.welcome')).toBe(100);
     expect(await notes(ana, 'invite.joined')).toBe(1);
     expect(await notes(ben, 'invite.welcome')).toBe(1);
+    // The inviter's achievement unlocks with it, though it was the friend who played.
+    expect(await prisma.userAchievement.count({ where: { userId: ana.userId, achievementId: 'invite.one' } })).toBe(1);
 
     // More plays, and coming back through the link, change nothing.
     await play(ben);

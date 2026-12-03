@@ -153,7 +153,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/invites` | participant | account | — | `InvitesResponse` (DC2) | 401,404,429 | `INVITES` |
 | GET | `/api/v1/account/onboarding` | participant | account | — | `OnboardingResponse` | 401 | `FRONTEND` §9b |
 | POST | `/api/v1/account/onboarding/avatar` | participant | account | `{ itemId }` | `{ status: 'equipped' }` | 401,404,429 | `FRONTEND` §9b |
-| POST | `/api/v1/account/onboarding/complete` | participant | account | `{ next? }` | `CompleteOnboardingResponse` | 401,429 | `FRONTEND` §9b |
+| POST | `/api/v1/account/onboarding/complete` | participant | account | `{ next? }` | `CompleteOnboardingResponse` | 401,409 (no verified phone, where texts are configured),429 | `FRONTEND` §9b |
 | GET | `/api/v1/tutorials/{gameId}` | participant | account | — | `TutorialResponse` | 401,404 | `FRONTEND` §9b |
 | POST | `/api/v1/tutorials/{gameId}/complete` | participant | account | `{ version }` | `CompleteTutorialResponse` | 401,404,409,422,429 | `FRONTEND` §9b |
 | GET | `/api/v1/canvas/current` | public¹ | resolved | — | `CanvasMetaResponse` | 404 | `EVENT_SOURCING`/`DATABASE` |
@@ -218,8 +218,8 @@ These belong to the Afterclass account, not to a game: they answer on the platfo
 | PATCH | `/api/v1/guilds/{slug}` | `UpdateGuildCommand` | — | 403, 409, 422 |
 | DELETE | `/api/v1/guilds/{slug}` | — (owner disbands) | — | 403 |
 | POST | `/api/v1/guilds/leave` | — | — | 409 (an owner with members hands the guild over first) |
-| POST | `/api/v1/guilds/{slug}/join` | — (open guild, or accepting an invitation) | — | 403, 409 (full, already in a guild) |
-| POST, DELETE | `/api/v1/guilds/{slug}/requests` | — (ask to join, take the request back) | — | 403, 409, 429 |
+| POST | `/api/v1/guilds/{slug}/join` | — (open guild, or accepting an invitation; 404 when a block stands between the player and the guild's owner) | — | 403, 404, 409 (full, already in a guild) |
+| POST, DELETE | `/api/v1/guilds/{slug}/requests` | — (ask to join, take the request back; 404 under the same block) | — | 403, 404, 409, 429 |
 | POST, DELETE | `/api/v1/guilds/{slug}/requests/{username}[/accept]` | — (officers answer a request) | — | 403, 404, 409 |
 | POST | `/api/v1/guilds/{slug}/invites` | `{handle}` (a friend of the inviter) | — | 403, 404, 409, 429 |
 | DELETE | `/api/v1/guilds/{slug}/invites[/{username}]` | — (decline yours, or take one back) | — | 403, 404 |
@@ -407,6 +407,7 @@ flowchart LR
 ## 18. Rate Limiting & Abuse Posture (API Level)
 
 - **Edge rate limiting** per identity and per IP on all endpoints, stricter on write/auth endpoints (`B1`); `429 RATE_LIMITED` on breach.
+- **What a budget is counted against**: a signed-in request's budget belongs to the account's university; a signed-out one is counted per address across the whole platform. The host a request was sent to never picks the bucket, so asking through another host does not start a fresh budget. Reads of guild pages and edits to the account carry budgets like every write.
 - **Cooldown is separate** from rate limiting, it's the fairness throttle on placement (`429 COOLDOWN_ACTIVE`), not an abuse control.
 - **Abuse hooks** (bot signals, suspicious patterns) sit at the boundary; specifics + thresholds are owned by `SECURITY.md` (`P-ABUSE-*`).
 

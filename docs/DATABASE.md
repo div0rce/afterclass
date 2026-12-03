@@ -103,7 +103,7 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 | `audit_log` | Broader append-only audit | id, tenant_id, actor_id, action, target_ref, reason, created_at | ✅ | DC4 | **truth (append-only)** |
 | `bans` | Bans/suspensions enforcement state | id, tenant_id, user_id, type, reason, starts_at, ends_at, actor_id | ✅ | DC4 | truth |
 | `user_stats` | Profile stat projection | tenant_id, user_id, canvas_id?, pixels_placed, surviving, favorite_color, longest_surviving, streak, scope | ✅ | DC2 | proj |
-| `leaderboard_entries` | Leaderboard projection | tenant_id, canvas_id/scope, category, user_id, score, rank, window | ✅ | DC2 | proj |
+| `leaderboard_exclusions` | Accounts staff keep off the scoreboards (`LEADERBOARDS.md`). Scores themselves are not stored: each board is read from `game_days` and `game_participation` | id, tenant_id, user_id, board_id, reason, created_by_user_id, created_at, lifted_at?, lifted_by_user_id?, lift_reason? | ✅ | DC4 | truth |
 | `analytics_aggregates` | Heatmap/analytics projection | tenant_id, canvas_id, metric, bucket, value | ✅ | DC1 | proj |
 | `archives` | Archive metadata + blob pointers | id, tenant_id, canvas_id, final_image_ref, stats_ref, replay_ref, sealed_at | ✅ | DC1 | truth |
 | `cooldown_samples` *(optional)* | Durable history of global cooldown values | tenant_id, canvas_id, value, sampled_at | ✅ | DC5/DC1 | proj |
@@ -135,7 +135,7 @@ erDiagram
   TENANTS ||--o{ AUDIT_LOG : scopes
   TENANTS ||--o{ BANS : scopes
   TENANTS ||--o{ USER_STATS : scopes
-  TENANTS ||--o{ LEADERBOARD_ENTRIES : scopes
+  TENANTS ||--o{ LEADERBOARD_EXCLUSIONS : scopes
   TENANTS ||--o{ ANALYTICS_AGGREGATES : scopes
   CANVASES ||--o| ARCHIVES : "sealed into"
   TENANTS ||--o{ IDEMPOTENCY_RECORDS : scopes
@@ -221,7 +221,7 @@ Projections are derived read models, all **rebuildable** from `pixel_events` (`D
 
 - **Current canvas projection (`pixels`)**: exactly **one row per `(canvas, x, y)`** (`DB-INV-10`), upserted on each placement; serves fast hover/snapshot reads. PK on `(canvas_id, x, y)`.
 - **User/profile stats (`user_stats`)**: per-user counters (placed, surviving, streak, favorite color) per term and lifetime; updated incrementally as events append, rebuildable on demand.
-- **Leaderboard stats (`leaderboard_entries`)**: ranked scores per category/window; refreshed from activity (cadence is a `PERFORMANCE.md` concern).
+- **Scoreboards**: no table of their own. Each board is one grouped read over `game_days` (per player, game and day) and `game_participation` (per player, game and season), which the placement path maintains and `scripts/recount-game-days.mjs` rebuilds from `pixel_events` (`LEADERBOARDS.md`).
 - **Heatmap/analytics (`analytics_aggregates`)**: bucketed aggregates (contested areas, hourly activity, color usage, density).
 
 Projections may be **maintained incrementally** in the placement transaction (for the hot `pixels` read model) or **recomputed by jobs** (for heavier analytics/leaderboards), the split is a performance choice; correctness rests on rebuildability.
@@ -257,7 +257,7 @@ Indexes are designed around the real query shapes (all tenant-scoped indexes lea
 | **Current pixel lookup** (hover/snapshot) | PK on `pixels(canvas_id, x, y)` |
 | **Pixel history** (per-cell story) | `pixel_events(canvas_id, x, y, seq)` |
 | **Event replay scans** (whole canvas, ordered) | `pixel_events(canvas_id, seq)` (clustering/partition-aligned) |
-| **Leaderboards** | `leaderboard_entries(tenant_id, canvas_id, category, score)` |
+| **Scoreboards** | `game_days(tenant_id, game_id, day)`; `game_participation(game_id, instance_id)` and `(tenant_id, game_id)` |
 | **Moderation/report queues** | `reports(tenant_id, status, created_at)`; `audit_log(tenant_id, created_at)` |
 | **Profiles** | `user_stats(tenant_id, user_id, scope)` |
 | **Tenant isolation filters** | `tenant_id` as the leading column on tenant-scoped indexes |
@@ -313,7 +313,7 @@ Mapping the `SYSTEM_CONTEXT.md` classes onto storage:
 | Class | Where it lives |
 | --- | --- |
 | **`DC1` public canvas data** | `pixel_events` (content), `pixels`, `analytics_aggregates`, `archives`, palette snapshots |
-| **`DC2` public handle / display identity** | `users.public_handle`/`display_name`; surfaced in `user_stats`, `leaderboard_entries`, attribution reads |
+| **`DC2` public handle / display identity** | `users.public_handle`/`display_name`; surfaced in `user_stats`, scoreboards, attribution reads |
 | **`DC3` private account identity** | `users.email`, internal ids, `memberships.verified_at`/status, `school_interests.notify_email`; **never** in public projections |
 | **`DC4` moderation / audit data** | `reports`, `moderation_actions`, `audit_log`, `bans`, `staff_actions` |
 | **`DC5` operational telemetry** | **Not** in the app DB — flows to observability; `cooldown_samples` is operational/analytics-grade, scrubbed of `DC3` |

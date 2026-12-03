@@ -2,7 +2,7 @@
 //
 //   GET  /api/v1/account/onboarding            what first run offers: its reward, the starter avatars
 //   POST /api/v1/account/onboarding/avatar     start with one of the free avatars
-//   POST /api/v1/account/onboarding/complete   finished or skipped: mark it, pay once, say where to go
+//   POST /api/v1/account/onboarding/complete   finished: mark it, pay once, say where to go (needs a verified phone where texts work)
 //   GET  /api/v1/tutorials/:gameId             the game's current tutorial, and whether it is done
 //   POST /api/v1/tutorials/:gameId/complete    done: recorded and paid once per game and version
 //
@@ -13,6 +13,7 @@ import type { art, domain, platform as contracts } from '@quad/core';
 import { currentGame, platformOrigin, platformRootFor, safeReturnUrl } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount } from './http.js';
+import { checkAchievements } from './achievements.js';
 
 /**
  * Each game's current tutorial version. Raise a number when the tutorial changes enough to be worth
@@ -71,12 +72,19 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/account/onboarding/complete', write, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
+      // An account needs its own verified phone number before first run can end. Where no text
+      // provider is configured no code can be sent, so there the rule cannot apply.
+      const phone = await platform.texts.preferences(account.userId);
+      if (phone.available && !phone.phone.verified) {
+        return fail(reply, request, 409, 'CONFLICT', 'Verify your phone number to finish setting up.', { reason: 'phone_required' });
+      }
       const now = platform.now();
       await repo.accounts.markOnboarded(account.userId, now);
       const paid =
         rewards.onboarding > 0
           ? await repo.economy.apply({ userId: account.userId, delta: rewards.onboarding, kind: 'onboarding', idempotencyKey: 'onboarding', memo: 'Welcome to Afterclass' }, undefined, now)
           : null;
+      await checkAchievements(platform, account.tenantId, account.userId);
       // The page was handed a checked destination, but a request is not the page: check it again.
       const wanted = body(request)['next'];
       const response: contracts.CompleteOnboardingResponse = {
@@ -110,6 +118,7 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       // Only the tutorial a player can actually see is completable: an old page is not paid for the new one.
       if (sent !== version) return fail(reply, request, 409, 'CONFLICT', 'That tutorial has been replaced. Reload to take the new one.');
       const granted = await repo.tutorials.complete({ userId: account.userId, gameId, tutorialId: TUTORIAL_ID, version, tickets: rewards.tutorial, now: platform.now() });
+      await checkAchievements(platform, account.tenantId, account.userId);
       noStore(reply);
       return reply.send({ gameId, version, completed: true, granted } satisfies contracts.CompleteTutorialResponse);
     });

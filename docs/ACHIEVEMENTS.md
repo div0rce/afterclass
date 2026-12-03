@@ -75,6 +75,9 @@ Days and streaks are counted in UTC from `game_days`, the same tally the weekly 
 | A guild left | The player who left |
 | Guild ownership transferred | The new owner |
 | A shop purchase (not a repeat of the same request) | The buyer |
+| An invite that qualifies (the invited player's first play) | The inviter |
+| First run completed (`POST /api/v1/account/onboarding/complete`) | The player |
+| A tutorial completed | The player |
 | `GET /api/v1/achievements` | The caller |
 
 A full check costs about twenty small queries, so a play triggers one only when it is the player's first play of the UTC day in that game, when their lifetime total in that game crosses a number some achievement asks for, or every tenth point. One read of `game_days` decides. The read is not atomic with the play, so a trigger can be missed under concurrency; it is then at most ten plays late, or settled by the page.

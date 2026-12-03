@@ -91,6 +91,8 @@ export async function guildSummaries(platform: Platform, rows: readonly GuildRow
 
 export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   const { repo, rewards } = platform;
+  // Both guild reads rank the whole university's guilds, so they get a budget like the scoreboards.
+  const read = { preHandler: platform.limit('guild-read', 120, 60) };
   const write = { preHandler: platform.limit('guild', 60, 60) };
   const found = { preHandler: platform.limit('guild-create', 5, 86_400) };
   const invite = { preHandler: platform.limit('guild-invite', 30, 3600) };
@@ -161,7 +163,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   return async (app) => {
-    app.get('/api/v1/guilds', async (request, reply) => {
+    app.get('/api/v1/guilds', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const q = cleanText(query(request)['q'], 32);
@@ -208,7 +210,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       return reply.status(201).send({ slug: result.slug });
     });
 
-    app.get('/api/v1/guilds/:slug', async (request, reply) => {
+    app.get('/api/v1/guilds/:slug', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const g = await repo.guilds.bySlug(account.tenantId, param(request, 'slug'));

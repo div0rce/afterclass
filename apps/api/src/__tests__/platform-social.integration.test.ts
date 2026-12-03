@@ -162,6 +162,9 @@ describe('what friends see', () => {
     expect((await call(world, ana, 'POST', '/api/v1/friends/ben/invite', { gameId: 'nope' })).status).toBe(422);
     expect((await call(world, ana, 'POST', '/api/v1/friends/ben/invite', { gameId: 'quad' })).status).toBe(201);
     expect((await call(world, ana, 'POST', '/api/v1/friends/ben/invite', { gameId: 'quad' })).body).toEqual({ status: 'already' });
+    // A new username is not a new sender.
+    expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'ana_again' })).status).toBe(200);
+    expect((await call(world, ana, 'POST', '/api/v1/friends/ben/invite', { gameId: 'quad' })).body).toEqual({ status: 'already' });
     expect(await prisma.notification.count({ where: { userId: ben.userId, type: 'game.invite' } })).toBe(1);
     expect(await prisma.notification.count({ where: { userId: cat.userId } })).toBe(0);
   });

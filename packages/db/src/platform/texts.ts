@@ -286,7 +286,7 @@ export function texts(db: Db) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('texts:verify', 0))`;
       const u = await tx.user.findUnique({ where: { id: userId }, select: { phoneVerifiedAt: true } });
       if (!u || u.phoneVerifiedAt) return { kind: 'has_phone' as const };
-      if ((await tx.textStop.count({ where: { phoneE164: input.phone } })) > 0) return { kind: 'stopped' as const };
+      const stopped = (await tx.textStop.count({ where: { phoneE164: input.phone } })) > 0;
       const counts = await tx.$queryRaw<Array<{ hour: number; day: number; number: number; today: number }>>`
         SELECT
           count(*) FILTER (WHERE user_id = ${userId} AND created_at > ${new Date(now.getTime() - 3_600_000)}::timestamp)::int AS hour,
@@ -296,6 +296,11 @@ export function texts(db: Db) {
         FROM text_messages WHERE category = 'verify' AND created_at > ${new Date(now.getTime() - DAY_MS)}::timestamp`;
       const c = counts[0] ?? { hour: 0, day: 0, number: 0, today: 0 };
       if (c.hour >= limits.perHour || c.day >= limits.perDay) return { kind: 'account_limit' as const };
+      if (stopped) {
+        // Nothing is sent, but the try is on the record: asking about numbers is limited like sending to them.
+        await tx.textMessage.create({ data: { userId, tenantId: input.tenantId, category: 'verify', kind: 'verify_code', status: 'suppressed', reason: 'stopped', toHash, createdAt: now } });
+        return { kind: 'stopped' as const };
+      }
       if (c.number >= limits.perNumberDay) return { kind: 'number_limit' as const };
       if (c.today >= limits.dailyCap) return { kind: 'cap' as const };
       const expiresAt = new Date(now.getTime() + input.ttlMs);

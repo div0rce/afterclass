@@ -288,6 +288,12 @@ export function guilds(db: Db) {
     }
   }
 
+  /** A block between a player and a guild's owner closes the guild's door to that player, either way round. */
+  async function ownerBlocks(tx: Tx, guildId: string, userId: string): Promise<boolean> {
+    const owner = await tx.guildMember.findFirst({ where: { guildId, role: 'owner' }, select: { userId: true } });
+    return owner !== null && (await blockedEither(tx, userId, owner.userId));
+  }
+
   /** Join a public guild, or any guild that invited you. */
   async function join(input: { tenantId: string; userId: string; slug: string; max: number; now: Date }): Promise<GuildResult> {
     try {
@@ -295,6 +301,7 @@ export function guilds(db: Db) {
         const g = await open(tx, input.tenantId, input.slug, input.userId);
         if (!g || g.status !== 'active') return 'not_found';
         if (g.role) return 'already';
+        if (await ownerBlocks(tx, g.id, input.userId)) return 'not_found';
         if (await inAnyGuild(tx, input.tenantId, input.userId)) return 'in_guild';
         const invite = await tx.guildRequest.findFirst({ where: { guildId: g.id, userId: input.userId, kind: 'invite', status: 'pending' }, select: { actorUserId: true } });
         if (g.visibility !== 'public' && !invite) return g.visibility === 'invite' ? 'not_found' : 'closed';
@@ -314,6 +321,7 @@ export function guilds(db: Db) {
       const g = await open(tx, input.tenantId, input.slug, input.userId);
       if (!g || g.status !== 'active' || g.visibility === 'invite') return 'not_found';
       if (g.role) return 'already';
+      if (await ownerBlocks(tx, g.id, input.userId)) return 'not_found';
       if (await inAnyGuild(tx, input.tenantId, input.userId)) return 'in_guild';
       if (g.visibility !== 'request') return 'closed';
       if ((await tx.guildRequest.count({ where: { userId: input.userId, kind: 'request', status: 'pending' } })) >= PLAYER_PENDING_REQUESTS) return 'too_many';

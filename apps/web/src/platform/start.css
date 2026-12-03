@@ -216,6 +216,11 @@
   font-size: 1.1rem;
 }
 
+.st-actions--stick {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+
 /* ---- Pick a look ---------------------------------------------------------------------------------------- */
 
 .st-looks {

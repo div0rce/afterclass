@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | Packages | `@quad/{core,config,db,realtime,render,ui,testing,eslint-config,tsconfig}` | `packages/*` |
 | Apps | `apps/api`, `apps/web` | `apps/*/src` populated |
-| API routes | admin · archives · auth · health · leaderboards · moderation · pixels · profiles · reports · session · ws | `apps/api/src/routes/*.ts` |
+| API routes | admin · archives · auth · health · moderation · pixels · reports · session · ws; accounts, profiles, scores and the rest of the platform under `platform/` | `apps/api/src/routes/*.ts`, `apps/api/src/platform/*.ts` |
 | Migrations | 4 additive (`init`, `nullable_event_new_color`, `index_pixel_events_actor`, `index_pixel_events_load`) | `packages/db/prisma/migrations/` |
 | Scripts | `load-gate.mjs`, `dr-drill.sh`, `check-migrations.mjs`, `e2e-canvas.mjs` | `scripts/` |
 | Deploy | `apps/{api,web}/Dockerfile`, `docker-compose.prod.yml`, `deploy/Caddyfile`, `.env.prod.example` | repo root + `deploy/` |
