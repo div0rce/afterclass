@@ -492,7 +492,11 @@ export function directorDecision(rules: Rules, i: DirectorInputs): DirectorDecis
   const no = (reason: DirectorReason): DirectorDecision => ({ fire: null, reason });
   if (!rules.enabled || !d.enabled) return no('disabled');
   if (i.events.some((e) => e.kind === 'finale' && isRunning(e, i.now))) return no('finale');
-  if (i.events.some((e) => isLive(e, i.now))) return no('event_running');
+  // Not while anything is announced or running, and not when something would begin before an event
+  // started now could end: two events never share a minute.
+  const { frenzy, supplyDrop, landRush } = rules.events;
+  const longest = Math.max(frenzy.announceSec + frenzy.durationSec, supplyDrop.announceSec + supplyDrop.durationSec, landRush.announceSec + landRush.durationSec) * 1000;
+  if (i.events.some((e) => e.announcedAt < i.now + longest && i.now < e.endsAt)) return no('event_running');
   const hour = localParts(i.now, i.timeZone).hour;
   const night = d.quietFromHour <= d.quietUntilHour ? hour >= d.quietFromHour && hour < d.quietUntilHour : hour >= d.quietFromHour || hour < d.quietUntilHour;
   if (night) return no('night');
@@ -503,7 +507,6 @@ export function directorDecision(rules: Rules, i: DirectorInputs): DirectorDecis
   if (i.notBefore !== null && i.now < i.notBefore) return no('gap');
   // Compare rates: the last 10 minutes against the hour's average 10 minutes.
   const recent = i.last10 * 6;
-  const { frenzy, supplyDrop, landRush } = rules.events;
   if (recent > i.last60 * (1 + d.highPct / 100)) return landRush.enabled ? { fire: 'land_rush', reason: 'busy' } : no('kind_disabled');
   // An hour with no placement at all and someone watching is as quiet as a canvas gets.
   if (recent < i.last60 * (1 - d.lowPct / 100) || i.last60 === 0) {

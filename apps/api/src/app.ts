@@ -7,6 +7,7 @@ import Fastify from 'fastify';
 import websocketPlugin from '@fastify/websocket';
 import cookiePlugin from '@fastify/cookie';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
+import { gameplay } from '@quad/core';
 import { SubscriptionRegistry } from '@quad/realtime';
 import errorsPlugin from './plugins/errors.js';
 import securityHeadersPlugin from './plugins/security-headers.js';
@@ -18,6 +19,9 @@ import tenantCorsPlugin from './plugins/tenant-cors.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
 import { makeHealthRoutes, type ReadinessCheck } from './routes/health.js';
 import { makePixelRoutes } from './routes/pixels.js';
+import { makeGameAdminRoutes, makeGameRoutes } from './routes/game.js';
+import { rulesLoader } from './services/game-facts.js';
+import { createGame } from './services/gameplay.js';
 import { makeWsRoutes } from './routes/ws.js';
 import { makeSessionRoutes } from './routes/session.js';
 import { makeModerationRoutes } from './routes/moderation.js';
@@ -58,6 +62,18 @@ export interface BuildAppOptions {
   /** Placement dependencies (repository + cooldown policy). When provided, the pixel routes are
    *  registered. Wired from the DB driver adapter at the composition root, or injected in tests. */
   readonly placement?: PlacementDeps;
+  /**
+   * Quad's arcade rules: the battery, power-ups, events and the director (docs/GAMEPLAY.md). Left
+   * out, placement is the plain cooldown and nothing else, exactly as with the emergency switch off.
+   */
+  readonly gameplay?: {
+    /** The rules before any tenant override. Default: `gameplay.DEFAULT_RULES`. */
+    readonly defaults?: gameplay.Rules;
+    /** Signed-in players connected to a canvas. Default: this node's WebSocket subscriptions. */
+    readonly players?: (canvasId: string) => number;
+    /** The dice for power-up grants and the director, uniform in [0, 1). Default: the server's. */
+    readonly random?: () => number;
+  };
   /** Auth wiring. When provided (with placement), the session cookie resolves `request.principal`;
    *  otherwise `principal` stays null (pre-auth posture). The verification front-door (magic link)
    *  that issues sessions is a follow-on; this is the validation + placement-gating half. */
@@ -235,13 +251,28 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const placementRateLimit = makeRateLimit(limiter, { ...placeBudget, bucket: 'place' });
     // Quad reports each accepted placement to the platform: one point for the player's day.
     const live = platform;
+    const registry = new SubscriptionRegistry();
+    const defaults = opts.gameplay?.defaults ?? gameplay.DEFAULT_RULES;
+    const rules = opts.gameplay ? rulesLoader(opts.placement.repo.game, defaults, (message) => app.log.warn(message)) : undefined;
+    const judged: PlacementDeps = { ...opts.placement, ...(rules ? { rules } : {}), ...(opts.gameplay?.random ? { random: opts.gameplay.random } : {}) };
     const placement: PlacementDeps = live
-      ? { ...opts.placement, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, key: `quad:${p.canvasId}:${p.seq}`, score: 1, at: p.at }) }
-      : opts.placement;
+      ? { ...judged, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, key: `quad:${p.canvasId}:${p.seq}`, score: 1, at: p.at }) }
+      : judged;
     await app.register(makePixelRoutes(placement, placementRateLimit));
+    const game = createGame({
+      placement,
+      rules: rules ?? (() => Promise.resolve(gameplay.PLAIN_RULES)),
+      defaults,
+      players: opts.gameplay?.players ?? ((canvasId) => registry.playerCount(canvasId)),
+      ...(live ? { texts: live.texts } : {}),
+      warn: (message, err) => app.log.warn({ err }, message),
+    });
+    // The listener runs `quad.tick()` on a timer; tests call it directly.
+    app.decorate('quad', game);
+    await app.register(makeGameRoutes(game, placementRateLimit));
+    if (opts.gameplay && opts.auth) await app.register(makeGameAdminRoutes(game));
     await app.register(makeSessionRoutes(opts.placement.repo));
     await app.register(makeArchiveRoutes(opts.placement.repo));
-    const registry = new SubscriptionRegistry();
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));
     app.addHook('onClose', async () => {
       unsubscribeBus();

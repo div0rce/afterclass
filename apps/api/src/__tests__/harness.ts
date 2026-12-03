@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus } from '@quad/realtime';
-import { buildApp } from '../app.js';
+import { buildApp, type BuildAppOptions } from '../app.js';
 import { AuthService } from '../auth/auth-service.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryVerificationStore } from '../auth/verification-store.js';
@@ -93,12 +93,15 @@ export interface World {
   readonly texts: Texts;
   /** Every warning the text service raised, as it would be logged (message and error together). */
   readonly warnings: string[];
+  /** Everything the app published for WebSocket subscribers, in order. */
+  readonly published: unknown[];
 }
 
 export const SITE_URL = `http://${PLATFORM_HOST}`;
 
 /** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null } = {}): Promise<World> {
+/** `cooldownMs` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules. */
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; gameplay?: NonNullable<BuildAppOptions['gameplay']> } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -122,10 +125,14 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
     onSignIn: inviteSignIn({ repo: platformRepo, quad, now: () => new Date(clock.now) }),
   });
   const logs = over.logs;
+  const bus = new InMemoryRealtimeBus();
+  const published: unknown[] = [];
+  bus.subscribe((m) => void published.push(m.message));
   const app = await buildApp({
     // A test that reads the log gets every line the app would write.
     ...(logs ? { logger: { level: 'debug', stream: { write: (line: string) => void logs.push(line) } } } : {}),
-    placement: { repo: quad, cooldownMs: 0, now: () => new Date(clock.now), bus: new InMemoryRealtimeBus() },
+    placement: { repo: quad, cooldownMs: over.cooldownMs ?? 0, now: () => new Date(clock.now), bus },
+    ...(over.gameplay ? { gameplay: over.gameplay } : {}),
     auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600 },
     platform: {
       repo: platformRepo,
@@ -138,7 +145,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
     },
     authRateLimit: { limit: 10_000, windowSec: 60 },
   });
-  return { app, mail, sessions, clock, sms, texts, warnings };
+  return { app, mail, sessions, clock, sms, texts, warnings, published };
 }
 
 export interface Player {

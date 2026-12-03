@@ -24,7 +24,7 @@ const STATUS: Record<dto.ErrorCode, number> = {
   INTERNAL: 500,
 };
 
-function sendError(
+export function sendError(
   reply: FastifyReply,
   request: FastifyRequest,
   code: dto.ErrorCode,

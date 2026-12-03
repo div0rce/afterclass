@@ -421,12 +421,12 @@ export function createGameplayRepository(db: Db) {
     },
 
     /** Replace a tenant's overrides. Call inside `audited`. `next` sees what is stored now, under a row lock. */
-    async saveRules(tx: Tx, tenantId: string, actorUserId: string, next: (current: unknown) => Prisma.InputJsonObject | null): Promise<boolean> {
+    async saveRules(tx: Tx, tenantId: string, actorUserId: string, next: (current: unknown) => Record<string, unknown> | null): Promise<boolean> {
       await tx.$executeRaw`INSERT INTO quad_rules (tenant_id, overrides, updated_at) VALUES (${tenantId}, '{}'::jsonb, now()) ON CONFLICT (tenant_id) DO NOTHING`;
       const [row] = await tx.$queryRaw<Array<{ overrides: unknown }>>`SELECT overrides FROM quad_rules WHERE tenant_id = ${tenantId} FOR UPDATE`;
       const overrides = next(row?.overrides ?? {});
       if (!overrides) return false;
-      await tx.quadRules.update({ where: { tenantId }, data: { overrides, updatedBy: actorUserId } });
+      await tx.quadRules.update({ where: { tenantId }, data: { overrides: overrides as Prisma.InputJsonObject, updatedBy: actorUserId } });
       return true;
     },
 
@@ -526,6 +526,11 @@ export function createGameplayRepository(db: Db) {
       }
     },
 
+    /** Forget decisions older than `before`: the record explains recent behaviour, it is not history. */
+    async pruneDecisions(canvasId: string, before: Date): Promise<number> {
+      return (await db.quadDirectorDecision.deleteMany({ where: { canvasId, minute: { lt: before } } })).count;
+    },
+
     async decisions(canvasId: string, limit: number): Promise<DecisionRow[]> {
       return db.quadDirectorDecision.findMany({ where: { canvasId }, orderBy: { minute: 'desc' }, take: limit, select: { minute: true, fired: true, reason: true, inputs: true, eventId: true } });
     },
@@ -545,6 +550,17 @@ export function createGameplayRepository(db: Db) {
     /** Everyone who has placed on a canvas: who an "event starting" text is offered to. */
     async players(canvasId: string, limit: number): Promise<string[]> {
       return (await db.quadPlayerState.findMany({ where: { canvasId }, take: limit, select: { userId: true } })).map((r) => r.userId);
+    },
+
+    /** When the season on this canvas ends (the Finale counts back from it). Null: no end set. Call inside `audited`. */
+    async setCanvasEnd(tx: Tx, canvasId: string, endsAt: Date | null): Promise<void> {
+      await tx.canvas.update({ where: { id: canvasId }, data: { endsAt } });
+    },
+
+    /** An active member of a university by username, for staff tools. */
+    async memberByHandle(tenantId: string, handle: string): Promise<string | null> {
+      const user = await db.user.findFirst({ where: { handleKey: handle.toLowerCase(), memberships: { some: { tenantId, status: 'active' } } }, select: { id: true } });
+      return user?.id ?? null;
     },
 
     /**

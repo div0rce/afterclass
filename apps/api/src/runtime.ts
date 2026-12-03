@@ -74,6 +74,8 @@ export interface RuntimeApp {
    * Absent when no text provider is configured. The listener (index.ts) calls it on a timer.
    */
   readonly dispatchTexts?: () => Promise<void>;
+  /** One pass of Quad's game tick (the director, zones, texts). The listener calls it on a timer. */
+  readonly tickGame?: () => Promise<void>;
 }
 
 export interface RuntimeAppOptions {
@@ -275,7 +277,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     logger: opts.logger ?? true,
     trustProxy: TRUST_PROXY,
     ...(readinessChecks.length ? { readinessChecks } : {}),
-    ...(placement ? { placement } : {}),
+    ...(placement ? { placement, gameplay: {} } : {}),
     ...(platformRepo
       ? {
           platform: {
@@ -322,11 +324,13 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   textsWarn = (message, err) => app.log.warn({ err }, message);
   if (textsNote) app.log.info(textsNote);
 
+  const quad = app.quad;
   const dispatcher = texts?.available ? texts : undefined;
   const lock = platformRepo?.texts;
   return {
     app,
     cleanups,
+    ...(quad ? { tickGame: () => quad.tick() } : {}),
     ...(dispatcher && lock
       ? {
           dispatchTexts: async () => {

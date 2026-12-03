@@ -2,7 +2,11 @@
 // SERVER's clock; `now` is that clock when the answer was written, so a client can show countdowns
 // without trusting its own.
 import type { GameEvent, PlayerView, Rect } from './play.js';
-import type { PowerupKind, Rules } from './rules.js';
+import type { EventKind, PowerupKind, Rules } from './rules.js';
+
+/** What players call things: the banner, the slots, the rules sheet and the texts all say these. */
+export const EVENT_NAMES: Readonly<Record<EventKind, string>> = { power_hour: 'Power Hour', finale: 'Finale', frenzy: 'Frenzy', land_rush: 'Land Rush', supply_drop: 'Supply Drop' };
+export const POWERUP_NAMES: Readonly<Record<PowerupKind, string>> = { second_wind: 'Second Wind', burst: 'Burst', shield: 'Shield' };
 
 export interface ShieldView extends Rect {
   readonly id: string;
@@ -59,6 +63,8 @@ export interface AdminDecision {
 export interface AdminOverview {
   readonly now: number;
   readonly canvasId: string | null;
+  /** When the season ends, if an end is set: the Finale counts back from it. */
+  readonly endsAt: number | null;
   /** The tenant's rules as stored (not reduced by the emergency switch), the defaults, and what may be changed. */
   readonly rules: Rules;
   readonly defaults: Rules;
