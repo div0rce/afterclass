@@ -13,6 +13,7 @@ import type { art, domain, platform as contracts } from '@quad/core';
 import { currentGame, platformOrigin, platformRootFor, safeReturnUrl } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount } from './http.js';
+import { checkAchievements } from './achievements.js';
 
 /**
  * Each game's current tutorial version. Raise a number when the tutorial changes enough to be worth
@@ -77,6 +78,7 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
         rewards.onboarding > 0
           ? await repo.economy.apply({ userId: account.userId, delta: rewards.onboarding, kind: 'onboarding', idempotencyKey: 'onboarding', memo: 'Welcome to Afterclass' }, undefined, now)
           : null;
+      await checkAchievements(platform, account.tenantId, account.userId);
       // The page was handed a checked destination, but a request is not the page: check it again.
       const wanted = body(request)['next'];
       const response: contracts.CompleteOnboardingResponse = {
@@ -110,6 +112,7 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       // Only the tutorial a player can actually see is completable: an old page is not paid for the new one.
       if (sent !== version) return fail(reply, request, 409, 'CONFLICT', 'That tutorial has been replaced. Reload to take the new one.');
       const granted = await repo.tutorials.complete({ userId: account.userId, gameId, tutorialId: TUTORIAL_ID, version, tickets: rewards.tutorial, now: platform.now() });
+      await checkAchievements(platform, account.tenantId, account.userId);
       noStore(reply);
       return reply.send({ gameId, version, completed: true, granted } satisfies contracts.CompleteTutorialResponse);
     });

@@ -93,6 +93,48 @@ function Game({ game, mine }: { readonly game: platform.ProfileGame; readonly mi
   );
 }
 
+/** What they have unlocked: the two totals and the newest few by name. */
+function Trophies({ held, own }: { readonly held: NonNullable<platform.PlayerProfile['achievements']>; readonly own: boolean }): ReactElement {
+  return (
+    <Section
+      title="Achievements"
+      action={
+        own ? (
+          <Link className="ac-dim ac-small" href="/achievements">
+            See all
+          </Link>
+        ) : null
+      }
+    >
+      <div className="ac-card ac-played" style={{ '--game': 'var(--room)' } as CSSProperties}>
+        <dl className="ac-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+          <div>
+            <dt>Unlocked</dt>
+            <dd>
+              {held.unlocked} <small>of {held.total}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Points</dt>
+            <dd>{held.points.toLocaleString('en-US')}</dd>
+          </div>
+        </dl>
+        {held.recent.length > 0 ? (
+          <ul className="ac-facts">
+            {held.recent.map((a) => (
+              <li key={a.id}>
+                <Sprite name="star" size={14} /> {a.name}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="ac-dim ac-small">{own ? 'Nothing unlocked yet. Your first pixel is the easy one.' : 'Nothing unlocked yet.'}</p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 /** The part of your own profile nobody else sees. */
 function Private({ player }: { readonly player: Player }): ReactElement {
   return (
@@ -282,6 +324,7 @@ export default function ProfilePage(): ReactElement {
             ) : (
               <>
                 {own ? <Private player={player} /> : null}
+                {profile.achievements ? <Trophies held={profile.achievements} own={own} /> : null}
                 <Section title="Games">
                   {profile.games && profile.games.length > 0 ? (
                     <div className="ac-stack">

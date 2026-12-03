@@ -22,6 +22,7 @@ import { clearReferralCookie, REFERRAL_COOKIE } from '../auth/cookies.js';
 import { cleanRef } from '../routes/auth.js';
 import type { Platform } from './platform.js';
 import type { Play } from './play.js';
+import { checkAchievements } from './achievements.js';
 import { cardsOf, fail, noStore, requireAccount } from './http.js';
 
 /**
@@ -92,9 +93,9 @@ export function inviteSignIn(deps: Deps): (event: SignInEvent) => Promise<void> 
 }
 
 /** A follow-up to every reported play (play.ts): settle the invites that were waiting on it. */
-export function qualifyInvites(platform: Platform, play: Play): Promise<void> {
+export async function qualifyInvites(platform: Platform, play: Play): Promise<void> {
   const reward = CAMPAIGNS.get(play.gameId)?.reward;
-  return platform.repo.invites.qualify({
+  const inviters = await platform.repo.invites.qualify({
     tenantId: play.tenantId,
     userId: play.userId,
     gameId: play.gameId,
@@ -103,6 +104,8 @@ export function qualifyInvites(platform: Platform, play: Play): Promise<void> {
     rewards: platform.rewards.referral,
     ...(reward ? { reward } : {}),
   });
+  // The play follow-up checks the player; an invite moves the inviter's numbers instead.
+  for (const inviter of inviters) await checkAchievements(platform, play.tenantId, inviter);
 }
 
 const day = (at: Date): string => at.toISOString().slice(0, 10);
