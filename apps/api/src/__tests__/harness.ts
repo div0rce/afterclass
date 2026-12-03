@@ -8,6 +8,7 @@ import { AuthService } from '../auth/auth-service.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryVerificationStore } from '../auth/verification-store.js';
 import type { MailMessage } from '../auth/mail.js';
+import { inviteSignIn } from '../platform/invites.js';
 import { mergeRewards } from '../platform/rewards.js';
 import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.js';
 import { createTexts, type Texts } from '../platform/texts/service.js';
@@ -118,7 +119,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
     sessions,
     verificationTtlSeconds: 900,
     sessionTtlSeconds: over.sessionTtlSeconds ?? 3600,
-    onSignIn: (event) => platformRepo.accounts.ensureDefaults(event.userId),
+    onSignIn: inviteSignIn({ repo: platformRepo, quad, now: () => new Date(clock.now) }),
   });
   const logs = over.logs;
   const app = await buildApp({

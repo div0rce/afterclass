@@ -1,0 +1,278 @@
+/* apps/web — the invite room: three seats, a link to hand over, and the lifetime track. Loaded with
+   invite.tsx, after rooms.css, and built from the same tokens (--room is the room's lime). */
+
+/* ---- The promise: three seats ---------------------------------------------------------------------- */
+
+.inv-goal {
+  gap: 16px;
+}
+
+.inv-goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inv-goal-head h2 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.inv-count {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inv-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 1.6vw, 16px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inv-slot {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 8px 14px;
+  border: 2px dashed var(--line);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.inv-slot .ac-avatar,
+.inv-slot-face {
+  margin-bottom: 6px;
+}
+
+.inv-slot-face {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 22%;
+  background: var(--deck-2);
+  color: var(--dim);
+}
+
+.inv-slot strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inv-slot-state {
+  color: var(--dim);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* A friend who has followed the link but not played yet holds the seat without filling it. */
+.inv-slot--waiting {
+  border-color: var(--room);
+}
+
+.inv-slot--waiting .ac-avatar {
+  opacity: 0.55;
+}
+
+.inv-slot--played {
+  border-style: solid;
+  border-color: var(--room);
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.inv-slot--played .inv-slot-state {
+  color: inherit;
+}
+
+.inv-slot--played .inv-slot-face {
+  background: var(--room-ink);
+  color: var(--room);
+}
+
+.inv-unlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--deck-2);
+  font-weight: 800;
+}
+
+.inv-unlock > .ac-sprite {
+  color: var(--room);
+}
+
+.inv-unlock--done {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.inv-unlock--done .ac-sprite {
+  color: inherit;
+}
+
+/* ---- The link and the three ways to hand it over ---------------------------------------------------- */
+
+.inv-share {
+  display: grid;
+  gap: 14px;
+}
+
+.inv-link {
+  text-overflow: ellipsis;
+}
+
+.inv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 10px;
+}
+
+/* Thumb-sized, and they share the row evenly however many there are. */
+.inv-actions .ac-btn {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 50px;
+}
+
+/* ---- Lifetime track: a path, lit as far as you have come --------------------------------------------- */
+
+.inv-tally strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.inv-track {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inv-stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  min-height: 68px;
+}
+
+/* The path between one stop and the next. */
+.inv-stop + .inv-stop::before {
+  content: '';
+  position: absolute;
+  bottom: calc(50% + 22px);
+  left: 20px;
+  width: 4px;
+  height: calc(100% - 44px);
+  background: var(--line);
+}
+
+.inv-stop.is-lit::before {
+  background: var(--room);
+}
+
+.inv-node {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  color: var(--dim);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.1rem;
+}
+
+.inv-stop.is-lit .inv-node {
+  border-color: var(--room);
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.inv-prize {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+.inv-prize-at {
+  flex-basis: 100%;
+  color: var(--dim);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.inv-stop.is-lit .inv-prize-at {
+  color: var(--room);
+}
+
+.inv-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 800;
+}
+
+.inv-item-art {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--deck-2);
+  overflow: hidden;
+}
+
+.inv-each .ac-tix {
+  color: var(--paper);
+}
+
+/* A ticket amount inside a sentence sits on the sentence's baseline. */
+p > .ac-tix {
+  align-items: baseline;
+}
+
+p > .ac-tix .ac-sprite {
+  transform: translateY(2px);
+}
+
+/* ---- Friends you brought in -------------------------------------------------------------------------- */
+
+.inv-badge {
+  padding: 5px 10px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  color: var(--dim);
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.inv-badge--played {
+  border-color: var(--room);
+  background: var(--room);
+  color: var(--room-ink);
+}

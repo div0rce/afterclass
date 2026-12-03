@@ -18,18 +18,18 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | A6 | Existing Quad accounts carry over with data, ownership and history | done | A1 | `scripts/check-legacy-migration.sh` (22 assertions over seeded pre-platform rows); legacy `quad_session` cookie upgraded in place |
 | A7 | Session expiry, revocation, sign out everywhere, logout on every subdomain | done | A2 | `apps/api/src/__tests__/platform-auth.integration.test.ts` (expiry, sign out on every host, sign out everywhere, suspended member) |
 | A8 | Cookie protections (HttpOnly, Secure, SameSite) and CSRF protection | done | A2 | `apps/api/src/__tests__/platform-auth.integration.test.ts` (cookie attributes; cross-site and form-encoded writes refused) |
-| A9 | Referral attribution survives the sign-in redirects | in progress | A3, H1 | Invite cookie set by the proxy (`apps/web/src/platform/routes.test.ts`) and carried through sign-in; crediting lands with H2 |
+| A9 | Referral attribution survives the sign-in redirects | done | A3, H1 | Invite cookie set by the proxy (`apps/web/src/platform/routes.test.ts`), carried through sign-in, read and cleared by the API (`AUTHENTICATION.md` §9a). `apps/api/src/__tests__/platform-invites.integration.test.ts` |
 | A10 | Globally unique username | done | A1 | `apps/api/src/__tests__/platform-auth.integration.test.ts` (taken, reserved and malformed usernames); unique index on `handleKey` |
 
 ## B. Platform onboarding (brief §3)
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| B1 | First-run flow: username, avatar, how Afterclass works, friends and guilds, invites, notifications | planned | A, E, F | |
-| B2 | Completion stored on the server; returning players skip it; customization skippable | planned | B1 | |
+| B1 | First-run flow: username, avatar, how Afterclass works, friends and guilds, invites, notifications | in progress | A, E, F | `/start`: name with live availability, starter avatar, how Afterclass works, invite link, release email (`FRONTEND.md` §9b); walked in Chrome at 375×812 and 1280×800. Friends, guilds and notifications steps are not part of it yet. `apps/api/src/__tests__/platform-onboarding.integration.test.ts` |
+| B2 | Completion stored on the server; returning players skip it; customization skippable | done | B1 | `POST /api/v1/account/onboarding/complete` (once, paid once, validated destination); onboarded players are sent on. `apps/api/src/__tests__/platform-onboarding.integration.test.ts` |
 | B3 | Verified phone number (code by SMS), kept separate from marketing consent | done (off in production, see blockers) | A1 | `platform-texts.integration.test.ts`, `texts/rules.test.ts`, `texts/transport.test.ts`; `NOTIFICATIONS.md` §1–§2. Verifying turns no switch on; each opt-in stores the disclosure version shown |
-| B4 | Text friends an invite link through the phone's own messaging app | planned | H1 | |
-| B5 | Optional release notifications (opt-in only) | planned | B1 | |
+| B4 | Text friends an invite link through the phone's own messaging app | done | H1 | `sms:` link with a prefilled message on `/invite` and in first run; no contact access (`apps/web/src/platform/invite.tsx`) |
+| B5 | Optional release notifications (opt-in only) | done | B1 | Unticked box in first run, saved to `consents.releaseEmail`; skipping leaves it off. `apps/api/src/__tests__/platform-onboarding.integration.test.ts` |
 
 ## C. Quad (brief §4, §5)
 
@@ -39,7 +39,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | C2 | Desktop experience preserved or improved | done | C1 | App bar kept; the rail carries every control, so nothing covers the board; a live-feed row flies to its pixel; exact RGB entry is now exact. The desk pass of `scripts/e2e-canvas.mjs` (select, wheel zoom, drag pan, pinch, color mixer, layout contract) |
 | C3 | Quad guild pages and navigation removed; guilds live on Afterclass | planned | G | |
 | C4 | Existing guild data kept as history; members' active guild carried over | planned | G1 | |
-| C5 | Game onboarding framework: steps, interactions, completion per player, game and version | planned | A1 | |
+| C5 | Game onboarding framework: steps, interactions, completion per player, game and version | in progress | A1 | Completion per player, game and version: `GET` and `POST /api/v1/tutorials/{gameId}`. Steps and interactions are the game's to build. `apps/api/src/__tests__/platform-onboarding.integration.test.ts` |
 | C6 | Quad tutorial on a practice canvas, taught by doing, replayable | planned | C1, C5 | |
 
 ## D. Profile (brief §6)
@@ -86,12 +86,12 @@ Every requirement of the platform brief, its status, what it depends on, and the
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| H1 | Permanent personal invite link; share, copy, text | planned | A1 | |
-| H2 | Platform referral: credit after the new account is verified and plays; one referrer per account; existing accounts never count; lifetime milestones | planned | H1, E2 | |
-| H3 | Game referral: "Invite three friends. Unlock a reward. Every game."; resets per game instance; existing players who have not joined that instance count | planned | H1 | |
-| H4 | Combined attribution: both progress independently and idempotently | planned | H2, H3 | |
-| H5 | Integrity: no self-referral, duplicates or alias farming; no contact access | planned | H2 | |
-| H6 | Quad reward | planned | H3 | Ticket-yield buff and cosmetics; a cooldown reduction is forbidden by `P-COOL-6` (ADR-0011) |
+| H1 | Permanent personal invite link; share, copy, text | done | A1 | `GET /api/v1/invites`; `/invite` with Share, Text a friend and Copy. `apps/api/src/__tests__/platform-invites.integration.test.ts` |
+| H2 | Platform referral: credit after the new account is verified and plays; one referrer per account; existing accounts never count; lifetime milestones | done | H1, E2 | `apps/api/src/__tests__/platform-invites.integration.test.ts` (qualifies once, parallel first plays, existing accounts, milestones exactly once) |
+| H3 | Game referral: "Invite three friends. Unlock a reward. Every game."; resets per game instance; existing players who have not joined that instance count | done | H1 | `apps/api/src/__tests__/platform-invites.integration.test.ts` (existing players count, already played never counts, resets with a new canvas) |
+| H4 | Combined attribution: both progress independently and idempotently | done | H2, H3 | `apps/api/src/__tests__/platform-invites.integration.test.ts` (a new account through a game link counts for both; replayed and parallel requests pay once) |
+| H5 | Integrity: no self-referral, duplicates or alias farming; no contact access | done | H2 | Rules and reasons in `INVITES.md` §5. `apps/api/src/__tests__/platform-invites.integration.test.ts` (self, other domain, +tag, older twin, suspended inviter, daily ceiling, other university); `apps/api/src/platform/invites.test.ts` |
+| H6 | Quad reward | in progress | H3 | The platform half is done: reaching the goal pays the tickets and writes one `game_buffs` row (`rally`, value 1) for the canvas. What the row does inside Quad is Quad's rule and is not built here. Ticket-yield buff and cosmetics; a cooldown reduction is forbidden by `P-COOL-6` (ADR-0011) |
 
 ## I. Achievements and collectibles (brief §14)
 

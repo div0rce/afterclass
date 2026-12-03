@@ -11,6 +11,7 @@ import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './au
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
 import { CATALOG } from './platform/catalog.js';
+import { inviteSignIn } from './platform/invites.js';
 import { loadRewards } from './platform/rewards.js';
 import { DEFAULT_TEXTS_CONFIG, loadTextsConfig } from './platform/texts/rules.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
@@ -266,7 +267,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       sessions: sessionStore,
       verificationTtlSeconds: VERIFICATION_TTL_SECONDS,
       sessionTtlSeconds: SESSION_TTL_SECONDS,
-      onSignIn: (event) => platform.accounts.ensureDefaults(event.userId),
+      onSignIn: inviteSignIn({ repo: platformRepo, quad: placement.repo, now: () => new Date() }),
     });
   }
 

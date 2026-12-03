@@ -65,6 +65,9 @@ model User {
   profileVisibility     String    @default("public") // public | friends | private
   friendRequestPolicy   String    @default("everyone") // everyone | nobody
   activityVisibility    String    @default("nobody") // friends | nobody (opt-in: off until the player turns it on)
+  // sha256 of "<university>:<mailbox name without a +tag>": equal for two addresses of one person.
+  // Only ever compared, to refuse invite credit for yourself (docs/INVITES.md). DC3 like `email`.
+  identityKey           String?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -103,6 +106,8 @@ model User {
   textPreference    TextPreference?
   textConsents      TextConsent[]
   textMessages      TextMessage[]
+
+  @@index([identityKey])
 }
 
 model Membership {

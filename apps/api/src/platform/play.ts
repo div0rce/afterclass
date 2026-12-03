@@ -5,6 +5,7 @@
 // Everything that follows a play is best-effort and safe to repeat. A failure here is logged and
 // never undoes or fails the move itself, which the game has already committed.
 import type { platform as contracts } from '@quad/core';
+import { qualifyInvites } from './invites.js';
 import type { Platform } from './platform.js';
 import { checkAchievements, playCouldUnlock } from './achievements.js';
 import type { RewardsConfig } from './rewards.js';
@@ -75,8 +76,8 @@ export function earnByPlaying(rewards: RewardsConfig): { readonly ways: readonly
   return { ways: ways.filter((w) => w.tickets > 0), kinds, cap };
 }
 
-/** In order. Add a step here when a system needs to hear about plays. Keep `checkIt` last: it judges what the earlier steps wrote. */
-const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, checkIt];
+/** In order. Add a step here when a system needs to hear about plays. Invites read what `countIt` wrote; keep `checkIt` last: it judges what the earlier steps wrote. */
+const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, qualifyInvites, checkIt];
 
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
   for (const step of FOLLOW_UPS) {

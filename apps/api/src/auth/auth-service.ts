@@ -23,6 +23,8 @@ export interface AuthTenant {
 export interface SignInEvent {
   readonly userId: string;
   readonly tenantId: string;
+  /** The verified address. Private: used to derive the account's identity key, never stored again or logged. */
+  readonly email: string;
   /** True when this sign-in created the account. */
   readonly created: boolean;
   readonly ref?: string;
@@ -123,7 +125,7 @@ export class AuthService {
     if (this.#deps.onSignIn) {
       // Attribution and defaults are best-effort: a failure there must not lock a player out.
       await this.#deps
-        .onSignIn({ userId: user.id, tenantId: pending.tenantId, created, ...(pending.ref ? { ref: pending.ref } : {}) })
+        .onSignIn({ userId: user.id, tenantId: pending.tenantId, email: pending.email, created, ...(pending.ref ? { ref: pending.ref } : {}) })
         .catch(() => undefined);
     }
     const sessionId = await this.#deps.sessions.create({ userId: user.id, tenantId: pending.tenantId }, this.#deps.sessionTtlSeconds);

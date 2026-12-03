@@ -67,6 +67,8 @@ Routes are tenant-scoped (the active tenant is resolved upstream, mechanism in `
 | **Report flow** | Client dialog | `B2` | Submits report intent (REST) | Available to participants (`P-JOURNEY-6`) |
 | **Moderator / admin surfaces** | Client **UI shells only** | `B3` (role-gated UX) | Submit intents (REST); read queues | **Authority is server-side**; gating is UX, not security (`FE-INV-10`) |
 | **Terms / Privacy** (`/terms`, `/privacy`) | Server-rendered, static | Public | None | Mirror `TERMS.md` and `PRIVACY.md` (the docs are authoritative); linked from sign-in |
+| **First run** (`/start`, platform host) | Client | Signed in | `GET /account/onboarding`, `PATCH /account`, `GET /players/{handle}` (is the name free), `GET /invites`, `POST /account/onboarding/complete` | Where a new account lands after sign-in (§9b). No rooms or tabs around it |
+| **Invite** (`/invite`, platform host) | Client | Signed in | `GET /invites` | "Invite three friends. Unlock a reward. Every game." Seats, link with Share / Text a friend / Copy, lifetime track, friends brought in (`INVITES.md`). Styles in `src/platform/invite.css` |
 | **Afterclass homepage** (`/` on `AFTERCLASS_PLATFORM_HOST` only) | Server-rendered + two client islands (release countdown; Quad's animated mural, shared with its welcome hero) | Public | Game registry (`src/platform/games.ts`, read per request); no API calls | Parent-platform page, not a tenant page: other paths on that host redirect to `/`. Features the live game with PLAY NOW, then the season's covers (`src/platform/covers.tsx`, drawn in code) with release dates; only a playable game is ever a link. The mural is the same client-side simulation as the Rutgers hero, **not canvas data**. See `MULTI_TENANCY.md` §12a |
 | **Afterclass rooms** (platform host: `/shop`, `/locker`, `/friends`, `/guilds`, `/guilds/<address>`, `/u/<username>`, `/notifications`, `/settings`) | Client pages inside the platform shell (`src/app/(platform)`), built from one kit (`src/platform/ui.tsx`, `social.tsx`, `wardrobe.tsx`, `rooms.css`, `social.css`, `shop.css`, `locker.css`) | Afterclass account | Account API (`API.md` §12a) and the ticket economy (`API.md` §12.1, `ECONOMY.md`) through `src/platform/api.ts` | Every action is decided again on the server; menus and confirmations are native `popover` and `<dialog>`; a room owns one color; a price, a balance or a count on screen is always the server's; no chat, no feed, no presence |
 
@@ -217,6 +219,25 @@ Rules that hold in every arrangement:
 - **Cell lines** are painted in device pixels on an overlay, only once cells are at least 10px, so they stay hairlines at any zoom.
 
 `scripts/e2e-canvas.mjs` holds this screen to its contract in a real browser at a desk and on a phone (§17).
+
+### 9b. First run (`/start`)
+
+A new account is sent here after sign-in (`afterSignIn`, `src/auth/auth-client.ts`: `onboarded: false` goes to `/start?next=...`). It is the first minute of the game, not a form: one thing per screen, the player card they are building in view the whole way, and the reward for finishing printed on it. Code: `src/platform/start.tsx`, styles `src/platform/start.css`.
+
+| Step | What happens | Required |
+| --- | --- | --- |
+| **Pick your name** | The username field. The card's mark redraws from the name on every keystroke; a beat after typing stops the page asks whether the name is free and says so under the field and on its border. Saving is still what decides (409 means taken). | Yes |
+| **Pick a look** | The free avatars in the catalog (`GET /account/onboarding`), or keep the mark. The card wears the choice before it is saved. With no free avatars the step is left out and the count of steps says so. | Skip |
+| **How Afterclass works** | Three small scenes with one line each: a new game every week, one account and wallet, tickets for playing. | Skip |
+| *(optional phone step)* | Reserved: its place is marked in the `STEPS` list. | Skip |
+| **Bring friends?** | The player's invite link with Share, Text a friend and Copy, and one unticked box, "Email me when a new game comes out" (`consents.releaseEmail`, saved the moment it is ticked). | Skip |
+
+- **Skip** skips the step it is on. On the last step, Skip and the button both end first run.
+- **Ending.** `POST /account/onboarding/complete` marks first run done, pays once and answers with where to go: the validated `next`, or the current game. A player who is already onboarded and opens `/start` is sent on the same way without seeing a step.
+- **A reload keeps the place.** The step is kept in session storage (per tab, gone with it); the name and avatar are already on the server. Without storage the flow resumes just after the name; without a name it starts at the name.
+- **Phones first.** One column. On the name step the button shares the field's row, so whatever an on-screen keyboard leaves in view of the field it leaves of the button; elsewhere the way on is a wide button under the thumb with Skip beside it. Inputs are 16px or larger (no zoom on focus), targets are 50px or taller.
+- **Motion.** A short rise when a step arrives, a pop when the card changes, and the three scenes. Each decorates a state that is complete without it, and all of it is off under `prefers-reduced-motion`.
+- **Focus.** A new step moves focus to its heading, so a keyboard and a screen reader start where the eye does.
 
 ---
 

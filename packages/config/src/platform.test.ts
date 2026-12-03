@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPlatformHost, isTrustedHost, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
+import { isPlatformHost, isTrustedHost, platformOrigin, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
 import { isValidHandle, rejectName } from './names.js';
 import { resolveTenantByEmailDomain } from './tenants.js';
 
@@ -31,6 +31,19 @@ describe('platform hosts', () => {
     expect(sessionCookieDomain('rutgers.localhost', env)).toBeUndefined();
     expect(sessionCookieDomain('notafterclass.lol', env)).toBeUndefined();
     expect(platformRootFor('a.b.afterclass.lol', env)).toBe('afterclass.lol');
+  });
+
+  it('builds player-facing origins from the configured hosts, never from the request host', () => {
+    expect(platformOrigin('afterclass.lol', undefined, env)).toBe('https://afterclass.lol');
+    expect(platformOrigin('quad.afterclass.lol:443', undefined, env)).toBe('https://afterclass.lol');
+    expect(platformOrigin('afterclass.lol', 'quad', env)).toBe('https://quad.afterclass.lol');
+    // Local development is plain http and keeps its port.
+    expect(platformOrigin('quad.afterclass.localhost:3152', undefined, env)).toBe('http://afterclass.localhost:3152');
+    expect(platformOrigin('afterclass.localhost:3152', 'quad', env)).toBe('http://quad.afterclass.localhost:3152');
+    // A host outside the platform, a forged one or none at all still yields the platform's own root.
+    for (const host of ['rutgers.example.edu', 'evil.example:8080', 'afterclass.lol.evil.example', '', null]) {
+      expect(platformOrigin(host, undefined, env), String(host)).toBe('https://afterclass.lol');
+    }
   });
 });
 
