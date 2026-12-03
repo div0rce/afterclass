@@ -298,6 +298,9 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
       if (result.kind === 'insufficient') {
         return fail(reply, request, 409, 'CONFLICT', 'That would take the balance below zero.', { balance: result.balance });
       }
+      if (result.kind === 'applied') {
+        await repo.staff.audit({ actorId: account.userId, action: 'tickets.adjust', targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, delta, reason } });
+      }
       noStore(reply);
       // A repeat of the same key reports the adjustment that was made the first time.
       return reply.send({ handle: target.handle, delta: result.delta, balance: result.balance } satisfies contracts.AdjustTicketsResponse);
@@ -318,6 +321,7 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
       const result = await repo.economy.refund({ userId: target.userId, itemId, staffUserId: account.userId, reason, now: platform.now() });
       noStore(reply);
       if (result.kind === 'ok') {
+        await repo.staff.audit({ actorId: account.userId, action: 'tickets.refund', targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, item: itemId, refunded: result.refunded, reason } });
         return reply.send({ handle: target.handle, itemId, refunded: result.refunded, balance: result.balance } satisfies contracts.RefundItemResponse);
       }
       if (result.kind === 'not_owned') return fail(reply, request, 404, 'NOT_FOUND', 'That player does not own that item.');

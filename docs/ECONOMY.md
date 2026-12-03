@@ -35,6 +35,7 @@ override and restart the API. A file that cannot be read falls back to the defau
 | Your own first play, if you joined through a link | `referral.welcome` | 100 | `referral.referred` |
 | Lifetime invite milestones | `referral.milestone` | 100, 300, 1,000, 2,500 at 1, 3, 10, 25 friends | `referral.milestones` |
 | A game's invite goal, once per season | `referral.game` | 150 | `referral.gameTickets` |
+| A prize in a free event | `event.prize` | set per finishing place on each event by an admin, up to 100,000 a player | — (`EVENTS.md` §6) |
 | Staff grant | `adjustment` | any, up to 100,000 a time | — |
 | Refund of a purchase | `shop.refund` | what was paid | — |
 
@@ -94,6 +95,7 @@ what it refers to (`refType`, `refId`) and a short memo shown in the player's hi
 | Refund | `refund:<item>:<purchase key>` | A purchase is refunded at most once. |
 | Staff adjustment | `adjust:<staff member>:<Idempotency-Key header>` | A double-clicked grant lands once. |
 | Founding a guild | `guild:create:<guild>` | One charge per guild. |
+| Event prize | `event:<event>:<entry>` | One prize per player per entry, however often results are made final. A guild entry pays each member of its roster under the same key. |
 
 ## 5. Buying
 
@@ -135,12 +137,18 @@ Only bought items can be refunded: a granted item is `409 not_bought`, a free on
 A creator keeps the share already paid on a refunded sale; taking it back is a separate adjustment
 with its own reason.
 
+Community items reach the shop through the workshop's review queue, and staff can take one down
+again, with or without refunding its buyers (`WORKSHOP.md` §4, §5). The creator's dashboard reads
+units sold and tickets earned straight from the `creator.sale` lines of this ledger.
+
 ## 8. Known limits
 
 - A refunded guild emblem stays on a guild that is already flying it.
 - A reticle can be worn but Quad's game screen does not draw it yet.
-- The staff endpoints are rate limited per staff account; they are not listed in a general staff
-  audit table, only in the ledger itself.
+- The staff endpoints are rate limited per staff account. An adjustment and a refund each also leave
+  a line in `staff_actions` (`tickets.adjust`, `tickets.refund`) for the staff desk's activity list.
+  That line is written just after the ledger entry, not in its transaction: the ledger is the record
+  of the tickets, the staff line is an index to it.
 - Lifetime earnings count every credit, including refunds and staff grants.
 
 ## Document Control

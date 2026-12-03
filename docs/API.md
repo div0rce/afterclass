@@ -299,6 +299,32 @@ Free competitions inside the caller's university. Where an event stands (`state`
 
 No endpoint takes an entry fee or pays a cash prize, and none exists to withdraw anything: prizes are tickets and catalog items.
 
+### 12.4 Afterclass: workshop
+
+Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/workshop` | participant | own university | — | `WorkshopResponse` (limits, the caller's submissions with status, review note, units sold, tickets earned) | 401,429 | `WORKSHOP` |
+| POST | `/api/v1/workshop` | participant | own university | `SubmitWorkshopItemCommand` | `{id, status: "pending"}` (201) | 401,**409** (`too_many_pending`),413,415,422,429 | `WORKSHOP` |
+| GET | `/api/v1/staff/workshop` | moderator | own university | `status` (`pending` by default) | `StaffWorkshopResponse` | 401,403 | `WORKSHOP` |
+| POST | `/api/v1/staff/workshop/{id}/approve` | moderator | own university | `{note?}` | `{status: "active"}` | 401,403 (own submission),404,409 (already decided) | `WORKSHOP` |
+| POST | `/api/v1/staff/workshop/{id}/reject` | moderator | own university | `{note}` | `{status: "rejected"}` | 401,403,404,409,422 | `WORKSHOP` |
+| POST | `/api/v1/staff/workshop/{id}/remove` | moderator; `refund: true` needs admin | own university | `{note, hide?, refund?}` | `{status: "retired" \| "removed", refunded?}` | 401,403,404,409 (not in the shop),422 | `WORKSHOP` |
+
+### 12.5 Afterclass: staff desk
+
+What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every one checks the caller's role on the server; none trusts a client's idea of who is staff.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/staff/reports` | moderator | own university | `status` (`open` by default) | `StaffReportsResponse`; each row carries the reported player card, guild or item | 401,403 | `MODERATION` |
+| POST | `/api/v1/staff/reports/{id}` | moderator | own university | `{status: "resolved" \| "dismissed"}` | `{status}` | 401,403,404,422 | `MODERATION` |
+| POST | `/api/v1/staff/guilds/{slug}/{suspend\|restore\|disband}` | moderator | own university | `{reason}` | `{ok}` | 401,403,404,422 | `MODERATION` |
+| GET | `/api/v1/staff/scores/exclusions` | moderator | own university | — | `StaffExclusionsResponse` (who is off which board, why, by whom) | 401,403 | `LEADERBOARDS` |
+| PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422 | `LEADERBOARDS` |
+| GET | `/api/v1/staff/activity` | moderator | own university | `limit` (1–100) | `StaffActivityResponse` (recent `staff_actions` by this university's staff: what, on what, who, why) | 401,403 | `MODERATION` |
+
 ---
 
 ## 13. Endpoint Specs by Group (Architecture Level)

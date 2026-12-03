@@ -192,16 +192,36 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
           const target = await repo.accounts.findByHandle(account.tenantId, param(request, 'handle'));
           if (!target) return fail(reply, request, 404, 'NOT_FOUND', 'No player with that username.');
           const change = { tenantId: account.tenantId, userId: target.userId, boardId, reason, byUserId: account.userId };
+          const record = (action: string): Promise<void> =>
+            repo.staff.audit({ actorId: account.userId, action, targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, board: boardId, reason } });
           if (method === 'PUT') {
             await repo.scores.exclude(change);
+            await record('scores.exclude');
             return reply.send({ excluded: true, board: boardId });
           }
           if (!(await repo.scores.lift({ ...change, now: platform.now() }))) {
             return fail(reply, request, 404, 'NOT_FOUND', 'That player is not removed from that board.');
           }
+          await record('scores.restore');
           return reply.send({ excluded: false, board: boardId });
         },
       });
     }
+
+    // Everyone currently removed from a board of this university, newest first.
+    app.get('/api/v1/staff/scores/exclusions', async (request, reply) => {
+      const account = requireStaff(request, reply);
+      if (!account) return reply;
+      const rows = await repo.scores.exclusions(account.tenantId);
+      const cards = await repo.accounts.cards(rows.flatMap((r) => [r.userId, r.createdByUserId]));
+      noStore(reply);
+      return reply.send({
+        exclusions: rows.flatMap((r) => {
+          const handle = cards.get(r.userId)?.handle;
+          const by = cards.get(r.createdByUserId)?.handle;
+          return handle ? [{ handle, board: r.boardId, reason: r.reason, ...(by ? { by } : {}), at: r.createdAt.toISOString() }] : [];
+        }),
+      } satisfies contracts.StaffExclusionsResponse);
+    });
   };
 }

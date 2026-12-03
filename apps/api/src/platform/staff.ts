@@ -2,9 +2,9 @@
 // shop item; moderators see the queue for their own university and act on it. Every staff action
 // needs a reason and is written to the append-only record of the thing it touched.
 import type { FastifyPluginAsync } from 'fastify';
-import type { platform as contracts } from '@quad/core';
+import type { art, platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
-import { body, cleanText, fail, noStore, param, query, requireAccount, requireStaff } from './http.js';
+import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff, toCard } from './http.js';
 
 const TARGETS: readonly contracts.ReportTarget[] = ['item', 'guild', 'player'];
 const REASONS: readonly contracts.ReportReason[] = ['abuse', 'impersonation', 'copyright', 'spam', 'other'];
@@ -52,19 +52,36 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       for (const r of rows) {
         let target = r.targetId;
         let label = r.targetId;
+        // The reported thing itself goes along, so staff judge what they can see and not a name.
+        let shown: Pick<contracts.StaffReport, 'card' | 'guild' | 'item'> = {};
         if (r.targetType === 'guild') {
           const g = guilds.find((x) => x.id === r.targetId);
-          if (g) [target, label] = [g.slug, g.name];
+          if (g) {
+            [target, label] = [g.slug, g.name];
+            shown = { guild: { name: g.name, ...(g.tag ? { tag: g.tag } : {}), ...(g.description ? { description: g.description } : {}), status: g.status } };
+          }
         } else if (r.targetType === 'player') {
-          const handle = cards.get(r.targetId)?.handle;
-          if (handle) [target, label] = [handle, `@${handle}`];
+          const card = cards.get(r.targetId);
+          if (card) {
+            [target, label] = [card.handle, `@${card.handle}`];
+            shown = { card: toCard(card) };
+          }
         } else {
-          label = (await repo.economy.getItem(r.targetId))?.name ?? r.targetId;
+          const item = await repo.economy.getItem(r.targetId);
+          if (item) {
+            label = item.name;
+            shown = {
+              item: {
+                kind: item.kind as art.ItemKind, name: item.name, ...(item.description ? { description: item.description } : {}), art: item.art as art.ItemArt,
+                status: item.status, source: item.source, ...(item.creatorHandle ? { creator: item.creatorHandle } : {}),
+              },
+            };
+          }
         }
         const reporter = cards.get(r.reporterUserId)?.handle;
         reports.push({
           id: r.id, targetType: r.targetType as contracts.ReportTarget, target, label, reason: r.reason as contracts.ReportReason,
-          ...(r.note ? { note: r.note } : {}), ...(reporter ? { reporter } : {}), at: r.createdAt.toISOString(),
+          ...(r.note ? { note: r.note } : {}), ...(reporter ? { reporter } : {}), at: r.createdAt.toISOString(), ...shown,
         });
       }
       noStore(reply);
@@ -76,8 +93,34 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const status = body(request)['status'];
       if (status !== 'resolved' && status !== 'dismissed') return fail(reply, request, 422, 'VALIDATION_ERROR', 'A report is closed as "resolved" or "dismissed".');
-      const closed = await repo.staff.resolveReport({ tenantId: account.tenantId, id: param(request, 'id'), status, byUserId: account.userId, now: platform.now() });
-      return closed ? reply.send({ status }) : fail(reply, request, 404, 'NOT_FOUND', 'That report is not open.');
+      const id = param(request, 'id');
+      const closed = await repo.staff.resolveReport({ tenantId: account.tenantId, id, status, byUserId: account.userId, now: platform.now() });
+      if (!closed) return fail(reply, request, 404, 'NOT_FOUND', 'That report is not open.');
+      await repo.staff.audit({ actorId: account.userId, action: status === 'resolved' ? 'report.resolve' : 'report.dismiss', targetType: 'report', targetId: id, details: { label: 'a report' } });
+      return reply.send({ status });
+    });
+
+    // What this university's staff did lately, on anything: the desk's activity list.
+    app.get('/api/v1/staff/activity', async (request, reply) => {
+      const account = requireStaff(request, reply);
+      if (!account) return reply;
+      const rows = await repo.staff.activity(account.tenantId, intParam(query(request)['limit'], 50, 1, 100));
+      const cards = await repo.accounts.cards(rows.map((r) => r.actorId));
+      const text = (details: unknown, key: string): string | undefined => {
+        const value = details && typeof details === 'object' ? (details as Record<string, unknown>)[key] : undefined;
+        return typeof value === 'string' && value ? value : undefined;
+      };
+      noStore(reply);
+      return reply.send({
+        entries: rows.map((r) => {
+          const by = cards.get(r.actorId)?.handle;
+          const reason = text(r.details, 'reason');
+          return {
+            id: r.id, action: r.action, targetType: r.targetType, target: text(r.details, 'label') ?? r.targetId,
+            ...(by ? { by } : {}), ...(reason ? { reason } : {}), at: r.createdAt.toISOString(),
+          };
+        }),
+      } satisfies contracts.StaffActivityResponse);
     });
 
     // Suspend takes a guild out of sight until its owner fixes it; restore brings it back; disband ends it.
@@ -97,6 +140,7 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
           ? await repo.guilds.disband({ tenantId: account.tenantId, actorId: account.userId, slug, allow: () => true, reason, now })
           : await repo.guilds.setStatus({ tenantId: account.tenantId, actorId: account.userId, slug, status: action === 'suspend' ? 'suspended' : 'active', reason });
       if (result !== 'ok' || !guild) return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
+      await repo.staff.audit({ actorId: account.userId, action: `guild.${action}`, targetType: 'guild', targetId: guild.id, details: { label: guild.name, reason } });
       // Acting on a guild answers the reports about it.
       if (action !== 'restore') {
         await repo.staff.resolveReportsAbout({ tenantId: account.tenantId, targetType: 'guild', targetId: guild.id, status: 'resolved', byUserId: account.userId, now });

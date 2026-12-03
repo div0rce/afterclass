@@ -70,8 +70,9 @@ export function workshop(db: Db) {
    * What each of a creator's items sold and earned, read from the ledger: one `creator.sale` line
    * per paid sale, naming the item. There is no counter to drift from it.
    */
-  async function sales(userId: string): Promise<Map<string, { sold: number; earned: number }>> {
-    const rows = await db.ledgerEntry.groupBy({ by: ['refId'], where: { userId, kind: 'creator.sale' }, _count: { _all: true }, _sum: { delta: true } });
+  async function sales(of: { readonly userId: string } | { readonly itemIds: readonly string[] }): Promise<Map<string, { sold: number; earned: number }>> {
+    const where = 'userId' in of ? { userId: of.userId } : { refId: { in: [...of.itemIds] } };
+    const rows = await db.ledgerEntry.groupBy({ by: ['refId'], where: { ...where, kind: 'creator.sale' }, _count: { _all: true }, _sum: { delta: true } });
     return new Map(rows.flatMap((r) => (r.refId ? [[r.refId, { sold: r._count._all, earned: r._sum.delta ?? 0 }] as const] : [])));
   }
 
