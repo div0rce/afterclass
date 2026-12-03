@@ -27,6 +27,7 @@ override and restart the API. A file that cannot be read falls back to the defau
 | A pixel placed on Quad | `quad.place` | 5 | `quad.placement` |
 | First pixel of the UTC day on Quad | `quad.first_of_day` | 20 | `quad.firstOfDay` |
 | Daily cap on the two rows above together | (limit, not an entry) | 150 | `quad.dailyCap` |
+| An achievement unlocked | `achievement` | 25 to 500, set on each achievement; paid once, keyed `ach:<id>` | — (`apps/api/src/platform/achievements.ts`, `ACHIEVEMENTS.md`) |
 | A community item of yours is bought | `creator.sale` | 70% of the price, rounded down | `creator.shareBps` (7000) |
 | Staff grant | `adjustment` | any, up to 100,000 a time | — |
 | Refund of a purchase | `shop.refund` | what was paid | — |

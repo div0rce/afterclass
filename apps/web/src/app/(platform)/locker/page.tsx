@@ -46,6 +46,7 @@ function lineTitle(line: platform.LedgerLine): string {
   if (line.kind === 'shop.refund') return `Refund: ${memo}`;
   if (line.kind === 'creator.sale') return `Sold ${memo}`;
   if (line.kind === 'guild.create') return `Started the guild ${memo}`;
+  if (line.kind === 'achievement') return `Unlocked ${memo}`;
   if (line.kind === 'adjustment') return memo ? `Adjustment: ${memo}` : 'Adjustment';
   return memo || line.kind;
 }

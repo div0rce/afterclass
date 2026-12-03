@@ -70,7 +70,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | F2 | Block and unblock; privacy controls | done | F1 | Block and unblock from Friends and from a profile; who may send requests is a privacy setting. `apps/api/src/__tests__/platform-social.integration.test.ts` (a blocked player cannot find, add or invite) |
 | F3 | Notifications for requests and acceptances | done | F1, K1 | Inbox entries for requests and acceptances (`apps/web/src/app/(platform)/notifications/page.tsx`); `apps/api/src/__tests__/platform-social.integration.test.ts` |
 | F4 | Invite friends to games and guilds; see friends' achievements | in progress | F1, G, I | Invite a friend to the current game (one per friend, per game, per day) and to your guild; friends' achievements land with I |
-| F5 | Friends-only leaderboards | planned | F1, J | |
+| F5 | Friends-only leaderboards | done | F1, J | `scope=friends` on every player board; `apps/api/src/__tests__/platform-scores.integration.test.ts` ("friends scope"); `/scores` page |
 
 ## G. Guilds (brief §8)
 
@@ -79,7 +79,7 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | G1 | Create with unique name and tag, emblem, description, visibility | done | A1 | Founding sheet with name, tag, description, who can join and an emblem designer (`apps/web/src/platform/guild-ui.tsx`); founding costs tickets through the ledger. `apps/api/src/__tests__/platform-guilds.integration.test.ts` |
 | G2 | Invitations, join requests, roles, member management, ownership transfer, leave, remove | done | G1 | Guild page: join, ask, invite friends, accept or decline, officers, hand-over, leave, remove, disband, each confirmed and each decided again on the server. `apps/api/src/__tests__/platform-guilds.integration.test.ts` |
 | G3 | Discovery, guild profile, history, statistics | done | G1 | `/guilds` (search and list), guild page with week score, rank, all-time score, badges, trophies and a members-only log |
-| G4 | Guild leaderboards with scoring that does not reward size alone; progression | in progress | G1, J | A guild's week is its top scorers, each capped (`rewards.guild.scoreTop`, `scoreMemberCap`); the roster shows what each member adds. Guild boards land with J |
+| G4 | Guild leaderboards with scoring that does not reward size alone; progression | in progress | G1, J | A guild's week is its top scorers, each capped (`rewards.guild.scoreTop`, `scoreMemberCap`); the roster shows what each member adds. Board `guilds` ranks guilds by it and `scope=guild` ranks players inside one: `apps/api/src/__tests__/platform-scores.integration.test.ts`. Progression is not built |
 | G5 | Integrity: server-side permission checks, name rules, reporting, invite rate limits, admin intervention, audit events | in progress | G2 | Permissions, name and tag rules, reports, invitation limits, staff suspend/restore/disband and the audit log are enforced and tested on the server (`platform-guilds.integration.test.ts`); the staff desk screen lands with K5 |
 
 ## H. Referrals (brief §12)
@@ -97,17 +97,17 @@ Every requirement of the platform brief, its status, what it depends on, and the
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| I1 | Event-driven achievement engine, rewards issued exactly once | planned | E2 | |
-| I2 | Achievements across games, social, referrals, shop, events; Quad participation record | planned | I1 | |
-| I3 | Unlock notifications | planned | I1, K1 | |
+| I1 | Event-driven achievement engine, rewards issued exactly once | done | E2 | `docs/ACHIEVEMENTS.md`; `apps/api/src/__tests__/platform-achievements.integration.test.ts` (threshold, paid once, ten racing checks, late item granted once); `/achievements` page |
+| I2 | Achievements across games, social, referrals, shop, events; Quad participation record | in progress | I1 | 30 definitions across all six groups, including the first-canvas record. Checked after plays, friendships and guild changes (`apps/api/src/__tests__/platform-achievements.integration.test.ts`); shop, invite, event and setup code still has to call the check (`docs/ACHIEVEMENTS.md` §3) |
+| I3 | Unlock notifications | in progress | I1, K1 | One notification per unlock, written with it (`apps/api/src/__tests__/platform-achievements.integration.test.ts`); shown wherever the inbox is (K1) |
 
 ## J. Leaderboards (brief §13)
 
 | ID | Requirement | Status | Depends on | Evidence |
 | --- | --- | --- | --- | --- |
-| J1 | Per game, weekly, all-time; achievements; referrals; cross-game score | planned | I1, H2 | |
-| J2 | University, friends-only and guild scopes | planned | F1, G1 | |
-| J3 | Pagination, ties, inactive accounts, disqualification; computed from real activity only | planned | J1 | |
+| J1 | Per game, weekly, all-time; achievements; referrals; cross-game score | in progress | I1, H2 | Boards `quad.placed` (week, season, all), `quad.standing`, `points` (the one cross-game score), `invites`, `guilds`: `apps/api/src/__tests__/platform-scores.integration.test.ts`; `docs/LEADERBOARDS.md`. The invites board stays empty until H2 qualifies referrals |
+| J2 | University, friends-only and guild scopes | done | F1, G1 | `apps/api/src/__tests__/platform-scores.integration.test.ts` (friends, guild, another university never appears) |
+| J3 | Pagination, ties, inactive accounts, disqualification; computed from real activity only | done | J1 | `apps/api/src/platform/ranking.test.ts`; `apps/api/src/__tests__/platform-scores.integration.test.ts` (ties, paging, suspended and unnamed accounts, blocks, staff removal and return, recount from the event log) |
 
 ## K. Events, creator marketplace, moderation (brief §11, §15)
 

@@ -6,6 +6,7 @@ import { economy } from './economy.js';
 import { guilds } from './guilds.js';
 import { progress } from './progress.js';
 import { schools } from './schools.js';
+import { scores } from './scores.js';
 import { social } from './social.js';
 import { staff } from './staff.js';
 import { texts } from './texts.js';
@@ -17,6 +18,7 @@ export function createPlatformRepository(db: Db) {
     guilds: guilds(db),
     progress: progress(db),
     schools: schools(db),
+    scores: scores(db),
     social: social(db),
     staff: staff(db),
     texts: texts(db),
@@ -29,6 +31,7 @@ export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, Ledger
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
+export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
 export type {

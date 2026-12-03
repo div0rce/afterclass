@@ -10,6 +10,7 @@ import type { GuildAllow, GuildResult, GuildRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cardsOf, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildInvite } from './texts/messages.js';
+import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 
 const { DEFAULT_GUILD_EMBLEM, DEFAULT_GUILD_PERMISSIONS, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES, guildCan } = contracts;
 
@@ -61,6 +62,33 @@ const REFUSALS: Record<Exclude<GuildResult, 'ok'>, readonly [number, dto.ErrorCo
   not_friends: [403, 'FORBIDDEN', 'You can invite friends only.'],
 };
 
+/** Guilds as lists show them: name, tag, emblem (with shop art resolved), size and this week's score. */
+export async function guildSummaries(platform: Platform, rows: readonly GuildRow[], scores: ReadonlyMap<string, { score: number }>): Promise<Map<string, contracts.GuildSummary>> {
+  const emblems = rows.map((g) => emblemOf(g.emblem));
+  const art = await platform.repo.guilds.emblemArt(emblems.flatMap((e) => (e.itemId ? [e.itemId] : [])));
+  return new Map(
+    rows.map((g, i) => {
+      const { itemId, ...preset } = emblems[i] ?? DEFAULT_GUILD_EMBLEM;
+      // An emblem item taken down by moderation falls back to the preset shape.
+      const shown = itemId && art.has(itemId) ? { ...preset, itemId, art: art.get(itemId) as contracts.GuildEmblem['art'] } : preset;
+      return [
+        g.id,
+        {
+          slug: g.slug,
+          name: g.name,
+          ...(g.tag ? { tag: g.tag } : {}),
+          emblem: shown as contracts.GuildEmblem,
+          ...(g.description ? { description: g.description } : {}),
+          visibility: g.visibility as contracts.GuildVisibility,
+          members: g.members,
+          capacity: platform.rewards.guild.maxMembers,
+          weekScore: scores.get(g.id)?.score ?? 0,
+        },
+      ];
+    }),
+  );
+}
+
 export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   const { repo, rewards } = platform;
   const write = { preHandler: platform.limit('guild', 60, 60) };
@@ -86,30 +114,14 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
     return repo.guilds.scores(tenantId, currentGame().id, since, rewards.guild.scoreTop, rewards.guild.scoreMemberCap);
   }
 
-  async function summaries(rows: readonly GuildRow[], scores: ReadonlyMap<string, { score: number }>): Promise<Map<string, contracts.GuildSummary>> {
-    const emblems = rows.map((g) => emblemOf(g.emblem));
-    const art = await repo.guilds.emblemArt(emblems.flatMap((e) => (e.itemId ? [e.itemId] : [])));
-    return new Map(
-      rows.map((g, i) => {
-        const { itemId, ...preset } = emblems[i] ?? DEFAULT_GUILD_EMBLEM;
-        // An emblem item taken down by moderation falls back to the preset shape.
-        const shown = itemId && art.has(itemId) ? { ...preset, itemId, art: art.get(itemId) as contracts.GuildEmblem['art'] } : preset;
-        return [
-          g.id,
-          {
-            slug: g.slug,
-            name: g.name,
-            ...(g.tag ? { tag: g.tag } : {}),
-            emblem: shown as contracts.GuildEmblem,
-            ...(g.description ? { description: g.description } : {}),
-            visibility: g.visibility as contracts.GuildVisibility,
-            members: g.members,
-            capacity: rewards.guild.maxMembers,
-            weekScore: scores.get(g.id)?.score ?? 0,
-          },
-        ];
-      }),
-    );
+  const summaries = (rows: readonly GuildRow[], scores: ReadonlyMap<string, { score: number }>) => guildSummaries(platform, rows, scores);
+
+  /** A new member may have earned something, and at a size some achievement names, so has everyone. */
+  async function afterJoin(tenantId: string, userId: string): Promise<void> {
+    const mine = await repo.guilds.membership(tenantId, userId);
+    const roster = mine ? await repo.guilds.roster(mine.guildId) : [];
+    const everyone = ACHIEVEMENTS.some((a) => a.stat === 'guildSize' && a.need === roster.length);
+    for (const id of everyone ? roster.map((m) => m.userId) : [userId]) await checkAchievements(platform, tenantId, id);
   }
 
   /** Validate the editable fields of a create or update. Returns the patch, or a message to refuse with. */
@@ -192,6 +204,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       });
       if (result.kind === 'insufficient') return fail(reply, request, 409, 'CONFLICT', `Founding a guild costs ${rewards.guild.createCost} tickets.`);
       if (result.kind !== 'ok') return answer(reply, request, result.kind);
+      await checkAchievements(platform, account.tenantId, account.userId);
       return reply.status(201).send({ slug: result.slug });
     });
 
@@ -301,6 +314,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const result = await repo.guilds.leave({ tenantId: account.tenantId, userId: account.userId, now: platform.now() });
       if (result === 'not_member') return fail(reply, request, 404, 'NOT_FOUND', 'You are not in a guild.');
+      if (result === 'ok') await checkAchievements(platform, account.tenantId, account.userId);
       return answer(reply, request, result);
     });
 
@@ -308,7 +322,9 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/guilds/:slug/join', write, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      return answer(reply, request, await repo.guilds.join({ tenantId: account.tenantId, userId: account.userId, slug: param(request, 'slug'), max: rewards.guild.maxMembers, now: platform.now() }));
+      const result = await repo.guilds.join({ tenantId: account.tenantId, userId: account.userId, slug: param(request, 'slug'), max: rewards.guild.maxMembers, now: platform.now() });
+      if (result === 'ok') await afterJoin(account.tenantId, account.userId);
+      return answer(reply, request, result);
     });
 
     app.post('/api/v1/guilds/:slug/requests', ask, async (request, reply) => {
@@ -333,10 +349,12 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const target = await player(request, reply, account, param(request, 'handle'));
       if (!target) return reply;
-      return answer(reply, request, await repo.guilds.decide({
+      const result = await repo.guilds.decide({
         tenantId: account.tenantId, actorId: account.userId, slug: param(request, 'slug'), targetId: target.userId, accept: true,
         max: rewards.guild.maxMembers, allow: may('approve'), now: platform.now(),
-      }));
+      });
+      if (result === 'ok') await afterJoin(account.tenantId, target.userId);
+      return answer(reply, request, result);
     });
 
     app.delete('/api/v1/guilds/:slug/requests/:handle', write, async (request, reply) => {
@@ -411,7 +429,9 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const target = await player(request, reply, account, body(request)['handle']);
       if (!target) return reply;
-      return answer(reply, request, await repo.guilds.transfer({ tenantId: account.tenantId, actorId: account.userId, slug: param(request, 'slug'), targetId: target.userId }));
+      const result = await repo.guilds.transfer({ tenantId: account.tenantId, actorId: account.userId, slug: param(request, 'slug'), targetId: target.userId });
+      if (result === 'ok') await checkAchievements(platform, account.tenantId, target.userId);
+      return answer(reply, request, result);
     });
   };
 }

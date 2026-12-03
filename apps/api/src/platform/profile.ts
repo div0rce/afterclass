@@ -12,6 +12,7 @@ import type { art, platform as contracts } from '@quad/core';
 import { colorHexForValue, colorNameForValue, getGame, listTenants, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, intParam, isStaff, noStore, param, query, requireAccount, toCard } from './http.js';
+import { achievementSummary } from './achievements.js';
 
 /** The headline numbers each game puts on a profile. A game with no entry shows only its dates. */
 const GAME_STATS: Readonly<Record<string, (platform: Platform, tenantId: string, userId: string) => Promise<contracts.GameStat[]>>> = {
@@ -58,7 +59,9 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       noStore(reply);
       if (!open) return reply.send({ card: toCard(card), relation, limited: true } satisfies contracts.PlayerProfile);
 
-      const [friends, played] = await Promise.all([repo.social.friendIds(account.tenantId, found.userId), repo.progress.gamesPlayed(found.userId)]);
+      const [friends, played, unlocked] = await Promise.all([
+        repo.social.friendIds(account.tenantId, found.userId), repo.progress.gamesPlayed(found.userId), repo.progress.unlocked(found.userId),
+      ]);
       // "Last played" is activity: the owner sees their own, friends see it only when it is shared.
       const showLast = self || (row.activityVisibility === 'friends' && relation === 'friend');
       const games = await Promise.all(
@@ -89,6 +92,7 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
           : {}),
         friends: friends.length,
         games,
+        achievements: achievementSummary(unlocked),
       };
       return reply.send(response);
     });

@@ -227,6 +227,13 @@ export interface PlayerProfile {
   readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: GuildRole };
   readonly friends?: number;
   readonly games?: readonly ProfileGame[];
+  /** What they have unlocked: counts, points and the newest few. */
+  readonly achievements?: {
+    readonly unlocked: number;
+    readonly total: number;
+    readonly points: number;
+    readonly recent: ReadonlyArray<{ readonly id: string; readonly name: string; readonly at: string }>;
+  };
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------
@@ -500,6 +507,89 @@ export interface UpdateSchoolCommand {
   /** null clears the override. */
   readonly threshold?: number | null;
   readonly launchGames?: readonly string[];
+}
+
+// ---- Achievements ----------------------------------------------------------------------------------
+
+/**
+ * One achievement as its owner sees it. A secret one they have not unlocked carries only `id` (an
+ * opaque placeholder), `group`, `secret: true` and the name "Secret".
+ */
+export interface AchievementEntry {
+  readonly id: string;
+  readonly group: string;
+  readonly name: string;
+  readonly secret?: true;
+  readonly description?: string;
+  /** Tickets paid once, when it unlocks. */
+  readonly tickets?: number;
+  /** What it adds to the achievement points board. */
+  readonly points?: number;
+  /** A collectible granted with it. `name` and `art` are present once the catalog has the item. */
+  readonly item?: { readonly id: string; readonly name?: string; readonly art?: ItemArt };
+  readonly unlockedAt?: string;
+  /** Locked only: how far along. */
+  readonly progress?: { readonly have: number; readonly need: number };
+  /** How many active players of the university hold it. */
+  readonly holders?: number;
+}
+
+/** GET /api/v1/achievements */
+export interface AchievementsResponse {
+  /** In display order. */
+  readonly groups: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly achievements: readonly AchievementEntry[];
+  readonly unlocked: number;
+  readonly total: number;
+  readonly points: number;
+  /** Active players at the university: what `holders` is a share of. Never zero. */
+  readonly players: number;
+}
+
+// ---- Scoreboards -----------------------------------------------------------------------------------
+
+export type ScoreScope = 'university' | 'friends' | 'guild';
+export type ScorePeriod = 'week' | 'season' | 'all';
+
+/** One scoreboard. A board counts one thing in one game (or one platform-wide number), never a mix. */
+export interface ScoreBoard {
+  readonly id: string;
+  readonly name: string;
+  /** What one point is: "pixels", "points", "invites". */
+  readonly unit: string;
+  readonly kind: 'players' | 'guilds';
+  readonly game?: { readonly id: string; readonly name: string };
+  readonly periods: readonly ScorePeriod[];
+  readonly scopes: readonly ScoreScope[];
+  /** The university scope can be read without signing in. */
+  readonly public: boolean;
+}
+
+/** GET /api/v1/scores/boards */
+export interface ScoreBoardsResponse {
+  readonly boards: readonly ScoreBoard[];
+}
+
+/** Ties share a rank and the next rank skips (1, 2, 2, 4). `card` on player boards, `guild` on guild boards. */
+export interface ScoreRow {
+  readonly rank: number;
+  readonly score: number;
+  readonly card?: PlayerCard;
+  readonly guild?: GuildSummary;
+}
+
+/** GET /api/v1/scores */
+export interface ScoresResponse {
+  readonly board: ScoreBoard;
+  readonly scope: ScoreScope;
+  readonly period: ScorePeriod;
+  readonly rows: readonly ScoreRow[];
+  /** The caller's own row (their guild's on a guild board), on this page or not. Null with no score. */
+  readonly you: ScoreRow | null;
+  /** Pass back as `cursor` for the next page; null on the last one. */
+  readonly nextCursor: string | null;
+  /** How many hold a rank on this board in this scope. */
+  readonly total: number;
 }
 
 // ---- Tickets, the shop and the locker --------------------------------------------------------------

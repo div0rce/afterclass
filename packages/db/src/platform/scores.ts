@@ -1,0 +1,140 @@
+// @quad/db — what the scoreboards read. Every number is a sum or a count of stored activity:
+// nothing is seeded, padded or estimated. One grouped query per board, never one per row.
+import type { Db } from './shared.js';
+
+/** One scorer (a player id) and their points. */
+export interface ScoreRow {
+  readonly id: string;
+  readonly score: number;
+}
+
+/** Since a day (the day tally), one season, or every season (null). */
+export type GameWindow = { readonly since: Date } | { readonly instanceId: string } | null;
+
+export function scores(db: Db) {
+  /** Each player's points in one game at one university, over a window. */
+  async function game(tenantId: string, gameId: string, window: GameWindow): Promise<ScoreRow[]> {
+    if (window && 'since' in window) {
+      return db.$queryRaw<ScoreRow[]>`
+        SELECT user_id AS id, sum(score)::int AS score FROM game_days
+        WHERE tenant_id = ${tenantId} AND game_id = ${gameId} AND day >= ${window.since.toISOString().slice(0, 10)}::date
+        GROUP BY user_id HAVING sum(score) > 0`;
+    }
+    if (window) {
+      return db.$queryRaw<ScoreRow[]>`
+        SELECT user_id AS id, score FROM game_participation
+        WHERE tenant_id = ${tenantId} AND game_id = ${gameId} AND instance_id = ${window.instanceId} AND score > 0`;
+    }
+    return db.$queryRaw<ScoreRow[]>`
+      SELECT user_id AS id, sum(score)::int AS score FROM game_participation
+      WHERE tenant_id = ${tenantId} AND game_id = ${gameId}
+      GROUP BY user_id HAVING sum(score) > 0`;
+  }
+
+  /** Achievement points per player: the sum of what each unlocked achievement is `worth`. */
+  async function points(tenantId: string, worth: ReadonlyMap<string, number>): Promise<ScoreRow[]> {
+    return db.$queryRaw<ScoreRow[]>`
+      SELECT ua.user_id AS id, sum(w.points)::int AS score
+      FROM user_achievements ua
+      JOIN unnest(${[...worth.keys()]}::text[], ${[...worth.values()]}::int[]) AS w(id, points) ON w.id = ua.achievement_id
+      JOIN "Membership" m ON m."userId" = ua.user_id AND m."tenantId" = ${tenantId}
+      GROUP BY ua.user_id HAVING sum(w.points) > 0`;
+  }
+
+  /** Qualified invites per inviter: people who joined on their code and became real players. */
+  async function invites(tenantId: string): Promise<ScoreRow[]> {
+    return db.$queryRaw<ScoreRow[]>`
+      SELECT r.referrer_user_id AS id, count(*)::int AS score
+      FROM platform_referrals r
+      JOIN "Membership" m ON m."userId" = r.referrer_user_id AND m."tenantId" = ${tenantId}
+      WHERE r.status = 'qualified'
+      GROUP BY r.referrer_user_id`;
+  }
+
+  /**
+   * Of these players, the ones a board may show: active members of the university who have a
+   * username and are not removed from this board. Maps each to their sort key (the lowercased
+   * username), which breaks ties the same way on every request.
+   */
+  async function eligible(tenantId: string, boardId: string, userIds: readonly string[]): Promise<Map<string, string>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<Array<{ id: string; key: string }>>`
+      SELECT u.id, u."handleKey" AS key
+      FROM "Membership" m JOIN "User" u ON u.id = m."userId"
+      WHERE m."tenantId" = ${tenantId} AND m.status = 'active' AND u."handleKey" IS NOT NULL
+        AND m."userId" = ANY(${[...userIds]}::text[])
+        AND NOT EXISTS (
+          SELECT 1 FROM leaderboard_exclusions x
+          WHERE x.tenant_id = m."tenantId" AND x.user_id = m."userId" AND x.lifted_at IS NULL AND x.board_id IN ('*', ${boardId}))`;
+    return new Map(rows.map((r) => [r.id, r.key]));
+  }
+
+  /**
+   * Remove a player from one board, or from all of them ('*'). False when they already were.
+   * ponytail: no unique index on open removals; two moderators at the same instant can write two
+   * rows, which read the same as one and are lifted together.
+   */
+  async function exclude(input: { tenantId: string; userId: string; boardId: string; reason: string; byUserId: string }): Promise<boolean> {
+    const { tenantId, userId, boardId } = input;
+    if (await db.leaderboardExclusion.findFirst({ where: { tenantId, userId, boardId, liftedAt: null }, select: { id: true } })) return false;
+    await db.leaderboardExclusion.create({ data: { tenantId, userId, boardId, reason: input.reason, createdByUserId: input.byUserId } });
+    return true;
+  }
+
+  /** Put a player back. Their numbers were never touched, so they return with their real scores. */
+  async function lift(input: { tenantId: string; userId: string; boardId: string; reason: string; byUserId: string; now: Date }): Promise<boolean> {
+    const res = await db.leaderboardExclusion.updateMany({
+      where: { tenantId: input.tenantId, userId: input.userId, boardId: input.boardId, liftedAt: null },
+      data: { liftedAt: input.now, liftedByUserId: input.byUserId, liftReason: input.reason },
+    });
+    return res.count > 0;
+  }
+
+  /**
+   * Rebuild Quad's tallies from its event log, the source of truth: one point per pixel placed, on
+   * the UTC day it was placed (the rule migration 20261203090000 backfilled with) and in the season
+   * (canvas) it was placed on. Returns how many rows were wrong.
+   * ponytail: a placement that commits while this runs can leave its day one off until the next
+   * run, because a tally is written after its event; run it again, or at a quiet hour.
+   */
+  async function recountQuad(): Promise<{ days: number; seasons: number }> {
+    const [days, seasons] = await db.$transaction([
+      db.$queryRaw<Array<{ n: number }>>`
+        WITH truth AS (
+          SELECT user_id, (created_at AT TIME ZONE 'UTC')::date AS day, min(tenant_id) AS tenant_id, count(*)::int AS score
+          FROM pixel_events WHERE type = 'PixelPlaced' GROUP BY 1, 2
+        ), fixed AS (
+          INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
+          SELECT user_id, 'quad', day, tenant_id, score FROM truth
+          ON CONFLICT (user_id, game_id, day) DO UPDATE SET score = EXCLUDED.score
+          WHERE game_days.score <> EXCLUDED.score
+          RETURNING 1
+        ), gone AS (
+          DELETE FROM game_days d
+          WHERE d.game_id = 'quad' AND NOT EXISTS (SELECT 1 FROM truth t WHERE t.user_id = d.user_id AND t.day = d.day)
+          RETURNING 1
+        )
+        SELECT ((SELECT count(*) FROM fixed) + (SELECT count(*) FROM gone))::int AS n`,
+      db.$queryRaw<Array<{ n: number }>>`
+        WITH truth AS (
+          SELECT user_id, canvas_id, min(tenant_id) AS tenant_id, min(created_at) AS first_at, max(created_at) AS last_at, count(*)::int AS score
+          FROM pixel_events WHERE type = 'PixelPlaced' GROUP BY 1, 2
+        ), fixed AS (
+          INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at, score)
+          SELECT user_id, 'quad', canvas_id, tenant_id, first_at, last_at, score FROM truth
+          ON CONFLICT (user_id, game_id, instance_id) DO UPDATE SET score = EXCLUDED.score
+          WHERE game_participation.score <> EXCLUDED.score
+          RETURNING 1
+        ), zeroed AS (
+          UPDATE game_participation p SET score = 0
+          WHERE p.game_id = 'quad' AND p.score <> 0
+            AND NOT EXISTS (SELECT 1 FROM truth t WHERE t.user_id = p.user_id AND t.canvas_id = p.instance_id)
+          RETURNING 1
+        )
+        SELECT ((SELECT count(*) FROM fixed) + (SELECT count(*) FROM zeroed))::int AS n`,
+    ]);
+    return { days: Number(days[0]?.n ?? 0), seasons: Number(seasons[0]?.n ?? 0) };
+  }
+
+  return { game, points, invites, eligible, exclude, lift, recountQuad };
+}

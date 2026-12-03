@@ -47,7 +47,7 @@ The REST API is the **command-and-query boundary** between clients and the autho
 - **Versioned base path:** `/api/v1/...` (health/readiness are unversioned, §13).
 - **Idempotency:** state-changing commands require an **`Idempotency-Key`** header (`§9`).
 - **Pagination:** cursor-based for large/append-heavy collections (history, leaderboards), via `?cursor=&limit=`; responses carry a `page` meta with `nextCursor`.
-- **Filtering/sorting:** explicit, allow-listed query params per endpoint (e.g., leaderboard `?category=&window=`); never arbitrary client-controlled SQL-like filters.
+- **Filtering/sorting:** explicit, allow-listed query params per endpoint (e.g., scoreboard `?board=&scope=&period=`); never arbitrary client-controlled SQL-like filters.
 - **Timestamps:** ISO-8601 UTC in responses (display only; ordering authority is the event sequence, `ES-INV-4`).
 - **Correlation:** clients may send `X-Request-Id`; the server generates one if absent and echoes it in responses/errors and logs (no `DC3` in logs, `BE-INV-10`).
 
@@ -126,7 +126,8 @@ All errors share one envelope: `{ "error": { "code": string, "message": string, 
 | **Current canvas** | Live canvas metadata + snapshot for initial paint |
 | **Pixels** | Placement command; hover/quick-look; per-pixel history |
 | **Profiles** | Per-user stats + contribution heatmap |
-| **Leaderboards** | Ranked activity by category/window |
+| **Scores** | Scoreboards: one board per game or platform number, by scope and period |
+| **Achievements** | What a player can unlock, their progress and rewards |
 | **Archives** | Past terms: metadata + artifact pointers |
 | **Replay** | Replay metadata/pointers (assets in object storage; derivation in `EVENT_SOURCING`) |
 | **Reports** | Submit/track reports |
@@ -156,7 +157,11 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}` | public¹ | resolved | — | `PixelResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}/history` | public¹ | resolved | — | `PixelHistoryListResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/placements/recent` | public¹ | resolved | `limit` | `CanvasRecentPlacementsResponse` (DC2) | 404 | `EVENT_SOURCING` |
-| GET | `/api/v1/leaderboards` | public¹ | resolved | `ListLeaderboardQuery` | `LeaderboardResponse` (DC2) | 422 | `LEADERBOARDS` |
+| GET | `/api/v1/scores/boards` | public | none | — | `ScoreBoardsResponse` | 429 | `LEADERBOARDS` |
+| GET | `/api/v1/scores` | public⁶ | account's university⁶ | `board`, `scope`, `period`, `cursor`, `limit`, `university` | `ScoresResponse` (DC2) | 401,404,422,429 | `LEADERBOARDS` |
+| PUT | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: true, board }` | 401,403,404,422 | `LEADERBOARDS` |
+| DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: false, board }` | 401,403,404,422 | `LEADERBOARDS` |
+| GET | `/api/v1/achievements` | participant | account's university | — | `AchievementsResponse` | 401,429 | `ACHIEVEMENTS` |
 | GET | `/api/v1/archives` | public¹ | resolved | `ListArchivesQuery` | `ArchiveListResponse` | — | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}` | public¹ | resolved | — | `ArchiveResponse` | 404 | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}/replay` | public¹ | resolved | — | `ReplayMetaResponse` | 404 | `REPLAY` |
@@ -229,6 +234,8 @@ No response on this list carries an email address, a phone number or another pla
 ³ *`CanvasLifecycleCommand` covers create/activate/freeze/archive transitions, each producing the corresponding lifecycle event (`EVENT_SOURCING.md` §7); destructive deletion is not offered.*
 ⁵ *School requests ("Add your school"). `school` is a slug from the search, or `{ name }` for a school that is not listed. No account is needed. The answer is the same `202` whether the address is new, waiting for confirmation or already counted, so it cannot be used to learn who registered; only a fault in the request itself is refused (not a university address `422`, an address from another school `422`, a school that already plays `409`). The email address and both tokens (confirm: 64 hex characters, valid 24 hours until used; unsubscribe: `<id>.<signature>`) travel only in the mailed links and in these request bodies. They are never part of a response or a log line. `count` in `SchoolView` is the number of confirmed addresses; `threshold` is when staff review a school, not a launch promise. Budgets: reads 600/min and requests 20/10 min per IP, 5 requests/hour per address, confirm and unsubscribe 30/10 min per IP. Approving a school changes no tenant: `launchSheet` in the staff answer is text for a person to apply.*
 
+⁶ *Signed out, only the `university` scope of a board marked `public` can be read; the university is the game host's, or `?university=<slug>` on the platform host. Every other board and scope needs an account and reads that account's university.*
+
 ### 12.1 Afterclass: tickets, shop and locker
 
 These run on the Afterclass account, not on one game. "Own university" means the caller's account tenant; the shop also answers signed-out visitors with the first-party catalog. Commands marked ⁴ require an `Idempotency-Key` header (§9). `409` bodies carry `error.details.reason`. Rules and flows: `ECONOMY.md`.
@@ -277,7 +284,8 @@ No response carries a phone number back in full, and no endpoint accepts anyone'
 - **Recent placements**: `GET /canvas/current/placements/recent?limit=` returns the newest placements on the current canvas (DC2 attribution only), used to seed the live feed and to recover events missed while a tab was inactive.
 - **Pixel history**: `GET .../pixels/{x}/{y}` (current cell + `DC2` attribution) and `.../history` (ordered per-pixel events as `DC2`), paginated.
 - **Profiles**: `me` (own stats) and `{handle}` (public stats + heatmap, `DC2`, honoring privacy `P-PROF-4`).
-- **Leaderboards**: ranked queries by `category` + `window` (allow-listed), `DC2`, paginated.
+- **Scores**: `GET /scores/boards` lists the boards; `GET /scores` returns one board for a scope (`university`, `friends`, `guild`) and period (`week`, `season`, `all`) with competition ranks, the caller's own row and an opaque cursor. Staff remove a player from a board, or put them back, with a reason. `DC2` only (`LEADERBOARDS.md`).
+- **Achievements**: `GET /achievements` returns every definition with the caller's progress or unlock date, its reward and how many players hold it; a locked secret is sent without its rule (`ACHIEVEMENTS.md`).
 - **Archives**: list + per-term metadata with artifact pointers (immutable; strongly cacheable).
 - **Replay metadata**: `ReplayMetaResponse` pointers; **assets** live in object storage and **derivation** in `EVENT_SOURCING.md`/`REPLAY.md` (sanitized default, §15 there).
 - **Reports**: participants submit reports (rate-limited); status visible to the reporter as appropriate.

@@ -6,6 +6,7 @@
 // never undoes or fails the move itself, which the game has already committed.
 import type { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
+import { checkAchievements, playCouldUnlock } from './achievements.js';
 import type { RewardsConfig } from './rewards.js';
 
 export interface Play {
@@ -26,6 +27,12 @@ type FollowUp = (platform: Platform, play: Play) => Promise<void>;
 /** Seasons joined and the day's score: what profiles, guild scores and scoreboards read. */
 const countIt: FollowUp = (platform, play) =>
   platform.repo.progress.played({ tenantId: play.tenantId, userId: play.userId, gameId: play.gameId, instanceId: play.instanceId, score: play.score, now: play.at });
+
+/** The achievement check, on the plays that could unlock something (see `playCouldUnlock`). */
+const checkIt: FollowUp = async (platform, play) => {
+  const tally = await platform.repo.progress.playTotals(play.userId, play.gameId, play.at);
+  if (playCouldUnlock(play.score, tally)) await checkAchievements(platform, play.tenantId, play.userId);
+};
 
 /** What a play pays in each game: the amounts come from the reward table. A game with no entry pays nothing. */
 const PAY: Readonly<Record<string, { readonly amounts: (rewards: RewardsConfig) => RewardsConfig['quad']; readonly way: string; readonly memo: string; readonly first: string }>> = {
@@ -68,8 +75,8 @@ export function earnByPlaying(rewards: RewardsConfig): { readonly ways: readonly
   return { ways: ways.filter((w) => w.tickets > 0), kinds, cap };
 }
 
-/** In order. Add a step here when a system needs to hear about plays. */
-const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay];
+/** In order. Add a step here when a system needs to hear about plays. Keep `checkIt` last: it judges what the earlier steps wrote. */
+const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, checkIt];
 
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
   for (const step of FOLLOW_UPS) {
