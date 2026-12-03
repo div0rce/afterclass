@@ -108,8 +108,13 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 | `archives` | Archive metadata + blob pointers | id, tenant_id, canvas_id, final_image_ref, stats_ref, replay_ref, sealed_at | ✅ | DC1 | truth |
 | `cooldown_samples` *(optional)* | Durable history of global cooldown values | tenant_id, canvas_id, value, sampled_at | ✅ | DC5/DC1 | proj |
 | `idempotency_records` | Duplicate-safe command application | tenant_id, key, command_type, result_ref, created_at | ✅ | — | state |
+| `schools` | A university students asked for (`MULTI_TENANCY.md` §14a). Not a tenant: no host, user or canvas hangs off it | id, slug, aliases[], name, name_key, status, verified, domains[], threshold?, launch_games[], merged_into_id?, launch_notified_at? | n/a (platform) | DC1 | truth |
+| `school_interests` | One row per address that asked for a school; counted once confirmed | id, school_id, email_hash *(keyed hash, unique)*, verified_at?, token_hash?, token_expires_at?, sends, notify_email? *(DC3, only with consent)*, notify_consent_at?, notified_at? | n/a (platform) | DC3 | truth |
+| `staff_actions` | What staff did on the platform, outside any one campus | id, actor_id, action, target_type, target_id, details, created_at | n/a (platform) | DC4 | **truth (append-only)** |
 
 > `moderation_actions` vs `audit_log`: moderation actions are a typed, first-class part of the audit story; an implementation may unify them or keep `moderation_actions` as a typed view over `audit_log`. Either way, **both are append-only** (`DB-INV-6`). Decision deferred to `MODERATION.md`/implementation.
+
+> **School requests.** `school_interests` never stores an address in the clear unless its owner asked for the launch notice: the row is keyed by `HMAC-SHA256(AFTERCLASS_HASH_SECRET, normalized address)`, which is what makes one address count once. `notify_email` exists only together with `notify_consent_at` (a CHECK constraint), and is deleted when the notice is sent, when its owner unsubscribes, when the campus opens before they confirm, or when an unconfirmed request's link expires. Confirmation tokens are stored as SHA-256 hashes. The public count is `count(*) WHERE verified_at IS NOT NULL` for the school, nothing more. Merging two schools moves the interest rows and leaves the merged school pointing at the kept one (`merged_into_id`), so old links still resolve. `staff_actions` rejects `UPDATE` and `DELETE` by trigger (`DB-INV-6`).
 
 ---
 
@@ -309,8 +314,8 @@ Mapping the `SYSTEM_CONTEXT.md` classes onto storage:
 | --- | --- |
 | **`DC1` public canvas data** | `pixel_events` (content), `pixels`, `analytics_aggregates`, `archives`, palette snapshots |
 | **`DC2` public handle / display identity** | `users.public_handle`/`display_name`; surfaced in `user_stats`, `leaderboard_entries`, attribution reads |
-| **`DC3` private account identity** | `users.email`, internal ids, `memberships.verified_at`/status; **never** in public projections |
-| **`DC4` moderation / audit data** | `reports`, `moderation_actions`, `audit_log`, `bans` |
+| **`DC3` private account identity** | `users.email`, internal ids, `memberships.verified_at`/status, `school_interests.notify_email`; **never** in public projections |
+| **`DC4` moderation / audit data** | `reports`, `moderation_actions`, `audit_log`, `bans`, `staff_actions` |
 | **`DC5` operational telemetry** | **Not** in the app DB — flows to observability; `cooldown_samples` is operational/analytics-grade, scrubbed of `DC3` |
 
 ---

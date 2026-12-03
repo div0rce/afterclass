@@ -173,12 +173,22 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/analytics/canvas` | participant¹ | resolved | `AnalyticsQuery` | `AnalyticsResponse` | 422 | `ANALYTICS`/`HEATMAPS` |
 | POST | `/api/v1/platform/tenants` | operator | cross-tenant | `OnboardTenantCommand` | `TenantMetaResponse` | 401,403,422 | `MULTI_TENANCY` |
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
+| GET | `/api/v1/schools` | public | none | `q` | `SchoolsResponse` | 429 | `MULTI_TENANCY` §14a |
+| GET | `/api/v1/schools/{slug}` | public | none | — | `SchoolResponse` | 404 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁴ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest/confirm` | public | none | `{ token }` | `SchoolResponse` | 409 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest/unsubscribe` | public | none | `{ token }` | `{ status: 'unsubscribed' }` | 422 | `PRIVACY` |
+| GET | `/api/v1/staff/schools` | admin | cross-tenant | — | `StaffSchoolsResponse` | 401,403 | `MULTI_TENANCY` §14a |
+| PATCH | `/api/v1/staff/schools/{slug}` | admin | cross-tenant | `UpdateSchoolCommand` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/staff/schools/{slug}/merge` | admin | cross-tenant | `{ into }` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/staff/schools/{slug}/notify-launch` | admin | cross-tenant | — | `{ sent, failed }` | 401,403,404,409 | `MULTI_TENANCY` §14a |
 | GET | `/healthz` | public | none | — | `HealthResponse` | — | `OBSERVABILITY` |
 | GET | `/readyz` | public | none | — | `ReadinessResponse` | 503 | `OBSERVABILITY` |
 
 ¹ *Public vs participant on read endpoints depends on the read-only-viewing decision `P-Q-2` (`MULTI_TENANCY.md`); if read-only is disabled, these require `participant`.*
 ² *Snapshot may use an efficient/binary encoding for the initial paint (shape owned by `RENDERING.md`); it is the documented non-JSON exception.*
 ³ *`CanvasLifecycleCommand` covers create/activate/freeze/archive transitions, each producing the corresponding lifecycle event (`EVENT_SOURCING.md` §7); destructive deletion is not offered.*
+⁴ *School requests ("Add your school"). `school` is a slug from the search, or `{ name }` for a school that is not listed. No account is needed. The answer is the same `202` whether the address is new, waiting for confirmation or already counted, so it cannot be used to learn who registered; only a fault in the request itself is refused (not a university address `422`, an address from another school `422`, a school that already plays `409`). The email address and both tokens (confirm: 64 hex characters, valid 24 hours until used; unsubscribe: `<id>.<signature>`) travel only in the mailed links and in these request bodies. They are never part of a response or a log line. `count` in `SchoolView` is the number of confirmed addresses; `threshold` is when staff review a school, not a launch promise. Budgets: reads 600/min and requests 20/10 min per IP, 5 requests/hour per address, confirm and unsubscribe 30/10 min per IP. Approving a school changes no tenant: `launchSheet` in the staff answer is text for a person to apply.*
 
 ---
 

@@ -35,12 +35,15 @@ import type { AuthService } from './auth/auth-service.js';
 import { makeAuthRoutes } from './routes/auth.js';
 import csrfPlugin from './plugins/csrf.js';
 import type { PlatformRepository } from '@quad/db';
+import { DEV_PLATFORM_HOST } from '@quad/config';
+import { NullMailTransport, type MailTransport } from './auth/mail.js';
 import type { Platform } from './platform/platform.js';
 import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
+import { makeSchoolRoutes } from './platform/schools.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -62,6 +65,12 @@ export interface BuildAppOptions {
     readonly repo: PlatformRepository;
     readonly rewards?: RewardsConfig;
     readonly now?: () => Date;
+    /** Mail for flows other than sign-in (school requests). Default: nothing is delivered. */
+    readonly mail?: MailTransport;
+    /** Origin of the platform site, for links in that mail. */
+    readonly siteUrl?: string;
+    /** Keys the hashes of school-request addresses. Without it those requests are refused. */
+    readonly hashSecret?: string;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -160,7 +169,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       rewards: opts.platform.rewards ?? DEFAULT_REWARDS,
       now: opts.platform.now ?? (() => new Date()),
       warn: (message, err) => app.log.warn({ err }, message),
-      limit: (bucket, limit, windowSec) => makeRateLimit(limiter, { bucket, limit, windowSec }),
+      limit: (bucket, limit, windowSec, subject) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(subject ? { subject } : {}) }),
+      mail: opts.platform.mail ?? new NullMailTransport(),
+      siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
+      ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
     };
   }
 
@@ -181,6 +193,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
+    await app.register(makeSchoolRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {

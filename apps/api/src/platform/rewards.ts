@@ -54,6 +54,13 @@ export interface RewardsConfig {
     readonly scoreTop: number;
     readonly scoreMemberCap: number;
   };
+  readonly schools: {
+    /**
+     * Confirmed students a requested school needs before staff review it. Reaching it changes what
+     * the school's page says and nothing else: no campus is ever opened by a number.
+     */
+    readonly reviewThreshold: number;
+  };
 }
 
 export const DEFAULT_REWARDS: RewardsConfig = {
@@ -77,6 +84,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
   guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200 },
+  schools: { reviewThreshold: 100 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -104,8 +112,13 @@ function overlay<T>(base: T, patch: unknown): T {
 
 export function mergeRewards(patch: unknown): RewardsConfig {
   const merged = overlay(DEFAULT_REWARDS, patch);
-  // A creator can never be paid more than the buyer spent.
-  return { ...merged, creator: { ...merged.creator, shareBps: Math.min(merged.creator.shareBps, 10_000) } };
+  return {
+    ...merged,
+    // A creator can never be paid more than the buyer spent.
+    creator: { ...merged.creator, shareBps: Math.min(merged.creator.shareBps, 10_000) },
+    // Progress is measured against it, so it is never zero.
+    schools: { reviewThreshold: Math.max(1, merged.schools.reviewThreshold) },
+  };
 }
 
 export function loadRewards(env: Record<string, string | undefined> = process.env, warn: (m: string) => void = () => undefined): RewardsConfig {

@@ -99,6 +99,7 @@ model User {
   releaseNotices    ReleaseNotice[]
   gameDays          GameDay[]
   phoneVerification PhoneVerification?
+  staffActions      StaffAction[]
 }
 
 model Membership {
@@ -765,4 +766,81 @@ model PhoneVerification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("phone_verifications")
+}
+
+// ---- Schools ("Add your school") ----
+// A university students asked for. It is NOT a tenant: a campus becomes playable only when a person
+// adds it to the tenant registry (@quad/config). A row appears the first time someone asks.
+model School {
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  // Slugs this school had before a rename, so links that were shared keep working.
+  aliases          String[]  @default([])
+  name             String
+  // The name folded for duplicate detection (schoolKey in @quad/config).
+  nameKey          String    @map("name_key")
+  status           String    @default("requested") // requested | eligible | approved | rejected
+  // Staff confirmed the school is real and that `domains` are its own.
+  verified         Boolean   @default(false)
+  // Email domains whose addresses count for this school. Candidates until `verified`.
+  domains          String[]  @default([])
+  // This school's own review threshold; null uses the configured default.
+  threshold        Int?
+  // Game ids planned for this campus.
+  launchGames      String[]  @default([]) @map("launch_games")
+  mergedIntoId     String?   @map("merged_into_id")
+  launchNotifiedAt DateTime? @map("launch_notified_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  mergedInto School?          @relation("schoolMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  mergedFrom School[]         @relation("schoolMerge")
+  interests  SchoolInterest[]
+
+  @@index([nameKey])
+  @@map("schools")
+}
+
+// One university address asking for one school. The address itself is not here: `emailHash` is a
+// keyed hash of it, unique across the table, so an address counts once, for one school, forever.
+model SchoolInterest {
+  id              String    @id @default(cuid())
+  schoolId        String    @map("school_id")
+  emailHash       String    @unique @map("email_hash")
+  // Only a confirmed address is counted.
+  verifiedAt      DateTime? @map("verified_at")
+  // SHA-256 of the mailed confirmation token, and when the link stops working.
+  tokenHash       String?   @unique @map("token_hash")
+  tokenExpiresAt  DateTime? @map("token_expires_at")
+  // Confirmation mails sent while the current link is alive (the resend cap).
+  sends           Int       @default(0)
+  // DC3 private. Stored only when the student asked for the launch notice; erased on unsubscribe,
+  // once the notice is sent, or when an unconfirmed request expires.
+  notifyEmail     String?   @map("notify_email")
+  notifyConsentAt DateTime? @map("notify_consent_at")
+  notifiedAt      DateTime? @map("notified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, verifiedAt])
+  @@index([tokenExpiresAt])
+  @@map("school_interests")
+}
+
+// What staff did, for the record. Append-only: the database rejects UPDATE and DELETE.
+model StaffAction {
+  id         String   @id @default(cuid())
+  actorId    String   @map("actor_id")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  details    Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("staff_actions")
 }

@@ -26,6 +26,12 @@ const SESSION_TTL_SECONDS =
 // WEB_BASE_URL stays the fallback for a deployment with no platform host.
 const platformHostEnv = process.env['AFTERCLASS_PLATFORM_HOST']?.trim();
 const SIGN_IN_BASE_URL = process.env['AFTERCLASS_SIGNIN_BASE_URL'] ?? (platformHostEnv ? `https://${platformHostEnv}` : process.env['WEB_BASE_URL']);
+// Keys the hashes that let one university address be counted once for a school request. Set it
+// once and keep it: under a new key, addresses that were already counted could be counted again.
+// Outside production a fixed value stands in; in production a missing key turns those requests off.
+const rawHashSecret = process.env['AFTERCLASS_HASH_SECRET']?.trim();
+const HASH_SECRET =
+  rawHashSecret && rawHashSecret.length >= 32 ? rawHashSecret : process.env['NODE_ENV'] === 'production' ? undefined : 'afterclass-local-development-only';
 // Local HTTP dev must not emit a Secure cookie or the browser will ignore the sign-in session.
 // Production stays Secure-by-default; QUAD_COOKIE_INSECURE remains an explicit escape hatch.
 const COOKIE_SECURE = process.env['QUAD_COOKIE_INSECURE'] === '1' ? false : process.env['NODE_ENV'] === 'production';
@@ -126,6 +132,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   let sessionRedis: Redis | undefined;
   let authService: AuthService | undefined;
   let platformRepo: PlatformRepository | undefined;
+  let platformMail: MailTransport | undefined;
   let mailWarning: string | undefined;
   const readinessChecks: ReadinessCheck[] = [];
   const cleanups: RuntimeCleanup[] = [];
@@ -210,6 +217,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       log: logAuth,
     });
     const mail = mailSelection.mail;
+    platformMail = mail;
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
     platformRepo = createPlatformRepository(prisma);
     const platform = platformRepo;
@@ -229,7 +237,17 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     trustProxy: TRUST_PROXY,
     ...(readinessChecks.length ? { readinessChecks } : {}),
     ...(placement ? { placement } : {}),
-    ...(platformRepo ? { platform: { repo: platformRepo, rewards: loadRewards(process.env, (m) => void process.stderr.write(`[platform] ${m}\n`)) } } : {}),
+    ...(platformRepo
+      ? {
+          platform: {
+            repo: platformRepo,
+            rewards: loadRewards(process.env, (m) => void process.stderr.write(`[platform] ${m}\n`)),
+            ...(platformMail ? { mail: platformMail } : {}),
+            ...(SIGN_IN_BASE_URL ? { siteUrl: SIGN_IN_BASE_URL } : {}),
+            ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
+          },
+        }
+      : {}),
     // Cross-node abuse protection when Redis is available (reuses the session client; distinct key
     // prefix). Without Redis, buildApp falls back to a single-node in-memory limiter.
     ...(sessionRedis ? { rateLimiter: new RedisRateLimiter(sessionRedis) } : {}),
@@ -249,6 +267,9 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   }
   if (mailWarning) {
     app.log.warn(mailWarning);
+  }
+  if (platformRepo && !HASH_SECRET) {
+    app.log.warn('AFTERCLASS_HASH_SECRET is not set (32 characters or more): school requests are refused until it is.');
   }
 
   return { app, cleanups };

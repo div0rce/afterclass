@@ -71,6 +71,8 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-}
       WEB_BASE_URL: ${WEB_BASE_URL:-}
       QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
+      # Keys the hash school requests are stored under. Set it once and never change it.
+      AFTERCLASS_HASH_SECRET: ${AFTERCLASS_HASH_SECRET:-}
     # Loopback-only: reachable on the host for debugging, NOT off-host. Only the edge proxy is published
     # publicly — otherwise a direct caller could spoof X-Forwarded-For (with TRUST_PROXY=true) and bypass
     # the per-IP rate limit. To expose the API directly, pin TRUST_PROXY to the edge's IP/CIDR instead.

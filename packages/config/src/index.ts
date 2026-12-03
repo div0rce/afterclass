@@ -5,3 +5,4 @@ export * from './palette.js';
 export * from './env.js';
 export * from './platform.js';
 export * from './names.js';
+export * from './schools.js';

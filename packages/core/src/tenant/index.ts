@@ -39,4 +39,6 @@ export interface TenantConfig {
   readonly featureFlags: FeatureFlags;
   readonly termCadence: TermCadence;
   readonly status: TenantStatus;
+  /** Ids of the platform's games this campus plays. Absent: every enabled game. */
+  readonly games?: readonly string[];
 }

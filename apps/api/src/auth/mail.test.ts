@@ -68,4 +68,22 @@ describe('mail transports', () => {
     expect(logMessages[0]).toContain('token-123');
     expect(logMessages[1]).not.toContain('token-456');
   });
+
+  it('delivers any other message as written, and never logs who it went to', async () => {
+    const client = new FakeResendClient();
+    const logs: string[] = [];
+    const message = { to: 'student@example.edu', subject: 'Confirm your request', text: 'Open https://afterclass.example/x', html: '<p>Open</p>' };
+    await new ResendMailTransport({ client, baseUrl: 'https://afterclass.example', from: 'Afterclass <mail@example.edu>', log: (m) => logs.push(m) }).send(message);
+    await new LogMailTransport((m) => logs.push(m)).send(message);
+    await new NullMailTransport((m) => logs.push(m)).send(message);
+
+    expect(client.sent).toEqual([{ from: 'Afterclass <mail@example.edu>', ...message }]);
+    expect(logs).toHaveLength(3);
+    expect(logs.join('\n')).not.toContain('student@example.edu');
+    // Only the dev transport prints the body: that is how a developer follows the link locally.
+    expect(logs.map((l) => l.includes('https://afterclass.example/x'))).toEqual([false, true, false]);
+
+    client.response = { data: null, error: { name: 'validation_error', message: 'invalid from address', statusCode: 422 }, headers: null };
+    await expect(new ResendMailTransport({ client, baseUrl: 'https://afterclass.example', from: 'x' }).send(message)).rejects.toThrow('Resend email failed: invalid from address');
+  });
 });
