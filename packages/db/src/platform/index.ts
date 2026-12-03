@@ -8,6 +8,7 @@ import { progress } from './progress.js';
 import { schools } from './schools.js';
 import { social } from './social.js';
 import { staff } from './staff.js';
+import { texts } from './texts.js';
 
 export function createPlatformRepository(db: Db) {
   return {
@@ -18,14 +19,19 @@ export function createPlatformRepository(db: Db) {
     schools: schools(db),
     social: social(db),
     staff: staff(db),
+    texts: texts(db),
   };
 }
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow } from './accounts.js';
-export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, ShopItemRow } from './economy.js';
+export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
+export type {
+  DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
+  TextSwitches, TextVerdict, VerificationCheck, VerificationStart,
+} from './texts.js';

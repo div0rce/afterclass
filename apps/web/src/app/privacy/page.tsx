@@ -11,6 +11,9 @@ const CONTACT = 'moustafa.nasr@rutgers.edu';
 
 const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Your Rutgers email address', "To check you're a Rutgers student and to send sign-in links", 'Only you and the operator. Never shown publicly.'],
+  ['Your mobile number, only if you add one', 'To text you the things you switch on in Settings. Adding a number switches nothing on', 'Only you (its last four digits) and the operator. Never shown publicly.'],
+  ['Your text choices: each switch you turn on or off and when; for a switch turned on, the wording you agreed to and the IP address the request came from', 'A record of what you asked for', 'Only you (the switches) and the operator'],
+  ['Texts we send you: the words, whether it arrived, whether its link was opened, and whether you played in the day after', 'Delivery, limits on how often we text, and checking whether texts are worth sending', 'Only the operator. Reported as counts'],
   ['Handle and display name (you choose them)', 'Your public identity on Quad', 'Everyone'],
   ['Your pixel placements (position, colour, time)', 'The canvas itself', 'Everyone. Attributed to your handle, including the permanent archive and replay'],
   ['Stats derived from placements (counts, heatmap, leaderboard rank)', 'Profiles and leaderboards', 'Everyone'],
@@ -56,7 +59,8 @@ export default async function PrivacyPage(): Promise<React.ReactElement> {
           </div>
           <p>
             We <strong>don&apos;t</strong> collect passwords (sign-in is by emailed link), we don&apos;t use advertising
-            or tracking cookies, and we don&apos;t run third-party analytics.
+            or tracking cookies, and we don&apos;t run third-party analytics. The link in a text is our own: it
+            records that it was opened and sets no cookie.
           </p>
           <p>
             Our server logs record each request&apos;s method, route pattern, status, timing and community. They
@@ -67,6 +71,7 @@ export default async function PrivacyPage(): Promise<React.ReactElement> {
           <p>Only to run Quad:</p>
           <ul>
             <li>signing you in;</li>
+            <li>texting you what you switched on, if you added a mobile number;</li>
             <li>showing the canvas and your public profile;</li>
             <li>computing stats and leaderboards;</li>
             <li>enforcing the cooldown and rate limits;</li>
@@ -82,6 +87,7 @@ export default async function PrivacyPage(): Promise<React.ReactElement> {
           <h2>3. Who else handles it</h2>
           <ul>
             <li><strong>Email delivery:</strong> <a href="https://resend.com">Resend</a> sends your sign-in links, and the confirmation and opening emails for a school request, so it processes your email address.</li>
+            <li><strong>Text messages:</strong> <a href="https://telnyx.com">Telnyx</a> delivers our texts, so it processes your mobile number and the words of each text. Only if you add a number.</li>
             <li><strong>Hosting:</strong> the service and its database run on [HOSTING PROVIDER] servers in the United States.</li>
           </ul>
           <p>
@@ -98,6 +104,10 @@ export default async function PrivacyPage(): Promise<React.ReactElement> {
           <h2>5. How long we keep it</h2>
           <ul>
             <li><strong>Your account (email, handle, display name):</strong> until you ask us to delete it.</li>
+            <li><strong>Your mobile number:</strong> until you remove it in Settings or ask us to delete your account.</li>
+            <li><strong>The words of texts we sent you:</strong> 90 days. We never store a verification code itself, and it stops working after 10 minutes.</li>
+            <li><strong>Your text choices (the consent record):</strong> kept, so we can show what you agreed to and when.</li>
+            <li><strong>A number that replied STOP:</strong> kept on a stop list until that phone texts START, so the stop is honored even if the number is removed from the account.</li>
             <li><strong>Pixel placements and the canvas archive:</strong> permanently. The archive is the record of the semester&apos;s artwork.</li>
             <li><strong>Moderation audit log:</strong> kept permanently, so moderation stays accountable.</li>
             <li><strong>Sign-in links:</strong> single-use, and they expire after 15 minutes. <strong>Sessions:</strong> 12 hours.</li>
@@ -119,9 +129,14 @@ export default async function PrivacyPage(): Promise<React.ReactElement> {
               and you can change them there.
             </li>
             <li>
+              <strong>Texts:</strong> every kind is off unless you turn it on in Settings, one kind at a time.
+              Verifying a number does not sign you up for anything. Turn any kind off there, remove your number, or
+              reply STOP to any text to stop them all.
+            </li>
+            <li>
               <strong>Delete your account:</strong> email {mail} from your Rutgers address. We will:
               <ul>
-                <li>delete your email address and sign-in data;</li>
+                <li>delete your email address, mobile number and sign-in data;</li>
                 <li>remove you from friends and guilds;</li>
                 <li>replace your handle on past pixels, leaderboards and archives with an anonymous label.</li>
               </ul>

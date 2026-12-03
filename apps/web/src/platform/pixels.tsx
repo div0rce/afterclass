@@ -58,14 +58,25 @@ export function Sprite({ name, size = 18, className }: { readonly name: SpriteNa
 
 // ---- Cosmetic art ----------------------------------------------------------------------------------
 
-export function Pixels({ art, className, label }: { readonly art: Art.PixelArt; readonly className?: string; readonly label?: string }): ReactElement {
+export function Pixels({
+  art,
+  className,
+  label,
+  cover = false,
+}: {
+  readonly art: Art.PixelArt;
+  readonly className?: string;
+  readonly label?: string;
+  /** Fill the box and crop the overflow (a banner), instead of fitting inside it. */
+  readonly cover?: boolean;
+}): ReactElement {
   const width = art.rows[0]?.length ?? 1;
   return (
     <svg
       className={className ? `ac-pixels ${className}` : 'ac-pixels'}
       viewBox={`0 0 ${width} ${art.rows.length}`}
       shapeRendering="crispEdges"
-      preserveAspectRatio="xMidYMid meet"
+      preserveAspectRatio={cover ? 'xMidYMid slice' : 'xMidYMid meet'}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       focusable="false"
     >

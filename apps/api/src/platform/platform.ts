@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { PlacementRepository, PlatformRepository } from '@quad/db';
 import type { MailTransport } from '../auth/mail.js';
 import type { RewardsConfig } from './rewards.js';
+import type { Texts } from './texts/service.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 
@@ -16,9 +17,12 @@ export interface Platform {
   readonly warn: (message: string, err: unknown) => void;
   /**
    * An abuse-protection budget for one kind of action, counted per account (per IP when signed
-   * out). `subject` names someone else to count against; returning null skips the check.
+   * out). `'ip'` counts per address even when signed in; a function names someone else to count
+   * against, and returning null skips the check.
    */
-  readonly limit: (bucket: string, limit: number, windowSec: number, subject?: (request: FastifyRequest) => string | null) => PreHandler;
+  readonly limit: (bucket: string, limit: number, windowSec: number, by?: 'ip' | ((request: FastifyRequest) => string | null)) => PreHandler;
+  /** Text messages: the one way any game asks for a text (`texts.request`). */
+  readonly texts: Texts;
   /** Mail that is not a sign-in link. */
   readonly mail: MailTransport;
   /** Origin of the platform site, for links in mail: "https://afterclass.example". */

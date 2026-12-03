@@ -42,10 +42,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SchoolRoute({ params }: Props) {
   const { slug } = await params;
-  // The wrapper sets a school's name a size down (rooms.css): names run longer than room titles.
-  return (
-    <div className="ac-school-name">
-      <SchoolPage slug={slug} name={await schoolName(slug)} />
-    </div>
-  );
+  return <SchoolPage slug={slug} name={await schoolName(slug)} />;
 }

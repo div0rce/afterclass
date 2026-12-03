@@ -12,10 +12,10 @@ function reply(over: Record<string, unknown>): FastifyReply {
 describe('buildAccessLog', () => {
   it('uses the route template (not the concrete URL) and rounds the duration', () => {
     const fields = buildAccessLog(
-      req({ routeOptions: { url: '/api/v1/profiles/:handle' }, url: '/api/v1/profiles/alice', tenant: { id: 'ten_rutgers' } }),
+      req({ routeOptions: { url: '/api/v1/players/:handle' }, url: '/api/v1/players/alice', tenant: { id: 'ten_rutgers' } }),
       reply({ statusCode: 200, elapsedTime: 12.7 }),
     );
-    expect(fields).toEqual({ reqId: 'r1', method: 'GET', route: '/api/v1/profiles/:handle', status: 200, durationMs: 13, tenant: 'ten_rutgers' });
+    expect(fields).toEqual({ reqId: 'r1', method: 'GET', route: '/api/v1/players/:handle', status: 200, durationMs: 13, tenant: 'ten_rutgers' });
   });
 
   it('uses a fixed label (never the user-controlled path) when no route matched (e.g. 404)', () => {

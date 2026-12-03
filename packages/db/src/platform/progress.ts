@@ -72,6 +72,38 @@ export function progress(db: Db) {
     return n > 0;
   }
 
+  /**
+   * A game reports that a player played: `score` points today, in this season (`instanceId`) of the
+   * game. Two single statements, each atomic, so reports that land together add up and never collide.
+   */
+  async function played(input: { tenantId: string; userId: string; gameId: string; instanceId: string; score: number; now: Date }): Promise<void> {
+    const day = input.now.toISOString().slice(0, 10); // the UTC day, as the scores tables count it
+    await db.$transaction([
+      db.$executeRaw`
+        INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at)
+        VALUES (${input.userId}, ${input.gameId}, ${input.instanceId}, ${input.tenantId}, ${input.now}, ${input.now})
+        ON CONFLICT (user_id, game_id, instance_id) DO UPDATE SET last_at = EXCLUDED.last_at`,
+      db.$executeRaw`
+        INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
+        VALUES (${input.userId}, ${input.gameId}, ${day}::date, ${input.tenantId}, ${input.score})
+        ON CONFLICT (user_id, game_id, day) DO UPDATE SET score = game_days.score + EXCLUDED.score`,
+    ]);
+  }
+
+  /** The games a player has taken part in: first and last time, how many seasons and how many days. */
+  async function gamesPlayed(userId: string): Promise<Array<{ gameId: string; firstAt: Date; lastAt: Date; seasons: number; days: number }>> {
+    const [seasons, days] = await Promise.all([
+      db.gameParticipation.groupBy({ by: ['gameId'], where: { userId }, _min: { firstAt: true }, _max: { lastAt: true }, _count: { _all: true } }),
+      db.gameDay.groupBy({ by: ['gameId'], where: { userId }, _count: { _all: true } }),
+    ]);
+    const dayCount = new Map(days.map((d) => [d.gameId, d._count._all]));
+    return seasons.flatMap((s) =>
+      s._min.firstAt && s._max.lastAt
+        ? [{ gameId: s.gameId, firstAt: s._min.firstAt, lastAt: s._max.lastAt, seasons: s._count._all, days: dayCount.get(s.gameId) ?? 0 }]
+        : [],
+    );
+  }
+
   async function unlocked(userId: string): Promise<ReadonlyMap<string, Date>> {
     const rows = await db.userAchievement.findMany({ where: { userId }, select: { achievementId: true, unlockedAt: true } });
     return new Map(rows.map((r) => [r.achievementId, r.unlockedAt]));
@@ -175,6 +207,6 @@ export function progress(db: Db) {
 
   return {
     notify: (userId: string, type: string, data: Record<string, unknown>) => notify(db, userId, type, data),
-    notifications, unreadCount, markRead, notifiedSince, unlocked, unlock, stats, unlockCounts,
+    notifications, unreadCount, markRead, notifiedSince, played, gamesPlayed, unlocked, unlock, stats, unlockCounts,
   };
 }

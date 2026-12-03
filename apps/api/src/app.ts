@@ -24,7 +24,6 @@ import { makeModerationRoutes } from './routes/moderation.js';
 import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
 import { makeArchiveRoutes } from './routes/archives.js';
-import { makeProfileRoutes } from './routes/profiles.js';
 import { makeLeaderboardRoutes } from './routes/leaderboards.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limit/rate-limiter.js';
 import { makeRateLimit } from './rate-limit/prehandler.js';
@@ -44,6 +43,12 @@ import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeSchoolRoutes } from './platform/schools.js';
+import { makeProfileRoutes } from './platform/profile.js';
+import { makeEconomyRoutes } from './platform/economy.js';
+import { recordPlay } from './platform/play.js';
+import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
+import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
+import { createTexts, type Texts } from './platform/texts/service.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -71,6 +76,8 @@ export interface BuildAppOptions {
     readonly siteUrl?: string;
     /** Keys the hashes of school-request addresses. Without it those requests are refused. */
     readonly hashSecret?: string;
+    /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
+    readonly texts?: Texts;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -163,17 +170,25 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
 
   let platform: Platform | undefined;
   if (opts.platform && opts.placement && opts.auth) {
+    const now = opts.platform.now ?? (() => new Date());
+    const warn = (message: string, err?: unknown): void => app.log.warn({ err }, message);
+    const texts = opts.platform.texts ?? createTexts({ repo: opts.platform.repo, config: DEFAULT_TEXTS_CONFIG, now, warn });
     platform = {
       repo: opts.platform.repo,
       quad: opts.placement.repo,
       rewards: opts.platform.rewards ?? DEFAULT_REWARDS,
-      now: opts.platform.now ?? (() => new Date()),
-      warn: (message, err) => app.log.warn({ err }, message),
-      limit: (bucket, limit, windowSec, subject) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(subject ? { subject } : {}) }),
+      now,
+      warn,
+      limit: (bucket, limit, windowSec, by) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(by ? { by } : {}) }),
+      texts,
       mail: opts.platform.mail ?? new NullMailTransport(),
       siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
     };
+    // "Is this player here right now" is what keeps a reminder from reaching someone mid-game.
+    app.addHook('onRequest', async (request) => {
+      if (request.account) texts.seen(request.account.userId);
+    });
   }
 
   if (opts.auth?.service) {
@@ -194,6 +209,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeSchoolRoutes(platform));
+    await app.register(makeProfileRoutes(platform));
+    await app.register(makeEconomyRoutes(platform));
+    await app.register(makeTextRoutes(platform));
+    await app.register(makeTextWebhookRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {
@@ -206,10 +225,14 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // Abuse protection on writes (RATE_LIMITED) — distinct from the in-transaction placement cooldown.
     const placeBudget = opts.placementRateLimit ?? { limit: 240, windowSec: 60 };
     const placementRateLimit = makeRateLimit(limiter, { ...placeBudget, bucket: 'place' });
-    await app.register(makePixelRoutes(opts.placement, placementRateLimit));
+    // Quad reports each accepted placement to the platform: one point for the player's day.
+    const live = platform;
+    const placement: PlacementDeps = live
+      ? { ...opts.placement, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, key: `quad:${p.canvasId}:${p.seq}`, score: 1, at: p.at }) }
+      : opts.placement;
+    await app.register(makePixelRoutes(placement, placementRateLimit));
     await app.register(makeSessionRoutes(opts.placement.repo));
     await app.register(makeArchiveRoutes(opts.placement.repo));
-    await app.register(makeProfileRoutes(opts.placement.repo));
     await app.register(makeLeaderboardRoutes(opts.placement.repo));
     const registry = new SubscriptionRegistry();
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));

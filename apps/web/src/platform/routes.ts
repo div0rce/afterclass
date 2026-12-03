@@ -74,6 +74,9 @@ export function gameOfHost(rawHost: string, env: Env = process.env): string | nu
 
 export type Routed = { readonly kind: 'next' } | { readonly kind: 'redirect'; readonly to: string };
 
+/** The link in a text message: /t/<code>. The API records the click and sends the browser on. */
+const TEXT_LINK = /^\/t\/([0-9a-f]{10})$/;
+
 const NEXT: Routed = { kind: 'next' };
 
 /**
@@ -83,6 +86,9 @@ const NEXT: Routed = { kind: 'next' };
 export function routePage(rawHost: string | null, pathname: string, search: string, proto: string, env: Env = process.env): Routed {
   if (!rawHost) return NEXT;
   const site = siteOrigins(rawHost, proto, env);
+  const text = TEXT_LINK.exec(pathname);
+  // Only ever to this same host's API, and only on a host we serve.
+  if (text && (isPlatformHost(rawHost, env) || resolveTenantByHost(rawHost))) return { kind: 'redirect', to: `${proto}://${rawHost.trim()}/api/v1/t/${text[1] ?? ''}` };
 
   if (isPlatformHost(rawHost, env)) {
     if (pathname === '/' || SHARED_PATHS.some((p) => under(pathname, p)) || PLATFORM_PATHS.some((p) => under(pathname, p))) return NEXT;

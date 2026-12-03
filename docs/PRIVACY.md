@@ -14,6 +14,9 @@ we have no access to your education records.
 | Data | Why | Who can see it |
 | --- | --- | --- |
 | **Your Rutgers email address** | To check you're a Rutgers student and to send sign-in links | Only you and the operator. **Never shown publicly.** |
+| **Your mobile number**, only if you add one | To text you the things you switch on in Settings. Adding a number switches nothing on | Only you (its last four digits) and the operator. **Never shown publicly.** |
+| **Your text choices**: each switch you turn on or off and when; for a switch turned on, the wording you agreed to and the IP address the request came from | A record of what you asked for | Only you (the switches) and the operator |
+| **Texts we send you**: the words, whether it arrived, whether its link was opened, and whether you played in the day after | Delivery, limits on how often we text, and checking whether texts are worth sending | Only the operator. Reported as counts |
 | **Handle and display name** (you choose them) | Your public identity on Quad | Everyone |
 | **Your pixel placements** (position, colour, time) | The canvas itself | Everyone. Attributed to your handle, including the permanent archive and replay |
 | **Stats derived from placements** (counts, heatmap, leaderboard rank) | Profiles and leaderboards | Everyone |
@@ -26,7 +29,8 @@ we have no access to your education records.
 | **Your university email itself**, only if you tick "Email me when Afterclass opens" on that request | To send that one email | Only the operator. Never shown publicly, and not shown to staff |
 
 We **don't** collect passwords (sign-in is by emailed link), we don't use advertising or tracking
-cookies, and we don't run third-party analytics.
+cookies, and we don't run third-party analytics. The link in a text is our own: it records that it was
+opened and sets no cookie.
 
 Our server logs record each request's method, route pattern, status, timing and community. They don't
 record your email, IP address, cookies, or what you typed.
@@ -36,6 +40,7 @@ record your email, IP address, cookies, or what you typed.
 Only to run Quad:
 
 - signing you in;
+- texting you what you switched on, if you added a mobile number;
 - showing the canvas and your public profile;
 - computing stats and leaderboards;
 - enforcing the cooldown and rate limits;
@@ -48,6 +53,8 @@ Only to run Quad:
 
 - **Email delivery:** [Resend](https://resend.com) sends your sign-in links, and the confirmation and
   opening emails for a school request, so it processes your email address.
+- **Text messages:** [Telnyx](https://telnyx.com) delivers our texts, so it processes your mobile
+  number and the words of each text. Only if you add a number.
 - **Hosting:** the service and its database run on **[HOSTING PROVIDER]** servers in the United States.
 
 These providers process data only to provide their service to us. We may disclose data if the law
@@ -61,6 +68,12 @@ out. There are no other cookies.
 ## 5. How long we keep it
 
 - **Your account (email, handle, display name):** until you ask us to delete it.
+- **Your mobile number:** until you remove it in Settings or ask us to delete your account.
+- **The words of texts we sent you:** 90 days. We never store a verification code itself, and it
+  stops working after 10 minutes.
+- **Your text choices (the consent record):** kept, so we can show what you agreed to and when.
+- **A number that replied STOP:** kept on a stop list until that phone texts START, so the stop is
+  honored even if the number is removed from the account.
 - **Pixel placements and the canvas archive:** permanently. The archive is the record of the
   semester's artwork.
 - **Moderation audit log:** kept permanently, so moderation stays accountable.
@@ -78,8 +91,11 @@ out. There are no other cookies.
 
 - **See and change your info:** your profile and settings show your handle and display name, and you
   can change them there.
+- **Texts:** every kind is off unless you turn it on in Settings, one kind at a time. Verifying a
+  number does not sign you up for anything. Turn any kind off there, remove your number, or reply
+  STOP to any text to stop them all.
 - **Delete your account:** email **moustafa.nasr@rutgers.edu** from your Rutgers address. We will:
-  - delete your email address and sign-in data;
+  - delete your email address, mobile number and sign-in data;
   - remove you from friends and guilds;
   - replace your handle on past pixels, leaderboards and archives with an anonymous label.
 
@@ -122,6 +138,7 @@ changes.
   - `MODERATION.md`: the audit log.
   - `ARCHIVES.md`: permanent archive.
   - `MULTI_TENANCY.md` §14a and `DATABASE.md` §7: school requests (keyed hash, consent-only address).
+  - `NOTIFICATIONS.md`: texts, consent records, the stop list and their retention.
 - **Required before launch:** the account-deletion flow in §6 (email erasure plus handle
   anonymisation). It is a manual operator procedure until built; tracked in `LAUNCH_PLAN.md` §2.8.
 - **Not legal advice.**

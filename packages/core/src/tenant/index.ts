@@ -41,4 +41,6 @@ export interface TenantConfig {
   readonly status: TenantStatus;
   /** Ids of the platform's games this campus plays. Absent: every enabled game. */
   readonly games?: readonly string[];
+  /** IANA zone of the campus, for anything that must respect local time (texts are held overnight). */
+  readonly timeZone?: string;
 }

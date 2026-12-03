@@ -1,6 +1,7 @@
 // @quad/db — Afterclass accounts. One row per person (the existing `User`), shared by every game.
-// Email and phone are DC3: they are written here and never selected into anything that leaves the
-// repository except the two booleans `phoneVerified` and consent flags.
+// Email and phone are DC3: they are never selected into anything that leaves the repository except
+// the two booleans `phoneVerified` and consent flags. The phone number and the consent to
+// promotional texts are written in one place only, `texts.ts`.
 import type { Conn, Db } from './shared.js';
 import { isUniqueViolation, newReferralCode, placeholderHandle } from './shared.js';
 
@@ -27,7 +28,6 @@ export interface AccountPatch {
   readonly profileVisibility?: string;
   readonly friendRequestPolicy?: string;
   readonly activityVisibility?: string;
-  readonly smsMarketing?: boolean;
   readonly releaseEmail?: boolean;
 }
 
@@ -110,7 +110,6 @@ export function accounts(db: Db) {
     if (patch.friendRequestPolicy !== undefined) data['friendRequestPolicy'] = patch.friendRequestPolicy;
     if (patch.activityVisibility !== undefined) data['activityVisibility'] = patch.activityVisibility;
     // Consent is a timestamp so there is a record of when it was given; withdrawing clears it.
-    if (patch.smsMarketing !== undefined) data['smsMarketingConsentAt'] = patch.smsMarketing ? now : null;
     if (patch.releaseEmail !== undefined) data['releaseEmailOptInAt'] = patch.releaseEmail ? now : null;
     if (Object.keys(data).length === 0) return { kind: 'ok' };
     try {
@@ -138,21 +137,6 @@ export function accounts(db: Db) {
   async function markOnboarded(userId: string, now: Date): Promise<boolean> {
     const res = await db.user.updateMany({ where: { id: userId, onboardedAt: null }, data: { onboardedAt: now } });
     return res.count === 1;
-  }
-
-  /** Attach a verified phone number. One number belongs to one account. */
-  async function setVerifiedPhone(userId: string, phoneE164: string, now: Date): Promise<'ok' | 'phone_taken'> {
-    try {
-      await db.user.update({ where: { id: userId }, data: { phoneE164, phoneVerifiedAt: now } });
-      return 'ok';
-    } catch (e) {
-      if (isUniqueViolation(e)) return 'phone_taken';
-      throw e;
-    }
-  }
-
-  async function removePhone(userId: string): Promise<void> {
-    await db.user.update({ where: { id: userId }, data: { phoneE164: null, phoneVerifiedAt: null, smsMarketingConsentAt: null } });
   }
 
   /** Cards for many players at once (one round trip per table, never one per player). */
@@ -194,5 +178,5 @@ export function accounts(db: Db) {
     return out;
   }
 
-  return { ensureDefaults, get, update, findByHandle, markOnboarded, setVerifiedPhone, removePhone, cards };
+  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards };
 }

@@ -55,6 +55,21 @@
   letter-spacing: -0.02em;
   text-decoration: none;
   text-transform: uppercase;
+  /* If a bar ever runs out of room, the name gives way before the account button leaves the screen. */
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* On a phone the name scales with the screen so balance, bell and account all stay on it. */
+@media (max-width: 559px) {
+  .ac-bar {
+    column-gap: 10px;
+  }
+
+  .ac-bar-mark {
+    font-size: clamp(0.95rem, 4.4vw, 1.3rem);
+  }
 }
 
 .ac-nav {
@@ -81,6 +96,7 @@
 
 .ac-bar-end {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   margin-left: auto;
@@ -324,6 +340,11 @@
   letter-spacing: -0.02em;
   text-transform: uppercase;
   overflow-wrap: anywhere;
+}
+
+/* A long name ("Notifications") steps down a size instead of breaking mid-word on a phone. */
+.ac-marquee h1[data-long] {
+  font-size: clamp(1.4rem, 6.6vw, 4.6rem);
 }
 
 .ac-marquee p {
@@ -849,12 +870,6 @@ textarea.ac-input {
 .ac-school > span:first-child {
   flex: 1;
   min-width: 0;
-}
-
-/* A school's name is the title, and names run long ("Massachusetts", "Polytechnic"): set it a
-   size down so a word is never cut in half on a phone. */
-.ac-school-name .ac-marquee h1 {
-  font-size: clamp(1.6rem, 6.4vw, 4rem);
 }
 
 /* One field and one short form read better in a column than across a desk. */
