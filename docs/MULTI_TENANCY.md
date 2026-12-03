@@ -57,6 +57,7 @@ A tenant's conceptual fields (storage in `DATABASE.md` §7; config in §5):
 | **`featureFlags`** | Per-tenant toggles (§17). |
 | **`termCadence`** | Term model (semester default; configurable, `P-Q-4`). |
 | **`status`** | Lifecycle state (§15). |
+| **`games`** *(optional)* | Game ids this campus offers. Absent means every game. The Afterclass homepage never links a game that no active campus offers. |
 
 ---
 
@@ -211,6 +212,29 @@ flowchart LR
   ADMIN --> GATES["Verify launch gates (LG-*)"]
   GATES --> ACTIVE["Activate canvas"]
 ```
+
+### 14a. Requests for a new school ("Add your school")
+
+Students at a university that has no tenant can ask for one at `/schools` on the platform host, without an account. A request is demand data for the operator. It is never a tenant.
+
+- **What a request is.** One university address, confirmed by its owner through a mailed link, counted once for one school (`school_interests`, `DATABASE.md` §7). The public number is the count of confirmed addresses and nothing else: nothing seeds, rounds or pads it.
+- **What a school is here.** A row in `schools`, or an entry in the list in `packages/config/src/schools.ts` that nobody has asked for yet. It has no users, memberships, canvases or hosts, and host resolution (§6) never reads it. `TENANT-INV-1` and `TENANT-INV-3` hold: a request cannot create, alias or resolve a tenant.
+- **Which school an address belongs to.** A listed school owns its email domains; so does a school whose domains staff verified. An address on one of those domains is counted for that school whatever name was typed. A name nobody listed becomes a new request with the institution's own domain as an unverified candidate; it is public only once one student has confirmed, and it is marked as not yet checked until staff verify it.
+- **Live means a tenant exists.** A school shows as live only when an `active` entry with the same slug is in `TENANTS`. Nothing in the database can make a school live, and a live school takes no more requests.
+- **The review threshold** is configuration: `schools.reviewThreshold` in the platform rewards config (default 100), with a per-school override staff can set. Reaching it changes the page's wording to "we are reviewing" and nothing else. No page states or implies a date.
+- **Staff** (`/admin/schools`; admins) correct names and domains, verify a school, merge duplicates, reject, mark eligible and approve. Every action is a row in the append-only `staff_actions` table (`TENANT-INV-9`). Staff see counts, never addresses.
+
+#### Launching an approved school
+
+Approving records a decision and opens nothing. An approved school carries a launch sheet (shown on `/admin/schools`, returned by `PATCH /api/v1/staff/schools/{slug}`) with the lines below already filled in. A person then does the work, in this order:
+
+1. **Add the tenant** to `TENANTS` in `packages/config/src/tenants.ts`: paste the sheet's `tenant` entry (id, slug, title, the verified email `domains`, and `games` if staff chose any) and set its theme. Keep the slug: it is how the request list finds its campus.
+2. **Give it a host**: append the sheet's `tenantHosts` value (`<slug>=<host>`) to `QUAD_TENANT_HOSTS` and route that host to the edge (§6, `DEPLOYMENT.md` §9).
+3. **Follow §14 from step 3**: first canvas, tenant admin, launch gates.
+4. **Deploy.** Once the release is serving, `/schools/<slug>` shows the school as live with a way to play, and new requests for it are refused with a pointer to sign in.
+5. **Send the launch notice** from `/admin/schools`. It is refused until step 4 is true. It mails only confirmed students who ticked the notice box, once each, and deletes each address as its mail goes out (`PRIVACY.md` §5).
+
+None of this is automated, on purpose: a tenant is a reviewed config change (§5), and a request count is not a reason to skip the launch gates.
 
 ---
 

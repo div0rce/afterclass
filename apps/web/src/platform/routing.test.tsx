@@ -69,9 +69,17 @@ describe('Landing', () => {
 
   it('links only playable games; upcoming ones show release dates a week apart', () => {
     const html = render(WEEK1 + 3600_000);
-    expect(new Set(hrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
+    expect(new Set(hrefs(html))).toEqual(new Set(['/schools', 'https://quad.afterclass.lol']));
     expect(html.match(/Out now/g)).toHaveLength(1);
     for (const date of ['Dec 8', 'Dec 15', 'Dec 22', 'Dec 29', 'Jan 5']) expect(html).toContain(`>${date}</time>`);
+  });
+
+  it('offers students elsewhere one way to ask for their school, apart from the games', () => {
+    const html = render(WEEK1 + 3600_000);
+    expect(html.match(/href="\/schools"/g)).toHaveLength(1);
+    expect(html).toContain('Don&#x27;t see your school? <span>Bring Afterclass to your campus</span>');
+    // It sits in the masthead, before the games, and is not a game link.
+    expect(html.indexOf('href="/schools"')).toBeLessThan(html.indexOf('class="ac-hero"'));
   });
 
   it('counts down to the next release only', () => {
@@ -85,14 +93,14 @@ describe('Landing', () => {
     expect(html).toContain('Starts in');
     expect(html).toContain('aria-label="QUAD starts in 2 days 0 hours 0 minutes"');
     expect(html.match(/class="ac-count"/g)).toHaveLength(1);
-    expect(hrefs(html)).toEqual([]);
+    expect(hrefs(html)).toEqual(['/schools']);
   });
 
   it('features the next game with its cover once it is enabled and released', () => {
     const html = render(WEEK1 + 7 * DAY + 1, games.map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g)));
     expect(html).toContain('<a href="https://rps.afterclass.lol" class="ac-play">Play now</a>');
     expect(html).not.toContain('<canvas');
-    expect(new Set(hrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
+    expect(new Set(hrefs(html))).toEqual(new Set(['/schools', 'https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
   });
 
   it('sets dark type on a featured game whose color is light', () => {

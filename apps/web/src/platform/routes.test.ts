@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('routePage on the platform root', () => {
   it('serves the homepage, the shared rooms and the legal pages', () => {
-    for (const path of ['/', '/signin', '/signin/confirm', '/shop', '/u/mira', '/guilds/owls', '/scores', '/settings', '/terms', '/privacy']) {
+    for (const path of ['/', '/signin', '/signin/confirm', '/shop', '/u/mira', '/guilds/owls', '/scores', '/settings', '/schools', '/schools/princeton', '/admin/schools', '/terms', '/privacy']) {
       expect(route('afterclass.lol', path)).toEqual({ kind: 'next' });
     }
   });
@@ -40,6 +40,8 @@ describe('routePage on a game host', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
     expect(to('quad.afterclass.lol', '/shop')).toBe('https://afterclass.lol/shop');
     expect(to('quad.afterclass.lol', '/guilds/owls', '?tab=members')).toBe('https://afterclass.lol/guilds/owls?tab=members');
+    // A mailed school link opened on a game host still lands, token and all.
+    expect(to('quad.afterclass.lol', '/schools/confirm', '?token=abc')).toBe('https://afterclass.lol/schools/confirm?token=abc');
   });
 
   it('brings the player back to the game after signing in', () => {

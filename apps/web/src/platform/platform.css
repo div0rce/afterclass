@@ -90,6 +90,24 @@ body:has(.ac-root) {
   font-weight: 800;
 }
 
+/* For students whose school is not here yet: one line in the masthead, quieter than anything a game owns. */
+.ac-campus {
+  margin-right: 6px;
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.ac-campus span {
+  /* Breaks before the invitation, never inside it, when the line is short of room. */
+  display: inline-block;
+  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ---- This week's game -------------------------------------------------------------------------- */
 
 .ac-hero {

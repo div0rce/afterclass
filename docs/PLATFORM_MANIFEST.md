@@ -131,6 +131,20 @@ Every requirement of the platform brief, its status, what it depends on, and the
 | L4 | Production backup, additive migrations, deploy, verification on the public domains | planned | all | |
 | L5 | Device coverage | in progress | C1 | Quad's game screen swept at 18 viewport sizes from 320×568 to 1920×1080 (upright and sideways phones, tablets, desks) in Chrome with touch emulation: no page scroll, no control overlapping another or leaving the screen. Emulation only; no physical-device run is possible from here |
 
+## M. Add your school
+
+| ID | Requirement | Status | Depends on | Evidence |
+| --- | --- | --- | --- | --- |
+| M1 | Ask for Afterclass at another university with one university email; no account, no Rutgers address | done | — | `POST /api/v1/schools/interest`; `/schools`, `/schools/[slug]`; `apps/api/src/__tests__/platform-schools.integration.test.ts` |
+| M2 | Real demand only: the count is confirmed addresses, one per address; no launch dates or promises anywhere | done | M1 | Keyed hash unique per address; confirm by mailed link (`/schools/confirm`); copy checked in `apps/web/src/platform/schools.test.ts` |
+| M3 | Review threshold is configuration, with a per-school override | done | M1 | `schools.reviewThreshold` (default 100) in the rewards config; `threshold` on `PATCH /api/v1/staff/schools/{slug}` |
+| M4 | A request never provisions a tenant; approval hands staff a launch sheet | done | M1 | `MULTI_TENANCY.md` §14a; integration test "approving opens nothing" |
+| M5 | Spam, duplicates and abuse: per-IP and per-address budgets, no answer that reveals who registered, public mail providers and look-alike names refused, staff merge | done | M1 | Integration tests for limits, enumeration, duplicates and merge |
+| M6 | Privacy and consent: unticked opt-in for one opening email; address deleted after it, on unsubscribe, or once an unconfirmed link has expired | done | M1 | `PRIVACY.md` §1, §5; `/schools/unsubscribe`; integration tests |
+| M7 | Staff review: verify, correct, merge, reject, mark eligible, approve, send the launch notice; append-only log | done | M1 | `/admin/schools`; `staff_actions`; integration tests |
+| M8 | Homepage entry point that stays out of the games' way | done | M1 | Masthead line on `/`; `apps/web/src/platform/routing.test.tsx` |
+| M9 | Per-campus game lists | in progress | M4 | `TenantConfig.games`; the homepage never links a game no active campus offers. A signed-in student still sees every game: filtering by their own campus is not built |
+
 ## Known blockers
 
 | Item | Blocker |

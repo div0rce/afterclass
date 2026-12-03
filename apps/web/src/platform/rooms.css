@@ -836,6 +836,159 @@ textarea.ac-input {
   gap: 14px;
 }
 
+/* ---- Schools --------------------------------------------------------------------------------------- */
+
+.ac-school {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+/* A long name wraps; where the school stands stays on its line. */
+.ac-school > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A school's name is the title, and names run long ("Massachusetts", "Polytechnic"): set it a
+   size down so a word is never cut in half on a phone. */
+.ac-school-name .ac-marquee h1 {
+  font-size: clamp(1.6rem, 6.4vw, 4rem);
+}
+
+/* One field and one short form read better in a column than across a desk. */
+.ac-school-find {
+  display: grid;
+  gap: clamp(16px, 2.4vw, 28px);
+  max-width: 720px;
+}
+
+.ac-school-page {
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  align-items: start;
+}
+
+.ac-school:hover {
+  background: var(--deck-2);
+}
+
+/* The list clips its corners, so the focus ring is drawn inside the row. */
+.ac-school:focus-visible {
+  outline-offset: -3px;
+}
+
+.ac-school-state {
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ac-school-state--live {
+  color: var(--good);
+}
+
+.ac-tally {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.ac-tally strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.ac-meter {
+  display: block;
+  width: 100%;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--night);
+  overflow: hidden;
+  appearance: none;
+}
+
+.ac-meter::-webkit-progress-bar {
+  background: var(--night);
+}
+
+.ac-meter::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--room);
+}
+
+.ac-meter::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--room);
+}
+
+/* Staff: one school per fold-out row. A closed row is just its summary line. */
+.ac-staff {
+  display: block;
+}
+
+.ac-staff > * + * {
+  margin-top: 14px;
+}
+
+.ac-staff form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+}
+
+.ac-staff form > .ac-check,
+.ac-staff form > .ac-staff-games,
+.ac-staff form > .ac-actions {
+  grid-column: 1 / -1;
+}
+
+.ac-staff summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.ac-staff-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--dim);
+  font-size: 0.92rem;
+}
+
+.ac-staff-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ac-staff-select {
+  width: auto;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 4px 10px;
+}
+
+.ac-staff-sheet {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--night);
+  font-size: 0.85rem;
+  overflow-x: auto;
+}
+
 /* ---- Sign in --------------------------------------------------------------------------------------- */
 
 .ac-door {
@@ -891,6 +1044,16 @@ textarea.ac-input {
 
   .ac-door {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .ac-school-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+
+  .ac-school-page > .ac-section {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }
 
