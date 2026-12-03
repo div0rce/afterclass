@@ -71,6 +71,9 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-}
       WEB_BASE_URL: ${WEB_BASE_URL:-}
       QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
+      # Afterclass account host (docs/MULTI_TENANCY.md §12a). Unset → the account endpoints answer only on game hosts.
+      AFTERCLASS_PLATFORM_HOST: ${AFTERCLASS_PLATFORM_HOST:-}
+      AFTERCLASS_SIGNIN_BASE_URL: ${AFTERCLASS_SIGNIN_BASE_URL:-}
       # Keys the hash school requests are stored under. Set it once and never change it.
       AFTERCLASS_HASH_SECRET: ${AFTERCLASS_HASH_SECRET:-}
       # Text messages (docs/NOTIFICATIONS.md). No key → texts are off and nothing is sent.
