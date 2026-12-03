@@ -26,6 +26,7 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
     featureFlags: { readOnlyViewing: true, archiveVisibility: 'public' },
     termCadence: 'semester',
     status: 'active',
+    timeZone: 'America/New_York',
   },
 ];
 

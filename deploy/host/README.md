@@ -46,6 +46,12 @@ All long-running units use `Restart=always`.
 `AFTERCLASS_PLATFORM_HOST` (the root host that serves the Afterclass homepage), `AFTERCLASS_WEEK1_AT`,
 and optionally `AFTERCLASS_GAMES_FILE` (`docs/MULTI_TENANCY.md` §12a).
 
+Text messages, only once toll-free verification is complete (`docs/NOTIFICATIONS.md` §7; without the
+key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`, optionally
+`TELNYX_MESSAGING_PROFILE_ID`, `AFTERCLASS_SUPPORT_EMAIL`, and the limits `TEXTS_DAILY_BUDGET_CENTS`,
+`TEXTS_MONTHLY_BUDGET_CENTS`, `TEXTS_COST_PER_SEGMENT_MICROS`, `TEXTS_VERIFY_DAILY_CAP`,
+`TEXTS_HOLDOUT_PERCENT` (defaults apply when unset).
+
 Who reads what: the api and web units and the edge load the whole file; `backup.sh`, `basebackup.sh`
 (`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) source it.
 Nothing else belongs here. The tunnel token lives only in `tunnel.token`, so the services never

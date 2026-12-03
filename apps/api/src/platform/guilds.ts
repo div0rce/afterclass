@@ -9,6 +9,7 @@ import { currentGame, rejectName } from '@quad/config';
 import type { GuildAllow, GuildResult, GuildRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cardsOf, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
+import { guildInvite } from './texts/messages.js';
 
 const { DEFAULT_GUILD_EMBLEM, DEFAULT_GUILD_PERMISSIONS, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES, guildCan } = contracts;
 
@@ -359,6 +360,10 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         tenantId: account.tenantId, actorId: account.userId, actorHandle: me?.handle ?? '', slug: param(request, 'slug'), targetId: target.userId,
         allow: may('invite'), now: platform.now(),
       });
+      if (result === 'ok' && me) {
+        const guild = await repo.guilds.bySlug(account.tenantId, param(request, 'slug'));
+        await platform.texts.social(target.userId, guildInvite(guild?.name ?? ''), me.handle);
+      }
       return answer(reply, request, result, { status: 'invited' }, 201);
     });
 
