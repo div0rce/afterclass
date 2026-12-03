@@ -1,8 +1,9 @@
 // @quad/core — Afterclass platform contracts (REST shapes shared by apps/api and apps/web).
 // Everything here is DC2: a public handle, cosmetics and counts. An email address or a phone
 // number is never a field of any type in this file.
-import type { ItemArt } from '../art/index.js';
+import type { ItemArt, ItemKind } from '../art/index.js';
 import type { Role } from '../domain/identity.js';
+import type { Paginated } from '../dto/index.js';
 
 /** How a player appears anywhere on the platform: name plus the cosmetics they have equipped. */
 export interface PlayerCard {
@@ -307,4 +308,160 @@ export interface StaffReport {
 /** GET /api/v1/staff/reports */
 export interface StaffReportsResponse {
   readonly reports: readonly StaffReport[];
+}
+
+// ---- Tickets, the shop and the locker --------------------------------------------------------------
+// Tickets are earned by playing and spent on cosmetics. They have no cash value and no type here
+// describes a payment: there is none (ADR-0011).
+
+/** One way to earn tickets, with what the server pays for it right now. */
+export interface EarnWay {
+  readonly id: string;
+  readonly label: string;
+  readonly tickets: number;
+}
+
+/** GET /api/v1/wallet. Private to its owner. */
+export interface WalletResponse {
+  readonly balance: number;
+  readonly lifetimeEarned: number;
+  /** Earned from playing since midnight UTC, the most one day pays that way, and when the day turns over. */
+  readonly today: { readonly earned: number; readonly cap: number; readonly resetsAt: string };
+  readonly earn: readonly EarnWay[];
+}
+
+/** One line of a ticket ledger. `balance` is the balance right after it. */
+export interface LedgerLine {
+  readonly id: string;
+  readonly amount: number;
+  readonly balance: number;
+  /** What it was: 'quad.place', 'shop.purchase', 'shop.refund', 'adjustment'... */
+  readonly kind: string;
+  readonly memo?: string;
+  readonly at: string;
+}
+
+/** GET /api/v1/wallet/history?before=&limit= . Newest first; `page.nextCursor` is the next `before`. */
+export type WalletHistoryResponse = Paginated<LedgerLine>;
+
+export const SHOP_SHELVES = ['featured', 'new', 'limited', 'community', 'game', 'profile', 'guild', 'collectibles'] as const;
+export type ShopShelf = (typeof SHOP_SHELVES)[number];
+
+export interface ShopItem {
+  readonly id: string;
+  readonly kind: ItemKind;
+  readonly name: string;
+  readonly description?: string;
+  readonly rarity: string;
+  /** Tickets. 0 is free. null is earned, not sold: it can never be bought. */
+  readonly price: number | null;
+  readonly art: ItemArt;
+  /** The game a game cosmetic belongs to. */
+  readonly gameId?: string;
+  /** A community item: the username of the player who made it. */
+  readonly creator?: string;
+  /** Present only for a signed-in player. */
+  readonly owned?: boolean;
+  /** A limited item: how many are left to buy. */
+  readonly left?: number;
+  /** A seasonal item: when it leaves the shop. */
+  readonly until?: string;
+  /** An earned-only item: how it is earned, when the server knows. */
+  readonly earnedBy?: string;
+  /** The slot it is worn in once owned. Absent for what is kept or flown by a guild, never worn. */
+  readonly slot?: string;
+  readonly shelves: readonly ShopShelf[];
+}
+
+/** GET /api/v1/shop */
+export interface ShopResponse {
+  readonly items: readonly ShopItem[];
+}
+
+/** POST /api/v1/shop/:itemId/buy, with an `Idempotency-Key` header. There is no price field. */
+export interface BuyItemCommand {
+  /** The price the player was shown. If it has changed, the purchase is refused with the new one. */
+  readonly expectedPrice?: number;
+}
+
+export interface BuyItemResponse {
+  readonly itemId: string;
+  readonly price: number;
+  readonly balance: number;
+}
+
+/** Why a purchase was refused with 409: `error.details.reason`. */
+export type BuyRefusal = 'owned' | 'sold_out' | 'price_changed' | 'insufficient' | 'earned_only' | 'refunded';
+
+export interface LockerItem {
+  readonly id: string;
+  readonly kind: ItemKind;
+  readonly name: string;
+  readonly description?: string;
+  readonly rarity: string;
+  readonly art: ItemArt;
+  readonly gameId?: string;
+  /** How it was obtained: 'purchase', 'reward', 'grant' or 'creator'. */
+  readonly source: string;
+  readonly at: string;
+  /** The slot it can be worn in. Absent for what is kept or flown by a guild, never worn. */
+  readonly slot?: string;
+  /** The slot it is worn in right now. */
+  readonly equipped?: string;
+}
+
+/** GET /api/v1/locker, and the answer to every change of what is worn. Private to its owner. */
+export interface LockerResponse {
+  /** The player as everyone else sees them right now. */
+  readonly card: PlayerCard;
+  readonly banner?: ItemArt;
+  /** Everything owned, by kind, newest first. */
+  readonly items: Readonly<Record<ItemKind, readonly LockerItem[]>>;
+  /** Slot to the id of the item worn in it. */
+  readonly equipped: Readonly<Record<string, string>>;
+}
+
+/** PUT /api/v1/locker/equipped/:slot */
+export interface EquipItemCommand {
+  readonly itemId: string;
+}
+
+/** POST /api/v1/staff/tickets (admin), with an `Idempotency-Key` header. The player sees `reason`. */
+export interface AdjustTicketsCommand {
+  readonly handle: string;
+  /** Tickets to add (positive) or take (negative). */
+  readonly delta: number;
+  readonly reason: string;
+}
+
+export interface AdjustTicketsResponse {
+  readonly handle: string;
+  readonly delta: number;
+  readonly balance: number;
+}
+
+/** POST /api/v1/staff/refunds (admin). The player sees `reason`. */
+export interface RefundItemCommand {
+  readonly handle: string;
+  readonly itemId: string;
+  readonly reason: string;
+}
+
+export interface RefundItemResponse {
+  readonly handle: string;
+  readonly itemId: string;
+  readonly refunded: number;
+  readonly balance: number;
+}
+
+export interface StaffLedgerLine extends LedgerLine {
+  /** The staff member behind an adjustment or a refund. */
+  readonly by?: string;
+}
+
+/** GET /api/v1/staff/ledger?handle=&before=&limit= (admin) */
+export interface StaffLedgerResponse extends Paginated<StaffLedgerLine> {
+  readonly handle: string;
+  readonly balance: number;
+  readonly lifetimeEarned: number;
 }

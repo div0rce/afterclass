@@ -1,0 +1,153 @@
+// apps/api — the first-party catalog: the cosmetics Afterclass itself puts in the shop. The API
+// brings the database in line with this list every time it starts (runtime.ts): an item that leaves
+// the list is retired, never deleted, so players keep what they own.
+//
+// Art is data our own renderer draws (@quad/core art): never markup, a URL or a file. Prices are
+// tickets; `null` means earned, not sold. The three earned items are the invite milestones named in
+// the reward table (rewards.ts), so their ids must stay in step with it.
+import type { CatalogItem } from '@quad/db';
+
+export const CATALOG: readonly CatalogItem[] = [
+  {
+    id: 'ava_comet',
+    kind: 'avatar',
+    name: 'Comet',
+    description: 'Fast, bright and already somewhere else.',
+    rarity: 'rare',
+    price: 300,
+    featured: true,
+    art: {
+      type: 'pixels',
+      palette: ['#ff6b6b', '#ffd635', '#f7f4ea'],
+      rows: ['.......0', '......01', '.....01.', '..1101..', '.12211..', '.12221..', '.11221..', '..111...'],
+    },
+  },
+  {
+    id: 'ava_ghost',
+    kind: 'avatar',
+    name: 'Library ghost',
+    description: 'Haunts the quiet floor during finals.',
+    rarity: 'common',
+    price: 0,
+    art: {
+      type: 'pixels',
+      palette: ['#0b0d1c', '#f7f4ea'],
+      rows: ['..1111..', '.111111.', '11011011', '11011011', '11111111', '11111111', '11111111', '1.11.1.1'],
+    },
+  },
+  {
+    id: 'frm_neon',
+    kind: 'frame',
+    name: 'Neon tube',
+    description: 'A cold glow around your picture.',
+    rarity: 'uncommon',
+    price: 150,
+    art: { type: 'frame', style: 'glow', color: '#51e9f4' },
+  },
+  {
+    id: 'frm_ringleader',
+    kind: 'frame',
+    name: 'Ringleader',
+    description: 'For the player who brought the crowd.',
+    rarity: 'rare',
+    price: null,
+    art: { type: 'frame', style: 'double', color: '#ffd635', accent: '#ff6b6b' },
+  },
+  {
+    id: 'bnr_dusk',
+    kind: 'banner',
+    name: 'Dusk',
+    description: 'The sky over the parking deck at six.',
+    rarity: 'common',
+    price: 120,
+    art: { type: 'pattern', pattern: 'waves', colors: ['#1e2456', '#b44ac0', '#ff6b6b'] },
+  },
+  {
+    id: 'bnr_marquee',
+    kind: 'banner',
+    name: 'Marquee',
+    description: 'Your name in lights.',
+    rarity: 'legendary',
+    price: null,
+    art: { type: 'pattern', pattern: 'rays', colors: ['#ffd635', '#ff6b6b'] },
+  },
+  {
+    id: 'ttl_nightowl',
+    kind: 'title',
+    name: 'Night owl',
+    description: 'Seen placing pixels at 3 a.m.',
+    rarity: 'common',
+    price: 80,
+    art: { type: 'title', text: 'Night owl' },
+  },
+  {
+    id: 'ttl_headliner',
+    kind: 'title',
+    name: 'Headliner',
+    description: 'Top of the bill.',
+    rarity: 'epic',
+    price: null,
+    art: { type: 'title', text: 'Headliner', color: '#ffd635' },
+  },
+  {
+    id: 'col_goldpixel',
+    kind: 'collectible',
+    name: 'Golden pixel',
+    description: 'One hundred were minted. That is all there will be.',
+    rarity: 'legendary',
+    price: 500,
+    maxSupply: 100,
+    art: {
+      type: 'pixels',
+      palette: ['#8a6500', '#c99700', '#ffd635', '#fff3b0'],
+      rows: ['00000000', '01111110', '01222210', '01233210', '01232210', '01222210', '01111110', '00000000'],
+    },
+  },
+  {
+    id: 'col_snowglobe',
+    kind: 'collectible',
+    name: 'Snow globe',
+    description: 'The quad under snow. In the shop until the thaw.',
+    rarity: 'rare',
+    price: 200,
+    availableUntil: '2027-01-15T05:00:00.000Z',
+    art: {
+      type: 'pixels',
+      palette: ['#8a5a2b', '#51e9f4', '#1e2456', '#f7f4ea'],
+      rows: ['..1111..', '.122221.', '12232221', '12222321', '12322221', '.122221.', '..0000..', '.000000.'],
+    },
+  },
+  {
+    id: 'emb_bolt',
+    kind: 'emblem',
+    name: 'Bolt',
+    description: 'A guild emblem for the quick.',
+    rarity: 'uncommon',
+    price: 150,
+    art: {
+      type: 'pixels',
+      palette: ['#ffd635', '#ff9f1c'],
+      rows: ['....00..', '...00...', '..00....', '.00000..', '...01...', '..01....', '.01.....', '01......'],
+    },
+  },
+  {
+    id: 'ret_corners',
+    kind: 'reticle',
+    name: 'Viewfinder',
+    description: 'Four corners around the pixel you are about to place.',
+    rarity: 'uncommon',
+    price: 100,
+    gameId: 'quad',
+    art: { type: 'reticle', style: 'corners', color: '#ffd635' },
+  },
+  {
+    id: 'ret_ring',
+    kind: 'reticle',
+    name: 'Halo',
+    description: 'A ring where your next pixel lands.',
+    rarity: 'rare',
+    price: 180,
+    gameId: 'quad',
+    art: { type: 'reticle', style: 'ring', color: '#51e9f4' },
+  },
+];
