@@ -17,7 +17,7 @@ export interface RewardsConfig {
     readonly placement: number;
     /** Extra for the first pixel of each UTC day. */
     readonly firstOfDay: number;
-    /** Most tickets a player can earn from placing in one UTC day (before any yield boost). */
+    /** Most tickets a player can earn from placing in one UTC day. */
     readonly dailyCap: number;
   };
   readonly onboarding: number;
@@ -32,11 +32,8 @@ export interface RewardsConfig {
     readonly milestones: readonly Milestone[];
     /** Per game, per season of that game: invite this many friends in... */
     readonly gameGoal: number;
-    /** ...to unlock this many tickets... */
+    /** ...to unlock this many tickets, and the game's own reward (Quad: Rally, whose numbers are in Quad's rules, docs/GAMEPLAY.md). */
     readonly gameTickets: number;
-    /** ...and a ticket-yield boost for this many hours (it never touches a rule of play). */
-    readonly gameBoostHours: number;
-    readonly gameBoostMultiplier: number;
   };
   readonly creator: {
     /** Creator's share of each community sale, in basis points (7000 = 70%). */
@@ -79,8 +76,6 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     ],
     gameGoal: 3,
     gameTickets: 150,
-    gameBoostHours: 24,
-    gameBoostMultiplier: 2,
   },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
   guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200 },

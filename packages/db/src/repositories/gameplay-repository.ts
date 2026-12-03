@@ -346,6 +346,9 @@ export function createGameplayRepository(db: Db) {
           const event: { id: string; createdAt: Date } = await tx.pixelEvent.create({
             data: {
               tenantId, canvasId, actorUserId, type: 'PixelPlaced', seq, x, y, prevColor: prev?.color ?? null, newColor: color, schemaVersion: 1,
+              // Stamped with the database clock the placement was judged by, so events, shields and
+              // placements are all on one clock (the default would be this API node's own).
+              createdAt: facts.now,
               // The command's key names its first event; a Burst's other cells get keys nobody can know in advance.
               idempotencyKey: firstId === null ? idempotencyKey : `burst:${firstId}:${cells.length}`,
               ...(firstId === null ? (hasNote ? { payload: { g: verdict.note } as object } : {}) : { payload: { g: { burstOf: seq - cells.length } } }),
