@@ -10,6 +10,7 @@ import { LogMailTransport, NullMailTransport, ResendMailTransport, type MailTran
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
+import { CATALOG } from './platform/catalog.js';
 import { loadRewards } from './platform/rewards.js';
 import { RedisRateLimiter } from './rate-limit/rate-limiter.js';
 import type { ReadinessCheck } from './routes/health.js';
@@ -249,6 +250,14 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   }
   if (mailWarning) {
     app.log.warn(mailWarning);
+  }
+  if (platformRepo) {
+    // Bring the shop's first-party catalog in line with the code. Serving does not wait for it, and a
+    // failure only means the shelves stay as the last successful start left them.
+    void platformRepo.economy.syncCatalog(CATALOG).then(
+      () => app.log.info({ items: CATALOG.length }, 'shop catalog synced'),
+      (err: unknown) => app.log.error({ err }, 'shop catalog sync failed: the shop keeps the items it already had'),
+    );
   }
 
   return { app, cleanups };

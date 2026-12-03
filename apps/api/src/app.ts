@@ -41,6 +41,7 @@ import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeProfileRoutes } from './platform/profile.js';
+import { makeEconomyRoutes } from './platform/economy.js';
 import { recordPlay } from './platform/play.js';
 
 export interface BuildAppOptions {
@@ -183,6 +184,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeProfileRoutes(platform));
+    await app.register(makeEconomyRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {

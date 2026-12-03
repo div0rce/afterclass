@@ -1,0 +1,463 @@
+/* apps/web — the shop, and the two things it shares with the locker (wr-*): an item on a tile and a
+   player card drawn large. Colors come from the tokens in platform.css; the only new ones are the
+   five rarity colors, set per item as --rarity and always paired with the rarity's word. */
+
+/* ---- Item tiles: two to a row on a phone, more as there is room ----------------------------------- */
+
+.wr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wr-tile {
+  --rarity: var(--dim);
+
+  display: grid;
+  grid-template-rows: auto 1fr;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--deck);
+  color: var(--paper);
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  /* The rarity edge. The word above the name says the same thing. */
+  box-shadow: inset 0 -5px 0 var(--rarity);
+}
+
+button.wr-tile {
+  cursor: pointer;
+  transition:
+    transform 90ms ease-out,
+    background-color 90ms ease-out;
+}
+
+button.wr-tile:hover {
+  background: var(--deck-2);
+  transform: translateY(-3px);
+}
+
+button.wr-tile:active {
+  transform: translateY(1px);
+}
+
+button.wr-tile[aria-pressed='true'] {
+  background: var(--deck-2);
+  outline: 3px solid var(--room);
+  outline-offset: -3px;
+}
+
+/* Art sits on the deck, lit from behind in its rarity color. */
+.wr-art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 20%;
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--rarity) 24%, transparent) 0, transparent 68%);
+}
+
+.wr-art--banner {
+  padding: 27% 10%;
+}
+
+.wr-art--banner > * {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.wr-art--frame,
+.wr-art--title {
+  padding: 8%;
+}
+
+.wr-art--reticle {
+  padding: 15%;
+}
+
+.wr-tile-text {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  min-width: 0;
+  padding: 10px 12px 16px;
+}
+
+.wr-rarity {
+  color: var(--rarity);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.wr-name {
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.wr-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 24px;
+  margin-top: 4px;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+/* ---- A player card, large ---------------------------------------------------------------------- */
+
+.wr-card {
+  margin: 0;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: var(--night);
+  overflow: hidden;
+}
+
+.wr-card-banner {
+  height: 76px;
+  background: linear-gradient(135deg, var(--deck-2), var(--line));
+}
+
+.wr-card-banner > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wr-card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: -30px;
+  padding: 0 16px 16px;
+}
+
+.wr-card-body .ac-avatar {
+  background-color: var(--deck);
+}
+
+/* The name starts under the banner however many lines it runs to. */
+.wr-card-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 38px;
+}
+
+.wr-card-text strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 1.25rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.wr-card figcaption {
+  padding: 9px 16px;
+  border-top: 2px solid var(--line);
+  color: var(--dim);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+/* ---- The balance, in the marquee ----------------------------------------------------------------- */
+
+.sh-purse {
+  display: grid;
+  gap: 3px;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.sh-purse strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2rem, 6vw, 3rem);
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The window: featured items, big ------------------------------------------------------------- */
+
+.sh-window {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 12px;
+}
+
+.sh-feature {
+  --rarity: var(--dim);
+
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  min-height: 190px;
+  /* One item in the window stays a card, not a billboard. */
+  max-width: 760px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background:
+    radial-gradient(90% 120% at 12% 50%, color-mix(in srgb, var(--rarity) 30%, transparent) 0, transparent 62%),
+    var(--deck);
+  color: var(--paper);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rarity) 60%, transparent);
+  transition: transform 90ms ease-out;
+}
+
+.sh-feature:hover {
+  transform: translateY(-3px);
+}
+
+.sh-feature:active {
+  transform: translateY(1px);
+}
+
+.sh-feature .wr-art {
+  aspect-ratio: auto;
+  height: 100%;
+  max-height: 260px;
+  padding: 14%;
+  background: none;
+}
+
+.sh-feature-text {
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  min-width: 0;
+  padding: 18px 18px 18px 4px;
+}
+
+.sh-feature-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.5rem, 5vw, 2.3rem);
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.sh-feature .wr-line {
+  margin-top: 6px;
+  font-size: 1.05rem;
+}
+
+/* ---- What a tile says under the name -------------------------------------------------------------- */
+
+.sh-owned {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--good);
+}
+
+.sh-free {
+  color: var(--ticket);
+}
+
+.sh-note {
+  color: var(--dim);
+  font-size: 0.84rem;
+}
+
+/* ---- The preview dialog -------------------------------------------------------------------------- */
+
+/* The dialog element is only the backdrop's click target: the panel inside carries the padding. */
+.ac-dialog.sh-dialog {
+  --rarity: var(--dim);
+
+  width: min(520px, 100vw - 2 * var(--pad));
+  padding: 0;
+  overflow-y: auto;
+}
+
+.sh-dialog > div {
+  position: relative;
+  padding: clamp(16px, 3vw, 24px);
+}
+
+.sh-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--deck-2);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.wr-art.sh-dialog-art {
+  aspect-ratio: 16 / 9;
+  padding: 6% 28%;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--rarity) 30%, transparent) 0, transparent 70%),
+    var(--night);
+}
+
+.wr-art--banner.sh-dialog-art {
+  padding: 14% 12%;
+}
+
+.wr-art--frame.sh-dialog-art,
+.wr-art--title.sh-dialog-art {
+  padding: 4% 22%;
+}
+
+.sh-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-facts:empty {
+  display: none;
+}
+
+.sh-facts li {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--deck-2);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.sh-step {
+  display: grid;
+  gap: 10px;
+}
+
+.sh-step .ac-btn .ac-tix .ac-sprite {
+  color: inherit;
+}
+
+.sh-done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.3rem;
+}
+
+.sh-done .ac-sprite {
+  color: var(--good);
+}
+
+.sh-sum {
+  display: grid;
+  margin: 0;
+  padding: 2px 14px;
+  border-radius: 14px;
+  background: var(--night);
+}
+
+.sh-sum div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 2px solid var(--line);
+}
+
+.sh-sum div:last-child {
+  border-bottom: 0;
+}
+
+.sh-sum dt {
+  min-width: 0;
+  color: var(--dim);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.sh-sum dd {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sh-sum-after dt,
+.sh-sum-after dd {
+  color: var(--paper);
+  font-size: 1.1rem;
+}
+
+.sh-earn-head {
+  font-weight: 800;
+}
+
+.sh-earn {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border-radius: 14px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.sh-earn li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--night);
+  font-weight: 700;
+}
+
+/* ---- Wider screens ------------------------------------------------------------------------------- */
+
+@media (min-width: 620px) {
+  .wr-grid {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 14px;
+  }
+}
+
+@media (min-width: 860px) {
+  .sh-purse {
+    justify-items: end;
+    text-align: right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.wr-tile,
+  .sh-feature {
+    transition: none;
+  }
+}
