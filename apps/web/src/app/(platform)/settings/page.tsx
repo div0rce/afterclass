@@ -125,8 +125,8 @@ function Privacy({ player }: { readonly player: Player }): ReactElement {
         value={privacy.activityVisibility}
         onChange={(activityVisibility) => void save({ privacy: { activityVisibility } })}
         options={[
-          { value: 'friends', label: 'Friends', detail: 'Friends can see achievements you unlock.' },
-          { value: 'nobody', label: 'Nobody', detail: 'Your activity stays off friends’ feeds.' },
+          { value: 'friends', label: 'Friends', detail: 'Friends see which game you last played, and on which day.' },
+          { value: 'nobody', label: 'Nobody', detail: 'Nothing about when or what you play shows on anyone’s friends list.' },
         ]}
       />
       {saved ? <Notice tone={saved.tone}>{saved.text}</Notice> : null}

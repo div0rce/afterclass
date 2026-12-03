@@ -156,8 +156,6 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}` | public¹ | resolved | — | `PixelResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}/history` | public¹ | resolved | — | `PixelHistoryListResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/placements/recent` | public¹ | resolved | `limit` | `CanvasRecentPlacementsResponse` (DC2) | 404 | `EVENT_SOURCING` |
-| GET | `/api/v1/profiles/me` | participant | resolved | — | `MyProfileResponse` | 401 | `PROFILES` |
-| GET | `/api/v1/profiles/{handle}` | public¹ | resolved | — | `ProfileResponse` (DC2) | 404 | `PROFILES` |
 | GET | `/api/v1/leaderboards` | public¹ | resolved | `ListLeaderboardQuery` | `LeaderboardResponse` (DC2) | 422 | `LEADERBOARDS` |
 | GET | `/api/v1/archives` | public¹ | resolved | `ListArchivesQuery` | `ArchiveListResponse` | — | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}` | public¹ | resolved | — | `ArchiveResponse` | 404 | `ARCHIVES` |
@@ -175,6 +173,47 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
 | GET | `/healthz` | public | none | — | `HealthResponse` | — | `OBSERVABILITY` |
 | GET | `/readyz` | public | none | — | `ReadinessResponse` | 503 | `OBSERVABILITY` |
+
+### 12a. Afterclass account endpoints
+
+These belong to the Afterclass account, not to a game: they answer on the platform host and on every game host, for the signed-in player's university (`docs/adr/0011-afterclass-platform-layer.md`). All require a session (401 otherwise); every write is checked against the `Origin` and decided on the server, whatever the page showed. DTO names are in `@quad/core` `platform`. A username in a path is the public username, never an internal id. The Quad profile endpoints (`/api/v1/profiles/…`) are gone; `GET /api/v1/players/{username}` replaces them.
+
+| Method | Path | Request | Response | Main errors |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/account` | — | `AccountResponse` (own card, tickets, unread count, privacy, consents, guild) | 401 |
+| PATCH | `/api/v1/account` | `UpdateAccountCommand` | `AccountResponse` | 409 (username taken), 422 |
+| POST | `/api/v1/auth/signout-all` | — | — | 401 |
+| GET | `/api/v1/players?q=` | 2 to 24 characters of a username | `PlayerSearchResponse` (cards and how you stand with each) | 422, 429 |
+| GET | `/api/v1/players/{username}` | — | `PlayerProfile` (limited to the card when the owner's privacy says so) | 404 |
+| GET | `/api/v1/friends` | — | `FriendsResponse` (friends, incoming, outgoing, blocked) | — |
+| POST | `/api/v1/friends/requests` | `{handle}` | 201 `{status:'pending'}` or 200 `{status:'friends'}` when they had already asked | 403, 404, 409, 429 |
+| POST | `/api/v1/friends/requests/{username}/accept` | — | — | 404 |
+| DELETE | `/api/v1/friends/requests/{username}` | — (declines theirs or cancels yours) | — | 404 |
+| DELETE | `/api/v1/friends/{username}` | — | — | 404 |
+| POST | `/api/v1/friends/{username}/invite` | `{gameId}` | 201, or 200 `{status:'already'}` (one per friend, per game, per day) | 403, 404 |
+| PUT, DELETE | `/api/v1/blocks/{username}` | — | — | 404 |
+| GET | `/api/v1/guilds?q=` | optional search | `GuildsResponse` (list, your guild, your invitations, founding cost) | — |
+| POST | `/api/v1/guilds` | `CreateGuildCommand` | 201 `{slug}` | 409 (name or tag taken, already in a guild, not enough tickets), 422 |
+| GET | `/api/v1/guilds/{slug}` | — | `GuildDetail` (requests, invitations and the log only for those allowed to see them) | 404 |
+| PATCH | `/api/v1/guilds/{slug}` | `UpdateGuildCommand` | — | 403, 409, 422 |
+| DELETE | `/api/v1/guilds/{slug}` | — (owner disbands) | — | 403 |
+| POST | `/api/v1/guilds/leave` | — | — | 409 (an owner with members hands the guild over first) |
+| POST | `/api/v1/guilds/{slug}/join` | — (open guild, or accepting an invitation) | — | 403, 409 (full, already in a guild) |
+| POST, DELETE | `/api/v1/guilds/{slug}/requests` | — (ask to join, take the request back) | — | 403, 409, 429 |
+| POST, DELETE | `/api/v1/guilds/{slug}/requests/{username}[/accept]` | — (officers answer a request) | — | 403, 404, 409 |
+| POST | `/api/v1/guilds/{slug}/invites` | `{handle}` (a friend of the inviter) | — | 403, 404, 409, 429 |
+| DELETE | `/api/v1/guilds/{slug}/invites[/{username}]` | — (decline yours, or take one back) | — | 403, 404 |
+| DELETE | `/api/v1/guilds/{slug}/members/{username}` | — | — | 403, 404 |
+| PUT | `/api/v1/guilds/{slug}/members/{username}/role` | `{role}` (owner only) | — | 403, 404, 422 |
+| POST | `/api/v1/guilds/{slug}/transfer` | `{handle}` (owner only) | — | 403, 404 |
+| POST | `/api/v1/reports/content` | `ReportContentCommand` (a player, a guild or a shop item) | 202 | 404, 422, 429 |
+| GET | `/api/v1/notifications` | — | `NotificationsResponse` | — |
+| POST | `/api/v1/notifications/read` | `{ids?}` (all when omitted) | — | — |
+| GET | `/api/v1/staff/reports` | — (moderators) | report queue | 403 |
+| POST | `/api/v1/staff/reports/{id}` | resolution (moderators) | — | 403, 404 |
+| POST | `/api/v1/staff/guilds/{slug}/{action}` | `suspend`, `restore` or `disband` (moderators; written to the audit log) | — | 403, 404 |
+
+No response on this list carries an email address, a phone number or another player's ticket balance.
 
 ¹ *Public vs participant on read endpoints depends on the read-only-viewing decision `P-Q-2` (`MULTI_TENANCY.md`); if read-only is disabled, these require `participant`.*
 ² *Snapshot may use an efficient/binary encoding for the initial paint (shape owned by `RENDERING.md`); it is the documented non-JSON exception.*

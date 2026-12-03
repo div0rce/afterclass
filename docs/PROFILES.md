@@ -1,5 +1,7 @@
 # Quad: Profiles
 
+> **Superseded in part by the Afterclass platform (ADR-0011).** A player now has one profile on the Afterclass account, shown at `/u/<username>` on the platform host and served by `GET /api/v1/players/{username}` (`API.md` §12a). It carries the cosmetics, university, guild, friends count and per-game stats the owner's privacy settings allow. The Quad-only pages and endpoints named below (`/profiles/me`, `/profiles/{handle}`) no longer exist; the privacy and identity rules in this document still bind what a profile may show, and Quad's numbers appear as that profile's Quad section.
+
 > **Derived-feature doc.** Profile stats are **derived projections**; identity policy here defers mechanics to `AUTHENTICATION.md`. Conforms to [`AUTHENTICATION.md`](AUTHENTICATION.md), [`ANALYTICS.md`](ANALYTICS.md), [`HEATMAPS.md`](HEATMAPS.md), [`LEADERBOARDS.md`](LEADERBOARDS.md), [`MODERATION.md`](MODERATION.md), [`MULTI_TENANCY.md`](MULTI_TENANCY.md), [`DATABASE.md`](DATABASE.md), [`API.md`](API.md), [`FRONTEND.md`](FRONTEND.md), [`PRODUCT.md`](PRODUCT.md), [`PRINCIPLES.md`](PRINCIPLES.md). Contradictions flagged in §10.
 >
 > No app code/schemas/versions. Tenant-neutral (Rutgers Quad = tenant #1).
