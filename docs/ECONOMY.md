@@ -28,6 +28,12 @@ override and restart the API. A file that cannot be read falls back to the defau
 | First pixel of the UTC day on Quad | `quad.first_of_day` | 20 | `quad.firstOfDay` |
 | Daily cap on the two rows above together | (limit, not an entry) | 150 | `quad.dailyCap` |
 | A community item of yours is bought | `creator.sale` | 70% of the price, rounded down | `creator.shareBps` (7000) |
+| Finishing or skipping first run, once | `onboarding` | 150 | `onboarding` |
+| Finishing a game's tutorial, once per version | `tutorial` | 50 | `tutorial` |
+| A friend you invited plays for the first time | `referral.platform` | 200 | `referral.referrer` |
+| Your own first play, if you joined through a link | `referral.welcome` | 100 | `referral.referred` |
+| Lifetime invite milestones | `referral.milestone` | 100, 300, 1,000, 2,500 at 1, 3, 10, 25 friends | `referral.milestones` |
+| A game's invite goal, once per season | `referral.game` | 150 | `referral.gameTickets` |
 | Staff grant | `adjustment` | any, up to 100,000 a time | — |
 | Refund of a purchase | `shop.refund` | what was paid | — |
 
@@ -37,8 +43,12 @@ adding a row. An amount set to `0` turns that source off. A payment that would c
 is cut down to what is left of the cap; at the cap nothing is recorded. The day is the UTC day of
 the play itself, not of the moment the server got round to paying it.
 
-The reward table also holds amounts for onboarding, the tutorial, phone verification and invites.
-Those are paid by the parts of the platform that own those flows, through the same ledger.
+First run and tutorials are paid by `apps/api/src/platform/onboarding.ts` and invites by
+`packages/db/src/platform/invites.ts` (`INVITES.md` §3 and §4). Both call `applyLedger` with a key
+that names the payment, so each is paid once, and neither is counted against the daily cap. The
+milestone items (`frm_ringleader`, `ttl_headliner`, `bnr_marquee`) are catalog items with no price,
+added to the inventory with source `reward`. The reward table also holds the amount for phone
+verification, paid by the part of the platform that owns that flow, through the same ledger.
 
 ### Sinks
 

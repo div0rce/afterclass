@@ -41,9 +41,9 @@ A code that does not exist, belongs to a player of another university, or names 
 | Inviter | `rewards.referral.referrer` (200) | `referral:platform:<invited user id>` |
 | Inviter | each milestone in `rewards.referral.milestones` whose count is reached: tickets, and its item when it has one | `referral:milestone:<count>` |
 
-Default milestones: 1 friend (100), 3 (300 and the frame `frm_ringleader`), 10 (1,000 and the title `ttl_headliner`), 25 (2,500 and the banner `bnr_marquee`). A milestone's tickets are paid even when its item is not in the catalog yet; the item is granted the next time an invite of theirs qualifies and it exists. Both players get a notification (`invite.welcome`, `invite.joined`, and `invite.milestone` per milestone).
+Default milestones: 1 friend (100), 3 (300 and the frame `frm_ringleader`), 10 (1,000 and the title `ttl_headliner`), 25 (2,500 and the banner `bnr_marquee`). The three items are in the first-party catalog (`apps/api/src/platform/catalog.ts`) with no price: they are earned, never sold, and the shop shows how. An item is added to the inventory once, with source `reward`, so it appears in the locker like anything else a player owns. A milestone's tickets are paid even if its item is missing from the `items` table (a reward table pointing at an item that was never synced); the item is granted the next time an invite of theirs qualifies and it exists. Both players get a notification (`invite.welcome`, `invite.joined`, and `invite.milestone` per milestone).
 
-Every payment goes through the ledger with the key above, and the ledger is unique per player and key. A replay, a retry or a second worker lands on the same entry and pays nothing.
+Every payment goes through `applyLedger` (`ECONOMY.md` §3) with the key above, and the ledger is unique per player and key. A replay, a retry or a second worker lands on the same entry and pays nothing. Nothing here writes a balance any other way. Each entry carries a memo, so the ticket history in the locker says what it was.
 
 ## 4. Game invites (per game, per season)
 
@@ -98,6 +98,8 @@ Migration `20261208090000_invites` adds `User.identityKey` (nullable, indexed) a
 `GET /api/v1/invites` (account required, `no-store`) returns both links, lifetime numbers (qualified, waiting, tickets per friend), the milestone track with what is reached, the current game's season (`have`, `goal`, `unlocked`, the reward's tickets and name, and whether a season is open), and the public cards of invited players with whether each has played. It never returns an email address. Players blocked in either direction are left out of the list; they still count in the numbers.
 
 `/invite` shows it: three seats that fill as friends play, what unlocks, the link with Share, Text a friend and Copy, a switch between the game link and the plain Afterclass link, the lifetime track, and the friends brought in. Sharing is optional and the page says so; nothing in any game is locked behind it.
+
+The four notifications (`invite.welcome`, `invite.joined`, `invite.milestone`, `invite.goal`) each have a line in the inbox (`apps/web/src/app/(platform)/notifications/page.tsx`), and the tickets show in the locker's ticket history.
 
 ## 8. A new game declares its reward
 

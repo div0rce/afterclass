@@ -25,7 +25,7 @@ export function tutorials(db: Db) {
       if (tickets <= 0) return 0;
       const paid = await applyLedger(
         tx,
-        { userId: key.userId, delta: tickets, kind: 'tutorial', idempotencyKey: `tutorial:${key.gameId}:${key.tutorialId}:${key.version}`, refType: 'tutorial', refId: key.gameId },
+        { userId: key.userId, delta: tickets, kind: 'tutorial', idempotencyKey: `tutorial:${key.gameId}:${key.tutorialId}:${key.version}`, refType: 'tutorial', refId: key.gameId, memo: 'Finished a tutorial' },
         undefined,
         now,
       );

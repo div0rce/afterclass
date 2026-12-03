@@ -154,13 +154,13 @@ export function invites(db: Db) {
 
       // The invited player did nothing wrong if their inviter was suspended: the welcome is theirs.
       if (rewards.referred > 0) {
-        await applyLedger(tx, { userId: input.userId, delta: rewards.referred, kind: 'referral.welcome', idempotencyKey: 'referral:welcome', refType: 'referral', refId: ref.id }, undefined, now);
+        await applyLedger(tx, { userId: input.userId, delta: rewards.referred, kind: 'referral.welcome', idempotencyKey: 'referral:welcome', refType: 'referral', refId: ref.id, memo: 'Welcome: a friend invited you' }, undefined, now);
         await notify(tx, input.userId, 'invite.welcome', { handle: name.get(inviter) ?? '', tickets: rewards.referred });
       }
       if (!earns) return;
 
       if (rewards.referrer > 0) {
-        await applyLedger(tx, { userId: inviter, delta: rewards.referrer, kind: 'referral.platform', idempotencyKey: `referral:platform:${input.userId}`, refType: 'referral', refId: ref.id }, undefined, now);
+        await applyLedger(tx, { userId: inviter, delta: rewards.referrer, kind: 'referral.platform', idempotencyKey: `referral:platform:${input.userId}`, refType: 'referral', refId: ref.id, memo: 'A friend you invited played' }, undefined, now);
       }
       await notify(tx, inviter, 'invite.joined', { handle: name.get(input.userId) ?? '', tickets: rewards.referrer });
 
@@ -168,7 +168,7 @@ export function invites(db: Db) {
       for (const m of rewards.milestones) {
         if (count < m.count) continue;
         const key = `referral:milestone:${m.count}`;
-        const paid = m.tickets > 0 && (await applyLedger(tx, { userId: inviter, delta: m.tickets, kind: 'referral.milestone', idempotencyKey: key, refType: 'referral' }, undefined, now)).kind === 'applied';
+        const paid = m.tickets > 0 && (await applyLedger(tx, { userId: inviter, delta: m.tickets, kind: 'referral.milestone', idempotencyKey: key, refType: 'referral', memo: `Invited ${m.count} ${m.count === 1 ? 'friend who plays' : 'friends who play'}` }, undefined, now)).kind === 'applied';
         // An item the catalog does not hold yet must not stop the tickets: it is granted by the next
         // invite that qualifies after it exists.
         const item = m.itemId ? await tx.item.findUnique({ where: { id: m.itemId }, select: { id: true, name: true } }) : null;
@@ -200,7 +200,7 @@ export function invites(db: Db) {
       const have = await tx.gameReferral.count({ where: { referrerUserId: inviter, gameId, instanceId, status: 'qualified' } });
       if (have < rewards.gameGoal) return;
       const key = seasonKey(input);
-      const paid = rewards.gameTickets > 0 && (await applyLedger(tx, { userId: inviter, delta: rewards.gameTickets, kind: 'referral.game', idempotencyKey: `referral:game:${gameId}:${instanceId}`, refType: 'game', refId: gameId }, undefined, now)).kind === 'applied';
+      const paid = rewards.gameTickets > 0 && (await applyLedger(tx, { userId: inviter, delta: rewards.gameTickets, kind: 'referral.game', idempotencyKey: `referral:game:${gameId}:${instanceId}`, refType: 'game', refId: gameId, memo: 'Invite goal reached this season' }, undefined, now)).kind === 'applied';
       const unlocked = input.reward
         ? (await tx.gameBuff.createMany({ data: [{ userId: inviter, gameId, instanceId, kind: input.reward.kind, value: input.reward.value, sourceKey: key, startsAt: now, expiresAt: SEASON_LONG }], skipDuplicates: true })).count === 1
         : false;

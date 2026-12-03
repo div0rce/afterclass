@@ -89,7 +89,9 @@ describe('first run', () => {
     expect((await pick('ava_free')).status).toBe(200);
     expect((await pick('ava_free')).status).toBe(200); // choosing it again is harmless
     expect((await account(ana)).card).toEqual({ handle: 'ana', avatar: art });
-    expect(await prisma.inventoryItem.findMany({ where: { userId: ana.userId }, select: { itemId: true, source: true } })).toEqual([{ itemId: 'ava_free', source: 'starter' }]);
+    expect(await prisma.inventoryItem.findMany({ where: { userId: ana.userId }, select: { itemId: true, source: true } })).toEqual([{ itemId: 'ava_free', source: 'grant' }]);
+    // The same inventory the locker reads: it is there, and worn.
+    expect((await call<platform.LockerResponse>(world, ana, 'GET', '/api/v1/locker')).body.equipped).toEqual({ avatar: 'ava_free' });
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId } })).toBe(0);
   });
 

@@ -63,7 +63,7 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       if (typeof itemId !== 'string' || !(await starters(platform, account)).some((item) => item.id === itemId)) {
         return fail(reply, request, 404, 'NOT_FOUND', 'That is not a starter avatar.');
       }
-      await repo.economy.grant(account.userId, itemId, 'starter');
+      await repo.economy.grant(account.userId, itemId, 'grant'); // the locker reads this as a gift
       await repo.economy.equip(account.userId, itemId, 'avatar');
       return reply.send({ status: 'equipped' });
     });
@@ -75,7 +75,7 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       await repo.accounts.markOnboarded(account.userId, now);
       const paid =
         rewards.onboarding > 0
-          ? await repo.economy.apply({ userId: account.userId, delta: rewards.onboarding, kind: 'onboarding', idempotencyKey: 'onboarding' }, undefined, now)
+          ? await repo.economy.apply({ userId: account.userId, delta: rewards.onboarding, kind: 'onboarding', idempotencyKey: 'onboarding', memo: 'Welcome to Afterclass' }, undefined, now)
           : null;
       // The page was handed a checked destination, but a request is not the page: check it again.
       const wanted = body(request)['next'];

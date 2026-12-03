@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { INVITES_PER_DAY } from '@quad/db';
+import { CATALOG } from '../platform/catalog.js';
 import { identityKey } from '../platform/invites.js';
 import { GAME_HOST, TENANT_ID, call, makeWorld, outsider, place, platformRepo, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
@@ -145,8 +146,8 @@ describe('a platform invite', () => {
     expect(await paid(cat, 'referral.platform')).toBe(0);
   });
 
-  it('pays each milestone once, at 1, 3 and 10 friends, with its item', async () => {
-    await platformRepo.economy.syncCatalog([item('frm_ringleader', 'frame', null), item('ttl_headliner', 'title', null)]);
+  it('pays each milestone once, at 1, 3 and 10 friends, with its item from the real catalog', async () => {
+    await platformRepo.economy.syncCatalog(CATALOG);
     const owned = async (): Promise<string[]> => (await prisma.inventoryItem.findMany({ where: { userId: ana.userId }, orderBy: { itemId: 'asc' } })).map((i) => i.itemId);
     const bring = async (n: number): Promise<void> => {
       const friend = await signIn(world, `friend${n}`, { ref: code });
@@ -174,6 +175,18 @@ describe('a platform invite', () => {
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'referral.milestone' } })).toBe(3);
     expect(await notes(ana, 'invite.milestone')).toBe(3);
     expect(await owned()).toEqual(['frm_ringleader', 'ttl_headliner']);
+    // Earned, through the same inventory the shop and the locker read.
+    expect(await prisma.inventoryItem.findMany({ where: { userId: ana.userId }, orderBy: { itemId: 'asc' }, select: { source: true, refId: true, item: { select: { name: true, price: true } } } })).toEqual([
+      { source: 'reward', refId: 'referral:milestone:3', item: { name: 'Ringleader', price: null } },
+      { source: 'reward', refId: 'referral:milestone:10', item: { name: 'Headliner', price: null } },
+    ]);
+    const locker = await call<platform.LockerResponse>(world, ana, 'GET', '/api/v1/locker');
+    expect(locker.body.items.frame.map((i) => [i.id, i.source])).toEqual([['frm_ringleader', 'reward']]);
+    // Every ticket is a ledger entry: the wallet is exactly their sum.
+    const sum = (await prisma.ledgerEntry.aggregate({ where: { userId: ana.userId }, _sum: { delta: true } }))._sum.delta;
+    expect((await call<platform.WalletResponse>(world, ana, 'GET', '/api/v1/wallet')).body.balance).toBe(sum);
+    const history = await call<platform.WalletHistoryResponse>(world, ana, 'GET', '/api/v1/wallet/history?limit=50');
+    expect(history.body.data.every((line) => line.memo)).toBe(true); // each line says what it was
   });
 
   it('pays a milestone whose item is not in the catalog yet, and hands the item over once it is', async () => {
