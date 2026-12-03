@@ -4,7 +4,7 @@
 // player card drawn large enough to try things on.
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import type { art, platform } from '@quad/core';
-import { Avatar, ItemArt } from './pixels';
+import { Avatar, ItemArt, Pixels } from './pixels';
 
 export const KIND_LABEL: Readonly<Record<art.ItemKind, string>> = {
   avatar: 'Avatar',
@@ -15,6 +15,17 @@ export const KIND_LABEL: Readonly<Record<art.ItemKind, string>> = {
   emblem: 'Guild emblem',
   reticle: 'Quad reticle',
 };
+
+/** The kinds in the order shelves and the locker show them, named in the plural. */
+export const KINDS: ReadonlyArray<{ readonly value: art.ItemKind; readonly label: string }> = [
+  { value: 'avatar', label: 'Avatars' },
+  { value: 'frame', label: 'Frames' },
+  { value: 'banner', label: 'Banners' },
+  { value: 'title', label: 'Titles' },
+  { value: 'reticle', label: 'Reticles' },
+  { value: 'emblem', label: 'Emblems' },
+  { value: 'collectible', label: 'Collectibles' },
+];
 
 /** Rarity is said in a word and echoed in a color, never color alone. Unknown words read as common. */
 const RARITY: Readonly<Record<string, { readonly label: string; readonly color: string }>> = {
@@ -51,7 +62,10 @@ export function wearing(
 export function BigCard({ card, banner, caption }: { readonly card: platform.PlayerCard; readonly banner?: art.ItemArt | undefined; readonly caption?: string }): ReactElement {
   return (
     <figure className="wr-card">
-      <div className="wr-card-banner">{banner ? <ItemArt art={banner} /> : null}</div>
+      {/* A drawn banner fills the strip and crops, the way a profile flies it. */}
+      <div className="wr-card-banner" {...(banner?.type === 'pixels' ? { style: { background: banner.palette[0] ?? '#141838' } } : {})}>
+        {banner?.type === 'pixels' ? <Pixels art={banner} cover /> : banner ? <ItemArt art={banner} /> : null}
+      </div>
       <div className="wr-card-body">
         <Avatar card={card} size={84} />
         <div className="wr-card-text">

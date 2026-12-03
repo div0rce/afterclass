@@ -94,3 +94,19 @@
     grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
   }
 }
+
+/* On a phone the day's count gets its own line under the heading instead of squeezing beside it. */
+@media (max-width: 559px) {
+  .ac-section-head:has(.lk-today) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .lk-today {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: baseline;
+    gap: 10px;
+    text-align: left;
+  }
+}

@@ -10,7 +10,7 @@ import { api, useApi } from '@/platform/api';
 import { ItemArt, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
 import { Empty, Gate, Notice, Pills, Room, Section, SignInLink, Tickets } from '@/platform/ui';
-import { BigCard, KIND_LABEL, Tile, rarityOf, wearing } from '@/platform/wardrobe';
+import { BigCard, KIND_LABEL, KINDS, Tile, rarityOf, wearing } from '@/platform/wardrobe';
 
 type Shelf = platform.ShopShelf | 'all';
 
@@ -302,6 +302,7 @@ function Preview({
       ref={dialog}
       className="ac-dialog sh-dialog"
       aria-labelledby="sh-dialog-name"
+      data-step={step}
       style={{ '--rarity': rarity.color } as CSSProperties}
       onClose={onClose}
       onClick={(event) => {
@@ -404,15 +405,24 @@ export default function ShopPage(): ReactElement {
             ) : null}
             <Section title="Shelves">
               <Pills label="Shelves" options={offered.map((value) => ({ value, label: SHELF_LABEL[value] }))} value={active} onChange={setShelf} />
-              <ul className="wr-grid">
-                {shown.map((item) => (
-                  <li key={item.id}>
-                    <Tile item={item} onClick={() => setOpen(item.id)}>
-                      <Status item={item} now={now} />
-                    </Tile>
-                  </li>
-                ))}
-              </ul>
+              {/* Everything is a lot: it reads by kind. A named shelf is short enough to be one grid. */}
+              {(active === 'all' ? KINDS : [null]).map((group) => {
+                const row = group ? shown.filter((item) => item.kind === group.value) : shown;
+                return row.length === 0 ? null : (
+                  <div key={group?.value ?? active} className="sh-kind">
+                    {group ? <h3>{group.label}</h3> : null}
+                    <ul className="wr-grid">
+                      {row.map((item) => (
+                        <li key={item.id}>
+                          <Tile item={item} onClick={() => setOpen(item.id)}>
+                            <Status item={item} now={now} />
+                          </Tile>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
             </Section>
           </>
         )}

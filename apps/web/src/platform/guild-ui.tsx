@@ -5,7 +5,8 @@
 import { useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
 import { platform } from '@quad/core';
-import { Sprite } from './pixels';
+import { useApi } from './api';
+import { ItemArt, Sprite } from './pixels';
 import { GuildEmblem, guildBanner, seg } from './social';
 
 const { DEFAULT_GUILD_EMBLEM, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES } = platform;
@@ -21,7 +22,7 @@ const COLOR_NAMES: Readonly<Record<string, string>> = {
   '#b6f03c': 'Lime', '#0fa697': 'Teal', '#51e9f4': 'Cyan', '#2743ff': 'Blue', '#c77dff': 'Violet', '#8a8fb5': 'Slate',
 };
 
-export type Emblem = Pick<platform.GuildEmblem, 'shape' | 'fg' | 'bg' | 'pattern'>;
+export type Emblem = Pick<platform.GuildEmblem, 'shape' | 'fg' | 'bg' | 'pattern' | 'itemId' | 'art'>;
 
 export interface GuildDraft {
   readonly name: string;
@@ -38,7 +39,7 @@ export function draftOf(guild?: platform.GuildSummary): GuildDraft {
     tag: guild?.tag ?? '',
     description: guild?.description ?? '',
     visibility: guild?.visibility ?? 'public',
-    emblem: { shape: emblem.shape, fg: emblem.fg, bg: emblem.bg, pattern: emblem.pattern },
+    emblem,
   };
 }
 
@@ -61,7 +62,16 @@ function Swatches({ legend, value, other, onChange }: { readonly legend: string;
 }
 
 /** Design an emblem from the fixed shapes, colors and patterns: it can be loud, never offensive. */
-export function EmblemPicker({ value, onChange }: { readonly value: Emblem; readonly onChange: (emblem: Emblem) => void }): ReactElement {
+export function EmblemPicker({
+  value,
+  onChange,
+  owned = [],
+}: {
+  readonly value: Emblem;
+  readonly onChange: (emblem: Emblem) => void;
+  /** Emblems from the shop that the guild's owner holds: drawn in place of a shape. */
+  readonly owned?: readonly platform.LockerItem[];
+}): ReactElement {
   return (
     <div className="ac-stack">
       <div className="ac-emblem-preview" style={guildBanner(value)}>
@@ -72,11 +82,21 @@ export function EmblemPicker({ value, onChange }: { readonly value: Emblem; read
         <div className="ac-swatches">
           {GUILD_SHAPES.map((shape) => (
             <label key={shape} className="ac-pick ac-pick--shape">
-              <input type="radio" name="shape" checked={value.shape === shape} onChange={() => onChange({ ...value, shape })} />
+              {/* Back to a stock shape: the shop emblem comes off. */}
+              <input type="radio" name="shape" checked={!value.itemId && value.shape === shape} onChange={() => onChange({ shape, fg: value.fg, bg: value.bg, pattern: value.pattern })} />
               <span>
                 <Sprite name={shape} size={22} />
               </span>
               <span className="ac-sr">{shape}</span>
+            </label>
+          ))}
+          {owned.map((item) => (
+            <label key={item.id} className="ac-pick ac-pick--shape" title={item.name}>
+              <input type="radio" name="shape" checked={value.itemId === item.id} onChange={() => onChange({ ...value, itemId: item.id, art: item.art })} />
+              <span>
+                <ItemArt art={item.art} />
+              </span>
+              <span className="ac-sr">{item.name}, from your locker</span>
             </label>
           ))}
         </div>
@@ -105,6 +125,8 @@ export function EmblemPicker({ value, onChange }: { readonly value: Emblem; read
  */
 export function GuildFields({ draft, onChange, full }: { readonly draft: GuildDraft; readonly onChange: (draft: GuildDraft) => void; readonly full: boolean }): ReactElement {
   const [look, setLook] = useState(false);
+  // Only the owner's own emblems can be flown (the server checks), so only the owner's form offers them.
+  const locker = useApi<platform.LockerResponse>(full && look ? '/api/v1/locker' : null);
   return (
     <>
       {full ? (
@@ -149,7 +171,14 @@ export function GuildFields({ draft, onChange, full }: { readonly draft: GuildDr
         </fieldset>
       ) : null}
       {look ? (
-        <EmblemPicker value={draft.emblem} onChange={(emblem) => onChange({ ...draft, emblem })} />
+        <>
+          <EmblemPicker value={draft.emblem} onChange={(emblem) => onChange({ ...draft, emblem })} owned={locker.data?.items.emblem ?? []} />
+          {full ? (
+            <p className="ac-hint">
+              Emblems you buy in the <Link href="/shop">shop</Link> show up here.
+            </p>
+          ) : null}
+        </>
       ) : (
         <div className="ac-look">
           <div className="ac-emblem-preview" style={guildBanner(draft.emblem)}>

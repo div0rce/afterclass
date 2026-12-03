@@ -77,7 +77,7 @@ function Edit({ guild, full, onClose, onSaved }: { readonly guild: platform.Guil
       ...(draft.description.trim() !== before.description ? { description: draft.description.trim() } : {}),
       ...(full && draft.visibility !== before.visibility ? { visibility: draft.visibility } : {}),
       // A shop emblem the guild flies stays on while its colors change.
-      ...(changed(draft.emblem, before.emblem) ? { emblem: { ...draft.emblem, ...(guild.emblem.itemId ? { itemId: guild.emblem.itemId } : {}) } } : {}),
+      ...(changed(draft.emblem, before.emblem) ? { emblem: draft.emblem } : {}),
       ...(full && changed(permissions, guild.permissions) ? { permissions } : {}),
     };
     if (Object.keys(patch).length === 0) return ref.current?.close();

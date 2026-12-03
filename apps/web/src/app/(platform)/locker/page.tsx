@@ -10,17 +10,8 @@ import { api, useApi } from '@/platform/api';
 import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { Empty, Gate, Notice, Pills, Room, Section, Tickets } from '@/platform/ui';
-import { BigCard, KIND_LABEL, Tile, wearing } from '@/platform/wardrobe';
+import { BigCard, KIND_LABEL, KINDS, Tile, wearing } from '@/platform/wardrobe';
 
-const TABS: ReadonlyArray<{ readonly value: art.ItemKind; readonly label: string }> = [
-  { value: 'avatar', label: 'Avatars' },
-  { value: 'frame', label: 'Frames' },
-  { value: 'banner', label: 'Banners' },
-  { value: 'title', label: 'Titles' },
-  { value: 'reticle', label: 'Reticles' },
-  { value: 'emblem', label: 'Emblems' },
-  { value: 'collectible', label: 'Collectibles' },
-];
 
 const HOW: Readonly<Record<string, string>> = { purchase: 'Bought', reward: 'Earned', grant: 'A gift', creator: 'Made by you' };
 
@@ -54,6 +45,7 @@ function lineTitle(line: platform.LedgerLine): string {
   if (line.kind === 'shop.purchase') return `Bought ${memo}`;
   if (line.kind === 'shop.refund') return `Refund: ${memo}`;
   if (line.kind === 'creator.sale') return `Sold ${memo}`;
+  if (line.kind === 'guild.create') return `Started the guild ${memo}`;
   if (line.kind === 'adjustment') return memo ? `Adjustment: ${memo}` : 'Adjustment';
   return memo || line.kind;
 }
@@ -197,11 +189,11 @@ export default function LockerPage(): ReactElement {
             </Section>
 
             <Section title="What you own">
-              <Pills label="Kinds of item" options={TABS} value={kind} onChange={setKind} />
+              <Pills label="Kinds of item" options={KINDS} value={kind} onChange={setKind} />
               {error ? <Notice tone="bad">{error}</Notice> : null}
               {NOT_WORN[kind] && owned.length > 0 ? <p className="ac-dim">{NOT_WORN[kind]}</p> : null}
               {owned.length === 0 ? (
-                <Empty icon="chest" title={`No ${TABS.find((tab) => tab.value === kind)?.label.toLowerCase() ?? 'items'} yet`} action={<Link className="ac-btn" href="/shop">Go to the shop</Link>}>
+                <Empty icon="chest" title={`No ${KINDS.find((tab) => tab.value === kind)?.label.toLowerCase() ?? 'items'} yet`} action={<Link className="ac-btn" href="/shop">Go to the shop</Link>}>
                   What you buy or earn shows up here.
                 </Empty>
               ) : (

@@ -40,9 +40,16 @@ button.wr-tile {
     background-color 90ms ease-out;
 }
 
-button.wr-tile:hover {
-  background: var(--deck-2);
-  transform: translateY(-3px);
+/* Lift under a pointer only: on a touch screen a hover sticks to the last thing tapped. */
+@media (hover: hover) {
+  button.wr-tile:hover {
+    background: var(--deck-2);
+    transform: translateY(-3px);
+  }
+
+  .sh-feature:hover {
+    transform: translateY(-3px);
+  }
 }
 
 button.wr-tile:active {
@@ -211,6 +218,10 @@ button.wr-tile[aria-pressed='true'] {
   min-height: 190px;
   /* One item in the window stays a card, not a billboard. */
   max-width: 760px;
+  container-type: inline-size;
+  /* Holds the card's screen-reader-only labels: left to the page, the ones on cards swiped out of
+     view would stretch it sideways. */
+  position: relative;
   padding: 0;
   border: 0;
   border-radius: 22px;
@@ -224,10 +235,6 @@ button.wr-tile[aria-pressed='true'] {
   overflow: hidden;
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rarity) 60%, transparent);
   transition: transform 90ms ease-out;
-}
-
-.sh-feature:hover {
-  transform: translateY(-3px);
 }
 
 .sh-feature:active {
@@ -252,9 +259,10 @@ button.wr-tile[aria-pressed='true'] {
 
 .sh-feature-name {
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(1.5rem, 5vw, 2.3rem);
-  line-height: 1;
-  overflow-wrap: anywhere;
+  /* Sized to the card, so a long word fits its column instead of breaking in the middle. */
+  font-size: clamp(1.2rem, 7.4cqi, 2.2rem);
+  line-height: 1.02;
+  overflow-wrap: break-word;
 }
 
 .sh-feature .wr-line {
@@ -437,6 +445,52 @@ button.wr-tile[aria-pressed='true'] {
   padding: 8px 14px;
   background: var(--night);
   font-weight: 700;
+}
+
+/* Past the first look the dialog is about the tickets: the big picture steps aside so the
+   button stays in reach on a phone. */
+.sh-dialog:not([data-step='look']) .sh-dialog-art {
+  display: none;
+}
+
+/* ...and the name makes room for the close button it now sits beside. */
+.sh-dialog:not([data-step='look']) h2,
+.sh-dialog:not([data-step='look']) .wr-rarity {
+  padding-right: 56px;
+}
+
+/* ---- Everything, by kind -------------------------------------------------------------------------- */
+
+.sh-kind {
+  display: grid;
+  gap: 10px;
+}
+
+.sh-kind + .sh-kind {
+  margin-top: 14px;
+}
+
+.sh-kind h3 {
+  color: var(--dim);
+  font-size: 1rem;
+}
+
+/* On a phone the window is one row to swipe: the shelves start one card down, not six. */
+@media (max-width: 619px) {
+  .sh-window {
+    display: flex;
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--pad);
+    scrollbar-width: none;
+  }
+
+  .sh-feature {
+    flex: 0 0 88%;
+    scroll-snap-align: start;
+  }
 }
 
 /* ---- Wider screens ------------------------------------------------------------------------------- */

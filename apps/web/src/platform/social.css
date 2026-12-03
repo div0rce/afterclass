@@ -620,6 +620,11 @@ a.ac-guild-row:hover {
   color: var(--dim);
 }
 
+.ac-pick--shape .ac-pixels {
+  width: 30px;
+  height: 30px;
+}
+
 .ac-pick--pattern > span:not(.ac-sr) {
   width: 62px;
 }
