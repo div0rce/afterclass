@@ -9,23 +9,23 @@ import type { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { COVERS } from './covers';
 import { ShareLink } from './invite';
+import { Texts } from './texts';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer, type Player } from './player';
 import { Gate, Notice, Tickets, roomStyle } from './ui';
 
 /**
- * The steps, in order. Only `name` is required; every step after it shows Skip.
- *
- * OPTIONAL PHONE STEP GOES HERE: add 'phone' between 'how' and 'friends', give it a heading in COPY
- * and a branch in <Flow>. Progress, Skip and resuming after a reload all follow this list.
+ * The steps, in order. Only `name` is required; every step after it shows Skip. `look` and `phone`
+ * are left out when there is nothing to offer (see <Flow>).
  */
-const STEPS = ['name', 'look', 'how', 'friends'] as const;
+const STEPS = ['name', 'look', 'how', 'phone', 'friends'] as const;
 type Step = (typeof STEPS)[number];
 
 const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: string }>> = {
   name: { title: 'Pick your name', lede: 'This is how every player sees you, in every game.' },
   look: { title: 'Pick a look', lede: 'A starter, on the house. Swap it whenever you like.' },
   how: { title: 'How Afterclass works', lede: 'Three things, then you play.' },
+  phone: { title: 'Add your phone?', lede: 'Up to you. It earns tickets, and no texts are sent unless you switch them on.' },
   friends: { title: 'Bring friends?', lede: 'Up to you. Nothing is locked behind it.' },
 };
 
@@ -274,6 +274,23 @@ function HowStep({ player, onDone }: { readonly player: Player; readonly onDone:
   );
 }
 
+/** The same phone form as settings. It has forms of its own, so this step is not one. */
+function PhoneStep({ onDone }: { readonly onDone: () => void }): ReactElement {
+  const { player } = usePlayer();
+  const verified = player?.phoneVerified === true;
+  return (
+    <div className="st-step">
+      <Texts bare />
+      <div className="st-actions">
+        {/* One loud button at a time: the form's own until the number is checked, then this one. */}
+        <button type="button" className={verified ? 'ac-btn' : 'ac-btn ac-btn--quiet'} onClick={onDone}>
+          {verified ? 'Continue' : 'Skip'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function FriendsStep({ player, busy, onDone }: { readonly player: Player; readonly busy: boolean; readonly onDone: () => void }): ReactElement {
   const { refresh } = usePlayer();
   const invites = useApi<platform.InvitesResponse>('/api/v1/invites');
@@ -325,11 +342,11 @@ function FriendsStep({ player, busy, onDone }: { readonly player: Player; readon
   );
 }
 
-function Flow({ player, offer, next }: { readonly player: Player; readonly offer: platform.OnboardingResponse | null; readonly next: string | null }): ReactElement {
+function Flow({ player, offer, phone, next }: { readonly player: Player; readonly offer: platform.OnboardingResponse | null; readonly phone: boolean; readonly next: string | null }): ReactElement {
   const named = !player.card.handle.startsWith('user_');
   const starters = offer?.starters ?? [];
-  // No free avatars in the catalog: the step is simply not there.
-  const steps = STEPS.filter((s) => s !== 'look' || starters.length > 0);
+  // No free avatars in the catalog, or no way to text a code: the step is simply not there.
+  const steps = STEPS.filter((s) => (s !== 'look' || starters.length > 0) && (s !== 'phone' || phone));
 
   // A brand-new account carries a placeholder name; nobody should have to delete it first.
   const [draft, setDraft] = useState(named ? player.card.handle : '');
@@ -418,6 +435,7 @@ function Flow({ player, offer, next }: { readonly player: Player; readonly offer
         {step === 'name' ? <NameStep player={player} draft={draft} onDraft={setDraft} onDone={onward} /> : null}
         {step === 'look' ? <LookStep player={player} starters={starters} pick={pick} onPick={setPick} onDone={onward} /> : null}
         {step === 'how' ? <HowStep player={player} onDone={onward} /> : null}
+        {step === 'phone' ? <PhoneStep onDone={onward} /> : null}
         {step === 'friends' ? <FriendsStep player={player} busy={leaving} onDone={onward} /> : null}
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
       </div>
@@ -428,11 +446,13 @@ function Flow({ player, offer, next }: { readonly player: Player; readonly offer
 export function Start({ next }: { readonly next: string | null }): ReactElement {
   const { player } = usePlayer();
   const offer = useApi<platform.OnboardingResponse>(player ? '/api/v1/account/onboarding' : null);
+  // Asked once, here: the phone step exists only where a code can be texted and no number is on file.
+  const texts = useApi<platform.NotificationPreferencesResponse>(player ? '/api/v1/notifications/preferences' : null);
   return (
     <div className="st" style={roomStyle('account')}>
       <title>Start · Afterclass</title>
-      <Gate loading={player === undefined || (player !== null && offer.data === undefined)} signedOut={player === null}>
-        {player ? <Flow player={player} offer={offer.data ?? null} next={next} /> : null}
+      <Gate loading={player === undefined || (player !== null && (offer.data === undefined || texts.data === undefined))} signedOut={player === null}>
+        {player ? <Flow player={player} offer={offer.data ?? null} phone={texts.data?.available === true && !texts.data.phone.verified} next={next} /> : null}
       </Gate>
     </div>
   );

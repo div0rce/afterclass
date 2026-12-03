@@ -211,8 +211,9 @@ export function invites(db: Db) {
   /**
    * A game reported that a player played. Whatever was waiting on that is settled now: at most one
    * platform invite and one game invite, each exactly once however many plays arrive together.
+   * Returns the inviters it settled something for.
    */
-  async function qualify(input: Season & { tenantId: string; userId: string; now: Date; rewards: InviteRewards; reward?: GameReward }): Promise<void> {
+  async function qualify(input: Season & { tenantId: string; userId: string; now: Date; rewards: InviteRewards; reward?: GameReward }): Promise<readonly string[]> {
     const { gameId, instanceId, userId } = input;
     const [lifetime, season] = await Promise.all([
       db.platformReferral.findUnique({ where: { referredUserId: userId }, select: { id: true, referrerUserId: true, status: true } }),
@@ -220,6 +221,8 @@ export function invites(db: Db) {
     ]);
     if (lifetime?.status === 'pending') await qualifyPlatform(lifetime, input);
     if (season?.status === 'pending') await qualifyGame(season, input);
+    // The inviters whose numbers may have moved, for whoever tracks what those numbers unlock.
+    return [...new Set([lifetime, season].flatMap((ref) => (ref?.status === 'pending' ? [ref.referrerUserId] : [])))];
   }
 
   /** Everything the invite page shows a player about their own invites. Ids only: no private field. */

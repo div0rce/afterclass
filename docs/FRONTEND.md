@@ -61,7 +61,7 @@ Routes are tenant-scoped (the active tenant is resolved upstream, mechanism in `
 | **Auth entry / verification states** | Server + client | Transitional | Auth flow (mechanism → `AUTHENTICATION.md`) | States: signed-out, email-sent, verifying, verified, error; **no passwords** (`NG-ANON`) |
 | **Pixel history / inspector** | Client (modal or route) | Public view | REST (per-pixel history) + per-pixel replay | Opened from a cell (`P-ATTR-5/6`); shows `DC2` handle only |
 | **Profile** | Server shell + client | `B2` (own) / public view per policy | REST (profile stats, heatmap) | `DC2` identity; respects profile privacy (`P-PROF-4`) |
-| **Leaderboards** | Mostly server-rendered | Public/`B2` | REST (ranked queries) | `DC2` identities; categories per `P-LEAD-1` |
+| **Scores** (`/scores`, platform host) | Client | Public view; your own row when signed in | `GET /scores/boards`, `GET /scores` | `DC2` identities; boards, scopes and periods per `LEADERBOARDS.md`. The Quad host's old `/leaderboards` address redirects here |
 | **Archives** (list + per-term) | Server-rendered | Public/`B2` | REST (archive index, term archive) + object-storage assets | Permanent, browsable (`P-ARCH-2`) |
 | **Replay** (per-term) | Client | Public/`B2` | REST/asset (replay data) | Play/pause/scrub/speed/jump (`P-REPLAY-2`) |
 | **Report flow** | Client dialog | `B2` | Submits report intent (REST) | Available to participants (`P-JOURNEY-6`) |
@@ -82,12 +82,11 @@ The screens are skinned to the design system in [`specs/ui/DesignSystem.md`](../
 - **Landing:** marketing stat figures and a live read-only preview are decorative-only (no tenant-stats endpoint); the term label is omitted (`PublicTenant` has no term). A tenant whose config sets `theme.hero: 'pixel-war'` (Rutgers today) gets a hero background (`pixel-timelapse.tsx` over `campus-territories.ts` + `campus-art.ts`) is a **client-side simulation, not canvas data**. It is a randomized collage of campus and org artwork that paints in and then gets raided, redrawn every animation frame. It pauses off-screen or in a hidden tab, and shows a static settled board under `prefers-reduced-motion`. Other tenants keep the static motif preview.
 - **Sign in:** accepted-domain chips are omitted — the allowed-domain list is a tenant fact **not** in `PublicTenant` (would violate `FE-INV-6` if hardcoded); link-expiry minutes and the post-verify handle are omitted (not delivered to the client).
 - **Profile:** only the real pixel counts (term / lifetime) render; surviving-pixel, streak, longest-streak, and favourite-colour stats, and a recent-placements list, are omitted (no fields on the profile DTO).
-- **Leaderboards:** the surviving-% column and the metric tabs (today / all-time / surviving) are omitted (the query exposes a single dataset with no category/window params); the "you" row highlight is omitted (the view does not fetch the session).
 - **Archives:** per-card pixel/painter/day counts and per-card thumbnails are omitted on the list (the summary carries none, and per-card snapshot fetches are avoided); the per-term "days" stat is omitted.
 - **Replay:** calendar date/month labels are omitted — the engine exposes only an event sequence, so progress is shown as a sequence-based "% of term"; the jump-to-moment and per-pixel-replay feature cards are omitted (no deep-link or per-cell-history surface).
 - **Moderation:** only the real Resolve / Dismiss actions render; roll-back / suspend / ban, the summary stat cards, and the audit-log timeline are omitted (no endpoints).
 
-**Deferred follow-ups (separate changes, owning docs update when built):** expand the canvas palette toward the ~32-colour target (`@quad/config`, `P-CANVAS-4`); surface tenant accepted email-domains (`@quad/config` / `AUTHENTICATION.md`); backend fields for profile survival/streak/favourite + recent placements (`PROFILES.md`), leaderboard survival + metric windows (`LEADERBOARDS.md`), per-term archive card stats (`ARCHIVES.md`); moderation roll-back/suspend/ban + queue counts + audit feed (`MODERATION.md`); and promotion of the token/primitive layer into `@quad/ui`.
+**Deferred follow-ups (separate changes, owning docs update when built):** expand the canvas palette toward the ~32-colour target (`@quad/config`, `P-CANVAS-4`); surface tenant accepted email-domains (`@quad/config` / `AUTHENTICATION.md`); backend fields for profile survival/streak/favourite + recent placements (`PROFILES.md`), per-term archive card stats (`ARCHIVES.md`); moderation roll-back/suspend/ban + queue counts + audit feed (`MODERATION.md`); and promotion of the token/primitive layer into `@quad/ui`.
 
 ---
 
@@ -102,7 +101,7 @@ flowchart TD
   ROOT --> PAGES["Routed pages"]
   PAGES --> CANVAS["CanvasPage (client island)"]
   PAGES --> PROFILE["ProfilePage"]
-  PAGES --> BOARDS["LeaderboardPage"]
+  PAGES --> BOARDS["ScoresPage (platform host)"]
   PAGES --> ARCHIVE["ArchiveBrowser"]
   PAGES --> REPLAY["ReplayPlayer"]
   PAGES --> MODSHELL["Moderation/Admin Shells (role-gated UX)"]
@@ -229,7 +228,7 @@ A new account is sent here after sign-in (`afterSignIn`, `src/auth/auth-client.t
 | **Pick your name** | The username field. The card's mark redraws from the name on every keystroke; a beat after typing stops the page asks whether the name is free and says so under the field and on its border. Saving is still what decides (409 means taken). | Yes |
 | **Pick a look** | The free avatars in the catalog (`GET /account/onboarding`), or keep the mark. The card wears the choice before it is saved. With no free avatars the step is left out and the count of steps says so. | Skip |
 | **How Afterclass works** | Three small scenes with one line each: a new game every week, one account and wallet, tickets for playing. | Skip |
-| *(optional phone step)* | Reserved: its place is marked in the `STEPS` list. | Skip |
+| **Add your phone?** | The same phone form as Settings (`src/platform/texts.tsx`): a US number, a 6-digit code, tickets once for verifying. Shown only when texts are switched on for the deployment and the account has no verified number. Verifying turns no text on: each kind of text is its own switch with its own consent. The step's own button is a quiet Skip until the number is verified, then Continue. | Skip |
 | **Bring friends?** | The player's invite link with Share, Text a friend and Copy, and one unticked box, "Email me when a new game comes out" (`consents.releaseEmail`, saved the moment it is ticked). | Skip |
 
 - **Skip** skips the step it is on. On the last step, Skip and the button both end first run.

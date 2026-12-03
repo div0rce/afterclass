@@ -33,11 +33,13 @@ describe('first run', () => {
     const done = await complete(ana, { next: 'http://quad.afterclass.localhost/canvas' });
     expect(done.status).toBe(200);
     expect(done.body).toEqual({ onboarded: true, granted: 150, next: 'http://quad.afterclass.localhost/canvas' });
-    expect(await account(ana)).toMatchObject({ onboarded: true, tickets: 150 });
+    // 150 for finishing, and 25 from the achievement that finishing unlocks.
+    expect(await account(ana)).toMatchObject({ onboarded: true, tickets: 175 });
 
     // Finishing again pays nothing, and the next sign-in goes straight on.
     expect((await complete(ana)).body).toEqual({ onboarded: true, granted: 0, next: GAME });
     expect(await paid(ana, 'onboarding')).toBe(150);
+    expect(await prisma.userAchievement.count({ where: { userId: ana.userId, achievementId: 'platform.setup' } })).toBe(1);
     const back = await signIn(world, 'ana', { email: ana.email });
     expect(back.confirm).toMatchObject({ created: false, onboarded: true });
   });
@@ -117,6 +119,7 @@ describe('a tutorial', () => {
     expect(together.every((r) => r.status === 200)).toBe(true);
     expect(together.reduce((sum, r) => sum + r.body.granted, 0)).toBe(50);
     for (const p of [ana, ben]) expect(await paid(p, 'tutorial')).toBe(50);
+    expect(await prisma.userAchievement.count({ where: { achievementId: 'platform.tutorial' } })).toBe(2);
     expect(await prisma.tutorialCompletion.count()).toBe(2);
   });
 
