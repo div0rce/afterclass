@@ -153,7 +153,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/invites` | participant | account | — | `InvitesResponse` (DC2) | 401,404,429 | `INVITES` |
 | GET | `/api/v1/account/onboarding` | participant | account | — | `OnboardingResponse` | 401 | `FRONTEND` §9b |
 | POST | `/api/v1/account/onboarding/avatar` | participant | account | `{ itemId }` | `{ status: 'equipped' }` | 401,404,429 | `FRONTEND` §9b |
-| POST | `/api/v1/account/onboarding/complete` | participant | account | `{ next? }` | `CompleteOnboardingResponse` | 401,429 | `FRONTEND` §9b |
+| POST | `/api/v1/account/onboarding/complete` | participant | account | `{ next? }` | `CompleteOnboardingResponse` | 401,409 (no verified phone, where texts are configured),429 | `FRONTEND` §9b |
 | GET | `/api/v1/tutorials/{gameId}` | participant | account | — | `TutorialResponse` | 401,404 | `FRONTEND` §9b |
 | POST | `/api/v1/tutorials/{gameId}/complete` | participant | account | `{ version }` | `CompleteTutorialResponse` | 401,404,409,422,429 | `FRONTEND` §9b |
 | GET | `/api/v1/canvas/current` | public¹ | resolved | — | `CanvasMetaResponse` | 404 | `EVENT_SOURCING`/`DATABASE` |

@@ -20,6 +20,14 @@ This document must stay true of the code. Change both together.
 **Verifying a phone number is not consent to anything.** It proves the number is the player's, pays a
 one-time reward, and turns nothing on.
 
+**A new account must verify a phone number to finish first run** wherever a text provider is
+configured (`POST /api/v1/account/onboarding/complete` answers 409 until then; `FRONTEND.md` §9b).
+That requirement is about the account, not about messages: it still turns nothing on. Where no
+provider is configured no code can be sent, so the step is absent and the rule does not apply.
+Known limits of the rule: only US numbers can be verified (§2), so a student without one cannot
+finish first run; the daily cap on codes (`TEXTS_VERIFY_DAILY_CAP`, §6) is also the most new
+accounts that can finish in a day; and playing a game is not blocked on it.
+
 Consent is given per category, by the player, on the settings screen that prints the disclosure
 (`TEXT_DISCLOSURE` in `@quad/core`, versioned). The server refuses to turn a category on unless the
 request carries `consent: true` and the version of the disclosure the screen showed.

@@ -2,7 +2,7 @@
 //
 //   GET  /api/v1/account/onboarding            what first run offers: its reward, the starter avatars
 //   POST /api/v1/account/onboarding/avatar     start with one of the free avatars
-//   POST /api/v1/account/onboarding/complete   finished or skipped: mark it, pay once, say where to go
+//   POST /api/v1/account/onboarding/complete   finished: mark it, pay once, say where to go (needs a verified phone where texts work)
 //   GET  /api/v1/tutorials/:gameId             the game's current tutorial, and whether it is done
 //   POST /api/v1/tutorials/:gameId/complete    done: recorded and paid once per game and version
 //
@@ -72,6 +72,12 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/account/onboarding/complete', write, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
+      // An account needs its own verified phone number before first run can end. Where no text
+      // provider is configured no code can be sent, so there the rule cannot apply.
+      const phone = await platform.texts.preferences(account.userId);
+      if (phone.available && !phone.phone.verified) {
+        return fail(reply, request, 409, 'CONFLICT', 'Verify your phone number to finish setting up.', { reason: 'phone_required' });
+      }
       const now = platform.now();
       await repo.accounts.markOnboarded(account.userId, now);
       const paid =
