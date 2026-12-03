@@ -41,9 +41,13 @@ import { makeSocialRoutes } from './platform/social.js';
 import { makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeProfileRoutes } from './platform/profile.js';
+import { makeEconomyRoutes } from './platform/economy.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { recordPlay } from './platform/play.js';
+import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
+import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
+import { createTexts, type Texts } from './platform/texts/service.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -65,6 +69,8 @@ export interface BuildAppOptions {
     readonly repo: PlatformRepository;
     readonly rewards?: RewardsConfig;
     readonly now?: () => Date;
+    /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
+    readonly texts?: Texts;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -157,14 +163,22 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
 
   let platform: Platform | undefined;
   if (opts.platform && opts.placement && opts.auth) {
+    const now = opts.platform.now ?? (() => new Date());
+    const warn = (message: string, err?: unknown): void => app.log.warn({ err }, message);
+    const texts = opts.platform.texts ?? createTexts({ repo: opts.platform.repo, config: DEFAULT_TEXTS_CONFIG, now, warn });
     platform = {
       repo: opts.platform.repo,
       quad: opts.placement.repo,
       rewards: opts.platform.rewards ?? DEFAULT_REWARDS,
-      now: opts.platform.now ?? (() => new Date()),
-      warn: (message, err) => app.log.warn({ err }, message),
-      limit: (bucket, limit, windowSec) => makeRateLimit(limiter, { bucket, limit, windowSec }),
+      now,
+      warn,
+      limit: (bucket, limit, windowSec, by) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(by ? { by } : {}) }),
+      texts,
     };
+    // "Is this player here right now" is what keeps a reminder from reaching someone mid-game.
+    app.addHook('onRequest', async (request) => {
+      if (request.account) texts.seen(request.account.userId);
+    });
   }
 
   if (opts.auth?.service) {
@@ -188,6 +202,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeProfileRoutes(platform));
+    await app.register(makeEconomyRoutes(platform));
+    await app.register(makeTextRoutes(platform));
+    await app.register(makeTextWebhookRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {

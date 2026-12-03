@@ -9,6 +9,9 @@ import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryVerificationStore } from '../auth/verification-store.js';
 import { inviteSignIn } from '../platform/invites.js';
 import { mergeRewards } from '../platform/rewards.js';
+import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.js';
+import { createTexts, type Texts } from '../platform/texts/service.js';
+import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
 
 const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
 export const prisma = createPrismaClient({ connectionString: DATABASE_URL });
@@ -30,7 +33,7 @@ export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   try {
     // Every platform table hangs off User or Tenant, so CASCADE clears them all.
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant" CASCADE');
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","text_stops","text_webhook_events" CASCADE');
   } finally {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
@@ -52,16 +55,48 @@ export class CaptureMail {
   }
 }
 
+/** Stands in for the text provider: keeps what would have been sent, and fails on demand. Nothing leaves the process. */
+export class CaptureTexts implements TextTransport {
+  readonly sent: Array<{ to: string; body: string; providerId: string }> = [];
+  /** The next sends throw these, in order. */
+  readonly failures: TextSendError[] = [];
+  /** Every send waits this long first (to hold a row lock open in a concurrency test). */
+  delayMs = 0;
+  #count = 0;
+  async send(message: { readonly to: string; readonly body: string }): Promise<{ readonly providerId: string }> {
+    if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+    const failure = this.failures.shift();
+    if (failure) throw failure;
+    const providerId = `msg_${++this.#count}`;
+    this.sent.push({ ...message, providerId });
+    return { providerId };
+  }
+}
+
 export interface World {
   readonly app: FastifyInstance;
   readonly mail: CaptureMail;
   readonly sessions: InMemorySessionStore;
   /** Move the clock the app and the session store read. */
   readonly clock: { now: number };
+  readonly sms: CaptureTexts;
+  readonly texts: Texts;
+  /** Every warning the text service raised, as it would be logged (message and error together). */
+  readonly warnings: string[];
 }
 
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number } = {}): Promise<World> {
-  const clock = { now: Date.now() };
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[] } = {}): Promise<World> {
+  const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
+  const sms = new CaptureTexts();
+  const warnings: string[] = [];
+  const texts = createTexts({
+    repo: platformRepo,
+    // Nobody is held out unless a test asks, so what a test sends is what it sees.
+    config: { ...DEFAULT_TEXTS_CONFIG, holdoutPercent: 0, ...(over.texts === 'not_configured' ? {} : over.texts) },
+    ...(over.texts === 'not_configured' ? {} : { transport: sms }),
+    now: () => new Date(clock.now),
+    warn: (message, err) => void warnings.push(`${message} ${err instanceof Error ? `${err.name}: ${err.message}` : ''}`),
+  });
   const sessions = new InMemorySessionStore(() => clock.now);
   const mail = new CaptureMail();
   const service = new AuthService({
@@ -73,13 +108,16 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
     sessionTtlSeconds: over.sessionTtlSeconds ?? 3600,
     onSignIn: inviteSignIn({ repo: platformRepo, quad, now: () => new Date(clock.now) }),
   });
+  const logs = over.logs;
   const app = await buildApp({
+    // A test that reads the log gets every line the app would write.
+    ...(logs ? { logger: { level: 'debug', stream: { write: (line: string) => void logs.push(line) } } } : {}),
     placement: { repo: quad, cooldownMs: 0, now: () => new Date(clock.now), bus: new InMemoryRealtimeBus() },
     auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600 },
-    platform: { repo: platformRepo, rewards: mergeRewards(over.rewards ?? {}), now: () => new Date(clock.now) },
+    platform: { repo: platformRepo, rewards: mergeRewards(over.rewards ?? {}), now: () => new Date(clock.now), texts },
     authRateLimit: { limit: 10_000, windowSec: 60 },
   });
-  return { app, mail, sessions, clock };
+  return { app, mail, sessions, clock, sms, texts, warnings };
 }
 
 export interface Player {

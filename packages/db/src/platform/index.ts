@@ -8,6 +8,7 @@ import { invites } from './invites.js';
 import { progress } from './progress.js';
 import { social } from './social.js';
 import { staff } from './staff.js';
+import { texts } from './texts.js';
 import { tutorials } from './tutorials.js';
 
 export function createPlatformRepository(db: Db) {
@@ -19,16 +20,21 @@ export function createPlatformRepository(db: Db) {
     progress: progress(db),
     social: social(db),
     staff: staff(db),
+    texts: texts(db),
     tutorials: tutorials(db),
   };
 }
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow } from './accounts.js';
-export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, ShopItemRow } from './economy.js';
+export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow } from './staff.js';
+export type {
+  DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
+  TextSwitches, TextVerdict, VerificationCheck, VerificationStart,
+} from './texts.js';

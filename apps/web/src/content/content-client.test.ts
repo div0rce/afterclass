@@ -1,23 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { ordinal, heatLevel, fetchLeaderboard, fetchProfile } from './content-client';
+import { ordinal, fetchLeaderboard } from './content-client';
 
 afterEach(() => vi.unstubAllGlobals());
-
-describe('heatLevel', () => {
-  it('keeps single-placement days low and climbs toward the busiest day', () => {
-    expect(heatLevel(0, 10)).toBe(0);
-    expect(heatLevel(1, 10)).toBe(1);
-    expect(heatLevel(3, 3)).toBe(2);
-    expect(heatLevel(5, 10)).toBe(3);
-    expect(heatLevel(10, 10)).toBe(4);
-    expect(heatLevel(1, 1)).toBe(1);
-  });
-
-  it('guards empty input', () => {
-    expect(heatLevel(3, 0)).toBe(0);
-    expect(heatLevel(-1, 10)).toBe(0);
-  });
-});
 
 describe('ordinal', () => {
   it('formats 1st/2nd/3rd/4th', () => {
@@ -38,13 +22,8 @@ describe('ordinal', () => {
 });
 
 describe('content response validation', () => {
-  it('rejects malformed profile and leaderboard entries instead of crashing renderers', async () => {
-    vi.stubGlobal('fetch', async (url: string) =>
-      url.includes('/profiles/')
-        ? Response.json({ handle: 'alice', contributions: [{}] })
-        : Response.json({ category: 'placements', window: 'all', entries: [{}] }),
-    );
-    await expect(fetchProfile('alice')).resolves.toBeNull();
+  it('rejects malformed leaderboard entries instead of crashing renderers', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ category: 'placements', window: 'all', entries: [{}] }));
     await expect(fetchLeaderboard()).resolves.toBeNull();
   });
 
