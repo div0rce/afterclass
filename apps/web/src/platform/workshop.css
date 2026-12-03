@@ -1,0 +1,282 @@
+/* apps/web — the workshop (ws-*): a drawing bench sized for one thumb, and the list of what a player
+   has sent. Tiles and the big card are the shop's (wr-*); buttons, rows and cards are the kit's. */
+
+.ws-bench {
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  align-items: start;
+}
+
+.ws-draw,
+.ws-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ---- The canvas ------------------------------------------------------------------------------------- */
+
+/* Clear cells show a dark checker, one square per pixel, so the grid reads without drawing lines over
+   the art. A finger on the canvas draws; it never scrolls the page. */
+.ws-canvas {
+  --cell-x: calc(100% / var(--w));
+  --cell-y: calc(100% / var(--h));
+
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--w) / var(--h);
+  border: 3px solid var(--room);
+  border-radius: 14px;
+  background: conic-gradient(#1a1f48 25%, #10132e 0 50%, #1a1f48 0 75%, #10132e 0) 0 0 / calc(200% / var(--w)) calc(200% / var(--h));
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ws-canvas:focus-visible {
+  outline-offset: 2px;
+}
+
+.ws-canvas .ac-pixels {
+  position: absolute;
+  inset: 0;
+}
+
+/* Fine lines between pixels, over the art. */
+.ws-canvas::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to right, rgb(255 255 255 / 0.09) 1px, transparent 1px) 0 0 / var(--cell-x) 100%,
+    linear-gradient(to bottom, rgb(255 255 255 / 0.09) 1px, transparent 1px) 0 0 / 100% var(--cell-y);
+  content: '';
+  pointer-events: none;
+}
+
+.ws-axis {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  z-index: 1;
+  width: 0;
+  border-left: 2px dashed var(--room);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+
+.ws-cursor {
+  position: absolute;
+  top: calc(var(--y) * var(--cell-y));
+  left: calc(var(--x) * var(--cell-x));
+  z-index: 2;
+  width: var(--cell-x);
+  height: var(--cell-y);
+  outline: 3px solid #fff;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 5px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+
+/* ---- Colours and tools: right under the canvas, where the thumb already is ------------------------- */
+
+.ws-palette {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ws-swatch {
+  aspect-ratio: 1;
+  min-height: 36px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.ws-swatch[aria-pressed='true'] {
+  border-color: #fff;
+  box-shadow:
+    0 0 0 2px var(--night),
+    0 0 0 5px var(--room);
+  transform: scale(0.86);
+}
+
+.ws-tools {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.ws-tool {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px 0 6px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--paper);
+  font: 800 0.66rem/1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.ws-tool[aria-pressed='true'] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ws-tool:disabled {
+  color: #5b6199;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .ws-tool:not(:disabled, [aria-pressed='true']):hover {
+    background: var(--deck-2);
+  }
+}
+
+/* ---- Preview ---------------------------------------------------------------------------------------- */
+
+.ws-shelf {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.ws-flown {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---- What you have sent ----------------------------------------------------------------------------- */
+
+.ws-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.ws-totals > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.ws-totals > div:last-child {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ws-totals dt {
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.ws-totals dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.5rem, 6vw, 2.2rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-item .ac-player-text {
+  flex: 1;
+  /* The name keeps a readable width; the status drops under it on a narrow phone. */
+  min-width: 150px;
+}
+
+.ws-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--night);
+}
+
+.ws-thumb--banner {
+  padding: 18px 3px;
+}
+
+.ws-status {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--deck-2);
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ws-status[data-tone='good'] {
+  background: var(--good);
+  color: var(--ink);
+}
+
+.ws-status[data-tone='wait'] {
+  background: var(--ticket);
+  color: var(--ink);
+}
+
+.ws-status[data-tone='bad'] {
+  background: var(--bad);
+  color: var(--ink);
+}
+
+.ws-note,
+.ws-sales {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.ws-note {
+  padding: 8px 12px;
+  border-left: 4px solid var(--room);
+  border-radius: 0 10px 10px 0;
+  background: var(--night);
+}
+
+.ws-sales {
+  display: flex;
+  gap: 14px;
+  color: var(--dim);
+  font-weight: 700;
+}
+
+/* ---- Wider screens: the bench beside its preview --------------------------------------------------- */
+
+@media (min-width: 860px) {
+  .ws-bench {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+
+  /* A square canvas as wide as the column would push its tools off a laptop screen. */
+  .ws-canvas {
+    max-width: calc((100vh - 330px) * var(--w) / var(--h));
+    justify-self: center;
+  }
+
+  .ws-tool {
+    font-size: 0.78rem;
+  }
+}

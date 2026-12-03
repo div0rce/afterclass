@@ -347,7 +347,7 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
         lifetimeEarned: wallet.lifetimeEarned,
         data: page.rows.map((row) => {
           const by = cards.get(actor(row) ?? '')?.handle;
-          return { ...toLine(row), ...(by ? { by } : {}) };
+          return { ...toLine(row), ...(by ? { by } : {}), ...(row.kind === 'shop.purchase' && row.refId ? { itemId: row.refId } : {}) };
         }),
         page: page.page,
       };

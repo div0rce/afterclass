@@ -672,7 +672,8 @@ describe('staff', () => {
     expect(mine.equipped).toEqual({});
     expect(mine.card).toEqual({ handle: 'ana' });
     expect((await history(ana)).body.data[0]).toMatchObject({ kind: 'shop.refund', amount: 100, balance: 500, memo: 'Hat: Bought by mistake' });
-    expect((await ledgerOf(dean, 'ana')).body.data[0]).toMatchObject({ kind: 'shop.refund', by: 'dean' });
+    // Support sees which item a purchase line bought, so a refund can name it.
+    expect((await ledgerOf(dean, 'ana')).body.data.slice(0, 2)).toMatchObject([{ kind: 'shop.refund', by: 'dean' }, { kind: 'shop.purchase', itemId: 'hat' }]);
 
     // The old purchase is spent: its key cannot bring the item back for nothing.
     const replay = await buy(ana, 'hat', 'first-buy');

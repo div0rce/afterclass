@@ -827,6 +827,8 @@ export interface RefundItemResponse {
 export interface StaffLedgerLine extends LedgerLine {
   /** The staff member behind an adjustment or a refund. */
   readonly by?: string;
+  /** On a purchase line: the item it bought, which is what a refund names. */
+  readonly itemId?: string;
 }
 
 /** GET /api/v1/staff/ledger?handle=&before=&limit= (admin) */
