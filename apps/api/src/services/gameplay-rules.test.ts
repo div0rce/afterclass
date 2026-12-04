@@ -13,7 +13,10 @@ const TZ = 'America/New_York';
 
 type Facts = gameplay.PlayFacts;
 const facts = (over: Partial<Facts> = {}): Facts => ({ now: NOON, state: null, rally: null, cooldownMs: COOLDOWN, canvas: CANVAS, events: [], shields: [], ...over });
-const state = (over: Partial<gameplay.PlayerState> = {}): gameplay.PlayerState => ({ charges: 3, refillStartedAt: null, placements: 0, powerups: [], freeAt: null, supplyEventId: null, ...over });
+const state = (over: Partial<gameplay.PlayerState> = {}): gameplay.PlayerState => ({ refills: [], spentAt: null, placements: 0, powerups: [], freeAt: null, supplyEventId: null, ...over });
+/** `n` charges spent at `at`, each on its own way back. */
+const spent = (n: number, at = NOON, refill = COOLDOWN): gameplay.Battery => ({ refills: Array.from({ length: n }, () => ({ from: at, until: at + refill })), spentAt: at });
+const view = (f: Facts, rules = R): gameplay.PlayerView => gameplay.playerView(rules, f);
 const place = (f: Facts, over: Partial<gameplay.PlaceRequest> = {}, rules = R) => gameplay.decidePlacement(rules, f, { at: { x: 10, y: 10 }, burst: false, rolls: [0, 0], ...over });
 const accepted = (v: ReturnType<typeof place>): gameplay.PlaceAccepted => {
   if (!v.ok) throw new Error(`refused: ${v.reason}`);
@@ -28,7 +31,8 @@ describe('the rules config', () => {
     expect(R.events.powerHour).toMatchObject({ startHour: 21, durationMin: 60, refillFactor: 0.5 });
     expect(R.events.finale).toMatchObject({ durationMin: 60, refillFactor: 0.5, frenzyMin: 10 });
     expect(R.events.frenzy).toMatchObject({ announceSec: 60, durationSec: 120, freeEverySec: 30 });
-    expect(R.events.landRush).toMatchObject({ durationSec: 300, freeEverySec: 20, zoneSize: 32 });
+    expect(R.events.landRush).toEqual({ enabled: true, announceSec: 0, durationSec: 300, zoneSize: 32 }); // no pace and no count: it has no placement limit
+    expect(Object.keys(gameplay.RULE_BOUNDS).filter((k) => k.startsWith('events.landRush.'))).toEqual(['events.landRush.announceSec', 'events.landRush.durationSec', 'events.landRush.zoneSize']);
     expect(R.events.supplyDrop.durationSec).toBe(300);
     expect(R.director).toMatchObject({ lowPct: 30, highPct: 50, quietFromHour: 1, quietUntilHour: 8, minGapMin: 90, jitterMin: 30, maxPerDay: 6 });
     expect(R.rally).toMatchObject({ capBonus: 1, refillFactor: 0.9 });
@@ -55,6 +59,7 @@ describe('the rules config', () => {
     ['a string where a number goes', { powerups: { every: '1' } }, 'powerups.every'],
     ['a number where a switch goes', { enabled: 1 }, 'enabled must be true or false'],
     ['something that is not an object', 7, 'rules must be an object'],
+    ['a pace for Land Rush', { events: { landRush: { freeEverySec: 20 } } }, 'events.landRush.freeEverySec is not a rule'],
     ['a prototype key', JSON.parse('{"__proto__":{"cap":1},"constructor":{}}') as unknown, 'constructor is not a rule'],
   ])('refuses %s', (_name, patch, message) => {
     const applied = gameplay.applyRulesPatch(R, patch);
@@ -79,90 +84,185 @@ describe('the rules config', () => {
     expect([plain.director.enabled, plain.rally.enabled]).toEqual([false, false]);
     expect(gameplay.rulesInForce(R)).toBe(R);
   });
+
+  it('reads a thrown emergency switch out of overrides without trusting the rest of them', () => {
+    expect(gameplay.switchedOff({ enabled: false, battery: { cap: 99 } })).toBe(true);
+    expect([gameplay.switchedOff({ enabled: true }), gameplay.switchedOff({}), gameplay.switchedOff(null), gameplay.switchedOff({ enabled: 0 })]).toEqual([false, false, false, false]);
+  });
 });
 
 describe('the battery', () => {
-  const settle = (b: gameplay.Battery, after: number, windows: gameplay.RefillWindow[] = [], cap = 3, refill = COOLDOWN) =>
-    gameplay.settleBattery(b, NOON + after, cap, refill, R.battery.minRefillSec * 1000, windows);
+  /** Place at each instant (ms after noon) under the cooldown in force at that instant. */
+  const run = (steps: ReadonlyArray<readonly [after: number, cooldownMs: number]>, start: Facts = facts()): Facts =>
+    steps.reduce((f, [after, cooldownMs]) => {
+      const at = { ...f, now: NOON + after, cooldownMs };
+      return { ...at, state: accepted(place(at)).state };
+    }, start);
 
-  it('starts full for a player with no row, and a placement starts the refill', () => {
+  it('starts full for a player with no row, and a placement gives the spent charge its own deadline', () => {
     const v = accepted(place(facts()));
-    expect(v.state).toMatchObject({ charges: 2, refillStartedAt: NOON, placements: 1 });
-    expect(gameplay.playerView(R, facts())).toMatchObject({ charges: 3, cap: 3, nextChargeAt: null, fullAt: null });
+    expect(v.state).toMatchObject({ refills: [{ from: NOON, until: NOON + COOLDOWN }], spentAt: NOON, placements: 1 });
+    expect(view(facts())).toMatchObject({ charges: 3, cap: 3, refills: [], nextChargeAt: null, fullAt: null });
   });
 
-  it('refills one charge at a time, each taking the cooldown', () => {
-    const empty = { charges: 0, refillStartedAt: NOON };
-    expect(settle(empty, COOLDOWN - 1)).toMatchObject({ charges: 0, nextChargeAt: NOON + COOLDOWN, fullAt: NOON + 3 * COOLDOWN });
-    expect(settle(empty, COOLDOWN)).toMatchObject({ charges: 1, refillStartedAt: NOON + COOLDOWN });
-    expect(settle(empty, 2.5 * COOLDOWN)).toMatchObject({ charges: 2, refillStartedAt: NOON + 2 * COOLDOWN, nextChargeAt: NOON + 3 * COOLDOWN });
-    expect(settle(empty, 10 * COOLDOWN)).toEqual({ charges: 3, refillStartedAt: null, nextChargeAt: null, fullAt: null });
+  it('spends every banked charge back to back with no wait between them, and no fourth', () => {
+    const f = run([[0, COOLDOWN], [1, COOLDOWN], [2, COOLDOWN]]);
+    expect(view(f).charges).toBe(0);
+    // Out of charges is the only thing that stops a placement; the first one back is the first one spent.
+    expect(place(f)).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: COOLDOWN - 2 });
+  });
+
+  it('gives each charge the cooldown in force when it is spent: a busier canvas means a longer wait for the later ones', () => {
+    const f = run([[0, 5 * MIN], [1000, 8 * MIN], [2000, 12 * MIN]]);
+    expect(f.state?.refills).toEqual([
+      { from: NOON, until: NOON + 5 * MIN },
+      { from: NOON + 1000, until: NOON + 1000 + 8 * MIN },
+      { from: NOON + 2000, until: NOON + 2000 + 12 * MIN },
+    ]);
+  });
+
+  it('a quieter canvas later creates no charge early', () => {
+    const f = run([[0, 20 * MIN], [0, 20 * MIN], [0, 20 * MIN]]);
+    // Six minutes on the cooldown is down to five: under the old sums a charge would have appeared. It does not.
+    const quiet = { ...f, now: NOON + 6 * MIN, cooldownMs: 5 * MIN };
+    expect(view(quiet)).toMatchObject({ charges: 0, nextChargeAt: NOON + 20 * MIN });
+    expect(place(quiet)).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: 14 * MIN });
+  });
+
+  it('a busier canvas later takes away no charge and moves no deadline', () => {
+    const f = run([[0, 5 * MIN]]);
+    const busy = { ...f, now: NOON + MIN, cooldownMs: 20 * MIN };
+    // Two charges were banked before the canvas got busy: both are still there, and the one on its way back keeps its time.
+    expect(view(busy)).toMatchObject({ charges: 2, refills: [{ from: NOON, until: NOON + 5 * MIN }] });
+    const after = { ...busy, state: accepted(place(busy)).state };
+    expect(after.state?.refills).toEqual([
+      { from: NOON, until: NOON + 5 * MIN },
+      { from: NOON + MIN, until: NOON + 21 * MIN },
+    ]);
+    expect(view({ ...after, now: NOON + 5 * MIN })).toMatchObject({ charges: 2, nextChargeAt: NOON + 21 * MIN });
+  });
+
+  it('brings charges back side by side, not one after the other', () => {
+    const f = run([[0, COOLDOWN], [0, COOLDOWN], [0, COOLDOWN]]);
+    expect(view({ ...f, now: NOON + COOLDOWN - 1 })).toMatchObject({ charges: 0, nextChargeAt: NOON + COOLDOWN, fullAt: NOON + COOLDOWN });
+    expect(view({ ...f, now: NOON + COOLDOWN })).toMatchObject({ charges: 3, refills: [], nextChargeAt: null, fullAt: null });
+    // Spent a minute apart, they return a minute apart: each on its own clock.
+    const apart = run([[0, COOLDOWN], [MIN, COOLDOWN], [2 * MIN, COOLDOWN]]);
+    expect([COOLDOWN, COOLDOWN + MIN, COOLDOWN + 2 * MIN].map((t) => view({ ...apart, now: NOON + t }).charges)).toEqual([1, 2, 3]);
   });
 
   it('never banks more than the cap, however long the player is away', () => {
-    expect(settle({ charges: 1, refillStartedAt: NOON }, 1000 * COOLDOWN).charges).toBe(3);
+    expect(view({ ...run([[0, COOLDOWN]]), now: NOON + 1000 * COOLDOWN }).charges).toBe(3);
   });
 
   it('refuses a placement on an empty battery and says when to come back', () => {
-    const v = place(facts({ state: state({ charges: 0, refillStartedAt: NOON - MIN }) }));
-    expect(v).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: COOLDOWN - MIN });
+    expect(place(facts({ state: state(spent(3, NOON - MIN)) }))).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: COOLDOWN - MIN });
   });
 
-  it('spends the three banked charges and no fourth', () => {
-    let f = facts();
-    for (let i = 0; i < 3; i += 1) f = { ...f, state: accepted(place(f)).state };
-    expect(f.state?.charges).toBe(0);
-    expect(place(f).ok).toBe(false);
+  it('a refill event shortens the charges spent while it runs, and only those', () => {
+    const hour = event({ kind: 'power_hour', startsAt: NOON, endsAt: NOON + 60 * MIN, refillFactor: 0.5 });
+    const during = accepted(place(facts({ events: [hour] })));
+    expect(during.state.refills).toEqual([{ from: NOON, until: NOON + COOLDOWN / 2 }]);
+    // The event being cancelled a minute later moves nothing that was already set.
+    expect(view(facts({ now: NOON + MIN, state: during.state })).nextChargeAt).toBe(NOON + COOLDOWN / 2);
+    // A charge spent before it began keeps the time it was given then.
+    expect(view(facts({ state: state(spent(1, NOON - MIN)), events: [hour] })).nextChargeAt).toBe(NOON - MIN + COOLDOWN);
   });
 
-  it('counts a refill window for exactly its own stretch', () => {
-    // Half speed for the first 2 minutes: they are worth 4, and the last minute runs at full length.
-    const windows = [{ startsAt: NOON, endsAt: NOON + 2 * MIN, factor: 0.5 }];
-    expect(settle({ charges: 0, refillStartedAt: NOON }, 0, windows).nextChargeAt).toBe(NOON + 3 * MIN);
-    // A window that ended before the refill began changes nothing.
-    expect(settle({ charges: 0, refillStartedAt: NOON }, 0, [{ startsAt: NOON - 10 * MIN, endsAt: NOON - MIN, factor: 0.5 }]).nextChargeAt).toBe(NOON + COOLDOWN);
+  it('does not stack overlapping refill events: the strongest one applies', () => {
+    const hour = event({ kind: 'power_hour', startsAt: NOON, endsAt: NOON + 60 * MIN, refillFactor: 0.5 });
+    expect(gameplay.refillMs(COOLDOWN, 120_000, [hour, { ...hour, id: 'finale', kind: 'finale', refillFactor: 0.75 }], NOON)).toBe(COOLDOWN / 2);
+    expect(gameplay.refillMs(COOLDOWN, 120_000, [hour], NOON - 1)).toBe(COOLDOWN); // not running yet
   });
 
-  it('does not stack overlapping windows: the strongest one applies', () => {
-    const windows = [{ startsAt: NOON, endsAt: NOON + 60 * MIN, factor: 0.5 }, { startsAt: NOON, endsAt: NOON + 60 * MIN, factor: 0.5 }];
-    expect(settle({ charges: 0, refillStartedAt: NOON }, 0, windows).nextChargeAt).toBe(NOON + COOLDOWN / 2);
-  });
-
-  it('holds every modifier above the floor, and never lengthens a cooldown that is already shorter', () => {
-    const quarter = [{ startsAt: NOON, endsAt: NOON + 60 * MIN, factor: 0.25 }];
+  it('holds refill events above the floor, and never lengthens a cooldown that is already shorter', () => {
+    const quarter = event({ kind: 'power_hour', refillFactor: 0.25 });
     // 5 minutes at a quarter would be 75 s; the floor is 120 s.
-    expect(settle({ charges: 0, refillStartedAt: NOON }, 0, quarter).nextChargeAt).toBe(NOON + 120_000);
-    expect(settle({ charges: 0, refillStartedAt: NOON }, 0, [], 3, 30_000).nextChargeAt).toBe(NOON + 30_000);
+    expect(gameplay.refillMs(COOLDOWN, R.battery.minRefillSec * 1000, [quarter], NOON)).toBe(120_000);
+    expect(gameplay.refillMs(30_000, R.battery.minRefillSec * 1000, [quarter], NOON)).toBe(30_000);
   });
 
   it('with no cooldown at all is always full', () => {
-    expect(settle({ charges: 0, refillStartedAt: NOON }, 0, [], 3, 0)).toMatchObject({ charges: 3, nextChargeAt: null });
+    expect(view(run([[0, 0], [0, 0], [0, 0], [0, 0]]))).toMatchObject({ charges: 3, nextChargeAt: null });
+  });
+
+  it('a lowered cap leaves the stored deadlines alone', () => {
+    const f = run([[0, COOLDOWN], [MIN, COOLDOWN], [2 * MIN, COOLDOWN]]);
+    const two = { ...R, battery: { ...R.battery, cap: 2 } };
+    // Three are on their way back and the cap is two: the first return only makes up the difference.
+    expect(view({ ...f, now: NOON + 3 * MIN }, two)).toMatchObject({ charges: 0, cap: 2, nextChargeAt: NOON + COOLDOWN + MIN });
+    expect(view({ ...f, now: NOON + COOLDOWN + MIN }, two).charges).toBe(1);
+  });
+
+  it('a raised cap is there at once, for a full battery too', () => {
+    const five = { ...R, battery: { ...R.battery, cap: 5 } };
+    expect(view(facts({ state: state() }), five)).toMatchObject({ charges: 5, cap: 5, nextChargeAt: null });
+    expect(view(facts({ state: state(spent(3)) }), five).charges).toBe(2);
+  });
+});
+
+describe('the plain cooldown (arcade rules off)', () => {
+  const off = gameplay.rulesInForce({ ...R, enabled: false });
+
+  it('is one placement, then the cooldown counted from that placement', () => {
+    const first = accepted(place(facts(), {}, off));
+    expect(first).toMatchObject({ free: false, earned: [], state: { spentAt: NOON } });
+    expect(view(facts({ now: NOON + 1, state: first.state }), off)).toMatchObject({ charges: 0, cap: 1, nextChargeAt: NOON + COOLDOWN });
+    expect(place(facts({ now: NOON + COOLDOWN - 1, state: first.state }), {}, off)).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: 1 });
+    expect(place(facts({ now: NOON + COOLDOWN, state: first.state }), {}, off).ok).toBe(true);
+  });
+
+  it('follows the load as it always did: the cooldown in force now decides, whatever it was at the last placement', () => {
+    const first = accepted(place(facts(), {}, off));
+    expect(place(facts({ now: NOON + COOLDOWN, cooldownMs: 2 * COOLDOWN, state: first.state }), {}, off)).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: COOLDOWN });
+    expect(place(facts({ now: NOON + MIN, cooldownMs: MIN, state: first.state }), {}, off).ok).toBe(true);
+  });
+
+  it('keeps one placement, not a bank, for a player who had charges under the arcade rules', () => {
+    expect(view(facts({ state: state() }), off)).toMatchObject({ charges: 1, cap: 1 });
+    // Emptied a minute ago under the arcade rules: the plain cooldown counts from that last spend.
+    expect(view(facts({ state: state(spent(3, NOON - MIN)) }), off)).toMatchObject({ charges: 0, nextChargeAt: NOON - MIN + COOLDOWN });
+  });
+
+  it('gives no power-up, no free placement and no Rally', () => {
+    const frenzy = event({ kind: 'frenzy', freeEverySec: 30 });
+    const tenth = accepted(place(facts({ state: state({ placements: 9 }), rally: { since: NOON - MIN }, events: gameplay.eventsInForce(off, [frenzy]) }), { rolls: [0, 0] }, off));
+    expect(tenth).toMatchObject({ free: false, earned: [] });
+    expect(view(facts({ rally: { since: NOON - MIN } }), off)).toMatchObject({ cap: 1, rally: false });
   });
 });
 
 describe('Rally', () => {
-  it('raises the cap by one and refills in nine tenths of the time', () => {
+  it('raises the cap by one and brings a charge back in nine tenths of the time', () => {
     expect(gameplay.playerLimits(R, true)).toEqual({ cap: 4, refillFactor: 0.9 });
     expect(gameplay.playerLimits(R, false)).toEqual({ cap: 3, refillFactor: 1 });
-    const f = facts({ rally: { since: NOON - 60 * MIN }, state: state({ charges: 0, refillStartedAt: NOON }) });
-    expect(gameplay.playerView(R, f)).toMatchObject({ cap: 4, rally: true, nextChargeAt: NOON + COOLDOWN * 0.9, fullAt: NOON + 4 * COOLDOWN * 0.9 });
+    const f = facts({ rally: { since: NOON - 60 * MIN } });
+    expect(view(f)).toMatchObject({ cap: 4, charges: 4, rally: true });
+    expect(accepted(place(f)).state.refills).toEqual([{ from: NOON, until: NOON + COOLDOWN * 0.9 }]);
   });
 
-  it('starts the fourth charge refilling when the buff begins, not full at once', () => {
-    const since = NOON - MIN;
-    const full = state({ charges: 3, refillStartedAt: null });
-    expect(gameplay.playerView(R, facts({ rally: { since }, state: full }))).toMatchObject({ charges: 3, cap: 4, nextChargeAt: since + COOLDOWN * 0.9 });
-    expect(gameplay.playerView(R, facts({ now: since + COOLDOWN, rally: { since }, state: full })).charges).toBe(4);
+  it('the fourth charge is there as soon as the buff is', () => {
+    expect(view(facts({ rally: { since: NOON }, state: state() }))).toMatchObject({ charges: 4, cap: 4, nextChargeAt: null });
+    expect(view(facts({ rally: { since: NOON }, state: state(spent(3)) }))).toMatchObject({ charges: 1, cap: 4 });
   });
 
   it('is ignored when Rally is switched off', () => {
     const off = { ...R, rally: { ...R.rally, enabled: false } };
-    expect(gameplay.playerView(off, facts({ rally: { since: NOON - 60 * MIN } }))).toMatchObject({ cap: 3, rally: false });
+    expect(view(facts({ rally: { since: NOON - 60 * MIN } }), off)).toMatchObject({ cap: 3, rally: false });
   });
 
-  it('drops back to the base cap when the buff is gone, keeping no extra charge to refill', () => {
-    const v = gameplay.playerView(R, facts({ state: state({ charges: 4 }) }));
-    expect(v).toMatchObject({ cap: 3, nextChargeAt: null });
+  it('drops back to the base cap when the buff is gone', () => {
+    expect(view(facts({ state: state() }))).toMatchObject({ cap: 3, charges: 3, nextChargeAt: null });
+    expect(view(facts({ state: state(spent(4)) }))).toMatchObject({ cap: 3, charges: 0 });
+  });
+
+  it('always applies, whatever the floor for refill events is set to', () => {
+    const high = { ...R, battery: { ...R.battery, minRefillSec: 600 } };
+    expect(accepted(place(facts({ rally: { since: NOON - MIN } }), {}, high)).state.refills[0]?.until).toBe(NOON + COOLDOWN * 0.9);
+    // And a refill event on top of it stops at the player's own (Rallied) cooldown, never below the floor.
+    const hour = event({ kind: 'power_hour', refillFactor: 0.5 });
+    expect(accepted(place(facts({ rally: { since: NOON - MIN }, events: [hour] }), {}, high)).state.refills[0]?.until).toBe(NOON + COOLDOWN * 0.9);
+    expect(accepted(place(facts({ rally: { since: NOON - MIN }, events: [hour] }))).state.refills[0]?.until).toBe(NOON + COOLDOWN * 0.45);
   });
 });
 
@@ -186,14 +286,18 @@ describe('power-ups', () => {
     expect(v).toMatchObject({ earned: [], lost: ['second_wind'], state: { powerups: ['burst', 'shield'] } });
   });
 
-  it('Second Wind gives one charge back, only below the cap', () => {
-    const f = facts({ state: state({ charges: 1, refillStartedAt: NOON - MIN, powerups: ['second_wind', 'burst'] }) });
-    const v = gameplay.decideSecondWind(R, f);
-    expect(v).toMatchObject({ ok: true, state: { charges: 2, refillStartedAt: NOON - MIN, powerups: ['burst'] } });
+  it('Second Wind gives one charge back at once, only below the cap, and touches no other deadline', () => {
+    const soon = { from: NOON - 4 * MIN, until: NOON + MIN };
+    const late = { from: NOON - MIN, until: NOON + 4 * MIN };
+    const v = gameplay.decideSecondWind(R, facts({ state: state({ refills: [late, soon], spentAt: NOON - MIN, powerups: ['second_wind', 'burst'] }) }));
+    // The charge furthest from coming back is the one returned; the other keeps its time.
+    expect(v).toMatchObject({ ok: true, state: { refills: [soon], spentAt: NOON - MIN, powerups: ['burst'] } });
     expect(gameplay.decideSecondWind(R, facts({ state: state({ powerups: ['second_wind'] }) }))).toEqual({ ok: false, reason: 'full' });
-    expect(gameplay.decideSecondWind(R, facts({ state: state({ charges: 0, refillStartedAt: NOON }) }))).toEqual({ ok: false, reason: 'no_powerup' });
-    // The last missing charge: the battery is full and nothing is left refilling.
-    expect(gameplay.decideSecondWind(R, facts({ state: state({ charges: 2, refillStartedAt: NOON - MIN, powerups: ['second_wind'] }) }))).toMatchObject({ ok: true, state: { charges: 3, refillStartedAt: null } });
+    expect(gameplay.decideSecondWind(R, facts({ state: state(spent(3)) }))).toEqual({ ok: false, reason: 'no_powerup' });
+    // The last missing charge: the battery is full and nothing is left on its way back.
+    const last = gameplay.decideSecondWind(R, facts({ state: state({ ...spent(1, NOON - MIN), powerups: ['second_wind'] }) }));
+    expect(last).toMatchObject({ ok: true, state: { refills: [] } });
+    expect(last.ok && view(facts({ state: last.state }))).toMatchObject({ charges: 3, nextChargeAt: null });
   });
 
   it('Burst paints the 3x3 block for one charge and is spent', () => {
@@ -201,7 +305,7 @@ describe('power-ups', () => {
     expect(v.cells).toHaveLength(9);
     expect(v.cells[0]).toEqual({ x: 9, y: 9 });
     expect(v.cells[8]).toEqual({ x: 11, y: 11 });
-    expect(v.state).toMatchObject({ charges: 2, powerups: [], placements: 1 });
+    expect(v.state).toMatchObject({ refills: [{ from: NOON, until: NOON + COOLDOWN }], powerups: [], placements: 1 }); // one charge for the nine cells
   });
 
   it('Burst is clipped to the canvas', () => {
@@ -219,17 +323,18 @@ describe('power-ups', () => {
   it('Burst needs a held Burst and a charge, and is never free', () => {
     expect(place(facts(), { burst: true })).toEqual({ ok: false, reason: 'no_powerup' });
     const frenzy = event({ kind: 'frenzy', freeEverySec: 30 });
-    const empty = facts({ state: state({ charges: 0, refillStartedAt: NOON, powerups: ['burst'] }), events: [frenzy] });
+    const empty = facts({ state: state({ ...spent(3), powerups: ['burst'] }), events: [frenzy] });
     expect(place(empty, { burst: true })).toMatchObject({ ok: false, reason: 'cooldown' });
     const v = accepted(place(facts({ state: state({ powerups: ['burst'] }), events: [frenzy] }), { burst: true }));
-    expect(v).toMatchObject({ free: false, state: { charges: 2, freeAt: null } });
+    expect(v).toMatchObject({ free: false, state: { freeAt: null } });
+    expect(v.state.refills).toHaveLength(1);
   });
 
   it('a switched-off power-up cannot be used even if held', () => {
     const off = gameplay.rulesInForce({ ...R, enabled: false });
-    const held = facts({ state: state({ charges: 1, powerups: ['burst', 'second_wind', 'shield'] }) });
+    const held = facts({ state: state({ powerups: ['burst', 'second_wind', 'shield'] }) });
     expect(place(held, { burst: true }, off)).toEqual({ ok: false, reason: 'no_powerup' });
-    expect(gameplay.decideSecondWind(off, { ...held, state: state({ charges: 0, refillStartedAt: NOON, powerups: ['second_wind'] }) })).toEqual({ ok: false, reason: 'no_powerup' });
+    expect(gameplay.decideSecondWind(off, { ...held, state: state({ ...spent(3), powerups: ['second_wind'] }) })).toEqual({ ok: false, reason: 'no_powerup' });
     expect(gameplay.decideShield(off, held, { x: 5, y: 5 })).toEqual({ ok: false, reason: 'no_powerup' });
   });
 });
@@ -306,21 +411,20 @@ describe('events', () => {
     expect(gameplay.scheduledEvents(R, TZ, null, NOON, NOON + MIN)).toEqual([]);
   });
 
-  it('halves the refill during Power Hour', () => {
+  it('halves the refill of a charge spent during Power Hour', () => {
     const hour = event({ kind: 'power_hour', startsAt: NOON, endsAt: NOON + 60 * MIN, refillFactor: 0.5 });
-    const f = facts({ state: state({ charges: 0, refillStartedAt: NOON }), events: [hour] });
-    expect(gameplay.playerView(R, f)).toMatchObject({ nextChargeAt: NOON + COOLDOWN / 2, fullAt: NOON + 1.5 * COOLDOWN });
+    expect(accepted(place(facts({ events: [hour] }))).state.refills).toEqual([{ from: NOON, until: NOON + COOLDOWN / 2 }]);
   });
 
   it('a Frenzy gives each player one free placement every 30 seconds, on their own clock', () => {
     const frenzy = event({ kind: 'frenzy', freeEverySec: 30, startsAt: NOON - MIN, endsAt: NOON + MIN });
-    const empty = state({ charges: 0, refillStartedAt: NOON - MIN });
+    const empty = state(spent(3, NOON - MIN));
     const first = accepted(place(facts({ state: empty, events: [frenzy] })));
-    expect(first).toMatchObject({ free: true, state: { charges: 0, freeAt: NOON } });
-    // 29 seconds later: not yet. 30: again. The battery kept refilling meanwhile and was not touched.
+    expect(first).toMatchObject({ free: true, state: { freeAt: NOON } });
+    // 29 seconds later: not yet. 30: again. The battery was not touched: same charges, same deadlines.
     expect(place(facts({ now: NOON + 29_000, state: first.state, events: [frenzy] }))).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: 1000 });
     expect(accepted(place(facts({ now: NOON + 30_000, state: first.state, events: [frenzy] }))).free).toBe(true);
-    expect(first.state.refillStartedAt).toBe(NOON - MIN);
+    expect([first.state.refills, first.state.spentAt]).toEqual([empty.refills, empty.spentAt]);
     // Another player's clock is their own.
     expect(accepted(place(facts({ now: NOON + 1000, state: empty, events: [frenzy] }))).free).toBe(true);
   });
@@ -328,34 +432,84 @@ describe('events', () => {
   it('a free placement is used before a charge, and a charge covers the wait between free ones', () => {
     const frenzy = event({ kind: 'frenzy', freeEverySec: 30 });
     const first = accepted(place(facts({ events: [frenzy] })));
-    expect(first).toMatchObject({ free: true, state: { charges: 3 } });
-    expect(accepted(place(facts({ now: NOON + 1000, state: first.state, events: [frenzy] })))).toMatchObject({ free: false, state: { charges: 2 } });
+    expect(first).toMatchObject({ free: true, state: { refills: [] } });
+    const second = accepted(place(facts({ now: NOON + 1000, state: first.state, events: [frenzy] })));
+    expect(second.free).toBe(false);
+    expect(second.state.refills).toHaveLength(1);
   });
 
   it('gives nothing free before a Frenzy starts or after it ends', () => {
-    const empty = state({ charges: 0, refillStartedAt: NOON });
+    const empty = state(spent(3));
     const later = event({ kind: 'frenzy', freeEverySec: 30, announcedAt: NOON - MIN, startsAt: NOON + MIN, endsAt: NOON + 3 * MIN });
     expect(place(facts({ state: empty, events: [later] })).ok).toBe(false);
     expect(place(facts({ now: NOON + 3 * MIN, state: empty, events: [later] })).ok).toBe(false);
     expect(gameplay.playerView(R, facts({ state: empty, events: [later] })).freeAt).toBeNull();
   });
 
+  const rush = event({ kind: 'land_rush', zone: { x: 32, y: 0, w: 32, h: 32 } });
+
   it('a Land Rush is free only inside its zone', () => {
-    const rush = event({ kind: 'land_rush', freeEverySec: 20, zone: { x: 32, y: 0, w: 32, h: 32 } });
-    const empty = state({ charges: 0, refillStartedAt: NOON });
+    const empty = state(spent(3));
     expect(accepted(place(facts({ state: empty, events: [rush] }), { at: { x: 40, y: 5 } })).free).toBe(true);
     expect(place(facts({ state: empty, events: [rush] }), { at: { x: 10, y: 5 } }).ok).toBe(false);
     // Outside the zone a banked charge is spent as usual.
-    expect(accepted(place(facts({ events: [rush] }), { at: { x: 10, y: 5 } }))).toMatchObject({ free: false, state: { charges: 2 } });
+    const outside = accepted(place(facts({ events: [rush] }), { at: { x: 10, y: 5 } }));
+    expect(outside.free).toBe(false);
+    expect(outside.state.refills).toHaveLength(1);
     // No zone yet (it has not been picked): nothing is free anywhere.
     expect(place(facts({ state: empty, events: [{ ...rush, zone: null }] }), { at: { x: 40, y: 5 } }).ok).toBe(false);
+  });
+
+  it('a Land Rush has no placement limit and no pace, and leaves the battery exactly as it was', () => {
+    const before = state({ ...spent(2, NOON - MIN), placements: 7, powerups: ['shield'], freeAt: NOON - 5000 });
+    let now = state(before);
+    // 500 placements in half a second by one player, over painted and unpainted cells alike.
+    for (let i = 0; i < 500; i += 1) {
+      const v = accepted(place(facts({ now: NOON + i, state: now, events: [rush] }), { at: { x: 32 + (i % 32), y: Math.floor(i / 32) % 32 }, rolls: [0, 0] }));
+      expect(v).toMatchObject({ free: true, earned: [], lost: [] });
+      now = v.state;
+    }
+    // Same charges, same deadlines, same Frenzy clock, and no step toward a power-up: 500 free placements farm nothing.
+    expect(now).toEqual(before);
+  });
+
+  it('normal rules are back the instant a Land Rush ends', () => {
+    const empty = state(spent(3));
+    expect(place(facts({ now: rush.endsAt - 1, state: empty, events: [rush] }), { at: { x: 40, y: 5 } }).ok).toBe(true);
+    expect(place(facts({ now: rush.endsAt, state: empty, events: [rush] }), { at: { x: 40, y: 5 } })).toEqual({ ok: false, reason: 'cooldown', retryAfterMs: COOLDOWN - 4 * MIN });
+    // With a charge banked, the first placement after it spends that charge.
+    expect(accepted(place(facts({ now: rush.endsAt, events: [rush] }), { at: { x: 40, y: 5 } }))).toMatchObject({ free: false, state: { spentAt: rush.endsAt } });
+  });
+
+  it('a Land Rush opens no shield and makes no Burst free', () => {
+    const shields = [{ id: 's', x: 32, y: 0, w: 8, h: 8, startsAt: NOON - MIN, endsAt: NOON + MIN }];
+    expect(place(facts({ events: [rush], shields }), { at: { x: 33, y: 1 } })).toEqual({ ok: false, reason: 'shielded', until: NOON + MIN });
+    const burst = accepted(place(facts({ state: state({ powerups: ['burst'] }), events: [rush] }), { at: { x: 50, y: 20 }, burst: true }));
+    expect(burst.free).toBe(false);
+    expect(burst.state.refills).toHaveLength(1);
+  });
+
+  it.each([
+    ['empty', 0],
+    ['partially occupied', 300],
+    ['nearly full', 1023],
+    ['completely full', 1024],
+  ])('a Land Rush gets its zone, and free placements in it, on a canvas that is %s', (_name, perZone) => {
+    const painted = new Map(Array.from({ length: 16 }, (_, i): [string, number] => [`${i % 4},${Math.floor(i / 4)}`, perZone]).filter(([, n]) => n > 0));
+    const zone = gameplay.emptiestZone(128, 128, 32, painted, 'event-1');
+    expect(zone).toMatchObject({ w: 32, h: 32 });
+    expect([zone.x % 32, zone.y % 32, zone.x < 128, zone.y < 128]).toEqual([0, 0, true, true]);
+    const here = event({ kind: 'land_rush', zone });
+    expect(accepted(place(facts({ state: state(spent(3)), events: [here] }), { at: { x: zone.x + 31, y: zone.y + 31 } })).free).toBe(true);
   });
 
   it('a Land Rush goes to the emptiest aligned zone, looking at nothing but emptiness', () => {
     const painted = new Map([['0,0', 900], ['1,0', 10], ['0,1', 400], ['1,1', 11]]);
     expect(gameplay.emptiestZone(64, 64, 32, painted, 'any')).toEqual({ x: 32, y: 0, w: 32, h: 32 });
-    // A zone cut short by the canvas edge has fewer cells, so fewer empty ones.
-    expect(gameplay.emptiestZone(48, 32, 32, new Map(), 'any')).toEqual({ x: 0, y: 0, w: 32, h: 32 });
+    // A zone cut short by the canvas edge does not compete, even when it alone has empty cells left.
+    expect(gameplay.emptiestZone(48, 32, 32, new Map([['0,0', 1024]]), 'any')).toEqual({ x: 0, y: 0, w: 32, h: 32 });
+    // A canvas smaller than one zone is one zone.
+    expect(gameplay.emptiestZone(20, 20, 32, new Map(), 'any')).toEqual({ x: 0, y: 0, w: 20, h: 20 });
   });
 
   it('breaks a tie the same way for the same seed, and not always the same way', () => {
@@ -479,6 +633,17 @@ describe('the game director', () => {
     expect(decide({ ...quiet, now: night, players: 0, firedToday: 9, notBefore: night + MIN }).reason).toBe('night');
     expect(decide({ ...quiet, players: 0, firedToday: 9, notBefore: NOON + MIN }).reason).toBe('no_player');
     expect(decide({ ...quiet, firedToday: 9, notBefore: NOON + MIN }).reason).toBe('daily_limit');
+  });
+});
+
+describe('what a player is shown', () => {
+  it('hides a held power-up while its kind is switched off, and keeps it for when it is back', () => {
+    const held = facts({ state: state({ powerups: ['shield', 'burst'] }) });
+    expect(gameplay.playerView(R, held).powerups).toEqual(['shield', 'burst']);
+    const noShield = { ...R, powerups: { ...R.powerups, shield: { ...R.powerups.shield, enabled: false } } };
+    expect(gameplay.playerView(noShield, held).powerups).toEqual(['burst']);
+    expect(gameplay.playerView(gameplay.rulesInForce({ ...R, enabled: false }), held).powerups).toEqual([]); // the emergency switch
+    expect(gameplay.decideShield(noShield, held, { x: 20, y: 20 })).toEqual({ ok: false, reason: 'no_powerup' });
   });
 });
 

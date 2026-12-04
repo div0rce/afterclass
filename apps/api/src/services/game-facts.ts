@@ -11,8 +11,9 @@ export type RulesLoader = (tenantId: string) => Promise<gameplay.Rules>;
 
 /**
  * Rules for a tenant: the defaults with that tenant's stored overrides laid over them. Stored
- * overrides are validated again on every read; a row that no longer passes (a bound was tightened)
- * falls back to the defaults and says so.
+ * overrides are validated again on every read. A row that no longer passes (a bound was tightened)
+ * falls back to the defaults and says so, with one exception that must never fail open: a row that
+ * has the emergency switch thrown keeps it thrown, whatever else in it stopped being valid.
  */
 export function rulesLoader(repo: GameplayRepository, defaults: gameplay.Rules, warn: (message: string) => void): RulesLoader {
   // ponytail: one primary-key read per request and no cache, so a change (the emergency switch above all) is in force at once on every node.
@@ -21,8 +22,9 @@ export function rulesLoader(repo: GameplayRepository, defaults: gameplay.Rules, 
     if (!row) return defaults;
     const applied = gameplay.applyRulesPatch(defaults, row.overrides);
     if (applied.ok) return applied.rules;
-    warn(`quad: stored rules for ${tenantId} are not valid (${applied.errors.join('; ')}); using the defaults.`);
-    return defaults;
+    const off = gameplay.switchedOff(row.overrides);
+    warn(`quad: stored rules for ${tenantId} are not valid (${applied.errors.join('; ')}); using the defaults${off ? ' with the emergency switch still thrown' : ''}.`);
+    return off ? { ...defaults, enabled: false } : defaults;
   };
 }
 
@@ -34,10 +36,11 @@ export function timeZoneOf(tenantId: string): string {
 /** Server-side dice: uniform in [0, 1). */
 export const serverRoll = (): number => randomInt(0, 2 ** 32) / 2 ** 32;
 
-/** How far back to read: shields for the relock rule; events for a refill that began under one. */
-export function lookback(rules: gameplay.Rules, cooldownMs: number): Lookback {
-  return { shieldMs: rules.powerups.shield.relockSec * 1000, eventMs: (rules.battery.cap + rules.rally.capBonus) * cooldownMs + 60_000 };
-}
+/** What a placement or a state read needs: only the shields that still stand. */
+export const NOW_ONLY: Lookback = { shieldMs: 0 };
+
+/** What raising a shield needs: also the shields that ended within the relock time. */
+export const relockLookback = (rules: gameplay.Rules): Lookback => ({ shieldMs: rules.powerups.shield.relockSec * 1000 });
 
 const num = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
@@ -61,10 +64,10 @@ export function toEvent(row: GameEventRow): gameplay.GameEvent {
 
 export const toShield = (s: ShieldRow): gameplay.Shield => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, startsAt: s.startsAt.getTime(), endsAt: s.endsAt.getTime() });
 
-/** Stored and scheduled events of the kinds that are switched on, from `eventMs` back to `aheadMs` on. */
-export function eventsAround(rules: gameplay.Rules, facts: GameFacts, timeZone: string, look: Lookback, aheadMs: number): gameplay.GameEvent[] {
+/** Stored and scheduled events of the kinds that are switched on, from now to `aheadMs` on. */
+export function eventsAround(rules: gameplay.Rules, facts: GameFacts, timeZone: string, aheadMs: number): gameplay.GameEvent[] {
   const now = facts.now.getTime();
-  const scheduled = gameplay.scheduledEvents(rules, timeZone, facts.canvas.endsAt?.getTime() ?? null, now - look.eventMs, now + aheadMs);
+  const scheduled = gameplay.scheduledEvents(rules, timeZone, facts.canvas.endsAt?.getTime() ?? null, now, now + aheadMs);
   return gameplay.eventsInForce(rules, [...facts.events.map(toEvent), ...scheduled]).sort((a, b) => a.startsAt - b.startsAt);
 }
 
@@ -73,8 +76,8 @@ export function toPlayFacts(facts: GameFacts, cooldownMs: number, events: readon
   return {
     now: facts.now.getTime(),
     state: s && {
-      charges: s.charges,
-      refillStartedAt: s.refillStartedAt?.getTime() ?? null,
+      refills: s.refills.map(([from, until]) => ({ from, until })),
+      spentAt: s.spentAt?.getTime() ?? null,
       placements: s.placements,
       powerups: s.powerups.filter(gameplay.isPowerup),
       freeAt: s.freeAt?.getTime() ?? null,
@@ -91,7 +94,7 @@ export function toPlayFacts(facts: GameFacts, cooldownMs: number, events: readon
 const date = (ms: number | null): Date | null => (ms === null ? null : new Date(Math.round(ms)));
 
 export function toStateRow(s: gameplay.PlayerState): PlayerStateRow {
-  return { charges: s.charges, refillStartedAt: date(s.refillStartedAt), placements: s.placements, powerups: s.powerups, freeAt: date(s.freeAt), supplyEventId: s.supplyEventId };
+  return { refills: s.refills.map((r) => [Math.round(r.from), Math.round(r.until)] as const), spentAt: date(s.spentAt), placements: s.placements, powerups: s.powerups, freeAt: date(s.freeAt), supplyEventId: s.supplyEventId };
 }
 
 /** What is stored on a placement's first event so a replay answers the same. Empty for a plain placement. */

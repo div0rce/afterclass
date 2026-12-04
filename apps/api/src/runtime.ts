@@ -61,6 +61,10 @@ const COOLDOWN_MS = clampCooldownMs(requestedCooldown, MIN_COOLDOWN_MS, MAX_COOL
 // Load-based cooldown (opt-in): the value grows with the recent canvas-wide placement rate, bounded
 // by COOLDOWN.md's 5–20 min. Saturation rate (placements/min at which it hits the ceiling) is tunable.
 const DYNAMIC_COOLDOWN = process.env['QUAD_DYNAMIC_COOLDOWN'] === '1';
+// The arcade rules (battery, power-ups, events, director) run unless a deployment says `off`. Off is
+// the plain cooldown with no game routes for admins: the switch for when the rules table itself is
+// in doubt. Day to day, an admin's emergency switch does the same from the admin screen.
+const ARCADE = process.env['QUAD_ARCADE'] !== 'off';
 const rawSaturation = Number(process.env['QUAD_COOLDOWN_SATURATION_RPM']);
 const COOLDOWN_SATURATION_RPM = Number.isFinite(rawSaturation) && rawSaturation > 0 ? rawSaturation : 120;
 
@@ -277,7 +281,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     logger: opts.logger ?? true,
     trustProxy: TRUST_PROXY,
     ...(readinessChecks.length ? { readinessChecks } : {}),
-    ...(placement ? { placement, gameplay: {} } : {}),
+    ...(placement ? { placement, ...(ARCADE ? { gameplay: {} } : {}) } : {}),
     ...(platformRepo
       ? {
           platform: {

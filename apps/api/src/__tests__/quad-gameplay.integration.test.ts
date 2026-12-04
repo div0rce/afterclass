@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { gameplay, platform as contracts } from '@quad/core';
 import type { dto } from '@quad/core';
-import { GAME_HOST, TENANT_ID, call, makeWorld, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { GAME_HOST, TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -37,18 +37,35 @@ let keys = 0;
 let spot = 0;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function start(over: { cooldownMs?: number; rules?: unknown; at?: string; plain?: boolean } = {}): Promise<void> {
+interface Setup {
+  cooldownMs?: number;
+  rules?: unknown;
+  at?: string;
+  plain?: boolean;
+  /** The load-based cooldown, as production runs it. */
+  dynamic?: { minMs: number; maxMs: number; saturationRatePerMin: number };
+  /** Placement requests one account may send a minute (the request limiter, which is not a game rule). */
+  requestsPerMin?: number;
+}
+
+/** A server instance on the database as it stands. */
+const boot = (over: Setup = {}): Promise<World> =>
+  makeWorld({
+    cooldownMs: over.cooldownMs ?? COOLDOWN,
+    ...(over.dynamic ? { dynamicCooldown: over.dynamic } : {}),
+    ...(over.requestsPerMin ? { placementRateLimit: { limit: over.requestsPerMin, windowSec: 60 } } : {}),
+    ...(over.at ? { at: over.at, sessionTtlSeconds: 400 * 24 * 3600 } : {}),
+    ...(over.plain ? {} : { gameplay: { defaults: rulesWith(over.rules), random: () => dice.value, players: () => connected.players } }),
+  });
+
+async function start(over: Setup = {}): Promise<void> {
   await world?.app.close();
   await reset();
   canvasId = await seedWorld();
   dice.value = 0.6;
   connected.players = 1;
   spot = 0;
-  world = await makeWorld({
-    cooldownMs: over.cooldownMs ?? COOLDOWN,
-    ...(over.at ? { at: over.at, sessionTtlSeconds: 400 * 24 * 3600 } : {}),
-    ...(over.plain ? {} : { gameplay: { defaults: rulesWith(over.rules), random: () => dice.value, players: () => connected.players } }),
-  });
+  world = await boot(over);
 }
 
 beforeEach(() => start());
@@ -81,6 +98,9 @@ const placements = (p: Player): Promise<number> => prisma.pixelEvent.count({ whe
 const audits = (actionType: string): Promise<number> => prisma.moderationAction.count({ where: { tenantId: TENANT_ID, actionType } });
 const sent = (type: string): unknown[] => world.published.filter((m) => (m as { type?: string }).type === type);
 const statuses = (results: ReadonlyArray<{ status: number }>): number[] => results.map((r) => r.status).sort();
+/** How long each charge on its way back takes, in the order they return. */
+const lengths = (me: State['me']): number[] => (me?.refills ?? []).map((r) => r.until - r.from);
+const cooldownNow = async (p: Player): Promise<dto.CooldownResponse> => (await call<dto.CooldownResponse>(world, p, 'GET', '/api/v1/canvas/current/cooldown', undefined, onGame())).body;
 
 /** One more placement on a cell of the bottom rows, away from everything the tests aim at. */
 const filler = (p: Player) => put(p, spot % 20, 18 + Math.floor(spot++ / 20));
@@ -103,9 +123,9 @@ async function anAdmin(name = 'boss'): Promise<Player> {
 // ---- The battery -------------------------------------------------------------------------------
 
 describe('the battery', () => {
-  it('starts full, banks three placements, and refuses the fourth with the time to wait', async () => {
+  it('starts full, places three back to back, and refuses the fourth with the time to wait', async () => {
     const ana = await signIn(world, 'ana');
-    expect((await state(ana)).me).toMatchObject({ charges: 3, cap: 3, nextChargeAt: null, powerups: [], progress: 0, rally: false });
+    expect((await state(ana)).me).toMatchObject({ charges: 3, cap: 3, refills: [], nextChargeAt: null, powerups: [], progress: 0, rally: false });
 
     for (let i = 0; i < 3; i++) expect((await put(ana, i, 0)).status).toBe(201);
     const fourth = await put(ana, 3, 0);
@@ -117,9 +137,11 @@ describe('the battery', () => {
 
     const after = await state(ana);
     expect(after.me).toMatchObject({ charges: 0, cap: 3 });
-    // One charge at a time: the next after one cooldown, all three after three. Every instant is the server's.
-    expect((after.me?.nextChargeAt ?? 0) - after.now).toBeLessThanOrEqual(COOLDOWN);
-    expect((after.me?.fullAt ?? 0) - (after.me?.nextChargeAt ?? 0)).toBe(2 * COOLDOWN);
+    // Each spent charge has its own deadline, one cooldown after it was spent. Every instant is the server's.
+    const refills = after.me?.refills ?? [];
+    expect(lengths(after.me)).toEqual([COOLDOWN, COOLDOWN, COOLDOWN]);
+    expect([after.me?.nextChargeAt, after.me?.fullAt]).toEqual([refills[0]?.until, refills[2]?.until]);
+    expect((after.me?.fullAt ?? 0) - after.now).toBeLessThanOrEqual(COOLDOWN); // side by side: full again one cooldown after the last
     expect(await placements(ana)).toBe(3);
   });
 
@@ -127,6 +149,7 @@ describe('the battery', () => {
     const ana = await signIn(world, 'ana');
     const placed = (await put(ana, 0, 0)).body;
     expect(placed.game).toMatchObject({ free: false, earned: [], lost: [], me: { charges: 2, cap: 3, progress: 1 } });
+    expect(lengths(placed.game?.me)).toEqual([COOLDOWN]);
     expect(placed.cells).toEqual([{ at: { x: 0, y: 0 }, seq: placed.seq }]);
   });
 
@@ -136,7 +159,8 @@ describe('the battery', () => {
     expect(results.filter((r) => r.status === 201)).toHaveLength(3);
     expect(results.filter((r) => r.status === 429)).toHaveLength(9);
     expect(await placements(ana)).toBe(3);
-    expect((await state(ana)).me?.charges).toBe(0);
+    expect((await state(ana)).me).toMatchObject({ charges: 0 });
+    expect(lengths((await state(ana)).me)).toHaveLength(3);
   });
 
   it('gives one player no part of another player\'s battery', async () => {
@@ -147,14 +171,46 @@ describe('the battery', () => {
     expect((await state(ben)).me?.charges).toBe(2);
   });
 
-  it('refills a charge after the cooldown, one at a time', async () => {
+  it('brings every spent charge back one cooldown after it was spent, all of them side by side', async () => {
     await start({ cooldownMs: 600 });
     const ana = await signIn(world, 'ana');
     for (let i = 0; i < 3; i++) await put(ana, i, 0);
     expect((await put(ana, 3, 0)).status).toBe(429);
     await sleep(700);
-    expect((await put(ana, 3, 0)).status).toBe(201);
-    expect((await put(ana, 4, 0)).status).toBe(429);
+    // One cooldown later all three are back, not the first of three.
+    expect((await state(ana)).me).toMatchObject({ charges: 3, refills: [], nextChargeAt: null });
+    for (let i = 3; i < 6; i++) expect((await put(ana, i, 0)).status).toBe(201);
+    expect((await put(ana, 6, 0)).status).toBe(429);
+  });
+
+  it('counts each charge down from its own spend, not from the charge before it', async () => {
+    await start({ cooldownMs: 1000 });
+    const ana = await signIn(world, 'ana');
+    await put(ana, 0, 0);
+    await sleep(600);
+    await put(ana, 1, 0);
+    await put(ana, 2, 0);
+    await sleep(500); // 1.1 s after the first, half a second after the other two
+    expect((await state(ana)).me?.charges).toBe(1);
+    await sleep(600);
+    expect((await state(ana)).me?.charges).toBe(3);
+  });
+
+  it('is kept in the database: another server instance and a new session find the same charges and deadlines', async () => {
+    const ana = await signIn(world, 'ana');
+    await put(ana, 0, 0);
+    await put(ana, 1, 0);
+    const before = (await state(ana)).me;
+    expect(before).toMatchObject({ charges: 1 });
+
+    await world.app.close(); // the connection, the session and the process memory are gone
+    world = await boot();
+    const back = await signIn(world, 'ana', { email: ana.email });
+    expect(back.userId).toBe(ana.userId);
+    const after = (await state(back)).me;
+    expect(after).toMatchObject({ charges: 1, refills: before?.refills, fullAt: before?.fullAt });
+    expect((await put(back, 2, 0)).status).toBe(201);
+    expect((await put(back, 3, 0)).status).toBe(429);
   });
 
   it('answers a repeated placement with the result it already gave, and spends nothing again', async () => {
@@ -166,7 +222,7 @@ describe('the battery', () => {
     expect(again.body.game?.me).toBeUndefined(); // the standing after a replay is read from GET /game, not from an old answer
     expect((await put(ana, 9, 9, { key: 'same-move' })).status).toBe(409);
     expect(await placements(ana)).toBe(1);
-    expect((await state(ana)).me?.charges).toBe(2);
+    expect((await state(ana)).me).toMatchObject({ charges: 2, refills: first.body.game?.me?.refills });
   });
 
   it('is the plain cooldown when no arcade rules are wired: one placement, then wait', async () => {
@@ -188,6 +244,121 @@ describe('the battery', () => {
     expect((await put(null, 0, 0)).status).toBe(401);
     expect((await secondWind(null)).status).toBe(401);
     expect((await shield(null, 5, 5)).status).toBe(401);
+  });
+});
+
+// ---- The battery under the load-based cooldown ---------------------------------------------------
+
+describe('the battery under the load-based cooldown', () => {
+  /** Ten minutes on a quiet canvas, forty at ten placements a minute: each placement in the last minute adds three. */
+  const DYNAMIC = { minMs: 10 * MINUTE, maxMs: 40 * MINUTE, saturationRatePerMin: 10 };
+  const at = (rate: number): number => (10 + 3 * rate) * MINUTE;
+  /** A minute passes on the clock the load is counted by: the canvas is quiet again. */
+  const quiet = (): void => {
+    world.clock.now += 10 * MINUTE;
+  };
+
+  beforeEach(() => start({ dynamic: DYNAMIC }));
+
+  it('places every banked charge at once, each one taking the cooldown in force when it was spent', async () => {
+    const ana = await signIn(world, 'ana');
+    for (let i = 0; i < 3; i++) expect((await put(ana, i, 0)).status, `placement ${i + 1}`).toBe(201);
+    // Her own placements are activity: the second charge was spent on a busier canvas than the first.
+    expect(lengths((await state(ana)).me)).toEqual([at(0), at(1), at(2)]);
+    const fourth = await put(ana, 3, 0);
+    expect(fourth.status).toBe(429);
+    expect(fourth.body.error?.details?.['retryAfterMs']).toBeLessThanOrEqual(at(0)); // the soonest deadline, not the cooldown in force now
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(3));
+  });
+
+  it('a quieter canvas creates no charge and shortens no deadline; only the next spend is quicker', async () => {
+    const ana = await signIn(world, 'ana');
+    await put(ana, 0, 0);
+    await put(ana, 1, 0);
+    const before = (await state(ana)).me;
+    expect(lengths(before)).toEqual([at(0), at(1)]);
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(2));
+
+    quiet();
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(0));
+    expect((await state(ana)).me).toMatchObject({ charges: 1, refills: before?.refills, nextChargeAt: before?.nextChargeAt, fullAt: before?.fullAt });
+    await put(ana, 2, 0);
+    const after = (await state(ana)).me;
+    expect(after?.charges).toBe(0);
+    expect(after?.refills).toEqual(expect.arrayContaining([...(before?.refills ?? [])]));
+    expect(lengths(after).sort((x, y) => x - y)).toEqual([at(0), at(0), at(1)]);
+  });
+
+  it('a busier canvas takes no banked charge and moves no deadline; only the next spend is slower', async () => {
+    const [ana, ben, cat] = [await signIn(world, 'ana'), await signIn(world, 'ben'), await signIn(world, 'cat')];
+    await put(ana, 0, 0);
+    const before = (await state(ana)).me;
+    expect(before).toMatchObject({ charges: 2 });
+    expect(lengths(before)).toEqual([at(0)]);
+
+    for (const [i, other] of [ben, cat].entries()) for (let n = 0; n < 3; n++) await put(other, n, 1 + i);
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(7));
+    expect((await state(ana)).me).toMatchObject({ charges: 2, refills: before?.refills, nextChargeAt: before?.nextChargeAt });
+
+    // Both banked charges go at once, with no wait between them, however long the cooldown has become.
+    expect((await put(ana, 1, 0)).status).toBe(201);
+    expect((await put(ana, 2, 0)).status).toBe(201);
+    const after = (await state(ana)).me;
+    expect(after?.refills[0]).toEqual(before?.refills[0]);
+    expect(lengths(after)).toEqual([at(0), at(7), at(8)]);
+  });
+
+  it('never lets concurrent placements overdraw the battery', async () => {
+    const ana = await signIn(world, 'ana');
+    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => put(ana, i, 1)));
+    expect(statuses(results).filter((status) => status === 201)).toHaveLength(3);
+    expect(statuses(results).filter((status) => status === 429)).toHaveLength(9);
+    expect(await placements(ana)).toBe(3);
+    const me = (await state(ana)).me;
+    expect(me?.charges).toBe(0);
+    expect(lengths(me)).toHaveLength(3);
+    for (const length of lengths(me)) expect(length).toBeGreaterThanOrEqual(at(0));
+  });
+
+  it('leaves a Second Wind, a free placement and a Burst to their own accounting', async () => {
+    await start({ dynamic: DYNAMIC, rules: { events: { frenzy: { freeEverySec: 1 } } } });
+    const root = await anAdmin();
+    const ana = await holding('ana', 'second_wind'); // two placements: two charges on their way back
+    const ben = await holding('ben', 'burst'); // two more
+    const two = (await state(ana)).me;
+    expect(lengths(two)).toEqual([at(0), at(1)]);
+    expect(lengths((await state(ben)).me)).toEqual([at(2), at(3)]);
+
+    // A Second Wind takes away the deadline furthest off and touches no other.
+    expect((await secondWind(ana)).body.me).toMatchObject({ charges: 2, refills: [two?.refills[0]] });
+
+    // A free placement spends nothing and schedules nothing, though it is activity like any other.
+    expect((await trigger(root, 'frenzy')).status).toBe(201);
+    expect((await put(ana, 0, 0)).body.game).toMatchObject({ free: true, me: { charges: 2, refills: [two?.refills[0]] } });
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(5));
+
+    // A Burst is one command and one charge, event or not: one more deadline, at the cooldown in force for that command.
+    expect((await put(ben, 10, 10, { use: 'burst' })).body.game).toMatchObject({ free: false, me: { charges: 0, powerups: [] } });
+    expect(lengths((await state(ben)).me)).toEqual([at(2), at(3), at(5)]);
+  });
+
+  it('with arcade rules off it is the plain cooldown: one placement, then the wait in force now', async () => {
+    await start({ dynamic: DYNAMIC, plain: true });
+    const [ana, ben] = [await signIn(world, 'ana'), await signIn(world, 'ben')];
+    expect((await put(ana, 0, 0)).status).toBe(201);
+    const wait = async (): Promise<number> => (await put(ana, 1, 0)).body.error?.details?.['retryAfterMs'] as number;
+    const near = (ms: number, target: number): void => {
+      expect(ms).toBeLessThanOrEqual(target);
+      expect(ms).toBeGreaterThan(target - 5000);
+    };
+    near(await wait(), at(1));
+    expect((await state(ana)).me).toMatchObject({ charges: 0, cap: 1, powerups: [] });
+    // The wait follows the canvas, as it did before there was a battery: longer when busier, shorter when quiet.
+    await put(ben, 5, 5);
+    near(await wait(), at(2));
+    quiet();
+    near(await wait(), at(0));
+    expect(await placements(ana)).toBe(1);
   });
 });
 
@@ -237,6 +408,9 @@ describe('power-ups', () => {
       expect(world.published.slice(before).filter((m) => (m as { type?: string }).type === 'PixelPlaced')).toHaveLength(9);
       // Tickets: three commands were three plays, whatever the Burst painted.
       expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'quad.place' } })).toBe(3);
+      // Scores too: three plays, and a recount from the event log (eleven events) finds nothing to correct.
+      expect(await prisma.gameDay.findMany({ where: { userId: ana.userId }, select: { score: true } })).toEqual([{ score: 3 }]);
+      expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
     });
 
     it('is clipped at the edge of the canvas', async () => {
@@ -397,7 +571,6 @@ describe('events', () => {
   });
 
   it('a Land Rush opens in the emptiest zone and is free only there', async () => {
-    await start({ rules: { events: { landRush: { freeEverySec: 1 } } } });
     const [root, ana, ben] = [await anAdmin(), await signIn(world, 'ana'), await signIn(world, 'ben')];
     // 20x20 in zones of 8: four whole zones. One pixel in three of them leaves (8,8) the emptiest.
     await put(ben, 1, 1);
@@ -405,8 +578,9 @@ describe('events', () => {
     await put(ben, 1, 9);
     const rush = (await trigger(root, 'land_rush')).body.event;
     expect(rush?.zone).toEqual({ x: 8, y: 8, w: 8, h: 8 });
+    expect(rush?.freeEverySec).toBeUndefined(); // no pace: it is not one free pixel every so often
 
-    expect((await put(ana, 10, 10)).body.game).toMatchObject({ free: true, me: { charges: 3 } });
+    expect((await put(ana, 10, 10)).body.game).toMatchObject({ free: true, me: { charges: 3, refills: [] } });
     expect((await put(ana, 2, 2)).body.game).toMatchObject({ free: false, me: { charges: 2 } });
     expect((await state(ana)).events[0]?.zone).toEqual({ x: 8, y: 8, w: 8, h: 8 });
   });
@@ -422,19 +596,20 @@ describe('events', () => {
     expect((await state(ana)).me?.powerups).toEqual(['shield']);
   });
 
-  it('a Power Hour halves the refill for everyone while it runs', async () => {
+  it('a Power Hour halves the refill of every charge spent while it runs', async () => {
     // Switched on for this test, with the daily one twelve hours from now on the campus clock.
     await start({ rules: { events: { powerHour: { enabled: true, startHour: (gameplay.localParts(Date.now(), 'America/New_York').hour + 12) % 24 } } } });
     const [root, ana] = [await anAdmin(), await signIn(world, 'ana')];
     await put(ana, 0, 0);
-    const before = await state(ana);
-    expect((before.me?.nextChargeAt ?? 0) - (before.me?.refillStartedAt ?? 0)).toBe(COOLDOWN);
+    const before = (await state(ana)).me;
+    expect(lengths(before)).toEqual([COOLDOWN]);
     expect((await trigger(root, 'power_hour')).body.event).toMatchObject({ kind: 'power_hour', refillFactor: 0.5 });
-    const during = await state(ana);
-    const took = (during.me?.nextChargeAt ?? 0) - (during.me?.refillStartedAt ?? 0);
-    // The stretch before the event began counts at full length, the rest at half.
-    expect(took).toBeGreaterThanOrEqual(COOLDOWN / 2);
-    expect(took).toBeLessThan(COOLDOWN / 2 + 5000);
+    // The charge already on its way back keeps its deadline; one spent during the hour takes half as long.
+    expect((await state(ana)).me?.refills).toEqual(before?.refills);
+    await put(ana, 1, 0);
+    const during = (await state(ana)).me;
+    expect(lengths(during)).toEqual([COOLDOWN / 2, COOLDOWN]);
+    expect(during?.refills[1]).toEqual(before?.refills[0]);
   });
 
   it('can be scheduled ahead, shows as upcoming, and gives nothing before it starts', async () => {
@@ -483,8 +658,7 @@ describe('events', () => {
       { id: `finale_frenzy:${endsAt}`, kind: 'frenzy', startsAt: endsAt - 10 * MINUTE, endsAt },
     ]);
     await put(ana, 0, 0);
-    const me = (await state(ana)).me;
-    expect((me?.nextChargeAt ?? 0) - (me?.refillStartedAt ?? 0)).toBe(COOLDOWN / 2);
+    expect(lengths((await state(ana)).me)).toEqual([COOLDOWN / 2]);
     expect((await admin<Overview>(root, 'GET', '')).body.endsAt).toBe(endsAt);
 
     expect((await admin(root, 'PUT', '/season-end', { endsAt: new Date(Date.now() - 1000).toISOString() })).status).toBe(422);
@@ -492,6 +666,146 @@ describe('events', () => {
     expect((await admin(root, 'PUT', '/season-end', { endsAt: null })).status).toBe(200);
     expect((await state(ana)).events).toEqual([]);
     expect(await audits('quad_season_end')).toBe(2);
+  });
+});
+
+// ---- Land Rush ---------------------------------------------------------------------------------
+
+describe('Land Rush', () => {
+  type Zone = NonNullable<gameplay.GameEvent['zone']>;
+  /** The n-th cell of a zone, row by row, going round again past the last. */
+  const cellOf = (zone: Zone, n: number): { x: number; y: number } => ({ x: zone.x + (n % zone.w), y: zone.y + (Math.floor(n / zone.w) % zone.h) });
+  const rushIn = (p: Player, zone: Zone, n: number, over: { key?: string } = {}) => put(p, cellOf(zone, n).x, cellOf(zone, n).y, { color: 7, ...over });
+
+  /** Cover the first `count` cells of the 20x20 canvas, row by row, with paint two hours old: nobody's recent activity. */
+  async function paint(count: number): Promise<void> {
+    if (count === 0) return;
+    const painter = await signIn(world, 'painter');
+    await prisma.$executeRaw`
+      WITH placed AS (
+        INSERT INTO pixel_events (id, tenant_id, canvas_id, user_id, type, seq, x, y, new_color, idempotency_key, created_at)
+        SELECT 'paint-' || n, ${TENANT_ID}, ${canvasId}, ${painter.userId}, 'PixelPlaced', n + 1, n % 20, n / 20, 1, 'paint-' || n, now() - interval '2 hours'
+        FROM generate_series(0, ${count - 1}::int) AS n
+        RETURNING id, seq, x, y, created_at
+      )
+      INSERT INTO pixels (tenant_id, canvas_id, x, y, color, owner_user_id, last_event_id, seq, placed_at)
+      SELECT ${TENANT_ID}, ${canvasId}, x, y, 1, ${painter.userId}, id, seq, created_at FROM placed`;
+  }
+
+  async function started(root: Player): Promise<Zone> {
+    const res = await trigger(root, 'land_rush');
+    expect(res.status).toBe(201);
+    const zone = res.body.event?.zone;
+    if (!zone) throw new Error('a Land Rush that has started has a zone');
+    return zone;
+  }
+
+  it.each([
+    ['an empty canvas', 0],
+    ['a partially occupied canvas', 150],
+    ['a nearly full canvas', 396],
+    ['a completely full canvas', 400],
+  ])('starts on %s, and every placement in the zone lands for free over whatever is there', async (_name, count) => {
+    await paint(count);
+    const [root, ana] = [await anAdmin(), await signIn(world, 'ana')];
+    expect(await prisma.pixel.count({ where: { canvasId } })).toBe(count);
+    const zone = await started(root);
+    expect(zone).toMatchObject({ w: 8, h: 8 });
+    const before = (await state(ana)).me;
+
+    // Twelve in a row where the battery holds three: each lands, and the battery never moves.
+    for (let n = 0; n < 12; n++) {
+      const res = await rushIn(ana, zone, n);
+      expect(res.status, `placement ${n + 1}`).toBe(201);
+      expect(res.body.game).toMatchObject({ free: true, earned: [], me: { charges: 3, refills: [] } });
+    }
+    expect(await prisma.pixel.count({ where: { canvasId, color: 7, ownerUserId: ana.userId } })).toBe(12);
+    // Cells that had paint were painted over; cells that had none are new. Nothing was skipped for being occupied.
+    const over = Array.from({ length: 12 }, (_, n) => cellOf(zone, n)).filter((c) => c.y * 20 + c.x < count).length;
+    expect(await prisma.pixel.count({ where: { canvasId } })).toBe(count + 12 - over);
+    expect((await state(ana)).me).toEqual(before);
+  });
+
+  it('has no placement limit: over 180 in one event, and the ordinary rules are back the moment it ends', async () => {
+    const [root, ana] = [await anAdmin(), await signIn(world, 'ana')];
+    await put(ana, 0, 19); // one charge on its way back before the event starts
+    const before = (await state(ana)).me;
+    expect(before).toMatchObject({ charges: 2 });
+    const zone = await started(root);
+
+    for (let n = 0; n < 200; n++) {
+      const res = await rushIn(ana, zone, n);
+      if (res.status !== 201 || res.body.game?.free !== true) throw new Error(`placement ${n + 1} was refused or charged: ${res.raw}`);
+    }
+    expect(await placements(ana)).toBe(201);
+    // Two hundred placements later: the same charges, the same deadline, no step toward a power-up.
+    expect((await state(ana)).me).toEqual(before);
+
+    // The event ends by the server's clock. Nobody is told to stop and nothing has to tick.
+    await prisma.$executeRaw`UPDATE quad_events SET ends_at = clock_timestamp() + interval '600 milliseconds' WHERE canvas_id = ${canvasId}`;
+    expect((await rushIn(ana, zone, 200)).body.game?.free).toBe(true);
+    await sleep(700);
+    expect((await rushIn(ana, zone, 201)).body.game).toMatchObject({ free: false, me: { charges: 1 } });
+    expect((await rushIn(ana, zone, 202)).body.game).toMatchObject({ free: false, me: { charges: 0 } });
+    const refused = await rushIn(ana, zone, 203);
+    expect(refused.status).toBe(429);
+    expect(refused.body.error?.code).toBe('COOLDOWN_ACTIVE');
+    expect((await state(ana)).events).toEqual([]);
+  });
+
+  it('gives every player the same event, and takes racing placements one at a time', async () => {
+    const [root, ana, ben] = [await anAdmin(), await signIn(world, 'ana'), await signIn(world, 'ben')];
+    const zone = await started(root);
+    const results = await Promise.all(Array.from({ length: 40 }, (_, n) => rushIn(n % 2 === 0 ? ana : ben, zone, n)));
+    expect(results.every((r) => r.status === 201 && r.body.game?.free === true)).toBe(true);
+    expect(new Set(results.map((r) => r.body.seq)).size).toBe(40);
+    expect([await placements(ana), await placements(ben)]).toEqual([20, 20]);
+    // The same request sent five times is one placement.
+    const same = await Promise.all(Array.from({ length: 5 }, () => rushIn(ana, zone, 50, { key: 'one-rush-move' })));
+    expect(new Set(same.map((r) => r.body.seq)).size).toBe(1);
+    expect(await placements(ana)).toBe(21);
+    expect([(await state(ana)).me?.charges, (await state(ben)).me?.charges]).toEqual([3, 3]);
+  });
+
+  it('leaves Bursts and Shields to their own rules inside the zone', async () => {
+    const root = await anAdmin();
+    const ben = await holding('ben', 'shield');
+    const ana = await holding('ana', 'burst'); // two placements made: one charge left
+    const zone = await started(root);
+    // A Burst is never a free placement: it costs its charge and its power-up, event or not.
+    const burst = await put(ana, zone.x + 1, zone.y + 1, { use: 'burst', color: 7 });
+    expect(burst.body.cells).toHaveLength(9);
+    expect(burst.body.game).toMatchObject({ free: false, me: { charges: 0, powerups: [] } });
+    // A shield raised over the zone closes its cells to the rush like to any other placement.
+    expect((await shield(ben, zone.x + 4, zone.y + 4)).body.shield).toMatchObject({ x: zone.x, y: zone.y, w: 8, h: 8 });
+    const blocked = await rushIn(ana, zone, 0);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error?.details?.['reason']).toBe('shielded');
+  });
+
+  it('stays behind the request limiter, which is not a cooldown and never a quota of pixels', async () => {
+    await start({ requestsPerMin: 20 });
+    const [root, ana, ben] = [await anAdmin(), await signIn(world, 'ana'), await signIn(world, 'ben')];
+    const zone = await started(root);
+    for (let n = 0; n < 20; n++) expect((await rushIn(ana, zone, n)).status).toBe(201);
+    const over = await rushIn(ana, zone, 20);
+    expect(over.status).toBe(429);
+    expect(over.body.error?.code).toBe('RATE_LIMITED');
+    expect(await placements(ana)).toBe(20);
+    // The budget is each account's own: it is about requests, not about how much of the event is left.
+    expect((await rushIn(ben, zone, 20)).body.game?.free).toBe(true);
+  });
+
+  it('is one canvas\'s event: nothing of it reaches another university', async () => {
+    const root = await anAdmin();
+    await started(root);
+    const stranger = await outsider('stranger');
+    const elsewhere = await prisma.canvas.create({ data: { tenantId: 'ten_other', termLabel: 'F26', status: 'active', width: 20, height: 20 } });
+    const there = await quad.game.facts(elsewhere.id, stranger, { shieldMs: 0 });
+    expect(there?.events).toEqual([]);
+    expect(await prisma.quadEvent.findMany({ select: { tenantId: true, canvasId: true } })).toEqual([{ tenantId: TENANT_ID, canvasId }]);
+    // A rush pixel is written under its own university and canvas, like any other.
+    expect(await prisma.pixelEvent.count({ where: { tenantId: 'ten_other' } })).toBe(0);
   });
 });
 
@@ -679,8 +993,8 @@ describe('Rally', () => {
     const code = await codeOf(ana);
     await put(ana, 0, 0);
     const before = await state(ana);
-    expect(before.me).toMatchObject({ cap: 3, rally: false });
-    expect((before.me?.nextChargeAt ?? 0) - (before.me?.refillStartedAt ?? 0)).toBe(COOLDOWN);
+    expect(before.me).toMatchObject({ cap: 3, rally: false, charges: 2 });
+    expect(lengths(before.me)).toEqual([COOLDOWN]);
 
     const friends = [await signIn(world, 'ben'), await signIn(world, 'cat'), await signIn(world, 'dan')];
     for (const [i, friend] of friends.entries()) {
@@ -691,8 +1005,11 @@ describe('Rally', () => {
     // The row the invite path wrote is the one the battery reads: nothing here granted it by hand.
     expect(await prisma.gameBuff.findMany({ where: { userId: ana.userId }, select: { gameId: true, instanceId: true, kind: true, value: true } })).toEqual([{ gameId: 'quad', instanceId: canvasId, kind: 'rally', value: 1 }]);
     const after = await state(ana);
-    expect(after.me).toMatchObject({ cap: 4, rally: true, charges: 2 });
-    expect((after.me?.nextChargeAt ?? 0) - (after.me?.refillStartedAt ?? 0)).toBe(COOLDOWN * 0.9);
+    // The fourth charge is there at once; the one already on its way back keeps its deadline.
+    expect(after.me).toMatchObject({ cap: 4, rally: true, charges: 3, refills: before.me?.refills });
+    // A charge spent from now on comes back a tenth sooner.
+    await put(ana, 1, 0);
+    expect(lengths((await state(ana)).me)).toEqual([COOLDOWN * 0.9, COOLDOWN]);
     expect((await state(friends[0] ?? null)).me).toMatchObject({ cap: 3, rally: false });
     // Tickets bought none of it: the inviter's goal reward is the platform's, and no ledger entry is a charge.
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, delta: { lt: 0 } } })).toBe(0);

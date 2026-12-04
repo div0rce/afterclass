@@ -20,69 +20,67 @@ export const rectsOverlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.
 
 // ---- Battery -----------------------------------------------------------------------------------
 
-/** Banked placements, stored as two facts and computed on read: no job ever ticks it. */
+/**
+ * One spent charge on its way back. Both instants are fixed the moment the charge is spent and are
+ * never recomputed: not when the canvas gets busier or quieter, not when an event starts or ends,
+ * not when a rule changes.
+ */
+export interface Refill {
+  /** When the charge was spent (ms). */
+  readonly from: number;
+  /** When it is back (ms). */
+  readonly until: number;
+}
+
+/**
+ * A bank of charges that come back independently. A charge is available unless it is listed in
+ * `refills` with a deadline still ahead; charges regenerate side by side, never in a queue, and no
+ * job ticks them: the count is read off the stored deadlines.
+ */
 export interface Battery {
+  readonly refills: readonly Refill[];
+  /** When a charge was last spent: what the plain cooldown counts from. */
+  readonly spentAt: number | null;
+}
+
+export interface SettledBattery {
   readonly charges: number;
-  /** The instant (ms) the charge now refilling started; null when nothing is refilling. */
-  readonly refillStartedAt: number | null;
-}
-
-/** A stretch of time in which a charge refills faster (`factor` < 1). */
-export interface RefillWindow {
-  readonly startsAt: number;
-  readonly endsAt: number;
-  readonly factor: number;
-}
-
-export interface SettledBattery extends Battery {
+  /** The charges still on their way back at `now`, soonest first. */
+  readonly refills: readonly Refill[];
+  /** When the count next goes up; null when full. */
   readonly nextChargeAt: number | null;
   readonly fullAt: number | null;
 }
 
-/** When a charge that starts refilling at `from` is done, with every window on the way counted for exactly its own stretch. */
-function chargeDoneAt(from: number, refillMs: number, floorMs: number, windows: readonly RefillWindow[]): number {
-  let t = from;
-  let left = 1;
-  for (;;) {
-    let factor = 1;
-    let until = Infinity;
-    for (const w of windows) {
-      if (w.endsAt <= t) continue;
-      if (w.startsAt > t) until = Math.min(until, w.startsAt);
-      else {
-        // Overlapping windows do not stack: the strongest one applies.
-        factor = Math.min(factor, w.factor);
-        until = Math.min(until, w.endsAt);
-      }
-    }
-    // The floor limits modifiers only: it never lengthens a cooldown that is already shorter than it.
-    const one = Math.max(refillMs * factor, Math.min(refillMs, floorMs));
-    if (t + left * one <= until) return t + left * one;
-    left -= (until - t) / one;
-    t = until;
-  }
+/** Read a stored battery at `now`: what is available and when each spent charge is back. */
+export function settleBattery(b: Battery, now: number, cap: number): SettledBattery {
+  const refills = b.refills.filter((r) => r.until > now).sort((x, y) => x.until - y.until);
+  // A cap lowered under what is already spent leaves the deadlines alone: the count just stays at zero for longer.
+  const waiting = refills[Math.max(0, refills.length - cap)];
+  return { charges: Math.max(0, cap - refills.length), refills, nextChargeAt: waiting?.until ?? null, fullAt: refills.at(-1)?.until ?? null };
 }
 
 /**
- * Bring a stored battery up to `now`. `refillMs` is one charge at the cooldown in force for this
- * player (Rally included, events not); `windows` are the event stretches that shorten it.
- * `idleSince` is when the cap last grew for a battery that was full (Rally began, a rule changed).
+ * The plain cooldown, exactly as it was before the battery: one placement, then wait out the
+ * cooldown in force NOW, counted from the last placement. Used when the arcade rules are off.
  */
-export function settleBattery(b: Battery, now: number, cap: number, refillMs: number, floorMs: number, windows: readonly RefillWindow[], idleSince: number = now): SettledBattery {
-  if (refillMs <= 0) return { charges: Math.max(b.charges, cap), refillStartedAt: null, nextChargeAt: null, fullAt: null };
-  let charges = b.charges;
-  let t = b.refillStartedAt ?? Math.min(idleSince, now);
-  while (charges < cap) {
-    const done = chargeDoneAt(t, refillMs, floorMs, windows);
-    if (done > now) break;
-    charges += 1;
-    t = done;
-  }
-  if (charges >= cap) return { charges, refillStartedAt: null, nextChargeAt: null, fullAt: null };
-  const nextChargeAt = chargeDoneAt(t, refillMs, floorMs, windows);
-  let fullAt = nextChargeAt;
-  for (let c = charges + 1; c < cap; c += 1) fullAt = chargeDoneAt(fullAt, refillMs, floorMs, windows);
-  return { charges, refillStartedAt: t, nextChargeAt, fullAt };
+export function settlePlain(b: Battery, now: number, cooldownMs: number): SettledBattery {
+  const until = b.spentAt === null ? null : b.spentAt + cooldownMs;
+  if (until === null || b.spentAt === null || until <= now) return { charges: 1, refills: [], nextChargeAt: null, fullAt: null };
+  return { charges: 0, refills: [{ from: b.spentAt, until }], nextChargeAt: until, fullAt: until };
+}
+
+/**
+ * How long a charge spent right now takes to come back: this player's cooldown at this moment
+ * (`ownMs`: the canvas cooldown in force, Rally included), shortened by the strongest refill event
+ * running at this moment. `floorMs` limits the events only: they never bring a refill under it, or
+ * under the player's own cooldown when that is already shorter. Rally is not an event and always applies.
+ */
+export function refillMs(ownMs: number, floorMs: number, events: readonly GameEvent[], now: number): number {
+  let factor = 1;
+  // Overlapping events do not stack: the strongest one applies.
+  for (const e of events) if (e.refillFactor !== undefined && isRunning(e, now)) factor = Math.min(factor, e.refillFactor);
+  return Math.max(ownMs * factor, Math.min(ownMs, floorMs));
 }
 
 /** What Rally changes for one player. */
@@ -113,6 +111,12 @@ export function rollPowerup(rules: Rules, roll: number): PowerupKind | null {
 
 export function isPowerup(value: unknown): value is PowerupKind {
   return POWERUP_KINDS.includes(value as PowerupKind);
+}
+
+/** Whether a kind is switched on. A held power-up of a switched-off kind is kept, but cannot be used or seen until it is back. */
+export function powerupEnabled(rules: Rules, kind: PowerupKind): boolean {
+  const p = rules.powerups;
+  return kind === 'second_wind' ? p.secondWind.enabled : kind === 'burst' ? p.burst.enabled : p.shield.enabled;
 }
 
 function without(held: readonly PowerupKind[], kind: PowerupKind): PowerupKind[] {
@@ -182,9 +186,9 @@ export interface GameEvent {
   readonly endsAt: number;
   /** Power Hour, Finale: one charge refills in this share of the usual time. */
   readonly refillFactor?: number;
-  /** Frenzy, Land Rush: each player may place for free this often. */
+  /** Frenzy: each player may place for free this often. */
   readonly freeEverySec?: number;
-  /** Land Rush: where the free placements count. Null until the event starts. */
+  /** Land Rush: inside this block every placement is free, as many as a player makes. Null until the event starts. */
   readonly zone?: Rect | null;
   readonly major?: boolean;
 }
@@ -228,38 +232,44 @@ export const eventRule = <K extends EventKind>(rules: Rules, kind: K): Rules['ev
 /** Drop events of a kind that is switched off: turning a kind off stops one that is running, at once. */
 export const eventsInForce = (rules: Rules, events: readonly GameEvent[]): GameEvent[] => events.filter((e) => rules.events[RULE_OF[e.kind]].enabled);
 
-export const refillWindows = (events: readonly GameEvent[]): RefillWindow[] =>
-  events.flatMap((e) => (e.refillFactor !== undefined && e.refillFactor < 1 ? [{ startsAt: e.startsAt, endsAt: e.endsAt, factor: e.refillFactor }] : []));
-
 export const isRunning = (e: GameEvent, now: number): boolean => e.startsAt <= now && now < e.endsAt;
 /** Announced or running: what the banner shows and what keeps the director quiet. */
 export const isLive = (e: GameEvent, now: number): boolean => e.announcedAt <= now && now < e.endsAt;
 
-/** When this player's next free placement of a running Frenzy or Land Rush opens. The clock is per player. */
+/** When this player's next free placement of a running Frenzy opens. The clock is per player. */
 export function nextFreeAt(event: GameEvent, freeAt: number | null): number {
   return freeAt === null || freeAt < event.startsAt ? event.startsAt : freeAt + (event.freeEverySec ?? 0) * 1000;
 }
 
-function freeEvent(events: readonly GameEvent[], now: number, at: Cell | null): GameEvent | null {
-  for (const e of events) {
-    if (e.freeEverySec === undefined || !isRunning(e, now)) continue;
-    if (e.kind !== 'land_rush') return e;
-    if (e.zone && (at === null || inRect(e.zone, at.x, at.y))) return e;
-  }
-  return null;
-}
+/** The running Frenzy, if any: free placements anywhere, paced per player. */
+export const runningFrenzy = (events: readonly GameEvent[], now: number): GameEvent | null =>
+  events.find((e) => e.kind !== 'land_rush' && e.freeEverySec !== undefined && isRunning(e, now)) ?? null;
+
+/**
+ * The running Land Rush whose zone holds `at`, if any. Inside it every placement is free: no
+ * charge, no cooldown, no count. What bounds it is the event's own clock and the API's request limits.
+ */
+export const rushAt = (events: readonly GameEvent[], now: number, at: Cell): GameEvent | null =>
+  events.find((e) => e.kind === 'land_rush' && isRunning(e, now) && e.zone != null && inRect(e.zone, at.x, at.y)) ?? null;
 
 /**
  * The aligned zone with the most empty cells; ties go to a pick that depends only on `seed`.
- * It looks at emptiness and nothing else: not who painted there, not what.
+ * It looks at emptiness and nothing else: not who painted there, not what. It always answers: on a
+ * canvas with no empty cell left every zone ties and one is picked, so a full canvas still gets its
+ * Land Rush and the fight is over painted ground.
+ * Only whole zones compete, so a nearly full canvas does not send every rush to a sliver at the edge.
+ * ponytail: the strip past the last whole zone never hosts a rush; anchor a last zone to the edge if that matters.
  */
 export function emptiestZone(width: number, height: number, size: number, painted: ReadonlyMap<string, number>, seed: string): Rect {
   let best: Rect[] = [];
   let most = -1;
-  for (let y = 0; y < height; y += size) {
-    for (let x = 0; x < width; x += size) {
+  // A canvas smaller than one zone is one (clipped) zone.
+  const [cols, rows] = [Math.max(1, Math.floor(width / size)), Math.max(1, Math.floor(height / size))];
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const [x, y] = [col * size, row * size];
       const zone = { x, y, w: Math.min(size, width - x), h: Math.min(size, height - y) };
-      const empty = zone.w * zone.h - (painted.get(`${x / size},${y / size}`) ?? 0);
+      const empty = zone.w * zone.h - (painted.get(`${col},${row}`) ?? 0);
       if (empty > most) [most, best] = [empty, [zone]];
       else if (empty === most) best.push(zone);
     }
@@ -272,10 +282,10 @@ export function emptiestZone(width: number, height: number, size: number, painte
 // ---- A player's stored state and the commands that change it --------------------------------------
 
 export interface PlayerState extends Battery {
-  /** Placements on this canvas, for "every N-th grants a power-up". */
+  /** Placements on this canvas that count toward "every N-th grants a power-up" (Land Rush ones do not). */
   readonly placements: number;
   readonly powerups: readonly PowerupKind[];
-  /** The instant of the player's last free event placement. */
+  /** The instant of the player's last free Frenzy placement. */
   readonly freeAt: number | null;
   /** The Supply Drop this player already collected from. */
   readonly supplyEventId: string | null;
@@ -288,10 +298,10 @@ export interface PlayFacts {
   readonly state: PlayerState | null;
   /** An unexpired Rally buff for this canvas, and when it began. */
   readonly rally: { readonly since: number } | null;
-  /** The cooldown in force on the canvas (ms): one charge's refill before Rally and events. */
+  /** The cooldown in force on the canvas at this moment (ms): what a charge spent now takes, before Rally and events. */
   readonly cooldownMs: number;
   readonly canvas: { readonly width: number; readonly height: number };
-  /** Stored and scheduled events that touch the time between the oldest refill and now. */
+  /** Stored and scheduled events that are running or announced. */
   readonly events: readonly GameEvent[];
   /** Active shields, plus (for raising one) those that ended within the relock time. */
   readonly shields: readonly Shield[];
@@ -301,19 +311,23 @@ interface Standing {
   readonly state: PlayerState;
   readonly battery: SettledBattery;
   readonly cap: number;
+  /** What a charge spent at `now` takes to come back. */
+  readonly refill: number;
 }
+
+const FRESH: PlayerState = { refills: [], spentAt: null, placements: 0, powerups: [], freeAt: null, supplyEventId: null };
 
 function standing(rules: Rules, f: PlayFacts): Standing {
   const { cap, refillFactor } = playerLimits(rules, f.rally !== null);
-  const state = f.state ?? { charges: cap, refillStartedAt: null, placements: 0, powerups: [], freeAt: null, supplyEventId: null };
-  // The emergency switch can drop the cap under what a player has banked; they keep one placement, not three.
-  const charges = rules.enabled ? state.charges : Math.min(state.charges, cap);
-  const battery = settleBattery({ charges, refillStartedAt: state.refillStartedAt }, f.now, cap, f.cooldownMs * refillFactor, rules.battery.minRefillSec * 1000, refillWindows(f.events), f.rally?.since);
-  return { state, battery, cap };
+  const state = f.state ?? FRESH;
+  // The emergency switch (and a deployment with no rules) is the plain cooldown, judged as it always was.
+  if (!rules.enabled) return { state, battery: settlePlain(state, f.now, f.cooldownMs), cap, refill: f.cooldownMs };
+  return { state, battery: settleBattery(state, f.now, cap), cap, refill: refillMs(f.cooldownMs * refillFactor, rules.battery.minRefillSec * 1000, f.events, f.now) };
 }
 
-function spend(b: SettledBattery, now: number): Battery {
-  return { charges: b.charges - 1, refillStartedAt: b.refillStartedAt ?? now };
+/** Spend one charge at `now`: it gets its own deadline, and nothing already stored moves. */
+function spend(s: Standing, now: number): Battery {
+  return { refills: s.refill > 0 ? [...s.battery.refills, { from: now, until: now + s.refill }] : s.battery.refills, spentAt: now };
 }
 
 export type PlaceRefusal =
@@ -343,7 +357,8 @@ export interface PlaceRequest {
 
 /** Decide one placement. `rules` are the rules in force (`rulesInForce`). */
 export function decidePlacement(rules: Rules, f: PlayFacts, req: PlaceRequest): PlaceRefusal | PlaceAccepted {
-  const { state, battery } = standing(rules, f);
+  const here = standing(rules, f);
+  const { state, battery } = here;
   const shields = rules.powerups.shield.enabled ? activeShields(f.shields, f.now) : [];
   const wait = (...at: ReadonlyArray<number | null>): PlaceRefusal => {
     const soonest = Math.min(...at.filter((t): t is number => t !== null));
@@ -352,6 +367,7 @@ export function decidePlacement(rules: Rules, f: PlayFacts, req: PlaceRequest): 
 
   let cells: readonly Cell[];
   let free = false;
+  let rush = false;
   let held = [...state.powerups];
   if (req.burst) {
     if (!rules.powerups.burst.enabled || !held.includes('burst')) return { ok: false, reason: 'no_powerup' };
@@ -364,13 +380,16 @@ export function decidePlacement(rules: Rules, f: PlayFacts, req: PlaceRequest): 
     const over = shields.find((s) => inRect(s, req.at.x, req.at.y));
     if (over) return { ok: false, reason: 'shielded', until: over.endsAt };
     cells = [req.at];
-    const event = freeEvent(f.events, f.now, req.at);
-    const freeFrom = event ? nextFreeAt(event, state.freeAt) : null;
-    free = freeFrom !== null && freeFrom <= f.now;
+    rush = rushAt(f.events, f.now, req.at) !== null;
+    const frenzy = rush ? null : runningFrenzy(f.events, f.now);
+    const freeFrom = frenzy ? nextFreeAt(frenzy, state.freeAt) : null;
+    free = rush || (freeFrom !== null && freeFrom <= f.now);
     if (!free && battery.charges < 1) return wait(battery.nextChargeAt, freeFrom);
   }
 
-  const placements = state.placements + 1;
+  // A Land Rush placement is outside every count: no charge, no Frenzy clock, and no step toward a
+  // power-up, so an event with no placement limit cannot be turned into a power-up tap.
+  const placements = state.placements + (rush ? 0 : 1);
   const earned: PowerupKind[] = [];
   const lost: PowerupKind[] = [];
   const grant = (roll: number): void => {
@@ -381,7 +400,7 @@ export function decidePlacement(rules: Rules, f: PlayFacts, req: PlaceRequest): 
       earned.push(kind);
     } else lost.push(kind);
   };
-  if (placements % rules.powerups.every === 0) grant(req.rolls[0]);
+  if (!rush && placements % rules.powerups.every === 0) grant(req.rolls[0]);
   const drop = rules.events.supplyDrop.enabled ? f.events.find((e) => e.kind === 'supply_drop' && isRunning(e, f.now)) : undefined;
   let supplyEventId = state.supplyEventId;
   if (drop && drop.id !== supplyEventId) {
@@ -389,7 +408,8 @@ export function decidePlacement(rules: Rules, f: PlayFacts, req: PlaceRequest): 
     supplyEventId = drop.id;
   }
 
-  const next = free ? { charges: battery.charges, refillStartedAt: battery.refillStartedAt } : spend(battery, f.now);
+  // A free placement leaves the battery exactly as stored: same charges, same deadlines.
+  const next: Battery = free ? { refills: state.refills, spentAt: state.spentAt } : spend(here, f.now);
   return {
     ok: true,
     cells,
@@ -397,64 +417,59 @@ export function decidePlacement(rules: Rules, f: PlayFacts, req: PlaceRequest): 
     burst: req.burst,
     earned,
     lost,
-    state: { ...next, placements, powerups: held, freeAt: free ? f.now : state.freeAt, supplyEventId },
+    state: { ...next, placements, powerups: held, freeAt: free && !rush ? f.now : state.freeAt, supplyEventId },
   };
 }
 
 export type PowerupRefusal = { readonly ok: false; readonly reason: 'no_powerup' | 'full' | ShieldRefusal };
 
-/** Second Wind: one charge back at once. Only below the cap, so it is never wasted and never exceeds it. */
+/** Second Wind: the charge that was furthest from coming back is back at once. Only below the cap, so it is never wasted. */
 export function decideSecondWind(rules: Rules, f: PlayFacts): PowerupRefusal | { readonly ok: true; readonly state: PlayerState } {
   const { state, battery, cap } = standing(rules, f);
   if (!rules.powerups.secondWind.enabled || !state.powerups.includes('second_wind')) return { ok: false, reason: 'no_powerup' };
-  if (battery.charges >= cap) return { ok: false, reason: 'full' };
-  const charges = battery.charges + 1;
-  return { ok: true, state: { ...state, charges, refillStartedAt: charges >= cap ? null : battery.refillStartedAt, powerups: without(state.powerups, 'second_wind') } };
+  if (battery.charges >= cap || battery.refills.length === 0) return { ok: false, reason: 'full' };
+  return { ok: true, state: { ...state, refills: battery.refills.slice(0, -1), powerups: without(state.powerups, 'second_wind') } };
 }
 
 /** Shield: close the block around `at` to everyone, the owner included, for a while. */
 export function decideShield(rules: Rules, f: PlayFacts, at: Cell): PowerupRefusal | { readonly ok: true; readonly rect: Rect; readonly endsAt: number; readonly state: PlayerState } {
-  const { state, battery } = standing(rules, f);
+  const { state } = standing(rules, f);
   const s = rules.powerups.shield;
   if (!s.enabled || !state.powerups.includes('shield')) return { ok: false, reason: 'no_powerup' };
   const rect = shieldRect(at, s.size, f.canvas.width, f.canvas.height);
   const refusal = shieldRefusal(rules, f.canvas, rect, f.shields, f.now);
   if (refusal) return { ok: false, reason: refusal };
-  return {
-    ok: true,
-    rect,
-    endsAt: f.now + s.durationSec * 1000,
-    state: { ...state, charges: battery.charges, refillStartedAt: battery.refillStartedAt, powerups: without(state.powerups, 'shield') },
-  };
+  return { ok: true, rect, endsAt: f.now + s.durationSec * 1000, state: { ...state, powerups: without(state.powerups, 'shield') } };
 }
 
 /** What one player sees: every time and amount here is the server's. */
 export interface PlayerView {
   readonly charges: number;
   readonly cap: number;
-  readonly refillStartedAt: number | null;
+  /** Each spent charge on its way back, soonest first, with the instant it was spent and the instant it returns. */
+  readonly refills: readonly Refill[];
   readonly nextChargeAt: number | null;
   readonly fullAt: number | null;
   readonly powerups: readonly PowerupKind[];
   /** Placements toward the next power-up, out of `rules.powerups.every`. */
   readonly progress: number;
-  /** During a Frenzy or Land Rush: when this player's next free placement opens. */
+  /** During a Frenzy: when this player's next free placement opens. */
   readonly freeAt: number | null;
   readonly rally: boolean;
 }
 
 export function playerView(rules: Rules, f: PlayFacts): PlayerView {
   const { state, battery, cap } = standing(rules, f);
-  const event = freeEvent(f.events, f.now, null);
+  const frenzy = runningFrenzy(f.events, f.now);
   return {
     charges: battery.charges,
     cap,
-    refillStartedAt: battery.refillStartedAt,
+    refills: battery.refills,
     nextChargeAt: battery.nextChargeAt,
     fullAt: battery.fullAt,
-    powerups: state.powerups,
+    powerups: state.powerups.filter((kind) => powerupEnabled(rules, kind)),
     progress: state.placements % rules.powerups.every,
-    freeAt: event ? nextFreeAt(event, state.freeAt) : null,
+    freeAt: frenzy ? nextFreeAt(frenzy, state.freeAt) : null,
     rally: f.rally !== null && rules.rally.enabled,
   };
 }

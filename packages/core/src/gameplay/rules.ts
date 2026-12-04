@@ -1,8 +1,9 @@
 // @quad/core — Quad's arcade rules as data: every number of the battery, the power-ups, the events,
 // the director and Rally lives in ONE typed object (docs/GAMEPLAY.md, ADR-0012). The defaults are
 // below; an admin overrides them per tenant, and every override passes `applyRulesPatch`, whose
-// bounds are the owner's hard limits (no unlimited capacity, no permanent shield, no runaway
-// modifier). Handlers never hard-code a rule number: they read it from here.
+// bounds are the owner's hard limits (no unlimited bank of charges, no permanent shield, no runaway
+// modifier). The one thing with no count is a Land Rush, by the owner's decision: it is bounded by
+// its own clock. Handlers never hard-code a rule number: they read it from here.
 
 export type PowerupKind = 'second_wind' | 'burst' | 'shield';
 export const POWERUP_KINDS: readonly PowerupKind[] = ['second_wind', 'burst', 'shield'];
@@ -17,7 +18,7 @@ export interface Rules {
   readonly battery: {
     /** Placements a player can bank. */
     readonly cap: number;
-    /** Modifiers together never bring one charge's refill below this (or the cooldown, if shorter). */
+    /** Refill events never bring one charge's refill below this, or below the player's own cooldown when that is shorter. Rally is not an event: it always applies. */
     readonly minRefillSec: number;
   };
   readonly powerups: {
@@ -43,7 +44,8 @@ export interface Rules {
     readonly powerHour: { readonly enabled: boolean; readonly startHour: number; readonly durationMin: number; readonly refillFactor: number };
     readonly finale: { readonly enabled: boolean; readonly durationMin: number; readonly refillFactor: number; readonly frenzyMin: number };
     readonly frenzy: { readonly enabled: boolean; readonly announceSec: number; readonly durationSec: number; readonly freeEverySec: number };
-    readonly landRush: { readonly enabled: boolean; readonly announceSec: number; readonly durationSec: number; readonly freeEverySec: number; readonly zoneSize: number };
+    /** Inside its zone every placement is free for as long as it runs: there is no count and no pace to set. */
+    readonly landRush: { readonly enabled: boolean; readonly announceSec: number; readonly durationSec: number; readonly zoneSize: number };
     readonly supplyDrop: { readonly enabled: boolean; readonly announceSec: number; readonly durationSec: number };
   };
   readonly director: {
@@ -78,7 +80,7 @@ export const DEFAULT_RULES: Rules = {
     powerHour: { enabled: true, startHour: 21, durationMin: 60, refillFactor: 0.5 },
     finale: { enabled: true, durationMin: 60, refillFactor: 0.5, frenzyMin: 10 },
     frenzy: { enabled: true, announceSec: 60, durationSec: 120, freeEverySec: 30 },
-    landRush: { enabled: true, announceSec: 0, durationSec: 300, freeEverySec: 20, zoneSize: 32 },
+    landRush: { enabled: true, announceSec: 0, durationSec: 300, zoneSize: 32 },
     supplyDrop: { enabled: true, announceSec: 0, durationSec: 300 },
   },
   director: { enabled: true, lowPct: 30, highPct: 50, quietFromHour: 1, quietUntilHour: 8, minGapMin: 90, jitterMin: 30, maxPerDay: 6 },
@@ -110,7 +112,6 @@ export const RULE_BOUNDS: Readonly<Record<string, readonly [number, number, 'x'?
   'events.frenzy.freeEverySec': [10, 300],
   'events.landRush.announceSec': [0, 600],
   'events.landRush.durationSec': [60, 900],
-  'events.landRush.freeEverySec': [10, 300],
   'events.landRush.zoneSize': [8, 64],
   'events.supplyDrop.announceSec': [0, 600],
   'events.supplyDrop.durationSec': [60, 900],
@@ -168,6 +169,9 @@ export function applyRulesPatch(base: Rules, patch: unknown): RulesPatchResult {
   if (rules.events.finale.frenzyMin > rules.events.finale.durationMin) errors.push('events.finale.frenzyMin must fit inside events.finale.durationMin');
   return errors.length > 0 ? { ok: false, errors } : { ok: true, rules };
 }
+
+/** Whether stored overrides have the emergency switch thrown, read without trusting anything else in them. */
+export const switchedOff = (overrides: unknown): boolean => isRecord(overrides) && overrides['enabled'] === false;
 
 /** The same shape with every key optional: what an admin sends and what a tenant stores. */
 export type RulesPatch = DeepPartial<Rules>;

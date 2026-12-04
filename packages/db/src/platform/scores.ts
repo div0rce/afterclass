@@ -93,7 +93,9 @@ export function scores(db: Db) {
   /**
    * Rebuild Quad's tallies from its event log, the source of truth: one point per pixel placed, on
    * the UTC day it was placed (the rule migration 20261203090000 backfilled with) and in the season
-   * (canvas) it was placed on. Returns how many rows were wrong.
+   * (canvas) it was placed on. A play is a command: the other cells a Burst painted are events of
+   * their own in the log and are not counted, exactly as the live tally counts one play per command.
+   * Returns how many rows were wrong.
    * ponytail: a placement that commits while this runs can leave its day one off until the next
    * run, because a tally is written after its event; run it again, or at a quiet hour.
    */
@@ -102,7 +104,7 @@ export function scores(db: Db) {
       db.$queryRaw<Array<{ n: number }>>`
         WITH truth AS (
           SELECT user_id, (created_at AT TIME ZONE 'UTC')::date AS day, min(tenant_id) AS tenant_id, count(*)::int AS score
-          FROM pixel_events WHERE type = 'PixelPlaced' GROUP BY 1, 2
+          FROM pixel_events WHERE type = 'PixelPlaced' AND (payload #>> '{g,burstOf}') IS NULL GROUP BY 1, 2
         ), fixed AS (
           INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
           SELECT user_id, 'quad', day, tenant_id, score FROM truth
@@ -118,7 +120,7 @@ export function scores(db: Db) {
       db.$queryRaw<Array<{ n: number }>>`
         WITH truth AS (
           SELECT user_id, canvas_id, min(tenant_id) AS tenant_id, min(created_at) AS first_at, max(created_at) AS last_at, count(*)::int AS score
-          FROM pixel_events WHERE type = 'PixelPlaced' GROUP BY 1, 2
+          FROM pixel_events WHERE type = 'PixelPlaced' AND (payload #>> '{g,burstOf}') IS NULL GROUP BY 1, 2
         ), fixed AS (
           INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at, score)
           SELECT user_id, 'quad', canvas_id, tenant_id, first_at, last_at, score FROM truth

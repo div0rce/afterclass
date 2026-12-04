@@ -20,8 +20,10 @@ export interface GameCanvasRow {
 }
 
 export interface PlayerStateRow {
-  readonly charges: number;
-  readonly refillStartedAt: Date | null;
+  /** One [spentAtMs, backAtMs] pair per spent charge that is not back yet. A stored pair is never rewritten. */
+  readonly refills: ReadonlyArray<readonly [number, number]>;
+  /** When a charge was last spent. */
+  readonly spentAt: Date | null;
   readonly placements: number;
   readonly powerups: readonly string[];
   readonly freeAt: Date | null;
@@ -74,10 +76,9 @@ export interface GameFacts {
   readonly events: readonly GameEventRow[];
 }
 
-/** How far back facts are read: shields for the relock rule, events for a refill that began under one. */
+/** How far back facts are read: ended shields for the relock rule (0: only shields that still stand). */
 export interface Lookback {
   readonly shieldMs: number;
-  readonly eventMs: number;
 }
 
 export interface PlaceInput {
@@ -205,7 +206,15 @@ function toEvent(e: SelectedEvent): GameEventRow {
   return { ...rest, zone: zoneX !== null && zoneY !== null && zoneW !== null && zoneH !== null ? { x: zoneX, y: zoneY, w: zoneW, h: zoneH } : null };
 }
 
-const STATE_SELECT = { charges: true, refillStartedAt: true, placements: true, powerups: true, freeAt: true, supplyEventId: true } as const;
+const STATE_SELECT = { refills: true, spentAt: true, placements: true, powerups: true, freeAt: true, supplyEventId: true } as const;
+type SelectedState = Prisma.QuadPlayerStateGetPayload<{ select: typeof STATE_SELECT }>;
+
+/** A stored row as the rules read it. Anything in `refills` that is not a pair of numbers is dropped, never guessed at. */
+function toState(row: SelectedState): PlayerStateRow {
+  const pairs = Array.isArray(row.refills) ? row.refills : [];
+  const refills = pairs.flatMap((p): Array<readonly [number, number]> => (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' ? [[p[0], p[1]]] : []));
+  return { refills, spentAt: row.spentAt, placements: row.placements, powerups: row.powerups, freeAt: row.freeAt, supplyEventId: row.supplyEventId };
+}
 const SHIELD_SELECT = { id: true, userId: true, x: true, y: true, w: true, h: true, startsAt: true, endsAt: true } as const;
 
 const lockCanvas = (tx: Tx, canvasId: string): Promise<number> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${canvasId})::bigint)`;
@@ -230,13 +239,13 @@ async function readFacts(conn: Conn, canvasId: string, userId: string | null, lo
         })
       : null,
     conn.quadShield.findMany({ where: { canvasId, endsAt: { gt: new Date(now.getTime() - look.shieldMs) } }, select: SHIELD_SELECT }),
-    conn.quadEvent.findMany({ where: { canvasId, cancelledAt: null, endsAt: { gt: new Date(now.getTime() - look.eventMs) } }, orderBy: { startsAt: 'asc' }, select: EVENT_SELECT }),
+    conn.quadEvent.findMany({ where: { canvasId, cancelledAt: null, endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, select: EVENT_SELECT }),
   ]);
-  return { now, canvas, state, rally, shields, events: events.map(toEvent) };
+  return { now, canvas, state: state && toState(state), rally, shields, events: events.map(toEvent) };
 }
 
 async function saveState(tx: Tx, tenantId: string, canvasId: string, userId: string, state: PlayerStateRow): Promise<void> {
-  const data = { charges: state.charges, refillStartedAt: state.refillStartedAt, placements: state.placements, powerups: [...state.powerups], freeAt: state.freeAt, supplyEventId: state.supplyEventId };
+  const data = { refills: state.refills.map(([from, until]) => [from, until]), spentAt: state.spentAt, placements: state.placements, powerups: [...state.powerups], freeAt: state.freeAt, supplyEventId: state.supplyEventId };
   await tx.quadPlayerState.upsert({ where: { canvasId_userId: { canvasId, userId } }, create: { tenantId, canvasId, userId, ...data }, update: data });
 }
 
@@ -538,10 +547,11 @@ export function createGameplayRepository(db: Db) {
       return db.quadDirectorDecision.findMany({ where: { canvasId }, orderBy: { minute: 'desc' }, take: limit, select: { minute: true, fired: true, reason: true, inputs: true, eventId: true } });
     },
 
-    /** Players whose battery began refilling in a stretch of time: who a "battery full" text may be due for. */
+    /** Players who last spent a charge in a stretch of time: who a "battery full" text may be due for. */
     async refilling(canvasId: string, since: Date, limit: number): Promise<Array<{ userId: string } & PlayerStateRow>> {
       // ponytail: one scan of the players who placed recently, once a minute; index by due time if a canvas outgrows it.
-      return db.quadPlayerState.findMany({ where: { canvasId, refillStartedAt: { gte: since } }, take: limit, orderBy: { refillStartedAt: 'asc' }, select: { userId: true, ...STATE_SELECT } });
+      const rows = await db.quadPlayerState.findMany({ where: { canvasId, spentAt: { gte: since } }, take: limit, orderBy: { spentAt: 'asc' }, select: { userId: true, ...STATE_SELECT } });
+      return rows.map((r) => ({ userId: r.userId, ...toState(r) }));
     },
 
     /** Unexpired Rally buffs among these players on this canvas. */

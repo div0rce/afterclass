@@ -995,12 +995,14 @@ model QuadRules {
 
 // One player's battery and power-ups on one canvas. No row means a full battery and nothing held.
 // Written only inside the canvas-serialized placement transaction, stamped with the database clock.
+// `refills` holds one [spentAtMs, backAtMs] pair per spent charge that is not back yet. Each pair is
+// written when its charge is spent and never rewritten: charges come back independently.
 model QuadPlayerState {
   canvasId        String    @map("canvas_id")
   userId          String    @map("user_id")
   tenantId        String    @map("tenant_id")
-  charges         Int
-  refillStartedAt DateTime? @map("refill_started_at")
+  refills         Json      @default("[]")
+  spentAt         DateTime? @map("spent_at")
   placements      Int       @default(0)
   powerups        String[]
   freeAt          DateTime? @map("free_at")
@@ -1011,7 +1013,7 @@ model QuadPlayerState {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([canvasId, userId])
-  @@index([canvasId, refillStartedAt])
+  @@index([canvasId, spentAt])
   @@map("quad_player_state")
 }
 

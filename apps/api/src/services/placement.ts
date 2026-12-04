@@ -13,7 +13,7 @@ import { getPaletteByKey, isAllowedColorValue } from '@quad/config';
 import type { PlacementRepository, StoredPlacement } from '@quad/db';
 import type { RealtimeBus } from '@quad/realtime';
 import { dynamicCooldownMs, type CooldownConfig } from './cooldown.js';
-import { eventsAround, lookback, noteOf, serverRoll, timeZoneOf, toPlayFacts, toStateRow, type RulesLoader } from './game-facts.js';
+import { eventsAround, noteOf, NOW_ONLY, serverRoll, timeZoneOf, toPlayFacts, toStateRow, type RulesLoader } from './game-facts.js';
 import type { RateCounter } from './rate-counter.js';
 
 /** Window over which the recent placement rate (per minute) is measured for the dynamic cooldown. */
@@ -120,10 +120,9 @@ export async function cooldownStatus(deps: PlacementDeps, principal: domain.Prin
   if (!canvas) return null;
   const cooldownMs = await cooldownInForce(deps, canvas.id);
   const rules = await rulesInForce(deps, principal.tenantId);
-  const look = lookback(rules, cooldownMs);
-  const facts = await deps.repo.game.facts(canvas.id, principal.userId, look);
+  const facts = await deps.repo.game.facts(canvas.id, principal.userId, NOW_ONLY);
   if (!facts) return null;
-  const view = gameplay.playerView(rules, toPlayFacts(facts, cooldownMs, eventsAround(rules, facts, timeZoneOf(principal.tenantId), look, 0)));
+  const view = gameplay.playerView(rules, toPlayFacts(facts, cooldownMs, eventsAround(rules, facts, timeZoneOf(principal.tenantId), 0)));
   const wait = view.charges > 0 || view.nextChargeAt === null ? 0 : view.nextChargeAt - facts.now.getTime();
   return { cooldownMs, remainingMs: Math.max(0, Math.ceil(wait)) };
 }
@@ -179,21 +178,22 @@ export async function placePixel(
     return fail('VALIDATION_ERROR', 'Color is not in the tenant palette or a valid custom color.');
   }
 
-  // The server always enforces the cooldown in force at the time of the gated request (COOLDOWN.md —
-  // clients display, never enforce), so the figure returned here is advisory. The sample is taken
-  // before the per-canvas lock, so a concurrent burst may briefly under-count — acceptable for a
-  // fairness throttle. (A retried/idempotency-replayed request returns the floor above, since it
-  // short-circuits before this.)
+  // The cooldown in force at this moment (COOLDOWN.md — clients display, never enforce). Under the
+  // arcade rules it is what the charge spent by THIS placement takes to come back: the deadline is
+  // written with the placement and never recomputed, so a busier or quieter canvas later changes
+  // neither the charges a player has nor when a spent one returns. With the rules off it is the
+  // plain cooldown, counted from the last placement as it always was. The sample is taken before
+  // the per-canvas lock, so a concurrent burst may briefly under-count — acceptable for a fairness
+  // throttle. (A replayed request returns the floor above, since it short-circuits before this.)
   const effectiveCooldownMs = await cooldownInForce(deps, canvas.id);
   const rules = await rulesInForce(deps, principal.tenantId);
-  const look = lookback(rules, effectiveCooldownMs);
   const roll = deps.random ?? serverRoll;
   let after: { now: number; view: gameplay.PlayerView } | undefined;
 
   // Battery, free event placements, shields, the Burst and the power-up grant are all judged here,
   // inside the canvas-serialized transaction, on facts read with the database clock.
-  const outcome = await deps.repo.game.place<gameplay.PlaceRefusal>({ ...request, canvasId: canvas.id }, look, (facts) => {
-    const play = toPlayFacts(facts, effectiveCooldownMs, eventsAround(rules, facts, timeZoneOf(principal.tenantId), look, 0));
+  const outcome = await deps.repo.game.place<gameplay.PlaceRefusal>({ ...request, canvasId: canvas.id }, NOW_ONLY, (facts) => {
+    const play = toPlayFacts(facts, effectiveCooldownMs, eventsAround(rules, facts, timeZoneOf(principal.tenantId), 0));
     const verdict = gameplay.decidePlacement(rules, play, { at: { x: input.x, y: input.y }, burst, rolls: [roll(), roll()] });
     if (!verdict.ok) return verdict;
     after = { now: play.now, view: gameplay.playerView(rules, { ...play, state: verdict.state }) };

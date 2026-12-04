@@ -18,8 +18,8 @@ CREATE TABLE "quad_player_state" (
     "canvas_id" TEXT NOT NULL,
     "user_id" TEXT NOT NULL,
     "tenant_id" TEXT NOT NULL,
-    "charges" INTEGER NOT NULL,
-    "refill_started_at" TIMESTAMP(3),
+    "refills" JSONB NOT NULL DEFAULT '[]',
+    "spent_at" TIMESTAMP(3),
     "placements" INTEGER NOT NULL DEFAULT 0,
     "powerups" TEXT[],
     "free_at" TIMESTAMP(3),
@@ -98,7 +98,7 @@ CREATE TABLE "quad_director_decisions" (
 );
 
 -- CreateIndex
-CREATE INDEX "quad_player_state_canvas_id_refill_started_at_idx" ON "quad_player_state"("canvas_id", "refill_started_at");
+CREATE INDEX "quad_player_state_canvas_id_spent_at_idx" ON "quad_player_state"("canvas_id", "spent_at");
 
 -- CreateIndex
 CREATE INDEX "quad_shields_canvas_id_ends_at_idx" ON "quad_shields"("canvas_id", "ends_at");

@@ -10,7 +10,7 @@ import { listTenants } from '@quad/config';
 import type { NewEvent, ZoneRow } from '@quad/db';
 import { batteryFull, eventStarting } from '../platform/texts/messages.js';
 import type { Texts } from '../platform/texts/service.js';
-import { eventsAround, lookback, serverRoll, timeZoneOf, toEvent, toPlayFacts, toShield, toStateRow, type RulesLoader } from './game-facts.js';
+import { eventsAround, NOW_ONLY, relockLookback, serverRoll, timeZoneOf, toEvent, toPlayFacts, toShield, toStateRow, type RulesLoader } from './game-facts.js';
 import { cooldownInForce, type PlacementDeps, type PlacementError } from './placement.js';
 
 const MINUTE = 60_000;
@@ -68,7 +68,7 @@ const HOOKS: Readonly<Record<gameplay.EventKind, string>> = {
   power_hour: 'Charges refill faster for everyone.',
   finale: 'Last hour. Charges refill faster.',
   frenzy: 'Free pixels for everyone.',
-  land_rush: 'Free pixels in the emptiest zone.',
+  land_rush: 'Unlimited free pixels in one zone.',
   supply_drop: 'Place a pixel, get a power-up.',
 };
 
@@ -93,7 +93,7 @@ function newEvent(
       : kind === 'frenzy'
         ? { leadSec: e.frenzy.announceSec, durationSec: e.frenzy.durationSec, params: { freeEverySec: e.frenzy.freeEverySec } }
         : kind === 'land_rush'
-          ? { leadSec: e.landRush.announceSec, durationSec: e.landRush.durationSec, params: { freeEverySec: e.landRush.freeEverySec } }
+          ? { leadSec: e.landRush.announceSec, durationSec: e.landRush.durationSec, params: {} }
           : { leadSec: e.supplyDrop.announceSec, durationSec: e.supplyDrop.durationSec, params: {} };
   const startsAt = opts.startsAt ?? now + shape.leadSec * 1000;
   return {
@@ -105,7 +105,7 @@ function newEvent(
     params: shape.params,
     ...(opts.major ? { major: true } : {}),
     ...(opts.createdBy ? { createdBy: opts.createdBy } : {}),
-    // Land Rush goes where the canvas is emptiest when it starts, and nowhere else is considered.
+    // Land Rush goes where the canvas is emptiest when it starts. A full canvas still gets one: every zone ties and one is picked.
     ...(kind === 'land_rush' ? { zone: { size: e.landRush.zoneSize, pick: zonePicker(canvas, e.landRush.zoneSize) } } : {}),
   };
 }
@@ -138,11 +138,10 @@ export function createGame(deps: GameDeps) {
     if (!canvas) return null;
     const cooldownMs = await cooldownInForce(p, canvas.id);
     const rules = await inForce(tenantId);
-    const look = lookback(rules, cooldownMs);
-    const facts = await game.facts(canvas.id, userId, look);
+    const facts = await game.facts(canvas.id, userId, NOW_ONLY);
     if (!facts) return null;
     const now = facts.now.getTime();
-    const events = eventsAround(rules, facts, timeZoneOf(tenantId), look, DAY);
+    const events = eventsAround(rules, facts, timeZoneOf(tenantId), DAY);
     return {
       now,
       canvasId: canvas.id,
@@ -182,11 +181,12 @@ export function createGame(deps: GameDeps) {
     }
     const cooldownMs = await cooldownInForce(p, canvas.id);
     const rules = await inForce(tenantId);
-    const look = lookback(rules, cooldownMs);
+    // Only raising a shield reads the ones that already ended (the relock rule).
+    const look = kind === 'shield' ? relockLookback(rules) : NOW_ONLY;
     let me: gameplay.PlayerView | undefined;
 
     const outcome = await game.usePowerup<gameplay.PowerupRefusal>({ tenantId, canvasId: canvas.id, userId, kind, idempotencyKey, fingerprint }, look, (facts) => {
-      const play = toPlayFacts(facts, cooldownMs, eventsAround(rules, facts, timeZoneOf(tenantId), look, 0));
+      const play = toPlayFacts(facts, cooldownMs, eventsAround(rules, facts, timeZoneOf(tenantId), 0));
       const verdict = decide(rules, play);
       if (!verdict.ok) return verdict;
       me = gameplay.playerView(rules, { ...play, state: verdict.state });
@@ -241,12 +241,10 @@ export function createGame(deps: GameDeps) {
     const base = { rules: stored, defaults: deps.defaults, bounds: gameplay.RULE_BOUNDS };
     const canvas = await repo.findCurrentCanvas(tenantId);
     const rules = gameplay.rulesInForce(stored);
-    const cooldownMs = canvas ? await cooldownInForce(p, canvas.id) : p.cooldownMs;
-    const look = lookback(rules, cooldownMs);
-    const facts = canvas ? await game.facts(canvas.id, null, look) : null;
+    const facts = canvas ? await game.facts(canvas.id, null, NOW_ONLY) : null;
     if (!canvas || !facts) return { ...base, now: (await game.now()).getTime(), canvasId: null, endsAt: null, connected: 0, running: [], upcoming: [], history: [], decisions: [] };
     const now = facts.now.getTime();
-    const events = eventsAround(rules, facts, timeZoneOf(tenantId), look, SCHEDULE_AHEAD_MS).filter((e) => e.endsAt > now);
+    const events = eventsAround(rules, facts, timeZoneOf(tenantId), SCHEDULE_AHEAD_MS).filter((e) => e.endsAt > now);
     const [history, decisions] = await Promise.all([game.eventHistory(canvas.id, 20), game.decisions(canvas.id, 30)]);
     return {
       ...base,
@@ -296,7 +294,8 @@ export function createGame(deps: GameDeps) {
     const done = await audited(actor, actionType, `tenant:${actor.tenantId}`, JSON.stringify(patch), idempotencyKey, (tx) =>
       game.saveRules(tx, actor.tenantId, actor.userId, (current) => {
         // Stored overrides that no longer pass (a bound was tightened since) are dropped, not built on.
-        const kept = gameplay.applyRulesPatch(deps.defaults, current).ok ? current : {};
+        // The emergency switch survives that: a thrown switch is never dropped along with the rest.
+        const kept = gameplay.applyRulesPatch(deps.defaults, current).ok ? current : gameplay.switchedOff(current) ? { enabled: false } : {};
         const merged = gameplay.mergePatches(kept, patch);
         const applied = gameplay.applyRulesPatch(deps.defaults, merged);
         if (!applied.ok) throw new Refused(refuse('VALIDATION_ERROR', 'Those rules are not allowed.', { errors: applied.errors }));
@@ -428,29 +427,30 @@ export function createGame(deps: GameDeps) {
   async function textFullBatteries(canvasId: string, rules: gameplay.Rules, facts: NonNullable<Awaited<ReturnType<typeof game.facts>>>, cooldownMs: number, events: readonly gameplay.GameEvent[]): Promise<void> {
     if (!deps.texts || !rules.enabled) return;
     const now = facts.now.getTime();
-    // Whoever began refilling longer ago than a whole battery takes has been full for a while already.
-    const since = new Date(now - (rules.battery.cap + rules.rally.capBonus) * cooldownMs - 2 * MINUTE);
-    // ponytail: the 500 batteries that began refilling first, each tick; page through them if more than that fill at once.
+    // Charges come back side by side, so a battery is full one refill after its last spend at the
+    // latest: look back as far as the longest a refill can be, and a little more.
+    const since = new Date(now - Math.max(cooldownMs, p.dynamicCooldown?.maxMs ?? p.cooldownMs) - 2 * MINUTE);
+    // ponytail: the 500 players who spent a charge first, each tick; page through them if more than that fill at once.
     const rows = await game.refilling(canvasId, since, 500);
-    const waiting = rows.filter((r) => r.refillStartedAt !== null && !texted.has(`${r.userId}:${r.refillStartedAt.getTime()}`));
+    const waiting = rows.filter((r) => r.spentAt !== null && !texted.has(`${r.userId}:${r.spentAt.getTime()}`));
     if (waiting.length === 0) return;
     const rallies = await game.rallies(canvasId, waiting.map((r) => r.userId), facts.now);
     for (const row of waiting) {
-      const started = row.refillStartedAt?.getTime() ?? 0;
+      const spent = row.spentAt?.getTime() ?? 0;
       const rally = rallies.get(row.userId);
       const view = gameplay.playerView(rules, { ...toPlayFacts({ ...facts, state: row }, cooldownMs, events), rally: rally ? { since: rally.getTime() } : null });
       if (view.charges < view.cap) continue;
-      remember(texted, `${row.userId}:${started}`);
-      await deps.texts.request({ userId: row.userId, ...batteryFull(view.cap), dedupeKey: `quad:battery:${canvasId}:${started}` });
+      remember(texted, `${row.userId}:${spent}`);
+      await deps.texts.request({ userId: row.userId, ...batteryFull(view.cap), dedupeKey: `quad:battery:${canvasId}:${spent}` });
     }
   }
 
-  async function tickTenant(tenantId: string): Promise<void> {
+  /** One university's game work. Returns its texts as work for later, so a long send never holds a director back. */
+  async function tickTenant(tenantId: string): Promise<(() => Promise<void>) | undefined> {
     const canvas = await repo.findCurrentCanvas(tenantId);
     if (!canvas) return;
     const rules = await inForce(tenantId);
     const cooldownMs = await cooldownInForce(p, canvas.id);
-    const look = lookback(rules, cooldownMs);
     // A Land Rush that was scheduled ahead gets its zone when it starts, from the canvas as it is then.
     // ponytail: the zone size is the rule's at that moment, not the one when the event was scheduled.
     if (rules.events.landRush.enabled) {
@@ -459,10 +459,10 @@ export function createGame(deps: GameDeps) {
         await publish(tenantId, canvas.id, { type: 'GameEventAnnounced', event: toEvent(row), now: (await game.now()).getTime() });
       }
     }
-    const facts = await game.facts(canvas.id, null, look);
+    const facts = await game.facts(canvas.id, null, NOW_ONLY);
     if (!facts) return;
     const now = facts.now.getTime();
-    const events = eventsAround(rules, facts, timeZoneOf(tenantId), look, AHEAD_MS);
+    const events = eventsAround(rules, facts, timeZoneOf(tenantId), AHEAD_MS);
     // Calendar events are computed, not stored, so nothing "creates" them: say so when one goes live.
     for (const e of events) {
       if (e.source !== 'schedule' || !gameplay.isLive(e, now) || announced.has(e.id)) continue;
@@ -470,17 +470,29 @@ export function createGame(deps: GameDeps) {
       await publish(tenantId, canvas.id, { type: 'GameEventAnnounced', event: e, now });
     }
     await direct(tenantId, canvas, rules, events, now);
-    for (const e of events) if (e.major && now < e.endsAt && e.startsAt - now <= TEXT_LEAD_MS) await textEvent(canvas.id, e, now);
-    await textFullBatteries(canvas.id, rules, facts, cooldownMs, events);
+    return async () => {
+      for (const e of events) if (e.major && now < e.endsAt && e.startsAt - now <= TEXT_LEAD_MS) await textEvent(canvas.id, e, now);
+      await textFullBatteries(canvas.id, rules, facts, cooldownMs, events);
+    };
   }
 
   /** One pass over every university. Called a few times a minute by the listener; safe on every node at once. */
   async function tick(): Promise<void> {
+    const texts: Array<() => Promise<void>> = [];
     for (const tenant of listTenants()) {
       try {
-        await tickTenant(tenant.id);
+        const later = await tickTenant(tenant.id);
+        if (later) texts.push(later);
       } catch (err) {
         deps.warn('quad: a game tick failed', err);
+      }
+    }
+    // Zones, announcements and directors first, for every university; then the texts, which can be thousands of requests.
+    for (const send of texts) {
+      try {
+        await send();
+      } catch (err) {
+        deps.warn('quad: sending game texts failed', err);
       }
     }
   }
