@@ -65,8 +65,9 @@ function facts(p: Practice, now: number): gameplay.PlayFacts {
 /** Set the practice board up for a step: the Burst to try, the Frenzy to catch. Pure. */
 export function prepare(p: Practice, id: string, now: number): Practice {
   const me = gameplay.playerView(RULES, facts(p, now));
-  const state: gameplay.PlayerState = p.state ?? { charges: me.cap, refillStartedAt: null, placements: 0, powerups: [], freeAt: null, supplyEventId: null };
-  if (id === 'powerup') return { ...p, state: { ...state, charges: Math.max(1, me.charges), refillStartedAt: me.refillStartedAt, powerups: ['burst'] } };
+  const state: gameplay.PlayerState = p.state ?? { refills: [], spentAt: null, placements: 0, powerups: [], freeAt: null, supplyEventId: null };
+  // The Burst needs a charge: if the first step spent them all, the one furthest off comes back.
+  if (id === 'powerup') return { ...p, state: { ...state, refills: me.charges > 0 ? state.refills : state.refills.slice(0, -1), powerups: ['burst'] } };
   if (id === 'event') {
     const startsAt = now + 6000;
     return { ...p, events: [{ id: 'practice', kind: 'frenzy', source: 'admin', announcedAt: now, startsAt, endsAt: startsAt + 120_000, freeEverySec: 10 }] };

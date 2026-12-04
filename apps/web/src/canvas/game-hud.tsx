@@ -3,21 +3,16 @@
 // round draws the same pieces from the same rules, so what a player learns there is what they get.
 import { gameplay } from '@quad/core';
 import { formatCountdown } from './cooldown';
-import { batteryLabel, refillProgress, type Banner, type Game, type Me } from './game';
+import { batteryLabel, pipFills, type Banner, type Game, type Me } from './game';
 
 export function Battery({ me, now }: { readonly me: Me; readonly now: number }): React.ReactElement {
-  const filling = me.charges < me.cap ? refillProgress(me, now) : 0;
   const wait = me.nextChargeAt !== null && me.charges < me.cap ? formatCountdown(Math.max(1000, me.nextChargeAt - now)) : '';
   return (
     <div className="quad-battery" role="img" aria-label={batteryLabel(me, now)}>
       <span className="quad-battery__pips">
-        {Array.from({ length: me.cap }, (_, i) => (
-          <span
-            key={i}
-            className="quad-pip"
-            data-on={i < me.charges ? '' : undefined}
-            style={i === me.charges ? ({ '--fill': filling } as React.CSSProperties) : undefined}
-          />
+        {pipFills(me, now).map((fill, i) => (
+          // Every charge on its way back fills on its own timer.
+          <span key={i} className="quad-pip" data-on={fill >= 1 ? '' : undefined} style={fill > 0 && fill < 1 ? ({ '--fill': fill } as React.CSSProperties) : undefined} />
         ))}
       </span>
       <span className="quad-battery__time">{wait ? `+1 in ${wait}` : 'Full'}</span>
@@ -110,7 +105,8 @@ export function HowItWorks({ game }: { readonly game: Game }): React.ReactElemen
     <div className="quad-how">
       <h3>Battery</h3>
       <p>
-        You bank up to {r.battery.cap} charges. Each pixel spends one; they come back one at a time, about {cooldown} each. You start full.
+        You bank up to {r.battery.cap} charges and start full. Spend them back to back: each pixel spends one, and every charge comes back on its own timer,
+        about {cooldown} right now. A charge spent while the canvas is busy takes longer; one already on its way never slows down.
       </p>
       <h3>Power-ups</h3>
       <p>
@@ -157,8 +153,8 @@ export function HowItWorks({ game }: { readonly game: Game }): React.ReactElemen
         )}
         {e.landRush.enabled && (
           <li>
-            <b>Land Rush</b>: for {minutes(e.landRush.durationSec)}, a free pixel every {e.landRush.freeEverySec}s inside the emptiest part of the canvas, marked on
-            the board.
+            <b>Land Rush</b>: for {minutes(e.landRush.durationSec)}, every pixel inside the zone marked on the board is free. No charge, no wait, no limit, and
+            anything there can be painted over. Your battery is left as it was.
           </li>
         )}
         {e.supplyDrop.enabled && (

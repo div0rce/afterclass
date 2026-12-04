@@ -9,6 +9,7 @@ import {
   isPlacementGame,
   isPowerupResponse,
   placedMessage,
+  pipFills,
   refillProgress,
   refreshAt,
   refusalMessage,
@@ -21,7 +22,7 @@ import {
 const NOW = 1_000_000;
 const MIN = 60_000;
 
-const me = (over: Partial<Me> = {}): Me => ({ charges: 2, cap: 3, refillStartedAt: NOW - MIN, nextChargeAt: NOW + 4 * MIN, fullAt: NOW + 9 * MIN, powerups: [], progress: 3, freeAt: null, rally: false, ...over });
+const me = (over: Partial<Me> = {}): Me => ({ charges: 2, cap: 3, refills: [{ from: NOW - MIN, until: NOW + 4 * MIN }], nextChargeAt: NOW + 4 * MIN, fullAt: NOW + 4 * MIN, powerups: [], progress: 3, freeAt: null, rally: false, ...over });
 const event = (over: Partial<gameplay.GameEvent> = {}): gameplay.GameEvent => ({ id: 'e1', kind: 'frenzy', source: 'director', announcedAt: NOW - MIN, startsAt: NOW - 1000, endsAt: NOW + 2 * MIN, freeEverySec: 30, ...over });
 const game = (over: Partial<Game> = {}): Game => ({ now: NOW, canvasId: 'c1', rules: gameplay.DEFAULT_RULES, cooldownMs: 5 * MIN, events: [], shields: [], me: me(), ...over });
 
@@ -78,7 +79,7 @@ describe('the banner', () => {
 
   it('marks a Land Rush zone only while it runs', () => {
     const zone = { x: 32, y: 0, w: 32, h: 32 };
-    expect(banner([event({ kind: 'land_rush', zone })], NOW)?.zone).toEqual(zone);
+    expect(banner([event({ kind: 'land_rush', zone })], NOW)).toMatchObject({ zone, detail: 'every pixel in the marked zone is free' });
     expect(banner([event({ kind: 'land_rush', zone: null, startsAt: NOW + MIN })], NOW)?.zone).toBeNull();
   });
 });
@@ -100,6 +101,8 @@ describe('whose turn it is', () => {
     const rush = event({ kind: 'land_rush', zone: { x: 32, y: 0, w: 32, h: 32 } });
     expect(turn(game({ me: empty, events: [rush] }), { x: 40, y: 5 }, NOW).free).toBe(true);
     expect(turn(game({ me: empty, events: [rush] }), { x: 1, y: 1 }, NOW)).toMatchObject({ can: false });
+    // A Land Rush has no pace: the pixel after a free one is free too, with nothing banked and nothing to wait for.
+    expect(turn(game({ me: me({ charges: 0, freeAt: null }), events: [rush] }), { x: 40, y: 5 }, NOW)).toEqual({ can: true, free: true, waitMs: 0 });
     // A Burst is never free.
     expect(turn(game({ me: empty, events: [event()] }), { x: 0, y: 0 }, NOW, true)).toMatchObject({ can: false, free: false });
   });
@@ -108,9 +111,23 @@ describe('whose turn it is', () => {
 describe('the battery', () => {
   it('says how full it is and when the next charge lands', () => {
     expect(batteryLabel(me(), NOW)).toBe('2 of 3 charges, next in 4:00');
-    expect(batteryLabel(me({ charges: 3, nextChargeAt: null, fullAt: null, refillStartedAt: null }), NOW)).toBe('3 of 3 charges, full');
+    expect(batteryLabel(me({ charges: 3, refills: [], nextChargeAt: null, fullAt: null }), NOW)).toBe('3 of 3 charges, full');
     expect(refillProgress(me(), NOW)).toBeCloseTo(0.2);
-    expect(refillProgress(me({ nextChargeAt: null }), NOW)).toBe(0);
+    expect(refillProgress(me({ refills: [], nextChargeAt: null }), NOW)).toBe(0);
+  });
+
+  it('fills every charge on its way back on its own timer, side by side', () => {
+    expect(pipFills(me(), NOW)).toEqual([1, 1, expect.closeTo(0.2)]);
+    const spent = [
+      { from: NOW - 4 * MIN, until: NOW + MIN },
+      { from: NOW - MIN, until: NOW + 4 * MIN },
+      { from: NOW, until: NOW + 10 * MIN },
+    ];
+    expect(pipFills(me({ charges: 0, refills: spent }), NOW)).toEqual([expect.closeTo(0.8), expect.closeTo(0.2), 0]);
+    // One has landed by the clock though the screen has not asked again: its pip is full.
+    expect(pipFills(me({ charges: 0, refills: spent }), NOW + 2 * MIN)).toEqual([1, expect.closeTo(0.6), expect.closeTo(0.2)]);
+    // More on the way than the battery now holds: the pips show the ones that will land in it.
+    expect(pipFills(me({ charges: 0, cap: 2, refills: spent }), NOW)).toEqual([expect.closeTo(0.2), 0]);
   });
 
   it('asks again at the next charge or event boundary, whichever is first', () => {

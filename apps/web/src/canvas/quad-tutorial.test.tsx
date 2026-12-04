@@ -36,11 +36,11 @@ describe("Quad's practice round runs the real rules on a board of its own", () =
     let { next: p, result } = practicePlace(START, { x: 2, y: 2 }, '#111111', false, NOW, ROLLS);
     expect(result).toMatchObject({ ok: true, free: false, burst: false });
     expect(p.cells[2 * 10 + 2]).toBe('#111111');
-    expect(p.state?.charges).toBe(2);
+    expect(p.state?.refills).toHaveLength(1); // one charge on its way back
 
     // Battery: the second one empties another pip.
     ({ next: p, result } = practicePlace(p, { x: 3, y: 2 }, '#111111', false, NOW + 1000, ROLLS));
-    expect(p.state?.charges).toBe(1);
+    expect(p.state?.refills).toHaveLength(2);
 
     // Power-up: the step hands over a Burst; it paints the whole block for one charge and is spent.
     p = prepare(p, 'powerup', NOW + 2000);
@@ -49,18 +49,19 @@ describe("Quad's practice round runs the real rules on a board of its own", () =
     expect(result.ok && result.cells).toHaveLength(9);
     expect(p.cells.filter((c) => c === '#222222')).toHaveLength(9);
     expect(p.state?.powerups).toEqual([]);
-    expect(p.state?.charges).toBe(0);
+    expect(p.state?.refills).toHaveLength(3);
 
     // Out of charges: the rules refuse, exactly as the server would.
     ({ next: p, result } = practicePlace(p, { x: 0, y: 0 }, '#333333', false, NOW + 4000, ROLLS));
     expect(result).toMatchObject({ ok: false, reason: 'cooldown' });
 
     // Event: a Frenzy is announced, then runs; the pixel placed in it is free.
+    const before = p.state?.refills;
     p = prepare(p, 'event', NOW + 5000);
     expect(p.events).toHaveLength(1);
     ({ next: p, result } = practicePlace(p, { x: 0, y: 0 }, '#333333', false, NOW + 5000 + 7000, ROLLS));
     expect(result).toMatchObject({ ok: true, free: true });
-    expect(p.state?.charges).toBe(0); // the battery did not move
+    expect(p.state?.refills).toEqual(before); // the battery did not move
   });
 
   it('never grants a power-up it does not teach', () => {

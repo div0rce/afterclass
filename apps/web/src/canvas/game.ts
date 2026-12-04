@@ -33,11 +33,15 @@ export function isShield(value: unknown): value is gameplay.ShieldView {
   return isRecord(value) && isRect(value) && typeof value['id'] === 'string' && num(value['endsAt']);
 }
 
+const isRefill = (value: unknown): value is gameplay.Refill => isRecord(value) && num(value['from']) && num(value['until']);
+
 export function isPlayerView(value: unknown): value is Me {
   return (
     isRecord(value) &&
     num(value['charges']) &&
     num(value['cap']) &&
+    Array.isArray(value['refills']) &&
+    value['refills'].every(isRefill) &&
     numOrNull(value['nextChargeAt']) &&
     numOrNull(value['fullAt']) &&
     numOrNull(value['freeAt']) &&
@@ -99,7 +103,7 @@ export function eventEffect(event: gameplay.GameEvent): string {
     case 'frenzy':
       return `a free pixel every ${event.freeEverySec ?? 0}s`;
     case 'land_rush':
-      return `a free pixel every ${event.freeEverySec ?? 0}s in the marked zone`;
+      return 'every pixel in the marked zone is free';
     case 'supply_drop':
       return 'place once for a power-up';
   }
@@ -147,9 +151,12 @@ export interface Turn {
 export function turn(game: Game, cell: gameplay.Cell | null, now: number, burst = false): Turn {
   const me = game.me;
   if (!me) return { can: true, free: false, waitMs: 0 };
+  // A Land Rush has no pace and no limit: inside its zone every placement is free, one after another.
+  if (!burst && game.events.some((e) => e.kind === 'land_rush' && gameplay.isRunning(e, now) && e.zone != null && (cell === null || gameplay.inRect(e.zone, cell.x, cell.y)))) {
+    return { can: true, free: true, waitMs: 0 };
+  }
   const charged = me.charges > 0 || (me.nextChargeAt !== null && me.nextChargeAt <= now);
-  const event = burst ? undefined : game.events.find((e) => e.freeEverySec !== undefined && gameplay.isRunning(e, now) && (e.kind !== 'land_rush' || (e.zone != null && (cell === null || gameplay.inRect(e.zone, cell.x, cell.y)))));
-  const freeFrom = event && me.freeAt !== null ? me.freeAt : null;
+  const freeFrom = !burst && gameplay.runningFrenzy(game.events, now) && me.freeAt !== null ? me.freeAt : null;
   if (freeFrom !== null && freeFrom <= now) return { can: true, free: true, waitMs: 0 };
   if (charged) return { can: true, free: false, waitMs: 0 };
   const soonest = Math.min(me.nextChargeAt ?? Infinity, freeFrom ?? Infinity);
@@ -157,10 +164,21 @@ export function turn(game: Game, cell: gameplay.Cell | null, now: number, burst 
   return Number.isFinite(soonest) ? { can: false, free: false, waitMs: Math.max(0, soonest - now) } : { can: true, free: false, waitMs: 0 };
 }
 
-/** How full the charge now refilling is, 0 to 1 (for the pip that is filling). */
+const filled = (r: gameplay.Refill, now: number): number => (r.until <= r.from ? 1 : Math.max(0, Math.min(1, (now - r.from) / (r.until - r.from))));
+
+/**
+ * How full each pip is, 0 to 1: the banked charges first, then every charge on its way back, soonest
+ * first. Each one fills on its own timer, side by side.
+ */
+export function pipFills(me: Me, now: number): number[] {
+  // With more on the way than the battery holds (the cap was lowered), the last `cap` are the ones that land in it.
+  const coming = me.refills.slice(Math.max(0, me.refills.length - me.cap)).map((r) => filled(r, now));
+  return [...Array.from({ length: Math.min(me.charges, me.cap) }, () => 1), ...coming, ...Array.from({ length: me.cap }, () => 0)].slice(0, me.cap);
+}
+
+/** How far along the next charge to land is, 0 to 1 (for the ring on the Place button). */
 export function refillProgress(me: Me, now: number): number {
-  if (me.nextChargeAt === null || me.refillStartedAt === null || me.nextChargeAt <= me.refillStartedAt) return 0;
-  return Math.max(0, Math.min(1, (now - me.refillStartedAt) / (me.nextChargeAt - me.refillStartedAt)));
+  return pipFills(me, now).find((fill) => fill < 1) ?? 0;
 }
 
 export function batteryLabel(me: Me, now: number): string {
