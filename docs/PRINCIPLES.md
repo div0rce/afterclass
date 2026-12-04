@@ -22,23 +22,23 @@ When two principles tension against each other, resolve in this order:
 
 ### `PRIN-FAIRNESS`: Fairness above everything
 
-**Law.** Every participant has identical power over the canvas at all times. No money, status, seniority, social connection, activity level, or administrative favor grants more influence than any other verified student has.
+**Law.** Every participant plays under identical rules with equal access to everything in them. No money, status, seniority, or administrative favor grants more influence than any other verified student can have. What a player holds at a given moment (banked charges, an earned power-up) differs only by how they played (ADR-0012).
 
 **Why.** Quad's entire premise is a level playing field where a campus collectively decides what the canvas becomes (`P-VISION-1`). The moment influence can be bought or granted, the artwork stops being the community's and the experiment is dead.
 
-**Requires.** Identical cooldown for everyone in a tenant at any instant (`P-COOL-1`, `P-COOL-6`); equal placement rights on every cell/color/region (`P-CANVAS-6`); leaderboards and profiles that reward only real, attributable effort (`P-LEAD-4`).
+**Requires.** One cooldown value for everyone in a tenant at any instant (`P-COOL-1`, `P-COOL-6`); events that are open to every player at once (`GAMEPLAY.md` §6); equal placement rights on every cell/color/region outside a shield, which closes a block to everyone including its owner (`P-CANVAS-6`); leaderboards and profiles that reward only real, attributable effort (`P-LEAD-4`).
 
-**Forbids.** Any mechanism, paid, earned, or assigned, that shortens a cooldown, grants extra/priority placements, reserves regions, or weights one account's pixel over another's.
+**Forbids.** Any paid or assigned mechanism that shortens a cooldown, grants extra or priority placements, reserves regions, or weights one account's pixel over another's. Earned mechanics are limited to the ones in `GAMEPLAY.md`, each bounded there: no unlimited bank of charges, no permanent shield, no modifier beyond its bound.
 
 ---
 
 ### `PRIN-EQUAL-POWER`: One account, one pixel, one cooldown
 
-**Law.** A participant is exactly one verified human with one account, who places one pixel per action and waits the one global cooldown.
+**Law.** A participant is exactly one verified human with one account, whose every placement is one validated command judged by the one set of rules in force.
 
 **Why.** Equal power is meaningless if a person can multiply themselves or batch placements. This law operationalizes fairness at the unit level.
 
-**Requires.** One account per real student (`P-ABUSE-1`); a single pixel per placement (`P-CANVAS-3`); the global, bounded cooldown as the universal throttle (`P-COOL-1`…`P-COOL-7`).
+**Requires.** One account per real student (`P-ABUSE-1`); a single pixel per placement, a Burst's block excepted (`P-CANVAS-3`); the global, bounded cooldown as the price of every charge (`P-COOL-1`…`P-COOL-7`); a battery that concurrent requests can never overdraw (`GAMEPLAY.md` §2).
 
 **Forbids.** Multi-accounting as a feature, bulk/scripted placement, "place N pixels at once," or per-user cooldown personalization.
 

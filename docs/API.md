@@ -160,6 +160,16 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/canvas/current/snapshot` | public¹ | resolved | — | `CanvasSnapshotResponse`² | 404 | `RENDERING`/`DATABASE` |
 | POST | `/api/v1/canvas/current/pixels` | participant | resolved | `PlacePixelCommand` | `PlacePixelResultResponse` | 401,403,422,**429 COOLDOWN_ACTIVE**,409 | `EVENT_SOURCING`/`COOLDOWN` |
 | GET | `/api/v1/canvas/current/cooldown` | participant | resolved | — | `CooldownResponse` | 401,404 | `COOLDOWN` |
+| GET | `/api/v1/canvas/current/game` | public¹ | resolved | — | `GameStateResponse` | 404 | `GAMEPLAY` |
+| POST | `/api/v1/canvas/current/powerups/second-wind` | participant | resolved | `{}` | `PowerupResponse` | 401,409,422,429 | `GAMEPLAY` §4 |
+| POST | `/api/v1/canvas/current/shields` | participant | resolved | `{ at }` | `PowerupResponse` | 401,409,422,429 | `GAMEPLAY` §4 |
+| GET | `/api/v1/admin/quad` | admin | resolved | — | `AdminOverview` | 401,403,404 | `GAMEPLAY` §9 |
+| PUT | `/api/v1/admin/quad/rules` | admin | resolved | a partial `Rules` | `{ status }` | 401,403,409,422 | `GAMEPLAY` §9 |
+| POST | `/api/v1/admin/quad/emergency` | admin | resolved | `{ on }` | `{ status }` | 401,403,422 | `GAMEPLAY` §10 |
+| POST | `/api/v1/admin/quad/events` | admin | resolved | `{ kind, startsAt?, major? }` | `{ event }` | 401,403,409,422 | `GAMEPLAY` §6 |
+| POST | `/api/v1/admin/quad/events/{id}/cancel` | admin | resolved | `{}` | `{ status }` | 401,403,404 | `GAMEPLAY` §6 |
+| PUT | `/api/v1/admin/quad/season-end` | admin | resolved | `{ endsAt }` (ISO-8601 or null) | `{ status }` | 401,403,422 | `GAMEPLAY` §6 |
+| POST | `/api/v1/admin/quad/rally` | admin | resolved | `{ handle, hours }` | `{ status }` | 401,403,404,422 | `GAMEPLAY` §7 |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}` | public¹ | resolved | — | `PixelResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}/history` | public¹ | resolved | — | `PixelHistoryListResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/placements/recent` | public¹ | resolved | `limit` | `CanvasRecentPlacementsResponse` (DC2) | 404 | `EVENT_SOURCING` |
@@ -288,7 +298,9 @@ No response carries a phone number back in full, and no endpoint accepts anyone'
 - **First run**: `GET /account/onboarding` lists what first run offers (its reward and the free starter avatars; an empty list is normal). `POST /account/onboarding/avatar` adds one of those to the inventory (source `grant`) and equips it, and nothing else (404 otherwise); the same item can also be claimed in the shop and worn from the locker. `POST /account/onboarding/complete` marks first run done whether it was finished or skipped, pays `rewards.onboarding` once however often it is called, and returns `next`: the caller's `next` when it passes the same allow-list as sign-in return URLs, otherwise the current game. A bad `next` is replaced, not refused.
 - **Tutorials**: `GET /tutorials/{gameId}` returns the game's current tutorial version and whether the caller has completed it. `POST /tutorials/{gameId}/complete` with that version records it and pays `rewards.tutorial` once per game and version; an unknown game is 404, a version that is not the current one is 409, a missing or non-integer version is 422.
 - **Canvas snapshot/metadata**: `GET /canvas/current` returns term/state/dimensions/palette ref; `GET /canvas/current/snapshot` returns the current projection for initial paint (then the client subscribes via WS for deltas, `§16`).
-- **Placement command**: `POST /canvas/current/pixels` accepts `PlacePixelCommand` (x, y, color) + `Idempotency-Key`; the server validates, checks cooldown, appends `PixelPlaced`, updates the projection, and publishes via WS; returns `PlacePixelResultResponse` or `429 COOLDOWN_ACTIVE` (`§8/§9`).
+- **Placement command**: `POST /canvas/current/pixels` accepts `PlacePixelCommand` (x, y, color, and `use: "burst"` to spend a held Burst) + `Idempotency-Key`; the server validates, judges the placement by the rules in force (a banked charge, a free event placement, shields: `GAMEPLAY.md`), appends one `PixelPlaced` per painted cell, updates the projection, and publishes via WS; returns `PlacePixelResultResponse` (with `cells` and, under the arcade rules, `game`: whether it was free, power-ups earned or lost, and the caller's battery), `429 COOLDOWN_ACTIVE` with `retryAfterMs` when no charge is available, or `409` with `details.reason` (`shielded`, `no_powerup`, `nothing_to_paint`) (`§8/§9`).
+- **Arcade state and power-ups**: `GET /canvas/current/game` returns the rules in force, the cooldown in force, the events announced or running, the shields up, and for a signed-in caller their battery (`charges`, `cap`, `refills` as `{ from, until }` per charge on its way back, `nextChargeAt`, `fullAt`), power-ups and Rally. Every instant is the server's. `POST /canvas/current/powerups/second-wind` and `POST /canvas/current/shields` spend a held power-up; both need an `Idempotency-Key`, and a refusal says why in `details.reason` (`no_powerup`, `full`, `overlap`, `relock`, `area`).
+- **Quad admin**: `GET /admin/quad` returns the stored rules, the defaults, the bounds, what is running and upcoming, recent events with how many took part, and the director's recent decisions. Every change (`rules`, `emergency`, `events`, `events/{id}/cancel`, `season-end`, `rally`) is admin-only within the university, needs an `Idempotency-Key`, is checked against the bounds on the server, and writes an audit entry. With `QUAD_ARCADE=off` these routes do not exist.
 - **Own cooldown (display)**: `GET /canvas/current/cooldown` returns the caller's `remainingMs` and the `cooldownMs` a placement made now would start, so a screen opened mid-cooldown shows the right countdown. It is `no-store`, never decides anything (the placement command still does), and answers 404 when no canvas is open for placement.
 - **Recent placements**: `GET /canvas/current/placements/recent?limit=` returns the newest placements on the current canvas (DC2 attribution only), used to seed the live feed and to recover events missed while a tab was inactive.
 - **Pixel history**: `GET .../pixels/{x}/{y}` (current cell + `DC2` attribution) and `.../history` (ordered per-pixel events as `DC2`), paginated.
@@ -361,7 +373,7 @@ flowchart LR
 
 - **Edge rate limiting** per identity and per IP on all endpoints, stricter on write/auth endpoints (`B1`); `429 RATE_LIMITED` on breach.
 - **What a budget is counted against**: a signed-in request's budget belongs to the account's university; a signed-out one is counted per address across the whole platform. The host a request was sent to never picks the bucket, so asking through another host does not start a fresh budget. Reads of guild pages and edits to the account carry budgets like every write.
-- **Cooldown is separate** from rate limiting, it's the fairness throttle on placement (`429 COOLDOWN_ACTIVE`), not an abuse control.
+- **Cooldown is separate** from rate limiting, it's the fairness throttle on placement (`429 COOLDOWN_ACTIVE`), not an abuse control. The placement budget (240 requests a minute per account by default, shared by the power-up commands) is the only limit on a Land Rush, whose placements are otherwise unlimited (`GAMEPLAY.md` §6); it answers `429 RATE_LIMITED`.
 - **Abuse hooks** (bot signals, suspicious patterns) sit at the boundary; specifics + thresholds are owned by `SECURITY.md` (`P-ABUSE-*`).
 
 ---
@@ -371,7 +383,7 @@ flowchart LR
 - **Role-scoped + tenant-scoped**: moderation/admin endpoints require the appropriate role within the resolved tenant (`B3`); operator endpoints are the only cross-tenant ones (`B5`).
 - **Audit required**: every moderation/admin state change writes an audit entry atomically with its effect (`API-INV-10`, `DB-INV-6`, `BE-INV-8`).
 - **No hard delete**: "removal/rollback" produces compensating events; history is preserved (`PRIN-NO-INVISIBLE-LOSS`).
-- **No fairness bypass**: admin/moderation power never shortens cooldown or grants placement advantage (`P-COOL-6`, `NG-UNEQUAL-POWER`).
+- **No fairness bypass**: admin/moderation power never shortens the holder's own cooldown or grants them a placement advantage (`P-COOL-6`, `NG-UNEQUAL-POWER`). What a Quad admin can change is the rules for everyone, within bounds, and Rally for a named player; both are audited (`GAMEPLAY.md` §9).
 
 ---
 

@@ -129,7 +129,7 @@ stateDiagram-v2
 
 - **`P-CANVAS-1` Fixed grid per term.** Each canvas has tenant-configured dimensions, fixed for that term. (Concrete default dimensions are a tenant config + architecture concern.)
 - **`P-CANVAS-2` Coordinate system.** Every cell has integer coordinates; the UI shows the current coordinate under the cursor/finger.
-- **`P-CANVAS-3` One pixel per placement.** A placement changes exactly one cell to one palette color.
+- **`P-CANVAS-3` One pixel per placement.** A placement changes exactly one cell to one palette color. The one exception is a Burst power-up, which paints a 3x3 block as nine placement events from one command (`GAMEPLAY.md` §4, ADR-0012).
 - **`P-CANVAS-4` Configurable palette.** ~32 colors by default, editable per tenant **without code changes**; palette may expand over time. Placements must use a current palette color.
 - **`P-CANVAS-5` Overwriting is allowed; forgetting is not.** A later placement can change a cell's color, but the previous state is preserved in history forever.
 - **`P-CANVAS-6` Equal power.** No cell, color, region, or account has special placement privileges.
@@ -142,13 +142,13 @@ stateDiagram-v2
 
 The cooldown is the fairness throttle that gates how often a student may place a pixel. **This section defines behavior only; the algorithm, smoothing, and inputs are specified in [`COOLDOWN.md`](COOLDOWN.md).**
 
-- **`P-COOL-1` Global, not personal.** At any moment there is **one** cooldown value in effect for the whole tenant. Everyone placing during the same window waits the same amount.
+- **`P-COOL-1` Global, not personal.** At any moment there is **one** cooldown value in effect for the whole tenant. Under the arcade rules it is the time a charge spent at that moment takes to return, the same for everyone who spends one then; each player banks a bounded number of charges and may place while one is available (`GAMEPLAY.md` §2–3, ADR-0012). With the arcade rules off, everyone placing during the same window waits the same amount.
 - **`P-COOL-2` Bounded 5–20 minutes.** The cooldown is always at least **5 minutes** and at most **20 minutes**. These bounds are never exceeded. (Platform-enforced; a tenant may narrow within, but not beyond, platform limits.)
 - **`P-COOL-3` Load-responsive.** It trends toward the **minimum** when activity is low (encourage participation) and toward the **maximum** when activity is high (slow placement, reduce load, raise the stakes of each pixel).
 - **`P-COOL-4` Gradual, not jumpy.** The value changes smoothly over time; it must not oscillate rapidly between extremes.
 - **`P-COOL-5` Always visible & honest.** A participant can always see their remaining cooldown as a clear countdown, and can see the current global cooldown value. The countdown the user sees is the one actually enforced.
-- **`P-COOL-6` No exceptions, ever.** No premium tier, purchase, referral, achievement, or admin favor shortens a user's cooldown. (Admins may place via normal rules; moderation actions are separate from placement and are not a cooldown bypass.)
-- **`P-COOL-7` Fair on placement, not on intent.** The cooldown starts when a placement succeeds; failed/blocked attempts do not consume it.
+- **`P-COOL-6` Nothing bought, no favors.** No premium tier, purchase, ticket, item, achievement, or admin favor shortens a user's cooldown or adds a charge. What does change a return time is in the rules for everyone: events that run for the whole canvas, and Rally, the one earned modifier (one more charge and a return at most 25% faster, for a player whose invited friends play; `GAMEPLAY.md` §6–7, ADR-0012). (Admins place via normal rules; moderation actions are separate from placement and are not a cooldown bypass.)
+- **`P-COOL-7` Fair on placement, not on intent.** A charge is spent, and its return time set, when a placement succeeds; failed/blocked attempts consume nothing. A free event placement spends no charge.
 
 ---
 

@@ -80,7 +80,7 @@ Game code never talks to the provider. It calls one function:
 platform.texts.request({
   userId,
   ...batteryFull(3),          // { category, kind, body, path } from messages.ts
-  dedupeKey: `battery:${instanceId}:${day}`,
+  dedupeKey: `quad:battery:${canvasId}:${spentAt}`, // one text per fill, whichever node asks
   expiresAt,                  // optional: after this the text is worthless
   significance,               // optional, 0 to 9: which goes first when a pass is full
 });

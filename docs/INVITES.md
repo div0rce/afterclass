@@ -59,7 +59,7 @@ Every payment goes through `applyLedger` (`ECONOMY.md` §3) with the key above, 
 - one `game_buffs` row for the inviter: the game's declared kind and value, `source_key = invite:<game>:<season>`, unique per player and source;
 - a notification (`invite.goal`).
 
-The buff row is all the platform does. What it means inside the game is the game's rule: the game reads `game_buffs` for the player, game and season. For Quad the row is kind `rally`, value 1.
+The buff row is all the platform does. What it means inside the game is the game's rule: the game reads `game_buffs` for the player, game and season. For Quad the row is kind `rally`, value 1: one more charge in the battery and charges that return sooner, for that canvas (`GAMEPLAY.md` §7).
 
 With no season open a game link records nothing for that game (a new account still gets its platform row). The page says so.
 

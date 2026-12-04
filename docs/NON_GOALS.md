@@ -81,9 +81,9 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Anti-backdoor:** no "guest mode that can place," "try it before verifying (with writes)," "temporary anonymous handle that places," or shared/role accounts used to place. (Non-member *read-only* viewing, if adopted per `P-Q-2`, grants **no** placement power and is not a backdoor.)
 
 ### `NG-UNEQUAL-POWER`: No mechanism that makes one student stronger than another
-**Excluded:** any path, paid, earned, granted, or algorithmic, that gives an account more canvas influence.
+**Excluded:** any path, paid, granted, or algorithmic, that gives an account more canvas influence than the rules give every player. The earned mechanics of the arcade rules (banked charges, power-ups from placing, Rally from invited friends who play) are the bounded exceptions decided in ADR-0012 and specified in `GAMEPLAY.md`; nothing may be added to them without the same process.
 **Why:** The umbrella guarantee behind `PRIN-FAIRNESS`/`PRIN-EQUAL-POWER`; listed explicitly because new "engagement" ideas often smuggle this in.
-**Anti-backdoor:** no "streak grants a shorter cooldown," "top engineers place faster," "verified-longer users get perks," "regional ownership," "level-ups that affect placement," or moderator/admin placement privileges beyond normal rules. (Moderation powers are separate from *placement* power and are not an exception, see `P-COOL-6`.)
+**Anti-backdoor:** no "streak grants a shorter cooldown," "top engineers place faster," "verified-longer users get perks," "regional ownership," "level-ups that affect placement," "tickets buy a charge or a power-up," "an event for one player," or moderator/admin placement privileges beyond normal rules. (Moderation powers are separate from *placement* power and are not an exception, see `P-COOL-6`.)
 
 ---
 

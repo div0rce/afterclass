@@ -124,6 +124,10 @@ Every message (both directions) shares a common envelope (conceptual; declared i
 | **`RegionRolledBack`** | Compensating: a region reverted | yes | canvas |
 | **`ArtworkRemoved`** | Compensating: offending artwork cleared (sanitized) | yes | canvas |
 | **`CooldownUpdated`** | New **global** cooldown value (+ caller's remaining, display-only) | no | canvas / per-connection |
+| **`GameEventAnnounced`** | An arcade event was announced, started by an admin, or got its zone (`GAMEPLAY.md` §6); carries the event and the server's clock | no | canvas |
+| **`GameEventCancelled`** | An admin called an event off | no | canvas |
+| **`ShieldRaised`** | A block is closed to everyone until the time it carries | no | canvas |
+| **`GameRulesChanged`** | The rules in force changed (an admin change, the emergency switch, the season's end); clients read `GET /canvas/current/game` again | no | canvas |
 | **`CanvasLifecycleChanged`** | Canvas state change (active/frozen/archived); clients refresh the snapshot/watermark | yes | canvas |
 | **`ReportStatusUpdated`** | A report's status changed | no | reporter / mod channel |
 | **`ModerationActionApplied`** | A moderation action took effect (audited) | yes | mod channel |

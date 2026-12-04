@@ -218,7 +218,8 @@ Key points: updates propagate via **Redis pub/sub** so every api instance can no
 - **Server-authoritative and global per tenant.** The api computes one cooldown value for the tenant from load signals; clients only display it (`PRIN-FAIRNESS`, `P-COOL-1`).
 - **State in Redis.** Current global cooldown + per-user "next allowed" timestamps live in Redis for low-latency checks at placement time.
 - **Bounded 5–20 minutes**, changing gradually (smoothed), the **algorithm, inputs, and smoothing are owned by `COOLDOWN.md`**; this doc only fixes the architecture: where it's computed (api/jobs), where it's stored (Redis), and how it's distributed (WebSocket broadcast).
-- **No personalization, no bypass**: there is no code path that shortens one user's cooldown (`P-COOL-6`, `NG-UNEQUAL-POWER`).
+- **No purchase, no favor**: nothing bought or granted by staff shortens one user's cooldown. Under the arcade rules the cooldown is the return time of a charge spent now; the per-player battery, events and Rally that build on it are specified in `GAMEPLAY.md` and decided in ADR-0012 (`P-COOL-6`, `NG-UNEQUAL-POWER`).
+- **Battery state in PostgreSQL.** Each player's banked charges and return times are one row, read and written in the placement transaction under the canvas lock (`GAMEPLAY.md` §2).
 
 ---
 

@@ -31,9 +31,9 @@ The cooldown is how Quad keeps the canvas **fair and survivable under load**: on
 
 ## 3. Fairness Principles
 
-- **`COOL-DP-1` Global per tenant/canvas**: at any instant one cooldown value applies to the whole tenant canvas (`P-COOL-1`).
-- **`COOL-DP-2` Equal power**: everyone placing in the same window waits the same (`PRIN-EQUAL-POWER`).
-- **`COOL-DP-3` No bypass**: no paid, earned, admin, or moderator path shortens any user's cooldown (`P-COOL-6`, `NG-UNEQUAL-POWER`).
+- **`COOL-DP-1` Global per tenant/canvas**: at any instant one cooldown value applies to the whole tenant canvas (`P-COOL-1`). Under the arcade rules that value is how long a charge spent at that instant takes to return; it is fixed for that charge when it is spent and later changes never move it (`GAMEPLAY.md` §2–3).
+- **`COOL-DP-2` Equal power**: everyone who spends a charge in the same window gets the same cooldown for it, before the modifiers the rules give everyone (events) and Rally (`PRIN-EQUAL-POWER`, ADR-0012). With the arcade rules off, everyone placing in the same window waits the same.
+- **`COOL-DP-3` No bypass**: no paid, admin, or moderator path shortens any user's cooldown, and the only earned one is Rally, bounded in `GAMEPLAY.md` §7 (`P-COOL-6`, `NG-UNEQUAL-POWER`).
 - **`COOL-DP-4` No client authority**: clients display the cooldown; the server enforces it (`FE-INV-3`, `WS-INV-6`).
 - **`COOL-DP-5` No silent changes**: the value changes gradually and **observably** (`P-COOL-4`, `§19`).
 
