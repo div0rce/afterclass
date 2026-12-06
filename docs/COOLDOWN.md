@@ -229,7 +229,7 @@ Conceptual keys (names illustrative; tenant/canvas-scoped):
 
 | Failure | Handling |
 | --- | --- |
-| **Redis unavailable** | As built, Redis holds only the placement-rate counter, an advisory load input; who may place and when is decided in the Postgres placement transaction. When the counter cannot be read, the API logs a warning and takes the load from the indexed Postgres count of the last minute's placements instead, so placement, the game state read and power-ups keep working. Enforcement never moves out of Postgres, so this does not fail open (`§18`, `COOL-INV-9`). |
+| **Redis unavailable** | As built, the only cooldown state in Redis is the placement-rate counter, an advisory load input; who may place and when is decided in the Postgres placement transaction. The counter has its own connection, which fails a command at once when Redis is unreachable and after 500 ms when it hangs, instead of queueing it. When the counter cannot be read, the API logs a warning and takes the load from the indexed Postgres count of the last minute's placements instead, so placement, the game state read and power-ups keep working. Enforcement never moves out of Postgres, so this does not fail open (`§18`, `COOL-INV-9`). Sessions, sign-in codes and the request limiter also live in Redis and are not covered by this fallback. |
 | **Recompute job delayed** | Hold the **last known** global value (persistent key); do not jump; alert on staleness (`§19`). |
 | **Missing presence/input** | Treat as conservative (bias toward higher load) and renormalize over available inputs — never under-throttle. |
 | **Clock skew** | Use a **single server-authoritative time source** (api/Redis), never client time. |
@@ -243,7 +243,7 @@ Conceptual keys (names illustrative; tenant/canvas-scoped):
 ## 18. Fallback Behavior
 
 - **Safe default cooldown**: when the score can't be computed, hold the last known value or fall back to a **conservative configured default** (mid-to-high), never below the floor.
-- **Fail closed for placement**: if cooldown state can't be verified, **reject placements** rather than allow unbounded placement. Failing **open** would break fairness and invite abuse, so it is forbidden (`COOL-INV-9`). As built the per-player state lives in Postgres, so a Redis outage only loses the load counter, which falls back to the Postgres count (`§17`).
+- **Fail closed for placement**: if cooldown state can't be verified, **reject placements** rather than allow unbounded placement. Failing **open** would break fairness and invite abuse, so it is forbidden (`COOL-INV-9`). As built the per-player cooldown state lives in Postgres, so for the cooldown a Redis outage loses only the load counter, which falls back to the Postgres count (`§17`).
 - **Degraded mode**: surface a non-alarming status (e.g., via WS/UX) when running on fallback; recover automatically when state returns.
 
 ---
