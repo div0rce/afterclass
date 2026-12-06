@@ -3,6 +3,7 @@
 // AFTERCLASS_REWARDS_FILE and a restart, no rebuild. Nothing here can change a rule of play: tickets
 // only buy cosmetics (ADR-0011).
 import { readFileSync } from 'node:fs';
+import type { platform as contracts } from '@quad/core';
 
 export interface Milestone {
   readonly count: number;
@@ -53,6 +54,8 @@ export interface RewardsConfig {
     /** The weekly challenge: this many members score in the week (fewer for a smaller guild). */
     readonly challengeMembers: number;
   };
+  /** Streaks, freezes, dailies and the comeback bonus (docs/RETENTION.md). */
+  readonly retention: contracts.StreakRules;
   readonly schools: {
     /**
      * Confirmed students a requested school needs before staff review it. Reaching it changes what
@@ -81,6 +84,23 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
   guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200, challengeMembers: 3 },
+  retention: {
+    maxFreezes: 2,
+    freezeEvery: 7,
+    freezePrice: 200,
+    comebackAfterDays: 7,
+    comeback: 150,
+    comebackCooldownDays: 30,
+    dailiesPerDay: 3,
+    dailies: [
+      { count: 1, tickets: 15 },
+      { count: 5, tickets: 20 },
+      { count: 10, tickets: 30 },
+      { count: 15, tickets: 35 },
+      { count: 20, tickets: 45 },
+      { count: 30, tickets: 60 },
+    ],
+  },
   schools: { reviewThreshold: 100 },
 };
 
@@ -113,6 +133,14 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     ...merged,
     // A creator can never be paid more than the buyer spent.
     creator: { ...merged.creator, shareBps: Math.min(merged.creator.shareBps, 10_000) },
+    // A streak needs at least one day per freeze earned, and at most three dailies show (STREAK_RULES).
+    retention: {
+      ...merged.retention,
+      freezeEvery: Math.max(1, merged.retention.freezeEvery),
+      freezePrice: Math.max(1, merged.retention.freezePrice),
+      comebackAfterDays: Math.max(2, merged.retention.comebackAfterDays),
+      dailiesPerDay: Math.min(3, merged.retention.dailiesPerDay),
+    },
     // Progress is measured against it, so it is never zero.
     schools: { reviewThreshold: Math.max(1, merged.schools.reviewThreshold) },
   };

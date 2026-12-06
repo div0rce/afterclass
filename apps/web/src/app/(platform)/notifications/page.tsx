@@ -72,6 +72,14 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'workshop.approve': (d) => ({ room: 'workshop', icon: 'check', text: `${text(d, 'name', 'Your drawing')} was approved. It is in the shop`, href: '/workshop' }),
   'workshop.reject': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was not approved${note(d)}`, href: '/workshop' }),
   'workshop.remove': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was taken out of the shop${note(d)}`, href: '/workshop' }),
+  'streak.freeze': (d) => ({
+    room: 'you',
+    icon: 'snow',
+    text: `${Number(d['used']) === 1 ? 'A freeze' : `${text(d, 'used')} freezes`} kept your streak going: ${text(d, 'days')} days. ${text(d, 'left')} left`,
+    href: '/you',
+  }),
+  'streak.earned': (d) => ({ room: 'you', icon: 'snow', text: `${text(d, 'days')}-day streak. You earned a freeze (${text(d, 'held')} held)`, href: '/you' }),
+  'streak.comeback': (d) => ({ room: 'you', icon: 'flame', text: `Welcome back${tickets(d)}`, href: '/you' }),
   achievement: (d) => ({
     room: 'achievements',
     text: `Achievement unlocked: ${text(d, 'name', 'a new one')}${Number(d['tickets']) > 0 ? ` (+${Number(d['tickets']).toLocaleString('en-US')} tickets)` : ''}`,

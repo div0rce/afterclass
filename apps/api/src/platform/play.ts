@@ -10,6 +10,7 @@ import { qualifyInvites } from './invites.js';
 import type { Platform } from './platform.js';
 import { checkAchievements, playCouldUnlock } from './achievements.js';
 import type { RewardsConfig } from './rewards.js';
+import { trackStreak } from './streaks.js';
 
 export interface Play {
   readonly tenantId: string;
@@ -78,7 +79,7 @@ export function earnByPlaying(rewards: RewardsConfig): { readonly ways: readonly
 }
 
 /** In order. Add a step here when a system needs to hear about plays. Invites read what `countIt` wrote; keep `checkIt` last: it judges what the earlier steps wrote. */
-const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, qualifyInvites, checkIt];
+const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, trackStreak, qualifyInvites, checkIt];
 
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
   // A campus that does not list the game earns nothing from it and puts nothing on its boards.

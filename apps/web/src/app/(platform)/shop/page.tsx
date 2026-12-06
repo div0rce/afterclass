@@ -10,6 +10,7 @@ import { api, useApi } from '@/platform/api';
 import { ItemArt, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
 import { useReport } from '@/platform/social';
+import { FreezeOffer } from '@/platform/streak';
 import { Empty, Gate, Notice, Pills, Room, Section, SignInLink, Tickets } from '@/platform/ui';
 import { BigCard, KIND_LABEL, KINDS, Tile, rarityOf, wearing } from '@/platform/wardrobe';
 
@@ -380,7 +381,7 @@ export default function ShopPage(): ReactElement {
   return (
     <Room
       room="shop"
-      lede="Things to wear, bought with the tickets you earn by playing. Tickets cannot be bought."
+      lede="Things to wear and streak freezes, bought with the tickets you earn by playing. Tickets cannot be bought."
       aside={player ? <Purse balance={wallet.data?.balance ?? player.tickets} wallet={wallet.data ?? null} /> : player === null ? <SignInLink /> : null}
     >
       <Gate loading={shop.data === undefined} error={shop.error}>
@@ -411,6 +412,11 @@ export default function ShopPage(): ReactElement {
                     </button>
                   ))}
                 </div>
+              </Section>
+            ) : null}
+            {player && active === 'all' ? (
+              <Section title="Streak">
+                <FreezeOffer onBought={changed} />
               </Section>
             ) : null}
             <Section title="Shelves">
