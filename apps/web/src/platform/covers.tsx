@@ -33,7 +33,7 @@ const cellsOf = (letters: readonly Placed[]) =>
   );
 
 const LETTER_CELLS = cellsOf([['Q', 2, 1], ['U', 8, 1], ['A', 2, 7], ['D', 8, 7]]);
-const WORDMARK_CELLS = cellsOf([['Q', 0, 0], ['U', 6, 0], ['A', 12, 0], ['D', 18, 0]]);
+export const WORDMARK_CELLS = cellsOf([['Q', 0, 0], ['U', 6, 0], ['A', 12, 0], ['D', 18, 0]]);
 
 /** QUAD's own lettering, set on one line (the featured-game title). */
 function QuadWordmark() {
@@ -49,7 +49,7 @@ function QuadWordmark() {
   );
 }
 
-const RIVAL_CELLS: readonly (readonly [col: number, row: number, color: string])[] = [
+export const RIVAL_CELLS: readonly (readonly [col: number, row: number, color: string])[] = [
   [7, 2, '#ffd635'],
   [13, 4, INK],
   [0, 3, '#00cc78'],

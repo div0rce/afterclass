@@ -1,28 +1,17 @@
-import { ImageResponse } from 'next/og';
-import { resolveCurrentTenant, FALLBACK_PRIMARY } from '@/lib/tenant';
-import { PixelLogo } from '@/components/ui/pixel-logo';
+// The site icon: Afterclass's mark on the platform root, Quad's on a game host (og/cards.tsx). A crisp
+// 32px tab icon, and a 192px one (a multiple of 48, the size Google Search asks for).
+import { headers } from 'next/headers';
+import { resolveTenantByHost } from '@quad/config';
+import { cardResponse, siteIcon } from '@/og/cards';
 
-export const size = { width: 32, height: 32 };
-export const contentType = 'image/png';
+const SIZES = [32, 192] as const;
 
-/** The same tenant-aware Quad mark rendered in the app bar. */
-export default async function Icon(): Promise<ImageResponse> {
-  const tenant = await resolveCurrentTenant();
-  const accent = tenant?.themePrimary ?? FALLBACK_PRIMARY;
+export function generateImageMetadata() {
+  return SIZES.map((px) => ({ id: String(px), size: { width: px, height: px }, contentType: 'image/png' }));
+}
 
-  return new ImageResponse(
-    <div
-      style={{
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'transparent',
-      }}
-    >
-      <PixelLogo size={12} accent={accent} />
-    </div>,
-    size,
-  );
+export default async function Icon({ id }: { readonly id: Promise<string> }) {
+  const px = (await id) === '192' ? 192 : 32;
+  const quad = Boolean(resolveTenantByHost((await headers()).get('host') ?? ''));
+  return cardResponse(siteIcon({ quad, px, rounded: true }), { width: px, height: px });
 }

@@ -4,6 +4,7 @@ import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { economy } from './economy.js';
 import { events } from './events.js';
+import { growth } from './growth.js';
 import { guilds } from './guilds.js';
 import { invites } from './invites.js';
 import { progress } from './progress.js';
@@ -20,6 +21,7 @@ export function createPlatformRepository(db: Db) {
     accounts: accounts(db),
     economy: economy(db),
     events: events(db),
+    growth: growth(db),
     guilds: guilds(db),
     invites: invites(db),
     progress: progress(db),
@@ -37,6 +39,7 @@ export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow } from './accounts.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
+export type { CounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
 export { INVITES_PER_DAY } from './invites.js';

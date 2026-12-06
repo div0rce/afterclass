@@ -31,8 +31,8 @@ not your school, and we have no access to your education records.
 | **Friends, friend requests and blocks** | Social features | Only you. Others see only your friend count |
 | **Your guild**: membership, role, join date, weekly score, and the guild's history of who did what | Guilds | Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers |
 | **Event entries**: your entry, seed, score, rank and bracket results, and any staff note on your entry | Events and brackets | Signed-in players at your school. A staff note: only you and staff |
-| **Your scores in every game** (points per day and per season, first and last played) and your ranks | Scoreboards, events and profiles | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
-| **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
+| **Your scores in every game** (points per day and per season, first and last played) and your ranks | Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2) | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
+| **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards, and growth measurement (see §2) | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
 | **Tickets**: your balance and the full history of every ticket earned or spent, with its note (including a staff reason) | Running the ticket economy | You, and admins at your school. Never shown on your profile |
 | **Your locker**: the items you own and the ones you wear | Cosmetics | What you own: only you. What you wear: on your player card |
 | **Achievements** you unlock, and their points | Rewards and the achievement points scoreboard | A summary (count, points, the 6 most recent) on your profile. The full list: only you |
@@ -43,7 +43,9 @@ not your school, and we have no access to your education records.
 | **Quad: stats from your placements** (pixels placed per day, streaks, pixels still standing, favourite colour) | Profiles and scoreboards | Pixels placed and still standing: on Quad's public scoreboards (everyone). Streaks and favourite colour: as your profile setting allows |
 | **Reports you file** | Moderation | A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it |
 | **Moderation and staff actions about you** (suspensions, bans, removals from scoreboards, ticket changes, item removals) | Keeping Afterclass safe and staff accountable | Staff. A reason for a ticket change also shows in your ticket history |
-| **Cookies** (see §4) | Keeping you signed in, and crediting whoever invited you | Only your browser and our server |
+| **How you found Afterclass**: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped | Growth measurement (see §2) | The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly |
+| **Visit and invite-link counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day, kept against the inviter's invite code. No count holds the visitor's account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens; visits are not tied to a school, so only the operator sees them |
+| **Cookies** (see §4) | Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once | Only your browser and our server |
 | **Your IP address** | Rate limiting and abuse prevention. Also saved with each text switch you turn on (above) | Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours) |
 | **A keyed hash of your university email**, if you ask for Afterclass at your school ("Add your school") | So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it | Nobody. Only the number of confirmed students per school is public |
 | **Your university email itself**, only if you tick "Email me when Afterclass opens" on that request | To send that one email | Only the operator. Never shown publicly, and not shown to staff |
@@ -72,6 +74,7 @@ Only to run Afterclass and its games:
 - moderating content and reviewing Workshop submissions;
 - checking whether texts help: about 1 in 10 players, picked at random, are left out of each kind of
   reminder to compare against;
+- measuring, in aggregate and visible only to the operator and staff, whether players sign up, start playing and come back, and whether invites bring players who stay;
 - keeping the service secure and working.
 
 **We don't sell your data, share it with advertisers, or use it for anything unrelated to Afterclass.**
@@ -101,12 +104,18 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
   you use it, or until you sign out.
 - **`ac_ref`** is set when you open someone's invite link. It holds their invite code (and the game), so they
   can be credited when you play. It lasts up to 30 days and is cleared when you sign in.
+- **`ac_src`** is set when you open a link carrying campaign tags (utm_source, utm_medium, utm_campaign). It
+  holds those tags, so we can count which campaigns bring players who stay. Only the first such link counts: a
+  later one doesn't replace it. It lasts up to 30 days and is cleared when you sign in.
+- **`ac_visit`** is set the first time a page counts your visit while you're signed out. It holds only `1`,
+  so a visit that moves between afterclass.lol and a game isn't counted twice. It's gone when you close your
+  browser.
 - **`quad_session`** is Quad's old sign-in cookie. We no longer set it. If your browser still has one, we
   move you onto `ac_session` and clear it.
 
 Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
-last few Quad placements, which tutorials you've seen, an unsent Workshop draft, and your step in account
-setup. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
+last few Quad placements, which tutorials you've seen, an unsent Workshop draft, your step in account
+setup, and, for as long as a tab is open, that it already counted as a visit. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
 
 ## 5. How long we keep it
 
@@ -132,6 +141,8 @@ setup. (Finishing a tutorial is also recorded on our server, to pay its reward: 
   removal from a scoreboard stays on record after it is lifted.
 - **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 30 days from sign-in.
 - **Rate-limit counters:** only for their window, from 1 minute to 24 hours.
+- **Visit counts:** with no set limit; they name nobody. **Invite-link open counts** and **how you found
+  Afterclass:** kept with your account, and deleted with it.
 - **Server logs:** [LOG RETENTION].
 - **School requests:** asking for a school needs no account. We email a link to the address you give to
   confirm it is yours, and keep a keyed hash of the address so it counts once. We keep the address itself
@@ -160,7 +171,8 @@ setup. (Finishing a tutorial is also recorded on our server, to pay its reward: 
   STOP to any text to stop them all.
 - **Delete your account:** email **hello@afterclass.lol** from the university address you sign in
   with. The operator does this by hand. We will:
-  - delete your email address (and the hash of it used for invites), mobile number and sessions;
+  - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
+    found Afterclass, and the open counts of your invite link;
   - remove you from friends and your guild;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
     the staff log: an entry about you keeps the handle you had when the action was taken, because that
@@ -205,7 +217,7 @@ notice in the app or email you. When a new game opens, this policy will say what
 
 - **Grounded in:**
   - `AUTHENTICATION.md`, `apps/api/src/auth/` and `packages/config/src/tenants.ts`: sign-in by school email
-    domain, magic links, the 30-day session, the `ac_session`, `ac_ref` and `quad_session` cookies, and
+    domain, magic links, the 30-day session, the `ac_session`, `ac_ref`, `ac_visit` and `quad_session` cookies, and
     `DC3` email never public.
   - `PROFILES.md`, `apps/api/src/platform/account.ts` and `profile.ts`: `DC2` public identity, the player
     card, profile visibility, friend-request and activity settings.
@@ -223,7 +235,9 @@ notice in the app or email you. When a new game opens, this policy will say what
     retention.
   - `deploy/host/` (README, `backup.sh`, `basebackup.sh`, the Redis and tunnel units) and `deploy/Caddyfile`:
     Cloudflare Tunnel, IP handling, backups.
-  - `apps/web/src/proxy.ts` and `apps/web/package.json`: the referral cookie; no third-party scripts.
+  - `apps/web/src/proxy.ts` and `apps/web/package.json`: the referral and campaign cookies; no third-party scripts.
+  - `ANALYTICS.md` §13, `apps/api/src/platform/growth.ts` and `apps/web/src/components/arrival.tsx`: visit and
+    invite-link counts, the account's campaign tags, and the staff Growth report.
 - **Required before launch:** the account-deletion flow in §6 (email erasure plus handle
   anonymisation). It is a manual operator procedure until built; tracked in `LAUNCH_PLAN.md` §2.8. The
   ledger, guild history and text consent tables refuse deletes, and several tables restrict deleting the

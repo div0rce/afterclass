@@ -1,0 +1,48 @@
+# Experiments
+
+The register of every growth or retention change we test, written down **before** it is read. Format from the ucompute-growth `experiments/BACKLOG.md` (id · hypothesis · metric and threshold · method · status), with the evidence grades of FIRST's evidence register. ADR-0015 is the standard every lever is held to: each number comes from real data and has a test behind it.
+
+An experiment counts only when its metric is measured on the date it was registered for. Shipping a feature is not a result.
+
+## How to use it
+
+1. **Register first.** Add a row with the hypothesis, the metric (a field of the staff Growth report, `ANALYTICS.md` §13, or a new count added in the same PR), the threshold, the method and the read dates. Commit it before the change ships, or in the same PR.
+2. **Baseline.** Every lever ships against a baseline: G-01's reading for the same weeks, or a holdout. A lever with no baseline is registered as `E2` at best.
+3. **Read on the date, once.** Write the numbers as the Growth page shows them: share, `n` and the 95% range. No peeking-and-stopping: an early look is written down as interim and decides nothing.
+4. **Decide.** Keep, change or delete, in a dated entry below the table. A null or negative result is written up the same way as a positive one.
+5. **Grade.** Set the grade from the scale below. A grade only changes through a dated entry.
+
+The Growth report never says a difference is significant. Neither does this file: two ranges that overlap are reported as "not separated", and a threshold is met or not met, nothing more.
+
+## Evidence grades
+
+Adapted from FIRST's E0 to E7 scale. Its higher grades are about trading regimes; these are about players.
+
+| Grade | Meaning |
+| --- | --- |
+| E0 | Assumption. Nothing measured. |
+| E1 | Anecdote: what a few players said or did. |
+| E2 | Correlation in the Growth report, with no comparison group chosen in advance. |
+| E3 | Registered before/after: the same metric for cohorts before and after the change, read on the registered date. Other changes in the same weeks can explain it. |
+| E4 | Randomized holdout: a share of players picked at random do not get the change, read once on the registered date, each group n of at least 30. |
+| E5 | E4, repeated at a second campus or in a second term, with the same direction. |
+
+A lever that costs money, time or attention keeps running only at the grade its row asks for. Nothing is described to players or the owner as "working" below E4.
+
+## Register
+
+| id | Hypothesis | Metric, threshold | Method | Read | Status | Grade |
+|---|---|---|---|---|---|---|
+| G-01 | Baseline. Before any growth lever, we know how many sign-ups play once and come back on day 1, 7 and 30. | Funnel panel: played, D1, D7, D30, each with n and range. No threshold: this is the baseline every later row compares with. | Passive. Growth report, 12-week window, all campuses and per campus. | 2026-12-20 (first D7 cohort complete), 2027-01-12 (first D30 cohort complete), then every 4 weeks | running from this PR's deploy | E2 |
+| G-02 | Invited players stay at least as well as players who arrived on their own, so invites are worth paying for. | Invites panel: invited D7 vs not-invited D7. Met if the invited share is at least the organic share and each group has n of at least 30. Not separated if the ranges overlap. | Passive comparison, same sign-up weeks. No randomization (who gets invited is not random). | 2027-01-12, then with G-01 | running from this PR's deploy | E2 |
+| G-03 | Share cards get clicked: a share button after each session, with OG cards (master plan #14), turns into invite-link opens. | Click-through: link opens per share tap (needs the share-tap count added with #14). Met at 0.5 opens per tap or more with n of at least 30 taps; and link opens per 100 players active that week, in the 4 weeks after, at least 1.5 times the 4 weeks before. | Registered before/after around the #14 deploy. | 4 weeks after the #14 deploy | blocked: #14 not built | E0 |
+| G-04 | Ambassadors (master plan #15) bring sign-ups who play, not just sign-ups. | Share of an ambassador's referred sign-ups that played once. Met at 60% or more with n of at least 30; and their D7 is not below G-02's invited D7 range. | Passive, per the ambassador's link (an `ambassador` utm_medium or a separate count, added with #15). | 6 weeks after the first ambassador's link goes live | blocked: #15 not built | E0 |
+| G-05 | Streaks with freezes (master plan #18) raise day 7 return. | D7 for players with streaks vs a 10% random holdout without them. Met if the streak group's D7 is at least 5 points above the holdout's, each n at least 30. Not separated if the ranges overlap. | Randomized holdout, like the texts holdout (`NOTIFICATIONS.md`). | 3 weeks after #18 ships (two full D7 cohorts) | blocked: #18 not built | E0 |
+
+The Growth page shows G-01 and G-02 directly: they are its Funnel and Invites panels. G-03 to G-05 get their numbers on the page when the feature they test ships with its count.
+
+## Decisions
+
+### 2026-12-06: register opened
+
+G-01 and G-02 registered with the growth measurement PR; they start reading when it is deployed. G-03 to G-05 are registered ahead of the features they test, so their thresholds are fixed before anyone sees a number.

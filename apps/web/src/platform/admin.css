@@ -623,3 +623,51 @@ a.ad-door:active {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* ---- Growth ----------------------------------------------------------------------------------------- */
+
+.ad-rate {
+  display: inline-grid;
+  gap: 1px;
+}
+
+.ad-rate small {
+  color: var(--dim);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ad-few {
+  color: var(--ticket);
+  font-style: normal;
+}
+
+.ad-scroll {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.ad-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-table th,
+.ad-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.ad-table thead th {
+  color: var(--dim);
+  font-size: 0.78rem;
+}
+
+.ad-table .ad-num {
+  font-weight: 800;
+}

@@ -45,6 +45,7 @@ import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
+import { makeGrowthRoutes } from './platform/growth.js';
 import { makeSchoolRoutes } from './platform/schools.js';
 import { makeProfileRoutes } from './platform/profile.js';
 import { makeAchievementRoutes } from './platform/achievements.js';
@@ -85,6 +86,8 @@ export interface BuildAppOptions {
     readonly service?: AuthService;
     readonly sessionTtlSeconds?: number;
     readonly cookieSecure?: boolean;
+    /** Enables load-test sign-in off production (docs/TESTING.md "Synthetic accounts"). At least 32 characters. */
+    readonly syntheticSecret?: string;
   };
   /** The Afterclass platform layer (accounts, tickets, social). Needs `placement` and `auth`. */
   readonly platform?: {
@@ -219,6 +222,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
         sessionTtlSeconds,
         cookieSecure,
         rateLimit: authRateLimit,
+        // A short secret is no secret: the endpoint stays off rather than guessable.
+        ...(opts.auth.syntheticSecret && opts.auth.syntheticSecret.length >= 32 ? { syntheticSecret: opts.auth.syntheticSecret } : {}),
         ...(accounts ? { isOnboarded: async (userId: string) => (await accounts.get(userId))?.onboarded ?? false } : {}),
       }),
     );
@@ -232,6 +237,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
+    await app.register(makeGrowthRoutes(platform, { cookieSecure }));
     await app.register(makeSchoolRoutes(platform));
     await app.register(makeProfileRoutes(platform));
     await app.register(makeAchievementRoutes(platform));
