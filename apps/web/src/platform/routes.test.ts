@@ -44,7 +44,7 @@ describe('the link in a text message', () => {
 describe('routePage on a game host', () => {
   it('serves the game and leaves its own pages alone', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
-    for (const path of ['/', '/canvas', '/archives', '/moderation', '/terms']) {
+    for (const path of ['/', '/canvas', '/archives', '/moderation', '/policy']) {
       expect(route('quad.afterclass.lol', path)).toEqual({ kind: 'next' });
     }
   });
@@ -73,6 +73,8 @@ describe('routePage on a game host', () => {
     expect(to('quad.afterclass.lol', '/leaderboards')).toBe('https://afterclass.lol/scores');
     expect(to('quad.afterclass.lol', '/home')).toBe('https://quad.afterclass.lol/canvas');
     expect(to('quad.afterclass.lol', '/welcome')).toBe('https://quad.afterclass.lol/canvas');
+    expect(to('quad.afterclass.lol', '/terms')).toBe('https://afterclass.lol/terms');
+    expect(to('quad.afterclass.lol', '/privacy')).toBe('https://afterclass.lol/privacy');
   });
 
   it('leads from a game out to the arcade', () => {

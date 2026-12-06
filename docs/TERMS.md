@@ -1,7 +1,7 @@
 # Rutgers Quad: Terms of Service
 
 > **Draft.** Owner: the operator named below. Effective date: **[EFFECTIVE DATE]**.
-> Placeholders in **[BRACKETS]** are filled in before launch. Shown to users at `/terms` (`apps/web/src/app/terms/page.tsx`); change both together.
+> Placeholders in **[BRACKETS]** are filled in before launch. Shown to users at `/terms` (`apps/web/src/app/(platform)/terms/page.tsx`); change both together.
 
 ## 1. Who we are
 

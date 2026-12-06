@@ -1154,6 +1154,103 @@ textarea.ac-input {
   gap: 16px;
 }
 
+/* ---- Terms and Privacy: long reading, kept to a readable measure ---------------------------------- */
+
+.ac-legal {
+  gap: 0;
+  max-width: 76ch;
+  line-height: 1.6;
+}
+
+.ac-legal h2 {
+  margin: 28px 0 8px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.1rem, 3.6vw, 1.35rem);
+  line-height: 1.2;
+}
+
+.ac-legal h2:first-of-type {
+  margin-top: 18px;
+}
+
+.ac-legal p,
+.ac-legal ul {
+  margin: 0 0 12px;
+}
+
+.ac-legal ul {
+  padding-left: 1.2em;
+}
+
+.ac-legal li + li {
+  margin-top: 6px;
+}
+
+.ac-legal a {
+  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ac-legal code {
+  font-size: 0.9em;
+}
+
+.ac-legal-table {
+  margin: 4px 0 16px;
+}
+
+.ac-legal table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.ac-legal th,
+.ac-legal td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ac-legal th {
+  color: var(--dim);
+  font-weight: 800;
+}
+
+/* On a phone each row is its own block: the thing, why, and who sees it, each labelled. */
+@media (max-width: 639px) {
+  .ac-legal thead {
+    display: none;
+  }
+
+  .ac-legal tr,
+  .ac-legal td {
+    display: block;
+  }
+
+  .ac-legal tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ac-legal td {
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .ac-legal td:first-child {
+    font-weight: 800;
+  }
+
+  .ac-legal td + td::before {
+    content: attr(data-label) ': ';
+    color: var(--dim);
+    font-weight: 700;
+  }
+}
+
 /* ---- Wider screens --------------------------------------------------------------------------------- */
 
 @media (min-width: 860px) {

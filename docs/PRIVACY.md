@@ -1,7 +1,7 @@
 # Rutgers Quad: Privacy Policy
 
 > **Draft.** Owner: the operator named below. Effective date: **[EFFECTIVE DATE]**.
-> Placeholders in **[BRACKETS]** are filled in before launch. Shown to users at `/privacy` (`apps/web/src/app/privacy/page.tsx`); change both together.
+> Placeholders in **[BRACKETS]** are filled in before launch. Shown to users at `/privacy` (`apps/web/src/app/(platform)/privacy/page.tsx`); change both together.
 > Every claim here must stay true of the running system: change this document in the same change as
 > any behaviour it describes.
 
