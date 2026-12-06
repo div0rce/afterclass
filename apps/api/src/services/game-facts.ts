@@ -13,12 +13,20 @@ export type RulesLoader = (tenantId: string) => Promise<gameplay.Rules>;
  * Rules for a tenant: the defaults with that tenant's stored overrides laid over them. Stored
  * overrides are validated again on every read. A row that no longer passes (a bound was tightened)
  * falls back to the defaults and says so, with one exception that must never fail open: a row that
- * has the emergency switch thrown keeps it thrown, whatever else in it stopped being valid.
+ * has the emergency switch thrown keeps it thrown, whatever else in it stopped being valid. A read
+ * that fails (the database is unreachable) gives the defaults switched off: the plain cooldown.
  */
 export function rulesLoader(repo: GameplayRepository, defaults: gameplay.Rules, warn: (message: string) => void): RulesLoader {
   // ponytail: one primary-key read per request and no cache, so a change (the emergency switch above all) is in force at once on every node.
   return async (tenantId) => {
-    const row = await repo.rules(tenantId);
+    let row: Awaited<ReturnType<GameplayRepository['rules']>>;
+    try {
+      row = await repo.rules(tenantId);
+    } catch (err) {
+      // An unreadable row could hold a thrown emergency switch, so the read failing must not fail open.
+      warn(`quad: stored rules for ${tenantId} could not be read (${err instanceof Error ? err.message : String(err)}); using the defaults with the arcade rules switched off.`);
+      return { ...defaults, enabled: false };
+    }
     if (!row) return defaults;
     const applied = gameplay.applyRulesPatch(defaults, row.overrides);
     if (applied.ok) return applied.rules;

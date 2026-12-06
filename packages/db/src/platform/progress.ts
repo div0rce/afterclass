@@ -176,7 +176,7 @@ export function progress(db: Db) {
   async function stats(tenantId: string, userId: string): Promise<PlayerStats> {
     const [placements, surviving, days, firstCanvas, friends, member, referrals, gameInvites, owned, purchases, published, events, user, tutorials, games, wallet] =
       await Promise.all([
-        db.pixelEvent.count({ where: { tenantId, actorUserId: userId, type: 'PixelPlaced' } }),
+        db.pixelEvent.count({ where: { tenantId, actorUserId: userId, type: 'PixelPlaced', burstOf: null } }),
         db.pixel.count({ where: { tenantId, ownerUserId: userId } }),
         // Days played and the longest run of consecutive days, from the day tally (a few rows by
         // primary key). A run is the days that share `day - row_number()`.

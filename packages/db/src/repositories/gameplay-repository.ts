@@ -360,7 +360,11 @@ export function createGameplayRepository(db: Db) {
               createdAt: facts.now,
               // The command's key names its first event; a Burst's other cells get keys nobody can know in advance.
               idempotencyKey: firstId === null ? idempotencyKey : `burst:${firstId}:${cells.length}`,
-              ...(firstId === null ? (hasNote ? { payload: { g: verdict.note } as object } : {}) : { payload: { g: { burstOf: seq - cells.length } } }),
+              // A Burst's other cells are marked twice: in the payload (what replay and history read) and
+              // in burst_of (what every count of plays filters on: one command is one play).
+              ...(firstId === null
+                ? hasNote ? { payload: { g: verdict.note } as object } : {}
+                : { payload: { g: { burstOf: seq - cells.length } }, burstOf: seq - cells.length }),
             },
             select: { id: true, createdAt: true },
           });
@@ -488,7 +492,7 @@ export function createGameplayRepository(db: Db) {
     async participation(canvasId: string, from: Date, to: Date): Promise<{ placements: number; players: number }> {
       const [row] = await db.$queryRaw<Array<{ placements: number; players: number }>>`
         SELECT count(*)::int AS placements, count(DISTINCT user_id)::int AS players FROM pixel_events
-        WHERE canvas_id = ${canvasId} AND type = 'PixelPlaced' AND created_at >= ${from} AND created_at < ${to}`;
+        WHERE canvas_id = ${canvasId} AND type = 'PixelPlaced' AND burst_of IS NULL AND created_at >= ${from} AND created_at < ${to}`;
       return { placements: Number(row?.placements ?? 0), players: Number(row?.players ?? 0) };
     },
 
@@ -500,7 +504,7 @@ export function createGameplayRepository(db: Db) {
     async activity(canvasId: string, minute: Date): Promise<{ last10: number; last60: number }> {
       const [row] = await db.$queryRaw<Array<{ last10: number; last60: number }>>`
         SELECT count(*) FILTER (WHERE created_at >= ${new Date(minute.getTime() - 10 * 60_000)})::int AS last10, count(*)::int AS last60 FROM pixel_events
-        WHERE canvas_id = ${canvasId} AND type = 'PixelPlaced' AND created_at >= ${new Date(minute.getTime() - 60 * 60_000)} AND created_at < ${minute}`;
+        WHERE canvas_id = ${canvasId} AND type = 'PixelPlaced' AND burst_of IS NULL AND created_at >= ${new Date(minute.getTime() - 60 * 60_000)} AND created_at < ${minute}`;
       return { last10: Number(row?.last10 ?? 0), last60: Number(row?.last60 ?? 0) };
     },
 

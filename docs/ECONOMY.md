@@ -6,13 +6,34 @@ staff can do. Endpoints are listed in `API.md` §12.1.
 
 ## 1. What tickets are, and are not
 
-- **Tickets have no cash value.** They cannot be bought, sold, transferred between players, or cashed out.
+- **Tickets have no cash value.** They cannot be bought, sold, or cashed out, and they move between
+  players only as creator-marketplace escrow settlement (ADR-0014; not built yet, so today they do
+  not move between players at all).
 - **No payment code path exists.** There is no price in money anywhere in the schema, no payment
   provider, no checkout route. `402` is never returned. An integration test posts to the obvious
   guesses (deposit, top-up, withdraw, transfer, checkout) and expects `404` and unchanged balances.
 - **Tickets buy cosmetics only.** Nothing in the shop changes a rule of play (ADR-0011).
 - **The server decides everything.** A client sends an item id and a key; it never sends a balance,
   an amount to earn, or a price to charge. `expectedPrice` on a purchase can only cause a refusal.
+
+### Decided, not built
+
+These are approved and will change this document in the PR that ships each one. Until then the
+rules above describe the running system.
+
+- **Money (ADR-0013).** Afterclass+, cosmetics, streak freezes, a starter pack and a season pass may
+  be sold for money; Afterclass+, the starter pack and the season pass may include tickets. No
+  standalone ticket pack. Tickets that came with a paid product are recorded as bought and can never
+  open a random reward; random rewards open with earned tickets only. Tickets may also buy streak
+  freezes, the one non-cosmetic they buy; a freeze protects a streak count and nothing else.
+  Checkout records an 18+ attestation. The no-payment-route test above is replaced by the checkout
+  PR, not before.
+- **Rewarded ads (ADR-0013).** Watching an ad by choice may pay tickets, through the ledger, as an
+  earned source with its own kind and cap.
+- **Marketplace (ADR-0014).** Workshop cosmetics listed and bought for tickets, settled in escrow
+  through `applyLedger` with the guarantees of §3. Self-trade and alt-account defenses ship with it.
+  No cash payouts; tickets are never converted to money.
+- Every price, count and deadline these show follows ADR-0015.
 
 ## 2. Sources and sinks
 
@@ -154,4 +175,4 @@ units sold and tickets earned straight from the `creator.sale` lines of this led
 
 - **Path:** `docs/ECONOMY.md`
 - **Purpose:** The ticket economy as built: sources, sinks, the ledger and its guarantees, purchase and refund flows, staff tools.
-- **Dependencies:** `API.md`, `DATABASE.md`, `PLATFORM_MANIFEST.md` (section E), ADR-0011.
+- **Dependencies:** `API.md`, `DATABASE.md`, `PLATFORM_MANIFEST.md` (section E), ADR-0011, ADR-0013, ADR-0014, ADR-0015.

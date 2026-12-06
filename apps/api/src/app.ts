@@ -265,7 +265,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const registry = new SubscriptionRegistry();
     const defaults = opts.gameplay?.defaults ?? gameplay.DEFAULT_RULES;
     const rules = opts.gameplay ? rulesLoader(opts.placement.repo.game, defaults, (message) => app.log.warn(message)) : undefined;
-    const judged: PlacementDeps = { ...opts.placement, ...(rules ? { rules } : {}), ...(opts.gameplay?.random ? { random: opts.gameplay.random } : {}) };
+    const judged: PlacementDeps = { warn: (message, err) => app.log.warn({ err }, message), ...opts.placement, ...(rules ? { rules } : {}), ...(opts.gameplay?.random ? { random: opts.gameplay.random } : {}) };
     const placement: PlacementDeps = live
       ? { ...judged, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, key: `quad:${p.canvasId}:${p.seq}`, score: 1, at: p.at }) }
       : judged;
