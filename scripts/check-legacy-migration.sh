@@ -6,7 +6,7 @@
 # platform migration on top, and asserts nothing was lost and the new invariants hold.
 #
 #   PSQL='docker compose exec -T postgres psql -U quad' bash scripts/check-legacy-migration.sh
-#   PSQL='psql postgresql://quad:quad@127.0.0.1:5432' bash scripts/check-legacy-migration.sh
+#   PGPASSWORD=quad PSQL='psql -h 127.0.0.1 -U quad' bash scripts/check-legacy-migration.sh
 #
 # PSQL must be a psql invocation with rights to create a database; `-d <name>` is appended to it.
 # Only ever touches the scratch database it creates (quad_legacy_check).

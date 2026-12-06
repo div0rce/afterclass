@@ -118,7 +118,8 @@ jobs:
       - name: Legacy carry-over
         run: pnpm check:legacy-migration
         env:
-          PSQL: psql postgresql://quad:quad@localhost:5432
+          PSQL: psql -h localhost -U quad
+          PGPASSWORD: quad
 
   release_validation:
     name: production image validation and browser E2E
