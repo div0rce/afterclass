@@ -1,0 +1,97 @@
+// apps/api — the staff Growth report's arithmetic (docs/ANALYTICS.md §13). Pure: rows in, numbers
+// out. Every share carries its count and a 95% Wilson interval, and nothing here compares two
+// groups and calls the difference real.
+import type { platform as contracts } from '@quad/core';
+import type { CounterRow, SignupRow } from '@quad/db';
+
+const Z = 1.96;
+/** Below this many, a share is flagged as too few to read anything into. */
+export const SMALL_N = 30;
+
+/** k of n with its 95% Wilson score interval. */
+export function wilson(k: number, n: number): contracts.Rate {
+  if (n <= 0) return { k, n, rate: null, low: null, high: null, small: true };
+  const p = k / n;
+  const z2 = Z * Z;
+  const scale = 1 + z2 / n;
+  const centre = (p + z2 / (2 * n)) / scale;
+  const half = (Z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / scale;
+  return { k, n, rate: p, low: Math.max(0, centre - half), high: Math.min(1, centre + half), small: n < SMALL_N };
+}
+
+const DAY_MS = 86_400_000;
+/** Days since 1970-01-01, UTC. */
+const dayIndex = (at: Date): number => Math.floor(at.getTime() / DAY_MS);
+const isoDay = (index: number): string => new Date(index * DAY_MS).toISOString().slice(0, 10);
+/** 1970-01-01 was a Thursday: three days after a Monday. */
+const mondayOf = (index: number): number => index - ((index + 3) % 7);
+
+/** Return on day N: of the accounts whose day N (UTC) has ended, the share that played on it. */
+export function returns(rows: readonly SignupRow[], today: number): contracts.Returns {
+  const on = (n: number): contracts.Rate => {
+    const due = rows.filter((r) => dayIndex(r.createdAt) + n < today);
+    return wilson(due.filter((r) => r.returned.includes(n)).length, due.length);
+  };
+  return { d1: on(1), d7: on(7), d30: on(30) };
+}
+
+const played = (rows: readonly SignupRow[]): contracts.Rate => wilson(rows.filter((r) => r.firstPlayAt !== null).length, rows.length);
+
+/** How an account arrived: its inviter first, then its campaign tags, else `direct`. */
+export function sourceOf(row: SignupRow): string {
+  if (row.referrerId) return 'invite';
+  if (!row.source) return 'direct';
+  return row.campaign ? `${row.source} / ${row.campaign}` : row.source;
+}
+
+function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  return groups;
+}
+
+export interface ReportInput {
+  readonly rows: readonly SignupRow[];
+  readonly counters: readonly CounterRow[];
+  /** Visits are not split by campus: false when one campus is shown. */
+  readonly withVisits: boolean;
+  readonly now: Date;
+}
+
+export type Report = Pick<contracts.StaffGrowthResponse, 'funnel' | 'cohorts' | 'sources' | 'invites'>;
+
+export function growthReport({ rows, counters, withVisits, now }: ReportInput): Report {
+  const today = dayIndex(now);
+  const sum = (metric: string): number => counters.filter((c) => c.metric === metric).reduce((total, c) => total + c.n, 0);
+  const visits = withVisits ? sum('visit') : null;
+
+  const cohorts = [...groupBy(rows, (r) => isoDay(mondayOf(dayIndex(r.createdAt))))]
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([week, members]) => ({ week, signups: members.length, played: played(members), ...returns(members, today) }));
+
+  const sources = [...groupBy(rows, sourceOf)]
+    .map(([source, members]) => ({ source, signups: members.length, played: played(members), ...returns(members, today) }))
+    .sort((a, b) => b.signups - a.signups || a.source.localeCompare(b.source));
+
+  const referred = rows.filter((r) => r.referrerId !== null);
+  const organic = rows.filter((r) => r.referrerId === null);
+
+  return {
+    funnel: {
+      visits,
+      signedUp: visits !== null && visits >= rows.length ? wilson(rows.length, visits) : null,
+      signups: rows.length,
+      played: played(rows),
+      ...returns(rows, today),
+    },
+    cohorts,
+    sources,
+    invites: {
+      opens: sum('invite_open'),
+      signups: referred.length,
+      played: played(referred),
+      referred: returns(referred, today),
+      organic: returns(organic, today),
+    },
+  };
+}
