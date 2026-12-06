@@ -132,7 +132,13 @@ try {
   await sql(`UPDATE "Canvas" SET status = 'archived', "archivedAt" = now(), "updatedAt" = now() WHERE "tenantId" = $1 AND status = 'active'`, [TENANT]);
   const canvasId = `cv_e2e_${run}`;
   await sql(`INSERT INTO "Canvas"(id, "tenantId", "termLabel", status, width, height, "updatedAt") VALUES ($1, $2, $3, 'active', 64, 64, now())`, [canvasId, TENANT, `E2E-${run}`]);
-  await sql('DELETE FROM quad_rules WHERE tenant_id = $1', [TENANT]);
+  // Default rules, but no director: it starts a Frenzy or Supply Drop on a quiet, watched canvas
+  // outside night hours, which would race the events this suite starts on its own.
+  await sql(
+    `INSERT INTO quad_rules(tenant_id, overrides, updated_at) VALUES ($1, '{"director":{"enabled":false}}', now())
+     ON CONFLICT (tenant_id) DO UPDATE SET overrides = EXCLUDED.overrides, updated_by = NULL, updated_at = now()`,
+    [TENANT],
+  );
 
   const playerContext = await browser.newContext({ viewport: SIZES.phone });
   const adminContext = await browser.newContext({ viewport: SIZES.phone });
