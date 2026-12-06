@@ -44,12 +44,23 @@ describe('Landing', () => {
   const games = loadGames({ ...env, AFTERCLASS_WEEK1_AT: '2026-12-01T22:00:00Z' });
   const render = (now: number, list: readonly GameDefinition[] = games) => renderToStaticMarkup(<Landing lineup={lineup(list, now)} now={now} />);
   const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+  /** Links inside the games themselves (the hero and the shelf), not the bars around them. */
+  const gameHrefs = (html: string) => hrefs(html.slice(html.indexOf('<main'), html.indexOf('</main>')));
   const escaped = (text: string) => text.replaceAll("'", '&#x27;');
 
   it('opens with the name and the promise', () => {
     const html = render(WEEK1 + 3600_000);
-    expect(html).toContain('<h1 class="ac-wordmark">Afterclass</h1>');
+    expect(html).toMatch(/<h1 class="ac-bar-name"><a class="ac-bar-mark" href="\/">Afterclass<\/a><\/h1>/);
     expect(html).toContain('New game every week.');
+  });
+
+  it('carries the same rooms as every other page, for visitors too', () => {
+    const html = render(WEEK1 + 3600_000);
+    const bar = html.slice(html.indexOf('<nav class="ac-nav"'), html.indexOf('</nav>'));
+    for (const room of ['/shop', '/scores', '/friends', '/guilds', '/events']) expect(bar).toContain(`href="${room}"`);
+    expect(bar).toContain('aria-current="page"'); // Games is lit on the homepage
+    const tabs = html.slice(html.indexOf('<nav class="ac-tabs"'));
+    for (const label of ['Games', 'Shop', 'Scores', 'Friends', 'Sign in']) expect(tabs).toContain(label);
   });
 
   it('features live Quad with PLAY NOW pointing at its subdomain', () => {
@@ -69,7 +80,7 @@ describe('Landing', () => {
 
   it('links only playable games; upcoming ones show release dates a week apart', () => {
     const html = render(WEEK1 + 3600_000);
-    expect(new Set(hrefs(html))).toEqual(new Set(['/schools', 'https://quad.afterclass.lol']));
+    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
     expect(html.match(/Out now/g)).toHaveLength(1);
     for (const date of ['Dec 8', 'Dec 15', 'Dec 22', 'Dec 29', 'Jan 5']) expect(html).toContain(`>${date}</time>`);
   });
@@ -77,9 +88,10 @@ describe('Landing', () => {
   it('offers students elsewhere one way to ask for their school, apart from the games', () => {
     const html = render(WEEK1 + 3600_000);
     expect(html.match(/href="\/schools"/g)).toHaveLength(1);
-    expect(html).toContain('Don&#x27;t see your school? <span>Bring Afterclass to your campus</span>');
-    // It sits in the masthead, before the games, and is not a game link.
-    expect(html.indexOf('href="/schools"')).toBeLessThan(html.indexOf('class="ac-hero"'));
+    expect(html).toContain('Don&#x27;t see your school?');
+    expect(html).toContain('>Bring Afterclass to your campus</a>');
+    // It comes after the games, never ahead of them, and is not a game link.
+    expect(html.indexOf('href="/schools"')).toBeGreaterThan(html.indexOf('</main>'));
   });
 
   it('counts down to the next release only', () => {
@@ -93,14 +105,14 @@ describe('Landing', () => {
     expect(html).toContain('Starts in');
     expect(html).toContain('aria-label="QUAD starts in 2 days 0 hours 0 minutes"');
     expect(html.match(/class="ac-count"/g)).toHaveLength(1);
-    expect(hrefs(html)).toEqual(['/schools']);
+    expect(gameHrefs(html)).toEqual([]);
   });
 
   it('features the next game with its cover once it is enabled and released', () => {
     const html = render(WEEK1 + 7 * DAY + 1, games.map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g)));
     expect(html).toContain('<a href="https://rps.afterclass.lol" class="ac-play">Play now</a>');
     expect(html).not.toContain('<canvas');
-    expect(new Set(hrefs(html))).toEqual(new Set(['/schools', 'https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
+    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
   });
 
   it('sets dark type on a featured game whose color is light', () => {

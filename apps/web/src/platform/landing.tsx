@@ -11,7 +11,7 @@ import type { Lineup, ScheduledGame } from './games';
 import { platformFonts } from './fonts';
 import { Countdown } from './landing-client';
 import { PlayerProvider } from './player';
-import { BarEnd, TabBar } from './shell';
+import { TabBar, TopBar } from './shell';
 
 /** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
@@ -92,20 +92,9 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
   return (
     <div className={`ac-root ${platformFonts}`}>
       <PlayerProvider>
-        <header className="ac-mast">
-          <h1 className="ac-wordmark">Afterclass</h1>
-          <div className="ac-mast-end">
-            <p className="ac-motto">New game every week.</p>
-            {/* Your account, kept to one corner: the page stays about the games. */}
-            <div className="ac-bar-end">
-              {/* One quiet line for students somewhere else. It never outranks a game. */}
-              <Link className="ac-campus" href="/schools">
-                Don&apos;t see your school? <span>Bring Afterclass to your campus</span>
-              </Link>
-              <BarEnd />
-            </div>
-          </div>
-        </header>
+        {/* The same bar as every room: the rooms are one tap away, and the page stays about the games. */}
+        <TopBar home />
+        <p className="ac-motto">New game every week.</p>
 
         <main className="ac-main">
           {hero ? <Hero game={hero} now={now} /> : null}
@@ -116,10 +105,20 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
           </ol>
         </main>
 
+        {/* For students whose school is not here yet: after the games, never ahead of them. */}
+        <aside className="ac-campus" aria-label="Your school">
+          <p>
+            <strong>Don&apos;t see your school?</strong> Ask for it. Every student who asks is counted.
+          </p>
+          <Link className="ac-btn ac-btn--small ac-btn--paper" href="/schools">
+            Bring Afterclass to your campus
+          </Link>
+        </aside>
+
         <footer className="ac-foot">
           <p>Afterclass is a student project. It is not affiliated with Rutgers University.</p>
         </footer>
-        <TabBar always={false} />
+        <TabBar />
       </PlayerProvider>
     </div>
   );

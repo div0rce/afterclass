@@ -53,65 +53,45 @@ body:has(.ac-root) {
   white-space: nowrap;
 }
 
-/* ---- Masthead ---------------------------------------------------------------------------------- */
+/* ---- The promise, under the bar ------------------------------------------------------------------ */
 
-.ac-mast {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 24px;
+.ac-motto {
   max-width: var(--w);
-  margin: 0 auto clamp(14px, 2vw, 26px);
-}
-
-.ac-wordmark {
-  margin: 0;
+  margin: clamp(18px, 3.2vw, 40px) auto clamp(14px, 2.2vw, 28px);
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: calc(var(--w) * 0.103);
+  font-size: clamp(1.9rem, 6.2vw, 3.6rem);
   font-weight: 400;
-  line-height: 0.95;
+  line-height: 1;
   letter-spacing: -0.02em;
-  text-transform: uppercase;
+  text-wrap: balance;
 }
 
-.ac-mast-end {
+/* ---- Students elsewhere: one band after the season, quieter than any game ------------------------ */
+
+.ac-campus {
   display: flex;
-  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 24px;
+  gap: 14px 24px;
+  max-width: var(--w);
+  margin: clamp(36px, 5vw, 64px) auto 0;
+  padding: clamp(16px, 2vw, 22px) clamp(18px, 2.4vw, 28px);
+  border: 2px solid var(--line);
+  border-radius: clamp(14px, 1.8vw, 22px);
+  background: var(--deck);
 }
 
-.ac-motto {
+.ac-campus p {
   margin: 0;
-  font-size: clamp(1.05rem, 1.8vw, 1.5rem);
-  font-weight: 800;
-}
-
-/* A room's bar keeps this corner rigid. Here it shares a row with a line of text, so it gives way
-   and that line wraps before the account button leaves the screen. */
-.ac-mast-end .ac-bar-end {
-  flex: 0 1 auto;
-}
-
-/* For students whose school is not here yet: one line in the masthead, quieter than anything a game owns. */
-.ac-campus {
-  margin-right: 6px;
+  max-width: 60ch;
   color: var(--dim);
-  font-size: 0.92rem;
-  font-weight: 700;
-  line-height: 1.25;
-  text-decoration: none;
+  font-weight: 600;
 }
 
-.ac-campus span {
-  /* Breaks before the invitation, never inside it, when the line is short of room. */
-  display: inline-block;
+.ac-campus strong {
   color: var(--paper);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 800;
 }
 
 /* ---- This week's game -------------------------------------------------------------------------- */
@@ -418,8 +398,10 @@ a.ac-cover:active {
     --w: min(100vw - 2 * var(--pad), 1680px, max(960px, (100vh - 250px) * 2.1));
   }
 
-  .ac-wordmark {
-    font-size: calc(var(--w) * 0.066);
+  /* One line beside nothing: kept short so both rows of covers still fit on a laptop. */
+  .ac-motto {
+    margin: 18px auto 20px;
+    font-size: clamp(2.2rem, 3.4vw, 3rem);
   }
 
   .ac-main {
