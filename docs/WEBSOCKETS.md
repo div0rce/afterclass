@@ -319,7 +319,7 @@ WS test layers (strategy → `TESTING.md`):
 - **Reconnect convergence**: after drop + reconnect, the client converges to server truth via snapshot.
 - **Duplicate/out-of-order**: monotonic guard ignores stale/dup `seq`; final state is correct.
 - **Heartbeat timeout**: missed heartbeats close the connection; client recovers.
-- **Slow-client/backpressure**: a slow client is coalesced/forced-resync without degrading others. Covered: `packages/realtime/src/__tests__/fanout.test.ts` (the buffer stays under the cap with a socket that never drains; a slow consumer is closed once with 1013 while the others receive every message; N joins cost 1 + N presence sends) and `apps/api/src/__tests__/ws.integration.test.ts` (40 real sockets joining at once receive at most 3N presence messages, against 820 with per-join fan-out, and all end on the true count).
+- **Slow-client/backpressure**: a slow client is coalesced/forced-resync without degrading others. Covered: `packages/realtime/src/__tests__/fanout.test.ts` (the buffer stays under the cap with a socket that never drains; a slow consumer is closed once with 1013 while the others receive every message; N joins cost 1 + N presence sends) and `apps/api/src/__tests__/ws.integration.test.ts` (a real client that stops reading is closed with 1013 while a reading client on the same canvas receives all 1,000 16 KB messages; 40 real sockets joining at once receive at most 3N presence messages, against 820 with per-join fan-out, and all end on the true count).
 - **Privacy**: no `DC3` in any payload; presence carries counts only.
 
 ---

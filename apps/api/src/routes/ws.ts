@@ -1,9 +1,9 @@
 // apps/api — WebSocket route. Live distribution only (never authoritative writes — WS-INV-1).
 // Lifecycle: connect → resolve tenant (reject unknown) → client `SubscribeCanvas` (tenant-scoped,
-// acked) → periodic server heartbeat → close. Cross-node fan-out of `PixelPlaced` is layered on
-// next (Redis pub/sub); here a placement is not yet broadcast. The session→principal auth crossing
-// is owned by AUTHENTICATION.md / ADR-0006 (auth milestone); subscriptions are reads, so this
-// milestone scopes by tenant only.
+// acked) → periodic server heartbeat → close. Placements reach subscribers through the realtime bus
+// (app.ts feeds it into the registry); every send goes through the bounded buffer below. The
+// session→principal auth crossing is owned by AUTHENTICATION.md / ADR-0006 (auth milestone);
+// subscriptions are reads, so this milestone scopes by tenant only.
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ws as wsmsg } from '@quad/core';
