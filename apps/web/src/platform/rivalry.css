@@ -1,0 +1,105 @@
+/* apps/web — the campus rivalry card on the homepage. Night deck like the "your school" band, one
+   ticket-yellow bar per campus sized by its share of the leader's points. */
+
+.ac-rivalry {
+  max-width: var(--w);
+  margin: clamp(28px, 4vw, 52px) auto 0;
+  padding: clamp(16px, 2.2vw, 26px) clamp(16px, 2.4vw, 28px);
+  border: 2px solid var(--line);
+  border-radius: clamp(14px, 1.8vw, 22px);
+  background: var(--deck);
+}
+
+.ac-rivalry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 18px;
+  margin-bottom: 14px;
+}
+
+.ac-rivalry-head h2 {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.35rem, 3.6vw, 2rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.ac-rivalry-head p {
+  margin: 0;
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.ac-rivalry-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-rivalry-rows li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    'rank name points'
+    'bar bar bar'
+    'players players players';
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.ac-rivalry-rank {
+  grid-area: rank;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  color: var(--dim);
+}
+
+.ac-rivalry-name {
+  grid-area: name;
+  font-weight: 800;
+}
+
+.ac-rivalry-points {
+  grid-area: points;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-rivalry-players {
+  grid-area: players;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ac-rivalry-bar {
+  grid-area: bar;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--dim) 0 calc(var(--share) * 100%), var(--deck-2) calc(var(--share) * 100%));
+}
+
+.ac-rivalry-rows li[data-lead] .ac-rivalry-rank {
+  color: var(--ticket);
+}
+
+.ac-rivalry-rows li[data-lead] .ac-rivalry-bar {
+  background: linear-gradient(90deg, var(--ticket) 0 calc(var(--share) * 100%), var(--deck-2) calc(var(--share) * 100%));
+}
+
+@media (min-width: 720px) {
+  .ac-rivalry-rows li {
+    grid-template-columns: 3ch minmax(10ch, 14rem) 1fr 12ch 10ch;
+    grid-template-areas: 'rank name bar points players';
+    align-items: center;
+  }
+
+  .ac-rivalry-points,
+  .ac-rivalry-players {
+    text-align: right;
+  }
+}

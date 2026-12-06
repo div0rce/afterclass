@@ -40,6 +40,9 @@ async function main(): Promise<void> {
   // The timed steps (event reminders, registration close, starts; closing ended guild weeks).
   const runEvents = app.runEvents;
   if (runEvents) every(30_000, 'events', runEvents);
+  // Rival pushes after each UTC day closes, the campus email after each week (docs/NOTIFICATIONS.md §12).
+  const runRivals = app.runRivals;
+  if (runRivals) every(60_000, 'rivals', runRivals);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

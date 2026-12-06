@@ -330,3 +330,80 @@ To add push:
 
 Nothing in this service learns or scores: every decision above is a fixed rule that can be read in
 `rules.ts`.
+
+## 12. Rival pushes and the weekly campus email
+
+Email and in-app, not texts. Code: `apps/api/src/platform/rivals.ts` (rules, passes, routes),
+`packages/db/src/platform/rivals.ts` (counts and storage). ADR-0015: every number is counted from
+stored play, each email kind has its own switch, on by default, and a one-click unsubscribe.
+
+### What triggers a rival push
+
+Judged once per closed **UTC day** (the day `game_days` counts), per campus, on Quad:
+
+| Trigger | Rule |
+| --- | --- |
+| Passed | You were on Quad's weekly board (`quad.placed`, week) at the start of the day, and at least one player who ranked at or below you then (or was not on it) ranks above you at the end of it. Ranks are the board's own (`LEADERBOARDS.md` §3, §4): exclusions, unnamed and inactive accounts left out. Monday starts a new board, so nobody is passed on a Monday |
+| Painted over | At least `PAINT_MIN` (10) of your pixels were painted over that day by other players. A cell counts when the event just before the placement on it was a placement by someone else; a moderator rollback in between breaks the chain |
+
+The notice carries the true numbers: how many passed you, your rank before and after, how many
+pixels were painted over and by how many players. No names. It goes out as **at most one inbox line
+(`rival.push`) and at most one email per player per day**, together, both saying the same.
+
+### The weekly campus email
+
+After each UTC week (Monday 00:00 UTC) closes, each real player who scored that week at a campus that
+is in the standing gets one email with the final campus standing (`LEADERBOARDS.md` §14) and their own
+points. When fewer than two campuses scored, the standing is empty and **no weekly email is sent**.
+
+### When and how often
+
+- The timed pass (`runRivals`) runs every minute in the API process (`apps/api/src/index.ts`); the
+  serverless export has no timer and sends nothing.
+- A day's pushes go out only within 6 hours of the day closing (7 PM to 1 AM in New Brunswick); the
+  weekly email only on the first day of the new week. A pass that comes later sends nothing stale.
+- **Once per period, whatever happens:** a `rival_notices` row (player, `daily` or `weekly`, period)
+  is inserted before anything is sent, with the inbox line in the same transaction. A second pass, a
+  second server, or a pass that crashed and ran again finds the row and sends nothing. The email is
+  sent after the row commits and `emailed_at` is stamped when the provider accepts it; a failed send
+  is logged (address scrubbed) and not retried, so it is at most one.
+- A campus-day or week is marked finished in `rival_runs` so later passes skip counting it.
+- Load-test accounts are left out of every count (passers, painters, the painted, campus points and
+  players) and are never sent anything (`TESTING.md` §8b).
+
+### Switches and unsubscribe
+
+| Switch (`PATCH /api/v1/account { mail }`) | Default | What it stops |
+| --- | --- | --- |
+| `rivalEmail` | on | The rival email |
+| `rivalInbox` | on | The `rival.push` inbox line |
+| `weeklyEmail` | on | The weekly campus email |
+
+- All three are on the settings screen under "What we send you". Stored on `User` as the time each
+  was turned off (`rivalEmailOffAt`, `rivalInboxOffAt`, `weeklyEmailOffAt`); null is on.
+- Every rival and weekly email has an **Unsubscribe** link to `/unsubscribe?token=…`: one press, no
+  sign-in, takes effect at once (the page takes a press rather than acting on load, because mail
+  filters open the links they scan). It also has `List-Unsubscribe` and
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers (RFC 8058), so mail apps show their own
+  button, which posts to `POST /api/v1/email/unsubscribe?token=…` directly.
+- The token is `<user id>.<kind>.<HMAC-SHA256(AFTERCLASS_HASH_SECRET, "mail-unsubscribe:<user id>:<kind>")>`,
+  the same signed-token scheme as the school-request unsubscribe. It stops only that kind for that
+  player. Without `AFTERCLASS_HASH_SECRET` no unsubscribe link can be signed, so **no rival or weekly
+  email is sent** (the inbox line still is).
+- That endpoint is the only state-changing route the CSRF check lets through without JSON and without
+  an origin (`apps/api/src/plugins/csrf.ts`): it needs no cookie and can only turn one email off.
+
+### Tests
+
+- Unit (`apps/api/src/platform/rivals.test.ts`): who counts as passed (ties, newcomers, a tie broken),
+  nothing for a player not on the board before, a single campus gives an empty standing, the wording
+  with true numbers, the end of the day on the campus clock across daylight saving, token tampering.
+- Integration (`apps/api/src/__tests__/platform-rivals.integration.test.ts`): real placements pass and
+  paint over a player; one inbox line and one email, and none on a second pass or after the finished
+  marker is lost; below the threshold and a stale day send nothing; load-test painters, painted and
+  passers are left out; the one-click form post with no cookie turns the email off at once while the
+  inbox line still comes, then the inbox switch stops that too; no email without a signing key; the
+  campus standing from real play, empty with one campus or when the other campus is load-test only;
+  the weekly email once, to real players who scored, not to one who turned it off.
+- Web (`apps/web/src/platform/rivalry.test.tsx`): the card draws nothing for fewer than two campuses
+  and shows the server's numbers.

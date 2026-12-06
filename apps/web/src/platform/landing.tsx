@@ -10,6 +10,7 @@ import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
 import { Countdown, SignedInStreak } from './landing-client';
 import { LiveNow } from './live-client';
+import { Rivalry } from './rivalry';
 
 /** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
@@ -105,6 +106,9 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
             ))}
           </ol>
         </main>
+
+        {/* Only when two or more campuses played this week (GET /api/v1/rivalry). */}
+        <Rivalry />
 
         {/* For students whose school is not here yet: after the games, never ahead of them. */}
         <aside className="ac-campus" aria-label="Your school">

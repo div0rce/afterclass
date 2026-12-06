@@ -40,6 +40,8 @@ export type AccountResponse =
       readonly onboarded: boolean;
       readonly phoneVerified: boolean;
       readonly consents: { readonly smsMarketing: boolean; readonly releaseEmail: boolean };
+      /** Rival pushes and the weekly campus email: on unless the player turned them off. */
+      readonly mail: MailSwitches;
       readonly privacy: PrivacySettings;
       readonly tickets: number;
       readonly unread: number;
@@ -53,6 +55,40 @@ export interface UpdateAccountCommand {
   readonly bio?: string;
   readonly privacy?: Partial<PrivacySettings>;
   readonly consents?: { readonly smsMarketing?: boolean; readonly releaseEmail?: boolean };
+  readonly mail?: Partial<MailSwitches>;
+}
+
+/** Mail that is on by default, each with its own switch (docs/NOTIFICATIONS.md §12). */
+export interface MailSwitches {
+  /** The daily rival email: who passed you, what was painted over. */
+  readonly rivalEmail: boolean;
+  /** The same rival notice in the in-app inbox. */
+  readonly rivalInbox: boolean;
+  /** The weekly campus standing email. */
+  readonly weeklyEmail: boolean;
+}
+
+export const MAIL_SWITCHES = ['rivalEmail', 'rivalInbox', 'weeklyEmail'] as const;
+
+/** The two kinds of email an unsubscribe link can stop. */
+export type MailKind = 'rival' | 'weekly';
+
+/** One campus in this week's standing. */
+export interface CampusStanding {
+  readonly slug: string;
+  readonly name: string;
+  readonly rank: number;
+  readonly points: number;
+  readonly players: number;
+}
+
+/** GET /api/v1/rivalry: this week's campus standing. `campuses` is empty unless two or more scored. */
+export interface RivalryResponse {
+  /** Monday 00:00 UTC. */
+  readonly weekStart: string;
+  /** The next Monday 00:00 UTC, when the standing resets. */
+  readonly weekEnd: string;
+  readonly campuses: readonly CampusStanding[];
 }
 
 /** POST /api/v1/auth/verify/confirm */
