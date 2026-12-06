@@ -14,7 +14,10 @@ printf 'DATABASE_URL=postgresql://quad@127.0.0.1:5432/quad?sslmode=disable\n' > 
 cat > "$Q/env/bin/psql" <<'EOF'
 #!/usr/bin/env bash
 echo "psql $*" >> "$HOME/calls"
-case "$*" in *-XAtq*) case "$1" in *quad_restore_check*) cat "$HOME/got" ;; *) cat "$HOME/live" ;; esac ;; esac
+case "$*" in
+  *_prisma_migrations*) case "$1" in *quad_restore_check*) cat "$HOME/got-migrations" ;; *) cat "$HOME/live-migrations" ;; esac ;;
+  *-XAtq*) case "$1" in *quad_restore_check*) cat "$HOME/got" ;; *) cat "$HOME/live" ;; esac ;;
+esac
 EOF
 printf '#!/usr/bin/env bash\necho "pg_restore $*" >> "$HOME/calls"\nexit "$(cat "$HOME/restore-rc")"\n' > "$Q/env/bin/pg_restore"
 printf '#!/usr/bin/env bash\necho "alert $*" >> "$HOME/calls"\n' > "$Q/bin/healthcheck.sh"
@@ -29,6 +32,8 @@ alerts() { grep -c '^alert' "$T/calls" || true; }
 dropped() { tail -1 "$T/calls" | grep -c 'DROP DATABASE IF EXISTS quad_restore_check' || true; }
 
 echo 0 > "$T/restore-rc"
+printf 'm1\nm2\n' > "$T/live-migrations"
+cp "$T/live-migrations" "$T/got-migrations"
 : > "$Q/backups/quad-20261201-033000.dump"
 : > "$Q/backups/quad-20261206-033000.dump"
 printf 'public.a|5\npublic.b|7\n' > "$T/live"
@@ -55,6 +60,17 @@ is "and alerts once" "$(alerts)" 1
 printf 'public.a|5\npublic.b|7\npublic.c|0\n' > "$T/got"
 run
 is "a table missing from live fails" "$rc" 1
+
+printf 'public.a|5\n' > "$T/got"
+printf 'm1\n' > "$T/got-migrations"
+run
+is "a table a migration newer than the dump added passes" "$rc" 0
+is "and sends no alert" "$(alerts)" 0
+is "and the journal names the newer migration" "$(grep -c 'predates 1 migration(s) live has: m2' "$T/out")" 1
+printf 'public.a|9\n' > "$T/got"
+run
+is "but more rows restored than live still fails" "$rc" 1
+cp "$T/live-migrations" "$T/got-migrations"
 
 echo 1 > "$T/restore-rc"
 run

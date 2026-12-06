@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Weekly: restore the newest nightly dump into a scratch database (quad_restore_check), check that it
-# has the same tables as live and no table holds more rows than live does now (live may have grown
+# has the same tables as live (less any a migration newer than the dump added) and no table holds more rows than live does now (live may have grown
 # since the dump), then drop the scratch database. Any failure exits non-zero and mails the operator
 # through healthcheck.sh's alert. restore-check.test.sh covers it against stand-ins.
 set -euo pipefail
@@ -39,12 +39,21 @@ counts() {
 }
 live=$(counts "$DATABASE_URL")
 got=$(counts "$scratch")
+# A dump taken before a migration (the deploy takes one just before migrating) lacks the tables that
+# migration added. That is not a broken backup: a table live has and the dump lacks fails only when
+# the dump has every migration live has.
+migrations() { "$B/psql" "$1" -XAtq -v ON_ERROR_STOP=1 -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY 1"; }
+newer=$(comm -23 <(migrations "$DATABASE_URL") <(migrations "$scratch"))
 # ponytail: a table that live has legitimately shrunk since the dump (expired tokens deleted) reads
 # as a mismatch; the journal names it. The timer runs an hour after the nightly dump to keep that rare.
 diffs=$(awk -F'|' 'NR == FNR { live[$1] = $2; next }
   !($1 in live) { print $1 " is in the dump but not live"; next }
   { seen[$1] = 1; if ($2 + 0 > live[$1] + 0) print $1 ": " $2 " rows restored, " live[$1] " live" }
   END { for (t in live) if (!(t in seen)) print t " is live but not in the dump" }' <(echo "$live") <(echo "$got"))
+if [ -n "$newer" ]; then
+  echo "restore-check: the dump predates $(echo "$newer" | wc -l | tr -d ' ') migration(s) live has: $(echo $newer); tables those added are not expected in it" >&2
+  diffs=$(echo "$diffs" | grep -v ' is live but not in the dump$' || true)
+fi
 if [ -n "$diffs" ]; then
   echo "$diffs" >&2
   fail "The restored dump does not match live: $(echo "$diffs" | wc -l | tr -d ' ') table(s) differ."
