@@ -84,14 +84,19 @@ export function makeStreakRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send(streakView(row, account.tenantId, platform.now(), platform.rewards.retention));
     });
 
-    // The body carries nothing: the price is the reward table's, never a client's.
+    // The charge is the reward table's price, never a client's. `expectedPrice` only lets a player
+    // refuse a price they were not shown (the table can change on a restart while the shop is open).
     app.post('/api/v1/streak/freezes', buy, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const key = readIdempotencyKey(request);
       if (!key.ok) return fail(reply, request, 422, 'VALIDATION_ERROR', key.message);
+      const expected = (request.body as Record<string, unknown> | null | undefined)?.['expectedPrice'];
+      if (expected !== undefined && !(typeof expected === 'number' && Number.isInteger(expected) && expected >= 0)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', 'expectedPrice must be a whole number of tickets.');
+      }
       const { freezePrice: price, maxFreezes: max } = platform.rewards.retention;
-      const result = await repo.streaks.buyFreeze({ userId: account.userId, key: key.key, price, max, now: platform.now() });
+      const result = await repo.streaks.buyFreeze({ userId: account.userId, key: key.key, price, max, now: platform.now(), ...(expected !== undefined ? { expectedPrice: expected } : {}) });
       noStore(reply);
       switch (result.kind) {
         case 'ok':
@@ -100,6 +105,8 @@ export function makeStreakRoutes(platform: Platform): FastifyPluginAsync {
           return fail(reply, request, 409, 'CONFLICT', `You already hold ${max} freezes, the most you can.`, { reason: 'full', freezes: result.freezes });
         case 'insufficient':
           return fail(reply, request, 409, 'CONFLICT', `Not enough tickets: you need ${price - result.balance} more.`, { reason: 'insufficient', balance: result.balance, price });
+        case 'price_changed':
+          return fail(reply, request, 409, 'CONFLICT', `The price changed. It is ${result.price} tickets now.`, { reason: 'price_changed', price: result.price });
       }
     });
   };

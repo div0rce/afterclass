@@ -39,7 +39,8 @@ async function save(tx: Tx, userId: string, row: StreakRow, now: Date): Promise<
 export type FreezeResult =
   | { readonly kind: 'ok'; readonly freezes: number; readonly balance: number; readonly replayed: boolean }
   | { readonly kind: 'full'; readonly freezes: number }
-  | { readonly kind: 'insufficient'; readonly balance: number };
+  | { readonly kind: 'insufficient'; readonly balance: number }
+  | { readonly kind: 'price_changed'; readonly price: number };
 
 export function streaks(db: Db) {
   async function get(userId: string): Promise<StreakRow> {
@@ -62,9 +63,10 @@ export function streaks(db: Db) {
 
   /**
    * Buy one freeze for tickets. The ledger key names the purchase, so a retried request charges once
-   * and answers as the first did. A player already holding `max` is refused before any charge.
+   * and answers as the first did. A player already holding `max` is refused before any charge, and
+   * so is one who confirmed a price (`expectedPrice`) other than the one that would be charged.
    */
-  async function buyFreeze(input: { readonly userId: string; readonly key: string; readonly price: number; readonly max: number; readonly now: Date }): Promise<FreezeResult> {
+  async function buyFreeze(input: { readonly userId: string; readonly key: string; readonly price: number; readonly max: number; readonly now: Date; readonly expectedPrice?: number }): Promise<FreezeResult> {
     const idempotencyKey = `freeze:${input.key}`;
     return db.$transaction(async (tx): Promise<FreezeResult> => {
       const row = await lockStreak(tx, input.userId);
@@ -74,6 +76,7 @@ export function streaks(db: Db) {
       });
       if (prior) return { kind: 'ok', freezes: row.freezes, balance: prior.balanceAfter, replayed: true };
       if (row.freezes >= input.max) return { kind: 'full', freezes: row.freezes };
+      if (input.expectedPrice !== undefined && input.expectedPrice !== input.price) return { kind: 'price_changed', price: input.price };
       const charged = await applyLedger(tx, {
         userId: input.userId, delta: -input.price, kind: 'streak.freeze', idempotencyKey, refType: 'streak', memo: 'Streak freeze',
       }, undefined, input.now);

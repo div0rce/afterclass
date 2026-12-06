@@ -34,7 +34,7 @@ campus-day state (§6) instead of reading `game_days`. Both are written by the s
 | --- | --- |
 | Most a player can hold | 2 (`retention.maxFreezes`) |
 | Earned | One each time the streak reaches a multiple of 7 days, if under the most (`retention.freezeEvery`) |
-| Bought | In the shop for 200 tickets (`retention.freezePrice`), `POST /api/v1/streak/freezes` with an `Idempotency-Key`. Tickets only; no money path exists |
+| Bought | In the shop for 200 tickets (`retention.freezePrice`), `POST /api/v1/streak/freezes` with an `Idempotency-Key` and the `expectedPrice` the player confirmed (a different price is refused, `409 price_changed`, before any charge). Tickets only; no money path exists |
 | Spent | Automatically, on the next play after one or more missed days, one per missed day, if the player holds enough |
 | Not enough held | The streak restarts at 1 on that play and **no freeze is spent**: a freeze is used only when it saves the streak |
 

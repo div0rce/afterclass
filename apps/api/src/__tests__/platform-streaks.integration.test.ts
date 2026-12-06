@@ -140,6 +140,22 @@ describe('freezes', () => {
     expect((await streak()).freezes).toBe(0);
     expect((await call(world, ana, 'POST', '/api/v1/streak/freezes')).status).toBe(422); // no key
   });
+
+  it('are refused, charging nothing, when the player confirmed a price other than the one in force', async () => {
+    await give(ana, 1000);
+    const priced = (key: string, expectedPrice: unknown) =>
+      call<{ error?: { details?: { reason?: string; price?: number } } }>(world, ana, 'POST', '/api/v1/streak/freezes', { expectedPrice }, { 'idempotency-key': key });
+    const stale = await priced('old-price', 150);
+    expect(stale.status).toBe(409);
+    expect(stale.body.error?.details).toMatchObject({ reason: 'price_changed', price: 200 });
+    expect(await balance()).toBe(1000);
+    expect((await priced('bad', 'cheap')).status).toBe(422);
+    expect((await priced('shown', 200)).status).toBe(201);
+    expect(await balance()).toBe(800);
+    // A replay of a finished purchase answers as it did, whatever price it names.
+    expect((await priced('shown', 150)).status).toBe(201);
+    expect(await balance()).toBe(800);
+  });
 });
 
 describe('dailies', () => {

@@ -19,6 +19,10 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 function UntilMidnight({ endsAt, onEnd, seconds = true }: { readonly endsAt: string; readonly onEnd: () => void; readonly seconds?: boolean }): ReactElement {
   const [now, setNow] = useState(() => Date.now());
   const ended = useRef(false);
+  // A reload brings the next day's deadline; each deadline gets its own one call to onEnd.
+  useEffect(() => {
+    ended.current = false;
+  }, [endsAt]);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
@@ -170,10 +174,12 @@ export function FreezeOffer({ onBought }: { readonly onBought: () => void }): Re
 
   async function buy(): Promise<void> {
     setBusy(true);
-    const res = await api<platform.BuyFreezeResponse>('POST', '/api/v1/streak/freezes', undefined, { 'Idempotency-Key': key.current });
+    const res = await api<platform.BuyFreezeResponse>('POST', '/api/v1/streak/freezes', { expectedPrice: s?.freezePrice }, { 'Idempotency-Key': key.current });
     setBusy(false);
-    setConfirming(false);
     setMessage(res.ok && res.data ? { tone: 'good', text: `Bought. You hold ${res.data.freezes} of ${s?.maxFreezes ?? 2}, and have ${res.data.balance.toLocaleString('en-US')} tickets left.` } : { tone: 'bad', text: res.message });
+    // No answer, or a server error, may still have charged: keep the same key so Confirm retries
+    // (and replays) this purchase rather than starting a second one.
+    if (res.ok || (res.status >= 400 && res.status < 500)) setConfirming(false);
     streak.reload();
     onBought();
   }
