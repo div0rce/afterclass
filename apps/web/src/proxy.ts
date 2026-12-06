@@ -22,10 +22,11 @@ export function proxy(request: NextRequest) {
   const invite = host ? parseInvite(pathname) : null;
   if (host && invite) {
     const site = siteOrigins(host, proto);
-    // A game invite lands on that game; a platform invite on the homepage. The tag tells the landing
+    // A game invite lands on that game; a platform invite on the homepage, marked `invited` so its
+    // link preview reads "You're invited" (app/(platform)/page.tsx). The utm tag tells the landing
     // page's visit count that this one came through an invite link (it counts one open of it).
     const landing = new URL(invite.gameId ? `${site.game(invite.gameId)}/` : `${site.platform}/`);
-    landing.search = 'utm_source=invite&utm_medium=link';
+    landing.search = invite.gameId ? 'utm_source=invite&utm_medium=link' : 'invited=1&utm_source=invite&utm_medium=link';
     const response = NextResponse.redirect(landing, 307);
     response.cookies.set(REFERRAL_COOKIE, invite.ref, cookie);
     return response;
@@ -41,6 +42,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Static assets (the email art in public/mail included), the icon and API calls never need this check.
-  matcher: ['/((?!_next/|api/|mail/|icon|favicon.ico).*)'],
+  // Static assets (the email art in public/mail included), the icons, the root link-preview images and
+  // API calls never need this check.
+  matcher: ['/((?!_next/|api/|mail/|icon|apple-icon|opengraph-image|twitter-image|favicon.ico).*)'],
 };

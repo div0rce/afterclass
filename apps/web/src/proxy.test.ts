@@ -17,6 +17,12 @@ describe('the proxy and growth measurement', () => {
     expect(res.cookies.get('ac_ref')?.value).toBe('ABC123.quad');
   });
 
+  it('lands a platform invite on the invited homepage, tagged so the open is counted', () => {
+    const res = open('https://afterclass.lol/r/ABC123');
+    expect(res.headers.get('location')).toBe('https://afterclass.lol/?invited=1&utm_source=invite&utm_medium=link');
+    expect(res.cookies.get('ac_ref')?.value).toBe('ABC123');
+  });
+
   it('keeps the first tagged link as clean tags, and never a later one', () => {
     const first = open('https://afterclass.lol/?utm_source=Instagram&utm_medium=social&utm_campaign=me@x.edu');
     const saved = first.cookies.get('ac_src');
