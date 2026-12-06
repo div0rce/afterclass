@@ -34,7 +34,7 @@ Today the rules forbid all of it. `NG-PAYMENTS` excludes payments, subscriptions
 
 + The platform can fund itself without giving paying players an edge.
 + Every paid surface is reviewed against one written standard (ADR-0015).
-− A payments provider, a legal entity and a bank account are prerequisites the owner must set up. Checkout cannot ship before them; everything up to the buy button can.
+− Payments go through **Stripe Managed Payments**, which is the merchant of record: it collects and files sales tax and VAT and handles fraud and disputes, for 3.5% on top of Stripe's processing fee. The owner activated the account on 2026-12-06 as a sole proprietor with a payout bank linked. Managed Payments works only with Stripe Checkout and Payment Links, so every purchase goes through hosted Checkout.
 − Money adds refunds, chargebacks, tax and consumer-protection duties (auto-renewal law in particular). A legal read before the first real charge is recommended.
 − The ledger must tell bought tickets from earned ones, so random rewards can refuse bought ones.
 
@@ -55,7 +55,7 @@ No code changes. Each paid feature ships as its own PR behind a server-side flag
 
 ## 7. Follow-Up Actions
 
-The owner chooses a payments provider (a merchant of record such as Paddle or Lemon Squeezy files sales tax) and an ad network. A ledger kind or flag for bought tickets lands with the first paid product. An optional legal review of the money terms before the first real charge.
+Payments provider: Stripe Managed Payments (chosen 2026-12-06; Lemon Squeezy had closed new signups, and Paddle costs more on small sales). Still open: the owner chooses an ad network. A ledger kind or flag for bought tickets lands with the first paid product. An optional legal review of the money terms before the first real charge.
 
 ## Document Control
 - **Path:** `docs/adr/0013-paid-features-and-labelled-ads.md` · **Acceptance:** ☑ owner decision recorded ☑ no purchased power restated ☑ random rewards earned-only ☑ 18+ at checkout ☑ crypto and NFTs unchanged ☑ policies deferred to the feature PRs ☑ alternatives listed.
