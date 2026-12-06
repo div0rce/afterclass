@@ -138,6 +138,17 @@ The game screen shows the battery as one pip per charge, each filling on its own
 
 Two texts exist for players who opted in (`NOTIFICATIONS.md`): the battery is full, once per fill and never while the player is in the game; and a major event is about to start. The director's events are never texted.
 
+### 11a. Live counts and live windows
+
+A game is better with people in it, so the homepage and the game say how many are here, and when nobody much is, when to come (ADR-0015: every number shown is a real one).
+
+- **Who is counted.** Distinct signed-in accounts with the game open right now: a socket subscribed to the canvas (`SubscriptionRegistry.signedInUsers`). Two tabs are one person. Signed-out viewers are watching, not playing, and are never counted. Load-test accounts (`User.isSynthetic`) are removed by a database read before the number leaves the server. The label is "N here now", not "playing": being here is what is measured, not placing.
+- **Where.** `GET /api/v1/games/live` (public, `LiveGamesResponse`). On a university host it is that campus; on the platform host it is every campus. The count is read at most once every 5 seconds per host whatever the traffic; the browser asks every 30 seconds while the page is visible.
+- **The minimum.** Each game in `GAMES` (`@quad/config`) has `minPlayers` (Quad: 5). Below it the server sends no number at all (`here: null`); the page never shows 0, 1 or a rounded-up figure.
+- **Live windows.** Each game may have `liveWindows`: weekly whole-hour ranges in campus time (Quad: 9 to 10 pm, Sunday to Thursday). Below the minimum the page shows the next one ("Live tonight 9–10 PM EST"); during one, the game's card is lit and says so. The server picks the window in the campus's time zone (`timeZone` of the tenant; the platform host uses America/New_York) with `platform.liveWindow`, so a window stays at 9 pm on the wall clock across daylight-saving changes. The browser shows it in the viewer's own time zone, or campus time when the browser gives none. A window is an invitation, not an event: nothing in the rules changes during it.
+- **Limit.** Presence is held per API node, so with more than one node the count is low (never high) until it is summed through Redis.
+- **Tests.** `apps/api/src/routes/live.test.ts` (the minimum, window selection across zones and daylight saving, the read cache, synthetic exclusion), `apps/web/src/platform/live.test.ts` (the words, in several viewer zones), `packages/realtime/src/__tests__/subscription-registry.test.ts` (one count per person, viewers out) and `apps/api/src/__tests__/synthetic.integration.test.ts` "the live count" (real sockets: players, a second tab, load-test accounts and viewers).
+
 ## 12. Abuse and correctness
 
 | Risk | What prevents it |

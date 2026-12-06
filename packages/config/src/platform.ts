@@ -4,7 +4,7 @@
 //
 // Two independent dimensions (docs/MULTI_TENANCY.md §12a): a GAME is what you play and has a
 // subdomain of the platform host; a TENANT is whose campus it is and is resolved by `tenants.ts`.
-import type { tenant } from '@quad/core';
+import type { platform, tenant } from '@quad/core';
 import { getTenantById, listTenants, normalizeHost, resolveTenantByHost } from './tenants.js';
 
 type EnvShape = Record<string, string | undefined>;
@@ -29,12 +29,22 @@ export interface GameSeed {
    * (what it offers). Raise it when the tutorial changes enough to be worth taking again.
    */
   readonly tutorialVersion?: number;
+  /**
+   * Fewest players the game is worth joining with. Below it the live count is hidden and the next
+   * live window is shown instead (docs/GAMEPLAY.md "Live counts and live windows"). Default 1.
+   */
+  readonly minPlayers?: number;
+  /** When players are asked to come at once, in campus time. */
+  readonly liveWindows?: readonly platform.LiveWindowRule[];
 }
+
+/** Sunday to Thursday evenings: school nights, when people are in their rooms. */
+const SCHOOL_NIGHTS = [0, 1, 2, 3, 4];
 
 // The season's lineup. Adding a game is one line here plus its own code; nothing else on the
 // platform (accounts, tickets, friends, guilds, referrals) changes.
 export const GAMES: readonly GameSeed[] = [
-  { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true, tutorialVersion: 1 },
+  { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true, tutorialVersion: 1, minPlayers: 5, liveWindows: [{ days: SCHOOL_NIGHTS, startHour: 21, endHour: 22 }] },
   { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2 },
   { id: 'sixdegrees', slug: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', week: 3 },
   { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
