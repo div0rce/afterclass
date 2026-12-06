@@ -671,3 +671,55 @@ a.ad-door:active {
 .ad-table .ad-num {
   font-weight: 800;
 }
+
+/* LiveOps calendar: the sentence column wraps; the phase wears its color. */
+.ad-table .ad-wrap {
+  white-space: normal;
+}
+
+.ad-table .ad-dates {
+  width: 34%;
+  min-width: 8em;
+}
+
+@media (min-width: 720px) {
+  .ad-table .ad-dates {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+.ad-does {
+  display: block;
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+
+.ad-table th[aria-current] {
+  color: var(--ticket);
+}
+
+.ad-phase {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--deck-2);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.ad-phase[data-phase='finals'] {
+  background: #ff7a1a;
+  color: var(--ink);
+}
+
+.ad-phase[data-phase='break'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.ad-phase[data-phase='summer'] {
+  background: var(--ticket);
+  color: var(--ink);
+}
