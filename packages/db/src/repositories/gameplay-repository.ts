@@ -8,7 +8,7 @@
 // another by two requests that race: on one canvas they run one after the other.
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from '../platform/shared.js';
-import { isUniqueViolation } from '../platform/shared.js';
+import { isUniqueViolation, realPlayer } from '../platform/shared.js';
 
 export interface GameCanvasRow {
   readonly id: string;
@@ -488,10 +488,10 @@ export function createGameplayRepository(db: Db) {
       return (await db.quadEvent.findMany({ where: { canvasId }, orderBy: { startsAt: 'desc' }, take: limit, select: EVENT_SELECT })).map(toEvent);
     },
 
-    /** Who took part in a stretch of time: placements made and distinct players who made them. */
+    /** Who took part in a stretch of time: placements made and distinct real players who made them (no load-test accounts). */
     async participation(canvasId: string, from: Date, to: Date): Promise<{ placements: number; players: number }> {
       const [row] = await db.$queryRaw<Array<{ placements: number; players: number }>>`
-        SELECT count(*)::int AS placements, count(DISTINCT user_id)::int AS players FROM pixel_events
+        SELECT count(*)::int AS placements, count(DISTINCT user_id) FILTER (WHERE ${realPlayer('user_id')})::int AS players FROM pixel_events
         WHERE canvas_id = ${canvasId} AND type = 'PixelPlaced' AND burst_of IS NULL AND created_at >= ${from} AND created_at < ${to}`;
       return { placements: Number(row?.placements ?? 0), players: Number(row?.players ?? 0) };
     },

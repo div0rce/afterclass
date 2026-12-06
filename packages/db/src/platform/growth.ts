@@ -66,7 +66,7 @@ export function growth(db: Db) {
               WHERE d.user_id = u.id AND d.day IN (u."createdAt"::date + 1, u."createdAt"::date + 7, u."createdAt"::date + 30)) AS returned
       FROM "User" u
       JOIN LATERAL (SELECT "tenantId" FROM "Membership" WHERE "userId" = u.id ORDER BY "createdAt" LIMIT 1) m ON true
-      WHERE u."createdAt" >= ${since}::date AND (${tenantId}::text IS NULL OR m."tenantId" = ${tenantId})`;
+      WHERE u."createdAt" >= ${since}::date AND NOT u."isSynthetic" AND (${tenantId}::text IS NULL OR m."tenantId" = ${tenantId})`;
   }
 
   async function campuses(): Promise<Array<{ id: string; title: string }>> {

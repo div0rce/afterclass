@@ -77,6 +77,20 @@ The `@quad/testing` package provides reusable, dependency-light building blocks 
 
 Integration tests target the Dockerized Postgres/Redis in `docker-compose.yml` (`TEST-INV-3`) and assert **protocol** readiness, not just port reachability.
 
+## 8b. Synthetic Accounts (load tests)
+A load run against a shared server signs in **synthetic accounts**: `User.isSynthetic = true` (migration `20261215090000_synthetic_users`), address `<name>+<tenant id>@synthetic.invalid`. `.invalid` is reserved (RFC 2606), belongs to no university and receives no mail, so no student can ever hold one and the magic-link sign-in can never reach one.
+
+- **How they sign in.** `POST /api/v1/auth/synthetic` on a university's game host, body `{ "name": "<[a-z0-9-]{1,32}>" }`, header `x-synthetic-secret: <SYNTHETIC_SIGNIN_SECRET>`. The same name is the same account each time. The answer sets the normal session cookie.
+- **Where it is refused.** On `afterclass.lol` and every host one label under it (`quad.afterclass.lol`, `www.afterclass.lol`) it answers `403` before anything else is read, whatever the server's settings (`isProductionHost` in `@quad/config`). Elsewhere it answers `404` unless the API has `SYNTHETIC_SIGNIN_SECRET` of 32 or more characters, and `403` for a wrong secret. A staging copy lives under a `staging` label (`quad.staging.afterclass.lol`) or on another domain. Never set the secret on production.
+- **What their plays do.** A placement lands on the canvas and goes out over the socket like anyone's. Nothing else follows: no day or season tally, no tickets, no invite credit, no achievement or notification (`recordPlay` returns first; `settle` unlocks nothing). A recount from the event log (`scores.recountQuad`) skips them too.
+- **Where they never appear.** Every scoreboard and guild score (`scores.eligible`, `guilds.scores`), the "x% of players" count behind achievement rarity (`progress.activePlayers`), a term archive's participants and top placers (`getArchiveStats`; their pixels still count in its placement total), the players counted for an event in the staff's game history (`game.participation`), and the leaderboard tallies. A real account is never turned into a synthetic one (`findOrCreateUserByEmail(email, true)` throws for it).
+- **The rule for anything that counts people.** Analytics, funnels, cohorts and the staff Growth numbers add `realPlayer('<user id column>')` from `packages/db/src/platform/shared.ts` to their query, or filter `isSynthetic: false` in Prisma. The staff Growth report's sign-up rows (`packages/db/src/platform/growth.ts`) filter `NOT u."isSynthetic"`, and `apps/api/src/__tests__/synthetic.integration.test.ts` checks a synthetic account is left out of them, as it does for the boards.
+- **Not filtered.** The live "here now" count on the canvas counts sockets, synthetic ones included. That is why load runs happen on staging only.
+
+The tests: `apps/api/src/__tests__/synthetic.integration.test.ts` (refusals, the marked account, no tallies, tickets, achievements or board rows, and the harness below in its local mode). `packages/config/src/platform.test.ts` covers `isProductionHost`.
+
+**Socket load harness.** `scripts/load/socket-load.mjs` (Node, no dependency beyond the `ws` the API already has) signs in N synthetic accounts, opens one live socket each, places at a fixed rate and reports connect success, placement-to-delta latency p50/p95/p99, server errors and server memory. It refuses any target that is not local or under a `staging` label. `--local` sends every connection to 127.0.0.1, which is how the integration test above runs it at N = 5 on every CI run; `--dry-run` checks the target and prints the plan. How to run it on staging, and why never on production: `PERFORMANCE.md` §21a.
+
 ## 9. No Production Data
 Never use real student/production data in tests/dev (`SEC-INV` privacy). `DC3` never in fixtures beyond synthetic.
 

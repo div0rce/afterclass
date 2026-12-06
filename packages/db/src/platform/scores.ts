@@ -1,6 +1,6 @@
 // @quad/db — what the scoreboards read. Every number is a sum or a count of stored activity:
 // nothing is seeded, padded or estimated. One grouped query per board, never one per row.
-import { markGuildWeeks, type Conn, type Db } from './shared.js';
+import { markGuildWeeks, realPlayer, type Conn, type Db } from './shared.js';
 import type { LedgerCursor as PageCursor } from './economy.js';
 import { after, audit, type StaffActionInput } from './staff.js';
 
@@ -63,7 +63,8 @@ export function scores(db: Db) {
 
   /**
    * Of these players, the ones a board may show: active members of the university who have a
-   * username and are not removed from this board (or from any of these boards). Maps each to their
+   * username, are real players (not load-test accounts) and are not removed from this board (or
+   * from any of these boards). Maps each to their
    * sort key (the lowercased username), which breaks ties the same way on every request.
    */
   async function eligible(tenantId: string, boardId: string | readonly string[], userIds: readonly string[], conn: Conn = db): Promise<Map<string, string>> {
@@ -72,7 +73,7 @@ export function scores(db: Db) {
     const rows = await conn.$queryRaw<Array<{ id: string; key: string }>>`
       SELECT u.id, u."handleKey" AS key
       FROM "Membership" m JOIN "User" u ON u.id = m."userId"
-      WHERE m."tenantId" = ${tenantId} AND m.status = 'active' AND u."handleKey" IS NOT NULL
+      WHERE m."tenantId" = ${tenantId} AND m.status = 'active' AND u."handleKey" IS NOT NULL AND NOT u."isSynthetic"
         AND m."userId" = ANY(${[...userIds]}::text[])
         AND NOT EXISTS (
           SELECT 1 FROM leaderboard_exclusions x
@@ -116,6 +117,7 @@ export function scores(db: Db) {
    * the UTC day it was placed (the rule migration 20261203090000 backfilled with) and in the season
    * (canvas) it was placed on. A play is a command: the other cells a Burst painted are events of
    * their own in the log and are not counted, exactly as the live tally counts one play per command.
+   * A load-test account's plays are not counted either, as the live tally never counts them.
    * Returns how many rows were wrong.
    * ponytail: a placement that commits while this runs can leave its day one off until the next
    * run, because a tally is written after its event; run it again, or at a quiet hour.
@@ -125,7 +127,7 @@ export function scores(db: Db) {
       db.$queryRaw<Array<{ n: number }>>`
         WITH truth AS (
           SELECT user_id, (created_at AT TIME ZONE 'UTC')::date AS day, min(tenant_id) AS tenant_id, count(*)::int AS score
-          FROM pixel_events WHERE type = 'PixelPlaced' AND burst_of IS NULL GROUP BY 1, 2
+          FROM pixel_events WHERE type = 'PixelPlaced' AND burst_of IS NULL AND ${realPlayer('user_id')} GROUP BY 1, 2
         ), fixed AS (
           INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
           SELECT user_id, 'quad', day, tenant_id, score FROM truth
@@ -141,7 +143,7 @@ export function scores(db: Db) {
       db.$queryRaw<Array<{ n: number }>>`
         WITH truth AS (
           SELECT user_id, canvas_id, min(tenant_id) AS tenant_id, min(created_at) AS first_at, max(created_at) AS last_at, count(*)::int AS score
-          FROM pixel_events WHERE type = 'PixelPlaced' AND burst_of IS NULL GROUP BY 1, 2
+          FROM pixel_events WHERE type = 'PixelPlaced' AND burst_of IS NULL AND ${realPlayer('user_id')} GROUP BY 1, 2
         ), fixed AS (
           INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at, score)
           SELECT user_id, 'quad', canvas_id, tenant_id, first_at, last_at, score FROM truth

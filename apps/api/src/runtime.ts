@@ -308,12 +308,18 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
             ...(authService ? { service: authService } : {}),
             sessionTtlSeconds: SESSION_TTL_SECONDS,
             cookieSecure: COOKIE_SECURE,
+            // Staging only (docs/TESTING.md "Synthetic accounts"); production hosts refuse it regardless.
+            ...(process.env['SYNTHETIC_SIGNIN_SECRET'] ? { syntheticSecret: process.env['SYNTHETIC_SIGNIN_SECRET'] } : {}),
           },
         }
       : {}),
   });
   if (!placement) {
     app.log.warn('DATABASE_URL is not set — placement routes are disabled (health only).');
+  }
+  const syntheticSecret = process.env['SYNTHETIC_SIGNIN_SECRET'];
+  if (syntheticSecret) {
+    app.log.warn(syntheticSecret.length >= 32 ? 'Load-test sign-in is ON (SYNTHETIC_SIGNIN_SECRET); production hosts still refuse it.' : 'SYNTHETIC_SIGNIN_SECRET is shorter than 32 characters; load-test sign-in stays off.');
   }
   if (mailWarning) {
     app.log.warn(mailWarning);
