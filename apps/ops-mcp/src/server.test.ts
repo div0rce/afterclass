@@ -51,6 +51,12 @@ describe('the MCP handshake and listing', () => {
     expect(await handle('null', TOOLS, deps)).toMatchObject({ error: { code: -32600 } });
     expect(await rpc('resources/list')).toMatchObject({ error: { code: -32601 } });
     expect(await rpc('tools/call', { name: 'drop_tables' })).toMatchObject({ error: { code: -32602 } });
+    for (const params of ['null', '[]', '"x"']) {
+      for (const method of ['initialize', 'tools/call']) {
+        const raw = `{"jsonrpc":"2.0","id":7,"method":"${method}","params":${params}}`;
+        expect(await handle(raw, TOOLS, deps)).toMatchObject({ id: 7, error: { code: -32602 } });
+      }
+    }
   });
 
   it('serves newline-delimited messages over a stream, writing only responses', async () => {

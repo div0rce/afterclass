@@ -13,7 +13,7 @@ interface Request {
   readonly jsonrpc?: unknown;
   readonly id?: string | number | null;
   readonly method?: unknown;
-  readonly params?: Record<string, unknown>;
+  readonly params?: unknown;
 }
 
 const reply = (id: Request['id'], result: unknown) => ({ jsonrpc: '2.0', id, result });
@@ -31,7 +31,12 @@ export async function handle(raw: string, tools: readonly Tool[], deps: ToolDeps
   if (typeof msg !== 'object' || msg === null) return fail(null, -32600, 'Invalid request');
   if (typeof msg.method !== 'string') return 'id' in msg ? fail(msg.id ?? null, -32600, 'Invalid request') : null;
   if (msg.id === undefined) return null; // a notification (notifications/initialized, cancelled): nothing to answer
-  const { id, method, params = {} } = msg;
+  const { id, method } = msg;
+  // `params` may be left out, but when present it must be an object: `null` or an array would make the reads below throw.
+  if (msg.params !== undefined && (typeof msg.params !== 'object' || msg.params === null || Array.isArray(msg.params))) {
+    return fail(id, -32602, 'Invalid params');
+  }
+  const params = (msg.params ?? {}) as Record<string, unknown>;
 
   switch (method) {
     case 'initialize': {
