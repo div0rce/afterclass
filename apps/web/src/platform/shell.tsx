@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation';
 import { Avatar, Sprite } from './pixels';
 import { PlayerProvider, usePlayer, type Player } from './player';
 import { AVATAR_YOU, ROOMS, TAB_YOU, roomOfPath, type RoomKey } from './rooms';
+import { SiteFoot } from './socials';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
 const BAR: readonly RoomKey[] = ['games', 'shop', 'scores', 'friends', 'guilds', 'events'];
@@ -112,6 +113,7 @@ function Frame({ children, home }: { readonly children: ReactNode; readonly home
     <>
       <TopBar focused={focused} home={home} />
       {home ? children : <main className="ac-page">{children}</main>}
+      {focused ? null : <SiteFoot />}
       {focused ? null : <TabBar />}
     </>
   );

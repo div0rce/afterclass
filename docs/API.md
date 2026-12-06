@@ -270,6 +270,8 @@ These run on the Afterclass account, not on one game. "Own university" means the
 | POST | `/api/v1/staff/tickets` ⁴ | admin | own university | `AdjustTicketsCommand` | `AdjustTicketsResponse` | 401,403,404,409,422,429 | `ECONOMY` |
 | POST | `/api/v1/staff/refunds` | admin | own university | `RefundItemCommand` | `RefundItemResponse` | 401,403,404,**409** (`not_bought`, `nothing_paid`),422,429 | `ECONOMY` |
 | GET | `/api/v1/staff/ledger` | admin | own university | `handle`, `before`, `limit` | `StaffLedgerResponse` | 401,403,404,422 | `ECONOMY` |
+| GET | `/api/v1/streak` | participant | own university | — | `StreakResponse` | 401,429 | `RETENTION` |
+| POST | `/api/v1/streak/freezes` ⁴ | participant | own university | `{expectedPrice?}` (refusal only: the charge is always the server's price) | `BuyFreezeResponse` (201) | 401,**409** (`full`, `insufficient`, `price_changed`),422,429 | `RETENTION` |
 
 No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells a retired item from an unknown one.
 
@@ -337,6 +339,7 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422,429 | `LEADERBOARDS` |
 | GET | `/api/v1/staff/activity` | moderator | own university | `before`, `limit` (1–100, default 50) | `StaffActivityResponse` (`staff_actions` recorded at this university, by its `tenant_id`: what, on what, who, why; `nextCursor`) | 401,403,422,429 | `MODERATION` |
 | GET | `/api/v1/staff/growth` | admin | own university; the operator: every university, or `campus` | `weeks` (1–52, default 12), `campus` (operator only; ignored for an admin) | `StaffGrowthResponse` (totals and shares with n and a 95% Wilson range; no person named; `no-store`) | 401,403,429 | `ANALYTICS` §13 |
+| POST | `/api/v1/shares` | participant | own university | `{surface}`: `invite`, `start` or `session` | `204`. Adds one to the day's `share` count for that surface at the player's university; who shared is not stored. 30 an hour per player (`shares`) | 401,403,415,422,429 | `ANALYTICS` §13 |
 | POST | `/api/v1/visits` | public | none | `{source?, medium?, campaign?}` (utm tags; anything outside the tag pattern is dropped) | `204`. Adds one to a day count; nothing about the caller is stored. 60 an hour per IP (`visits`) | 403,415,429 | `ANALYTICS` §13 |
 
 The desk's Guilds room (`/admin/guilds`) looks a guild up by its address through `GET /api/v1/guilds/{slug}`, which answers staff for a suspended guild too, and acts through the guild endpoint above: a guild can be suspended, restored or disbanded whether or not anyone reported it, and a suspended one can be found again to restore it. For admins the desk also opens Quad's game controls (`/moderation/quad` on the game host, `GAMEPLAY.md` §9); moderators do not see that door, and the API refuses them (`403`) anyway.

@@ -86,7 +86,9 @@ Budgets are **per tenant/canvas** and hold at the launch load tier (§17). Block
 - **Connection targets**: launch tier ≈ **10k+ concurrent connections per tenant** (stretch 25k+), horizontally scaled (§16).
 - **Fan-out latency**: B09.
 - **Batching/coalescing**: coalesce rapid deltas, especially to slow clients (`WEBSOCKETS.md` §14).
-- **Backpressure / slow-client**: bounded send buffers; coalesce → `ReconnectRequired`; never block the server.
+- **Backpressure / slow-client**: bounded send buffers; never block the server. Each socket's outbound buffer is capped at 1 MiB; a client over it is closed with 1013 and resyncs from the snapshot (`WEBSOCKETS.md` §14).
+- **Presence cost**: O(N) sends per canvas per second at most, whatever the join rate. Presence is broadcast at once on a quiet canvas, then coalesced to one trailing broadcast per second (`WEBSOCKETS.md` §16). Before this, every join and leave went to every subscriber, so N joins cost O(N²) sends.
+- **Reconnect storms**: clients back off exponentially (1 s to 30 s) with full jitter, so a deploy's reconnects spread over the window rather than landing together.
 
 ## 12. Cooldown Performance
 - **Recompute interval**: ~30–60 s (illustrative; `COOLDOWN.md`).

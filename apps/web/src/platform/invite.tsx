@@ -9,6 +9,8 @@ import type { platform } from '@quad/core';
 import { useApi } from './api';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
+import { copyLink, countShare, shareLink } from './share';
+import { Socials } from './socials';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, Tickets } from './ui';
 
 type Invites = platform.InvitesResponse;
@@ -17,35 +19,30 @@ type Game = NonNullable<Invites['game']>;
 const never = (): (() => void) => () => undefined;
 
 /** A link and the three ways to hand it over: the share sheet, a text message, the clipboard. */
-export function ShareLink({ link, message }: { readonly link: string; readonly message: string }): ReactElement {
+export function ShareLink({ link, message, surface }: { readonly link: string; readonly message: string; readonly surface: platform.ShareSurface }): ReactElement {
   // Only the browser knows; the server says no so the first paint matches.
   const canShare = useSyncExternalStore(never, () => typeof navigator.share === 'function', () => false);
   const [copied, setCopied] = useState<boolean | null>(null);
 
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
+  // A sheet that cannot open falls back to the clipboard, so either way can leave a copy behind.
+  const after = (r: 'shared' | 'cancelled' | 'copied' | 'failed'): void => {
+    if (r === 'copied' || r === 'failed') setCopied(r === 'copied');
+  };
 
   return (
     <div className="inv-share">
       <input className="ac-input inv-link" readOnly value={link} aria-label="Your invite link" onFocus={(e) => e.currentTarget.select()} />
       <div className="inv-actions">
         {canShare ? (
-          // Dismissing the share sheet rejects the promise; that is not an error.
-          <button type="button" className="ac-btn" onClick={() => void navigator.share({ text: message, url: link }).catch(() => undefined)}>
+          <button type="button" className="ac-btn" onClick={() => void shareLink(surface, message, link).then(after)}>
             Share
           </button>
         ) : null}
         {/* Opens the phone's own messages with the text ready. The player picks who, and sends it. */}
-        <a className={canShare ? 'ac-btn ac-btn--quiet' : 'ac-btn'} href={`sms:?&body=${encodeURIComponent(`${message} ${link}`)}`}>
+        <a className={canShare ? 'ac-btn ac-btn--quiet' : 'ac-btn'} href={`sms:?&body=${encodeURIComponent(`${message} ${link}`)}`} onClick={() => countShare(surface)}>
           Text a friend
         </a>
-        <button type="button" className="ac-btn ac-btn--quiet" onClick={() => void copy()}>
+        <button type="button" className="ac-btn ac-btn--quiet" onClick={() => void copyLink(surface, link).then(after)}>
           {copied ? <Sprite name="check" size={16} /> : null}
           {copied ? 'Copied' : 'Copy'}
         </button>
@@ -211,8 +208,9 @@ function YourLink({ invites }: { readonly invites: Invites }): ReactElement {
             ? `Drops a friend straight into ${name}. Fills a seat above, and moves your lifetime track when they are new.`
             : 'Brings a friend to Afterclass itself. Moves your lifetime track when they are new and play any game.'}
         </p>
-        <ShareLink key={link} link={link} message={useGame ? `Play ${name} with me on Afterclass:` : 'Come play on Afterclass with me:'} />
+        <ShareLink key={link} link={link} surface="invite" message={useGame ? `Play ${name} with me on Afterclass:` : 'Come play on Afterclass with me:'} />
         <p className="ac-dim ac-small">Sharing is up to you. Nothing in any game is locked behind it, and we never see your contacts.</p>
+        <Socials />
       </div>
     </Section>
   );

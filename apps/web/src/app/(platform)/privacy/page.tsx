@@ -23,6 +23,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Your scores in every game (points per day and per season, first and last played) and your ranks', 'Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2)', "Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked"],
   ['Invites: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played', 'Invite rewards, and growth measurement (see §2)', 'You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard'],
   ['Tickets: your balance and the full history of every ticket earned or spent, with its note (including a staff reason)', 'Running the ticket economy', 'You, and admins at your school. Never shown on your profile'],
+  ['Your streak: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid', 'Streaks, freezes, daily tasks and the comeback bonus', 'Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history'],
   ['Your locker: the items you own and the ones you wear', 'Cosmetics', 'What you own: only you. What you wear: on your player card'],
   ['Achievements you unlock, and their points', 'Rewards and the achievement points scoreboard', 'A summary (count, points, the 6 most recent) on your profile. The full list: only you'],
   ['Workshop submissions: the drawing, name, description, price, status and review notes, and your sales and earnings', 'The Workshop', "While waiting for review: you and staff. Once approved: everyone browsing your school's shop, with your handle. Sales and earnings: only you"],
@@ -33,7 +34,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Reports you file', 'Moderation', "A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it"],
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
   ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
-  ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day, kept against the inviter\'s invite code. No count holds the visitor\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens; visits are not tied to a school, so only the operator sees them'],
+  ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter\'s invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor\'s or player\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens and shares; visits are not tied to a school, so only the operator sees them'],
   ['Cookies (see §4)', 'Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once', 'Only your browser and our server'],
   ['Your IP address', 'Rate limiting and abuse prevention. Also saved with each text switch you turn on (above)', 'Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours)'],
   ['A keyed hash of your university email, if you ask for Afterclass at your school ("Add your school")', "So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it", 'Nobody. Only the number of confirmed students per school is public'],
@@ -76,7 +77,8 @@ export default function PrivacyPage(): React.ReactElement {
           We never take payment, so we hold no card or bank details. We don&apos;t use advertising or tracking
           cookies, run third-party analytics, or load third-party scripts; our fonts are served from our own site.
           The link in a text is our own: it records that it was opened and sets no cookie. Images in our emails load
-          from our own site, so opening one contacts our server.
+          from our own site, so opening one contacts our server. Our links to Afterclass on Instagram and TikTok are
+          plain links: nothing from either network loads on Afterclass, and they learn of you only if you follow one.
         </p>
         <p>
           Our server logs record each request&apos;s id, method, route pattern, status, timing and school. They
@@ -151,6 +153,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Your text choices (the consent record):</strong> kept permanently, including the IP address, so we can show what you agreed to and when. It can&apos;t be edited or deleted.</li>
           <li><strong>A number that replied STOP:</strong> kept on a stop list until that phone texts START, so the stop is honored even if the number is removed from the account.</li>
           <li><strong>Your ticket history:</strong> permanently. It can&apos;t be edited or deleted, so balances always add up.</li>
+          <li><strong>Your streak:</strong> kept with your account, one record that each play overwrites.</li>
           <li>
             <strong>Items you own, achievements, scores, invite records, event entries and notifications:</strong> kept
             with your account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it

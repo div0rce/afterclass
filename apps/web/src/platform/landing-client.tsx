@@ -5,6 +5,14 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { countdownParts } from './countdown';
+import { usePlayer } from './player';
+import { StreakStrip } from './streak';
+
+/** The streak line, for a signed-in player only; a visitor sees the page as it was. */
+export function SignedInStreak() {
+  const { player } = usePlayer();
+  return player ? <StreakStrip /> : null;
+}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 

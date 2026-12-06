@@ -133,15 +133,16 @@ export class CanvasClient {
     this.#scheduleRecovery(() => this.#reconnect());
   }
 
-  // Schedule a recovery attempt with exponential backoff + a cap + jitter, so a sustained outage does
-  // not hammer the API roughly once a second forever (thundering herd). The attempt counter resets on
-  // a successful snapshot load (#loadSnapshotAndFlush).
+  // Schedule a recovery attempt with exponential backoff + a cap + full jitter, so a sustained outage
+  // does not hammer the API roughly once a second forever, and a deploy that drops every client at
+  // once sees their reconnects spread over the whole window instead of arriving together (thundering
+  // herd). The attempt counter resets on a successful snapshot load (#loadSnapshotAndFlush).
   #scheduleRecovery(run: () => Promise<void>): void {
     if (this.#stopped) return;
     const base = this.#opts.reconnectDelayMs ?? 1000;
     const ceiling = Math.min(30_000, base * 2 ** this.#retryAttempt);
     this.#retryAttempt += 1;
-    const delay = ceiling / 2 + Math.random() * (ceiling / 2); // half-jittered: [ceiling/2, ceiling]
+    const delay = Math.random() * ceiling; // full jitter: uniform over [0, ceiling]
     const schedule = this.#opts.schedule ?? ((fn, ms) => setTimeout(fn, ms));
     schedule(() => {
       void run();
