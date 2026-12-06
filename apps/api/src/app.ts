@@ -86,6 +86,8 @@ export interface BuildAppOptions {
     readonly service?: AuthService;
     readonly sessionTtlSeconds?: number;
     readonly cookieSecure?: boolean;
+    /** Enables load-test sign-in off production (docs/TESTING.md "Synthetic accounts"). At least 32 characters. */
+    readonly syntheticSecret?: string;
   };
   /** The Afterclass platform layer (accounts, tickets, social). Needs `placement` and `auth`. */
   readonly platform?: {
@@ -220,6 +222,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
         sessionTtlSeconds,
         cookieSecure,
         rateLimit: authRateLimit,
+        // A short secret is no secret: the endpoint stays off rather than guessable.
+        ...(opts.auth.syntheticSecret && opts.auth.syntheticSecret.length >= 32 ? { syntheticSecret: opts.auth.syntheticSecret } : {}),
         ...(accounts ? { isOnboarded: async (userId: string) => (await accounts.get(userId))?.onboarded ?? false } : {}),
       }),
     );

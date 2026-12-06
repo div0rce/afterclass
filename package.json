@@ -20,6 +20,7 @@
     "format": "turbo run format",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "load:gate": "node scripts/load-gate.mjs",
+    "load:sockets": "node scripts/load/socket-load.mjs",
     "dr:drill": "bash scripts/dr-drill.sh",
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:invariants": "node scripts/check-invariants.mjs",

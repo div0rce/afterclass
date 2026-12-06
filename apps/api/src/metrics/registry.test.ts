@@ -11,6 +11,8 @@ describe('MetricsRegistry', () => {
     expect(out).toContain('# TYPE http_requests_total counter');
     expect(out).toContain('http_requests_total{method="GET",route="/api/v1/players/:handle",status="200"} 2');
     expect(out).toContain('http_requests_total{method="POST",route="/api/v1/reports",status="201"} 1');
+    expect(out).toMatch(/^process_resident_memory_bytes [1-9]\d*$/m);
+    expect(out).toMatch(/^nodejs_heap_used_bytes [1-9]\d*$/m);
   });
 
   it('escapes quotes and backslashes in label values', () => {

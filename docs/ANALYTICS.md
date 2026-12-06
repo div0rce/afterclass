@@ -96,7 +96,7 @@ Built, first party and aggregate only: no third-party script, no fingerprint, no
 
 A tag is kept only if it matches `^[a-z0-9][a-z0-9._-]{0,39}$` after lowercasing (`platform.cleanTags` in `@quad/core`), so an address, a name or free text pasted into a link is dropped and never stored. A counter row has no column that could hold a person: day, campus, metric, key, count.
 
-Counts are estimates of arrivals, not of people: one browser is one visit until it closes, so a second visit the same day is missed and two browsers are two visits; a blocked script is none, and an invite opened by a signed-in player may be missed if another request cleared `ac_ref` first. Load-test accounts are left out: `ops_signups` skips any account whose `isSynthetic` is true (`TESTING.md`), and reads that column through the row so the view is right before and after the column exists.
+Counts are estimates of arrivals, not of people: one browser is one visit until it closes, so a second visit the same day is missed and two browsers are two visits; a blocked script is none, and an invite opened by a signed-in player may be missed if another request cleared `ac_ref` first. Synthetic load-test accounts (`isSynthetic`, `TESTING.md` §8b) are left out of the sign-up rows the report is built from: `ops_signups` skips them, and reads that column through the row so the view is right before and after the column exists. Visits are counted before anyone signs in, so a load run that loads pages would add visits.
 
 ### 13.2 The report: `GET /api/v1/staff/growth`
 

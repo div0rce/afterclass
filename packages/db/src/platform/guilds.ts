@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from './shared.js';
-import { ROSTERS, isUniqueViolation } from './shared.js';
+import { ROSTERS, isUniqueViolation, realPlayer } from './shared.js';
 import { applyLedger } from './economy.js';
 import { notify } from './progress.js';
 import { audit } from './staff.js';
@@ -215,6 +215,7 @@ export function guilds(db: Db) {
         JOIN "Membership" m ON m."userId" = d.user_id AND m."tenantId" = d.tenant_id AND m.status = 'active'
         WHERE d.tenant_id = ${tenantId} AND d.game_id = ${gameId} AND d.day >= ${from}::date
           AND (${until}::date IS NULL OR d.day <= ${until}::date)
+          AND ${realPlayer('d.user_id')}
           AND NOT EXISTS (
             SELECT 1 FROM leaderboard_exclusions x
             WHERE x.tenant_id = d.tenant_id AND x.user_id = d.user_id AND x.lifted_at IS NULL AND x.board_id = ANY(${boards}::text[]))

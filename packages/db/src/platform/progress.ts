@@ -248,9 +248,9 @@ export function progress(db: Db) {
     return new Map(rows.map((r) => [r.achievement_id, Number(r.n)]));
   }
 
-  /** Active players of a university: what "held by x% of players" is a share of. */
+  /** Active players of a university: what "held by x% of players" is a share of. Load-test accounts are not players. */
   async function activePlayers(tenantId: string): Promise<number> {
-    return db.membership.count({ where: { tenantId, status: 'active' } });
+    return db.membership.count({ where: { tenantId, status: 'active', user: { isSynthetic: false } } });
   }
 
   return {

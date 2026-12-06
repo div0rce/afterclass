@@ -419,8 +419,11 @@ export interface PlacementRepository {
   listRecentCanvasPlacements(canvasId: string, limit: number): Promise<readonly RecentPlacementRow[]>;
   /** The user's ACTIVE membership role in the tenant, or null (suspended/banned/none) — for auth. */
   findActiveMembership(tenantId: string, userId: string): Promise<{ role: string } | null>;
-  /** Find or create a user by email (DC3); a placeholder public handle is generated for new users. */
-  findOrCreateUserByEmail(email: string): Promise<{ id: string; created: boolean }>;
+  /**
+   * Find or create a user by email (DC3); a placeholder public handle is generated for new users.
+   * `synthetic` creates a load-test account, and refuses an existing account that is not one.
+   */
+  findOrCreateUserByEmail(email: string, synthetic?: boolean): Promise<{ id: string; created: boolean }>;
   /** Ensure a membership exists (active for new users); NEVER re-activates a suspended/banned one. */
   ensureActiveMembership(tenantId: string, userId: string, role: string): Promise<void>;
   /** A user's public identity (DC2 handle/displayName) for session reflection, or null. */
@@ -895,13 +898,14 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         select: { id: true, status: true },
       });
       if (!c || c.status !== 'archived') return null;
-      // Per-user placement counts for the term.
-      const groups = await prisma.pixelEvent.groupBy({
+      // Per-user placement counts for the term. Load-test accounts are not participants and never
+      // top placers (docs/TESTING.md "Synthetic accounts"); their pixels still count as placements.
+      const placed = { canvasId: c.id, type: 'PixelPlaced', burstOf: null };
+      const [totalPlacements, groups] = await Promise.all([prisma.pixelEvent.count({ where: placed }), prisma.pixelEvent.groupBy({
         by: ['actorUserId'],
-        where: { canvasId: c.id, type: 'PixelPlaced', burstOf: null },
+        where: { ...placed, actor: { isSynthetic: false } },
         _count: { _all: true },
-      });
-      const totalPlacements = groups.reduce((sum, g) => sum + g._count._all, 0);
+      })]);
       const participants = groups.length;
       // Top placers: busiest first, DC2-eligible (active member + public handle), up to 5. Resolve
       // eligibility for ALL placers in ONE query (no N+1), then pick the top 5 eligible by count.
@@ -944,12 +948,18 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
       return { role: m.role };
     },
 
-    async findOrCreateUserByEmail(email) {
+    async findOrCreateUserByEmail(email, synthetic = false) {
       // Canonicalize so case/whitespace variants map to one account. `created` is true only for the
       // request that actually inserted the row (a concurrent sign-in loses the unique race and reads
       // the winner back), which is what makes "new account" rewards and referral credit exactly-once.
       const normalized = email.trim().toLowerCase();
-      const existing = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true } });
+      // A real account is never turned into a load-test one: its history would vanish from the boards.
+      const found = async () => {
+        const row = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true, isSynthetic: true } });
+        if (row && synthetic && !row.isSynthetic) throw new Error('not a synthetic account');
+        return row;
+      };
+      const existing = await found();
       if (existing) return { id: existing.id, created: false };
       for (let attempt = 0; attempt < 4; attempt++) {
         const handle = `user_${randomBytes(5).toString('hex')}`;
@@ -961,13 +971,14 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
               handleKey: handle,
               referralCode: randomBytes(5).toString('hex').toUpperCase(),
               status: 'active',
+              ...(synthetic ? { isSynthetic: true } : {}),
             },
             select: { id: true },
           });
           return { id: user.id, created: true };
         } catch (e) {
           if (!e || typeof e !== 'object' || (e as { code?: string }).code !== 'P2002') throw e;
-          const winner = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true } });
+          const winner = await found();
           if (winner) return { id: winner.id, created: false };
           // otherwise the clash was on the generated username or invite code: try fresh ones
         }
