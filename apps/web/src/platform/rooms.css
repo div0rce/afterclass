@@ -66,6 +66,12 @@
   min-width: 0;
   margin: 0;
   font: inherit;
+  overflow: hidden;
+}
+
+/* A block, so the link clips as it does in every other bar instead of painting over the room links. */
+.ac-bar-name .ac-bar-mark {
+  display: block;
 }
 
 /* On a phone the name scales with the screen so balance, bell and account all stay on it. */
