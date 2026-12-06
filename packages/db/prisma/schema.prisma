@@ -378,6 +378,7 @@ model LedgerEntry {
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
   @@index([kind, createdAt])
+  @@index([userId, kind, refId], map: "ledger_entries_user_kind_ref_idx")
   @@map("ledger_entries")
 }
 
@@ -412,6 +413,7 @@ model Item {
 
   @@index([status, kind])
   @@index([creatorUserId])
+  @@index([tenantId, status, createdAt], map: "items_tenant_status_idx")
   @@map("items")
 }
 
@@ -692,6 +694,14 @@ model Event {
   cashPrizeCents       Int       @default(0) @map("cash_prize_cents")
   createdByUserId      String    @map("created_by_user_id")
   finalizedAt          DateTime? @map("finalized_at")
+  // Only a major event may ask for a text before it starts.
+  major                Boolean   @default(false)
+  // Each set once: the bracket was drawn, the reminder texts were asked for, the start was announced.
+  seededAt             DateTime? @map("seeded_at")
+  remindedAt           DateTime? @map("reminded_at")
+  startedAt            DateTime? @map("started_at")
+  // Set when it is published: a draft cancelled before then stays hidden from players.
+  publishedAt          DateTime? @map("published_at")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
@@ -854,6 +864,8 @@ model SchoolInterest {
 // What staff did, for the record. Append-only: the database rejects UPDATE and DELETE.
 model StaffAction {
   id         String   @id @default(cuid())
+  /// The university it happened at; null for platform-wide work (schools).
+  tenantId   String?  @map("tenant_id")
   actorId    String   @map("actor_id")
   action     String
   targetType String   @map("target_type")
@@ -865,6 +877,7 @@ model StaffAction {
 
   @@index([targetType, targetId, createdAt])
   @@index([actorId, createdAt])
+  @@index([tenantId, createdAt])
   @@map("staff_actions")
 }
 

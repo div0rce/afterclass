@@ -9,6 +9,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     /** Quad's gameplay service, present when placement is wired. The listener calls `quad.tick()`. */
     quad?: Game;
+    /** Take every timed event step that is due. Present when the platform layer is. */
+    runEvents?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */

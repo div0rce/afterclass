@@ -672,7 +672,8 @@ describe('staff', () => {
     expect(mine.equipped).toEqual({});
     expect(mine.card).toEqual({ handle: 'ana' });
     expect((await history(ana)).body.data[0]).toMatchObject({ kind: 'shop.refund', amount: 100, balance: 500, memo: 'Hat: Bought by mistake' });
-    expect((await ledgerOf(dean, 'ana')).body.data[0]).toMatchObject({ kind: 'shop.refund', by: 'dean' });
+    // Support sees which item a purchase line bought, so a refund can name it.
+    expect((await ledgerOf(dean, 'ana')).body.data.slice(0, 2)).toMatchObject([{ kind: 'shop.refund', by: 'dean' }, { kind: 'shop.purchase', itemId: 'hat' }]);
 
     // The old purchase is spent: its key cannot bring the item back for nothing.
     const replay = await buy(ana, 'hat', 'first-buy');
@@ -703,6 +704,18 @@ describe('staff', () => {
     expect((await refund(dean, { handle: 'ana', itemId: 'gift' })).status).toBe(422);
     expect((await locker(ana)).items.frame).toHaveLength(1);
     expect(await balance(ana)).toBe(0);
+  });
+
+  it('commits an adjustment and its record together, or neither', async () => {
+    // A record that cannot be written (no such staff member) takes the adjustment down with it.
+    const broken = { tenantId: TENANT_ID, actorId: 'usr_missing', action: 'tickets.adjust', targetType: 'player', targetId: ana.userId };
+    const input = { userId: ana.userId, delta: 50, kind: 'adjustment', idempotencyKey: 'adjust:atomic', refType: 'staff', refId: dean.userId, memo: 'Test' };
+    await expect(platformRepo.economy.apply(input, undefined, new Date(), broken)).rejects.toThrow();
+    expect(await balance(ana)).toBe(0);
+    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'adjustment' } })).toBe(0);
+
+    expect((await adjust(dean, { handle: 'ana', delta: 50, reason: 'Make-good' })).status).toBe(200);
+    expect(await prisma.staffAction.findMany({ where: { action: 'tickets.adjust' }, select: { tenantId: true, actorId: true } })).toEqual([{ tenantId: TENANT_ID, actorId: dean.userId }]);
   });
 });
 

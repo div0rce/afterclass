@@ -9,7 +9,7 @@ import { api, useApi } from '@/platform/api';
 import { Sprite, type SpriteName } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { ROOMS, type RoomKey } from '@/platform/rooms';
-import { seg, timeAgo } from '@/platform/social';
+import { ordinal, seg, timeAgo } from '@/platform/social';
 import { Empty, Gate, Room, roomStyle } from '@/platform/ui';
 
 type Data = platform.NotificationEntry['data'];
@@ -27,6 +27,10 @@ const who = (data: Data): string => (data['handle'] ? `@${text(data, 'handle')}`
 const tickets = (data: Data): string => (Number(data['tickets']) > 0 ? ` (+${Number(data['tickets']).toLocaleString('en-US')} tickets)` : '');
 const guildOf = (data: Data): string => text(data, 'guild', 'a guild');
 const guildPage = (data: Data): string => (data['slug'] ? `/guilds/${seg(text(data, 'slug'))}` : '/guilds');
+
+const eventOf = (data: Data): string => text(data, 'title', 'An event');
+const eventPage = (data: Data): string => (data['slug'] ? `/events/${seg(text(data, 'slug'))}` : '/events');
+const note = (data: Data): string => (data['note'] ? `. Staff said: ${text(data, 'note')}` : '');
 
 const GUILD_ROLE: Readonly<Record<string, string>> = { owner: 'the owner', officer: 'an officer', member: 'a member' };
 
@@ -53,6 +57,18 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
     href: '/invite',
   }),
   'invite.goal': (d) => ({ room: 'invite', text: `Invite goal reached. Your reward is unlocked${tickets(d)}`, href: '/invite' }),
+  'event.started': (d) => ({ room: 'events', text: `${eventOf(d)} has started. You are in`, href: eventPage(d) }),
+  'event.results': (d) => ({
+    room: 'events',
+    icon: 'trophy',
+    text: `Results are in for ${eventOf(d)}${Number(d['rank']) > 0 ? `. You placed ${ordinal(Number(d['rank']))}` : ''}`,
+    href: eventPage(d),
+  }),
+  'event.prize': (d) => ({ room: 'events', icon: 'trophy', text: `You won a prize in ${eventOf(d)}${tickets(d)}`, href: eventPage(d) }),
+  'event.cancelled': (d) => ({ room: 'events', text: `${eventOf(d)} was cancelled`, href: eventPage(d) }),
+  'workshop.approve': (d) => ({ room: 'workshop', icon: 'check', text: `${text(d, 'name', 'Your drawing')} was approved. It is in the shop`, href: '/workshop' }),
+  'workshop.reject': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was not approved${note(d)}`, href: '/workshop' }),
+  'workshop.remove': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was taken out of the shop${note(d)}`, href: '/workshop' }),
   achievement: (d) => ({
     room: 'achievements',
     text: `Achievement unlocked: ${text(d, 'name', 'a new one')}${Number(d['tickets']) > 0 ? ` (+${Number(d['tickets']).toLocaleString('en-US')} tickets)` : ''}`,

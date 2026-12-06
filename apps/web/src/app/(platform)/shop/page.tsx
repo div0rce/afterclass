@@ -9,6 +9,7 @@ import type { platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
 import { ItemArt, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
+import { useReport } from '@/platform/social';
 import { Empty, Gate, Notice, Pills, Room, Section, SignInLink, Tickets } from '@/platform/ui';
 import { BigCard, KIND_LABEL, KINDS, Tile, rarityOf, wearing } from '@/platform/wardrobe';
 
@@ -84,7 +85,9 @@ function Preview({
   now,
   onClose,
   onChange,
+  onReport,
 }: {
+  readonly onReport: () => void;
   readonly item: platform.ShopItem;
   readonly player: Player | null;
   readonly wallet: platform.WalletResponse | null;
@@ -339,6 +342,12 @@ function Preview({
         {tried ? <BigCard card={tried.card} banner={tried.banner} caption="You, wearing it" /> : null}
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {action}
+        {/* A student made this one: anyone but its maker can flag it for staff to look at. */}
+        {item.creator && player && item.creator !== player.card.handle ? (
+          <button type="button" className="ac-link ac-dim ac-small" onClick={onReport}>
+            Report this item
+          </button>
+        ) : null}
       </div>
     </dialog>
   );
@@ -350,6 +359,7 @@ export default function ShopPage(): ReactElement {
   const wallet = useApi<platform.WalletResponse>(player ? '/api/v1/wallet' : null);
   const [shelf, setShelf] = useState<Shelf>('all');
   const [open, setOpen] = useState<string | null>(null);
+  const reporting = useReport();
   // Read the clock once: "ends in" stays put while the page is open.
   const [now] = useState(() => Date.now());
 
@@ -427,7 +437,19 @@ export default function ShopPage(): ReactElement {
           </>
         )}
       </Gate>
-      {selected ? <Preview key={selected.id} item={selected} player={player ?? null} wallet={wallet.data ?? null} now={now} onClose={() => setOpen(null)} onChange={changed} /> : null}
+      {selected ? (
+        <Preview
+          key={selected.id}
+          item={selected}
+          player={player ?? null}
+          wallet={wallet.data ?? null}
+          now={now}
+          onClose={() => setOpen(null)}
+          onChange={changed}
+          onReport={() => reporting.report('item', selected.id, selected.name)}
+        />
+      ) : null}
+      {reporting.dialog}
     </Room>
   );
 }

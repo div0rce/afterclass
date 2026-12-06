@@ -50,9 +50,11 @@ import { makeProfileRoutes } from './platform/profile.js';
 import { makeAchievementRoutes } from './platform/achievements.js';
 import { makeScoreRoutes } from './platform/scores.js';
 import { makeEconomyRoutes } from './platform/economy.js';
+import { makeEventRoutes, runEvents } from './platform/events.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { recordPlay } from './platform/play.js';
+import { makeWorkshopRoutes } from './platform/workshop.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
@@ -235,6 +237,11 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeAchievementRoutes(platform));
     await app.register(makeScoreRoutes(platform));
     await app.register(makeEconomyRoutes(platform));
+    await app.register(makeEventRoutes(platform));
+    // The listener's timer takes the timed event steps (bracket draws, start notices) through this.
+    const events = platform;
+    app.decorate('runEvents', () => runEvents(events));
+    await app.register(makeWorkshopRoutes(platform));
     await app.register(makeTextRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));
   }

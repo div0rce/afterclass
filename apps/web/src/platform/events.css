@@ -1,0 +1,638 @@
+/* apps/web — the events room (ev-*): events as ticket stubs, one event's stage with its clock, and
+   a bracket that shows one round at a time on a phone. Rows, cards and buttons are the kit's. */
+
+/* ---- The list: every event is a ticket ------------------------------------------------------------- */
+
+.ev-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  min-height: 118px;
+  border-radius: 18px;
+  background: var(--deck);
+  text-decoration: none;
+  overflow: hidden;
+  transition: transform 90ms ease-out;
+}
+
+/* The tear line: two bites out of the edge where the stub meets the ticket. */
+.ev-card::before,
+.ev-card::after {
+  position: absolute;
+  left: 79px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--night);
+  content: '';
+}
+
+.ev-card::before {
+  top: -9px;
+}
+
+.ev-card::after {
+  bottom: -9px;
+}
+
+.ev-stub {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 10px 6px;
+  border-right: 3px dashed var(--night);
+  background: var(--deck-2);
+  color: var(--paper);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Something you can act on right now wears the room's color. */
+.ev-card[data-state='live'] .ev-stub,
+.ev-card[data-state='registration'] .ev-stub {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ev-card[data-state='completed'],
+.ev-card[data-state='cancelled'] {
+  min-height: 96px;
+}
+
+.ev-card[data-state='cancelled'] .ev-card-title {
+  text-decoration: line-through;
+}
+
+.ev-card-body {
+  display: grid;
+  gap: 4px;
+  align-content: center;
+  min-width: 0;
+  padding: 14px 16px 14px 18px;
+}
+
+.ev-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.ev-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 6px;
+  background: #ff4d4d;
+  color: #fff;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ev-live::before {
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  content: '';
+  animation: ev-blink 1.1s steps(2, jump-none) infinite;
+}
+
+@keyframes ev-blink {
+  to {
+    opacity: 0.2;
+  }
+}
+
+.ev-card-title {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.2rem, 4.6vw, 1.5rem);
+  font-weight: 400;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+.ev-when {
+  color: var(--room);
+  font-weight: 800;
+}
+
+.ev-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.ev-facts .ac-tix {
+  color: var(--ticket);
+}
+
+.ev-in,
+.ev-out {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ev-in {
+  background: var(--good);
+  color: var(--ink);
+}
+
+.ev-out {
+  background: var(--bad);
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .ev-card:hover {
+    transform: translateY(-3px);
+  }
+}
+
+/* ---- One event: the stage --------------------------------------------------------------------------- */
+
+.ev-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.ev-crumbs a {
+  color: var(--paper);
+  text-underline-offset: 3px;
+}
+
+.ev-stage {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 2.4vw, 26px);
+  border: 3px solid var(--line);
+  border-radius: 22px;
+  background: var(--deck);
+}
+
+.ev-stage[data-state='live'],
+.ev-stage[data-state='registration'] {
+  border-color: var(--room);
+}
+
+.ev-stage-main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ev-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-track li {
+  padding: 8px 4px;
+  border-radius: 8px;
+  background: var(--night);
+  color: #6f76a8;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.ev-track li[data-done] {
+  background: var(--deck-2);
+  color: var(--paper);
+}
+
+.ev-track li[aria-current] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ev-clock {
+  display: grid;
+  gap: 8px;
+}
+
+.ev-clock-label {
+  font-weight: 800;
+}
+
+.ev-digits {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 460px;
+}
+
+.ev-digits span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 2px 9px;
+  border-radius: 14px;
+  background: var(--night);
+  color: var(--dim);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ev-digits b {
+  color: var(--paper);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.9rem, 9vw, 3rem);
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-stage[data-state='live'] .ev-digits b {
+  color: var(--room);
+}
+
+.ev-verdict {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.3rem, 5vw, 1.8rem);
+  line-height: 1.1;
+}
+
+.ev-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+/* The one thing to do here: as wide as the thumb can reach, and taller than any other button. */
+.ev-enter {
+  min-height: 56px;
+  font-size: 1.15rem;
+}
+
+.ev-entered {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  color: var(--good);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.ev-refusal {
+  flex: 1 1 100%;
+  padding: 10px 14px;
+  border-left: 4px solid var(--dim);
+  border-radius: 0 10px 10px 0;
+  background: var(--deck-2);
+  font-weight: 700;
+}
+
+.ev-refusal a {
+  text-underline-offset: 3px;
+}
+
+/* ---- Standings -------------------------------------------------------------------------------------- */
+
+.ev-row {
+  flex-wrap: nowrap;
+}
+
+.ev-row .ac-player {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.ev-row .ac-row-end {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.ev-row[data-first] {
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: none;
+}
+
+.ev-row[data-first] .ac-player-sub,
+.ev-row[data-first] .ac-tix {
+  color: inherit;
+}
+
+.ev-row[data-first] :focus-visible {
+  outline-color: var(--room-ink);
+}
+
+.ev-guild {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 22%;
+  background: var(--deck-2);
+  color: var(--paper);
+}
+
+.ev-prize {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  font-weight: 800;
+}
+
+.ev-prize .ac-tix {
+  color: var(--ticket);
+}
+
+.ev-prize-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.ev-prize-item > span {
+  display: block;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--night);
+  overflow: hidden;
+}
+
+/* In a narrow row the prize is the tickets; the item's name is on the prize list. */
+.ev-row .ev-prize-item {
+  font-size: 0;
+  gap: 0;
+}
+
+/* ---- Prizes, rules, times --------------------------------------------------------------------------- */
+
+.ev-prizes {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border-radius: 18px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.ev-prizes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  background: var(--deck);
+}
+
+.ev-place {
+  --medal: var(--deck-2);
+
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--medal);
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.05rem;
+}
+
+.ev-prizes li[data-rank='1'] .ev-place {
+  --medal: #ffd635;
+}
+
+.ev-prizes li[data-rank='2'] .ev-place {
+  --medal: #c9cde6;
+}
+
+.ev-prizes li[data-rank='3'] .ev-place {
+  --medal: #d99255;
+}
+
+.ev-prizes li:not([data-rank='1'], [data-rank='2'], [data-rank='3']) .ev-place {
+  color: var(--paper);
+}
+
+.ev-rules {
+  margin: 0;
+  list-style: none;
+}
+
+.ev-rules li {
+  position: relative;
+  padding-left: 22px;
+}
+
+.ev-rules li::before {
+  position: absolute;
+  top: 0.42em;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  background: var(--room);
+  content: '';
+}
+
+.ev-times {
+  gap: 0;
+  margin: 0;
+}
+
+.ev-times > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 2px solid var(--line);
+  font-weight: 700;
+}
+
+.ev-times > div:last-child {
+  border-bottom: 0;
+}
+
+.ev-times > div[data-past] {
+  color: #6f76a8;
+}
+
+.ev-times dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* ---- The bracket ------------------------------------------------------------------------------------ */
+
+.ev-bracket-wrap {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ev-bracket {
+  display: grid;
+  gap: 10px;
+}
+
+/* On a phone only the picked round is on the page. */
+.ev-round:not([data-open]) {
+  display: none;
+}
+
+.ev-round {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ev-round h3 {
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ev-round ol {
+  display: grid;
+  gap: 8px;
+  align-content: space-around;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-match {
+  display: grid;
+  gap: 2px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.ev-match[data-status='ready'] {
+  box-shadow: inset 4px 0 0 var(--room);
+}
+
+.ev-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 12px;
+  background: var(--deck);
+  color: var(--dim);
+  font-weight: 700;
+}
+
+.ev-match[data-status='ready'] .ev-side,
+.ev-side[data-won] {
+  color: var(--paper);
+}
+
+.ev-side[data-won] {
+  background: var(--deck-2);
+  font-weight: 800;
+}
+
+.ev-side[data-won] .ac-sprite {
+  flex: none;
+  color: var(--good);
+}
+
+.ev-side[data-you] {
+  box-shadow: inset 4px 0 0 var(--room);
+}
+
+.ev-side-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-seed {
+  flex: none;
+  min-width: 22px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: var(--night);
+  color: var(--dim);
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* ---- Wider screens ---------------------------------------------------------------------------------- */
+
+@media (min-width: 860px) {
+  .ev-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ev-stage {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .ev-entry {
+    justify-content: flex-end;
+  }
+
+  .ev-round-pick {
+    display: none;
+  }
+
+  .ev-bracket {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .ev-round:not([data-open]) {
+    display: grid;
+  }
+}

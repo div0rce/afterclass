@@ -2,9 +2,10 @@
 // shop item; moderators see the queue for their own university and act on it. Every staff action
 // needs a reason and is written to the append-only record of the thing it touched.
 import type { FastifyPluginAsync } from 'fastify';
-import type { platform as contracts } from '@quad/core';
+import type { art, platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
-import { body, cleanText, fail, noStore, param, query, requireAccount, requireStaff } from './http.js';
+import { readCursor, nextCursor } from './economy.js';
+import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff, toCard } from './http.js';
 
 const TARGETS: readonly contracts.ReportTarget[] = ['item', 'guild', 'player'];
 const REASONS: readonly contracts.ReportReason[] = ['abuse', 'impersonation', 'copyright', 'spam', 'other'];
@@ -12,6 +13,9 @@ const REASONS: readonly contracts.ReportReason[] = ['abuse', 'impersonation', 'c
 export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
   const report = { preHandler: platform.limit('report-content', 20, 3600) };
+  // Per staff account: the desk reads a page at a time, and acts one thing at a time.
+  const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
+  const act = { preHandler: platform.limit('staff-act', 60, 60) };
 
   return async (app) => {
     app.post('/api/v1/reports/content', report, async (request, reply) => {
@@ -39,7 +43,7 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       return reply.status(202).send({ received: true });
     });
 
-    app.get('/api/v1/staff/reports', async (request, reply) => {
+    app.get('/api/v1/staff/reports', desk, async (request, reply) => {
       const account = requireStaff(request, reply);
       if (!account) return reply;
       const status = query(request)['status'] === 'resolved' ? 'resolved' : query(request)['status'] === 'dismissed' ? 'dismissed' : 'open';
@@ -52,36 +56,85 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       for (const r of rows) {
         let target = r.targetId;
         let label = r.targetId;
+        // The reported thing itself goes along, so staff judge what they can see and not a name.
+        let shown: Pick<contracts.StaffReport, 'card' | 'guild' | 'item'> = {};
         if (r.targetType === 'guild') {
           const g = guilds.find((x) => x.id === r.targetId);
-          if (g) [target, label] = [g.slug, g.name];
+          if (g) {
+            [target, label] = [g.slug, g.name];
+            shown = { guild: { name: g.name, ...(g.tag ? { tag: g.tag } : {}), ...(g.description ? { description: g.description } : {}), status: g.status } };
+          }
         } else if (r.targetType === 'player') {
-          const handle = cards.get(r.targetId)?.handle;
-          if (handle) [target, label] = [handle, `@${handle}`];
+          const card = cards.get(r.targetId);
+          if (card) {
+            [target, label] = [card.handle, `@${card.handle}`];
+            shown = { card: toCard(card) };
+          }
         } else {
-          label = (await repo.economy.getItem(r.targetId))?.name ?? r.targetId;
+          const item = await repo.economy.getItem(r.targetId);
+          if (item) {
+            label = item.name;
+            shown = {
+              item: {
+                kind: item.kind as art.ItemKind, name: item.name, ...(item.description ? { description: item.description } : {}), art: item.art as art.ItemArt,
+                status: item.status, source: item.source, ...(item.creatorHandle ? { creator: item.creatorHandle } : {}),
+              },
+            };
+          }
         }
         const reporter = cards.get(r.reporterUserId)?.handle;
         reports.push({
           id: r.id, targetType: r.targetType as contracts.ReportTarget, target, label, reason: r.reason as contracts.ReportReason,
-          ...(r.note ? { note: r.note } : {}), ...(reporter ? { reporter } : {}), at: r.createdAt.toISOString(),
+          ...(r.note ? { note: r.note } : {}), ...(reporter ? { reporter } : {}), at: r.createdAt.toISOString(), ...shown,
         });
       }
       noStore(reply);
       return reply.send({ reports } satisfies contracts.StaffReportsResponse);
     });
 
-    app.post('/api/v1/staff/reports/:id', async (request, reply) => {
+    app.post('/api/v1/staff/reports/:id', act, async (request, reply) => {
       const account = requireStaff(request, reply);
       if (!account) return reply;
       const status = body(request)['status'];
       if (status !== 'resolved' && status !== 'dismissed') return fail(reply, request, 422, 'VALIDATION_ERROR', 'A report is closed as "resolved" or "dismissed".');
-      const closed = await repo.staff.resolveReport({ tenantId: account.tenantId, id: param(request, 'id'), status, byUserId: account.userId, now: platform.now() });
-      return closed ? reply.send({ status }) : fail(reply, request, 404, 'NOT_FOUND', 'That report is not open.');
+      const id = param(request, 'id');
+      const closed = await repo.staff.resolveReport({ tenantId: account.tenantId, id, status, byUserId: account.userId, now: platform.now() });
+      if (!closed) return fail(reply, request, 404, 'NOT_FOUND', 'That report is not open.');
+      return reply.send({ status });
+    });
+
+    // What this university's staff did lately, on anything: the desk's activity list.
+    app.get('/api/v1/staff/activity', desk, async (request, reply) => {
+      const account = requireStaff(request, reply);
+      if (!account) return reply;
+      const q = query(request);
+      const limit = intParam(q['limit'], 50, 1, 100);
+      const before = q['before'] ? readCursor(q['before']) : undefined;
+      if (before === null) return fail(reply, request, 422, 'VALIDATION_ERROR', '`before` must be a cursor from an earlier page.');
+      // One more than asked for says whether there is a next page.
+      const found = await repo.staff.activity(account.tenantId, limit + 1, before);
+      const rows = found.slice(0, limit);
+      const cards = await repo.accounts.cards(rows.map((r) => r.actorId));
+      const text = (details: unknown, key: string): string | undefined => {
+        const value = details && typeof details === 'object' ? (details as Record<string, unknown>)[key] : undefined;
+        return typeof value === 'string' && value ? value : undefined;
+      };
+      noStore(reply);
+      return reply.send({
+        entries: rows.map((r) => {
+          const by = cards.get(r.actorId)?.handle;
+          const reason = text(r.details, 'reason');
+          return {
+            id: r.id, action: r.action, targetType: r.targetType, target: text(r.details, 'label') ?? r.targetId,
+            ...(by ? { by } : {}), ...(reason ? { reason } : {}), at: r.createdAt.toISOString(),
+          };
+        }),
+        nextCursor: nextCursor(found, limit),
+      } satisfies contracts.StaffActivityResponse);
     });
 
     // Suspend takes a guild out of sight until its owner fixes it; restore brings it back; disband ends it.
-    app.post('/api/v1/staff/guilds/:slug/:action', async (request, reply) => {
+    app.post('/api/v1/staff/guilds/:slug/:action', act, async (request, reply) => {
       const account = requireStaff(request, reply);
       if (!account) return reply;
       const action = param(request, 'action');
@@ -94,8 +147,8 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       const result = !guild
         ? 'not_found'
         : action === 'disband'
-          ? await repo.guilds.disband({ tenantId: account.tenantId, actorId: account.userId, slug, allow: () => true, reason, now })
-          : await repo.guilds.setStatus({ tenantId: account.tenantId, actorId: account.userId, slug, status: action === 'suspend' ? 'suspended' : 'active', reason });
+          ? await repo.guilds.disband({ tenantId: account.tenantId, actorId: account.userId, slug, allow: () => true, reason, now, staffAction: 'guild.disband' })
+          : await repo.guilds.setStatus({ tenantId: account.tenantId, actorId: account.userId, slug, status: action === 'suspend' ? 'suspended' : 'active', reason, staffAction: `guild.${action}` });
       if (result !== 'ok' || !guild) return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
       // Acting on a guild answers the reports about it.
       if (action !== 'restore') {

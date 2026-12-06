@@ -7,10 +7,11 @@
 // cannot both win. Every membership and moderation change appends a row to guild_events, which the
 // database keeps append-only.
 import { randomBytes } from 'node:crypto';
-import type { Db, Tx } from './shared.js';
+import type { Conn, Db, Tx } from './shared.js';
 import { isUniqueViolation } from './shared.js';
 import { applyLedger } from './economy.js';
 import { notify } from './progress.js';
+import { audit } from './staff.js';
 import { areFriends, blockedEither } from './social.js';
 
 /** Decides, from the actor's role and the guild's stored officer permissions, whether to proceed. */
@@ -136,9 +137,9 @@ export function guilds(db: Db) {
     return g ? toRow(g) : null;
   }
 
-  async function byIds(ids: readonly string[]): Promise<GuildRow[]> {
+  async function byIds(ids: readonly string[], conn: Conn = db): Promise<GuildRow[]> {
     if (ids.length === 0) return [];
-    return (await db.guild.findMany({ where: { id: { in: [...ids] } }, select: GUILD_SELECT })).map(toRow);
+    return (await conn.guild.findMany({ where: { id: { in: [...ids] } }, select: GUILD_SELECT })).map(toRow);
   }
 
   async function membership(tenantId: string, userId: string): Promise<{ guildId: string; role: string } | null> {
@@ -183,24 +184,39 @@ export function guilds(db: Db) {
    * Guild scores for one game since `since` (null = all time): each member's points are capped at
    * `memberCap`, and only a guild's best `top` scorers count. A big guild cannot win on headcount;
    * ten players who show up beat fifty who do not. Players removed from the boards do not count.
+   * An event narrows it: days up to `until`, members who had joined by `joinedBy`, and players
+   * removed from any of `boards` left out.
    */
-  async function scores(tenantId: string, gameId: string, since: Date | null, top: number, memberCap: number): Promise<Map<string, { score: number; active: number }>> {
+  async function scores(
+    tenantId: string,
+    gameId: string,
+    since: Date | null,
+    top: number,
+    memberCap: number,
+    only: { readonly until?: Date; readonly joinedBy?: Date; readonly boards?: readonly string[] } = {},
+    conn: Conn = db,
+  ): Promise<Map<string, { score: number; active: number }>> {
     const from = since ?? new Date(0);
-    const rows = await db.$queryRaw<Array<{ guild_id: string; score: number; active: number }>>`
+    const until = only.until ? only.until.toISOString().slice(0, 10) : null;
+    // As text: a timestamp column holds UTC clock time, whatever zone the session is in.
+    const joinedBy = only.joinedBy ? only.joinedBy.toISOString() : null;
+    const boards = ['*', 'guilds', ...(only.boards ?? [])];
+    const rows = await conn.$queryRaw<Array<{ guild_id: string; score: number; active: number }>>`
       WITH s AS (
         SELECT d.user_id, LEAST(sum(d.score), ${memberCap})::int AS pts
         FROM game_days d
         JOIN "Membership" m ON m."userId" = d.user_id AND m."tenantId" = d.tenant_id AND m.status = 'active'
         WHERE d.tenant_id = ${tenantId} AND d.game_id = ${gameId} AND d.day >= ${from}::date
+          AND (${until}::date IS NULL OR d.day <= ${until}::date)
           AND NOT EXISTS (
             SELECT 1 FROM leaderboard_exclusions x
-            WHERE x.tenant_id = d.tenant_id AND x.user_id = d.user_id AND x.lifted_at IS NULL AND x.board_id IN ('*', 'guilds'))
+            WHERE x.tenant_id = d.tenant_id AND x.user_id = d.user_id AND x.lifted_at IS NULL AND x.board_id = ANY(${boards}::text[]))
         GROUP BY d.user_id
         HAVING sum(d.score) > 0
       ), r AS (
         SELECT gm.guild_id, s.pts, row_number() OVER (PARTITION BY gm.guild_id ORDER BY s.pts DESC, gm.user_id) AS rn
         FROM guild_members gm JOIN s ON s.user_id = gm.user_id
-        WHERE gm.tenant_id = ${tenantId}
+        WHERE gm.tenant_id = ${tenantId} AND (${joinedBy}::timestamp IS NULL OR gm.joined_at <= ${joinedBy}::timestamp)
       )
       SELECT guild_id, sum(pts)::int AS score, count(*)::int AS active FROM r WHERE rn <= ${top} GROUP BY guild_id`;
     return new Map(rows.map((r) => [r.guild_id, { score: Number(r.score), active: Number(r.active) }]));
@@ -484,8 +500,17 @@ export function guilds(db: Db) {
     }
   }
 
-  /** The owner ends the guild, or staff do (`allow` decides which). Everyone on the roster is told. */
-  async function disband(input: { tenantId: string; actorId: string; slug: string; allow: GuildAllow; reason?: string; now: Date }): Promise<GuildResult> {
+  /** Staff record of a moderation change, written in the same transaction as the change it records. */
+  const staffRecord = (tx: Tx, input: { tenantId: string; actorId: string; staffAction?: string; reason?: string }, g: { id: string; name: string }) =>
+    input.staffAction
+      ? audit(tx, { tenantId: input.tenantId, actorId: input.actorId, action: input.staffAction, targetType: 'guild', targetId: g.id, details: { label: g.name, ...(input.reason ? { reason: input.reason } : {}) } })
+      : Promise.resolve();
+
+  /**
+   * The owner ends the guild, or staff do (`allow` decides which). Everyone on the roster is told.
+   * `staffAction` names the staff record to write with it.
+   */
+  async function disband(input: { tenantId: string; actorId: string; slug: string; allow: GuildAllow; reason?: string; now: Date; staffAction?: string }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
       const g = await open(tx, input.tenantId, input.slug, input.actorId);
       if (!g || g.status === 'disbanded') return 'not_found';
@@ -495,18 +520,23 @@ export function guilds(db: Db) {
       for (const m of members) {
         if (m.userId !== input.actorId) await notify(tx, m.userId, 'guild.disbanded', { guild: g.name });
       }
+      await staffRecord(tx, input, g);
       return 'ok';
     });
   }
 
-  /** Staff: take a guild out of sight (suspended) or bring it back. Members and history are untouched. */
-  async function setStatus(input: { tenantId: string; actorId: string; slug: string; status: 'active' | 'suspended'; reason: string }): Promise<GuildResult> {
+  /**
+   * Staff: take a guild out of sight (suspended) or bring it back. Members and history are untouched.
+   * Already so is not an error, and writes no record.
+   */
+  async function setStatus(input: { tenantId: string; actorId: string; slug: string; status: 'active' | 'suspended'; reason: string; staffAction?: string }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
       const g = await open(tx, input.tenantId, input.slug, null);
       if (!g || g.status === 'disbanded') return 'not_found';
       if (g.status === input.status) return 'ok';
       await tx.guild.update({ where: { id: g.id }, data: { status: input.status } });
       await record(tx, g, input.status === 'suspended' ? 'suspended' : 'restored', input.actorId, undefined, { reason: input.reason });
+      await staffRecord(tx, input, g);
       return 'ok';
     });
   }

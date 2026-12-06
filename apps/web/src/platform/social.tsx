@@ -30,6 +30,12 @@ export function dayLabel(day: string, now: number = Date.now()): string {
   return new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC', ...(days > 300 ? { year: 'numeric' } : {}) });
 }
 
+/** 1st, 2nd, 3rd, 11th. */
+export function ordinal(n: number): string {
+  const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${tail}`;
+}
+
 export interface Said {
   readonly tone: 'good' | 'bad';
   readonly text: string;

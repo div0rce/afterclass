@@ -16,6 +16,7 @@ import type { ScoreRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 import { ACHIEVEMENT_POINTS } from './achievements.js';
+import { nextCursor, readCursor } from './economy.js';
 import { guildSummaries } from './guilds.js';
 import { decodeCursor, page, rank } from './ranking.js';
 
@@ -97,6 +98,8 @@ function describe(board: Board): contracts.ScoreBoard {
 export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
   const read = { preHandler: platform.limit('scores', 120, 60) };
+  const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
+  const act = { preHandler: platform.limit('staff-act', 60, 60) };
 
   return async (app) => {
     app.get('/api/v1/scores/boards', read, async (_request, reply) => {
@@ -179,6 +182,7 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
       app.route({
         method,
         url: '/api/v1/staff/scores/exclusions/:handle',
+        ...act,
         handler: async (request, reply) => {
           const account = requireStaff(request, reply);
           if (!account) return reply;
@@ -192,16 +196,41 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
           const target = await repo.accounts.findByHandle(account.tenantId, param(request, 'handle'));
           if (!target) return fail(reply, request, 404, 'NOT_FOUND', 'No player with that username.');
           const change = { tenantId: account.tenantId, userId: target.userId, boardId, reason, byUserId: account.userId };
+          const record = (action: string) =>
+            ({ tenantId: account.tenantId, actorId: account.userId, action, targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, board: boardId, reason } });
           if (method === 'PUT') {
-            await repo.scores.exclude(change);
+            // Already removed is not an error, and leaves no second record.
+            await repo.scores.exclude(change, record('scores.exclude'));
             return reply.send({ excluded: true, board: boardId });
           }
-          if (!(await repo.scores.lift({ ...change, now: platform.now() }))) {
+          if (!(await repo.scores.lift({ ...change, now: platform.now() }, record('scores.restore')))) {
             return fail(reply, request, 404, 'NOT_FOUND', 'That player is not removed from that board.');
           }
           return reply.send({ excluded: false, board: boardId });
         },
       });
     }
+
+    // Everyone currently removed from a board of this university, newest first.
+    app.get('/api/v1/staff/scores/exclusions', desk, async (request, reply) => {
+      const account = requireStaff(request, reply);
+      if (!account) return reply;
+      const q = query(request);
+      const limit = intParam(q['limit'], 100, 1, 200);
+      const before = q['before'] ? readCursor(q['before']) : undefined;
+      if (before === null) return fail(reply, request, 422, 'VALIDATION_ERROR', '`before` must be a cursor from an earlier page.');
+      const found = await repo.scores.exclusions(account.tenantId, limit + 1, before);
+      const rows = found.slice(0, limit);
+      const cards = await repo.accounts.cards(rows.flatMap((r) => [r.userId, r.createdByUserId]));
+      noStore(reply);
+      return reply.send({
+        exclusions: rows.flatMap((r) => {
+          const handle = cards.get(r.userId)?.handle;
+          const by = cards.get(r.createdByUserId)?.handle;
+          return handle ? [{ handle, board: r.boardId, reason: r.reason, ...(by ? { by } : {}), at: r.createdAt.toISOString() }] : [];
+        }),
+        nextCursor: nextCursor(found, limit),
+      } satisfies contracts.StaffExclusionsResponse);
+    });
   };
 }

@@ -37,6 +37,9 @@ async function main(): Promise<void> {
   // Quad's game tick: three times a minute, so every node gets a turn in each half of the minute
   // (the director decides once a minute; see services/gameplay.ts for who gets to).
   if (tickGame) every(20_000, 'quad', tickGame);
+  // The timed event steps (reminders, registration close, starts).
+  const runEvents = app.runEvents;
+  if (runEvents) every(30_000, 'events', runEvents);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

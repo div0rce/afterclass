@@ -116,7 +116,7 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 | `quad_powerup_uses` | One row per Second Wind or Shield spent; carries the command's idempotency key | id, tenant_id, canvas_id, user_id, kind, idempotency_key, detail | ✅ | DC4 | truth |
 | `quad_events` | Events announced, running, ended or cancelled | id, tenant_id, canvas_id, kind, source (admin, director), announced_at, starts_at, ends_at, cancelled_at, zone, params, major | ✅ | DC1 | truth |
 | `quad_director_decisions` | What the director decided each minute, and why; the row is also what makes it decide once | canvas_id, minute, fired, reason, inputs | ✅ | DC1 | truth |
-| `staff_actions` | What staff did on the platform, outside any one campus | id, actor_id, action, target_type, target_id, details, created_at | n/a (platform) | DC4 | **truth (append-only)** |
+| `staff_actions` | What staff did: at one university (`tenant_id`), or platform-wide school work (`tenant_id` null) | id, tenant_id, actor_id, action, target_type, target_id, details, created_at; index (tenant_id, created_at) for the staff desk's activity list | `tenant_id` (nullable) | DC4 | **truth (append-only)** |
 
 > `moderation_actions` vs `audit_log`: moderation actions are a typed, first-class part of the audit story; an implementation may unify them or keep `moderation_actions` as a typed view over `audit_log`. Either way, **both are append-only** (`DB-INV-6`). Decision deferred to `MODERATION.md`/implementation.
 
