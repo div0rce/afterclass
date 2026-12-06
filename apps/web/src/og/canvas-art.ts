@@ -10,6 +10,8 @@ import { getJsonAs } from '@/lib/server-api';
 const EMPTY_HEX = '#F4F4F4';
 /** The smallest square shown: a few early pixels still read as pixels, not as a blur. */
 const MIN_SIDE = 24;
+/** Fewer painted cells than this shows Quad's cover instead. */
+const MIN_CELLS = 12;
 
 function chunk(type: string, data: Buffer): Buffer {
   const head = Buffer.alloc(8);
@@ -39,11 +41,12 @@ function rgbOf(hex: string): [number, number, number] {
 
 /**
  * The painted part of a canvas, squared and padded, drawn at `px`×`px` with nearest-neighbor scaling.
- * Null for a canvas nobody has painted yet.
+ * Null for a canvas with almost nothing painted yet.
  */
 export function paintedSquarePng(snapshot: dto.CanvasSnapshotResponse, palette: string, px: number): Buffer | null {
   const cells = snapshot.cells.filter((c) => c.x >= 0 && c.y >= 0 && c.x < snapshot.width && c.y < snapshot.height);
-  if (cells.length === 0) return null;
+  // A stray pixel or two in a blank frame reads as a broken image, so the cover stands in until there's a drawing.
+  if (cells.length < MIN_CELLS) return null;
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const c of cells) {
     minX = Math.min(minX, c.x);

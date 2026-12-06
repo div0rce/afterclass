@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { dto } from '@quad/core';
 
-const state = vi.hoisted(() => ({ host: 'afterclass.localhost', api: new Map<string, unknown>() }));
+const state = vi.hoisted(() => ({ host: 'afterclass.localhost', api: new Map<string, unknown>(), asked: [] as string[] }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: state.host }) }));
-vi.mock('@/lib/server-api', () => ({ getJsonAs: async (_host: string, path: string) => state.api.get(path) ?? null, serverApiOrigin: () => '' }));
+vi.mock('@/lib/server-api', () => ({ getJsonAs: async (host: string, path: string) => (state.asked.push(`${host} ${path}`), state.api.get(path) ?? null), serverApiOrigin: () => '' }));
 
 const PLATFORM = 'afterclass.localhost';
 const QUAD = 'rutgers.localhost';
@@ -33,6 +33,7 @@ function paintedSnapshot(): dto.CanvasSnapshotResponse {
 
 beforeEach(() => {
   state.api.clear();
+  state.asked = [];
   vi.resetModules();
 });
 
@@ -41,6 +42,7 @@ describe('link previews', () => {
     state.host = PLATFORM;
     const { default: image, size } = await import('@/app/opengraph-image');
     expect(await png(await image(), 'home')).toEqual({ ...size, type: 'image/png' });
+    expect(state.asked).toEqual([]);
   });
 
   it('a game host answers Quad with its live canvas', async () => {
@@ -49,6 +51,7 @@ describe('link previews', () => {
     state.api.set('/api/v1/canvas/current/snapshot', paintedSnapshot());
     const { default: image } = await import('@/app/opengraph-image');
     expect(await png(await image(), 'quad-live')).toEqual({ width: 1200, height: 630, type: 'image/png' });
+    expect(state.asked).toContain(`${QUAD} /api/v1/canvas/current/snapshot`);
   });
 
   it('a game host still answers a card when the API is down', async () => {
@@ -83,9 +86,27 @@ describe('page head', () => {
       expect(JSON.stringify([platform, quad])).not.toContain('multi-tenant');
       // A forged Host header never becomes the base of a link in the page.
       expect(siteMetadata('evil.example', 'https').metadataBase).toBeUndefined();
+      expect(siteMetadata('quad.afterclass.lol:1@evil.example', 'https').metadataBase).toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('a page that sets its own openGraph', () => {
+  it('names the card again, since its openGraph replaces the root one', async () => {
+    const { metadata } = await import('@/app/(platform)/schools/page');
+    expect(metadata.openGraph?.images).toBe('/opengraph-image');
+    expect(metadata.twitter?.images).toBe('/twitter-image');
+  });
+});
+
+describe('the live canvas', () => {
+  it('shows the cover until something is drawn', async () => {
+    const { paintedSquarePng } = await import('./canvas-art');
+    const stray = { width: 256, height: 256, seq: 1, cells: [{ x: 255, y: 255, color: 3 }] } as unknown as dto.CanvasSnapshotResponse;
+    expect(paintedSquarePng(stray, 'default', 440)).toBeNull();
+    expect(paintedSquarePng(paintedSnapshot(), 'default', 440)).not.toBeNull();
   });
 });
 

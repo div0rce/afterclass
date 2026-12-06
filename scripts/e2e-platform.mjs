@@ -410,7 +410,7 @@ try {
   check('and the page shows what the server counted', (await until(tally, (t) => t === String(counted + 1))) === String(counted + 1));
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
-  for (const url of [`${WEB}/`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
+  for (const url of [`${WEB}/`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
 
   check('no script error on either page', errors.length === 0, errors.join(' | '));
 } catch (err) {

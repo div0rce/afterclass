@@ -13,6 +13,16 @@ const QUAD = {
   description: 'One campus. One canvas. Place your pixel on the live Quad canvas, the first Afterclass game.',
 };
 
+/** This host as a URL base, only when the Host header is nothing but a host (`a.lol:1@evil.example` is not). */
+function baseFor(host: string, forwardedProto: string | null): Pick<Metadata, 'metadataBase'> {
+  try {
+    const url = new URL(`${schemeFor(host, forwardedProto)}://${host}`);
+    return url.host === host.toLowerCase() ? { metadataBase: url } : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Previews need absolute URLs (iMessage, Discord and the rest will not resolve a relative one), so
  * metadataBase is this host, but only a host we serve: a forged Host header never becomes a link.
@@ -20,7 +30,7 @@ const QUAD = {
 export function siteMetadata(host: string, forwardedProto: string | null): Metadata {
   const site = resolveTenantByHost(host) ? QUAD : AFTERCLASS;
   return {
-    ...(isTrustedHost(host) ? { metadataBase: new URL(`${schemeFor(host, forwardedProto)}://${host}`) } : {}),
+    ...(isTrustedHost(host) ? baseFor(host, forwardedProto) : {}),
     title: site.title,
     description: site.description,
     applicationName: 'Afterclass',

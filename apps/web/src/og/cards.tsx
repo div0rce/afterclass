@@ -219,16 +219,17 @@ export function siteIcon({ quad, px, rounded }: { readonly quad: boolean; readon
 
 /** A school's card: Afterclass at the school, and the covers. */
 export async function schoolCard({ name }: { readonly name: string }): Promise<ReactElement> {
-  const size = name.length <= 14 ? 96 : name.length <= 24 ? 76 : name.length <= 40 ? 60 : 46;
+  const size = name.length <= 14 ? 104 : name.length <= 24 ? 84 : name.length <= 40 ? 66 : 54;
   return (
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', background: NIGHT, position: 'relative' }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- Satori draws <img>, not next/image */}
       <img src={await shelfDataUrl()} width={1200} height={460} alt="" style={{ position: 'absolute', left: 0, top: 380 }} />
       <Sparks />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 44, width: 1020 }}>
+      {/* The words sit in the middle of the space above the covers, whatever the name's length. */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 384, width: 1040 }}>
         <Wordmark size={84} />
         <div style={{ ...text, fontSize: 44, color: TICKET, marginTop: 6 }}>at</div>
-        <div style={{ ...display, display: 'flex', fontSize: size, color: PAPER, textAlign: 'center', justifyContent: 'center', lineHeight: 1.08, marginTop: 6, letterSpacing: -1 }}>
+        <div style={{ ...display, display: 'flex', fontSize: size, color: PAPER, textAlign: 'center', justifyContent: 'center', lineHeight: 1.08, marginTop: 6 }}>
           {name}
         </div>
       </div>
