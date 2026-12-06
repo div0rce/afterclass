@@ -140,10 +140,16 @@ export async function runLoad({ target, clients = 10, rate = 5, durationSec = 10
     const finish = (ok) => {
       if (done) return;
       done = true;
+      clearTimeout(timer);
       if (ok) {
         live = true;
         subscribed++;
         sockets.push({ i, ws, readyAt: 0 });
+      } else {
+        // Not kept, so the final cleanup would never close it: a stalled subscribe must not leave a
+        // live socket (and the server's pings) holding the run open.
+        if (typeof ws.terminate === 'function') ws.terminate();
+        else ws.close();
       }
       resolve();
     };
@@ -152,7 +158,6 @@ export async function runLoad({ target, clients = 10, rate = 5, durationSec = 10
     ws.on('message', (raw) => {
       const msg = json(String(raw));
       if (msg?.type === 'CanvasSubscribed') {
-        clearTimeout(timer);
         finish(true);
       } else if (msg?.type === 'PixelPlaced') {
         const at = performance.now();
