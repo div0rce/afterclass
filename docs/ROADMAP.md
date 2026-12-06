@@ -126,7 +126,7 @@ Afterclass is the platform above Quad (ADR-0011). The owner's plan stages its wo
 | --- | --- | --- |
 | 0 · Charter | Record the decisions the rest depends on | ADR-0013 (paid features, sponsorship, labelled ads), ADR-0014 (creator marketplace), ADR-0015 (engagement and monetization standard), ADR-0016 (course guilds). `NG-CRYPTO` and `NG-NFT` unchanged. |
 | 1 · Quad correctness | The game counts and serves correctly under failure | Placements continue when the cache fails; the rules loader falls back to documented defaults; a Burst counts as one play everywhere; the rule catalogue maps to named tests. |
-| 2 · Reliability | Survive a campus push | Real-time fan-out with backpressure; synthetic load users kept out of scores; a load test to 1,000 sockets; off-host backups with a restore drill; a status page that stays up when the host is down. |
+| 2 · Reliability | Survive a campus push | Real-time fan-out with backpressure; synthetic load users kept out of scores; a load test to 1,000 sockets; a weekly automated restore check (backups stay on the host by owner decision, `DISASTER_RECOVERY.md` §5a); a status page that stays up when the host is down. |
 | 3 · Measurement | Know what works | Funnel and cohort retention, referral attribution, a staff growth page with honest intervals, an experiment register, a read-only ops view. |
 | 4 · Growth loop | Players bring players | Share images and invite landing pages, the ambassador program, real players-now counts and live windows, a growth announcer. |
 | 5 · Retention | Reasons to come back | Streaks with earned or bought freezes, expiring dailies, comeback bonuses, rival pushes and campus rivalry, a term-driven LiveOps calendar, a new daily puzzle game. |
