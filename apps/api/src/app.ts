@@ -23,6 +23,7 @@ import { makeGameAdminRoutes, makeGameRoutes } from './routes/game.js';
 import { rulesLoader } from './services/game-facts.js';
 import { createGame } from './services/gameplay.js';
 import { makeWsRoutes } from './routes/ws.js';
+import { makeLiveRoutes } from './routes/live.js';
 import { makeSessionRoutes } from './routes/session.js';
 import { makeModerationRoutes } from './routes/moderation.js';
 import { makeAdminRoutes } from './routes/admin.js';
@@ -297,6 +298,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       unsubscribeBus();
     });
     await app.register(makeWsRoutes(registry, opts.placement.repo));
+    if (live) {
+      const accounts = live.repo.accounts;
+      await app.register(makeLiveRoutes({ quadUsers: (tenantId) => registry.signedInUsers(tenantId), countReal: (ids) => accounts.countReal(ids), now: () => live.now().getTime() }));
+    }
   }
 
   return app;

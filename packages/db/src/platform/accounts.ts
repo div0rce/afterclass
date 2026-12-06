@@ -183,5 +183,11 @@ export function accounts(db: Db) {
     return (await db.user.findUnique({ where: { id: userId }, select: { isSynthetic: true } }))?.isSynthetic === true;
   }
 
-  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards, isSynthetic };
+  /** How many of these accounts are real players, not load-test accounts. One indexed read. */
+  async function countReal(userIds: readonly string[]): Promise<number> {
+    if (userIds.length === 0) return 0;
+    return db.user.count({ where: { id: { in: [...userIds] }, isSynthetic: false } });
+  }
+
+  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards, isSynthetic, countReal };
 }

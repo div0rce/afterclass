@@ -68,4 +68,19 @@ describe('SubscriptionRegistry', () => {
     reg.subscribe('ghost', 'canvas_1');
     expect(reg.subscriberCount('canvas_1')).toBe(0);
   });
+
+  it('lists signed-in users with a canvas open, once each, by tenant', () => {
+    const reg = new SubscriptionRegistry();
+    const send = (): void => undefined;
+    reg.add({ id: 'a1', tenantId: 'ten_1', userId: 'u1', send });
+    reg.add({ id: 'a2', tenantId: 'ten_1', userId: 'u1', send }); // a second tab is the same person
+    reg.add({ id: 'b', tenantId: 'ten_1', send }); // signed out: a viewer, not counted
+    reg.add({ id: 'c', tenantId: 'ten_2', userId: 'u2', send });
+    reg.add({ id: 'd', tenantId: 'ten_2', userId: 'u3', send }); // connected but not on a canvas
+    for (const id of ['a1', 'a2', 'b', 'c']) reg.subscribe(id, id === 'c' ? 'canvas_2' : 'canvas_1');
+    expect([...reg.signedInUsers('ten_1')]).toEqual(['u1']);
+    expect([...reg.signedInUsers()].sort()).toEqual(['u1', 'u2']);
+    reg.remove('c');
+    expect(reg.signedInUsers('ten_2').size).toBe(0);
+  });
 });

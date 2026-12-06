@@ -9,6 +9,7 @@ import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
 import { Countdown, SignedInStreak } from './landing-client';
+import { LiveNow } from './live-client';
 
 /** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
@@ -41,9 +42,12 @@ function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: numbe
         </h2>
         <p className="ac-hero-tagline">{game.tagline}</p>
         {game.playable ? (
-          <a href={game.url} className="ac-play">
-            Play now
-          </a>
+          <>
+            <a href={game.url} className="ac-play">
+              Play now
+            </a>
+            <LiveNow gameId={game.id} className="ac-live ac-live--hero" />
+          </>
         ) : (
           <p className="ac-hero-soon">
             Starts in <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} starts in`} />
@@ -74,6 +78,7 @@ function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readon
         {game.playable ? 'Out now' : game.status === 'archived' ? 'Ended' : released ? 'Soon' : <time dateTime={game.releaseAt}>{formatRelease(game.releaseAt)}</time>}
       </p>
       <p className="ac-tagline">{game.tagline}</p>
+      {game.playable && game.status === 'live' ? <LiveNow gameId={game.id} className="ac-live" /> : null}
       {isNext ? (
         <p className="ac-next">
           <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} is out in`} />
