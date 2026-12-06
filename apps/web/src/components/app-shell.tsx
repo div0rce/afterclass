@@ -71,7 +71,7 @@ export function AppShell(): React.ReactElement {
           tenantLabel={tenant.title}
           nav={[
             { label: 'Canvas', href: '/canvas' },
-            { label: 'Leaderboard', href: '/leaderboards' },
+            { label: 'Scores', href: '/scores' },
             { label: 'Archive', href: '/archives' },
           ]}
           right={<SessionBadge />}

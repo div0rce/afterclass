@@ -10,12 +10,29 @@ function buildError(code: dto.ErrorCode, message: string, requestId: string): dt
   return { error: { code, message, requestId } };
 }
 
+// The database was too busy to answer in time: an interactive transaction timed out or could not
+// start (Prisma P2028), the pool had no free connection (P2024), a write conflict or deadlock
+// (P2034, 40P01), or Postgres cancelled a lock wait or statement (55P03, 57014). Nothing was
+// written; the same request (same Idempotency-Key) can be sent again.
+const BUSY = new Set(['P2024', 'P2028', 'P2034', '40P01', '55P03', '57014']);
+export function isBusy(error: unknown): boolean {
+  for (let e = error as { code?: unknown; cause?: unknown } | undefined, depth = 0; e && depth < 4; e = e.cause as typeof e, depth += 1) {
+    if (typeof e.code === 'string' && BUSY.has(e.code)) return true;
+  }
+  return false;
+}
+
 const errorsPlugin: FastifyPluginAsync = async (app) => {
   app.setNotFoundHandler((request: FastifyRequest, reply: FastifyReply) => {
     void reply.status(404).send(buildError('NOT_FOUND', 'Resource not found.', request.id));
   });
 
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
+    if (isBusy(error)) {
+      request.log.warn({ err: error, requestId: request.id }, 'database busy');
+      void reply.status(503).header('retry-after', '1').send(buildError('INTERNAL', 'The server is busy. Try again in a moment.', request.id));
+      return;
+    }
     const status = error.statusCode ?? 500;
     let code: dto.ErrorCode;
     let message: string;

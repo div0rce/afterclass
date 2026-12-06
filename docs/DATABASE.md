@@ -103,13 +103,26 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 | `audit_log` | Broader append-only audit | id, tenant_id, actor_id, action, target_ref, reason, created_at | ✅ | DC4 | **truth (append-only)** |
 | `bans` | Bans/suspensions enforcement state | id, tenant_id, user_id, type, reason, starts_at, ends_at, actor_id | ✅ | DC4 | truth |
 | `user_stats` | Profile stat projection | tenant_id, user_id, canvas_id?, pixels_placed, surviving, favorite_color, longest_surviving, streak, scope | ✅ | DC2 | proj |
-| `leaderboard_entries` | Leaderboard projection | tenant_id, canvas_id/scope, category, user_id, score, rank, window | ✅ | DC2 | proj |
+| `leaderboard_exclusions` | Accounts staff keep off the scoreboards (`LEADERBOARDS.md`). Scores themselves are not stored: each board is read from `game_days` and `game_participation` | id, tenant_id, user_id, board_id, reason, created_by_user_id, created_at, lifted_at?, lifted_by_user_id?, lift_reason? | ✅ | DC4 | truth |
+| `guild_weeks` | One closed week of a guild on the guild board, written once by the timed pass; rewritten only after a score correction flags it (`LEADERBOARDS.md` §13). Only guilds that scored get a row | tenant_id, guild_id, week_start (Monday, date), score, active_members, rank, challenge_met, recount (flag set by a staff removal or lift, a moderation standing change or a tally recount), created_at; primary key (guild_id, week_start), index (tenant_id, week_start) | ✅ | DC1 | truth |
 | `analytics_aggregates` | Heatmap/analytics projection | tenant_id, canvas_id, metric, bucket, value | ✅ | DC1 | proj |
 | `archives` | Archive metadata + blob pointers | id, tenant_id, canvas_id, final_image_ref, stats_ref, replay_ref, sealed_at | ✅ | DC1 | truth |
 | `cooldown_samples` *(optional)* | Durable history of global cooldown values | tenant_id, canvas_id, value, sampled_at | ✅ | DC5/DC1 | proj |
 | `idempotency_records` | Duplicate-safe command application | tenant_id, key, command_type, result_ref, created_at | ✅ | — | state |
+| `schools` | A university students asked for (`MULTI_TENANCY.md` §14a). Not a tenant: no host, user or canvas hangs off it | id, slug, aliases[], name, name_key, status, verified, domains[], threshold?, launch_games[], merged_into_id?, launch_notified_at? | n/a (platform) | DC1 | truth |
+| `school_interests` | One row per address that asked for a school; counted once confirmed | id, school_id, email_hash *(keyed hash, unique)*, verified_at?, token_hash?, token_expires_at?, sends, notify_email? *(DC3, only with consent)*, notify_consent_at?, notified_at? | n/a (platform) | DC3 | truth |
+| `quad_rules` | A university's overrides of the arcade rules (`GAMEPLAY.md` §9); absent means the defaults | tenant_id, overrides (JSON), updated_at | ✅ | DC1 | truth |
+| `quad_player_state` | A player's battery and hand on one canvas (`GAMEPLAY.md` §2) | tenant_id, canvas_id, user_id, refills (JSON: one `[from, until]` pair per charge on its way back), spent_at, placements, powerups, free_at, supply_event_id | ✅ | DC4 | truth |
+| `quad_shields` | Shields raised, with when each ends | id, tenant_id, canvas_id, user_id, x, y, w, h, starts_at, ends_at | ✅ | DC2 | truth |
+| `quad_powerup_uses` | One row per Second Wind or Shield spent; carries the command's idempotency key | id, tenant_id, canvas_id, user_id, kind, idempotency_key, detail | ✅ | DC4 | truth |
+| `event_entry_members` | A guild entry's roster as it stood when registration closed, written once by the timed pass under the event's lock (`events.rostered_at` marks it done); results, prizes, notices and achievements read it (`EVENTS.md`) | entry_id, user_id; primary key (entry_id, user_id), index (user_id) | ✅ | DC1 | truth |
+| `quad_events` | Events announced, running, ended or cancelled | id, tenant_id, canvas_id, kind, source (admin, director), announced_at, starts_at, ends_at, cancelled_at, zone, params, major | ✅ | DC1 | truth |
+| `quad_director_decisions` | What the director decided each minute, and why; the row is also what makes it decide once | canvas_id, minute, fired, reason, inputs | ✅ | DC1 | truth |
+| `staff_actions` | What staff did: at one university (`tenant_id`), or platform-wide school work (`tenant_id` null) | id, tenant_id, actor_id, action, target_type, target_id, details, created_at; index (tenant_id, created_at) for the staff desk's activity list | `tenant_id` (nullable) | DC4 | **truth (append-only)** |
 
 > `moderation_actions` vs `audit_log`: moderation actions are a typed, first-class part of the audit story; an implementation may unify them or keep `moderation_actions` as a typed view over `audit_log`. Either way, **both are append-only** (`DB-INV-6`). Decision deferred to `MODERATION.md`/implementation.
+
+> **School requests.** `school_interests` never stores an address in the clear unless its owner asked for the launch notice: the row is keyed by `HMAC-SHA256(AFTERCLASS_HASH_SECRET, normalized address)`, which is what makes one address count once. `notify_email` exists only together with `notify_consent_at` (a CHECK constraint), and is deleted when the notice is sent, when its owner unsubscribes, when the campus opens before they confirm, or when an unconfirmed request's link expires. Confirmation tokens are stored as SHA-256 hashes. The public count is `count(*) WHERE verified_at IS NOT NULL` for the school, nothing more. Merging two schools moves the interest rows and leaves the merged school pointing at the kept one (`merged_into_id`), so old links still resolve. `staff_actions` rejects `UPDATE` and `DELETE` by trigger (`DB-INV-6`).
 
 ---
 
@@ -130,7 +143,7 @@ erDiagram
   TENANTS ||--o{ AUDIT_LOG : scopes
   TENANTS ||--o{ BANS : scopes
   TENANTS ||--o{ USER_STATS : scopes
-  TENANTS ||--o{ LEADERBOARD_ENTRIES : scopes
+  TENANTS ||--o{ LEADERBOARD_EXCLUSIONS : scopes
   TENANTS ||--o{ ANALYTICS_AGGREGATES : scopes
   CANVASES ||--o| ARCHIVES : "sealed into"
   TENANTS ||--o{ IDEMPOTENCY_RECORDS : scopes
@@ -216,7 +229,7 @@ Projections are derived read models, all **rebuildable** from `pixel_events` (`D
 
 - **Current canvas projection (`pixels`)**: exactly **one row per `(canvas, x, y)`** (`DB-INV-10`), upserted on each placement; serves fast hover/snapshot reads. PK on `(canvas_id, x, y)`.
 - **User/profile stats (`user_stats`)**: per-user counters (placed, surviving, streak, favorite color) per term and lifetime; updated incrementally as events append, rebuildable on demand.
-- **Leaderboard stats (`leaderboard_entries`)**: ranked scores per category/window; refreshed from activity (cadence is a `PERFORMANCE.md` concern).
+- **Scoreboards**: no table of their own. Each board is one grouped read over `game_days` (per player, game and day) and `game_participation` (per player, game and season), which the placement path maintains and `scripts/recount-game-days.mjs` rebuilds from `pixel_events` (`LEADERBOARDS.md`).
 - **Heatmap/analytics (`analytics_aggregates`)**: bucketed aggregates (contested areas, hourly activity, color usage, density).
 
 Projections may be **maintained incrementally** in the placement transaction (for the hot `pixels` read model) or **recomputed by jobs** (for heavier analytics/leaderboards), the split is a performance choice; correctness rests on rebuildability.
@@ -252,7 +265,7 @@ Indexes are designed around the real query shapes (all tenant-scoped indexes lea
 | **Current pixel lookup** (hover/snapshot) | PK on `pixels(canvas_id, x, y)` |
 | **Pixel history** (per-cell story) | `pixel_events(canvas_id, x, y, seq)` |
 | **Event replay scans** (whole canvas, ordered) | `pixel_events(canvas_id, seq)` (clustering/partition-aligned) |
-| **Leaderboards** | `leaderboard_entries(tenant_id, canvas_id, category, score)` |
+| **Scoreboards** | `game_days(tenant_id, game_id, day)`; `game_participation(game_id, instance_id)` and `(tenant_id, game_id)` |
 | **Moderation/report queues** | `reports(tenant_id, status, created_at)`; `audit_log(tenant_id, created_at)` |
 | **Profiles** | `user_stats(tenant_id, user_id, scope)` |
 | **Tenant isolation filters** | `tenant_id` as the leading column on tenant-scoped indexes |
@@ -308,9 +321,9 @@ Mapping the `SYSTEM_CONTEXT.md` classes onto storage:
 | Class | Where it lives |
 | --- | --- |
 | **`DC1` public canvas data** | `pixel_events` (content), `pixels`, `analytics_aggregates`, `archives`, palette snapshots |
-| **`DC2` public handle / display identity** | `users.public_handle`/`display_name`; surfaced in `user_stats`, `leaderboard_entries`, attribution reads |
-| **`DC3` private account identity** | `users.email`, internal ids, `memberships.verified_at`/status; **never** in public projections |
-| **`DC4` moderation / audit data** | `reports`, `moderation_actions`, `audit_log`, `bans` |
+| **`DC2` public handle / display identity** | `users.public_handle`/`display_name`; surfaced in `user_stats`, scoreboards, attribution reads |
+| **`DC3` private account identity** | `users.email`, internal ids, `memberships.verified_at`/status, `school_interests.notify_email`; **never** in public projections |
+| **`DC4` moderation / audit data** | `reports`, `moderation_actions`, `audit_log`, `bans`, `staff_actions` |
 | **`DC5` operational telemetry** | **Not** in the app DB — flows to observability; `cooldown_samples` is operational/analytics-grade, scrubbed of `DC3` |
 
 ---

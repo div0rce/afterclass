@@ -7,6 +7,7 @@ import Fastify from 'fastify';
 import websocketPlugin from '@fastify/websocket';
 import cookiePlugin from '@fastify/cookie';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
+import { gameplay } from '@quad/core';
 import { SubscriptionRegistry } from '@quad/realtime';
 import errorsPlugin from './plugins/errors.js';
 import securityHeadersPlugin from './plugins/security-headers.js';
@@ -18,16 +19,15 @@ import tenantCorsPlugin from './plugins/tenant-cors.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
 import { makeHealthRoutes, type ReadinessCheck } from './routes/health.js';
 import { makePixelRoutes } from './routes/pixels.js';
+import { makeGameAdminRoutes, makeGameRoutes } from './routes/game.js';
+import { rulesLoader } from './services/game-facts.js';
+import { createGame } from './services/gameplay.js';
 import { makeWsRoutes } from './routes/ws.js';
 import { makeSessionRoutes } from './routes/session.js';
 import { makeModerationRoutes } from './routes/moderation.js';
 import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
-import { makeFriendRoutes } from './routes/friends.js';
-import { makeGuildRoutes } from './routes/guilds.js';
 import { makeArchiveRoutes } from './routes/archives.js';
-import { makeProfileRoutes } from './routes/profiles.js';
-import { makeLeaderboardRoutes } from './routes/leaderboards.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limit/rate-limiter.js';
 import { makeRateLimit } from './rate-limit/prehandler.js';
 import { toRole } from './auth/roles.js';
@@ -35,12 +35,47 @@ import type { PlacementDeps } from './services/placement.js';
 import type { SessionStore } from './auth/session-store.js';
 import type { AuthService } from './auth/auth-service.js';
 import { makeAuthRoutes } from './routes/auth.js';
+import csrfPlugin from './plugins/csrf.js';
+import type { PlatformRepository } from '@quad/db';
+import { DEV_PLATFORM_HOST } from '@quad/config';
+import { NullMailTransport, type MailTransport } from './auth/mail.js';
+import type { Platform } from './platform/platform.js';
+import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
+import { makeAccountRoutes } from './platform/account.js';
+import { makeSocialRoutes } from './platform/social.js';
+import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
+import { makeStaffRoutes } from './platform/staff.js';
+import { makeSchoolRoutes } from './platform/schools.js';
+import { makeProfileRoutes } from './platform/profile.js';
+import { makeAchievementRoutes } from './platform/achievements.js';
+import { makeScoreRoutes } from './platform/scores.js';
+import { makeEconomyRoutes } from './platform/economy.js';
+import { makeEventRoutes, runEvents } from './platform/events.js';
+import { makeInviteRoutes } from './platform/invites.js';
+import { makeOnboardingRoutes } from './platform/onboarding.js';
+import { recordPlay } from './platform/play.js';
+import { makeWorkshopRoutes } from './platform/workshop.js';
+import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
+import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
+import { createTexts, type Texts } from './platform/texts/service.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
   /** Placement dependencies (repository + cooldown policy). When provided, the pixel routes are
    *  registered. Wired from the DB driver adapter at the composition root, or injected in tests. */
   readonly placement?: PlacementDeps;
+  /**
+   * Quad's arcade rules: the battery, power-ups, events and the director (docs/GAMEPLAY.md). Left
+   * out, placement is the plain cooldown and nothing else, exactly as with the emergency switch off.
+   */
+  readonly gameplay?: {
+    /** The rules before any tenant override. Default: `gameplay.DEFAULT_RULES`. */
+    readonly defaults?: gameplay.Rules;
+    /** Signed-in players connected to a canvas. Default: this node's WebSocket subscriptions. */
+    readonly players?: (canvasId: string) => number;
+    /** The dice for power-up grants and the director, uniform in [0, 1). Default: the server's. */
+    readonly random?: () => number;
+  };
   /** Auth wiring. When provided (with placement), the session cookie resolves `request.principal`;
    *  otherwise `principal` stays null (pre-auth posture). The verification front-door (magic link)
    *  that issues sessions is a follow-on; this is the validation + placement-gating half. */
@@ -50,6 +85,20 @@ export interface BuildAppOptions {
     readonly service?: AuthService;
     readonly sessionTtlSeconds?: number;
     readonly cookieSecure?: boolean;
+  };
+  /** The Afterclass platform layer (accounts, tickets, social). Needs `placement` and `auth`. */
+  readonly platform?: {
+    readonly repo: PlatformRepository;
+    readonly rewards?: RewardsConfig;
+    readonly now?: () => Date;
+    /** Mail for flows other than sign-in (school requests). Default: nothing is delivered. */
+    readonly mail?: MailTransport;
+    /** Origin of the platform site, for links in that mail. */
+    readonly siteUrl?: string;
+    /** Keys the hashes of school-request addresses. Without it those requests are refused. */
+    readonly hashSecret?: string;
+    /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
+    readonly texts?: Texts;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -74,6 +123,9 @@ export interface BuildAppOptions {
   readonly readinessChecks?: readonly ReadinessCheck[];
 }
 
+
+/** How long a sign-in lasts unless configured otherwise. Absolute: it is not extended by use. */
+export const DEFAULT_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /** Build a configured (but not-yet-listening) Fastify instance. */
 export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInstance> {
@@ -131,37 +183,107 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await app.register(cookiePlugin);
   await app.register(tenantPlugin);
   await app.register(tenantCorsPlugin);
-  await app.register(makeIdentityPlugin(resolver));
+  await app.register(csrfPlugin);
+  const sessionTtlSeconds = opts.auth?.sessionTtlSeconds ?? DEFAULT_SESSION_TTL_SECONDS;
+  const cookieSecure = opts.auth?.cookieSecure ?? true;
+  await app.register(makeIdentityPlugin(resolver, { secure: cookieSecure, maxAgeSeconds: sessionTtlSeconds }));
   await app.register(makeHealthRoutes(opts.readinessChecks ?? []));
 
+  let platform: Platform | undefined;
+  if (opts.platform && opts.placement && opts.auth) {
+    const now = opts.platform.now ?? (() => new Date());
+    const warn = (message: string, err?: unknown): void => app.log.warn({ err }, message);
+    const texts = opts.platform.texts ?? createTexts({ repo: opts.platform.repo, config: DEFAULT_TEXTS_CONFIG, now, warn });
+    platform = {
+      repo: opts.platform.repo,
+      quad: opts.placement.repo,
+      rewards: opts.platform.rewards ?? DEFAULT_REWARDS,
+      now,
+      warn,
+      limit: (bucket, limit, windowSec, by) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(by ? { by } : {}) }),
+      texts,
+      mail: opts.platform.mail ?? new NullMailTransport(),
+      siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
+      ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
+    };
+    // "Is this player here right now" is what keeps a reminder from reaching someone mid-game.
+    app.addHook('onRequest', async (request) => {
+      if (request.account) texts.seen(request.account.userId);
+    });
+  }
+
   if (opts.auth?.service) {
+    const accounts = platform?.repo.accounts;
     await app.register(
       makeAuthRoutes(opts.auth.service, opts.auth.sessionStore, {
-        sessionTtlSeconds: opts.auth.sessionTtlSeconds ?? 60 * 60 * 12,
-        cookieSecure: opts.auth.cookieSecure ?? true,
+        sessionTtlSeconds,
+        cookieSecure,
         rateLimit: authRateLimit,
+        ...(accounts ? { isOnboarded: async (userId: string) => (await accounts.get(userId))?.onboarded ?? false } : {}),
       }),
     );
+  }
+
+  if (platform) {
+    // First: its hook reads the invite cookie ahead of every route registered after it, games included.
+    await app.register(makeInviteRoutes(platform));
+    await app.register(makeOnboardingRoutes(platform));
+    await app.register(makeAccountRoutes(platform));
+    await app.register(makeSocialRoutes(platform));
+    await app.register(makeGuildRoutes(platform));
+    await app.register(makeStaffRoutes(platform));
+    await app.register(makeSchoolRoutes(platform));
+    await app.register(makeProfileRoutes(platform));
+    await app.register(makeAchievementRoutes(platform));
+    await app.register(makeScoreRoutes(platform));
+    await app.register(makeEconomyRoutes(platform));
+    await app.register(makeEventRoutes(platform));
+    // The listener's timer takes the timed steps through this: event steps (bracket draws, start
+    // notices), then closing ended guild weeks.
+    const events = platform;
+    app.decorate('runEvents', async () => {
+      await runEvents(events);
+      await closeGuildWeeks(events);
+    });
+    await app.register(makeWorkshopRoutes(platform));
+    await app.register(makeTextRoutes(platform));
+    await app.register(makeTextWebhookRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {
     await app.register(makeModerationRoutes(opts.placement.repo, opts.auth.sessionStore, opts.placement.bus));
     await app.register(makeAdminRoutes(opts.placement.repo, opts.auth.sessionStore, opts.placement.bus));
     await app.register(makeReportRoutes(opts.placement.repo, reportRateLimit));
-    await app.register(makeFriendRoutes(opts.placement.repo));
-    await app.register(makeGuildRoutes(opts.placement.repo));
   }
 
   if (opts.placement) {
     // Abuse protection on writes (RATE_LIMITED) — distinct from the in-transaction placement cooldown.
     const placeBudget = opts.placementRateLimit ?? { limit: 240, windowSec: 60 };
     const placementRateLimit = makeRateLimit(limiter, { ...placeBudget, bucket: 'place' });
-    await app.register(makePixelRoutes(opts.placement, placementRateLimit));
+    // Quad reports each accepted placement to the platform: one point for the player's day.
+    const live = platform;
+    const registry = new SubscriptionRegistry();
+    const defaults = opts.gameplay?.defaults ?? gameplay.DEFAULT_RULES;
+    const rules = opts.gameplay ? rulesLoader(opts.placement.repo.game, defaults, (message) => app.log.warn(message)) : undefined;
+    const judged: PlacementDeps = { ...opts.placement, ...(rules ? { rules } : {}), ...(opts.gameplay?.random ? { random: opts.gameplay.random } : {}) };
+    const placement: PlacementDeps = live
+      ? { ...judged, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, key: `quad:${p.canvasId}:${p.seq}`, score: 1, at: p.at }) }
+      : judged;
+    await app.register(makePixelRoutes(placement, placementRateLimit));
+    const game = createGame({
+      placement,
+      rules: rules ?? (() => Promise.resolve(gameplay.PLAIN_RULES)),
+      defaults,
+      players: opts.gameplay?.players ?? ((canvasId) => registry.playerCount(canvasId)),
+      ...(live ? { texts: live.texts } : {}),
+      warn: (message, err) => app.log.warn({ err }, message),
+    });
+    // The listener runs `quad.tick()` on a timer; tests call it directly.
+    app.decorate('quad', game);
+    await app.register(makeGameRoutes(game, placementRateLimit));
+    if (opts.gameplay && opts.auth) await app.register(makeGameAdminRoutes(game));
     await app.register(makeSessionRoutes(opts.placement.repo));
     await app.register(makeArchiveRoutes(opts.placement.repo));
-    await app.register(makeProfileRoutes(opts.placement.repo));
-    await app.register(makeLeaderboardRoutes(opts.placement.repo));
-    const registry = new SubscriptionRegistry();
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));
     app.addHook('onClose', async () => {
       unsubscribeBus();

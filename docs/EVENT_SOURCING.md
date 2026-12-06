@@ -169,7 +169,7 @@ sequenceDiagram
 - **Duplicate prevention:** a retried request or a double-tap with the **same key** returns the prior result and appends **no** second event (`ES-INV-6`).
 - **Retry behavior:** safe, at-least-once delivery from the client cannot double-apply.
 - **Double-tap behavior:** the frontend's deliberate two-step confirm reduces accidental taps (`FE-INV-8`), but the **server idempotency guard is the real protection**.
-- **Cooldown fairness implication:** because a real placement maps to exactly one event, it charges **exactly one** cooldown, no double-charge, no free extra placement (`PRIN-EQUAL-POWER`, `BE-INV-7/11`).
+- **Cooldown fairness implication:** because a real placement maps to exactly one event, it charges **exactly one** cooldown, no double-charge, no free extra placement (`PRIN-EQUAL-POWER`, `BE-INV-7/11`). Under the arcade rules one command spends at most one charge: a Burst appends one event per painted cell (the first carries the command's key, the others are marked as its follow-ons and count as no play of their own), and a free event placement appends its event and spends nothing (`GAMEPLAY.md`).
 
 ---
 

@@ -1,13 +1,16 @@
-// apps/api — auth verification endpoints (the magic-link front-door), per the API.md catalog:
-// POST /auth/verify/request, POST /auth/verify/confirm, POST /auth/signout. The session cookie is
-// opaque, httpOnly, and `SameSite=Lax` — the browser will not attach it to cross-site POST/fetch, so
-// state-changing requests are CSRF-protected without a separate token (a double-submit CSRF token is
-// a deferred refinement, AUTHENTICATION.md §24 / ADR-0006). The UI never sees the token.
+// apps/api — sign-in endpoints (the magic-link front-door), per the API.md catalog:
+// POST /auth/verify/request, POST /auth/verify/confirm, POST /auth/signout, POST /auth/signout-all.
+//
+// One sign-in covers the platform and every game (ADR-0011). A request may arrive on the platform
+// root (the university is then read from the email's domain) or on a university's own game host (the
+// email must belong to that university). The session cookie is opaque and HttpOnly; the UI never
+// sees the token. CSRF: SameSite=Lax plus the origin checks in plugins/csrf.ts.
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import type { dto } from '@quad/core';
+import type { dto, platform as contracts } from '@quad/core';
+import { isPlatformHost, resolveTenantByEmailDomain, safeReturnUrl } from '@quad/config';
 import type { AuthService } from '../auth/auth-service.js';
 import type { SessionStore } from '../auth/session-store.js';
-import { SESSION_COOKIE } from '../plugins/identity.js';
+import { clearReferralCookie, clearSessionCookies, presentedSession, REFERRAL_COOKIE, setSessionCookie } from '../auth/cookies.js';
 
 /** A preHandler hook (e.g. the rate limiter). */
 type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -18,6 +21,15 @@ export interface AuthRouteOptions {
   readonly cookieSecure: boolean;
   /** Optional anti-spam/anti-brute-force limiter applied to the verify endpoints. */
   readonly rateLimit?: PreHandler;
+  /** Whether a signed-in account has finished first-run onboarding (platform wiring). */
+  readonly isOnboarded?: (userId: string) => Promise<boolean>;
+}
+
+/** An invite reference: the inviter's code, optionally followed by ".<game id>". */
+const REF_PATTERN = /^[0-9A-Z]{6,16}(\.[a-z0-9]{2,24})?$/;
+
+export function cleanRef(raw: unknown): string | undefined {
+  return typeof raw === 'string' && REF_PATTERN.test(raw) ? raw : undefined;
 }
 
 function err(reply: FastifyReply, request: FastifyRequest, status: number, code: dto.ErrorCode, message: string): FastifyReply {
@@ -29,15 +41,28 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
   // Throttle the unauthenticated verify endpoints (keyed by IP) — anti-spam on the email-sending
   // request and anti-brute-force on token confirmation.
   const verifyOpts = opts.rateLimit ? { preHandler: opts.rateLimit } : {};
+  const cookie = { secure: opts.cookieSecure, maxAgeSeconds: opts.sessionTtlSeconds };
   return async (app) => {
     app.post('/api/v1/auth/verify/request', verifyOpts, async (request, reply) => {
-      if (!request.tenant) return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
-      const body = (request.body ?? {}) as { email?: unknown };
+      const onPlatform = isPlatformHost(request.headers.host);
+      if (!request.tenant && !onPlatform) return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      const body = (request.body ?? {}) as { email?: unknown; next?: unknown; ref?: unknown };
       if (typeof body.email !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'email is required.');
-      const result = await service.requestVerification(body.email, {
-        id: request.tenant.id,
-        domains: request.tenant.domains,
-      });
+      // On a university's own host the email must belong to it; on the platform root the email's
+      // domain picks the university. Either way an unlisted domain is refused.
+      const tenant = request.tenant ?? resolveTenantByEmailDomain(body.email);
+      if (!tenant) {
+        if (!body.email.includes('@')) return err(reply, request, 422, 'VALIDATION_ERROR', 'Invalid email.');
+        return err(reply, request, 403, 'FORBIDDEN', 'This email is not from a university on Afterclass yet.');
+      }
+      // A return URL is only ever stored after validation: an unchecked one is an open redirect.
+      const next = typeof body.next === 'string' ? safeReturnUrl(body.next) : null;
+      const ref = cleanRef(body.ref) ?? cleanRef(request.cookies?.[REFERRAL_COOKIE]);
+      const result = await service.requestVerification(
+        body.email,
+        { id: tenant.id, domains: tenant.domains },
+        { ...(next ? { next } : {}), ...(ref ? { ref } : {}) },
+      );
       if (!result.ok && result.reason === 'INVALID_EMAIL') return err(reply, request, 422, 'VALIDATION_ERROR', 'Invalid email.');
       if (!result.ok && result.reason === 'DOMAIN_NOT_ALLOWED') {
         return err(reply, request, 403, 'FORBIDDEN', 'This email domain is not eligible for this tenant.');
@@ -46,27 +71,43 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
     });
 
     app.post('/api/v1/auth/verify/confirm', verifyOpts, async (request, reply) => {
-      if (!request.tenant) return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      if (!request.tenant && !isPlatformHost(request.headers.host)) {
+        return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      }
       const body = (request.body ?? {}) as { token?: unknown };
       if (typeof body.token !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'token is required.');
-      // Confirmation is bound to the resolved tenant — a token issued for another tenant is rejected.
-      const sessionId = await service.confirm(body.token, request.tenant.id);
-      if (sessionId === null) return err(reply, request, 409, 'CONFLICT', 'Invalid, expired, or already-used token.');
-      void reply.setCookie(SESSION_COOKIE, sessionId, {
-        httpOnly: true,
-        secure: opts.cookieSecure,
-        sameSite: 'lax',
-        path: '/',
-        maxAge: opts.sessionTtlSeconds,
-      });
-      return reply.status(200).send({ status: 'authenticated' });
+      // On a university's own host, confirmation stays bound to it: a token for another one is rejected.
+      const signedIn = await service.confirmSignIn(body.token, request.tenant?.id);
+      if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Invalid, expired, or already-used token.');
+      setSessionCookie(reply, request, signedIn.sessionId, cookie);
+      clearReferralCookie(reply, request); // attribution is recorded; the cookie has done its job
+      const onboarded = opts.isOnboarded ? await opts.isOnboarded(signedIn.userId) : true;
+      const response: contracts.ConfirmSignInResponse & { status: 'authenticated' } = {
+        status: 'authenticated',
+        authenticated: true,
+        created: signedIn.created,
+        onboarded,
+        next: signedIn.next ?? null,
+      };
+      void reply.header('Cache-Control', 'no-store');
+      return reply.status(200).send(response);
     });
 
+    // Sign out of this browser: the server-side session is destroyed, so the cookie is dead on every
+    // subdomain at once, and the cookie itself is cleared for the whole platform.
     app.post('/api/v1/auth/signout', async (request, reply) => {
-      if (!request.principal) return err(reply, request, 401, 'UNAUTHENTICATED', 'Not signed in.');
-      const sessionId = request.cookies?.[SESSION_COOKIE];
-      if (sessionId) await sessions.revoke(sessionId);
-      void reply.clearCookie(SESSION_COOKIE, { path: '/' });
+      const presented = presentedSession(request);
+      if (!request.account || !presented) return err(reply, request, 401, 'UNAUTHENTICATED', 'Not signed in.');
+      await sessions.revoke(presented.id);
+      clearSessionCookies(reply, request);
+      return reply.status(200).send({ status: 'signed-out' });
+    });
+
+    // Sign out everywhere: every session of this account, on every device.
+    app.post('/api/v1/auth/signout-all', async (request, reply) => {
+      if (!request.account) return err(reply, request, 401, 'UNAUTHENTICATED', 'Not signed in.');
+      await sessions.revokeAllForUser(request.account.userId);
+      clearSessionCookies(reply, request);
       return reply.status(200).send({ status: 'signed-out' });
     });
   };

@@ -205,7 +205,7 @@ Read (query) requests skip stages 5–8: resolve tenant → authenticate (as nee
 
 ## 13. Cooldown Enforcement Boundary (High Level)
 
-- During placement command handling, the api checks the **global cooldown** (current value) and the user's **next-allowed timestamp** in Redis; if the cooldown is active, the command is **rejected** with remaining time (`P-COOL-5/7`). On acceptance, it sets the user's cooldown.
+- During placement command handling, the api checks the **global cooldown** (current value) and the user's **next-allowed timestamp** in Redis; if the cooldown is active, the command is **rejected** with remaining time (`P-COOL-5/7`). On acceptance, it sets the user's cooldown. Under the arcade rules the check is the player's battery instead: a placement is accepted while a charge is available or an event makes it free, and an accepted one records that charge's own return time, inside the same transaction as the append (`GAMEPLAY.md` §2).
 - The cooldown is **server-authoritative, global per tenant, and bounded 5–20 min, with no bypass path** (`PRIN-FAIRNESS`, `ARCH-INV-3`, `P-COOL-1/6`, `BE-INV-7`). The current global value is produced by the **recompute job** (`§15`).
 - The **algorithm, inputs, weights, and smoothing** are owned by `COOLDOWN.md` + `ADR-0008`; this doc fixes only *where* it's checked (placement handler), *where* it's stored (Redis), and *that* it is inviolable.
 

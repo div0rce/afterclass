@@ -1,17 +1,19 @@
 // apps/api — pixel placement domain service. The authoritative decision point for a placement
 // (BE-INV-1): validates tenant/canvas/bounds/palette, then delegates to @quad/db where idempotency,
-// cooldown (server-authoritative, fail-closed), per-canvas ordering, append, and projection commit
-// ATOMICALLY in one transaction.
+// the battery and the arcade rules (server-authoritative, fail-closed), per-canvas ordering, append,
+// and projection commit ATOMICALLY in one transaction. The rules themselves are the pure functions
+// in @quad/core (`gameplay`); with no rules wired, or the emergency switch off, they reduce to the
+// plain cooldown: one placement, then wait (docs/GAMEPLAY.md, docs/COOLDOWN.md).
 //
 // Identity is INJECTED as a verified Principal (BE-INV-6 / PRIN-NO-ANON) — the service never trusts
-// client claims and never reads a session. The HTTP→Principal step (session validation) is owned by
-// AUTHENTICATION.md / ADR-0006 and lands with the auth milestone; until then no production identity
-// source exists and the route rejects writes (401).
+// client claims and never reads a session.
+import { gameplay } from '@quad/core';
 import type { domain, dto, ws } from '@quad/core';
 import { getPaletteByKey, isAllowedColorValue } from '@quad/config';
-import type { PlacementRepository, PlacedRow } from '@quad/db';
+import type { PlacementRepository, StoredPlacement } from '@quad/db';
 import type { RealtimeBus } from '@quad/realtime';
 import { dynamicCooldownMs, type CooldownConfig } from './cooldown.js';
+import { eventsAround, noteOf, NOW_ONLY, serverRoll, timeZoneOf, toPlayFacts, toStateRow, type RulesLoader } from './game-facts.js';
 import type { RateCounter } from './rate-counter.js';
 
 /** Window over which the recent placement rate (per minute) is measured for the dynamic cooldown. */
@@ -30,6 +32,12 @@ export interface PlacementDeps {
   readonly now: () => Date;
   /** Fan-out bus — a new placement is published so WS subscribers (any node) receive it. */
   readonly bus: RealtimeBus;
+  /** The tenant's arcade rules (battery, power-ups, events). Absent: the plain cooldown. */
+  readonly rules?: RulesLoader;
+  /** The dice for power-up grants: uniform in [0, 1). Server-side always; injectable for tests. */
+  readonly random?: () => number;
+  /** Told about each genuinely new placement after it is committed (never a replay). Best-effort. */
+  readonly onPlaced?: (placed: { tenantId: string; canvasId: string; userId: string; seq: number; at: Date }) => Promise<void>;
 }
 
 /** Resolved tenant context the service needs (DC2 config only). */
@@ -43,6 +51,8 @@ export interface PlacementInput {
   readonly y: number;
   readonly color: number;
   readonly idempotencyKey: string;
+  /** Spend a held Burst on this placement. */
+  readonly burst?: boolean;
 }
 
 export interface PlacementError {
@@ -59,17 +69,62 @@ function fail(code: dto.ErrorCode, message: string, details?: Record<string, unk
   return { ok: false, error: details ? { code, message, details } : { code, message } };
 }
 
-function success(row: PlacedRow, cooldownMs: number): PlacementResult {
+function success(placement: StoredPlacement, cooldownMs: number, me?: { readonly now: number; readonly view: gameplay.PlayerView }): PlacementResult {
+  const first = placement.cells[0];
+  if (!first) return fail('INTERNAL', 'Placement has no cells.');
+  const { note } = placement;
   return {
     ok: true,
     result: {
-      at: { x: row.x, y: row.y },
-      color: row.color as domain.ColorIndex,
-      seq: row.seq as domain.PerCanvasSequence,
-      placedAt: row.placedAt.toISOString(),
+      at: { x: first.x, y: first.y },
+      color: first.color as domain.ColorIndex,
+      seq: first.seq as domain.PerCanvasSequence,
+      placedAt: first.placedAt.toISOString(),
       cooldownMs,
+      cells: placement.cells.map((c) => ({ at: { x: c.x, y: c.y }, seq: c.seq as domain.PerCanvasSequence })),
+      game: {
+        free: note.free === true,
+        earned: (note.earned ?? []).filter(gameplay.isPowerup),
+        lost: (note.lost ?? []).filter(gameplay.isPowerup),
+        ...(me ? { now: me.now, me: me.view } : {}),
+      },
     },
   };
+}
+
+/** The rules a placement is judged by: the tenant's, reduced to the plain cooldown when switched off or not wired. */
+export async function rulesInForce(deps: PlacementDeps, tenantId: string): Promise<gameplay.Rules> {
+  return deps.rules ? gameplay.rulesInForce(await deps.rules(tenantId)) : gameplay.PLAIN_RULES;
+}
+
+/**
+ * The cooldown in force on a canvas right now: the fixed floor, or — when load-based cooldown is
+ * configured — a value between floor and ceiling driven by the recent canvas-wide placement rate
+ * (count over the last window = per-minute rate). A CURRENT estimate, recomputed per request.
+ */
+export async function cooldownInForce(deps: PlacementDeps, canvasId: string): Promise<number> {
+  if (!deps.dynamicCooldown) return deps.cooldownMs;
+  // Fast path: the Redis window counter when wired; otherwise the indexed DB count (fallback).
+  const recentRatePerMin = deps.rateCounter
+    ? await deps.rateCounter.recent(canvasId)
+    : await deps.repo.countRecentPlacements(canvasId, new Date(deps.now().getTime() - LOAD_WINDOW_MS));
+  return dynamicCooldownMs(recentRatePerMin, deps.dynamicCooldown);
+}
+
+/**
+ * Where a member's cooldown stands (display only — placement still enforces it inside its own
+ * transaction): how long until they can place at all. Null when the tenant has no canvas open.
+ */
+export async function cooldownStatus(deps: PlacementDeps, principal: domain.Principal): Promise<dto.CooldownResponse | null> {
+  const canvas = await deps.repo.findCurrentCanvas(principal.tenantId);
+  if (!canvas) return null;
+  const cooldownMs = await cooldownInForce(deps, canvas.id);
+  const rules = await rulesInForce(deps, principal.tenantId);
+  const facts = await deps.repo.game.facts(canvas.id, principal.userId, NOW_ONLY);
+  if (!facts) return null;
+  const view = gameplay.playerView(rules, toPlayFacts(facts, cooldownMs, eventsAround(rules, facts, timeZoneOf(principal.tenantId), 0)));
+  const wait = view.charges > 0 || view.nextChargeAt === null ? 0 : view.nextChargeAt - facts.now.getTime();
+  return { cooldownMs, remainingMs: Math.max(0, Math.ceil(wait)) };
 }
 
 /**
@@ -95,16 +150,13 @@ export async function placePixel(
     return fail('VALIDATION_ERROR', 'Color must be an integer color value.');
   }
 
+  const burst = input.burst === true;
+  const request = { tenantId: principal.tenantId, actorUserId: principal.userId, x: input.x, y: input.y, color: input.color, idempotencyKey: input.idempotencyKey, burst };
   // Idempotency replay first: a retried key returns the original persisted result, regardless of
   // new params or cooldown (placement commands are safe to repeat).
-  const replay = await deps.repo.findByIdempotencyKey(principal.tenantId, input.idempotencyKey);
+  const replay = await deps.repo.game.findPlacement(principal.tenantId, input.idempotencyKey);
   if (replay) {
-    if (
-      replay.actorUserId !== principal.userId ||
-      replay.x !== input.x ||
-      replay.y !== input.y ||
-      replay.color !== input.color
-    ) {
+    if (!deps.repo.game.samePlacement(replay, { ...request, canvasId: '' })) {
       return fail('CONFLICT', 'Idempotency-Key was already used for a different placement.');
     }
     return success(replay, deps.cooldownMs);
@@ -126,35 +178,34 @@ export async function placePixel(
     return fail('VALIDATION_ERROR', 'Color is not in the tenant palette or a valid custom color.');
   }
 
-  // Cooldown: fixed floor, or load-based when configured — the recent canvas-wide placement rate
-  // (count over the last window = per-minute rate) drives the value between the floor and ceiling.
-  // The dynamic value is a CURRENT estimate, recomputed each request: the server always enforces the
-  // value at the time of the gated request (COOLDOWN.md — clients display, never enforce), so the
-  // figure returned here is advisory. The sample is taken before appendPlacement's per-canvas lock,
-  // so a concurrent burst may briefly under-count — acceptable for a fairness throttle. (A retried/
-  // idempotency-replayed request returns the floor above, since it short-circuits before this.)
-  let effectiveCooldownMs = deps.cooldownMs;
-  if (deps.dynamicCooldown) {
-    // Fast path: the Redis window counter when wired; otherwise the indexed DB count (fallback).
-    const recentRatePerMin = deps.rateCounter
-      ? await deps.rateCounter.recent(canvas.id)
-      : await deps.repo.countRecentPlacements(canvas.id, new Date(deps.now().getTime() - LOAD_WINDOW_MS));
-    effectiveCooldownMs = dynamicCooldownMs(recentRatePerMin, deps.dynamicCooldown);
-  }
+  // The cooldown in force at this moment (COOLDOWN.md — clients display, never enforce). Under the
+  // arcade rules it is what the charge spent by THIS placement takes to come back: the deadline is
+  // written with the placement and never recomputed, so a busier or quieter canvas later changes
+  // neither the charges a player has nor when a spent one returns. With the rules off it is the
+  // plain cooldown, counted from the last placement as it always was. The sample is taken before
+  // the per-canvas lock, so a concurrent burst may briefly under-count — acceptable for a fairness
+  // throttle. (A replayed request returns the floor above, since it short-circuits before this.)
+  const effectiveCooldownMs = await cooldownInForce(deps, canvas.id);
+  const rules = await rulesInForce(deps, principal.tenantId);
+  const roll = deps.random ?? serverRoll;
+  let after: { now: number; view: gameplay.PlayerView } | undefined;
 
-  const outcome = await deps.repo.appendPlacement({
-    tenantId: principal.tenantId,
-    canvasId: canvas.id,
-    actorUserId: principal.userId,
-    x: input.x,
-    y: input.y,
-    color: input.color,
-    idempotencyKey: input.idempotencyKey,
-    cooldownMs: effectiveCooldownMs,
+  // Battery, free event placements, shields, the Burst and the power-up grant are all judged here,
+  // inside the canvas-serialized transaction, on facts read with the database clock.
+  const outcome = await deps.repo.game.place<gameplay.PlaceRefusal>({ ...request, canvasId: canvas.id }, NOW_ONLY, (facts) => {
+    const play = toPlayFacts(facts, effectiveCooldownMs, eventsAround(rules, facts, timeZoneOf(principal.tenantId), 0));
+    const verdict = gameplay.decidePlacement(rules, play, { at: { x: input.x, y: input.y }, burst, rolls: [roll(), roll()] });
+    if (!verdict.ok) return verdict;
+    after = { now: play.now, view: gameplay.playerView(rules, { ...play, state: verdict.state }) };
+    return { ok: true, cells: verdict.cells, state: toStateRow(verdict.state), note: noteOf(verdict, { x: input.x, y: input.y }) };
   });
 
-  if (outcome.kind === 'cooldown') {
-    return fail('COOLDOWN_ACTIVE', 'Placement is on cooldown.', { retryAfterMs: outcome.retryAfterMs });
+  if (outcome.kind === 'refused') {
+    const refusal = outcome.refusal;
+    if (refusal.reason === 'cooldown') return fail('COOLDOWN_ACTIVE', 'Placement is on cooldown.', { retryAfterMs: refusal.retryAfterMs });
+    if (refusal.reason === 'shielded') return fail('CONFLICT', 'That pixel is shielded.', { reason: 'shielded', until: refusal.until });
+    if (refusal.reason === 'no_powerup') return fail('CONFLICT', 'You are not holding a Burst.', { reason: 'no_powerup' });
+    return fail('CONFLICT', 'Every pixel there is shielded.', { reason: 'nothing_to_paint' });
   }
   if (outcome.kind === 'inactive') {
     // The canvas was frozen/archived between resolution and the append (raced a lifecycle change).
@@ -165,10 +216,11 @@ export async function placePixel(
   }
   // Broadcast only genuinely-new placements (a duplicate replay was already broadcast originally).
   if (outcome.kind === 'placed') {
-    // Count this placement toward the rate fast-path (best-effort — load is an estimate, not truth).
+    const { cells } = outcome.placement;
+    // Count toward the rate fast-path (best-effort — load is an estimate, not truth).
     if (deps.rateCounter) {
       try {
-        await deps.rateCounter.record(canvas.id);
+        for (let i = 0; i < cells.length; i += 1) await deps.rateCounter.record(canvas.id);
       } catch {
         // swallow — the counter is advisory; a failure must never fail the (committed) placement
       }
@@ -179,27 +231,32 @@ export async function placePixel(
     } catch {
       // Attribution is display-only. The placement is already committed, so this cannot fail it.
     }
-    const broadcast: ws.PixelPlaced = {
-      type: 'PixelPlaced',
-      at: { x: outcome.row.x, y: outcome.row.y },
-      color: outcome.row.color as domain.ColorIndex,
-      seq: outcome.row.seq as domain.PerCanvasSequence,
-      ...(publicIdentity
-        ? {
-            by:
-              publicIdentity.displayName !== undefined
-                ? { handle: publicIdentity.handle as domain.PublicHandle, displayName: publicIdentity.displayName }
-                : { handle: publicIdentity.handle as domain.PublicHandle },
-          }
-        : {}),
-    };
+    const by: Pick<ws.PixelPlaced, 'by'> = publicIdentity
+      ? {
+          by:
+            publicIdentity.displayName !== undefined
+              ? { handle: publicIdentity.handle as domain.PublicHandle, displayName: publicIdentity.displayName }
+              : { handle: publicIdentity.handle as domain.PublicHandle },
+        }
+      : {};
     // Best-effort fan-out: the placement is already durably committed in Postgres, so a transport
     // failure must NOT fail it — clients reconcile from the snapshot (watermark) on next connect.
+    // A Burst is one message per cell in sequence order, exactly like that many placements.
+    for (const cell of cells) {
+      const broadcast: ws.PixelPlaced = { type: 'PixelPlaced', at: { x: cell.x, y: cell.y }, color: cell.color as domain.ColorIndex, seq: cell.seq as domain.PerCanvasSequence, ...by };
+      try {
+        await deps.bus.publish(principal.tenantId, canvas.id, broadcast);
+      } catch {
+        // swallow — broadcast is best-effort, never authoritative
+      }
+    }
+    const first = cells[0];
     try {
-      await deps.bus.publish(principal.tenantId, canvas.id, broadcast);
+      // One play per command: a Burst is one move, whatever it painted.
+      if (first) await deps.onPlaced?.({ tenantId: principal.tenantId, canvasId: canvas.id, userId: principal.userId, seq: first.seq, at: deps.now() });
     } catch {
-      // swallow — broadcast is best-effort, never authoritative
+      // swallow — what the platform does with a placement can never fail the placement
     }
   }
-  return success(outcome.row, effectiveCooldownMs);
+  return success(outcome.placement, effectiveCooldownMs, outcome.kind === 'placed' ? after : undefined);
 }

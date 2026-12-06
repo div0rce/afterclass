@@ -57,17 +57,20 @@ Routes are tenant-scoped (the active tenant is resolved upstream, mechanism in `
 | Page / Route (illustrative) | Nature | Auth | Primary data sources | Notes |
 | --- | --- | --- | --- | --- |
 | **Landing / tenant home** | Mostly server-rendered | Public (`B1`) | REST (tenant meta, current canvas summary) | Tenant-branded; entry to sign-in; optional read-only canvas preview pending `P-Q-2` |
-| **Live canvas** (`/`) | Client island over server shell | Public view / `B2` to place | REST snapshot + **WebSocket** deltas | The heartbeat; mounts `@quad/render` (§8); placement requires `B2` |
+| **Live canvas** (`/canvas`) | Client island over server shell | Public view / `B2` to place | REST snapshot + **WebSocket** deltas; the player's own cooldown (`GET /canvas/current/cooldown`) | The heartbeat and the game screen (§9); mounts `@quad/render` (§8); placement requires `B2` |
 | **Auth entry / verification states** | Server + client | Transitional | Auth flow (mechanism → `AUTHENTICATION.md`) | States: signed-out, email-sent, verifying, verified, error; **no passwords** (`NG-ANON`) |
 | **Pixel history / inspector** | Client (modal or route) | Public view | REST (per-pixel history) + per-pixel replay | Opened from a cell (`P-ATTR-5/6`); shows `DC2` handle only |
 | **Profile** | Server shell + client | `B2` (own) / public view per policy | REST (profile stats, heatmap) | `DC2` identity; respects profile privacy (`P-PROF-4`) |
-| **Leaderboards** | Mostly server-rendered | Public/`B2` | REST (ranked queries) | `DC2` identities; categories per `P-LEAD-1` |
+| **Scores** (`/scores`, platform host) | Client | Public view; your own row when signed in | `GET /scores/boards`, `GET /scores` | `DC2` identities; boards, scopes and periods per `LEADERBOARDS.md`. The Quad host's old `/leaderboards` address redirects here |
 | **Archives** (list + per-term) | Server-rendered | Public/`B2` | REST (archive index, term archive) + object-storage assets | Permanent, browsable (`P-ARCH-2`) |
 | **Replay** (per-term) | Client | Public/`B2` | REST/asset (replay data) | Play/pause/scrub/speed/jump (`P-REPLAY-2`) |
 | **Report flow** | Client dialog | `B2` | Submits report intent (REST) | Available to participants (`P-JOURNEY-6`) |
 | **Moderator / admin surfaces** | Client **UI shells only** | `B3` (role-gated UX) | Submit intents (REST); read queues | **Authority is server-side**; gating is UX, not security (`FE-INV-10`) |
 | **Terms / Privacy** (`/terms`, `/privacy`) | Server-rendered, static | Public | None | Mirror `TERMS.md` and `PRIVACY.md` (the docs are authoritative); linked from sign-in |
+| **First run** (`/start`, platform host) | Client | Signed in | `GET /account/onboarding`, `PATCH /account`, `GET /players/{handle}` (is the name free), `GET /invites`, `POST /account/onboarding/complete` | Where a new account lands after sign-in (§9b). No rooms or tabs around it |
+| **Invite** (`/invite`, platform host) | Client | Signed in | `GET /invites` | "Invite three friends. Unlock a reward. Every game." Seats, link with Share / Text a friend / Copy, lifetime track, friends brought in (`INVITES.md`). Styles in `src/platform/invite.css` |
 | **Afterclass homepage** (`/` on `AFTERCLASS_PLATFORM_HOST` only) | Server-rendered + two client islands (release countdown; Quad's animated mural, shared with its welcome hero) | Public | Game registry (`src/platform/games.ts`, read per request); no API calls | Parent-platform page, not a tenant page: other paths on that host redirect to `/`. Features the live game with PLAY NOW, then the season's covers (`src/platform/covers.tsx`, drawn in code) with release dates; only a playable game is ever a link. The mural is the same client-side simulation as the Rutgers hero, **not canvas data**. See `MULTI_TENANCY.md` §12a |
+| **Afterclass rooms** (platform host: `/shop`, `/locker`, `/friends`, `/guilds`, `/guilds/<address>`, `/u/<username>`, `/notifications`, `/settings`) | Client pages inside the platform shell (`src/app/(platform)`), built from one kit (`src/platform/ui.tsx`, `social.tsx`, `wardrobe.tsx`, `rooms.css`, `social.css`, `shop.css`, `locker.css`) | Afterclass account | Account API (`API.md` §12a) and the ticket economy (`API.md` §12.1, `ECONOMY.md`) through `src/platform/api.ts` | Every action is decided again on the server; menus and confirmations are native `popover` and `<dialog>`; a room owns one color; a price, a balance or a count on screen is always the server's; no chat, no feed, no presence |
 
 ---
 
@@ -75,16 +78,15 @@ Routes are tenant-scoped (the active tenant is resolved upstream, mechanism in `
 
 The screens are skinned to the design system in [`specs/ui/DesignSystem.md`](../specs/ui/DesignSystem.md). The design comps depict some affordances that have **no backing field or endpoint yet**; the frontend **omits them rather than fabricating data** (`FE-INV-2` posture — the UI shows only what the server provides). Tracked omissions, by screen:
 
-- **Live canvas:** the "just placed" activity feed, a live painter count, a total-pixels figure, and a global cooldown chip are omitted (cooldown is per-user from the placement result; there is no activity-feed/stats endpoint). The custom-colour eyedropper is omitted — placement takes a palette **index**, not an arbitrary hex.
+- **Live canvas:** a live painter count, a total-pixels figure, and a global cooldown chip are omitted (there is no stats endpoint; the screen shows the player's **own** countdown). The "just placed" feed is real: it is seeded from `GET /canvas/current/placements/recent` and extended by live `PixelPlaced` messages, never simulated. A custom color is mixed in the tray (hue, saturation/value, exact RGB, and the browser's eyedropper where it exists) and travels as an encoded color value (`encodeCustomColor`, `@quad/config`).
 - **Landing:** marketing stat figures and a live read-only preview are decorative-only (no tenant-stats endpoint); the term label is omitted (`PublicTenant` has no term). A tenant whose config sets `theme.hero: 'pixel-war'` (Rutgers today) gets a hero background (`pixel-timelapse.tsx` over `campus-territories.ts` + `campus-art.ts`) is a **client-side simulation, not canvas data**. It is a randomized collage of campus and org artwork that paints in and then gets raided, redrawn every animation frame. It pauses off-screen or in a hidden tab, and shows a static settled board under `prefers-reduced-motion`. Other tenants keep the static motif preview.
 - **Sign in:** accepted-domain chips are omitted — the allowed-domain list is a tenant fact **not** in `PublicTenant` (would violate `FE-INV-6` if hardcoded); link-expiry minutes and the post-verify handle are omitted (not delivered to the client).
-- **Profile:** only the real pixel counts (term / lifetime) render; surviving-pixel, streak, longest-streak, and favourite-colour stats, and a recent-placements list, are omitted (no fields on the profile DTO).
-- **Leaderboards:** the surviving-% column and the metric tabs (today / all-time / surviving) are omitted (the query exposes a single dataset with no category/window params); the "you" row highlight is omitted (the view does not fetch the session).
+- **Profile** (`/u/<username>`, platform host): pixels placed, still standing, longest streak and favorite color come from the profile DTO; a recent-placements list is omitted (no field for it).
 - **Archives:** per-card pixel/painter/day counts and per-card thumbnails are omitted on the list (the summary carries none, and per-card snapshot fetches are avoided); the per-term "days" stat is omitted.
 - **Replay:** calendar date/month labels are omitted — the engine exposes only an event sequence, so progress is shown as a sequence-based "% of term"; the jump-to-moment and per-pixel-replay feature cards are omitted (no deep-link or per-cell-history surface).
 - **Moderation:** only the real Resolve / Dismiss actions render; roll-back / suspend / ban, the summary stat cards, and the audit-log timeline are omitted (no endpoints).
 
-**Deferred follow-ups (separate changes, owning docs update when built):** expand the canvas palette toward the ~32-colour target (`@quad/config`, `P-CANVAS-4`); surface tenant accepted email-domains (`@quad/config` / `AUTHENTICATION.md`); backend fields for profile survival/streak/favourite + recent placements (`PROFILES.md`), leaderboard survival + metric windows (`LEADERBOARDS.md`), per-term archive card stats (`ARCHIVES.md`); moderation roll-back/suspend/ban + queue counts + audit feed (`MODERATION.md`); and promotion of the token/primitive layer into `@quad/ui`.
+**Deferred follow-ups (separate changes, owning docs update when built):** expand the canvas palette toward the ~32-colour target (`@quad/config`, `P-CANVAS-4`); surface tenant accepted email-domains (`@quad/config` / `AUTHENTICATION.md`); a recent-placements field on the profile (`PROFILES.md`), per-term archive card stats (`ARCHIVES.md`); moderation roll-back/suspend/ban + queue counts + audit feed (`MODERATION.md`); and promotion of the token/primitive layer into `@quad/ui`.
 
 ---
 
@@ -99,7 +101,7 @@ flowchart TD
   ROOT --> PAGES["Routed pages"]
   PAGES --> CANVAS["CanvasPage (client island)"]
   PAGES --> PROFILE["ProfilePage"]
-  PAGES --> BOARDS["LeaderboardPage"]
+  PAGES --> BOARDS["ScoresPage (platform host)"]
   PAGES --> ARCHIVE["ArchiveBrowser"]
   PAGES --> REPLAY["ReplayPlayer"]
   PAGES --> MODSHELL["Moderation/Admin Shells (role-gated UX)"]
@@ -142,7 +144,7 @@ Five state categories. **Every authoritative value is server-owned; the client h
 | **Server-sourced data** (canvas snapshot, profiles, boards, archives) | Server (REST) | Data-fetch hooks/cache | Cached + revalidated | Read model; never mutated client-side except via server round-trip |
 | **Local UI state** (view transform/zoom/pan, selected color, open panels, dialog state) | Client | Component/local store | Session/ephemeral | Pure presentation; safe to own fully |
 | **Realtime canvas state** (live deltas) | Server (WebSocket) | WS client → render adapter | Live; rebuilt on reconnect | Deltas applied over the snapshot; **converges to server truth on reconnect** (`ARCHITECTURE.md` §11) |
-| **Cooldown state** (remaining time) | **Server** (global, authoritative) | CooldownIndicator (display) | Until next placement allowed | **Display-only countdown** derived from server value; never a client decision (`P-COOL-5`, `FE-INV-3`) |
+| **Cooldown state** (remaining time) | **Server** (global, authoritative) | The Place button (display) | Until next placement allowed | **Display-only countdown** derived from server values: read on load from `GET /canvas/current/cooldown`, then restarted by each placement result or `COOLDOWN_ACTIVE` rejection; never a client decision (`P-COOL-5`, `FE-INV-3`) |
 | **Auth/session state** | **Server** (session) | SessionProvider (read-only reflection) | Session | UI reflects membership/role; UI gating is UX, not enforcement (`FE-INV-10`) |
 
 **Principle:** local UI state may be fully client-owned; **fairness/identity/validity state is only a reflection** of server truth. On any divergence (e.g., after reconnect or a rejected placement), the client re-syncs to the server (§14).
@@ -195,18 +197,59 @@ Mobile is the primary target (`P-USER-1`, `PRIN-MOBILE-FIRST`). The interaction 
 
 Gesture disambiguation (pan vs. place vs. zoom) is a frontend concern; the precise heuristics are an implementation detail flagged in §19.
 
+### 9a. The game screen (`/canvas`)
+
+The canvas is the screen, not a widget on a page: a dark table that never scrolls, the lit board on it, and a paint tray. One DOM, three arrangements, chosen by the same media queries in `src/canvas/game.css` and `src/canvas/canvas-view.tsx`:
+
+| Arrangement | When | Layout |
+| --- | --- | --- |
+| **stacked** | a phone or tablet held upright (≤ 540px wide, or portrait up to 1024px) | No app bar. HUD chips (game menu, live light, player) float over the table; the tray is docked under the thumb: palette and one Place button. The newest placement and the zoom buttons sit on the table under the board. |
+| **rail** | a phone on its side (≤ 760px wide or ≤ 520px tall, not stacked) | No app bar. The tray is a right rail whose top carries the HUD; only the zoom buttons sit on the stage. |
+| **roomy** | everything larger | App bar, board, and a right rail that carries every control (live light, cell under the cursor, zoom, the player's next pixel, palette, Place, and the cell's story or the live feed). Nothing floats over the stage. |
+
+Rules that hold in every arrangement:
+
+- **One action.** The Place button's label is the state of play: pick a color, pick a pixel, place, sign in, or the countdown to the next pixel (filling like a bar recharging). `placeState` (`src/canvas/placement.ts`, unit-tested) is the only place that decides which.
+- **Color → cell → confirm** (`P-JOURNEY-2`, `FE-INV-8`). The palette is always visible; a selected cell wears the color in hand inside its reticle, so the player sees the result before confirming. Nothing is drawn on the board until the server accepts it (`FE-INV-9`); then the cell rings once, the tray says so, and the selection clears with the color kept.
+- **A touch never guesses.** A tap on cells drawn smaller than a finger can single out (16px) glides in to 28px cells around the tap and selects the cell under it; from there every tap is exact. Max zoom is 40px cells.
+- **The board rests clear of the controls.** A fitted board gives up at most 12% of its size to sit clear of the HUD row and the zoom buttons (`fitCell`), rests centered between them (`restAt`), and can be over-panned by a strip's width so no cell is ever stuck under a control (`clampAxis`). All three are pure and unit-tested in `src/canvas/gestures.ts`.
+- **The view is the player's.** When the tray grows (a cell is selected, its history opens, the color mixer opens) or the device rotates, a zoomed-in board keeps its cell size and center, and a selected cell stays in sight; a fitted board re-fits.
+- **The feed is a map.** Pressing a "just placed" entry flies to that pixel and rings it.
+- **Cell lines** are painted in device pixels on an overlay, only once cells are at least 10px, so they stay hairlines at any zoom.
+
+`scripts/e2e-canvas.mjs` holds this screen to its contract in a real browser at a desk and on a phone (§17).
+
+### 9b. First run (`/start`)
+
+A new account is sent here after sign-in (`afterSignIn`, `src/auth/auth-client.ts`: `onboarded: false` goes to `/start?next=...`). It is the first minute of the game, not a form: one thing per screen, the player card they are building in view the whole way, and the reward for finishing printed on it. Code: `src/platform/start.tsx`, styles `src/platform/start.css`.
+
+| Step | What happens | Required |
+| --- | --- | --- |
+| **Pick your name** | The username field. The card's mark redraws from the name on every keystroke; a beat after typing stops the page asks whether the name is free and says so under the field and on its border. Saving is still what decides (409 means taken). | Yes |
+| **Pick a look** | The free avatars in the catalog (`GET /account/onboarding`), or keep the mark. The card wears the choice before it is saved. With no free avatars the step is left out and the count of steps says so. | Skip |
+| **How Afterclass works** | Three small scenes with one line each: a new game every week, one account and wallet, tickets for playing. | Skip |
+| **Verify your phone** | The same phone form as Settings (`src/platform/texts.tsx`): a US number, a 6-digit code, tickets once for verifying. Shown when texts are switched on for the deployment and the account has no verified number. There is no Skip: Continue appears once the number is verified, later steps do not open before that, and the server refuses to end first run without it. Verifying turns no text on: each kind of text is its own switch with its own consent. | **Yes**, where texts are switched on |
+| **Bring friends?** | The player's invite link with Share, Text a friend and Copy, and one unticked box, "Email me when a new game comes out" (`consents.releaseEmail`, saved the moment it is ticked). | Skip |
+
+- **Skip** skips the step it is on, where the step has one. On the last step, Skip and the button both end first run.
+- **Ending.** `POST /account/onboarding/complete` marks first run done, pays once and answers with where to go: the validated `next`, or the current game. A player who is already onboarded and opens `/start` is sent on the same way without seeing a step.
+- **A reload keeps the place.** The step is kept in session storage (per tab, gone with it); the name and avatar are already on the server. Without storage the flow resumes just after the name; without a name it starts at the name.
+- **Phones first.** One column. On the name step the button shares the field's row, so whatever an on-screen keyboard leaves in view of the field it leaves of the button; elsewhere the way on is a wide button under the thumb with Skip beside it. Inputs are 16px or larger (no zoom on focus), targets are 50px or taller.
+- **Motion.** A short rise when a step arrives, a pop when the card changes, and the three scenes. Each decorates a state that is complete without it, and all of it is off under `prefers-reduced-motion`.
+- **Focus.** A new step moves focus to its heading, so a keyboard and a screen reader start where the eye does.
+
 ---
 
 ## 10. Accessibility (Canvas-Heavy App)
 
 A pixel canvas is inherently opaque to assistive tech, so the frontend provides accessible **parallels** (target: WCAG AA; detailed bar in `TESTING.md`/`specs/ui`):
 
-- **Keyboard navigation:** move a focus cursor across cells (arrows), read the focused cell's coordinate/color, and place via keyboard with the same confirm step.
+- **Keyboard navigation:** move a focus cursor across cells (arrows), read the focused cell's coordinate/color, and place via keyboard with the same confirm step. The cell cursor is drawn only while the keyboard is steering the board (`:focus-visible`), so touch and mouse players never see it.
 - **ARIA live regions:** announce cooldown changes, placement success/rejection, and reconnect status (`P-COOL-5`).
 - **Accessible pixel inspection:** the inspector/history panel is fully navigable and exposes coordinate, color (by name/value, not color alone), `DC2` owner, and timestamps as text.
 - **Don't rely on color alone:** palette entries carry names/labels; UI state uses text/icons in addition to color.
-- **Focus management** in modals/dialogs (inspector, report, confirm); visible focus styles.
-- **Reduced-motion** support for replay/animations; **adequate touch-target sizing**; sufficient contrast for chrome.
+- **Focus management** in modals/dialogs (inspector, report, confirm); visible focus styles. On the game screen the tray is a `region` ("Your next pixel") that becomes a `dialog` ("Place a pixel") while a cell is selected; Escape cancels the selection.
+- **Reduced-motion** support for replay/animations (on the game screen: no glides, no blinking reticle, no ring on a landed pixel); **adequate touch-target sizing** (the Place button is at least 50px tall, zoom and close buttons at least 40px on touch screens); sufficient contrast for chrome.
 
 Accessibility is a launch concern only at the **baseline** in MVP; richer enhancements are post-MVP (`P-POST-8`) but the parallels above are required from the start.
 
@@ -281,7 +324,7 @@ Frontend test layers (tooling per `TECH_BASELINE.md`; overall strategy in `TESTI
 
 - **Component tests**: UI logic, state transitions, cooldown display, confirm flow, privacy rendering (`DC2` only), role-gated rendering (UX).
 - **Playwright E2E flows**: onboarding/verification states, place-a-pixel (with confirm), inspect pixel history, profile, leaderboard, replay scrub, report submission.
-- **Mobile/touch tests**: device emulation for pinch-zoom, drag-pan, tap-place, long-press inspect; responsive layout.
+- **Mobile/touch tests**: device emulation for pinch-zoom, drag-pan, tap-place, long-press inspect; responsive layout. `scripts/e2e-canvas.mjs` runs the game screen twice, at a desk and as an upright phone with real touch input, and fails if the page scrolls, the board rests under a control, a touch on too-small cells does not dive in, the reticle does not wear the color in hand, or the view jumps when the tray grows.
 - **Accessibility tests**: automated (axe) + keyboard navigation, ARIA live announcements, focus management, contrast/color-independence.
 - **Rendering-seam tests**: verify the web app feeds `@quad/render` the correct snapshot/deltas/view-commands and correctly handles emitted events, using a **mock/contract of the render seam**, **without** testing rendering internals (those are `RENDERING.md`/`@quad/render`'s tests). This keeps the seam verified while honoring the ownership boundary.
 

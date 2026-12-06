@@ -20,6 +20,30 @@ export function placementIntentIsSettled(status: number, validSuccessBody: boole
   return status < 500 && (status !== 201 || validSuccessBody);
 }
 
+export type PlaceState = 'loading' | 'offline' | 'signin' | 'placing' | 'cooldown' | 'pick-color' | 'pick-pixel' | 'blocked' | 'ready';
+
+/** What the one Place button is for right now. One ordered ladder, so every layout agrees; it walks
+ *  the journey in order — a color in hand, a cell picked, then the deliberate press (P-JOURNEY-2). */
+export function placeState(s: {
+  readonly load: 'loading' | 'ready' | 'error';
+  readonly signedOut: boolean;
+  readonly submitting: boolean;
+  readonly cooldownMs: number;
+  readonly hasCell: boolean;
+  readonly hasColor: boolean;
+  /** The server would refuse this press and the screen knows why (a shielded cell, a full battery). */
+  readonly blocked?: boolean;
+}): PlaceState {
+  if (s.load === 'loading') return 'loading';
+  if (s.load === 'error') return 'offline';
+  if (s.signedOut) return 'signin';
+  if (s.submitting) return 'placing';
+  if (s.cooldownMs > 0) return 'cooldown';
+  if (!s.hasColor) return 'pick-color';
+  if (!s.hasCell) return 'pick-pixel';
+  return s.blocked ? 'blocked' : 'ready';
+}
+
 /** Move a keyboard focus cell by one step without leaving the grid. */
 export function moveCell(cell: Cell, key: CellArrowKey, cols: number, rows: number): Cell {
   if (cols <= 0 || rows <= 0) return cell;

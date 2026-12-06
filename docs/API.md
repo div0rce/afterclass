@@ -47,7 +47,7 @@ The REST API is the **command-and-query boundary** between clients and the autho
 - **Versioned base path:** `/api/v1/...` (health/readiness are unversioned, §13).
 - **Idempotency:** state-changing commands require an **`Idempotency-Key`** header (`§9`).
 - **Pagination:** cursor-based for large/append-heavy collections (history, leaderboards), via `?cursor=&limit=`; responses carry a `page` meta with `nextCursor`.
-- **Filtering/sorting:** explicit, allow-listed query params per endpoint (e.g., leaderboard `?category=&window=`); never arbitrary client-controlled SQL-like filters.
+- **Filtering/sorting:** explicit, allow-listed query params per endpoint (e.g., scoreboard `?board=&scope=&period=`); never arbitrary client-controlled SQL-like filters.
 - **Timestamps:** ISO-8601 UTC in responses (display only; ordering authority is the event sequence, `ES-INV-4`).
 - **Correlation:** clients may send `X-Request-Id`; the server generates one if absent and echoes it in responses/errors and logs (no `DC3` in logs, `BE-INV-10`).
 
@@ -94,6 +94,7 @@ All errors share one envelope: `{ "error": { "code": string, "message": string, 
 | Rate limited | 429 | `RATE_LIMITED` | distinct from cooldown; abuse/edge throttle |
 | Tenant mismatch | 404 | `TENANT_MISMATCH` | surfaced as not-found to the client (`API-INV-11`) |
 | Internal error | 500 | `INTERNAL` | opaque to client; correlate via `requestId` |
+| Database busy | 503 | `INTERNAL` | a transaction or lock wait timed out, or the pool was exhausted; nothing was written; `Retry-After: 1`; resend with the same `Idempotency-Key` |
 
 > **Cooldown vs. rate-limit:** both are `429` but **distinct codes**. `COOLDOWN_ACTIVE` is the fairness throttle (expected, per-placement); `RATE_LIMITED` is abuse protection.
 
@@ -126,7 +127,8 @@ All errors share one envelope: `{ "error": { "code": string, "message": string, 
 | **Current canvas** | Live canvas metadata + snapshot for initial paint |
 | **Pixels** | Placement command; hover/quick-look; per-pixel history |
 | **Profiles** | Per-user stats + contribution heatmap |
-| **Leaderboards** | Ranked activity by category/window |
+| **Scores** | Scoreboards: one board per game or platform number, by scope and period |
+| **Achievements** | What a player can unlock, their progress and rewards |
 | **Archives** | Past terms: metadata + artifact pointers |
 | **Replay** | Replay metadata/pointers (assets in object storage; derivation in `EVENT_SOURCING`) |
 | **Reports** | Submit/track reports |
@@ -149,14 +151,34 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | POST | `/api/v1/auth/verify/request` | public | resolved | `RequestVerificationCommand` | `VerificationStartedResponse` | 422,429 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/verify/confirm` | public | resolved | `ConfirmVerificationCommand` | `SessionResponse` | 422,409 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/signout` | participant | resolved | — | `SignOutResponse` | 401 | `AUTHENTICATION` |
+| GET | `/api/v1/invites` | participant | account | — | `InvitesResponse` (DC2) | 401,404,429 | `INVITES` |
+| GET | `/api/v1/account/onboarding` | participant | account | — | `OnboardingResponse` | 401 | `FRONTEND` §9b |
+| POST | `/api/v1/account/onboarding/avatar` | participant | account | `{ itemId }` | `{ status: 'equipped' }` | 401,404,429 | `FRONTEND` §9b |
+| POST | `/api/v1/account/onboarding/complete` | participant | account | `{ next? }` | `CompleteOnboardingResponse` | 401,409 (no verified phone, where texts are configured),429 | `FRONTEND` §9b |
+| GET | `/api/v1/tutorials/{gameId}` | participant | account | — | `TutorialResponse` | 401,404 | `FRONTEND` §9b |
+| POST | `/api/v1/tutorials/{gameId}/complete` | participant | account | `{ version }` | `CompleteTutorialResponse` | 401,404,409,422,429 | `FRONTEND` §9b |
 | GET | `/api/v1/canvas/current` | public¹ | resolved | — | `CanvasMetaResponse` | 404 | `EVENT_SOURCING`/`DATABASE` |
 | GET | `/api/v1/canvas/current/snapshot` | public¹ | resolved | — | `CanvasSnapshotResponse`² | 404 | `RENDERING`/`DATABASE` |
 | POST | `/api/v1/canvas/current/pixels` | participant | resolved | `PlacePixelCommand` | `PlacePixelResultResponse` | 401,403,422,**429 COOLDOWN_ACTIVE**,409 | `EVENT_SOURCING`/`COOLDOWN` |
+| GET | `/api/v1/canvas/current/cooldown` | participant | resolved | — | `CooldownResponse` | 401,404 | `COOLDOWN` |
+| GET | `/api/v1/canvas/current/game` | public¹ | resolved | — | `GameStateResponse` | 404 | `GAMEPLAY` |
+| POST | `/api/v1/canvas/current/powerups/second-wind` | participant | resolved | `{}` | `PowerupResponse` | 401,409,422,429 | `GAMEPLAY` §4 |
+| POST | `/api/v1/canvas/current/shields` | participant | resolved | `{ at }` | `PowerupResponse` | 401,409,422,429 | `GAMEPLAY` §4 |
+| GET | `/api/v1/admin/quad` | admin | resolved | — | `AdminOverview` | 401,403,404 | `GAMEPLAY` §9 |
+| PUT | `/api/v1/admin/quad/rules` | admin | resolved | a partial `Rules` | `{ status }` | 401,403,409,422 | `GAMEPLAY` §9 |
+| POST | `/api/v1/admin/quad/emergency` | admin | resolved | `{ on }` | `{ status }` | 401,403,422 | `GAMEPLAY` §10 |
+| POST | `/api/v1/admin/quad/events` | admin | resolved | `{ kind, startsAt?, major? }` | `{ event }` | 401,403,409,422 | `GAMEPLAY` §6 |
+| POST | `/api/v1/admin/quad/events/{id}/cancel` | admin | resolved | `{}` | `{ status }` | 401,403,404 | `GAMEPLAY` §6 |
+| PUT | `/api/v1/admin/quad/season-end` | admin | resolved | `{ endsAt }` (ISO-8601 or null) | `{ status }` | 401,403,422 | `GAMEPLAY` §6 |
+| POST | `/api/v1/admin/quad/rally` | admin | resolved | `{ handle, hours }` | `{ status }` | 401,403,404,422 | `GAMEPLAY` §7 |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}` | public¹ | resolved | — | `PixelResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/canvas/current/pixels/{x}/{y}/history` | public¹ | resolved | — | `PixelHistoryListResponse` (DC2) | 404 | `EVENT_SOURCING` |
-| GET | `/api/v1/profiles/me` | participant | resolved | — | `MyProfileResponse` | 401 | `PROFILES` |
-| GET | `/api/v1/profiles/{handle}` | public¹ | resolved | — | `ProfileResponse` (DC2) | 404 | `PROFILES` |
-| GET | `/api/v1/leaderboards` | public¹ | resolved | `ListLeaderboardQuery` | `LeaderboardResponse` (DC2) | 422 | `LEADERBOARDS` |
+| GET | `/api/v1/canvas/current/placements/recent` | public¹ | resolved | `limit` | `CanvasRecentPlacementsResponse` (DC2) | 404 | `EVENT_SOURCING` |
+| GET | `/api/v1/scores/boards` | public | none | — | `ScoreBoardsResponse` | 429 | `LEADERBOARDS` |
+| GET | `/api/v1/scores` | public⁶ | account's university⁶ | `board`, `scope`, `period`, `cursor`, `limit`, `university` | `ScoresResponse` (DC2) | 401,404,422,429 | `LEADERBOARDS` |
+| PUT | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: true, board }`; for `guilds` or every board, also flags the player's stored guild weeks for a recount | 401,403,404,422 | `LEADERBOARDS` §3, §13 |
+| DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: false, board }`; recounts stored guild weeks as the removal did | 401,403,404,422 | `LEADERBOARDS` §3, §13 |
+| GET | `/api/v1/achievements` | participant | account's university | — | `AchievementsResponse` | 401,429 | `ACHIEVEMENTS` |
 | GET | `/api/v1/archives` | public¹ | resolved | `ListArchivesQuery` | `ArchiveListResponse` | — | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}` | public¹ | resolved | — | `ArchiveResponse` | 404 | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}/replay` | public¹ | resolved | — | `ReplayMetaResponse` | 404 | `REPLAY` |
@@ -171,12 +193,150 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/analytics/canvas` | participant¹ | resolved | `AnalyticsQuery` | `AnalyticsResponse` | 422 | `ANALYTICS`/`HEATMAPS` |
 | POST | `/api/v1/platform/tenants` | operator | cross-tenant | `OnboardTenantCommand` | `TenantMetaResponse` | 401,403,422 | `MULTI_TENANCY` |
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
+| GET | `/api/v1/schools` | public | none | `q` | `SchoolsResponse` | 429 | `MULTI_TENANCY` §14a |
+| GET | `/api/v1/schools/{slug}` | public | none | — | `SchoolResponse` | 404 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁵ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest/confirm` | public | none | `{ token }` | `SchoolResponse` | 409 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/schools/interest/unsubscribe` | public | none | `{ token }` | `{ status: 'unsubscribed' }` | 422 | `PRIVACY` |
+| GET | `/api/v1/staff/schools` | admin | cross-tenant | — | `StaffSchoolsResponse` | 401,403 | `MULTI_TENANCY` §14a |
+| PATCH | `/api/v1/staff/schools/{slug}` | admin | cross-tenant | `UpdateSchoolCommand` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/staff/schools/{slug}/merge` | admin | cross-tenant | `{ into }` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
+| POST | `/api/v1/staff/schools/{slug}/notify-launch` | admin | cross-tenant | — | `{ sent, failed }` | 401,403,404,409 | `MULTI_TENANCY` §14a |
 | GET | `/healthz` | public | none | — | `HealthResponse` | — | `OBSERVABILITY` |
 | GET | `/readyz` | public | none | — | `ReadinessResponse` | 503 | `OBSERVABILITY` |
+
+### 12a. Afterclass account endpoints
+
+These belong to the Afterclass account, not to a game: they answer on the platform host and on every game host, for the signed-in player's university (`docs/adr/0011-afterclass-platform-layer.md`). All require a session (401 otherwise); every write is checked against the `Origin` and decided on the server, whatever the page showed. DTO names are in `@quad/core` `platform`. A username in a path is the public username, never an internal id. The Quad profile endpoints (`/api/v1/profiles/…`) are gone; `GET /api/v1/players/{username}` replaces them.
+
+| Method | Path | Request | Response | Main errors |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/account` | — | `AccountResponse` (own card, tickets, unread count, privacy, consents, guild) | 401 |
+| PATCH | `/api/v1/account` | `UpdateAccountCommand` | `AccountResponse` | 409 (username taken), 422 |
+| POST | `/api/v1/auth/signout-all` | — | — | 401 |
+| GET | `/api/v1/players?q=` | 2 to 24 characters of a username | `PlayerSearchResponse` (cards and how you stand with each) | 422, 429 |
+| GET | `/api/v1/players/{username}` | — | `PlayerProfile` (limited to the card when the owner's privacy says so) | 404 |
+| GET | `/api/v1/friends` | — | `FriendsResponse` (friends, incoming, outgoing, blocked) | — |
+| POST | `/api/v1/friends/requests` | `{handle}` | 201 `{status:'pending'}` or 200 `{status:'friends'}` when they had already asked | 403, 404, 409, 429 |
+| POST | `/api/v1/friends/requests/{username}/accept` | — | — | 404 |
+| DELETE | `/api/v1/friends/requests/{username}` | — (declines theirs or cancels yours) | — | 404 |
+| DELETE | `/api/v1/friends/{username}` | — | — | 404 |
+| POST | `/api/v1/friends/{username}/invite` | `{gameId}` | 201, or 200 `{status:'already'}` (one per friend, per game, per day) | 403, 404 |
+| PUT, DELETE | `/api/v1/blocks/{username}` | — | — | 404 |
+| GET | `/api/v1/guilds?q=` | optional search | `GuildsResponse` (list, your guild, your invitations, founding cost) | — |
+| POST | `/api/v1/guilds` | `CreateGuildCommand` | 201 `{slug}` | 409 (name or tag taken, already in a guild, not enough tickets), 422 (including an emblem color the guild's level has not unlocked) |
+| GET | `/api/v1/guilds/{slug}` | — | `GuildDetail` (requests, invitations and the log only for those allowed to see them). `progression`: `{ xp, level, nextLevelXp, streak, challenge: { target, members, met }, weeks: [{ weekStart, score, rank, challengeMet }] (last 12 closed weeks, newest first), podiums }`; `trophies` holds `{ kind: 'event', event, title, rank, at }` and `{ kind: 'week', rank, at }` (a top-three closed week, `at` its Monday). See `LEADERBOARDS.md` §13 | 404 |
+| PATCH | `/api/v1/guilds/{slug}` | `UpdateGuildCommand` | — | 403, 409, 422 (including an emblem color above the guild's level) |
+| DELETE | `/api/v1/guilds/{slug}` | — (owner disbands) | — | 403 |
+| POST | `/api/v1/guilds/leave` | — | — | 409 (an owner with members hands the guild over first) |
+| POST | `/api/v1/guilds/{slug}/join` | — (open guild, or accepting an invitation; 404 when a block stands between the player and the guild's owner) | — | 403, 404, 409 (full, already in a guild) |
+| POST, DELETE | `/api/v1/guilds/{slug}/requests` | — (ask to join, take the request back; 404 under the same block) | — | 403, 404, 409, 429 |
+| POST, DELETE | `/api/v1/guilds/{slug}/requests/{username}[/accept]` | — (officers answer a request) | — | 403, 404, 409 |
+| POST | `/api/v1/guilds/{slug}/invites` | `{handle}` (a friend of the inviter) | — | 403, 404, 409, 429 |
+| DELETE | `/api/v1/guilds/{slug}/invites[/{username}]` | — (decline yours, or take one back) | — | 403, 404 |
+| DELETE | `/api/v1/guilds/{slug}/members/{username}` | — | — | 403, 404 |
+| PUT | `/api/v1/guilds/{slug}/members/{username}/role` | `{role}` (owner only) | — | 403, 404, 422 |
+| POST | `/api/v1/guilds/{slug}/transfer` | `{handle}` (owner only) | — | 403, 404 |
+| POST | `/api/v1/reports/content` | `ReportContentCommand` (a player, a guild or a shop item) | 202 | 404, 422, 429 |
+| GET | `/api/v1/notifications` | — | `NotificationsResponse` | — |
+| POST | `/api/v1/notifications/read` | `{ids?}` (all when omitted) | — | — |
+| GET | `/api/v1/staff/reports` | — (moderators) | report queue | 403 |
+| POST | `/api/v1/staff/reports/{id}` | resolution (moderators) | — | 403, 404 |
+| POST | `/api/v1/staff/guilds/{slug}/{action}` | `suspend`, `restore` or `disband` (moderators; written to the audit log) | — | 403, 404 |
+
+No response on this list carries an email address, a phone number or another player's ticket balance.
 
 ¹ *Public vs participant on read endpoints depends on the read-only-viewing decision `P-Q-2` (`MULTI_TENANCY.md`); if read-only is disabled, these require `participant`.*
 ² *Snapshot may use an efficient/binary encoding for the initial paint (shape owned by `RENDERING.md`); it is the documented non-JSON exception.*
 ³ *`CanvasLifecycleCommand` covers create/activate/freeze/archive transitions, each producing the corresponding lifecycle event (`EVENT_SOURCING.md` §7); destructive deletion is not offered.*
+⁵ *School requests ("Add your school"). `school` is a slug from the search, or `{ name }` for a school that is not listed. No account is needed. The answer is the same `202` whether the address is new, waiting for confirmation or already counted, so it cannot be used to learn who registered; only a fault in the request itself is refused (not a university address `422`, an address from another school `422`, a school that already plays `409`). The email address and both tokens (confirm: 64 hex characters, valid 24 hours until used; unsubscribe: `<id>.<signature>`) travel only in the mailed links and in these request bodies. They are never part of a response or a log line. `count` in `SchoolView` is the number of confirmed addresses; `threshold` is when staff review a school, not a launch promise. Budgets: reads 600/min and requests 20/10 min per IP, 5 requests/hour per address, confirm and unsubscribe 30/10 min per IP. Approving a school changes no tenant: `launchSheet` in the staff answer is text for a person to apply.*
+
+⁶ *Signed out, only the `university` scope of a board marked `public` can be read; the university is the game host's, or `?university=<slug>` on the platform host. Every other board and scope needs an account and reads that account's university.*
+
+### 12.1 Afterclass: tickets, shop and locker
+
+These run on the Afterclass account, not on one game. "Own university" means the caller's account tenant; the shop also answers signed-out visitors with the first-party catalog. Commands marked ⁴ require an `Idempotency-Key` header (§9). `409` bodies carry `error.details.reason`. Rules and flows: `ECONOMY.md`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/wallet` | participant | own university | — | `WalletResponse` | 401 | `ECONOMY` |
+| GET | `/api/v1/wallet/history` | participant | own university | `before`, `limit` | `WalletHistoryResponse` | 401,422 | `ECONOMY` |
+| GET | `/api/v1/shop` | public | own university, else the host's | — | `ShopResponse` | 429 | `ECONOMY` |
+| POST | `/api/v1/shop/{itemId}/buy` ⁴ | participant | own university | `BuyItemCommand` | `BuyItemResponse` (201) | 401,404,**409** (`owned`, `sold_out`, `earned_only`, `refunded`, `price_changed`, `insufficient`),410,422,429 | `ECONOMY` |
+| GET | `/api/v1/locker` | participant | own university | — | `LockerResponse` | 401,404 | `ECONOMY` |
+| PUT | `/api/v1/locker/equipped/{slot}` | participant | own university | `EquipItemCommand` | `LockerResponse` | 401,404,422,429 | `ECONOMY` |
+| DELETE | `/api/v1/locker/equipped/{slot}` | participant | own university | — | `LockerResponse` | 401,404,429 | `ECONOMY` |
+| POST | `/api/v1/staff/tickets` ⁴ | admin | own university | `AdjustTicketsCommand` | `AdjustTicketsResponse` | 401,403,404,409,422,429 | `ECONOMY` |
+| POST | `/api/v1/staff/refunds` | admin | own university | `RefundItemCommand` | `RefundItemResponse` | 401,403,404,**409** (`not_bought`, `nothing_paid`),422,429 | `ECONOMY` |
+| GET | `/api/v1/staff/ledger` | admin | own university | `handle`, `before`, `limit` | `StaffLedgerResponse` | 401,403,404,422 | `ECONOMY` |
+
+No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells a retired item from an unknown one.
+
+### 12.2 Afterclass: phone and text messages
+
+A verified phone and consent to texts are separate: verifying turns nothing on, and each kind of text has its own switch that starts off. Rules, limits, costs and the provider: `NOTIFICATIONS.md`. With no provider configured the phone endpoints answer `503` and store nothing.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| POST | `/api/v1/account/phone` | participant | own university | `{phone}` (a US number, the caller's own) | `NotificationPreferencesResponse` | 401,409 (a number is already on the account; the number is on the stop list),422,429,502,503 | `NOTIFICATIONS` |
+| POST | `/api/v1/account/phone/verify` | participant | own university | `{code}` | `NotificationPreferencesResponse` | 401,409 (number on another account),422 (wrong or expired code),429 | `NOTIFICATIONS` |
+| DELETE | `/api/v1/account/phone` | participant | own university | — (also turns every switch off) | `NotificationPreferencesResponse` | 401,429 | `NOTIFICATIONS` |
+| GET | `/api/v1/notifications/preferences` | participant | own university | — | `NotificationPreferencesResponse` | 401 | `NOTIFICATIONS` |
+| PUT | `/api/v1/notifications/preferences` | participant | own university | `UpdateNotificationPreferencesCommand`; turning a switch on needs `consent: true` and the `disclosure` version shown | `NotificationPreferencesResponse` | 401,409 (no verified phone; the number replied STOP; the disclosure changed),422,429,503 | `NOTIFICATIONS` |
+| GET | `/api/v1/t/{code}` | public | — | — | 302 to a path on our own site; records the first open | 429 | `NOTIFICATIONS` |
+| GET | `/api/v1/staff/texts/stats` | admin | own university | `days` (1–90) | `StaffTextStatsResponse` (counts only) | 401,403 | `NOTIFICATIONS` |
+| POST | `/api/v1/texts/webhook/telnyx` | provider signature (Ed25519 over `<timestamp>\|<body>`) | — | delivery receipts, STOP, START, HELP | `{received}` | 401 (signature),422,429,503 | `NOTIFICATIONS` |
+
+No response carries a phone number back in full, and no endpoint accepts anyone's number but the caller's own.
+
+### 12.3 Afterclass: events
+
+Free competitions inside the caller's university. Where an event stands (`state`) is derived on the server from its stored times and the server clock on every response. A draft answers `404` to anyone who is not staff. Refusals to enter carry `error.details.reason`. Rules: `EVENTS.md`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/events` | participant | own university | — | `EventsResponse` (upcoming, live, past) | 401,429 | `EVENTS` |
+| GET | `/api/v1/events/{slug}` | participant | own university | — | `EventDetail` (rules, entrants, standings or bracket, results, what the caller may do) | 401,404,429 | `EVENTS` |
+| POST | `/api/v1/events/{slug}/enter` | participant | own university | — (a guild event enters the caller's guild) | `{entered: true}` (201) | 401,**403** (`not_officer`, `too_new`, `not_played`),404,**409** (`not_open`, including a bracket already drawn; `entered`, `no_guild`, `full`),429 | `EVENTS` |
+| DELETE | `/api/v1/events/{slug}/enter` | participant | own university | — | `{entered: false}` | 401,403,404,409 (registration closed or bracket drawn),429 | `EVENTS` |
+| GET | `/api/v1/staff/events` | moderator | own university | — | `StaffEventsResponse` (drafts included; `paidEventsEnabled` is always `false`) | 401,403 | `EVENTS` |
+| POST | `/api/v1/staff/events` | admin | own university | `StaffEventCommand` | `{slug}` (201) | 401,403,409,**422** (`paid_events_disabled` for any entry fee or cash prize other than 0; a removed prize item; a bracket prize for a place a bracket cannot decide) | `EVENTS` |
+| PATCH | `/api/v1/staff/events/{slug}` | admin | own university | `StaffEventCommand` (the whole definition; drafts only) | `{slug}` | 401,403,404,409,422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/publish` | admin | own university | — | `{status}` | 401,403,404,409 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/cancel` | admin | own university | `{reason}` | `{status}` (a draft cancelled before publishing stays hidden from players) | 401,403,404,409 (results are final),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/entries/{entryId}` | moderator | own university | `{status: "disqualified" \| "forfeit" \| "registered", note}` | `{status}` | 401,403 (also: the caller is in the event),404,409 (also: putting back into a full event),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/matches/{round}/{slot}` | moderator | own university | `{winner, scoreA?, scoreB?}` (`winner` is an entry id) | `{reported, done}` | 401,403 (also: the caller is in the event),404,409 (not ready; too late to correct),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/finalize` | moderator | own university | — | `{status: "completed", already}`; safe to repeat | 401,403 (also: the caller is in the event),404,409 (not over; bracket not started or unfinished; cancelled) | `EVENTS` |
+
+No endpoint takes an entry fee or pays a cash prize, and none exists to withdraw anything: prizes are tickets and catalog items.
+
+### 12.4 Afterclass: workshop
+
+Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/workshop` | participant | own university | — | `WorkshopResponse` (limits, the caller's submissions with status, review note, units sold, tickets earned) | 401,429 | `WORKSHOP` |
+| POST | `/api/v1/workshop` | participant | own university | `SubmitWorkshopItemCommand` | `{id, status: "pending"}` (201) | 401,**409** (`too_many_pending`),413,415,422,429 | `WORKSHOP` |
+| GET | `/api/v1/staff/workshop` | moderator | own university | `status` (`pending` by default) | `StaffWorkshopResponse` | 401,403 | `WORKSHOP` |
+| POST | `/api/v1/staff/workshop/{id}/approve` | moderator | own university | `{note?}` | `{status: "active"}` | 401,403 (own submission),404,409 (already decided) | `WORKSHOP` |
+| POST | `/api/v1/staff/workshop/{id}/reject` | moderator | own university | `{note}` | `{status: "rejected"}` | 401,403,404,409,422 | `WORKSHOP` |
+| POST | `/api/v1/staff/workshop/{id}/remove` | moderator; `refund: true` needs admin | own university | `{note, hide?, refund?}` | `{status: "retired" \| "removed", refunded?}`; with `refund`, repeating it is not an error and refunds only purchases still standing (`refunded: 0` on a retry) | 401,403,404,409 (not in the shop),422 | `WORKSHOP` |
+
+### 12.5 Afterclass: staff desk
+
+What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every one checks the caller's role on the server; none trusts a client's idea of who is staff. Budgets are per staff account (`429 RATE_LIMITED`): the reads below share 120 a minute (`staff-desk`), and acting on a report, a guild or a board removal shares 60 a minute (`staff-act`). The activity list and the removals list page newest first with a keyset cursor: `nextCursor` is passed back as `before` (a malformed `before` is `422`), the same shape as the wallet history. Every action and its line in `staff_actions` commit in one transaction, and an action that changed nothing (a repeat, a refusal) writes no line.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/staff/reports` | moderator | own university | `status` (`open` by default) | `StaffReportsResponse`; each row carries the reported player card, guild or item | 401,403,429 | `MODERATION` |
+| POST | `/api/v1/staff/reports/{id}` | moderator | own university | `{status: "resolved" \| "dismissed"}` | `{status}` | 401,403,404,422,429 | `MODERATION` |
+| POST | `/api/v1/staff/guilds/{slug}/{suspend\|restore\|disband}` | moderator | own university | `{reason}` | `{ok}` (suspending a suspended guild changes nothing and records nothing) | 401,403,404,422,429 | `MODERATION` |
+| GET | `/api/v1/staff/scores/exclusions` | moderator | own university | `before`, `limit` (1–200, default 100) | `StaffExclusionsResponse` (who is off which board, why, by whom; `nextCursor`) | 401,403,422,429 | `LEADERBOARDS` |
+| PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422,429 | `LEADERBOARDS` |
+| GET | `/api/v1/staff/activity` | moderator | own university | `before`, `limit` (1–100, default 50) | `StaffActivityResponse` (`staff_actions` recorded at this university, by its `tenant_id`: what, on what, who, why; `nextCursor`) | 401,403,422,429 | `MODERATION` |
+
+The desk's Guilds room (`/admin/guilds`) looks a guild up by its address through `GET /api/v1/guilds/{slug}`, which answers staff for a suspended guild too, and acts through the guild endpoint above: a guild can be suspended, restored or disbanded whether or not anyone reported it, and a suspended one can be found again to restore it. For admins the desk also opens Quad's game controls (`/moderation/quad` on the game host, `GAMEPLAY.md` §9); moderators do not see that door, and the API refuses them (`403`) anyway.
 
 ---
 
@@ -184,11 +344,19 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 
 - **Tenant / meta**: public reads of tenant identity, palette, and feature flags from `@quad/config`; cacheable (short TTL/ETag).
 - **Session / auth state**: `GET /session` reflects the current identity (or anonymous); `auth/verify/*` and `signout` are thin entry points whose mechanics live in `AUTHENTICATION.md` (no passwords, `NG-ANON`).
+- **Invites**: `GET /invites` returns the caller's two invite links (built by the server on the platform host of the request, never from client input), lifetime numbers and milestone track, the current game's season progress toward its reward, and the public cards of the players they invited with whether each has played. `no-store`; never an email address. Invites are recorded from the `ac_ref` cookie (`AUTHENTICATION.md` §9a), so there is no claim endpoint. Tenant scope `account` in the catalog means the university comes from the signed-in account rather than the host: these endpoints answer on the platform host and on every game host. Rules in `INVITES.md`.
+- **First run**: `GET /account/onboarding` lists what first run offers (its reward and the free starter avatars; an empty list is normal). `POST /account/onboarding/avatar` adds one of those to the inventory (source `grant`) and equips it, and nothing else (404 otherwise); the same item can also be claimed in the shop and worn from the locker. `POST /account/onboarding/complete` marks first run done whether it was finished or skipped, pays `rewards.onboarding` once however often it is called, and returns `next`: the caller's `next` when it passes the same allow-list as sign-in return URLs, otherwise the current game. A bad `next` is replaced, not refused.
+- **Tutorials**: `GET /tutorials/{gameId}` returns the game's current tutorial version and whether the caller has completed it. `POST /tutorials/{gameId}/complete` with that version records it and pays `rewards.tutorial` once per game and version; an unknown game is 404, a version that is not the current one is 409, a missing or non-integer version is 422.
 - **Canvas snapshot/metadata**: `GET /canvas/current` returns term/state/dimensions/palette ref; `GET /canvas/current/snapshot` returns the current projection for initial paint (then the client subscribes via WS for deltas, `§16`).
-- **Placement command**: `POST /canvas/current/pixels` accepts `PlacePixelCommand` (x, y, color) + `Idempotency-Key`; the server validates, checks cooldown, appends `PixelPlaced`, updates the projection, and publishes via WS; returns `PlacePixelResultResponse` or `429 COOLDOWN_ACTIVE` (`§8/§9`).
+- **Placement command**: `POST /canvas/current/pixels` accepts `PlacePixelCommand` (x, y, color, and `use: "burst"` to spend a held Burst) + `Idempotency-Key`; the server validates, judges the placement by the rules in force (a banked charge, a free event placement, shields: `GAMEPLAY.md`), appends one `PixelPlaced` per painted cell, updates the projection, and publishes via WS; returns `PlacePixelResultResponse` (with `cells` and, under the arcade rules, `game`: whether it was free, power-ups earned or lost, and the caller's battery), `429 COOLDOWN_ACTIVE` with `retryAfterMs` when no charge is available, or `409` with `details.reason` (`shielded`, `no_powerup`, `nothing_to_paint`) (`§8/§9`).
+- **Arcade state and power-ups**: `GET /canvas/current/game` returns the rules in force, the cooldown in force, the events announced or running, the shields up, and for a signed-in caller their battery (`charges`, `cap`, `refills` as `{ from, until }` per charge on its way back, `nextChargeAt`, `fullAt`), power-ups and Rally. Every instant is the server's. `POST /canvas/current/powerups/second-wind` and `POST /canvas/current/shields` spend a held power-up; both need an `Idempotency-Key`, and a refusal says why in `details.reason` (`no_powerup`, `full`, `overlap`, `relock`, `area`).
+- **Quad admin**: `GET /admin/quad` returns the stored rules, the defaults, the bounds, what is running and upcoming, recent events with how many took part, and the director's recent decisions. Every change (`rules`, `emergency`, `events`, `events/{id}/cancel`, `season-end`, `rally`) is admin-only within the university, needs an `Idempotency-Key`, is checked against the bounds on the server, and writes an audit entry. With `QUAD_ARCADE=off` these routes do not exist.
+- **Own cooldown (display)**: `GET /canvas/current/cooldown` returns the caller's `remainingMs` and the `cooldownMs` a placement made now would start, so a screen opened mid-cooldown shows the right countdown. It is `no-store`, never decides anything (the placement command still does), and answers 404 when no canvas is open for placement.
+- **Recent placements**: `GET /canvas/current/placements/recent?limit=` returns the newest placements on the current canvas (DC2 attribution only), used to seed the live feed and to recover events missed while a tab was inactive.
 - **Pixel history**: `GET .../pixels/{x}/{y}` (current cell + `DC2` attribution) and `.../history` (ordered per-pixel events as `DC2`), paginated.
 - **Profiles**: `me` (own stats) and `{handle}` (public stats + heatmap, `DC2`, honoring privacy `P-PROF-4`).
-- **Leaderboards**: ranked queries by `category` + `window` (allow-listed), `DC2`, paginated.
+- **Scores**: `GET /scores/boards` lists the boards; `GET /scores` returns one board for a scope (`university`, `friends`, `guild`) and period (`week`, `season`, `all`) with competition ranks, the caller's own row and an opaque cursor. Staff remove a player from a board, or put them back, with a reason. `DC2` only (`LEADERBOARDS.md`).
+- **Achievements**: `GET /achievements` returns every definition with the caller's progress or unlock date, its reward and how many players hold it; a locked secret is sent without its rule (`ACHIEVEMENTS.md`).
 - **Archives**: list + per-term metadata with artifact pointers (immutable; strongly cacheable).
 - **Replay metadata**: `ReplayMetaResponse` pointers; **assets** live in object storage and **derivation** in `EVENT_SOURCING.md`/`REPLAY.md` (sanitized default, §15 there).
 - **Reports**: participants submit reports (rate-limited); status visible to the reporter as appropriate.
@@ -254,7 +422,8 @@ flowchart LR
 ## 18. Rate Limiting & Abuse Posture (API Level)
 
 - **Edge rate limiting** per identity and per IP on all endpoints, stricter on write/auth endpoints (`B1`); `429 RATE_LIMITED` on breach.
-- **Cooldown is separate** from rate limiting, it's the fairness throttle on placement (`429 COOLDOWN_ACTIVE`), not an abuse control.
+- **What a budget is counted against**: a signed-in request's budget belongs to the account's university; a signed-out one is counted per address across the whole platform. The host a request was sent to never picks the bucket, so asking through another host does not start a fresh budget. Reads of guild pages and edits to the account carry budgets like every write.
+- **Cooldown is separate** from rate limiting, it's the fairness throttle on placement (`429 COOLDOWN_ACTIVE`), not an abuse control. The placement budget (240 requests a minute per account by default, shared by the power-up commands) is the only limit on a Land Rush, whose placements are otherwise unlimited (`GAMEPLAY.md` §6); it answers `429 RATE_LIMITED`.
 - **Abuse hooks** (bot signals, suspicious patterns) sit at the boundary; specifics + thresholds are owned by `SECURITY.md` (`P-ABUSE-*`).
 
 ---
@@ -264,7 +433,7 @@ flowchart LR
 - **Role-scoped + tenant-scoped**: moderation/admin endpoints require the appropriate role within the resolved tenant (`B3`); operator endpoints are the only cross-tenant ones (`B5`).
 - **Audit required**: every moderation/admin state change writes an audit entry atomically with its effect (`API-INV-10`, `DB-INV-6`, `BE-INV-8`).
 - **No hard delete**: "removal/rollback" produces compensating events; history is preserved (`PRIN-NO-INVISIBLE-LOSS`).
-- **No fairness bypass**: admin/moderation power never shortens cooldown or grants placement advantage (`P-COOL-6`, `NG-UNEQUAL-POWER`).
+- **No fairness bypass**: admin/moderation power never shortens the holder's own cooldown or grants them a placement advantage (`P-COOL-6`, `NG-UNEQUAL-POWER`). What a Quad admin can change is the rules for everyone, within bounds, and Rally for a named player; both are audited (`GAMEPLAY.md` §9).
 
 ---
 

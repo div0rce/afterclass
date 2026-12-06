@@ -7,6 +7,7 @@
 // unit-testable in Node. Read/view only — placement is gated (M20).
 import { CanvasBuffer } from '@quad/render';
 import type { dto, ws } from '@quad/core';
+import { isGameEvent, isShield, type GameMessage } from './game';
 
 /** The minimal WebSocket surface the controller drives (the browser `WebSocket` satisfies it). */
 export interface SocketLike {
@@ -31,6 +32,8 @@ export interface CanvasClientOptions {
   readonly onUpdate: (buffer: CanvasBuffer, context: CanvasUpdateContext) => void;
   /** Called after a placement delta is actually reflected in the buffer. */
   readonly onPlacement?: (message: ws.PixelPlaced, context: CanvasUpdateContext) => void;
+  /** An event was announced or called off, a shield went up, or the rules changed (docs/WEBSOCKETS.md). */
+  readonly onGame?: (message: GameMessage) => void;
   /** Backoff before a reconnect attempt (ms). Default 1000. */
   readonly reconnectDelayMs?: number;
   /** Scheduler for the reconnect backoff (injectable for tests). Default `setTimeout`. */
@@ -272,6 +275,10 @@ export class CanvasClient {
       ) {
         return parsed as ws.CanvasLifecycleChanged;
       }
+      if (message['type'] === 'GameEventAnnounced' && isGameEvent(message['event'])) return parsed as ws.GameEventAnnounced;
+      if (message['type'] === 'GameEventCancelled' && typeof message['id'] === 'string') return parsed as ws.GameEventCancelled;
+      if (message['type'] === 'ShieldRaised' && isShield(message['shield'])) return parsed as ws.ShieldRaised;
+      if (message['type'] === 'GameRulesChanged') return parsed as ws.GameRulesChanged;
       return null;
     } catch {
       return null;
@@ -279,6 +286,11 @@ export class CanvasClient {
   }
 
   #onMessage(message: ws.ServerToClientMessage): void {
+    if (message.type === 'GameEventAnnounced' || message.type === 'GameEventCancelled' || message.type === 'ShieldRaised' || message.type === 'GameRulesChanged') {
+      // Game facts carry no canvas sequence: they never touch the buffer, only what the screen says.
+      this.#opts.onGame?.(message);
+      return;
+    }
     if (message.type === 'RegionRolledBack') {
       // A region changed at once — resync the snapshot. Queue deltas during the refetch (clear the
       // loaded flag) so none are lost or applied to the stale buffer; the watermark dedupes the rest.
@@ -333,7 +345,10 @@ export class CanvasClient {
   /** Feed a successful REST placement through the same sequence/gap guard as its WS echo. */
   applyConfirmedPlacement(result: dto.PlacePixelResultResponse, canvasId: string | null, by?: ws.PixelPlaced['by']): void {
     if (canvasId === null || canvasId !== this.#canvasId) return;
-    this.#onMessage({ type: 'PixelPlaced', at: result.at, color: result.color, seq: result.seq, ...(by ? { by } : {}) });
+    // A Burst is several cells, each its own event; the first is `at`/`seq`.
+    for (const cell of result.cells ?? [{ at: result.at, seq: result.seq }]) {
+      this.#onMessage({ type: 'PixelPlaced', at: cell.at, color: result.color, seq: cell.seq, ...(by ? { by } : {}) });
+    }
   }
 
   /** Stop the live connection (component unmount). No further reconnects. */

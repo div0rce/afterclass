@@ -5,7 +5,7 @@
 // configured (the deps are captured, not read off a possibly-undefined instance decoration).
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { domain, dto } from '@quad/core';
-import { placePixel } from '../services/placement.js';
+import { cooldownStatus, placePixel } from '../services/placement.js';
 import type { PlacementDeps, PlacementInput } from '../services/placement.js';
 import { readIdempotencyKey } from './idempotency.js';
 
@@ -24,7 +24,7 @@ const STATUS: Record<dto.ErrorCode, number> = {
   INTERNAL: 500,
 };
 
-function sendError(
+export function sendError(
   reply: FastifyReply,
   request: FastifyRequest,
   code: dto.ErrorCode,
@@ -73,8 +73,11 @@ export function makePixelRoutes(placement: PlacementDeps, rateLimit?: PreHandler
       if (!at || typeof at.x !== 'number' || typeof at.y !== 'number' || typeof color !== 'number') {
         return sendError(reply, request, 'VALIDATION_ERROR', 'Body must be { at: { x, y }, color }.');
       }
+      if (body.use !== undefined && body.use !== 'burst') {
+        return sendError(reply, request, 'VALIDATION_ERROR', 'The only power-up a placement can use is "burst".');
+      }
 
-      const input: PlacementInput = { x: at.x, y: at.y, color, idempotencyKey: idempotency.key };
+      const input: PlacementInput = { x: at.x, y: at.y, color, idempotencyKey: idempotency.key, burst: body.use === 'burst' };
       const outcome = await placePixel(
         placement,
         request.principal,
@@ -83,6 +86,17 @@ export function makePixelRoutes(placement: PlacementDeps, rateLimit?: PreHandler
       );
       if (!outcome.ok) return sendError(reply, request, outcome.error.code, outcome.error.message, outcome.error.details);
       return reply.status(201).send(outcome.result);
+    });
+
+    // Where the caller's own cooldown stands, so the game shows the right thing on load. Display
+    // only — the placement command above is what enforces it.
+    app.get('/api/v1/canvas/current/cooldown', async (request, reply) => {
+      void reply.header('Cache-Control', 'no-store'); // per-user state must never be cached
+      if (!request.tenant) return sendError(reply, request, 'NOT_FOUND', 'No tenant for this host.');
+      if (!request.principal) return sendError(reply, request, 'UNAUTHENTICATED', 'Authentication required.');
+      const status = await cooldownStatus(placement, request.principal);
+      if (!status) return sendError(reply, request, 'NOT_FOUND', 'No active canvas is open for placement.');
+      return reply.send(status);
     });
 
     // Single-cell read of the current-canvas projection (public; DC2 attribution only).

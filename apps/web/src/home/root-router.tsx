@@ -1,6 +1,6 @@
 'use client';
 
-// The root route: routing only (design page map). Signed-in members go to /home; visitors go to the
+// The root route: routing only. Signed-in players go straight to the canvas; visitors get the
 // /welcome landing. The server stays authoritative — this is a convenience router, not a gate.
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -11,7 +11,7 @@ export function RootRouter(): React.ReactElement {
   useEffect(() => {
     let active = true;
     void fetchSession().then((s) => {
-      if (active) router.replace(s.authenticated ? '/home' : '/welcome');
+      if (active) router.replace(s.authenticated ? '/canvas' : '/welcome');
     });
     return () => {
       active = false;

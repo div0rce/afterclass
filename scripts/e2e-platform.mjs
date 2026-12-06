@@ -1,0 +1,389 @@
+// Afterclass — the platform site in a real browser (docs/PLATFORM.md, docs/TESTING.md). Two signed-in
+// people, a player on a phone and a staff admin, against a running API and web app:
+//
+//   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
+//   first run (the phone step only where the server can text a code), a profile with no email or phone
+//   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
+//   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
+//   the staff desk and its rooms, and Add your school (its counts are the server's)
+//   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
+//
+// It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
+// scripts/e2e-quad-gameplay.mjs, reachable on the platform root and the Quad subdomain of it
+// (QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_HOST=afterclass.localhost on
+// both apps; scripts/dev-edge.mjs puts them on one port):
+//
+//   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log DATABASE_URL=... node scripts/e2e-platform.mjs
+//   E2E_CHANNEL=chrome uses an installed Chrome; E2E_SHOTS=<folder> saves screenshots of every state.
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
+const GAME = WEB.replace('://', '://quad.');
+const API_LOG = process.env.E2E_API_LOG;
+const DATABASE_URL = process.env.DATABASE_URL;
+const SHOTS = process.env.E2E_SHOTS;
+const TENANT = process.env.E2E_TENANT_ID ?? 'ten_rutgers';
+if (!API_LOG || !DATABASE_URL) {
+  console.error('E2E_API_LOG and DATABASE_URL are required (see the top of this file).');
+  process.exit(2);
+}
+if (!/@(127\.0\.0\.1|localhost)[:/]/.test(DATABASE_URL)) {
+  console.error('Refusing to run: DATABASE_URL is not a local database.');
+  process.exit(2);
+}
+
+const SIZES = { phone: { width: 375, height: 812 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1440, height: 900 } };
+const run = Date.now().toString(36);
+const pg = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
+const db = new pg.Client({ connectionString: DATABASE_URL });
+const sql = (text, values = []) => db.query(text, values).then((r) => r.rows);
+
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const text = async (locator) => ((await locator.first().textContent()) ?? '').trim();
+async function until(read, want, ms = 8000) {
+  const end = Date.now() + ms;
+  let got = await read();
+  while (!want(got) && Date.now() < end) {
+    await sleep(150);
+    got = await read();
+  }
+  return got;
+}
+
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** One state at every size: nothing scrolls sideways. The page is left at the size it came in with. */
+async function shots(page, name) {
+  const was = page.viewportSize();
+  for (const [size, viewport] of Object.entries(SIZES)) {
+    await page.setViewportSize(viewport);
+    await sleep(300);
+    const wide = await page.evaluate(() => document.scrollingElement.scrollWidth - window.innerWidth);
+    check(`${name} @${viewport.width}x${viewport.height}: no sideways scroll`, wide <= 1, `${wide}px over`);
+    // A whole page, or just the screen while a dialog is up (the page behind it would only stretch it).
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${size}.png`, fullPage: (await page.locator('dialog[open]').count()) === 0 });
+  }
+  if (was) await page.setViewportSize(was);
+}
+
+/** The newest match for `pattern` the API printed after `from` (its log length before the ask). */
+async function fromLog(from, pattern) {
+  for (let i = 0; i < 80; i += 1) {
+    const hit = [...readFileSync(API_LOG, 'utf8').slice(from).matchAll(pattern)].at(-1)?.[1];
+    if (hit) return hit;
+    await sleep(100);
+  }
+  throw new Error(`nothing matching ${pattern} in the API log: is E2E_API_LOG the running API and is it outside production?`);
+}
+const logLength = () => readFileSync(API_LOG, 'utf8').length;
+
+/** The second account: signed in through the API, as scripts/e2e-quad-gameplay.mjs does. */
+async function signInQuietly(context, handle) {
+  const from = logLength();
+  const asked = await context.request.post(`${WEB}/api/v1/auth/verify/request`, { data: { email: `${handle}@rutgers.edu` } });
+  if (asked.status() !== 202) throw new Error(`sign-in request: ${asked.status()} ${await asked.text()}`);
+  const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
+  const confirmed = await context.request.post(`${WEB}/api/v1/auth/verify/confirm`, { data: { token } });
+  if (confirmed.status() !== 200) throw new Error(`sign-in confirm: ${confirmed.status()} ${await confirmed.text()}`);
+  const named = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
+  if (named.status() !== 200) throw new Error(`username: ${named.status()} ${await named.text()}`);
+  const [user] = await sql('SELECT id FROM "User" WHERE email = $1', [`${handle}@rutgers.edu`]);
+  return user.id;
+}
+const json = async (context, path) => (await context.request.get(`${WEB}${path}`)).json();
+const go = async (page, url) => {
+  await page.goto(url);
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // the game keeps a socket open
+  await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+};
+
+const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
+await db.connect();
+try {
+  const playerContext = await browser.newContext({ viewport: SIZES.phone });
+  const staffContext = await browser.newContext({ viewport: SIZES.phone });
+  const page = await playerContext.newPage();
+  const staff = await staffContext.newPage();
+  const errors = [];
+  for (const p of [page, staff]) p.on('pageerror', (err) => errors.push(String(err)));
+  page.setDefaultTimeout(10000);
+  staff.setDefaultTimeout(10000);
+  const me = `pl${run}`;
+  const email = `${me}@rutgers.edu`;
+
+  // ---- Sign in on the platform root with an emailed link ------------------------------------------------
+  await go(page, `${WEB}/signin`);
+  await shots(page, 'signin');
+  await page.getByLabel('University email').fill(email);
+  const from = logLength();
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
+  check('asking for a link says where it went', (await text(page.locator('.ac-card'))).includes(email));
+  const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
+  await go(page, `${WEB}/signin/confirm?token=${encodeURIComponent(token)}`);
+  await page.waitForURL(/\/start/);
+  check('a new account lands on first run', new URL(page.url()).pathname === '/start', page.url());
+
+  // ---- First run: the steps are what the server offers ------------------------------------------------
+  const prefs = await json(playerContext, '/api/v1/notifications/preferences');
+  const offer = await json(playerContext, '/api/v1/account/onboarding');
+  const phoneStep = prefs.available === true && !prefs.phone.verified;
+  const steps = 3 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
+  await page.locator('.st-progress').waitFor();
+  check(`first run has ${steps} steps (texts ${prefs.available ? 'available' : 'not configured'})`, (await text(page.locator('.st-progress span'))) === `Step 1 of ${steps}`, await text(page.locator('.st-progress span')));
+  await page.locator('#st-handle').fill(me);
+  check('the name is checked as it is typed', (await until(() => text(page.locator('#st-name-hint')), (t) => t.includes('is free'))).includes(`@${me} is free.`));
+  await shots(page, 'start-name');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const seen = ['Pick your name'];
+  for (let i = 0; i < steps - 1; i += 1) {
+    const heading = await until(() => text(page.locator('.st-head h1')), (t) => t !== '' && !seen.includes(t));
+    seen.push(heading);
+    if (heading === 'Verify your phone') {
+      await shots(page, 'start-phone');
+      await page.getByLabel('Mobile number').fill(`(201) 555-${String(Date.now() % 10000).padStart(4, '0')}`);
+      const sent = logLength();
+      await page.getByRole('button', { name: 'Text me a code' }).click();
+      const code = await fromLog(sent, /\[texts\][^\n]*?\b(\d{6})\b/g);
+      await page.locator('input[autocomplete="one-time-code"]').fill(code);
+      await page.getByRole('button', { name: 'Verify number' }).click();
+      check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
+      await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
+    } else if (heading === 'Pick a look') {
+      await shots(page, 'start-look');
+      await page.locator('.st-step').getByRole('button', { name: 'Skip' }).click();
+    } else if (heading === 'Bring friends?') {
+      await shots(page, 'start-last');
+      await page.getByRole('button', { name: 'Start playing' }).click();
+    } else {
+      await shots(page, 'start-how');
+      await page.locator('.st-step').getByRole('button', { name: /Got it|Continue/ }).click();
+    }
+  }
+  check('the phone step is there only when the server can text a code', seen.includes('Verify your phone') === phoneStep, seen.join(' > '));
+  await page.waitForURL((url) => url.pathname !== '/start', { timeout: 15000 });
+  const account = await json(playerContext, '/api/v1/account');
+  check('finishing first run marks the account set up', account.onboarded === true, JSON.stringify(account).slice(0, 120));
+
+  // ---- One account across games: the Quad host already knows them --------------------------------------
+  await go(page, `${GAME}/canvas`);
+  const there = await page.evaluate(async () => (await fetch('/api/v1/account')).json());
+  check('arriving on the Quad host signed in, as the same player', there.handle === me || there.card?.handle === me, JSON.stringify(there).slice(0, 120));
+  await shots(page, 'quad-signed-in');
+
+  // ---- Their profile: a name, never an email or a phone --------------------------------------------------
+  await go(page, `${WEB}/u/${me}`);
+  const profile = await page.locator('main').innerText();
+  check('the profile shows the player', profile.includes(`@${me}`) || profile.includes(me));
+  check('the profile shows no email and no phone', !profile.includes('@rutgers.edu') && !/555|\(201\)|\d{3}[\s.-]\d{4}/.test(profile));
+  await shots(page, 'profile');
+
+  // ---- The staff account ----------------------------------------------------------------------------------
+  const boss = `st${run}`;
+  const bossId = await signInQuietly(staffContext, boss);
+  await sql(`UPDATE "Membership" SET role = 'admin' WHERE "tenantId" = $1 AND "userId" = $2`, [TENANT, bossId]);
+
+  // ---- Shop and locker: tickets only ----------------------------------------------------------------------
+  const before = (await json(playerContext, '/api/v1/wallet')).balance;
+  check('first run paid tickets', before > 0, String(before));
+  await go(page, `${WEB}/shop`);
+  const shopText = await page.locator('main').innerText();
+  check('the shop says tickets cannot be bought', shopText.includes('Tickets cannot be bought'));
+  check('no price in money and no checkout anywhere in the shop', !/\$\s?\d|USD|checkout|credit card|buy tickets/i.test(shopText));
+  await shots(page, 'shop');
+  const shelf = (await json(playerContext, '/api/v1/shop')).items;
+  const cheap = shelf.filter((i) => i.price && i.price > 0 && i.price <= before && i.kind === 'avatar').sort((a, b) => a.price - b.price)[0];
+  await page.locator('button', { hasText: cheap.name }).last().click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.waitFor();
+  await shots(page, 'shop-item');
+  await dialog.getByRole('button', { name: /^Buy for/ }).click();
+  await dialog.getByRole('button', { name: `Confirm, spend ${cheap.price}` }).click();
+  await dialog.getByRole('button', { name: 'Wear it now' }).waitFor();
+  const spent = await until(async () => (await json(playerContext, '/api/v1/wallet/history')).data.find((l) => l.kind === 'shop.purchase'), Boolean);
+  check(`buying ${cheap.name} spends ${cheap.price} tickets`, spent?.amount === -cheap.price, JSON.stringify(spent));
+  await shots(page, 'shop-bought');
+  await go(page, `${WEB}/locker`);
+  const tile = page.locator('.wr-grid button', { hasText: cheap.name });
+  await tile.click();
+  const wearing = await until(async () => (await json(playerContext, '/api/v1/locker')).equipped?.avatar ?? null, (v) => v !== null);
+  check('the locker puts it on', wearing === cheap.id, JSON.stringify(wearing));
+  check('and lists it under Wearing now', (await until(() => text(page.locator('.lk-worn')), (t) => t.includes(cheap.name))).includes(cheap.name));
+  await shots(page, 'locker');
+
+  // ---- Friends: a request, an accept, an invite to a game --------------------------------------------------
+  await go(page, `${WEB}/friends`);
+  await page.getByPlaceholder('Find a player by username').fill(boss);
+  await page.getByRole('button', { name: `Add @${boss} as a friend` }).click();
+  await page.getByRole('button', { name: `Cancel your request to @${boss}` }).first().waitFor();
+  check('a friend request goes out', true);
+  await shots(page, 'friends-requested');
+  await go(staff, `${WEB}/friends`);
+  await staff.getByRole('button', { name: `Accept @${me} as a friend` }).click();
+  check('the other side accepts it', (await until(async () => (await json(staffContext, '/api/v1/friends')).friends?.length ?? 0, (n) => n === 1)) === 1);
+  await go(page, `${WEB}/friends`);
+  const invite = page.getByRole('button', { name: `Invite @${boss} to QUAD` });
+  await invite.click();
+  await page.getByRole('button', { name: `Invited @${boss} to QUAD` }).waitFor();
+  check('a friend is invited to a game', true);
+  await shots(page, 'friends');
+
+  // ---- Guilds: start one, invite a friend, its Progress -------------------------------------------------
+  await go(page, `${WEB}/guilds`);
+  await page.getByRole('button', { name: 'Start a guild' }).first().click();
+  const sheet = page.locator('dialog[open]');
+  await sheet.getByLabel('Name').fill(`Night ${run}`);
+  await sheet.getByLabel('Tag').fill(run.slice(-5).toUpperCase());
+  await shots(page, 'guild-new');
+  await sheet.getByRole('button', { name: 'Start the guild' }).click();
+  await page.waitForURL(/\/guilds\/[^/]+$/);
+  const guildUrl = page.url();
+  check('a guild starts and opens its page', true, guildUrl);
+  await page.locator('summary', { hasText: 'Invite a friend' }).click();
+  await page.getByRole('button', { name: 'Invite' }).first().click();
+  await page.locator('summary', { hasText: 'Invited, not answered' }).waitFor();
+  check('a friend is invited to the guild', true);
+  const progress = page.locator('section', { has: page.getByRole('heading', { name: 'Progress' }) });
+  const progressText = await progress.innerText();
+  check('Progress shows the level', /Level 1/.test(progressText), progressText.slice(0, 80));
+  check('Progress shows the weekly challenge and the streak', progressText.includes('challenge') && /Streak/.test(progressText));
+  await shots(page, 'guild');
+  await page.locator('.ac-crest-actions .ac-more').click();
+  await page.getByRole('button', { name: 'Edit guild' }).click();
+  await page.getByRole('button', { name: 'Design the emblem' }).click();
+  const locked = await page.locator('dialog[open] .ac-pick--locked .ac-pick-lock').allInnerTexts();
+  check('locked emblem colors show the level that unlocks them', locked.length > 0 && locked.every((l) => /^L\d+$/.test(l.trim())), locked.join(' '));
+  await page.locator('dialog[open] .ac-pick--locked').first().scrollIntoViewIfNeeded();
+  await shots(page, 'guild-emblem');
+  await page.keyboard.press('Escape');
+  await go(staff, guildUrl);
+  await staff.getByRole('button', { name: 'Accept invitation' }).click();
+  const members = async () => { const d = await json(staffContext, `/api/v1/guilds/${guildUrl.split('/').pop()}`); return (d.guild ?? d).members; };
+  check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
+
+  // ---- Scores and achievements --------------------------------------------------------------------------
+  await go(page, `${WEB}/scores`);
+  await page.getByRole('button', { name: 'Achievement points' }).click().catch(() => page.getByRole('link', { name: 'Achievement points' }).click());
+  check('the achievement board ranks the player', (await until(() => page.locator('main').innerText(), (t) => t.includes(me))).includes(me));
+  await shots(page, 'scores');
+  await go(page, `${WEB}/achievements`);
+  const unlocked = await page.locator('main').innerText();
+  check('setting up and a first friend are unlocked', /UNLOCKED\s*\n?\s*([2-9]|\d\d) of/i.test(unlocked), unlocked.slice(0, 120));
+  await shots(page, 'achievements');
+
+  // ---- The inbox -------------------------------------------------------------------------------------
+  await go(staff, `${WEB}/notifications`);
+  const inbox = await staff.locator('main').innerText();
+  check('the inbox has the friend request, the game invite, the guild invite and a reward', inbox.includes(`@${me} wants to be`) && inbox.includes(`@${me} invited you to play QUAD`) && inbox.includes(`@${me} invited you to Night ${run}`) && inbox.includes('Achievement unlocked'), inbox.slice(0, 300));
+  await shots(staff, 'notifications');
+
+  // ---- Events: a free event set up by staff, entered and withdrawn -------------------------------------
+  const now = Date.now();
+  const iso = (ms) => new Date(now + ms).toISOString();
+  const made = await staffContext.request.post(`${WEB}/api/v1/staff/events`, {
+    data: { title: `Pixel Sprint ${run}`, description: 'Most pixels placed in an hour.', format: 'leaderboard', entryKind: 'solo', gameId: 'quad', registrationOpensAt: iso(-60000), registrationClosesAt: iso(3600000), startsAt: iso(3600000), endsAt: iso(7200000), prizes: [{ rank: 1, tickets: 100 }] },
+  });
+  const event = await made.json();
+  const slug = event.slug ?? event.event?.slug;
+  check('staff set up a free event', made.ok(), `${made.status()} ${JSON.stringify(event).slice(0, 120)}`);
+  const published = await staffContext.request.post(`${WEB}/api/v1/staff/events/${slug}/publish`, { data: {} });
+  check('and publish it', published.ok(), String(published.status()));
+  const paid = await staffContext.request.post(`${WEB}/api/v1/staff/events`, { data: { title: 'Paid entry', description: 'x', format: 'leaderboard', entryKind: 'solo', gameId: 'quad', entryFeeCents: 500 } });
+  check('a paid event is refused', paid.status() === 422, String(paid.status()));
+  await go(page, `${WEB}/events`);
+  check('the event is on the board', (await page.locator('main').innerText()).includes(`Pixel Sprint ${run}`));
+  await shots(page, 'events');
+  await go(page, `${WEB}/events/${slug}`);
+  await page.locator('.ev-enter').click();
+  await page.getByRole('button', { name: 'Withdraw' }).waitFor();
+  const viewer = async () => { const e = await json(playerContext, `/api/v1/events/${slug}`); return (e.event ?? e).viewer; };
+  check('the player enters', (await viewer())?.canWithdraw === true);
+  await shots(page, 'event-entered');
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: 'Withdraw' }).click();
+  await page.locator('.ev-enter').waitFor();
+  check('and withdraws', (await viewer())?.canEnter === true);
+
+  // ---- Workshop: a small drawing, approved by staff ---------------------------------------------------
+  await go(page, `${WEB}/workshop`);
+  const bench = page.locator('[role="application"]');
+  const box = await bench.boundingBox();
+  for (const [x, y] of [[5, 5], [6, 5], [9, 5], [10, 5], [5, 10], [6, 11], [7, 11], [8, 11], [9, 11], [10, 10]]) {
+    await page.mouse.click(box.x + ((x + 0.5) * box.width) / 16, box.y + ((y + 0.5) * box.height) / 16);
+  }
+  const itemName = `Smile ${run}`;
+  await page.getByLabel('Name').fill(itemName);
+  await page.getByLabel('Price in tickets').fill('100');
+  await shots(page, 'workshop-drawn');
+  await page.getByRole('button', { name: 'Send to staff' }).click();
+  await page.locator('main', { hasText: itemName }).locator('.ws-sent, li, article', { hasText: itemName }).first().waitFor();
+  check('the drawing is sent to staff', true);
+  await go(staff, `${WEB}/admin/workshop`);
+  const row = staff.locator('li, article', { hasText: itemName }).last();
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await staff.locator('dialog[open]').getByRole('button', { name: 'Approve' }).click();
+  const onSale = await until(async () => (await json(playerContext, '/api/v1/shop')).items.some((i) => i.name === itemName), (v) => v);
+  check('staff approve it and the shop sells it', onSale);
+  await shots(staff, 'desk-workshop');
+
+  // ---- The staff desk and its rooms ------------------------------------------------------------------------
+  await go(staff, `${WEB}/admin`);
+  const doors = await staff.locator('.ad-door').allInnerTexts();
+  check('the desk has its rooms, Guilds and the Quad rules door among them', doors.some((d) => d.includes('Guilds')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
+  await shots(staff, 'desk');
+  for (const room of ['reports', 'guilds', 'events', 'tickets', 'scores', 'schools', 'texts', 'activity']) {
+    await go(staff, `${WEB}/admin/${room}`);
+    check(`desk room ${room} opens`, (await staff.locator('main h1').count()) > 0 && !(await staff.locator('main').innerText()).includes('do not have permission'));
+    await shots(staff, `desk-${room}`);
+  }
+  await go(staff, `${WEB}/admin`);
+  await staff.locator('.ad-door', { hasText: 'Quad rules' }).click();
+  await staff.getByRole('heading', { name: 'Game controls' }).waitFor();
+  check('the Quad rules door opens the game controls on the Quad host', new URL(staff.url()).host.startsWith('quad.'), staff.url());
+  await shots(staff, 'desk-quad-rules');
+  await go(page, `${WEB}/admin`);
+  check('a player is kept out of the desk', (await page.locator('.ad-door').count()) === 0);
+  check('and the staff API refuses them', (await playerContext.request.get(`${WEB}/api/v1/staff/reports`)).status() === 403);
+
+  // ---- Add your school: the counts are the server's ------------------------------------------------------
+  await go(page, `${WEB}/schools`);
+  await page.getByLabel('Find your school').fill('Princeton');
+  await page.locator('#ac-school-results a', { hasText: 'Princeton' }).first().click();
+  await page.waitForURL(/\/schools\/[^/]+$/);
+  const schoolUrl = page.url();
+  const schoolPath = `/api/v1/schools/${schoolUrl.split('/').pop()}`;
+  const tally = () => text(page.locator('.ac-tally strong'));
+  const count = async () => { const s = await json(playerContext, schoolPath); return (s.school ?? s).count; };
+  const counted = await count();
+  check('the school page shows the server count', (await tally()) === String(counted), `${await tally()} vs ${counted}`);
+  await shots(page, 'school');
+  const asked = logLength();
+  await page.getByLabel('University email').fill(`asker${run}@princeton.edu`);
+  await page.getByRole('button', { name: 'Count me in' }).click();
+  await page.getByText('We sent a link to confirm your address').waitFor();
+  check('asking does not count anyone until the address is confirmed', (await count()) === counted);
+  await shots(page, 'school-asked');
+  const link = await fromLog(asked, /(\/schools\/confirm\?\S+)/g);
+  await go(page, `${WEB}${link}`);
+  await page.getByRole('button', { name: 'Count me in' }).click();
+  await page.getByRole('heading', { name: "You're counted" }).waitFor();
+  check('a confirmed address counts once, on the server', (await count()) === counted + 1);
+  await go(page, schoolUrl);
+  check('and the page shows what the server counted', (await until(tally, (t) => t === String(counted + 1))) === String(counted + 1));
+
+  check('no script error on either page', errors.length === 0, errors.join(' | '));
+} catch (err) {
+  failed += 1;
+  console.log(`FAIL stopped early: ${err instanceof Error ? err.message : String(err)}`);
+} finally {
+  await db.end();
+  await browser.close();
+}
+console.log(failed === 0 ? '\nplatform e2e: all checks passed' : `\nplatform e2e: ${failed} check(s) FAILED`);
+process.exit(failed === 0 ? 0 : 1);

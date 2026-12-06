@@ -12,7 +12,7 @@ function normalizedHandle(handle: string | undefined): string {
 
 export function profileHrefForSession(session: SessionInfo): string {
   const handle = normalizedHandle(session.handle);
-  return handle ? `/profiles/${encodeURIComponent(handle)}` : '/profiles/me';
+  return handle ? `/u/${encodeURIComponent(handle)}` : '/settings';
 }
 
 export function SessionBadgeView({

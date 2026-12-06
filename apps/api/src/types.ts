@@ -1,14 +1,23 @@
 // apps/api — Fastify type augmentation.
 import type { domain, tenant } from '@quad/core';
+import type { Game } from './services/gameplay.js';
 
 /** Tenant resolved for the current request (DC2 config), or null when the host is unknown. */
 export type TenantContext = tenant.TenantConfig;
 
 declare module 'fastify' {
+  interface FastifyInstance {
+    /** Quad's gameplay service, present when placement is wired. The listener calls `quad.tick()`. */
+    quad?: Game;
+    /** Take every timed step that is due (event steps, closing ended guild weeks). Present when the platform layer is. */
+    runEvents?: () => Promise<void>;
+  }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */
     tenant: TenantContext | null;
-    /** Verified actor, or null when there is no authenticated session. NO anonymous writes. */
+    /** The signed-in Afterclass account on ANY trusted host, or null. Platform features use this. */
+    account: domain.Account | null;
+    /** The account acting on its own university's game host, or null. Game writes use this. */
     principal: domain.Principal | null;
   }
 }

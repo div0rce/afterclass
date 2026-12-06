@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cellFromPoint, moveCell, placementIntentIsSettled, placementStatusMessage } from './placement';
+import { cellFromPoint, moveCell, placeState, placementIntentIsSettled, placementStatusMessage } from './placement';
 
 const rect = { left: 0, top: 0, width: 100, height: 100 };
 
@@ -62,5 +62,28 @@ describe('placementIntentIsSettled', () => {
     expect(placementIntentIsSettled(201, false)).toBe(false);
     expect(placementIntentIsSettled(201, true)).toBe(true);
     expect(placementIntentIsSettled(422, false)).toBe(true);
+  });
+});
+
+describe('placeState', () => {
+  const ready = { load: 'ready', signedOut: false, submitting: false, cooldownMs: 0, hasCell: true, hasColor: true } as const;
+
+  it('walks the journey in order: a color, a pixel, then the press', () => {
+    expect(placeState({ ...ready, hasColor: false, hasCell: false })).toBe('pick-color');
+    expect(placeState({ ...ready, hasCell: false })).toBe('pick-pixel');
+    expect(placeState(ready)).toBe('ready');
+  });
+
+  it('lets nothing through while the board is down, the player is a visitor, or the cooldown runs', () => {
+    expect(placeState({ ...ready, load: 'loading' })).toBe('loading');
+    expect(placeState({ ...ready, load: 'error' })).toBe('offline');
+    expect(placeState({ ...ready, signedOut: true })).toBe('signin');
+    expect(placeState({ ...ready, submitting: true })).toBe('placing');
+    expect(placeState({ ...ready, cooldownMs: 1 })).toBe('cooldown');
+  });
+
+  it('holds back a press the screen knows would be refused (a shielded cell, a full battery)', () => {
+    expect(placeState({ ...ready, blocked: true })).toBe('blocked');
+    expect(placeState({ ...ready, blocked: true, hasCell: false })).toBe('pick-pixel'); // nothing to block yet
   });
 });

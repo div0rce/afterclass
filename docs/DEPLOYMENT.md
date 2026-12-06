@@ -106,7 +106,9 @@ flowchart TB
 | Email/IdP | provider API key / SSO client secret (per tenant) |
 | Observability | telemetry ingest tokens |
 
-**Rotation posture:** all secrets rotatable without data loss (session-signing rotation supported); **per-env separation** (no prod secrets in dev). Secrets injected at runtime via a secrets manager (provider deferred).
+**`AFTERCLASS_HASH_SECRET`** (API only; 32 characters or more, e.g. `openssl rand -hex 32`) keys the hash that school requests are stored under and signs their unsubscribe links (`MULTI_TENANCY.md` §14a). It is the one exception to rotation: **set it once and keep it**. Changing it makes every earlier address hash unmatchable, so a student could be counted twice and old unsubscribe links stop working. Without it a production API still starts, logs a warning, and answers `503` to new school requests; searching and the counts keep working. Back it up with the other secrets.
+
+**Rotation posture:** every other secret is rotatable without data loss (session-signing rotation supported); **per-env separation** (no prod secrets in dev). Secrets injected at runtime via a secrets manager (provider deferred).
 
 ## 11. Database Deployment
 - **Managed Postgres** expected (`TECH_BASELINE.md`).

@@ -1,25 +1,20 @@
+import './../../canvas/game.css';
+
+import type { Viewport } from 'next';
 import { CanvasView } from '@/canvas/canvas-view';
-import { SessionBadge } from '@/auth/session-badge';
-import { AppBar } from '@/components/ui/app-bar';
-import { mainNav } from '@/components/main-nav';
 import { resolveCurrentTenant } from '@/lib/tenant';
 
+// The game owns the whole screen, notch and home-indicator strips included (game.css pads its own
+// controls by the safe-area insets), and the browser's bar takes the color of the table.
+export const viewport: Viewport = { viewportFit: 'cover', themeColor: '#141414' };
+
 // The live canvas route: paints the current canvas from the REST snapshot, applies WebSocket deltas
-// in real time, and lets a signed-in member place a pixel (click a cell → pick a color → confirm).
+// in real time, and lets a signed-in member place a pixel (hold a color → pick a cell → Place).
 export default async function CanvasPage(): Promise<React.ReactElement> {
   const tenant = await resolveCurrentTenant();
   return (
-    <main className="quad-page">
-      <p className="quad-board-label">Live canvas</p>
-      <div className="quad-panel quad-canvas-page">
-        <AppBar
-          tenantLabel={tenant?.title ?? null}
-          nav={mainNav('canvas')}
-          right={<SessionBadge />}
-        />
-        <h1 className="quad-sr-only">Live canvas</h1>
-        <CanvasView />
-      </div>
+    <main>
+      <CanvasView tenantLabel={tenant?.title ?? null} />
     </main>
   );
 }

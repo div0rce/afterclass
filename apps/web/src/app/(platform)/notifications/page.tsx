@@ -1,0 +1,145 @@
+'use client';
+
+// The inbox: what happened while you were away, each line a way back into it. Opening the page
+// marks everything read, so the bell clears.
+import { useEffect, useRef, type ReactElement } from 'react';
+import Link from 'next/link';
+import type { platform } from '@quad/core';
+import { api, useApi } from '@/platform/api';
+import { Sprite, type SpriteName } from '@/platform/pixels';
+import { usePlayer } from '@/platform/player';
+import { ROOMS, type RoomKey } from '@/platform/rooms';
+import { ordinal, seg, timeAgo } from '@/platform/social';
+import { Empty, Gate, Room, roomStyle } from '@/platform/ui';
+
+type Data = platform.NotificationEntry['data'];
+
+interface Line {
+  /** The room this belongs to: its icon and its color mark the line. */
+  readonly room: RoomKey;
+  readonly icon?: SpriteName;
+  readonly text: string;
+  readonly href: string;
+  /** Something waits on the player: the row names what they will do where it leads. */
+  readonly action?: string;
+}
+
+const text = (data: Data, key: string, otherwise = ''): string => (typeof data[key] === 'string' || typeof data[key] === 'number' ? String(data[key]) : otherwise);
+const who = (data: Data): string => (data['handle'] ? `@${text(data, 'handle')}` : 'Someone');
+const tickets = (data: Data): string => (Number(data['tickets']) > 0 ? ` (+${Number(data['tickets']).toLocaleString('en-US')} tickets)` : '');
+const guildOf = (data: Data): string => text(data, 'guild', 'a guild');
+const guildPage = (data: Data): string => (data['slug'] ? `/guilds/${seg(text(data, 'slug'))}` : '/guilds');
+
+const eventOf = (data: Data): string => text(data, 'title', 'An event');
+const eventPage = (data: Data): string => (data['slug'] ? `/events/${seg(text(data, 'slug'))}` : '/events');
+const note = (data: Data): string => (data['note'] ? `. Staff said: ${text(data, 'note')}` : '');
+
+const GUILD_ROLE: Readonly<Record<string, string>> = { owner: 'the owner', officer: 'an officer', member: 'a member' };
+
+/** How each kind of notification reads. A game or system adds its own kind with one line here. */
+const LINES: Readonly<Record<string, (data: Data) => Line>> = {
+  'friend.request': (d) => ({ room: 'friends', text: `${who(d)} wants to be friends`, href: '/friends', action: 'Accept' }),
+  'friend.accepted': (d) => ({ room: 'friends', text: `${who(d)} is now your friend`, href: d['handle'] ? `/u/${seg(text(d, 'handle'))}` : '/friends' }),
+  'game.invite': (d) => ({
+    room: 'games',
+    text: `${who(d)} invited you to play ${text(d, 'game', 'a game')}`,
+    href: d['code'] && d['gameId'] ? `/r/${seg(text(d, 'code'))}/${seg(text(d, 'gameId'))}` : '/',
+    action: 'Play',
+  }),
+  'guild.request': (d) => ({ room: 'guilds', text: `${who(d)} asked to join ${guildOf(d)}`, href: guildPage(d), action: 'Review' }),
+  'guild.accepted': (d) => ({ room: 'guilds', text: `You are in ${guildOf(d)}`, href: guildPage(d) }),
+  'guild.invite': (d) => ({ room: 'guilds', text: `${who(d)} invited you to ${guildOf(d)}`, href: guildPage(d), action: 'Join' }),
+  'guild.removed': (d) => ({ room: 'guilds', text: `You were removed from ${guildOf(d)}`, href: '/guilds' }),
+  'guild.role': (d) => ({ room: 'guilds', icon: 'crown', text: `You are now ${GUILD_ROLE[text(d, 'role')] ?? 'a member'} of ${guildOf(d)}`, href: guildPage(d) }),
+  'guild.disbanded': (d) => ({ room: 'guilds', text: `${guildOf(d)} was disbanded`, href: '/guilds' }),
+  'invite.welcome': (d) => ({ room: 'invite', text: `Welcome. ${who(d)} invited you${tickets(d)}`, href: '/locker' }),
+  'invite.joined': (d) => ({ room: 'invite', text: `${who(d)} joined through your link and played${tickets(d)}`, href: '/invite' }),
+  'invite.milestone': (d) => ({
+    room: 'invite',
+    text: `${text(d, 'count')} ${Number(d['count']) === 1 ? 'friend you invited now plays' : 'friends you invited now play'}${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`,
+    href: '/invite',
+  }),
+  'invite.goal': (d) => ({ room: 'invite', text: `Invite goal reached. Your reward is unlocked${tickets(d)}`, href: '/invite' }),
+  'event.started': (d) => ({ room: 'events', text: `${eventOf(d)} has started. You are in`, href: eventPage(d) }),
+  'event.results': (d) => ({
+    room: 'events',
+    icon: 'trophy',
+    text: `Results are in for ${eventOf(d)}${Number(d['rank']) > 0 ? `. You placed ${ordinal(Number(d['rank']))}` : ''}`,
+    href: eventPage(d),
+  }),
+  'event.prize': (d) => ({ room: 'events', icon: 'trophy', text: `You won a prize in ${eventOf(d)}${tickets(d)}`, href: eventPage(d) }),
+  'event.cancelled': (d) => ({ room: 'events', text: `${eventOf(d)} was cancelled`, href: eventPage(d) }),
+  'workshop.approve': (d) => ({ room: 'workshop', icon: 'check', text: `${text(d, 'name', 'Your drawing')} was approved. It is in the shop`, href: '/workshop' }),
+  'workshop.reject': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was not approved${note(d)}`, href: '/workshop' }),
+  'workshop.remove': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was taken out of the shop${note(d)}`, href: '/workshop' }),
+  achievement: (d) => ({
+    room: 'achievements',
+    text: `Achievement unlocked: ${text(d, 'name', 'a new one')}${Number(d['tickets']) > 0 ? ` (+${Number(d['tickets']).toLocaleString('en-US')} tickets)` : ''}`,
+    href: '/achievements',
+  }),
+};
+
+function lineOf(entry: platform.NotificationEntry): Line {
+  return LINES[entry.type]?.(entry.data) ?? { room: 'notifications', text: 'Something new on Afterclass', href: '/' };
+}
+
+export default function NotificationsPage(): ReactElement {
+  const { player, refresh } = usePlayer();
+  const inbox = useApi<platform.NotificationsResponse>(player ? '/api/v1/notifications' : null);
+  const marked = useRef(false);
+  const unread = inbox.data?.unread ?? 0;
+  // Seeing the list is reading it. The rows keep their "new" mark until the next visit.
+  useEffect(() => {
+    if (marked.current || unread === 0) return;
+    marked.current = true;
+    void api('POST', '/api/v1/notifications/read').then(refresh);
+  }, [unread, refresh]);
+  const items = inbox.data?.items ?? [];
+
+  return (
+    <Room room="notifications" lede={unread > 0 ? `${unread} new since you last looked.` : 'Friends, guilds and rewards, as they happen.'}>
+      <Gate loading={player === undefined || (player !== null && inbox.data === undefined)} signedOut={player === null} error={inbox.error}>
+        {items.length === 0 ? (
+          <Empty
+            icon="bell"
+            title="Nothing yet"
+            action={
+              <Link className="ac-btn ac-btn--paper" href="/friends">
+                Find your friends
+              </Link>
+            }
+          >
+            Friend requests, guild invitations and rewards show up here.
+          </Empty>
+        ) : (
+          <ul className="ac-rows">
+            {items.map((entry) => {
+              const line = lineOf(entry);
+              return (
+                <li key={entry.id}>
+                  {/* An invite link sets a cookie on the way through, so it is a full page load. */}
+                  <a className={entry.read ? 'ac-row ac-note' : 'ac-row ac-row--you ac-note'} href={line.href} style={roomStyle(line.room)}>
+                    <span className="ac-note-icon">
+                      <Sprite name={line.icon ?? ROOMS[line.room].icon} size={20} />
+                    </span>
+                    <span className="ac-player-text">
+                      <span className="ac-note-text">{line.text}</span>
+                      <span className="ac-player-sub">
+                        <time dateTime={entry.at}>{timeAgo(entry.at)}</time>
+                        {entry.read ? null : <span className="ac-note-new"> · New</span>}
+                      </span>
+                    </span>
+                    {/* Every row leads somewhere: a named step where one waits, a chevron otherwise. */}
+                    <span className={line.action ? 'ac-row-end ac-note-go ac-note-go--act' : 'ac-row-end ac-note-go'} aria-hidden={line.action ? undefined : true}>
+                      {line.action ?? '›'}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Gate>
+    </Room>
+  );
+}

@@ -1,0 +1,266 @@
+// apps/api — shared setup for the platform integration tests: a real Postgres (the local/CI test
+// database), the real app, and synthetic accounts. Nothing here ever points at production.
+import type { FastifyInstance } from 'fastify';
+import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
+import { InMemoryRealtimeBus } from '@quad/realtime';
+import { buildApp, type BuildAppOptions } from '../app.js';
+import { AuthService } from '../auth/auth-service.js';
+import { InMemorySessionStore } from '../auth/session-store.js';
+import { InMemoryVerificationStore } from '../auth/verification-store.js';
+import type { MailMessage } from '../auth/mail.js';
+import { inviteSignIn } from '../platform/invites.js';
+import { mergeRewards } from '../platform/rewards.js';
+import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.js';
+import { createTexts, type Texts } from '../platform/texts/service.js';
+import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
+import type { CooldownConfig } from '../services/cooldown.js';
+
+const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
+export const prisma = createPrismaClient({ connectionString: DATABASE_URL });
+export const quad = createPlacementRepository(prisma);
+export const platformRepo: PlatformRepository = createPlatformRepository(prisma);
+
+export const PLATFORM_HOST = 'afterclass.localhost';
+/** Quad at Rutgers: a game subdomain of the platform that is also the university's host. */
+export const GAME_HOST = 'quad.afterclass.localhost';
+export const TENANT_ID = 'ten_rutgers';
+
+/** Point the tenant registry at the game host for the duration of a test file. */
+export function useGameHost(): void {
+  process.env['QUAD_TENANT_HOSTS'] = `rutgers=${GAME_HOST}`;
+}
+
+export async function reset(): Promise<void> {
+  await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
+  await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
+  try {
+    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools and the text stop list stand alone.
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events" CASCADE');
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
+    await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
+  }
+}
+
+/** The university and an open canvas. Returns the canvas id. */
+export async function seedWorld(): Promise<string> {
+  await prisma.tenant.create({ data: { id: TENANT_ID, slug: 'rutgers', publicTitle: 'Rutgers', status: 'active' } });
+  const canvas = await prisma.canvas.create({ data: { tenantId: TENANT_ID, termLabel: 'F26', status: 'active', width: 20, height: 20 } });
+  return canvas.id;
+}
+
+export class CaptureMail {
+  readonly sent: Array<{ email: string; token: string }> = [];
+  /** Everything that is not a sign-in link. */
+  readonly messages: MailMessage[] = [];
+  /** Set to make general sends fail, as a mail provider outage would. */
+  failing = false;
+  sendVerificationLink(email: string, token: string): Promise<void> {
+    this.sent.push({ email, token });
+    return Promise.resolve();
+  }
+  send(message: MailMessage): Promise<void> {
+    if (this.failing) return Promise.reject(new Error(`provider refused ${message.to}`));
+    this.messages.push(message);
+    return Promise.resolve();
+  }
+}
+
+/** Stands in for the text provider: keeps what would have been sent, and fails on demand. Nothing leaves the process. */
+export class CaptureTexts implements TextTransport {
+  readonly sent: Array<{ to: string; body: string; providerId: string }> = [];
+  /** The next sends throw these, in order. */
+  readonly failures: TextSendError[] = [];
+  /** Every send waits this long first (to hold a row lock open in a concurrency test). */
+  delayMs = 0;
+  #count = 0;
+  async send(message: { readonly to: string; readonly body: string }): Promise<{ readonly providerId: string }> {
+    if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+    const failure = this.failures.shift();
+    if (failure) throw failure;
+    const providerId = `msg_${++this.#count}`;
+    this.sent.push({ ...message, providerId });
+    return { providerId };
+  }
+}
+
+export interface World {
+  readonly app: FastifyInstance;
+  readonly mail: CaptureMail;
+  readonly sessions: InMemorySessionStore;
+  /** Move the clock the app and the session store read. */
+  readonly clock: { now: number };
+  readonly sms: CaptureTexts;
+  readonly texts: Texts;
+  /** Every warning the text service raised, as it would be logged (message and error together). */
+  readonly warnings: string[];
+  /** Everything the app published for WebSocket subscribers, in order. */
+  readonly published: unknown[];
+}
+
+export const SITE_URL = `http://${PLATFORM_HOST}`;
+
+/** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
+/**
+ * `cooldownMs`, `dynamicCooldown` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules.
+ * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
+ */
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']> } = {}): Promise<World> {
+  const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
+  const sms = new CaptureTexts();
+  const warnings: string[] = [];
+  const texts = createTexts({
+    repo: platformRepo,
+    // Nobody is held out unless a test asks, so what a test sends is what it sees.
+    config: { ...DEFAULT_TEXTS_CONFIG, holdoutPercent: 0, ...(over.texts === 'not_configured' ? {} : over.texts) },
+    ...(over.texts === 'not_configured' ? {} : { transport: sms }),
+    now: () => new Date(clock.now),
+    warn: (message, err) => void warnings.push(`${message} ${err instanceof Error ? `${err.name}: ${err.message}` : ''}`),
+  });
+  const sessions = new InMemorySessionStore(() => clock.now);
+  const mail = new CaptureMail();
+  const service = new AuthService({
+    verifications: new InMemoryVerificationStore(() => clock.now),
+    mail,
+    repo: quad,
+    sessions,
+    verificationTtlSeconds: 900,
+    sessionTtlSeconds: over.sessionTtlSeconds ?? 3600,
+    onSignIn: inviteSignIn({ repo: platformRepo, quad, now: () => new Date(clock.now) }),
+  });
+  const logs = over.logs;
+  const bus = new InMemoryRealtimeBus();
+  const published: unknown[] = [];
+  bus.subscribe((m) => void published.push(m.message));
+  const app = await buildApp({
+    // A test that reads the log gets every line the app would write.
+    ...(logs ? { logger: { level: 'debug', stream: { write: (line: string) => void logs.push(line) } } } : {}),
+    placement: { repo: quad, cooldownMs: over.cooldownMs ?? 0, now: () => new Date(clock.now), bus, ...(over.dynamicCooldown ? { dynamicCooldown: over.dynamicCooldown } : {}) },
+    ...(over.placementRateLimit ? { placementRateLimit: over.placementRateLimit } : {}),
+    ...(over.gameplay ? { gameplay: over.gameplay } : {}),
+    auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600 },
+    platform: {
+      repo: platformRepo,
+      rewards: mergeRewards(over.rewards ?? {}),
+      now: () => new Date(clock.now),
+      texts,
+      mail,
+      siteUrl: SITE_URL,
+      ...(over.hashSecret === null ? {} : { hashSecret: 'test-only-key-for-hashing-school-request-addresses' }),
+    },
+    authRateLimit: { limit: 10_000, windowSec: 60 },
+  });
+  return { app, mail, sessions, clock, sms, texts, warnings, published };
+}
+
+export interface Player {
+  readonly cookie: string;
+  readonly userId: string;
+  readonly handle: string;
+  readonly email: string;
+  /** What the confirm call returned. */
+  readonly confirm: { created: boolean; onboarded: boolean; next: string | null };
+}
+
+let counter = 0;
+
+/** Sign a synthetic student in through the real magic-link flow and give them a username. */
+export async function signIn(world: World, name: string, opts: { host?: string; next?: string; ref?: string; email?: string } = {}): Promise<Player> {
+  const host = opts.host ?? PLATFORM_HOST;
+  const email = opts.email ?? `${name.toLowerCase()}${++counter}@rutgers.edu`;
+  const requested = await world.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/verify/request',
+    headers: { host, 'content-type': 'application/json' },
+    payload: { email, ...(opts.next ? { next: opts.next } : {}), ...(opts.ref ? { ref: opts.ref } : {}) },
+  });
+  if (requested.statusCode !== 202) throw new Error(`verify/request failed: ${requested.statusCode} ${requested.body}`);
+  const token = world.mail.sent.at(-1)?.token ?? '';
+  const confirmed = await world.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/verify/confirm',
+    headers: { host, 'content-type': 'application/json' },
+    payload: { token },
+  });
+  if (confirmed.statusCode !== 200) throw new Error(`verify/confirm failed: ${confirmed.statusCode} ${confirmed.body}`);
+  const value = confirmed.cookies.find((c) => c.name === 'ac_session')?.value ?? '';
+  const cookie = `ac_session=${value}`;
+  const user = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+  const renamed = await world.app.inject({
+    method: 'PATCH',
+    url: '/api/v1/account',
+    headers: { host, 'content-type': 'application/json', cookie },
+    payload: { handle: name },
+  });
+  if (renamed.statusCode !== 200) throw new Error(`rename failed: ${renamed.statusCode} ${renamed.body}`);
+  return { cookie, userId: user.id, handle: name, email, confirm: confirmed.json() };
+}
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+/** One request as a player. Returns the status and the parsed JSON body. */
+export async function call<T = Record<string, unknown>>(
+  world: World,
+  player: Player | null,
+  method: Method,
+  url: string,
+  payload?: unknown,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; body: T; raw: string; setCookie: readonly string[] }> {
+  const res = await world.app.inject({
+    method,
+    url,
+    headers: {
+      host: PLATFORM_HOST,
+      ...(payload !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(player ? { cookie: player.cookie } : {}),
+      ...headers,
+    },
+    ...(payload !== undefined ? { payload: payload as object } : {}),
+  });
+  let parsed: unknown = {};
+  try {
+    parsed = res.body ? JSON.parse(res.body) : {};
+  } catch {
+    parsed = {};
+  }
+  const raw = res.headers['set-cookie'];
+  return { status: res.statusCode, body: parsed as T, raw: res.body, setCookie: raw === undefined ? [] : Array.isArray(raw) ? raw : [raw] };
+}
+
+/** Place one pixel as a player on the game host; returns the HTTP status. */
+export async function place(world: World, player: Player, x: number, y: number, color = 3): Promise<number> {
+  const res = await call(world, player, 'POST', '/api/v1/canvas/current/pixels', { at: { x, y }, color }, {
+    host: GAME_HOST,
+    'idempotency-key': `p-${player.userId}-${x}-${y}-${color}-${++counter}`,
+  });
+  return res.status;
+}
+
+let grants = 0;
+
+/** Hand a player tickets through the real ledger. */
+export async function give(player: Player, tickets: number): Promise<void> {
+  await platformRepo.economy.apply({ userId: player.userId, delta: tickets, kind: 'test.grant', idempotencyKey: `test:${++grants}` });
+}
+
+/** Make two players friends through the real request and accept calls. */
+export async function befriend(world: World, a: Player, b: Player): Promise<void> {
+  const asked = await call(world, a, 'POST', '/api/v1/friends/requests', { handle: b.handle });
+  if (asked.status !== 201) throw new Error(`friend request failed: ${asked.status} ${asked.raw}`);
+  const accepted = await call(world, b, 'POST', `/api/v1/friends/requests/${a.handle}/accept`);
+  if (accepted.status !== 200) throw new Error(`friend accept failed: ${accepted.status} ${accepted.raw}`);
+}
+
+/** Give a player a staff role at their university. */
+export async function promote(player: Player, role: 'moderator' | 'admin'): Promise<void> {
+  await prisma.membership.updateMany({ where: { tenantId: TENANT_ID, userId: player.userId }, data: { role } });
+}
+
+/** A student of some other university, written straight to the database, for isolation tests. */
+export async function outsider(handle: string): Promise<string> {
+  await prisma.tenant.upsert({ where: { id: 'ten_other' }, create: { id: 'ten_other', slug: 'other', publicTitle: 'Other U', status: 'active' }, update: {} });
+  const user = await prisma.user.create({ data: { email: `${handle}@other.example`, status: 'active', publicHandle: handle, handleKey: handle.toLowerCase() } });
+  await prisma.membership.create({ data: { tenantId: 'ten_other', userId: user.id, role: 'participant', status: 'active' } });
+  return user.id;
+}

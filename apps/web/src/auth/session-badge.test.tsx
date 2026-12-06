@@ -13,10 +13,10 @@ describe('SessionBadgeView', () => {
   it('maps an authenticated session to its public profile href', () => {
     const session = { authenticated: true, handle: '@scarlet_knight', role: 'participant' } as const;
 
-    expect(profileHrefForSession(session)).toBe('/profiles/scarlet_knight');
+    expect(profileHrefForSession(session)).toBe('/u/scarlet_knight');
   });
 
-  it('falls back to /profiles/me when the handle is unknown', () => {
-    expect(profileHrefForSession({ authenticated: true })).toBe('/profiles/me');
+  it('falls back to settings (where a name is chosen) when the handle is unknown', () => {
+    expect(profileHrefForSession({ authenticated: true })).toBe('/settings');
   });
 });

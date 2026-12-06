@@ -31,10 +31,11 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Why:** Comments recreate chat's moderation/harassment problems and clutter the artifact.
 **Anti-backdoor:** no "reactions with text," "pixel captions by others," "annotations," or "discussion" surfaces. (Read-only attribution/history is **not** a comment, see scope note below.)
 
-### `NG-SOCIAL-GRAPH`: No following / social graph
-**Excluded:** follow/followers, friends, subscriptions to users.
-**Why:** A social graph shifts focus from the shared canvas to interpersonal status games and creates new harassment vectors.
-**Anti-backdoor:** no "follow this artist," "favorite a user," "notify me when X places," or friend lists. (Leaderboards rank *activity*, not relationships, and are fine, `NG` does not forbid leaderboards.)
+### `NG-SOCIAL-GRAPH`: No following, feeds or audiences
+**Excluded:** follow/followers, subscriptions to users, activity feeds, and anything that gives one player an audience.
+**Why:** One-way following shifts focus from the game to interpersonal status and creates new harassment vectors.
+**Allowed since the Afterclass platform (ADR-0011):** a mutual **friends list** and **guilds** on the Afterclass account, shared by every game. Both sides agree to a friendship; either can end it or block the other; nobody is "online now"; a friend sees the game you last played, by day, only if you chose to share it. A guild is a roster, an emblem and a score, with no chat (`NG-CHAT` still holds).
+**Anti-backdoor:** no "follow this artist," "favorite a user," "notify me when X places," no feed of what friends did, and no friend suggestions built from contact lists or location. (Leaderboards rank *activity*, not relationships, and are fine.)
 
 ---
 
@@ -80,9 +81,9 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Anti-backdoor:** no "guest mode that can place," "try it before verifying (with writes)," "temporary anonymous handle that places," or shared/role accounts used to place. (Non-member *read-only* viewing, if adopted per `P-Q-2`, grants **no** placement power and is not a backdoor.)
 
 ### `NG-UNEQUAL-POWER`: No mechanism that makes one student stronger than another
-**Excluded:** any path, paid, earned, granted, or algorithmic, that gives an account more canvas influence.
+**Excluded:** any path, paid, granted, or algorithmic, that gives an account more canvas influence than the rules give every player. The earned mechanics of the arcade rules (banked charges, power-ups from placing, Rally from invited friends who play) are the bounded exceptions decided in ADR-0012 and specified in `GAMEPLAY.md`; nothing may be added to them without the same process.
 **Why:** The umbrella guarantee behind `PRIN-FAIRNESS`/`PRIN-EQUAL-POWER`; listed explicitly because new "engagement" ideas often smuggle this in.
-**Anti-backdoor:** no "streak grants a shorter cooldown," "top engineers place faster," "verified-longer users get perks," "regional ownership," "level-ups that affect placement," or moderator/admin placement privileges beyond normal rules. (Moderation powers are separate from *placement* power and are not an exception, see `P-COOL-6`.)
+**Anti-backdoor:** no "streak grants a shorter cooldown," "top engineers place faster," "verified-longer users get perks," "regional ownership," "level-ups that affect placement," "tickets buy a charge or a power-up," "an event for one player," or moderator/admin placement privileges beyond normal rules. (Moderation powers are separate from *placement* power and are not an exception, see `P-COOL-6`.)
 
 ---
 

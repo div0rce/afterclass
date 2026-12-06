@@ -6,6 +6,7 @@
 // The schedule is read at request time from the server environment, so launching a week is a config
 // change (AFTERCLASS_WEEK1_AT / AFTERCLASS_GAMES_FILE) and a web restart, never a rebuild.
 import { readFileSync } from 'node:fs';
+import { GAMES, listTenants } from '@quad/config';
 
 export type GameStatus = 'upcoming' | 'live' | 'ended' | 'archived';
 
@@ -37,20 +38,9 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Fallback Week 01 start when AFTERCLASS_WEEK1_AT is unset (5 pm ET: after class). */
 export const DEFAULT_WEEK1_AT = '2026-12-01T22:00:00.000Z';
 
-type Seed = Omit<GameDefinition, 'releaseAt' | 'endsAt' | 'url' | 'enabled'> & {
-  readonly enabled?: boolean;
-};
-
-// The lineup. Dates are derived (Week 01 + 7 days per week) unless the games file pins them. Each id
-// also keys the game's cover art (`covers.tsx`).
-const LINEUP: readonly Seed[] = [
-  { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true },
-  { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2 },
-  { id: 'sixdegrees', slug: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', week: 3 },
-  { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
-  { id: 'hitman', slug: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', week: 5 },
-  { id: 'button', slug: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", week: 6 },
-];
+// The lineup itself lives in @quad/config (the API reads it too). Dates are derived here (Week 01 +
+// 7 days per week) unless the games file pins them. Each id also keys the game's cover art (`covers.tsx`).
+const LINEUP = GAMES;
 
 type Env = Record<string, string | undefined>;
 
@@ -76,10 +66,14 @@ function readOverrides(env: Env): Record<string, Override> {
 }
 
 /** The configured lineup: derived dates, then any operator overrides from AFTERCLASS_GAMES_FILE. */
-export function loadGames(env: Env = process.env): readonly GameDefinition[] {
+export function loadGames(env: Env = process.env, originOf?: (slug: string) => string): readonly GameDefinition[] {
   const week1 = Date.parse(validIso(env['AFTERCLASS_WEEK1_AT']) ?? DEFAULT_WEEK1_AT);
   const parent = env['AFTERCLASS_PLATFORM_HOST']?.trim() || 'afterclass.lol';
   const overrides = readOverrides(env);
+  // A campus may list the games it offers (none listed: all of them). A game that no active
+  // campus offers is not playable from here, whatever its dates say.
+  const campuses = listTenants().filter((t) => t.status === 'active');
+  const offered = (id: string): boolean => campuses.some((t) => !t.games || t.games.includes(id));
   return LINEUP.map((seed) => {
     const o = overrides[seed.id] ?? {};
     const releaseAt = validIso(o.releaseAt) ?? new Date(week1 + (seed.week - 1) * WEEK_MS).toISOString();
@@ -89,8 +83,8 @@ export function loadGames(env: Env = process.env): readonly GameDefinition[] {
       releaseAt,
       endsAt,
       ...(o.status === 'archived' ? { status: 'archived' as const } : {}),
-      url: o.url ?? `https://${seed.slug}.${parent}`,
-      enabled: o.enabled ?? seed.enabled ?? false,
+      url: o.url ?? originOf?.(seed.slug) ?? `https://${seed.slug}.${parent}`,
+      enabled: (o.enabled ?? seed.enabled ?? false) && offered(seed.id),
     };
   });
 }

@@ -13,7 +13,7 @@ describe('AppShell', () => {
 
     expect(html).toContain('Example Quad');
     expect(html).toContain('href="/canvas"');
-    expect(html).toContain('href="/leaderboards"');
+    expect(html).toContain('href="/scores"');
     expect(html).toContain('href="/archives"');
     expect(html).toContain('href="/signin"');
     expect(html).not.toContain('not wired up yet');

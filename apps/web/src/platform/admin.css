@@ -1,0 +1,625 @@
+/* apps/web — the staff desk (ad-*): one door per job, each in the color of the room it looks after,
+   and the working rooms behind them. Built to be used on a phone: actions are thumb-sized and a
+   card never needs a sideways scroll. Rows, cards, buttons and dialogs are the kit's. */
+
+.ad-crumbs {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.ad-crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-underline-offset: 3px;
+}
+
+.ad-crumbs a::before {
+  content: '← ';
+}
+
+.ad-stack,
+.ad-pieces {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ad-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- The doors -------------------------------------------------------------------------------------- */
+
+.ad-doors {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ad-door {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  min-height: 84px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 18px;
+  background: var(--deck);
+  text-decoration: none;
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
+}
+
+.ad-door-icon {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  border-radius: 12px;
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ad-door-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ad-door-text strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.ad-door-text span {
+  color: var(--dim);
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+
+.ad-door-count {
+  display: grid;
+  justify-items: center;
+  min-width: 58px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: #ff4d8f;
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.ad-door-count b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.4rem;
+  font-weight: 400;
+}
+
+@media (hover: hover) {
+  a.ad-door:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 5px 6px 0 var(--room);
+  }
+}
+
+a.ad-door:active {
+  transform: translateY(2px);
+}
+
+/* ---- Activity --------------------------------------------------------------------------------------- */
+
+.ad-log {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  min-height: 0;
+}
+
+.ad-log-mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  background: var(--room);
+}
+
+.ad-log-what {
+  overflow-wrap: anywhere;
+}
+
+.ad-log-why {
+  color: var(--paper);
+  font-size: 0.92rem;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Reports and the workshop queue: the thing itself, then what to do about it ------------------ */
+
+.ad-report {
+  border-left: 5px solid var(--line);
+}
+
+.ad-report[data-reason='abuse'],
+.ad-report[data-reason='impersonation'] {
+  border-left-color: var(--bad);
+}
+
+.ad-report[data-reason='copyright'] {
+  border-left-color: var(--ticket);
+}
+
+.ad-report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.ad-reason {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--deck-2);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.ad-report[data-reason='copyright'] .ad-reason {
+  background: var(--ticket);
+  color: var(--ink);
+}
+
+.ad-report[data-reason='abuse'] .ad-reason,
+.ad-report[data-reason='impersonation'] .ad-reason {
+  background: var(--bad);
+  color: var(--ink);
+}
+
+.ad-shown {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ad-shown-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ad-shown-text a {
+  text-underline-offset: 3px;
+}
+
+/* A drawing under review sits on the night, the way the shop shows it. */
+.wr-art.ad-art {
+  --rarity: var(--dim);
+
+  flex: none;
+  width: 96px;
+  padding: 12px;
+  border-radius: 14px;
+  background-color: var(--night);
+}
+
+.wr-art--banner.ad-art {
+  padding: 30px 6px;
+}
+
+.wr-art.ad-art--big {
+  width: min(100%, 220px);
+  padding: 22px;
+}
+
+.wr-art--banner.ad-art--big {
+  padding: 66px 10px;
+}
+
+.wr-art.ad-art--small {
+  width: 48px;
+  padding: 4px;
+  border-radius: 22%;
+}
+
+.wr-art--banner.ad-art--small {
+  width: 96px;
+  aspect-ratio: 32 / 10;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.ad-quote {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--dim);
+  border-radius: 0 10px 10px 0;
+  background: var(--night);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.ad-piece-art {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.ad-piece-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.ad-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.ad-facts .ac-tix {
+  color: var(--ticket);
+}
+
+.ad-flag {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bad);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+/* ---- Tickets ---------------------------------------------------------------------------------------- */
+
+.ad-lookup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  max-width: 520px;
+}
+
+.ad-lookup .ac-btn {
+  min-height: 50px;
+}
+
+.ad-purse {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.ad-purse > div {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.ad-purse dt {
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.ad-purse dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.5rem, 6vw, 2.1rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-purse dd.ad-purse-sub {
+  color: var(--dim);
+  font: 700 0.85rem/1.2 var(--font-text), system-ui, sans-serif;
+}
+
+.ad-purse .ac-sprite {
+  color: var(--ticket);
+}
+
+.ad-line {
+  flex-wrap: nowrap;
+}
+
+.ad-line .ac-player-text {
+  flex: 1;
+}
+
+.ad-line-memo {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.ad-line .ac-player-sub {
+  white-space: normal;
+}
+
+.ad-amount {
+  flex: none;
+  min-width: 68px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ad-amount[data-sign='plus'] {
+  color: var(--good);
+}
+
+.ad-amount[data-sign='minus'] {
+  color: var(--bad);
+}
+
+.ad-more {
+  justify-self: center;
+}
+
+/* ---- Texts ------------------------------------------------------------------------------------------ */
+
+.ad-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.ad-counts > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--night);
+}
+
+.ad-counts dt {
+  color: var(--dim);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.ad-counts dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-counts dd.ad-counts-note {
+  color: var(--dim);
+  font-size: 0.78rem;
+}
+
+.ad-estimate {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+  font-size: 0.95rem;
+}
+
+/* ---- Events ----------------------------------------------------------------------------------------- */
+
+.ad-locked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--deck);
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.ad-locked .ac-sprite {
+  flex: none;
+  color: var(--ticket);
+}
+
+.ad-event {
+  position: relative;
+}
+
+.ad-state {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--deck-2);
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ad-state[data-state='draft'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.ad-state[data-state='live'],
+.ad-state[data-state='registration'] {
+  background: #ff7a1a;
+  color: var(--ink);
+}
+
+.ad-state[data-state='ended'] {
+  background: #ff4d8f;
+  color: var(--ink);
+}
+
+.ad-state[data-state='cancelled'] {
+  background: var(--bad);
+  color: var(--ink);
+}
+
+/* On a card in the list the state rides the top corner of the ticket. */
+.ad-event > .ad-state {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+}
+
+.ad-event .ev-kicker {
+  /* Keeps the kicker clear of the state in the corner. */
+  padding-right: 116px;
+}
+
+.ad-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.ad-run .ac-actions {
+  flex: 1 1 100%;
+}
+
+.ad-event-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  align-items: start;
+}
+
+.ad-span {
+  grid-column: 1 / -1;
+}
+
+.ad-prizes {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ad-prize {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--night);
+}
+
+.ad-prize > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.ad-prize > button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.ad-entrant .ac-player {
+  flex: 1;
+  min-width: 140px;
+}
+
+.ad-entrant-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-style: italic;
+}
+
+/* Recording a match: sits under the two sides, inside the match's own card. */
+.ad-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: var(--deck);
+}
+
+.ad-match-scores {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.ad-match-scores .ac-input {
+  width: 64px;
+  min-height: 42px;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.ad-match .ac-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ad-match-fix {
+  background: var(--deck);
+}
+
+.ad-match-fix summary {
+  min-height: 40px;
+  padding: 10px 12px;
+  color: var(--dim);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---- Wider screens ---------------------------------------------------------------------------------- */
+
+@media (min-width: 620px) {
+  .ad-doors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ad-prize {
+    grid-template-columns: 72px 130px minmax(0, 1fr) auto;
+  }
+
+  .ad-prize > :nth-child(3),
+  .ad-prize > button {
+    grid-column: auto;
+  }
+
+  .ad-pieces {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+}
+
+@media (min-width: 1180px) {
+  .ad-doors {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

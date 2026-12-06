@@ -1,4 +1,4 @@
-// apps/api — rate-limit preHandler factory. Keys by principal (authenticated) or client IP
+// apps/api — rate-limit preHandler factory. Keys by account (signed in) or client IP
 // (anonymous), scoped per tenant + bucket. On exceed: 429 RATE_LIMITED + Retry-After (never
 // conflated with COOLDOWN_ACTIVE). Fails OPEN if the limiter backend errors — abuse protection must
 // not take down legitimate traffic when (e.g.) Redis is briefly unavailable.
@@ -11,12 +11,22 @@ export interface RateLimitOptions {
   readonly windowSec: number;
   /** Namespace so different endpoints get independent budgets (e.g. 'place', 'verify'). */
   readonly bucket: string;
+  /**
+   * Who the budget belongs to when it is not the account. `'ip'` counts per address even for a
+   * signed-in account (many accounts behind one address share the budget). A function names
+   * someone else; returning null skips the check.
+   */
+  readonly by?: 'ip' | ((request: FastifyRequest) => string | null);
 }
 
 export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
   return async function rateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const subject = request.principal?.userId ?? request.ip;
-    const tenantId = request.tenant?.id ?? 'global';
+    const { by } = opts;
+    const subject = by === 'ip' ? request.ip : by ? by(request) : (request.account?.userId ?? request.ip);
+    if (subject === null) return;
+    // Scoped by the account's own university, never by the host asked: one session works on every
+    // host, so a budget keyed on the host would be a fresh one per host.
+    const tenantId = by === 'ip' ? 'global' : (request.account?.tenantId ?? 'global');
     const key = `${opts.bucket}:${tenantId}:${subject}`;
     let result;
     try {

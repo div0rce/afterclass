@@ -113,6 +113,14 @@ jobs:
       - name: Integration tests
         run: pnpm test:integration
 
+      # Pre-platform rows (accounts, friendships, guilds) survive the platform migration. Works in its
+      # own scratch database, quad_legacy_check.
+      - name: Legacy carry-over
+        run: pnpm check:legacy-migration
+        env:
+          PSQL: psql -h localhost -U quad
+          PGPASSWORD: quad
+
   release_validation:
     name: production image validation and browser E2E
     runs-on: ubuntu-latest
@@ -184,11 +192,91 @@ jobs:
         if: always()
         run: docker compose -f docker-compose.prod.yml --env-file .env.prod.example down -v
 
+  # Both sites in a browser against a locally built stack: the Quad arcade rules on the campus host and
+  # the Afterclass platform on its root and the Quad subdomain. No text provider is configured here, so
+  # the platform suite walks first run without the phone step.
+  browser_suites:
+    name: browser suites (Quad and Afterclass)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: quad
+          POSTGRES_PASSWORD: quad
+          POSTGRES_DB: quad
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quad -d quad" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://quad:quad@localhost:5432/quad
+      REDIS_URL: redis://localhost:6379
+      QUAD_TENANT_HOSTS: rutgers=quad.afterclass.localhost
+      AFTERCLASS_PLATFORM_HOST: afterclass.localhost
+      QUAD_COOKIE_INSECURE: "1"
+      API_PROXY_ORIGIN: http://127.0.0.1:3001
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          echo "127.0.0.1 afterclass.localhost quad.afterclass.localhost rutgers.localhost" | sudo tee -a /etc/hosts
+
+      - name: Migrate and seed the campus
+        run: |
+          pnpm --filter @quad/db run db:migrate:deploy
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO \"Tenant\"(id,slug,\"publicTitle\",status,\"updatedAt\") VALUES ('ten_rutgers','rutgers','Rutgers Quad','active',now()) ON CONFLICT (id) DO NOTHING;"
+
+      - name: Build
+        run: pnpm exec turbo run build --filter=api --filter=web
+
+      - name: Start the stack
+        run: |
+          (cd apps/api && PORT=3001 TRUST_PROXY=loopback nohup node dist/index.js > "$GITHUB_WORKSPACE/api.log" 2>&1 &)
+          (cd apps/web && nohup pnpm exec next start -p 3002 > "$GITHUB_WORKSPACE/web.log" 2>&1 &)
+          (nohup node scripts/dev-edge.mjs > "$GITHUB_WORKSPACE/edge.log" 2>&1 &)
+          for i in $(seq 1 60); do
+            curl --fail --silent http://afterclass.localhost:8088/ >/dev/null && curl --fail --silent http://127.0.0.1:3001/readyz >/dev/null && exit 0
+            sleep 1
+          done
+          exit 1
+
+      - name: Quad gameplay suite
+        run: E2E_URL=http://rutgers.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:quad
+
+      - name: Afterclass platform suite
+        run: E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:platform
+
+      - name: Stack logs
+        if: failure()
+        run: tail -n 200 api.log web.log edge.log
+
   # Preserve the existing required-check name while the implementation fans out for lower latency.
   verify:
     name: verify
     if: always()
-    needs: [quality, integration, release_validation]
+    needs: [quality, integration, release_validation, browser_suites]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -197,7 +285,9 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           RELEASE_RESULT: ${{ needs.release_validation.result }}
+          BROWSER_RESULT: ${{ needs.browser_suites.result }}
         run: |
           test "$QUALITY_RESULT" = success
           test "$INTEGRATION_RESULT" = success
           test "$RELEASE_RESULT" = success
+          test "$BROWSER_RESULT" = success

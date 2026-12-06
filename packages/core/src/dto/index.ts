@@ -2,6 +2,7 @@
 // (no duplicate DTOs elsewhere). Public/participant responses expose DC2 only — never DC3.
 import type { Coordinate, ColorIndex, PerCanvasSequence, CanvasId } from '../domain/ids.js';
 import type { PublicIdentity, Role } from '../domain/identity.js';
+import type { PlacementGame } from '../gameplay/views.js';
 
 /**
  * Canonical REST error codes. `COOLDOWN_ACTIVE` (the fairness throttle) is DISTINCT from
@@ -40,6 +41,8 @@ export interface Paginated<T> {
 export interface PlacePixelCommand {
   readonly at: Coordinate;
   readonly color: ColorIndex;
+  /** Spend a held Burst on this placement: it paints the block around `at` (docs/GAMEPLAY.md). */
+  readonly use?: 'burst';
 }
 
 /**
@@ -54,6 +57,21 @@ export interface PlacePixelResultResponse {
   /** Display-only ISO-8601 timestamp. */
   readonly placedAt: string;
   readonly cooldownMs: number;
+  /** Every cell painted, in order: one for a placement, up to nine for a Burst (`at`/`seq` above are the first). */
+  readonly cells?: ReadonlyArray<{ readonly at: Coordinate; readonly seq: PerCanvasSequence }>;
+  /** Free placement, power-ups earned, and the caller's battery after it. */
+  readonly game?: PlacementGame;
+}
+
+/**
+ * Where the caller's cooldown stands right now, so a screen can show the right thing on load.
+ * Display only: the server still decides at placement time (`COOLDOWN.md`).
+ */
+export interface CooldownResponse {
+  /** The cooldown a placement made now would start (ms). */
+  readonly cooldownMs: number;
+  /** How much of the caller's current cooldown is left (ms); 0 when they can place. */
+  readonly remainingMs: number;
 }
 
 /** Current state of a single cell (DC2 attribution only). */
@@ -206,74 +224,6 @@ export interface CreateCanvasCommand {
   readonly height: number;
 }
 
-/** One ranked entry in a leaderboard (DC2 only). */
-export interface LeaderboardEntry {
-  readonly rank: number;
-  readonly handle: string;
-  readonly displayName?: string;
-  /** The value this response is ranked by (category + window). */
-  readonly score: number;
-  /** Placement count for the selected window. */
-  readonly pixelsPlaced: number;
-  /** Current surviving-pixel count for the selected window. */
-  readonly survivingPixels: number;
-}
-
-/** A ranked leaderboard for a (category, window). DC2; eventually consistent. */
-export interface LeaderboardResponse {
-  readonly category: string;
-  readonly window: string;
-  readonly entries: readonly LeaderboardEntry[];
-}
-
-/** A user's public profile within a tenant (DC2 only — handle/display/role/stats, never email). */
-export interface ProfileResponse {
-  readonly handle: string;
-  readonly displayName?: string;
-  readonly role: Role;
-  /** ISO-8601 timestamp the user joined this tenant. */
-  readonly joinedAt: string;
-  /** Count of the user's placements in this tenant (lifetime, across all terms). */
-  readonly pixelsPlaced: number;
-  /** Count of the user's placements in the current term (latest canvas), or 0 if none. */
-  readonly currentTermPixelsPlaced: number;
-  /** Per-day placement counts (recent window, oldest→newest) for the contribution heatmap. */
-  readonly contributions: ContributionDay[];
-  readonly lifetimeStats: ProfileStats;
-  readonly currentTermStats: ProfileStats;
-  /** Latest visible public placement facts for the member, newest first. */
-  readonly recentPlacements: readonly ProfileRecentPlacement[];
-  /** The member's active guild + its current-term credit, when one is set. */
-  readonly activeGuild?: ProfileActiveGuild;
-}
-
-/** One day's placement count for the contribution heatmap. `date` is `YYYY-MM-DD`. */
-export interface ContributionDay {
-  readonly date: string;
-  readonly count: number;
-}
-
-export interface ProfileStats {
-  readonly pixelsPlaced: number;
-  readonly survivingPixels: number;
-  readonly streakDays: number;
-  readonly longestStreakDays: number;
-  readonly canvasesParticipated: number;
-  readonly favoriteColor?: number;
-}
-
-export interface ProfileRecentPlacement {
-  readonly id: string;
-  readonly term: string;
-  readonly at: Coordinate;
-  readonly color: number;
-  readonly placedAt: string;
-  readonly surviving: boolean;
-}
-
-/** The caller's own profile. Currently the same DC2 shape (private fields are a follow-on). */
-export type MyProfileResponse = ProfileResponse;
-
 /** A past-term canvas archive (immutable; public metadata only). */
 export interface ArchiveSummary {
   readonly id: string;
@@ -328,115 +278,4 @@ export interface TenantConfigResponse {
   readonly palette: string;
   readonly termCadence: string;
   readonly domains: readonly string[];
-}
-
-/** A DC2 member reference for the friends graph — public handle + optional display name, never email. */
-export interface FriendMember {
-  readonly handle: string;
-  readonly displayName?: string;
-  readonly role: Role;
-}
-
-/** The signed-in member's friends view: confirmed friends + pending requests in both directions. */
-export interface FriendsResponse {
-  readonly friends: readonly FriendMember[];
-  /** Requests others sent to the caller, awaiting the caller's confirmation. */
-  readonly incoming: readonly FriendMember[];
-  /** Requests the caller sent, awaiting the other member's confirmation. */
-  readonly outgoing: readonly FriendMember[];
-  readonly counts: {
-    readonly friends: number;
-    readonly incoming: number;
-    readonly outgoing: number;
-  };
-}
-
-/** The caller's relationship to a member surfaced in friend search. */
-export type FriendRelationship = 'self' | 'none' | 'outgoing' | 'incoming' | 'friends';
-
-/** A member found by public-handle search, with the caller's relationship to them (DC2 only). */
-export interface FriendSearchResult {
-  readonly handle: string;
-  readonly displayName?: string;
-  readonly role: Role;
-  readonly relationship: FriendRelationship;
-}
-
-export interface FriendSearchResponse {
-  readonly results: readonly FriendSearchResult[];
-}
-
-/** Add-a-friend command: the target's public handle (never an email). The Idempotency-Key is a header. */
-export interface SendFriendRequestCommand {
-  readonly handle: string;
-}
-
-/** A guild in the directory (DC2 identity only). `joined`/`active` reflect the caller's relationship. */
-export interface GuildSummary {
-  readonly slug: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly memberCount: number;
-  readonly joined: boolean;
-  readonly active: boolean;
-  /** Current-term placements credited to the guild (attribution only — no placement power). */
-  readonly pixels: number;
-  /** 1-based rank among the tenant's guilds by `pixels`. */
-  readonly rank: number;
-}
-
-export interface GuildsResponse {
-  readonly guilds: readonly GuildSummary[];
-}
-
-/** A member of a guild (DC2 only — handle, never email). */
-export interface GuildMemberSummary {
-  readonly handle: string;
-  readonly displayName?: string;
-  readonly role: Role;
-}
-
-/** A single guild's profile: its details + the caller's relationship + its members. */
-export interface GuildDetailResponse extends GuildSummary {
-  readonly members: readonly GuildMemberSummary[];
-}
-
-/** Create-a-guild command. The slug is derived server-side from the name. */
-export interface CreateGuildCommand {
-  readonly name: string;
-  readonly description?: string;
-}
-
-/** Self-edit the caller's profile (onboarding / settings). Both fields optional; DC2 only. */
-export interface UpdateProfileCommand {
-  readonly handle?: string;
-  readonly displayName?: string;
-}
-
-export interface UpdateProfileResponse {
-  readonly handle: string | null;
-}
-
-/** A member's active guild + its current-term credit shown on the profile. */
-export interface ProfileActiveGuild {
-  readonly slug: string;
-  readonly name: string;
-  readonly guildPixels: number;
-  readonly placerRank: number;
-}
-
-/** One recent placement by a friend (DC2). */
-export interface FriendActivityItem {
-  readonly handle: string;
-  readonly at: Coordinate;
-  readonly color: ColorIndex;
-  readonly placedAt: string;
-}
-
-export interface FriendActivityResponse {
-  readonly items: readonly FriendActivityItem[];
-}
-
-export interface FriendRelationshipResponse {
-  readonly relationship: FriendRelationship;
 }

@@ -1,0 +1,144 @@
+/* apps/web — the Scores room: board controls, the podium, and the row that keeps your own rank in
+   sight. Rows, pills and cards are the kit's (rooms.css); only what this room adds lives here. */
+
+.sc-controls {
+  display: grid;
+  gap: 8px;
+}
+
+/* A thumb-sized target for every choice. */
+.sc-controls .ac-pill {
+  min-height: 44px;
+}
+
+/* ---- Podium: first in the middle and tallest, in the room's color --------------------------------- */
+
+.sc-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-step {
+  grid-row: 1;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 8px 16px;
+  border-radius: 18px 18px 6px 6px;
+  background: var(--deck);
+  text-align: center;
+}
+
+.sc-step[data-place='1'] {
+  grid-column: 2;
+  padding-bottom: 52px;
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.sc-step[data-place='2'] {
+  grid-column: 1;
+  padding-bottom: 32px;
+}
+
+.sc-step[data-place='3'] {
+  grid-column: 3;
+}
+
+.sc-step[data-place='1'] :focus-visible {
+  outline-color: var(--room-ink);
+}
+
+.sc-step-rank {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.5rem, 5vw, 2.2rem);
+  line-height: 1;
+}
+
+/* One line: a long name ends in an ellipsis (the whole name is its title), never broken mid-word. */
+.sc-step-name {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 12px 0;
+  font-weight: 800;
+  line-height: 20px;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-step-name:hover {
+  text-decoration: underline;
+}
+
+.sc-step-score {
+  font-size: clamp(1.05rem, 3.4vw, 1.4rem);
+}
+
+/* ---- Rows ------------------------------------------------------------------------------------------ */
+
+/* One line per rank at any width: the name gives way, the rank and the score never wrap. */
+.sc-row {
+  flex-wrap: nowrap;
+}
+
+.sc-row .ac-rank {
+  width: auto;
+  min-width: 2.4ch;
+}
+
+.sc-row .ac-player {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.sc-row .ac-row-end {
+  flex: none;
+}
+
+.sc-emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size, 40px);
+  height: var(--size, 40px);
+  border-radius: 22%;
+  overflow: hidden;
+}
+
+.sc-more {
+  justify-self: center;
+}
+
+/* Your own row when it is further down than what is loaded: it rides above the tab bar. */
+.sc-you {
+  position: sticky;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  z-index: 5;
+  border-radius: 18px;
+  box-shadow:
+    inset 4px 0 0 var(--room),
+    0 0 0 2px var(--line),
+    0 12px 28px rgb(0 0 0 / 0.55);
+}
+
+@media (min-width: 860px) {
+  .sc-podium {
+    gap: 12px;
+  }
+
+  .sc-you {
+    bottom: 14px;
+  }
+}

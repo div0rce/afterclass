@@ -8,6 +8,10 @@ import type { Redis } from 'ioredis';
 export interface PendingVerification {
   readonly email: string;
   readonly tenantId: string;
+  /** Where to send the player after sign-in. Validated (safeReturnUrl) BEFORE it is stored. */
+  readonly next?: string;
+  /** Invite attribution captured when the link was requested: CODE or CODE.game. */
+  readonly ref?: string;
 }
 
 export interface VerificationStore {
@@ -59,7 +63,12 @@ function parsePendingVerification(raw: string): PendingVerification | null {
     const pending = value as Record<string, unknown>;
     if (typeof pending['email'] !== 'string' || pending['email'].length === 0) return null;
     if (typeof pending['tenantId'] !== 'string' || pending['tenantId'].length === 0) return null;
-    return { email: pending['email'], tenantId: pending['tenantId'] };
+    return {
+      email: pending['email'],
+      tenantId: pending['tenantId'],
+      ...(typeof pending['next'] === 'string' ? { next: pending['next'] } : {}),
+      ...(typeof pending['ref'] === 'string' ? { ref: pending['ref'] } : {}),
+    };
   } catch {
     return null;
   }

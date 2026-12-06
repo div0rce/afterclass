@@ -39,12 +39,19 @@ All long-running units use `Restart=always`.
 ## `quad.env` keys
 
 `NODE_ENV=production`, `PGPASSWORD`, `DATABASE_URL`, `REDIS_URL`, `TRUST_PROXY=true`,
-`QUAD_DYNAMIC_COOLDOWN=1`, `QUAD_LOG_MAIL_TOKEN=0`, `QUAD_TENANT_HOSTS` (`rutgers=<public host>`),
+`QUAD_DYNAMIC_COOLDOWN=1`, `QUAD_ARCADE` (unset or `on`; `off` runs the plain cooldown with no arcade rules), `QUAD_LOG_MAIL_TOKEN=0`, `QUAD_TENANT_HOSTS` (`rutgers=<public host>`),
 `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEB_BASE_URL` (`https://<public host>`),
 `QUAD_SITE_ADDRESS=:8088`, `QUAD_EDGE_BIND=127.0.0.1` (only the tunnel reaches the edge), `QUAD_API_UPSTREAM=127.0.0.1:3001`, `QUAD_WEB_UPSTREAM=127.0.0.1:3002`,
 `QUAD_EDGE_TRUSTED_PROXIES=127.0.0.1/32` (cloudflared connects over loopback), `QUAD_ALERT_TO`,
 `AFTERCLASS_PLATFORM_HOST` (the root host that serves the Afterclass homepage), `AFTERCLASS_WEEK1_AT`,
-and optionally `AFTERCLASS_GAMES_FILE` (`docs/MULTI_TENANCY.md` §12a).
+`AFTERCLASS_HASH_SECRET` (school requests; `openssl rand -hex 32`, set once and never changed:
+`docs/DEPLOYMENT.md` §10), and optionally `AFTERCLASS_GAMES_FILE` (`docs/MULTI_TENANCY.md` §12a).
+
+Text messages, only once toll-free verification is complete (`docs/NOTIFICATIONS.md` §7; without the
+key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`, optionally
+`TELNYX_MESSAGING_PROFILE_ID`, `AFTERCLASS_SUPPORT_EMAIL`, and the limits `TEXTS_DAILY_BUDGET_CENTS`,
+`TEXTS_MONTHLY_BUDGET_CENTS`, `TEXTS_COST_PER_SEGMENT_MICROS`, `TEXTS_VERIFY_DAILY_CAP`,
+`TEXTS_HOLDOUT_PERCENT` (defaults apply when unset).
 
 Who reads what: the api and web units and the edge load the whole file; `backup.sh`, `basebackup.sh`
 (`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) source it.

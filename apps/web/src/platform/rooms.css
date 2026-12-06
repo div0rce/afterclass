@@ -1,0 +1,1106 @@
+/* apps/web — the Afterclass rooms: every platform page beyond the homepage. Same night, same type.
+   Like a game's cover, each room owns exactly one color (--room) and spends it on its marquee, its
+   lit tab and its main button; everything else stays quiet. Scoped under .ac-app. */
+
+.ac-root.ac-app {
+  --w: min(100vw - 2 * var(--pad), 1160px);
+
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2vw, 22px);
+}
+
+/* Room for the tab bar on phones, wherever it is showing. */
+.ac-root:has(.ac-tabs) {
+  padding-bottom: calc(var(--pad) + 84px + env(safe-area-inset-bottom));
+}
+
+.ac-app :focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+/* Links take the color of where they sit; :where() keeps this from outranking any component. */
+:where(.ac-app, .ac-bar-end, .ac-tabs, .ac-menu) a {
+  color: inherit;
+}
+
+.ac-app h1,
+.ac-app h2,
+.ac-app h3,
+.ac-app p {
+  margin: 0;
+}
+
+.ac-sprite {
+  display: block;
+  flex: none;
+}
+
+/* ---- Top bar ------------------------------------------------------------------------------------ */
+
+.ac-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px 18px;
+  width: var(--w);
+  min-height: 44px;
+  margin: 0 auto;
+}
+
+.ac-bar-mark {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.3rem, 2.6vw, 1.75rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  text-transform: uppercase;
+  /* If a bar ever runs out of room, the name gives way before the account button leaves the screen. */
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* On a phone the name scales with the screen so balance, bell and account all stay on it. */
+@media (max-width: 559px) {
+  .ac-bar {
+    column-gap: 10px;
+  }
+
+  .ac-bar-mark {
+    font-size: clamp(0.95rem, 4.4vw, 1.3rem);
+  }
+}
+
+.ac-nav {
+  display: none;
+  gap: 2px;
+}
+
+.ac-nav a {
+  padding: 9px 13px;
+  border-radius: 999px;
+  color: var(--dim);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.ac-nav a:hover {
+  color: var(--paper);
+}
+
+.ac-nav a[aria-current='page'] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ac-bar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ac-tix {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* Inside a sentence the amount sits on the line's middle, not raised on the icon's bottom edge. */
+  vertical-align: middle;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ac-tix .ac-sprite {
+  color: var(--ticket);
+}
+
+.ac-bar-tix {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ticket);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ac-bar-tix .ac-sprite {
+  color: var(--ink);
+}
+
+.ac-bell,
+.ac-me {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--deck);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.ac-bell[aria-current='page'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.ac-bell-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 9px;
+  height: 9px;
+  background: #ff4d8f;
+  box-shadow: 0 0 0 2px var(--deck);
+}
+
+.ac-me {
+  background: none;
+}
+
+/* ---- Account menu (a native popover: it closes on Escape or a tap outside) ----------------------- */
+
+.ac-menu {
+  inset: 68px var(--pad) auto auto;
+  width: min(300px, 100vw - 2 * var(--pad));
+  margin: 0;
+  padding: 10px;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: var(--deck);
+  color: var(--paper);
+  font-family: var(--font-text), system-ui, sans-serif;
+  box-shadow: 8px 8px 0 #05071a;
+}
+
+.ac-menu::backdrop {
+  background: #05071a99;
+}
+
+.ac-menu-me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 14px;
+  text-decoration: none;
+}
+
+.ac-menu-me > span:last-child {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ac-menu-me strong {
+  overflow: hidden;
+  font-size: 1.1rem;
+  text-overflow: ellipsis;
+}
+
+.ac-menu-me span span {
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+.ac-menu nav {
+  display: grid;
+  padding: 6px 0;
+  border-block: 2px solid var(--line);
+}
+
+.ac-menu nav a,
+.ac-menu-out {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ac-menu nav a .ac-sprite {
+  color: var(--room);
+}
+
+.ac-menu nav a:hover,
+.ac-menu-out:hover {
+  background: var(--deck-2);
+}
+
+.ac-menu-out {
+  width: 100%;
+  margin-top: 6px;
+  color: var(--dim);
+}
+
+/* ---- Tab bar (phones) --------------------------------------------------------------------------- */
+
+.ac-tabs {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 20;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  border-top: 2px solid var(--line);
+  background: var(--night);
+}
+
+.ac-tabs a {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 9px 2px 7px;
+  border-radius: 12px;
+  color: var(--dim);
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.ac-tabs a[aria-current='page'] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+/* ---- A room -------------------------------------------------------------------------------------- */
+
+.ac-page {
+  width: var(--w);
+  margin: 0 auto;
+}
+
+.ac-room {
+  display: grid;
+  gap: clamp(16px, 2.4vw, 28px);
+}
+
+/* Sections stack their own content. */
+.ac-section,
+.ac-stack {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.ac-marquee {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  min-height: clamp(132px, 19vw, 210px);
+  padding: clamp(16px, 2.6vw, 30px);
+  border-radius: clamp(18px, 2.4vw, 28px);
+  background: var(--room);
+  color: var(--room-ink);
+  overflow: hidden;
+}
+
+.ac-marquee :focus-visible {
+  outline-color: var(--room-ink);
+}
+
+/* The room's icon, poster-sized and half sunk into its own color. */
+.ac-marquee-art {
+  position: absolute;
+  top: 50%;
+  right: clamp(-8px, 3vw, 44px);
+  z-index: -1;
+  width: clamp(150px, 26vw, 250px);
+  height: auto;
+  opacity: 0.14;
+  transform: translateY(-50%) rotate(9deg);
+}
+
+.ac-marquee h1 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2.3rem, 8vw, 4.6rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+/* A long name ("Notifications") steps down a size instead of breaking mid-word on a phone. */
+.ac-marquee h1[data-long] {
+  font-size: clamp(1.4rem, 6.6vw, 4.6rem);
+}
+
+.ac-marquee p {
+  max-width: 44ch;
+  margin-top: 10px;
+  font-size: clamp(1rem, 1.5vw, 1.15rem);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.ac-marquee-aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ac-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ac-section h2 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.2rem, 2.2vw, 1.55rem);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.ac-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 22px);
+  border-radius: 18px;
+  background: var(--deck);
+}
+
+.ac-card h3 {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.ac-cols {
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  align-items: start;
+}
+
+.ac-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+
+.ac-dim {
+  color: var(--dim);
+}
+
+.ac-small {
+  font-size: 0.9rem;
+}
+
+.ac-loading {
+  padding: 28px 0;
+  color: var(--dim);
+  font-weight: 700;
+}
+
+/* ---- Buttons: chunky, with an edge you can press down --------------------------------------------- */
+
+.ac-btn {
+  --face: var(--room);
+  --face-ink: var(--room-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--face);
+  color: var(--face-ink);
+  font: 800 1rem/1 var(--font-text), system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--face) 55%, #000);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.ac-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--face) 55%, #000);
+}
+
+.ac-btn:active {
+  transform: translateY(5px);
+  box-shadow: 0 0 0 color-mix(in srgb, var(--face) 55%, #000);
+}
+
+.ac-btn:disabled,
+.ac-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* On its own marquee the room color would vanish, so the button flips to the ink. */
+.ac-marquee .ac-btn {
+  --face: var(--room-ink);
+  --face-ink: var(--room);
+  box-shadow: none;
+}
+
+.ac-btn--quiet {
+  --face: var(--deck-2);
+  --face-ink: var(--paper);
+}
+
+.ac-btn--paper {
+  --face: #fff;
+  --face-ink: var(--ink);
+}
+
+.ac-btn--bad {
+  --face: var(--bad);
+  --face-ink: var(--ink);
+}
+
+.ac-btn--small {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 0.92rem;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--face) 55%, #000);
+}
+
+.ac-btn--wide {
+  width: 100%;
+}
+
+.ac-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---- Forms ---------------------------------------------------------------------------------------- */
+
+.ac-form {
+  display: grid;
+  gap: 16px;
+}
+
+.ac-field {
+  display: grid;
+  gap: 6px;
+}
+
+.ac-field > span:first-child,
+.ac-legend {
+  font-weight: 800;
+}
+
+.ac-input {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--night);
+  color: var(--paper);
+  /* 16px or more, or iOS zooms the page on focus. */
+  font: 600 1.05rem/1.3 var(--font-text), system-ui, sans-serif;
+}
+
+textarea.ac-input {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.ac-input::placeholder {
+  color: #6f76a8;
+}
+
+.ac-input:focus-visible {
+  border-color: var(--paper);
+  outline-offset: 1px;
+}
+
+.ac-hint {
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+.ac-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.ac-check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--room);
+}
+
+.ac-check span {
+  display: grid;
+  gap: 2px;
+}
+
+.ac-check small {
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+.ac-notice {
+  padding: 10px 14px;
+  border-left: 4px solid var(--dim);
+  border-radius: 0 10px 10px 0;
+  background: var(--deck-2);
+  font-weight: 700;
+}
+
+.ac-notice--good {
+  border-color: var(--good);
+}
+
+.ac-notice--bad {
+  border-color: var(--bad);
+}
+
+/* ---- Pills ---------------------------------------------------------------------------------------- */
+
+.ac-pills {
+  display: flex;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--pad));
+  /* The right edge fades, so a strip that runs off the screen says it scrolls; the extra end
+     padding lets the last pill scroll clear of the fade. */
+  padding: 2px calc(var(--pad) + 24px) 2px var(--pad);
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+
+.ac-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--dim);
+  font: 800 0.95rem/1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.ac-pill[aria-pressed='true'] {
+  border-color: var(--room);
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ac-pill-count {
+  min-width: 22px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: #ff4d8f;
+  color: var(--ink);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+/* ---- Rows: any list of players or things ----------------------------------------------------------- */
+
+.ac-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border-radius: 18px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.ac-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-height: 64px;
+  padding: 12px 14px;
+  background: var(--deck);
+}
+
+.ac-row-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ac-row--you {
+  background: var(--deck-2);
+  box-shadow: inset 4px 0 0 var(--room);
+}
+
+.ac-rank {
+  flex: none;
+  width: 2.4ch;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.15rem;
+  text-align: center;
+}
+
+.ac-score {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Players --------------------------------------------------------------------------------------- */
+
+.ac-avatar {
+  display: block;
+  flex: none;
+  width: var(--size, 40px);
+  height: var(--size, 40px);
+  border-radius: 22%;
+  background: var(--deck-2);
+  overflow: hidden;
+}
+
+/* The mark a player gets before choosing an avatar sits inside a margin, like a stamp. */
+.ac-avatar--mark {
+  padding: calc(var(--size, 40px) * 0.16);
+}
+
+.ac-pixels {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ac-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-decoration: none;
+}
+
+.ac-player-text {
+  display: grid;
+  min-width: 0;
+}
+
+.ac-player-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-player-sub {
+  color: var(--dim);
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-tag {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--deck-2);
+  color: var(--paper);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.ac-title {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.95rem;
+  color: var(--ticket);
+}
+
+/* ---- Cosmetic art inside a tile -------------------------------------------------------------------- */
+
+.ac-art-pattern,
+.ac-art-frame,
+.ac-art-title {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.ac-art-frame > span {
+  width: 52%;
+  aspect-ratio: 1;
+  border-radius: 22%;
+  background: var(--deck-2);
+}
+
+.ac-art-title {
+  padding: 8px;
+  text-align: center;
+}
+
+.ac-art-title .ac-title {
+  font-size: clamp(0.9rem, 2.4vw, 1.15rem);
+  line-height: 1.15;
+}
+
+/* ---- Empty rooms ----------------------------------------------------------------------------------- */
+
+.ac-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: clamp(28px, 6vw, 56px) 20px;
+  border: 2px dashed var(--line);
+  border-radius: 18px;
+  text-align: center;
+}
+
+.ac-empty .ac-sprite {
+  color: var(--room);
+}
+
+.ac-empty h3 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+}
+
+.ac-empty p {
+  max-width: 40ch;
+  color: var(--dim);
+}
+
+.ac-empty .ac-btn {
+  margin-top: 8px;
+}
+
+/* ---- Dialogs (native <dialog>) --------------------------------------------------------------------- */
+
+.ac-dialog {
+  width: min(460px, 100vw - 2 * var(--pad));
+  max-height: calc(100dvh - 2 * var(--pad));
+  padding: clamp(18px, 3vw, 26px);
+  border: 2px solid var(--line);
+  border-radius: 22px;
+  background: var(--deck);
+  color: var(--paper);
+  font-family: var(--font-text), system-ui, sans-serif;
+  box-shadow: 10px 10px 0 #05071a;
+}
+
+.ac-dialog::backdrop {
+  background: #05071acc;
+}
+
+.ac-dialog h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.ac-dialog p {
+  margin: 0;
+}
+
+.ac-dialog > form,
+.ac-dialog > div {
+  display: grid;
+  gap: 14px;
+}
+
+/* ---- Schools --------------------------------------------------------------------------------------- */
+
+.ac-school {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+/* A long name wraps; where the school stands stays on its line. */
+.ac-school > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* One field and one short form read better in a column than across a desk. */
+.ac-school-find {
+  display: grid;
+  gap: clamp(16px, 2.4vw, 28px);
+  max-width: 720px;
+}
+
+.ac-school-page {
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  align-items: start;
+}
+
+.ac-school:hover {
+  background: var(--deck-2);
+}
+
+/* The list clips its corners, so the focus ring is drawn inside the row. */
+.ac-school:focus-visible {
+  outline-offset: -3px;
+}
+
+.ac-school-state {
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ac-school-state--live {
+  color: var(--good);
+}
+
+.ac-tally {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.ac-tally strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.ac-meter {
+  display: block;
+  width: 100%;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--night);
+  overflow: hidden;
+  appearance: none;
+}
+
+.ac-meter::-webkit-progress-bar {
+  background: var(--night);
+}
+
+.ac-meter::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--room);
+}
+
+.ac-meter::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--room);
+}
+
+/* Staff: one school per fold-out row. A closed row is just its summary line. */
+.ac-staff {
+  display: block;
+}
+
+.ac-staff > * + * {
+  margin-top: 14px;
+}
+
+.ac-staff form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+}
+
+.ac-staff form > .ac-check,
+.ac-staff form > .ac-staff-games,
+.ac-staff form > .ac-actions {
+  grid-column: 1 / -1;
+}
+
+.ac-staff summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+/* A fold-out says it opens: a plus at the end of the line, a minus once open. */
+.ac-staff > summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--room);
+}
+
+.ac-staff[open] > summary::after {
+  content: '\2212';
+}
+
+.ac-staff-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--dim);
+  font-size: 0.92rem;
+}
+
+.ac-staff-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ac-staff-select {
+  width: auto;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 4px 10px;
+}
+
+.ac-staff-sheet {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--night);
+  font-size: 0.85rem;
+  overflow-x: auto;
+}
+
+/* ---- Sign in --------------------------------------------------------------------------------------- */
+
+.ac-door {
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  align-items: start;
+}
+
+.ac-door-shelf {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-door-shelf li {
+  aspect-ratio: 3 / 4;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* ---- Wider screens --------------------------------------------------------------------------------- */
+
+@media (min-width: 860px) {
+  .ac-root:has(.ac-tabs) {
+    padding-bottom: var(--pad);
+  }
+
+  .ac-nav {
+    display: flex;
+  }
+
+  .ac-tabs {
+    display: none;
+  }
+
+  .ac-pills {
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 2px 0;
+    overflow: visible;
+    mask-image: none;
+  }
+
+  .ac-cols {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+
+  .ac-cols--even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ac-door {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .ac-school-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+
+  .ac-school-page > .ac-section {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 859px) {
+  /* The menu rises from the bottom, where the thumb already is. */
+  .ac-menu {
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    border-width: 2px 0 0;
+    border-radius: 22px 22px 0 0;
+    box-shadow: none;
+  }
+}

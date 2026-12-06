@@ -11,6 +11,14 @@ body:has(.ac-root) {
   --ink: #0b0d1c;
   --paper: #f7f4ea;
   --dim: #a3a8c8;
+  --deck: #141838;
+  --deck-2: #1e2456;
+  --line: #2a3070;
+  --ticket: #ffd635;
+  --good: #3ddc84;
+  --bad: #ff6b6b;
+  --room: #f7f4ea;
+  --room-ink: #0b0d1c;
   --pad: clamp(16px, 3vw, 40px);
   /* Content width. Type and layout scale from it, so the page keeps its proportions at any size. */
   --w: calc(100vw - 2 * var(--pad));
@@ -67,10 +75,43 @@ body:has(.ac-root) {
   text-transform: uppercase;
 }
 
+.ac-mast-end {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
 .ac-motto {
   margin: 0;
   font-size: clamp(1.05rem, 1.8vw, 1.5rem);
   font-weight: 800;
+}
+
+/* A room's bar keeps this corner rigid. Here it shares a row with a line of text, so it gives way
+   and that line wraps before the account button leaves the screen. */
+.ac-mast-end .ac-bar-end {
+  flex: 0 1 auto;
+}
+
+/* For students whose school is not here yet: one line in the masthead, quieter than anything a game owns. */
+.ac-campus {
+  margin-right: 6px;
+  color: var(--dim);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.ac-campus span {
+  /* Breaks before the invitation, never inside it, when the line is short of room. */
+  display: inline-block;
+  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* ---- This week's game -------------------------------------------------------------------------- */

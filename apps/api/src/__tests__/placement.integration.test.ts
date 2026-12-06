@@ -4,7 +4,7 @@ import { encodeCustomColor } from '@quad/config';
 import { createPrismaClient, createPlacementRepository } from '@quad/db';
 import { InMemoryRealtimeBus } from '@quad/realtime';
 import { buildApp } from '../app.js';
-import { placePixel } from '../services/placement.js';
+import { cooldownStatus, placePixel } from '../services/placement.js';
 import type { PlacementDeps } from '../services/placement.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryRateCounter } from '../services/rate-counter.js';
@@ -151,6 +151,23 @@ describe('placement service', () => {
     expect(second.ok === false && typeof second.error.details?.['retryAfterMs']).toBe('number');
   });
 
+  it('reports where a member\'s cooldown stands without touching it', async () => {
+    const s = await seed();
+    // Never placed: nothing to wait for.
+    expect(await cooldownStatus(deps(60_000), principal(s))).toEqual({ cooldownMs: 60_000, remainingMs: 0 });
+
+    await placePixel(deps(60_000), principal(s), { id: s.tenantId, palette: 'default' }, { x: 0, y: 0, color: 0, idempotencyKey: 'cd-1' });
+    const during = await cooldownStatus(deps(60_000), principal(s));
+    expect(during?.cooldownMs).toBe(60_000);
+    expect(during?.remainingMs).toBeGreaterThan(55_000);
+    expect(during?.remainingMs).toBeLessThanOrEqual(60_000);
+
+    // Reading is not placing: the log still holds exactly the one event.
+    expect(await prisma.pixelEvent.count({ where: { canvasId: s.canvasId } })).toBe(1);
+    // A shorter cooldown that has already run out reads as ready (never negative).
+    expect((await cooldownStatus(deps(0), principal(s)))?.remainingMs).toBe(0);
+  });
+
   it('uses the database clock for cooldown so API-node clock skew cannot bypass it', async () => {
     const s = await seed();
     const skewed = deps(60_000, () => new Date(Date.now() + 24 * 60 * 60 * 1000));
@@ -280,6 +297,18 @@ describe('placement routes (HTTP)', () => {
     }
   });
 
+  it('keeps the cooldown read to signed-in members (401) and out of caches', async () => {
+    await seed({ tenantId: 'ten_rutgers' });
+    const app = await buildApp({ placement: deps(0) });
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/canvas/current/cooldown', headers: { host: 'rutgers.localhost' } });
+      expect(res.statusCode).toBe(401);
+      expect(res.headers['cache-control']).toBe('no-store');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('reads a placed cell as DC2 only (no private email)', async () => {
     const s = await seed({ tenantId: 'ten_rutgers', handle: 'scarletKnight', email: 'private-dc3@scarletmail.rutgers.edu' });
     await placePixel(deps(0), principal(s), { id: 'ten_rutgers', palette: 'default' }, { x: 2, y: 3, color: 1, idempotencyKey: 'k' });
@@ -391,6 +420,35 @@ describe('canvas read endpoints (HTTP)', () => {
 });
 
 describe('authenticated placement (HTTP)', () => {
+  it('tells a signed-in member how long is left on their cooldown', async () => {
+    const s = await seed({ tenantId: 'ten_rutgers' });
+    const sessions = new InMemorySessionStore();
+    const sessionId = await sessions.create({ userId: s.userId, tenantId: 'ten_rutgers' }, 3600);
+    const app = await buildApp({ placement: deps(60_000), auth: { sessionStore: sessions } });
+    const headers = { host: 'rutgers.localhost', cookie: `ac_session=${sessionId}` };
+    try {
+      const before = await app.inject({ method: 'GET', url: '/api/v1/canvas/current/cooldown', headers });
+      expect(before.statusCode).toBe(200);
+      expect(before.json()).toEqual({ cooldownMs: 60_000, remainingMs: 0 });
+
+      const placed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/canvas/current/pixels',
+        headers: { ...headers, 'idempotency-key': 'cd-http', 'content-type': 'application/json' },
+        payload: { at: { x: 1, y: 1 }, color: 2 },
+      });
+      expect(placed.statusCode).toBe(201);
+
+      const after = await app.inject({ method: 'GET', url: '/api/v1/canvas/current/cooldown', headers });
+      const body = after.json() as { cooldownMs: number; remainingMs: number };
+      expect(body.cooldownMs).toBe(60_000);
+      expect(body.remainingMs).toBeGreaterThan(55_000);
+      expect(body.remainingMs).toBeLessThanOrEqual(60_000);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('accepts a placement carrying a valid session cookie', async () => {
     const s = await seed({ tenantId: 'ten_rutgers' });
     const sessions = new InMemorySessionStore();
@@ -404,7 +462,7 @@ describe('authenticated placement (HTTP)', () => {
           host: 'rutgers.localhost',
           'idempotency-key': 'k1',
           'content-type': 'application/json',
-          cookie: `quad_session=${sessionId}`,
+          cookie: `ac_session=${sessionId}`,
         },
         payload: { at: { x: 1, y: 1 }, color: 2 },
       });
@@ -450,7 +508,7 @@ describe('authenticated placement (HTTP)', () => {
           host: 'rutgers.localhost',
           'idempotency-key': 'k',
           'content-type': 'application/json',
-          cookie: `quad_session=${sessionId}`,
+          cookie: `ac_session=${sessionId}`,
         },
         payload: { at: { x: 0, y: 0 }, color: 0 },
       });
@@ -471,7 +529,7 @@ describe('session reflection (HTTP)', () => {
       const res = await app.inject({
         method: 'GET',
         url: '/api/v1/session',
-        headers: { host: 'rutgers.localhost', cookie: `quad_session=${sessionId}` },
+        headers: { host: 'rutgers.localhost', cookie: `ac_session=${sessionId}` },
       });
       expect(res.statusCode).toBe(200);
       const body = res.json() as { authenticated: boolean; user?: { handle: string }; role?: string };
@@ -523,7 +581,7 @@ describe('moderation actions (HTTP)', () => {
       const before = await app.inject({
         method: 'POST',
         url: '/api/v1/canvas/current/pixels',
-        headers: { host: 'rutgers.localhost', 'idempotency-key': 't1', 'content-type': 'application/json', cookie: `quad_session=${targetSession}` },
+        headers: { host: 'rutgers.localhost', 'idempotency-key': 't1', 'content-type': 'application/json', cookie: `ac_session=${targetSession}` },
         payload: { at: { x: 0, y: 0 }, color: 0 },
       });
       expect(before.statusCode).toBe(201);
@@ -531,14 +589,14 @@ describe('moderation actions (HTTP)', () => {
       const action = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'suspend-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'suspend-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'suspend_member', targetRef: target.id, reason: 'spam' },
       });
       expect(action.statusCode).toBe(200);
       const replay = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'suspend-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'suspend-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'suspend_member', targetRef: target.id, reason: 'spam' },
       });
       expect(replay.statusCode).toBe(200);
@@ -546,7 +604,7 @@ describe('moderation actions (HTTP)', () => {
       const conflict = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'suspend-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'suspend-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'reinstate_member', targetRef: target.id, reason: 'spam' },
       });
       expect(conflict.statusCode).toBe(409);
@@ -557,7 +615,7 @@ describe('moderation actions (HTTP)', () => {
       const after = await app.inject({
         method: 'POST',
         url: '/api/v1/canvas/current/pixels',
-        headers: { host: 'rutgers.localhost', 'idempotency-key': 't2', 'content-type': 'application/json', cookie: `quad_session=${targetSession}` },
+        headers: { host: 'rutgers.localhost', 'idempotency-key': 't2', 'content-type': 'application/json', cookie: `ac_session=${targetSession}` },
         payload: { at: { x: 1, y: 1 }, color: 1 },
       });
       expect(after.statusCode).toBe(401);
@@ -575,7 +633,7 @@ describe('moderation actions (HTTP)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', cookie: `quad_session=${sid}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', cookie: `ac_session=${sid}` },
         payload: { actionType: 'suspend_member', targetRef: 'whoever' },
       });
       expect(res.statusCode).toBe(403);
@@ -607,7 +665,7 @@ describe('moderation actions (HTTP)', () => {
     const sessions = new InMemorySessionStore();
     const sid = await sessions.create({ userId: mod.id, tenantId: 'ten_rutgers' }, 3600);
     const app = await buildApp({ placement: deps(0), auth: { sessionStore: sessions } });
-    return { app, cookie: `quad_session=${sid}` };
+    return { app, cookie: `ac_session=${sid}` };
   }
 
   it('requires a reason (422)', async () => {
@@ -657,7 +715,7 @@ describe('moderation actions (HTTP)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'rollback-2-2', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'rollback-2-2', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'pixel_rollback', targetRef: '2,2', reason: 'offensive' },
       });
       expect(res.statusCode).toBe(200);
@@ -689,7 +747,7 @@ describe('moderation actions (HTTP)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'rollback-3-3', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'rollback-3-3', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'pixel_rollback', targetRef: '3,3', reason: 'remove the overwrite' },
       });
       expect(res.statusCode).toBe(200);
@@ -731,7 +789,7 @@ describe('moderation actions (HTTP)', () => {
           headers: {
             host: 'rutgers.localhost',
             'content-type': 'application/json',
-            cookie: `quad_session=${modSession}`,
+            cookie: `ac_session=${modSession}`,
             'idempotency-key': 'rb-key-1',
           },
           payload: { actionType: 'pixel_rollback', targetRef: '8,8', reason: 'remove the overwrite' },
@@ -770,7 +828,7 @@ describe('moderation actions (HTTP)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'region-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'region-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'region_rollback', targetRef: '0,0,1,1', reason: 'cleanup' },
       });
       expect(res.statusCode).toBe(200);
@@ -796,7 +854,7 @@ describe('admin role assignment (HTTP)', () => {
     const sessions = new InMemorySessionStore();
     const sid = await sessions.create({ userId: admin.id, tenantId: 'ten_rutgers' }, 3600);
     const app = await buildApp({ placement: deps(0), auth: { sessionStore: sessions } });
-    return { app, cookie: `quad_session=${sid}`, sessions };
+    return { app, cookie: `ac_session=${sid}`, sessions };
   }
 
   it('an admin promotes a member, audited, and rotates their session', async () => {
@@ -848,7 +906,7 @@ describe('admin role assignment (HTTP)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/admin/roster/roles',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', cookie: `quad_session=${sid}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', cookie: `ac_session=${sid}` },
         payload: { targetRef: 'x', role: 'moderator' },
       });
       expect(res.statusCode).toBe(403);
@@ -916,7 +974,7 @@ describe('admin role assignment (HTTP)', () => {
     const sid = await sessions.create({ userId: s.userId, tenantId: 'ten_rutgers' }, 3600);
     const app = await buildApp({ placement: deps(0), auth: { sessionStore: sessions } });
     try {
-      const res = await app.inject({ method: 'GET', url: '/api/v1/admin/roster', headers: { host: 'rutgers.localhost', cookie: `quad_session=${sid}` } });
+      const res = await app.inject({ method: 'GET', url: '/api/v1/admin/roster', headers: { host: 'rutgers.localhost', cookie: `ac_session=${sid}` } });
       expect(res.statusCode).toBe(403);
     } finally {
       await app.close();
@@ -934,7 +992,7 @@ describe('admin role assignment (HTTP)', () => {
       const before = await app.inject({
         method: 'POST',
         url: '/api/v1/canvas/current/pixels',
-        headers: { host: 'rutgers.localhost', 'idempotency-key': 'lc1', 'content-type': 'application/json', cookie: `quad_session=${pSession}` },
+        headers: { host: 'rutgers.localhost', 'idempotency-key': 'lc1', 'content-type': 'application/json', cookie: `ac_session=${pSession}` },
         payload: { at: { x: 0, y: 0 }, color: 0 },
       });
       expect(before.statusCode).toBe(201);
@@ -974,7 +1032,7 @@ describe('admin role assignment (HTTP)', () => {
       const after = await app.inject({
         method: 'POST',
         url: '/api/v1/canvas/current/pixels',
-        headers: { host: 'rutgers.localhost', 'idempotency-key': 'lc2', 'content-type': 'application/json', cookie: `quad_session=${pSession}` },
+        headers: { host: 'rutgers.localhost', 'idempotency-key': 'lc2', 'content-type': 'application/json', cookie: `ac_session=${pSession}` },
         payload: { at: { x: 1, y: 1 }, color: 1 },
       });
       expect(after.statusCode).toBe(404); // no active canvas → placement rejected
@@ -1034,7 +1092,7 @@ describe('admin role assignment (HTTP)', () => {
     const sid = await sessions.create({ userId: s.userId, tenantId: 'ten_rutgers' }, 3600);
     const app = await buildApp({ placement: deps(0), auth: { sessionStore: sessions } });
     try {
-      const res = await app.inject({ method: 'GET', url: '/api/v1/admin/tenant/config', headers: { host: 'rutgers.localhost', cookie: `quad_session=${sid}` } });
+      const res = await app.inject({ method: 'GET', url: '/api/v1/admin/tenant/config', headers: { host: 'rutgers.localhost', cookie: `ac_session=${sid}` } });
       expect(res.statusCode).toBe(403);
     } finally {
       await app.close();
@@ -1106,7 +1164,7 @@ describe('admin role assignment (HTTP)', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/admin/canvas',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', cookie: `quad_session=${sid}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', cookie: `ac_session=${sid}` },
         payload: { term: 'X', width: 10, height: 10 },
       });
       expect(res.statusCode).toBe(403);
@@ -1133,7 +1191,7 @@ describe('reports queue (HTTP)', () => {
       const filed = await app.inject({
         method: 'POST',
         url: '/api/v1/reports',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-file-1', cookie: `quad_session=${reporterSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-file-1', cookie: `ac_session=${reporterSession}` },
         payload: { targetRef: 'pixel:3,4', reason: 'offensive' },
       });
       expect(filed.statusCode).toBe(201);
@@ -1141,7 +1199,7 @@ describe('reports queue (HTTP)', () => {
       const queue = await app.inject({
         method: 'GET',
         url: '/api/v1/moderation/reports',
-        headers: { host: 'rutgers.localhost', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', cookie: `ac_session=${modSession}` },
       });
       expect(queue.statusCode).toBe(200);
       const body = queue.json() as { data: Array<{ targetRef: string; reason: string; status: string }> };
@@ -1171,7 +1229,7 @@ describe('reports queue (HTTP)', () => {
           headers: {
             host: 'rutgers.localhost',
             'content-type': 'application/json',
-            cookie: `quad_session=${reporterSession}`,
+            cookie: `ac_session=${reporterSession}`,
             'idempotency-key': 'rep-key-1',
           },
           payload: { targetRef: 'pixel:1,1', reason: 'spam' },
@@ -1187,7 +1245,7 @@ describe('reports queue (HTTP)', () => {
         headers: {
           host: 'rutgers.localhost',
           'content-type': 'application/json',
-          cookie: `quad_session=${reporterSession}`,
+          cookie: `ac_session=${reporterSession}`,
           'idempotency-key': 'rep-key-1',
         },
         payload: { targetRef: 'pixel:1,1', reason: 'different reason' },
@@ -1197,7 +1255,7 @@ describe('reports queue (HTTP)', () => {
       const queue = await app.inject({
         method: 'GET',
         url: '/api/v1/moderation/reports',
-        headers: { host: 'rutgers.localhost', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', cookie: `ac_session=${modSession}` },
       });
       expect((queue.json() as { data: unknown[] }).data).toHaveLength(1); // filed once, not twice
     } finally {
@@ -1230,7 +1288,7 @@ describe('reports queue (HTTP)', () => {
       const res = await app.inject({
         method: 'GET',
         url: '/api/v1/moderation/reports',
-        headers: { host: 'rutgers.localhost', cookie: `quad_session=${sid}` },
+        headers: { host: 'rutgers.localhost', cookie: `ac_session=${sid}` },
       });
       expect(res.statusCode).toBe(403);
     } finally {
@@ -1254,7 +1312,7 @@ describe('reports queue (HTTP)', () => {
       const filed = await app.inject({
         method: 'POST',
         url: '/api/v1/reports',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-resolve-file-1', cookie: `quad_session=${reporterSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-resolve-file-1', cookie: `ac_session=${reporterSession}` },
         payload: { targetRef: 'pixel:1,1', reason: 'bad' },
       });
       const reportId = (filed.json() as { id: string }).id;
@@ -1262,14 +1320,14 @@ describe('reports queue (HTTP)', () => {
       const resolved = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-resolve-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-resolve-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'resolve_report', targetRef: reportId, reason: 'handled' },
       });
       expect(resolved.statusCode).toBe(200);
       const resolvedReplay = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-resolve-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-resolve-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'resolve_report', targetRef: reportId, reason: 'handled' },
       });
       expect(resolvedReplay.statusCode).toBe(200);
@@ -1283,7 +1341,7 @@ describe('reports queue (HTTP)', () => {
       const reopened = await app.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-reopen-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'report-reopen-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'reopen_report', targetRef: reportId, reason: 'needs another look' },
       });
       expect(reopened.statusCode).toBe(200);
@@ -1420,7 +1478,7 @@ describe('archives (HTTP)', () => {
       const rb = await modApp.inject({
         method: 'POST',
         url: '/api/v1/moderation/actions',
-        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'archive-rollback-1', cookie: `quad_session=${modSession}` },
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': 'archive-rollback-1', cookie: `ac_session=${modSession}` },
         payload: { actionType: 'pixel_rollback', targetRef: '7,7', reason: 'remove the overwrite' },
       });
       expect(rb.statusCode).toBe(200);
@@ -1475,128 +1533,36 @@ describe('archives (HTTP)', () => {
   });
 });
 
-describe('profiles (HTTP)', () => {
-  it('serves a public DC2 profile with placement count, and the caller own profile', async () => {
+describe("a player's Quad numbers (what their Afterclass profile shows)", () => {
+  it('counts placements, surviving pixels, streaks and favorite color, for all time and for the current canvas', async () => {
     const s = await seed({ tenantId: 'ten_rutgers', handle: 'alice' });
     const t = { id: 'ten_rutgers' as const, palette: 'default' };
     await placePixel(deps(0), principal(s), t, { x: 0, y: 0, color: 1, idempotencyKey: 'pa1' });
     await placePixel(deps(0), principal(s), t, { x: 1, y: 0, color: 2, idempotencyKey: 'pa2' });
-    const sessions = new InMemorySessionStore();
-    const sid = await sessions.create({ userId: s.userId, tenantId: 'ten_rutgers' }, 3600);
-    const app = await buildApp({ placement: deps(0), auth: { sessionStore: sessions } });
-    try {
-      const pub = await app.inject({ method: 'GET', url: '/api/v1/profiles/alice', headers: { host: 'rutgers.localhost' } });
-      expect(pub.statusCode).toBe(200);
-      expect(pub.json() as object).toMatchObject({ handle: 'alice', role: 'participant', pixelsPlaced: 2, currentTermPixelsPlaced: 2 });
-      expect(pub.body).not.toContain('@'); // no DC3 email
-      // Contribution histogram: both placements are today → one active day with count 2.
-      const pubData = pub.json() as {
-        contributions: Array<{ date: string; count: number }>;
-        lifetimeStats: {
-          pixelsPlaced: number;
-          survivingPixels: number;
-          streakDays: number;
-          longestStreakDays: number;
-          canvasesParticipated: number;
-          favoriteColor?: number;
-        };
-        currentTermStats: {
-          pixelsPlaced: number;
-          survivingPixels: number;
-          streakDays: number;
-          longestStreakDays: number;
-          canvasesParticipated: number;
-          favoriteColor?: number;
-        };
-        recentPlacements: Array<{ at: { x: number; y: number }; color: number; surviving: boolean }>;
-      };
-      expect(pubData.contributions).toHaveLength(1);
-      expect(pubData.contributions[0]?.count).toBe(2);
-      expect(pubData.lifetimeStats).toMatchObject({
-        pixelsPlaced: 2,
-        survivingPixels: 2,
-        streakDays: 1,
-        longestStreakDays: 1,
-        canvasesParticipated: 1,
-        favoriteColor: 1,
-      });
-      expect(pubData.currentTermStats).toMatchObject({
-        pixelsPlaced: 2,
-        survivingPixels: 2,
-        streakDays: 1,
-        longestStreakDays: 1,
-        canvasesParticipated: 1,
-        favoriteColor: 1,
-      });
-      expect(pubData.recentPlacements).toHaveLength(2);
-      expect(pubData.recentPlacements[0]).toMatchObject({ at: { x: 1, y: 0 }, color: 2, surviving: true });
-      expect(pubData.recentPlacements[1]).toMatchObject({ at: { x: 0, y: 0 }, color: 1, surviving: true });
+    const { repo } = deps(0);
 
-      // A new term (later canvas) with no placements → lifetime stays, current-term resets to 0.
-      await prisma.canvas.create({ data: { tenantId: 'ten_rutgers', termLabel: 'F27', status: 'active', width: 10, height: 10 } });
-      const afterRollover = await app.inject({ method: 'GET', url: '/api/v1/profiles/alice', headers: { host: 'rutgers.localhost' } });
-      expect(afterRollover.json() as object).toMatchObject({
-        pixelsPlaced: 2,
-        currentTermPixelsPlaced: 0,
-        lifetimeStats: { pixelsPlaced: 2, survivingPixels: 2, canvasesParticipated: 1, favoriteColor: 1 },
-        currentTermStats: { pixelsPlaced: 0, survivingPixels: 0, canvasesParticipated: 0 },
-      });
+    const row = await repo.getProfileByUserId('ten_rutgers', s.userId);
+    expect(row).toMatchObject({ handle: 'alice', role: 'participant', pixelsPlaced: 2, currentTermPixelsPlaced: 2 });
+    // Both placements are today: one active day with count 2.
+    expect(row?.contributions).toHaveLength(1);
+    expect(row?.contributions[0]?.count).toBe(2);
+    const numbers = { pixelsPlaced: 2, survivingPixels: 2, streakDays: 1, longestStreakDays: 1, canvasesParticipated: 1, favoriteColor: 1 };
+    expect(row?.lifetimeStats).toMatchObject(numbers);
+    expect(row?.currentTermStats).toMatchObject(numbers);
+    expect(row?.recentPlacements).toHaveLength(2);
+    expect(row?.recentPlacements[0]).toMatchObject({ x: 1, y: 0, color: 2, surviving: true });
+    expect(row?.recentPlacements[1]).toMatchObject({ x: 0, y: 0, color: 1, surviving: true });
 
-      const me = await app.inject({ method: 'GET', url: '/api/v1/profiles/me', headers: { host: 'rutgers.localhost', cookie: `quad_session=${sid}` } });
-      expect(me.statusCode).toBe(200);
-      expect((me.json() as { handle: string }).handle).toBe('alice');
+    // A new canvas with no placements: lifetime stays, the current canvas starts from zero.
+    await prisma.canvas.create({ data: { tenantId: 'ten_rutgers', termLabel: 'F27', status: 'active', width: 10, height: 10 } });
+    expect(await repo.getProfileByUserId('ten_rutgers', s.userId)).toMatchObject({
+      pixelsPlaced: 2,
+      currentTermPixelsPlaced: 0,
+      lifetimeStats: { pixelsPlaced: 2, survivingPixels: 2, canvasesParticipated: 1, favoriteColor: 1 },
+      currentTermStats: { pixelsPlaced: 0, survivingPixels: 0, canvasesParticipated: 0 },
+    });
 
-      const unknown = await app.inject({ method: 'GET', url: '/api/v1/profiles/nobody', headers: { host: 'rutgers.localhost' } });
-      expect(unknown.statusCode).toBe(404);
-
-      const anonMe = await app.inject({ method: 'GET', url: '/api/v1/profiles/me', headers: { host: 'rutgers.localhost' } });
-      expect(anonMe.statusCode).toBe(401);
-    } finally {
-      await app.close();
-    }
-  });
-});
-
-describe('leaderboards (HTTP)', () => {
-  it('ranks members by placement count and rejects an unknown category', async () => {
-    const a = await seed({ tenantId: 'ten_rutgers', handle: 'alice', email: 'alice@scarletmail.rutgers.edu' });
-    const bob = await prisma.user.create({ data: { email: 'bob@scarletmail.rutgers.edu', publicHandle: 'bob', status: 'active' } });
-    await prisma.membership.create({ data: { tenantId: 'ten_rutgers', userId: bob.id, role: 'participant', status: 'active' } });
-    const bobP = { userId: bob.id as domain.UserId, tenantId: 'ten_rutgers' as domain.TenantId, role: 'participant' as const };
-    const t = { id: 'ten_rutgers' as const, palette: 'default' };
-    await placePixel(deps(0), principal(a), t, { x: 0, y: 0, color: 1, idempotencyKey: 'la1' });
-    await placePixel(deps(0), bobP, t, { x: 1, y: 0, color: 2, idempotencyKey: 'lb1' });
-    await placePixel(deps(0), bobP, t, { x: 2, y: 0, color: 3, idempotencyKey: 'lb2' });
-    const app = await buildApp({ placement: deps(0) });
-    try {
-      const res = await app.inject({ method: 'GET', url: '/api/v1/leaderboards', headers: { host: 'rutgers.localhost' } });
-      expect(res.statusCode).toBe(200);
-      const body = res.json() as {
-        category: string;
-        window: string;
-        entries: Array<{ rank: number; handle: string; score: number; pixelsPlaced: number; survivingPixels: number }>;
-      };
-      expect(body.category).toBe('placements');
-      expect(body.window).toBe('all');
-      expect(body.entries[0]).toMatchObject({ rank: 1, handle: 'bob', score: 2, pixelsPlaced: 2, survivingPixels: 2 });
-      expect(body.entries[1]).toMatchObject({ rank: 2, handle: 'alice', score: 1, pixelsPlaced: 1, survivingPixels: 1 });
-      expect(res.body).not.toContain('@'); // no DC3 email
-
-      const surviving = await app.inject({
-        method: 'GET',
-        url: '/api/v1/leaderboards?category=surviving&window=today',
-        headers: { host: 'rutgers.localhost' },
-      });
-      expect(surviving.statusCode).toBe(200);
-      const survivingBody = surviving.json() as { category: string; window: string; entries: Array<{ handle: string; score: number }> };
-      expect(survivingBody).toMatchObject({ category: 'surviving', window: 'today' });
-      expect(survivingBody.entries[0]).toMatchObject({ handle: 'bob', score: 2 });
-
-      const bad = await app.inject({ method: 'GET', url: '/api/v1/leaderboards?category=nope', headers: { host: 'rutgers.localhost' } });
-      expect(bad.statusCode).toBe(422);
-    } finally {
-      await app.close();
-    }
+    expect(await repo.getProfileByUserId('ten_rutgers', 'nobody')).toBeNull();
   });
 });
 
@@ -1615,7 +1581,7 @@ describe('rate limiting (HTTP)', () => {
         app.inject({
           method: 'POST',
           url: '/api/v1/canvas/current/pixels',
-          headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': k, cookie: `quad_session=${sid}` },
+          headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': k, cookie: `ac_session=${sid}` },
           payload: { at: { x, y: 0 }, color: 0 },
         });
       expect((await place('rl1', 0)).statusCode).toBe(201);
@@ -1642,7 +1608,7 @@ describe('rate limiting (HTTP)', () => {
         app.inject({
           method: 'POST',
           url: '/api/v1/reports',
-          headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': `rate-report-${n}`, cookie: `quad_session=${sid}` },
+          headers: { host: 'rutgers.localhost', 'content-type': 'application/json', 'idempotency-key': `rate-report-${n}`, cookie: `ac_session=${sid}` },
           payload: { targetRef: `pixel:${n}`, reason: 'spam' },
         });
       expect((await file('1')).statusCode).toBe(201);

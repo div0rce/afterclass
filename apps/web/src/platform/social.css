@@ -1,0 +1,913 @@
+/* apps/web — the social rooms: friends, guilds, profiles and the inbox, plus the pieces they share
+   with any other room (a row's menu, a toast, a folded list). Builds on rooms.css. */
+
+/* ---- Small shared pieces --------------------------------------------------------------------------- */
+
+.ac-find {
+  display: block;
+}
+
+/* A fact about where you stand ("Friends", "Owner"): outlined, so it never reads as a button. */
+.ac-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  color: var(--paper);
+  font-size: 0.9rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ac-mark .ac-sprite {
+  color: var(--room);
+}
+
+.ac-more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--deck-2);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.ac-more:hover {
+  background: var(--line);
+}
+
+.ac-menu-title {
+  padding: 6px 10px 10px;
+  color: var(--dim);
+  font-size: 0.9rem;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-menu .ac-menu-item {
+  margin-top: 0;
+  color: var(--paper);
+}
+
+.ac-menu .ac-menu-item--bad {
+  color: var(--bad);
+}
+
+/* What just happened, pinned where a thumb is not: above the tab bar on a phone. */
+.ac-toast {
+  position: fixed;
+  inset: auto var(--pad) calc(96px + env(safe-area-inset-bottom)) var(--pad);
+  z-index: 30;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.ac-toast .ac-notice {
+  max-width: 460px;
+  border: 2px solid var(--line);
+  border-left-width: 6px;
+  border-radius: 12px;
+  background: var(--deck);
+  box-shadow: 6px 6px 0 #05071a;
+}
+
+.ac-toast .ac-notice--good {
+  border-left-color: var(--good);
+}
+
+.ac-toast .ac-notice--bad {
+  border-left-color: var(--bad);
+}
+
+/* A list that is there when you want it: blocked players, a guild's log. */
+.ac-fold {
+  border-radius: 18px;
+  background: var(--deck);
+}
+
+.ac-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 16px;
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ac-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ac-fold > summary::after {
+  content: '+';
+  color: var(--dim);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.ac-fold[open] > summary::after {
+  content: '–';
+}
+
+.ac-fold > :not(summary) {
+  margin: 0 8px 8px;
+}
+
+.ac-fold > .ac-hint {
+  padding: 0 8px 8px;
+}
+
+.ac-fold .ac-row {
+  background: var(--deck-2);
+}
+
+/* On a lit row or inside a fold the quiet face is the surface itself: step it up one shade. */
+.ac-row--you .ac-btn--quiet,
+.ac-fold .ac-btn--quiet {
+  --face: var(--line);
+}
+
+.ac-row--you .ac-more,
+.ac-row--you .ac-tag,
+.ac-fold .ac-more {
+  background: var(--line);
+}
+
+/* A row that stays on one line: the player gives way and shortens, what you can do does not. */
+.ac-row--line {
+  flex-wrap: nowrap;
+}
+
+.ac-row--line > .ac-player {
+  flex: 1 1 0;
+}
+
+.ac-row--line > .ac-row-end {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* Its second line may run onto a third rather than lose its end. */
+.ac-row--line .ac-player-sub {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Holds a menu's place on a row that has none, so the numbers above and below stay in a column. */
+.ac-more-gap {
+  flex: none;
+  width: 40px;
+}
+
+/* The rest of a button's name, where there is room to say it. */
+.ac-wide {
+  display: none;
+}
+
+/* A dialog that carries a whole form: on a phone it rises from the bottom and scrolls inside. */
+.ac-dialog--sheet {
+  width: min(560px, 100vw - 2 * var(--pad));
+}
+
+.ac-reasons,
+.ac-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ac-picker .ac-legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+/* ---- The crest of a profile or a guild --------------------------------------------------------------- */
+
+.ac-crest {
+  position: relative;
+  display: grid;
+  border-radius: clamp(18px, 2.4vw, 28px);
+  background: var(--deck);
+  overflow: hidden;
+}
+
+.ac-crest-banner {
+  position: relative;
+  height: clamp(96px, 17vw, 190px);
+  overflow: hidden;
+}
+
+/* No banner chosen yet: the player's own color, with their mark poster-sized and half sunk into it. */
+.ac-crest-banner--mark .ac-pixels {
+  position: absolute;
+  top: 50%;
+  right: clamp(-6px, 4vw, 56px);
+  width: clamp(160px, 28vw, 290px);
+  height: auto;
+  aspect-ratio: 1;
+  opacity: 0.16;
+  transform: translateY(-50%) rotate(9deg);
+}
+
+.ac-crest-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 clamp(16px, 2.6vw, 30px) clamp(16px, 2.4vw, 26px);
+}
+
+/* The face of the page stands half on its banner. */
+.ac-crest-body > .ac-avatar,
+.ac-crest-body > .ac-emblem {
+  position: relative;
+  margin-top: -48px;
+  outline: 5px solid var(--deck);
+}
+
+.ac-crest-id {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ac-crest h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.7rem, 6vw, 2.9rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.ac-crest h1 .ac-tag {
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 0.85rem;
+}
+
+.ac-crest-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--dim);
+  font-weight: 700;
+}
+
+.ac-crest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ac-crest-more {
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 2vw, 20px) clamp(16px, 2.6vw, 30px);
+  border-top: 2px solid var(--line);
+}
+
+.ac-crest-bio {
+  max-width: 60ch;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.ac-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--deck-2);
+  color: var(--paper);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.ac-facts a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ac-emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size, 56px);
+  height: var(--size, 56px);
+  border-radius: 22%;
+  overflow: hidden;
+}
+
+/* ---- Profile: games and numbers --------------------------------------------------------------------- */
+
+/* Three doors side by side, on a phone too. */
+.ac-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ac-tile {
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 12px 16px;
+  text-decoration: none;
+  box-shadow: inset 0 -4px 0 var(--room);
+}
+
+.ac-tile-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.1rem, 4.4vw, 1.35rem);
+  overflow: hidden;
+}
+
+.ac-tile-name {
+  font-weight: 800;
+}
+
+.ac-tile-big .ac-sprite {
+  color: var(--room);
+}
+
+.ac-played {
+  box-shadow: inset 5px 0 0 var(--game);
+}
+
+.ac-played-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ac-played-head h3 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.ac-played-cover {
+  flex: none;
+  width: 54px;
+  aspect-ratio: 3 / 4;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ac-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.ac-stats > div {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 12px 14px;
+  background: var(--deck-2);
+}
+
+.ac-stats dt {
+  color: var(--dim);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.ac-stats dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.35rem, 4.6vw, 1.9rem);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-stats dd small {
+  color: var(--dim);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.ac-stat-you {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.ac-swatch {
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px #fff3;
+}
+
+.ac-swatch--small {
+  width: 12px;
+  height: 12px;
+}
+
+/* A guild's numbers sit directly on the page, like a scoreboard. */
+.ac-stats--wide > div {
+  background: var(--deck);
+}
+
+/* ---- Guilds: lists ----------------------------------------------------------------------------------- */
+
+a.ac-guild-row {
+  flex-wrap: nowrap;
+  text-decoration: none;
+  box-shadow: inset 5px 0 0 var(--guild);
+}
+
+a.ac-guild-row:hover {
+  background: var(--deck-2);
+}
+
+.ac-guild-row .ac-player-text {
+  flex: 1;
+}
+
+.ac-guild-score {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 0;
+  line-height: 1.15;
+}
+
+.ac-guild-score .ac-score {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+}
+
+/* Your guild, as its own banner. */
+.ac-mine {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: clamp(16px, 2.6vw, 26px);
+  border-radius: 18px;
+  text-decoration: none;
+  overflow: hidden;
+}
+
+/* The guild's pattern comes in from the far side, so the name sits on plain color. */
+.ac-mine::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--banner);
+  mask-image: linear-gradient(100deg, transparent 40%, #000 95%);
+}
+
+.ac-mine .ac-emblem {
+  box-shadow: 0 0 0 4px #0b0d1c55;
+}
+
+.ac-mine-text,
+.ac-mine-score {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.ac-mine-text {
+  flex: 1 1 180px;
+}
+
+.ac-mine-text strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.ac-mine-text .ac-tag {
+  font-family: var(--font-text), system-ui, sans-serif;
+}
+
+.ac-mine-score {
+  justify-items: end;
+  text-align: right;
+}
+
+.ac-mine-score strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* ---- Guilds: founding and editing ------------------------------------------------------------------- */
+
+.ac-name-tag {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: 6px 12px;
+}
+
+.ac-name-tag .ac-hint {
+  grid-column: 1 / -1;
+}
+
+.ac-look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ac-look .ac-emblem-preview {
+  flex: 1 1 160px;
+}
+
+.ac-emblem-preview {
+  display: grid;
+  place-items: center;
+  min-height: 108px;
+  border-radius: 14px;
+}
+
+.ac-emblem-preview .ac-emblem {
+  box-shadow: 0 0 0 4px #0b0d1c55;
+}
+
+.ac-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Sixteen colors in even rows (eight, or four on a phone), each a full thumb tall: no swatch is left alone on a line. */
+.ac-swatches--colors {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.ac-swatches--colors .ac-pick > span:not(.ac-sr) {
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+}
+
+@media (max-width: 480px) {
+  .ac-swatches--colors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.ac-pick {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.ac-pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ac-pick > span:not(.ac-sr) {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px #fff2;
+}
+
+.ac-pick--shape > span:not(.ac-sr) {
+  background: var(--night);
+  color: var(--dim);
+}
+
+.ac-pick--shape .ac-pixels {
+  width: 30px;
+  height: 30px;
+}
+
+.ac-pick--pattern > span:not(.ac-sr) {
+  width: 62px;
+}
+
+.ac-pick input:checked + span {
+  outline: 3px solid var(--paper);
+  outline-offset: 2px;
+  color: var(--paper);
+}
+
+.ac-pick input:focus-visible + span {
+  outline: 3px solid var(--paper);
+  outline-offset: 4px;
+}
+
+.ac-pick input:disabled + span {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+/* A color the guild has not unlocked yet: visible, with a lock and its level, so there is something
+   to aim for. The badge is ink on paper, readable on any swatch, light or dark. */
+.ac-pick--locked input:disabled + span {
+  opacity: 1;
+}
+
+.ac-pick-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.ac-level p {
+  margin: 0 0 6px;
+}
+
+/* The xp bar's track shows even at zero: the same bar the achievement cards use. */
+.ac-level .ac-meter,
+.ac-level .ac-meter::-webkit-progress-bar {
+  background: var(--deck-2);
+}
+
+/* Level progress: three numbers, one row at every width. */
+.ac-stats.ac-stats--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ac-cost {
+  font-weight: 800;
+}
+
+.ac-cost .ac-tix {
+  vertical-align: bottom;
+}
+
+/* ---- Guild: badges and log -------------------------------------------------------------------------- */
+
+/* Small tiles, two across on a phone: a guild's badges are a shelf, not a list. */
+.ac-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-badge {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  color: var(--dim);
+}
+
+.ac-badge > span:not(.ac-sr) {
+  display: grid;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.ac-badge small {
+  font-size: 0.86rem;
+}
+
+.ac-badge[data-earned='true'] {
+  border: 2px solid transparent;
+  background: var(--deck);
+  color: var(--paper);
+}
+
+.ac-badge[data-earned='true'] .ac-sprite {
+  color: var(--ticket);
+}
+
+.ac-badge[data-earned='true'] small {
+  color: var(--dim);
+}
+
+.ac-log {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-log li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 14px;
+  padding: 10px 8px;
+  border-top: 2px solid var(--deck-2);
+}
+
+.ac-log time {
+  color: var(--dim);
+  font-size: 0.88rem;
+}
+
+/* ---- Inbox --------------------------------------------------------------------------------------------- */
+
+a.ac-note {
+  flex-wrap: nowrap;
+  text-decoration: none;
+}
+
+a.ac-note:hover {
+  background: var(--deck-2);
+}
+
+.ac-note-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.ac-note-text {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.ac-note-go {
+  flex: none;
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* The step a row is waiting on, shaped like the buttons it leads to. */
+.ac-note-go--act {
+  display: inline-grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-size: 0.9rem;
+}
+
+.ac-note-new {
+  color: var(--paper);
+  font-weight: 800;
+}
+
+/* ---- Wider screens ------------------------------------------------------------------------------------- */
+
+@media (max-width: 559px) {
+  /* On a phone the week's score is the card's last line, not a block squeezed in beside the name. */
+  .ac-mine-score {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: baseline;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+    text-align: left;
+  }
+}
+
+@media (min-width: 560px) {
+  .ac-wide {
+    display: inline;
+  }
+}
+
+@media (min-width: 860px) {
+  .ac-toast {
+    inset: auto var(--pad) var(--pad) var(--pad);
+  }
+
+  /* Under its button (the script sets where); on a phone it stays the sheet rooms.css makes it. */
+  .ac-menu--more {
+    inset: auto;
+    width: max-content;
+    min-width: 220px;
+    max-width: 320px;
+  }
+
+  .ac-menu--more::backdrop {
+    background: none;
+  }
+
+  .ac-crest-body {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 20px;
+  }
+
+  .ac-crest-body > .ac-avatar,
+  .ac-crest-body > .ac-emblem {
+    margin-top: -40px;
+  }
+
+  /* Beside its face the name starts just under the banner, not against it. */
+  .ac-crest-id {
+    padding-top: 16px;
+  }
+
+  .ac-crest-actions {
+    justify-content: flex-end;
+  }
+
+  .ac-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 859px) {
+  .ac-dialog--sheet {
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    border-width: 2px 0 0;
+    border-radius: 22px 22px 0 0;
+    box-shadow: none;
+  }
+
+}
+
+@media (max-width: 559px) {
+  /* Two buttons drop under the player on a phone, and line up with the left edge. */
+  .ac-row-end:has(.ac-btn + .ac-btn) {
+    margin-left: 0;
+  }
+}

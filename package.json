@@ -12,6 +12,8 @@
     "test": "turbo run test",
     "test:integration": "turbo run test:integration",
     "test:e2e": "node scripts/e2e-canvas.mjs",
+    "test:e2e:quad": "node scripts/e2e-quad-gameplay.mjs",
+    "test:e2e:platform": "node scripts/e2e-platform.mjs",
     "test:e2e:install": "playwright install chromium",
     "test:visual": "node scripts/visual-frontend-gate.mjs",
     "build": "turbo run build",
@@ -19,7 +21,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "load:gate": "node scripts/load-gate.mjs",
     "dr:drill": "bash scripts/dr-drill.sh",
-    "check:migrations": "node scripts/check-migrations.mjs"
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "check:legacy-migration": "bash scripts/check-legacy-migration.sh"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

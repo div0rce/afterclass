@@ -3,13 +3,19 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { Redis } from 'ioredis';
 import { cooldown } from '@quad/core';
-import { createPlacementRepository, createPrismaClient } from '@quad/db';
+import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus, RedisRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { AuthService } from './auth/auth-service.js';
 import { LogMailTransport, NullMailTransport, ResendMailTransport, type MailTransport } from './auth/mail.js';
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
-import { buildApp } from './app.js';
+import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
+import { CATALOG } from './platform/catalog.js';
+import { inviteSignIn } from './platform/invites.js';
+import { loadRewards } from './platform/rewards.js';
+import { DEFAULT_TEXTS_CONFIG, loadTextsConfig } from './platform/texts/rules.js';
+import { createTexts, type Texts } from './platform/texts/service.js';
+import { LogTextTransport, TelnyxTransport, type TextTransport } from './platform/texts/transport.js';
 import { RedisRateLimiter } from './rate-limit/rate-limiter.js';
 import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
@@ -17,7 +23,20 @@ import type { PlacementDeps } from './services/placement.js';
 import { RedisRateCounter, type RateCounter } from './services/rate-counter.js';
 
 const VERIFICATION_TTL_SECONDS = 15 * 60;
-const SESSION_TTL_SECONDS = 12 * 60 * 60;
+// How long a sign-in lasts (absolute, not extended by use). One session covers every game.
+const rawSessionTtl = Number(process.env['AFTERCLASS_SESSION_TTL_SECONDS']);
+const SESSION_TTL_SECONDS =
+  Number.isInteger(rawSessionTtl) && rawSessionTtl >= 300 && rawSessionTtl <= 366 * 24 * 60 * 60 ? rawSessionTtl : DEFAULT_SESSION_TTL_SECONDS;
+// Sign-in links open on the platform root, which sets the cookie for every game subdomain.
+// WEB_BASE_URL stays the fallback for a deployment with no platform host.
+const platformHostEnv = process.env['AFTERCLASS_PLATFORM_HOST']?.trim();
+const SIGN_IN_BASE_URL = process.env['AFTERCLASS_SIGNIN_BASE_URL'] ?? (platformHostEnv ? `https://${platformHostEnv}` : process.env['WEB_BASE_URL']);
+// Keys the hashes that let one university address be counted once for a school request. Set it
+// once and keep it: under a new key, addresses that were already counted could be counted again.
+// Outside production a fixed value stands in; in production a missing key turns those requests off.
+const rawHashSecret = process.env['AFTERCLASS_HASH_SECRET']?.trim();
+const HASH_SECRET =
+  rawHashSecret && rawHashSecret.length >= 32 ? rawHashSecret : process.env['NODE_ENV'] === 'production' ? undefined : 'afterclass-local-development-only';
 // Local HTTP dev must not emit a Secure cookie or the browser will ignore the sign-in session.
 // Production stays Secure-by-default; QUAD_COOKIE_INSECURE remains an explicit escape hatch.
 const COOKIE_SECURE = process.env['QUAD_COOKIE_INSECURE'] === '1' ? false : process.env['NODE_ENV'] === 'production';
@@ -42,6 +61,10 @@ const COOLDOWN_MS = clampCooldownMs(requestedCooldown, MIN_COOLDOWN_MS, MAX_COOL
 // Load-based cooldown (opt-in): the value grows with the recent canvas-wide placement rate, bounded
 // by COOLDOWN.md's 5–20 min. Saturation rate (placements/min at which it hits the ceiling) is tunable.
 const DYNAMIC_COOLDOWN = process.env['QUAD_DYNAMIC_COOLDOWN'] === '1';
+// The arcade rules (battery, power-ups, events, director) run unless a deployment says `off`. Off is
+// the plain cooldown with no game routes for admins: the switch for when the rules table itself is
+// in doubt. Day to day, an admin's emergency switch does the same from the admin screen.
+const ARCADE = process.env['QUAD_ARCADE'] !== 'off';
 const rawSaturation = Number(process.env['QUAD_COOLDOWN_SATURATION_RPM']);
 const COOLDOWN_SATURATION_RPM = Number.isFinite(rawSaturation) && rawSaturation > 0 ? rawSaturation : 120;
 
@@ -50,6 +73,13 @@ export type RuntimeCleanup = () => Promise<void>;
 export interface RuntimeApp {
   readonly app: FastifyInstance;
   readonly cleanups: readonly RuntimeCleanup[];
+  /**
+   * One pass of the text dispatcher, skipped when another API process is in the middle of one.
+   * Absent when no text provider is configured. The listener (index.ts) calls it on a timer.
+   */
+  readonly dispatchTexts?: () => Promise<void>;
+  /** One pass of Quad's game tick (the director, zones, texts). The listener calls it on a timer. */
+  readonly tickGame?: () => Promise<void>;
 }
 
 export interface RuntimeAppOptions {
@@ -117,7 +147,13 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   let sessionStore: SessionStore | undefined;
   let sessionRedis: Redis | undefined;
   let authService: AuthService | undefined;
+  let platformRepo: PlatformRepository | undefined;
+  let platformMail: MailTransport | undefined;
   let mailWarning: string | undefined;
+  let texts: Texts | undefined;
+  let textsNote = '';
+  // Until the app exists there is no logger; afterwards warnings go through it.
+  let textsWarn: (message: string, err?: unknown) => void = (message) => void process.stderr.write(`[texts] ${message}\n`);
   const readinessChecks: ReadinessCheck[] = [];
   const cleanups: RuntimeCleanup[] = [];
   if (DATABASE_URL) {
@@ -197,11 +233,39 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       ...(process.env['RESEND_API_KEY'] ? { resendApiKey: process.env['RESEND_API_KEY'] } : {}),
       ...(process.env['EMAIL_API_KEY'] ? { emailApiKey: process.env['EMAIL_API_KEY'] } : {}),
       ...(process.env['EMAIL_FROM'] ? { emailFrom: process.env['EMAIL_FROM'] } : {}),
-      ...(process.env['WEB_BASE_URL'] ? { webBaseUrl: process.env['WEB_BASE_URL'] } : {}),
+      ...(SIGN_IN_BASE_URL ? { webBaseUrl: SIGN_IN_BASE_URL } : {}),
       log: logAuth,
     });
     const mail = mailSelection.mail;
+    platformMail = mail;
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
+    platformRepo = createPlatformRepository(prisma);
+    const platform = platformRepo;
+    // Texts. The provider is wired only when its key and sending number are both set and there is a
+    // site for the links to open on; otherwise texts are "not configured": verification answers 503
+    // and nothing is queued. The log transport prints codes, so it is never wired in production.
+    const linkBase = SIGN_IN_BASE_URL?.replace(/\/+$/, '');
+    const telnyxKey = process.env['TELNYX_API_KEY']?.trim();
+    const telnyxFrom = process.env['TELNYX_FROM_NUMBER']?.trim();
+    const profile = process.env['TELNYX_MESSAGING_PROFILE_ID']?.trim();
+    let transport: TextTransport | undefined;
+    if (!linkBase) textsNote = 'texts are off: no platform host for links (AFTERCLASS_PLATFORM_HOST).';
+    else if (telnyxKey && telnyxFrom && /^\+1\d{10}$/.test(telnyxFrom)) {
+      transport = new TelnyxTransport({ apiKey: telnyxKey, from: telnyxFrom, ...(profile ? { messagingProfileId: profile } : {}) });
+      textsNote = 'texts are on (provider configured).';
+    } else if (!isProd && process.env['TEXTS_DEV_LOG'] === '1') {
+      transport = new LogTextTransport((m) => void process.stdout.write(`[texts] ${m}\n`));
+      textsNote = 'texts are printed to this log, not sent (TEXTS_DEV_LOG=1).';
+    } else {
+      textsNote = telnyxKey && telnyxFrom ? 'texts are off: TELNYX_FROM_NUMBER must look like +12015550123.' : 'texts are off: TELNYX_API_KEY and TELNYX_FROM_NUMBER are not both set.';
+    }
+    texts = createTexts({
+      repo: platform,
+      config: loadTextsConfig(process.env, linkBase ?? DEFAULT_TEXTS_CONFIG.linkBase, (m) => textsWarn(m)),
+      ...(transport ? { transport } : {}),
+      now: () => new Date(),
+      warn: (message, err) => textsWarn(message, err),
+    });
     authService = new AuthService({
       verifications,
       mail,
@@ -209,6 +273,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       sessions: sessionStore,
       verificationTtlSeconds: VERIFICATION_TTL_SECONDS,
       sessionTtlSeconds: SESSION_TTL_SECONDS,
+      onSignIn: inviteSignIn({ repo: platformRepo, quad: placement.repo, now: () => new Date() }),
     });
   }
 
@@ -216,7 +281,19 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     logger: opts.logger ?? true,
     trustProxy: TRUST_PROXY,
     ...(readinessChecks.length ? { readinessChecks } : {}),
-    ...(placement ? { placement } : {}),
+    ...(placement ? { placement, ...(ARCADE ? { gameplay: {} } : {}) } : {}),
+    ...(platformRepo
+      ? {
+          platform: {
+            repo: platformRepo,
+            rewards: loadRewards(process.env, (m) => void process.stderr.write(`[platform] ${m}\n`)),
+            ...(texts ? { texts } : {}),
+            ...(platformMail ? { mail: platformMail } : {}),
+            ...(SIGN_IN_BASE_URL ? { siteUrl: SIGN_IN_BASE_URL } : {}),
+            ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
+          },
+        }
+      : {}),
     // Cross-node abuse protection when Redis is available (reuses the session client; distinct key
     // prefix). Without Redis, buildApp falls back to a single-node in-memory limiter.
     ...(sessionRedis ? { rateLimiter: new RedisRateLimiter(sessionRedis) } : {}),
@@ -237,6 +314,33 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   if (mailWarning) {
     app.log.warn(mailWarning);
   }
+  if (platformRepo && !HASH_SECRET) {
+    app.log.warn('AFTERCLASS_HASH_SECRET is not set (32 characters or more): school requests are refused until it is.');
+  }
+  if (platformRepo) {
+    // Bring the shop's first-party catalog in line with the code. Serving does not wait for it, and a
+    // failure only means the shelves stay as the last successful start left them.
+    void platformRepo.economy.syncCatalog(CATALOG).then(
+      () => app.log.info({ items: CATALOG.length }, 'shop catalog synced'),
+      (err: unknown) => app.log.error({ err }, 'shop catalog sync failed: the shop keeps the items it already had'),
+    );
+  }
+  textsWarn = (message, err) => app.log.warn({ err }, message);
+  if (textsNote) app.log.info(textsNote);
 
-  return { app, cleanups };
+  const quad = app.quad;
+  const dispatcher = texts?.available ? texts : undefined;
+  const lock = platformRepo?.texts;
+  return {
+    app,
+    cleanups,
+    ...(quad ? { tickGame: () => quad.tick() } : {}),
+    ...(dispatcher && lock
+      ? {
+          dispatchTexts: async () => {
+            await lock.asOnlyDispatcher(() => dispatcher.tick());
+          },
+        }
+      : {}),
+  };
 }

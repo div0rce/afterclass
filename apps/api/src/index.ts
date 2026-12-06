@@ -12,7 +12,34 @@ const parsedPort = rawPort ? Number(rawPort) : 3000;
 const PORT = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
 
 async function main(): Promise<void> {
-  const { app, cleanups } = await createRuntimeApp({ logger: true });
+  const { app, cleanups: appCleanups, dispatchTexts, tickGame } = await createRuntimeApp({ logger: true });
+
+  // Background passes, one of each at a time. They run here and not in the serverless export, which
+  // has no process to keep a timer in.
+  const cleanups = [...appCleanups];
+  const every = (ms: number, what: string, run: () => Promise<void>): void => {
+    let pass: Promise<void> | null = null;
+    const timer = setInterval(() => {
+      pass ??= run()
+        .catch((err: unknown) => app.log.warn({ err }, `${what}: a pass failed`))
+        .finally(() => {
+          pass = null;
+        });
+    }, ms);
+    // Stop the timer and let a pass that is under way finish before the database closes.
+    cleanups.unshift(async () => {
+      clearInterval(timer);
+      await pass;
+    });
+  };
+  // The text dispatcher.
+  if (dispatchTexts) every(30_000, 'texts', dispatchTexts);
+  // Quad's game tick: three times a minute, so every node gets a turn in each half of the minute
+  // (the director decides once a minute; see services/gameplay.ts for who gets to).
+  if (tickGame) every(20_000, 'quad', tickGame);
+  // The timed steps (event reminders, registration close, starts; closing ended guild weeks).
+  const runEvents = app.runEvents;
+  if (runEvents) every(30_000, 'events', runEvents);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

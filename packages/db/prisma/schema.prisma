@@ -32,6 +32,11 @@ model Tenant {
   friendships       Friendship[]
   guilds            Guild[]
   guildMemberships  GuildMembership[]
+  guildMembers      GuildMember[]
+  guildWeeks        GuildWeek[]
+  events            Event[]
+  exclusions        LeaderboardExclusion[]
+  quadRules         QuadRules?
 }
 
 model User {
@@ -46,6 +51,26 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  // --- Afterclass account (ADR-0011): one identity across every game. ---
+  // lower(publicHandle): usernames are unique platform-wide, ignoring case. Written with the handle.
+  handleKey             String?   @unique
+  bio                   String?
+  // The player's permanent invite code (opaque; never derived from the email).
+  referralCode          String?   @unique
+  // DC3 private, like `email`: never serialized into a public DTO or a log line.
+  phoneE164             String?   @unique
+  phoneVerifiedAt       DateTime?
+  // Consent is its own fact: verifying a phone never sets either of these.
+  smsMarketingConsentAt DateTime?
+  releaseEmailOptInAt   DateTime?
+  onboardedAt           DateTime?
+  profileVisibility     String    @default("public") // public | friends | private
+  friendRequestPolicy   String    @default("everyone") // everyone | nobody
+  activityVisibility    String    @default("nobody") // friends | nobody (opt-in: off until the player turns it on)
+  // sha256 of "<university>:<mailbox name without a +tag>": equal for two addresses of one person.
+  // Only ever compared, to refuse invite credit for yourself (docs/INVITES.md). DC3 like `email`.
+  identityKey           String?
+
   memberships          Membership[]
   pixelEvents          PixelEvent[]
   pixels               Pixel[]
@@ -55,6 +80,40 @@ model User {
   friendshipsReceived  Friendship[]       @relation("friendshipAddressee")
   guildsCreated        Guild[]            @relation("guildCreator")
   guildMemberships     GuildMembership[]
+
+  wallet            Wallet?
+  ledgerEntries     LedgerEntry[]
+  itemsCreated      Item[]               @relation("itemCreator")
+  inventory         InventoryItem[]
+  equipped          EquippedItem[]
+  achievements      UserAchievement[]
+  notifications     Notification[]
+  blocksMade        Block[]              @relation("blockBlocker")
+  blocksReceived    Block[]              @relation("blockBlocked")
+  guildMember       GuildMember[]
+  guildRequests     GuildRequest[]
+  referralsMade     PlatformReferral[]   @relation("platformReferrer")
+  referredBy        PlatformReferral?    @relation("platformReferred")
+  gameReferralsMade GameReferral[]       @relation("gameReferrer")
+  gameReferredBy    GameReferral[]       @relation("gameReferred")
+  participation     GameParticipation[]
+  buffs             GameBuff[]
+  tutorials         TutorialCompletion[]
+  eventEntries      EventEntry[]
+  eventRosters      EventEntryMember[]
+  contentReports    ContentReport[]
+  releaseNotices    ReleaseNotice[]
+  gameDays          GameDay[]
+  phoneVerification PhoneVerification?
+  staffActions      StaffAction[]
+  textPreference    TextPreference?
+  textConsents      TextConsent[]
+  textMessages      TextMessage[]
+  quadStates        QuadPlayerState[]
+  quadShields       QuadShield[]
+  quadPowerupUses   QuadPowerupUse[]
+
+  @@index([identityKey])
 }
 
 model Membership {
@@ -93,6 +152,12 @@ model Canvas {
   pixelEvents PixelEvent[]
   pixels      Pixel[]
   reports     Report[]
+
+  quadStates      QuadPlayerState[]
+  quadShields     QuadShield[]
+  quadPowerupUses QuadPowerupUse[]
+  quadEvents      QuadEvent[]
+  quadDecisions   QuadDirectorDecision[]
 
   // One canvas per term per tenant (tenant-scoped).
   @@unique([tenantId, termLabel])
@@ -236,12 +301,26 @@ model Guild {
   createdByUserId String   @map("created_by_user_id")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
+  // Afterclass guild fields (ADR-0011). A guild belongs to the platform, not to one game.
+  tag             String? // 2-5 characters shown beside member names; unique per university
+  visibility      String   @default("public") // public (anyone joins) | request (approval) | invite (invite only, unlisted)
+  emblem          Json? // { shape, fg, bg } from the emblem presets
+  status          String   @default("active") // active | suspended | disbanded
+  // What officers may do, set by the owner: { invite, approve, kick, edit }. null = the defaults.
+  permissions     Json?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   createdBy User              @relation("guildCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  // Legacy multi-guild memberships: kept as the historical record, no longer read (see GuildMember).
   members   GuildMembership[]
+  roster    GuildMember[]
+  requests  GuildRequest[]
+  events    GuildEvent[]
+  entries   EventEntry[]
+  weeks     GuildWeek[]
 
   @@unique([tenantId, slug])
+  @@unique([tenantId, tag])
   @@index([tenantId])
   @@map("guilds")
 }
@@ -263,4 +342,819 @@ model GuildMembership {
   @@index([tenantId, userId])
   @@index([guildId])
   @@map("guild_memberships")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Afterclass platform layer (ADR-0011, docs/PLATFORM.md). Shared by every game. A row carries
+// `tenant_id` where the university community is the boundary and `game_id` where a game is the
+// boundary; neither ever stands in for the other. Nothing here is read by a game's rules of play.
+// ---------------------------------------------------------------------------------------------
+
+// Ticket balance. `balance >= 0` is a CHECK constraint (migration), so no code path can overdraw.
+model Wallet {
+  userId         String   @id @map("user_id")
+  balance        Int      @default(0)
+  lifetimeEarned Int      @default(0) @map("lifetime_earned")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("wallets")
+}
+
+// Append-only ticket ledger (DB triggers reject UPDATE/DELETE). Every balance change is one row, and
+// `(user_id, idempotency_key)` makes a retried grant or spend a no-op that returns the first result.
+model LedgerEntry {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  delta          Int
+  balanceAfter   Int      @map("balance_after")
+  kind           String
+  refType        String?  @map("ref_type")
+  refId          String?  @map("ref_id")
+  idempotencyKey String   @map("idempotency_key")
+  memo           String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
+  @@index([userId, kind, refId], map: "ledger_entries_user_kind_ref_idx")
+  @@map("ledger_entries")
+}
+
+// A cosmetic. Catalog items are defined in code and synced by id; community items are created by
+// players and stay `pending` until a moderator publishes them. `art` is validated data that our own
+// renderer draws: never markup, a URL or anything executable.
+model Item {
+  id               String    @id
+  kind             String // avatar | frame | banner | title | collectible | emblem | reticle
+  name             String
+  description      String?
+  rarity           String    @default("common")
+  price            Int? // tickets; null = cannot be bought (reward only)
+  gameId           String?   @map("game_id")
+  source           String    @default("catalog") // catalog | community
+  art              Json
+  status           String    @default("active") // active | retired | pending | rejected | removed
+  featured         Boolean   @default(false)
+  availableUntil   DateTime? @map("available_until")
+  maxSupply        Int?      @map("max_supply")
+  sold             Int       @default(0)
+  creatorUserId    String?   @map("creator_user_id")
+  tenantId         String?   @map("tenant_id")
+  reviewedByUserId String?   @map("reviewed_by_user_id")
+  reviewedAt       DateTime? @map("reviewed_at")
+  reviewNote       String?   @map("review_note")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  creator User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
+  owners  InventoryItem[]
+
+  @@index([status, kind])
+  @@index([creatorUserId])
+  @@index([tenantId, status, createdAt], map: "items_tenant_status_idx")
+  @@map("items")
+}
+
+model InventoryItem {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  itemId     String   @map("item_id")
+  source     String // purchase | reward | grant | creator
+  refId      String?  @map("ref_id")
+  acquiredAt DateTime @default(now()) @map("acquired_at")
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  item     Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  equipped EquippedItem[]
+
+  @@unique([userId, itemId])
+  @@map("inventory_items")
+}
+
+// One item per slot. The composite foreign key means a player can only ever equip what they own.
+model EquippedItem {
+  userId    String   @map("user_id")
+  slot      String
+  itemId    String   @map("item_id")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  owned InventoryItem @relation(fields: [userId, itemId], references: [userId, itemId], onDelete: Cascade)
+
+  @@id([userId, slot])
+  @@map("equipped_items")
+}
+
+model UserAchievement {
+  userId        String   @map("user_id")
+  achievementId String   @map("achievement_id")
+  unlockedAt    DateTime @default(now()) @map("unlocked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, achievementId])
+  @@index([achievementId])
+  @@map("user_achievements")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  type      String
+  data      Json
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model Block {
+  blockerUserId String   @map("blocker_user_id")
+  blockedUserId String   @map("blocked_user_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("blockBlocker", fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blocked User @relation("blockBlocked", fields: [blockedUserId], references: [id], onDelete: Cascade)
+
+  @@id([blockerUserId, blockedUserId])
+  @@index([blockedUserId])
+  @@map("blocks")
+}
+
+// Guild roster. The unique index is the rule: one guild per player per university.
+model GuildMember {
+  id       String   @id @default(cuid())
+  tenantId String   @map("tenant_id")
+  guildId  String   @map("guild_id")
+  userId   String   @map("user_id")
+  role     String   @default("member") // owner | officer | member
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([guildId])
+  @@map("guild_members")
+}
+
+// One closed week of a guild on the guild board, written once when the week ends (LEADERBOARDS.md
+// §Guild progression). Only guilds that scored that week get a row. Rewritten only when a score
+// correction flags it (`recount`).
+model GuildWeek {
+  tenantId      String   @map("tenant_id")
+  guildId       String   @map("guild_id")
+  weekStart     DateTime @map("week_start") @db.Date
+  score         Int
+  activeMembers Int      @map("active_members")
+  rank          Int
+  challengeMet  Boolean  @map("challenge_met")
+  recount       Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, weekStart])
+  @@index([tenantId, weekStart])
+  @@map("guild_weeks")
+}
+
+// An invitation (guild -> player) or a join request (player -> guild).
+model GuildRequest {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  guildId     String    @map("guild_id")
+  userId      String    @map("user_id")
+  kind        String // invite | request
+  status      String    @default("pending") // pending | accepted | declined | cancelled
+  actorUserId String?   @map("actor_user_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  decidedAt   DateTime? @map("decided_at")
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, userId, kind])
+  @@index([userId, status])
+  @@index([guildId, status])
+  @@map("guild_requests")
+}
+
+// Append-only guild history: who did what to whom (DB triggers reject UPDATE/DELETE).
+model GuildEvent {
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  guildId      String   @map("guild_id")
+  actorUserId  String?  @map("actor_user_id")
+  targetUserId String?  @map("target_user_id")
+  type         String
+  data         Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Restrict)
+
+  @@index([guildId, createdAt])
+  @@map("guild_events")
+}
+
+// A new account's single referrer. The unique `referred_user_id` is the rule: one referrer, ever.
+model PlatformReferral {
+  id             String    @id @default(cuid())
+  referrerUserId String    @map("referrer_user_id")
+  referredUserId String    @unique @map("referred_user_id")
+  status         String    @default("pending") // pending | qualified | void
+  gameId         String?   @map("game_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  qualifiedAt    DateTime? @map("qualified_at")
+
+  referrer User @relation("platformReferrer", fields: [referrerUserId], references: [id], onDelete: Restrict)
+  referred User @relation("platformReferred", fields: [referredUserId], references: [id], onDelete: Restrict)
+
+  @@index([referrerUserId, status])
+  @@map("platform_referrals")
+}
+
+// A player brought into one game instance. Unique per (game, instance, player): it resets with the
+// instance and never double counts.
+model GameReferral {
+  id             String    @id @default(cuid())
+  gameId         String    @map("game_id")
+  instanceId     String    @map("instance_id")
+  referrerUserId String    @map("referrer_user_id")
+  referredUserId String    @map("referred_user_id")
+  status         String    @default("pending")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  qualifiedAt    DateTime? @map("qualified_at")
+
+  referrer User @relation("gameReferrer", fields: [referrerUserId], references: [id], onDelete: Restrict)
+  referred User @relation("gameReferred", fields: [referredUserId], references: [id], onDelete: Restrict)
+
+  @@unique([gameId, instanceId, referredUserId])
+  @@index([referrerUserId, gameId, instanceId, status])
+  @@map("game_referrals")
+}
+
+// A player has played this instance of this game (Quad: one canvas term).
+model GameParticipation {
+  userId     String   @map("user_id")
+  gameId     String   @map("game_id")
+  instanceId String   @map("instance_id")
+  tenantId   String   @map("tenant_id")
+  firstAt    DateTime @default(now()) @map("first_at")
+  lastAt     DateTime @default(now()) @map("last_at")
+  // The player's points in this season: the tally that season and all-time scoreboards read.
+  score      Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, gameId, instanceId])
+  @@index([gameId, instanceId])
+  @@index([tenantId, gameId])
+  @@map("game_participation")
+}
+
+// A temporary, non-power effect a game granted a player (e.g. a ticket-yield multiplier).
+model GameBuff {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  gameId     String   @map("game_id")
+  instanceId String   @map("instance_id")
+  kind       String
+  value      Int
+  sourceKey  String   @map("source_key")
+  startsAt   DateTime @default(now()) @map("starts_at")
+  expiresAt  DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, sourceKey])
+  @@index([userId, gameId, expiresAt])
+  @@map("game_buffs")
+}
+
+model TutorialCompletion {
+  userId      String   @map("user_id")
+  gameId      String   @map("game_id")
+  tutorialId  String   @map("tutorial_id")
+  version     Int
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gameId, tutorialId, version])
+  @@map("tutorial_completions")
+}
+
+// A moderator removed a player from one board ("*" = every board). Lifting keeps the record.
+model LeaderboardExclusion {
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  userId          String    @map("user_id")
+  boardId         String    @default("*") @map("board_id")
+  reason          String
+  createdByUserId String    @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  liftedAt        DateTime? @map("lifted_at")
+  liftedByUserId  String?   @map("lifted_by_user_id")
+  liftReason      String?   @map("lift_reason")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("leaderboard_exclusions")
+}
+
+// A player's report about platform content: an item, a guild or a profile.
+model ContentReport {
+  id               String    @id @default(cuid())
+  tenantId         String    @map("tenant_id")
+  reporterUserId   String    @map("reporter_user_id")
+  targetType       String    @map("target_type") // item | guild | player
+  targetId         String    @map("target_id")
+  reason           String // abuse | impersonation | copyright | spam | other
+  note             String?
+  status           String    @default("open") // open | resolved | dismissed
+  resolvedByUserId String?   @map("resolved_by_user_id")
+  resolvedAt       DateTime? @map("resolved_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  reporter User @relation(fields: [reporterUserId], references: [id], onDelete: Restrict)
+
+  @@unique([reporterUserId, targetType, targetId])
+  @@index([tenantId, status, createdAt])
+  @@map("content_reports")
+}
+
+// A competitive event. `entry_fee_cents` and `cash_prize_cents` exist so the rule is explicit in
+// the data: the API rejects any non-zero value while real-money events are disabled (ADR-0011).
+model Event {
+  id                   String    @id @default(cuid())
+  tenantId             String    @map("tenant_id")
+  slug                 String
+  gameId               String?   @map("game_id")
+  title                String
+  description          String
+  format               String // leaderboard | bracket
+  entryKind            String    @default("solo") @map("entry_kind") // solo | guild
+  status               String    @default("draft") // draft | published | cancelled | completed
+  registrationOpensAt  DateTime  @map("registration_opens_at")
+  registrationClosesAt DateTime  @map("registration_closes_at")
+  startsAt             DateTime  @map("starts_at")
+  endsAt               DateTime  @map("ends_at")
+  capacity             Int?
+  eligibility          Json?
+  scoring              Json
+  prizes               Json
+  entryFeeCents        Int       @default(0) @map("entry_fee_cents")
+  cashPrizeCents       Int       @default(0) @map("cash_prize_cents")
+  createdByUserId      String    @map("created_by_user_id")
+  finalizedAt          DateTime? @map("finalized_at")
+  // Only a major event may ask for a text before it starts.
+  major                Boolean   @default(false)
+  // Each set once: the bracket was drawn, the reminder texts were asked for, the start was announced.
+  seededAt             DateTime? @map("seeded_at")
+  remindedAt           DateTime? @map("reminded_at")
+  startedAt            DateTime? @map("started_at")
+  // Set once registration has closed and every guild entry's roster has been stored.
+  rosteredAt           DateTime? @map("rostered_at")
+  // Set when it is published: a draft cancelled before then stays hidden from players.
+  publishedAt          DateTime? @map("published_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entries EventEntry[]
+  matches EventMatch[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, startsAt])
+  @@map("events")
+}
+
+model EventEntry {
+  id                 String   @id @default(cuid())
+  eventId            String   @map("event_id")
+  userId             String?  @map("user_id")
+  guildId            String?  @map("guild_id")
+  registeredByUserId String   @map("registered_by_user_id")
+  status             String   @default("registered") // registered | withdrawn | forfeit | disqualified
+  seed               Int?
+  score              Int?
+  rank               Int?
+  note               String?
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  event   Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User?              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guild   Guild?             @relation(fields: [guildId], references: [id], onDelete: Restrict)
+  members EventEntryMember[]
+
+  @@unique([eventId, userId])
+  @@unique([eventId, guildId])
+  @@index([eventId, status])
+  @@map("event_entries")
+}
+
+// A guild entry's roster when registration closed: written once, never changed. Results, prizes,
+// notices and achievements read it, so leaving the guild later takes nobody out of the event.
+model EventEntryMember {
+  entryId String @map("entry_id")
+  userId  String @map("user_id")
+
+  entry EventEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, userId])
+  @@index([userId])
+  @@map("event_entry_members")
+}
+
+model EventMatch {
+  id               String    @id @default(cuid())
+  eventId          String    @map("event_id")
+  round            Int
+  slot             Int
+  entryAId         String?   @map("entry_a_id")
+  entryBId         String?   @map("entry_b_id")
+  winnerEntryId    String?   @map("winner_entry_id")
+  scoreA           Int?      @map("score_a")
+  scoreB           Int?      @map("score_b")
+  status           String    @default("pending") // pending | ready | decided
+  reportedByUserId String?   @map("reported_by_user_id")
+  reportedAt       DateTime? @map("reported_at")
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, round, slot])
+  @@map("event_matches")
+}
+
+// A release announcement went to this player for this game (sent at most once).
+model ReleaseNotice {
+  userId String   @map("user_id")
+  gameId String   @map("game_id")
+  sentAt DateTime @default(now()) @map("sent_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gameId])
+  @@map("release_notices")
+}
+
+// One row per player, game and UTC day: the points a game reported for that player that day.
+// This is the platform's score rollup (weekly boards, streaks, challenges). A game is the source of
+// truth for its own scores and can rebuild its rows here at any time.
+model GameDay {
+  userId   String   @map("user_id")
+  gameId   String   @map("game_id")
+  day      DateTime @db.Date
+  tenantId String   @map("tenant_id")
+  score    Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, gameId, day])
+  @@index([tenantId, gameId, day])
+  @@map("game_days")
+}
+
+// A phone number waiting for its code. DC3 like the number itself; the code is stored hashed.
+model PhoneVerification {
+  userId          String   @id @map("user_id")
+  phoneE164       String   @map("phone_e164")
+  codeHash        String   @map("code_hash")
+  attempts        Int      @default(0)
+  sends           Int      @default(1)
+  windowStartedAt DateTime @map("window_started_at")
+  expiresAt       DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("phone_verifications")
+}
+
+// ---- Schools ("Add your school") ----
+// A university students asked for. It is NOT a tenant: a campus becomes playable only when a person
+// adds it to the tenant registry (@quad/config). A row appears the first time someone asks.
+model School {
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  // Slugs this school had before a rename, so links that were shared keep working.
+  aliases          String[]  @default([])
+  name             String
+  // The name folded for duplicate detection (schoolKey in @quad/config).
+  nameKey          String    @map("name_key")
+  status           String    @default("requested") // requested | eligible | approved | rejected
+  // Staff confirmed the school is real and that `domains` are its own.
+  verified         Boolean   @default(false)
+  // Email domains whose addresses count for this school. Candidates until `verified`.
+  domains          String[]  @default([])
+  // This school's own review threshold; null uses the configured default.
+  threshold        Int?
+  // Game ids planned for this campus.
+  launchGames      String[]  @default([]) @map("launch_games")
+  mergedIntoId     String?   @map("merged_into_id")
+  launchNotifiedAt DateTime? @map("launch_notified_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  mergedInto School?          @relation("schoolMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  mergedFrom School[]         @relation("schoolMerge")
+  interests  SchoolInterest[]
+
+  @@index([nameKey])
+  @@map("schools")
+}
+
+// One university address asking for one school. The address itself is not here: `emailHash` is a
+// keyed hash of it, unique across the table, so an address counts once, for one school, forever.
+model SchoolInterest {
+  id              String    @id @default(cuid())
+  schoolId        String    @map("school_id")
+  emailHash       String    @unique @map("email_hash")
+  // Only a confirmed address is counted.
+  verifiedAt      DateTime? @map("verified_at")
+  // SHA-256 of the mailed confirmation token, and when the link stops working.
+  tokenHash       String?   @unique @map("token_hash")
+  tokenExpiresAt  DateTime? @map("token_expires_at")
+  // Confirmation mails sent while the current link is alive (the resend cap).
+  sends           Int       @default(0)
+  // DC3 private. Stored only when the student asked for the launch notice; erased on unsubscribe,
+  // once the notice is sent, or when an unconfirmed request expires.
+  notifyEmail     String?   @map("notify_email")
+  notifyConsentAt DateTime? @map("notify_consent_at")
+  notifiedAt      DateTime? @map("notified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, verifiedAt])
+  @@index([tokenExpiresAt])
+  @@map("school_interests")
+}
+
+// What staff did, for the record. Append-only: the database rejects UPDATE and DELETE.
+model StaffAction {
+  id         String   @id @default(cuid())
+  /// The university it happened at; null for platform-wide work (schools).
+  tenantId   String?  @map("tenant_id")
+  actorId    String   @map("actor_id")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  details    Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("staff_actions")
+}
+
+// --- Texts (SMS): docs/NOTIFICATIONS.md. A verified phone is not consent; every category is its
+// own switch and starts off. ---
+
+// Which text categories a player turned on. No row means everything is off.
+model TextPreference {
+  userId     String    @id @map("user_id")
+  game       Boolean   @default(false)
+  event      Boolean   @default(false)
+  social     Boolean   @default(false)
+  release    Boolean   @default(false)
+  // The one "texts are on" confirmation went to the current number.
+  welcomedAt DateTime? @map("welcomed_at")
+  // Last text that carried the "Reply STOP" line (it goes out again every 30 days).
+  hintedAt   DateTime? @map("hinted_at")
+  // Permanent delivery failures in a row; three turn every category off.
+  failures   Int       @default(0)
+  // Last request by the signed-in player. Kept only for players with a row here.
+  seenAt     DateTime? @map("seen_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("text_preferences")
+}
+
+// Append-only (trigger in the migration): each time a category went on or off, and how.
+model TextConsent {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  category   String // game | event | social | release
+  granted    Boolean
+  source     String // settings | stop_keyword | phone_removed | staff | delivery_failed
+  // Opt-ins only: the disclosure the player was shown, and the address the request came from.
+  disclosure Int?
+  ip         String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("text_consents")
+}
+
+// Numbers that replied STOP. It belongs to the number, whoever holds it, until that phone says START.
+model TextStop {
+  phoneE164 String   @id @map("phone_e164")
+  stoppedAt DateTime @map("stopped_at")
+
+  @@map("text_stops")
+}
+
+// Every text asked for, sent or not: the queue, the delivery record, the spend and the measurements.
+// It never holds a phone number or a verification code.
+model TextMessage {
+  id           String    @id @default(cuid())
+  userId       String?   @map("user_id")
+  tenantId     String?   @map("tenant_id")
+  category     String // game | event | social | release | verify | service
+  kind         String
+  // Set once a request got past the duplicate check, so the same key is decided only once.
+  dedupeKey    String?   @map("dedupe_key")
+  body         String?
+  // Where the tracked link goes: a path on our own site, never a full address.
+  path         String?
+  linkCode     String?   @unique @map("link_code")
+  status       String // queued | sending | sent | delivered | failed | suppressed | expired
+  reason       String?
+  // What the provider or the carrier said when it failed.
+  errorCode    String?   @map("error_code")
+  significance Int       @default(0)
+  // Requests that share a batch key join one waiting text; `names` is who they are about.
+  batchKey     String?   @map("batch_key")
+  names        String[]  @default([])
+  // SHA-256 of the number, for per-number limits on codes and replies. A pseudonym, not anonymity.
+  toHash       String?   @map("to_hash")
+  // When it may go out; for a held-out text, when it would have.
+  dueAt        DateTime? @map("due_at")
+  expiresAt    DateTime? @map("expires_at")
+  attempts     Int       @default(0)
+  providerId   String?   @map("provider_id")
+  costMicros   Int       @default(0) @map("cost_micros")
+  sentAt       DateTime? @map("sent_at")
+  deliveredAt  DateTime? @map("delivered_at")
+  clickedAt    DateTime? @map("clicked_at")
+  // The player replied STOP within a day of this text.
+  stoppedAt    DateTime? @map("stopped_at")
+  // Judged once, a day later: did the player play in the 24 hours after it went (or would have gone)?
+  played       Boolean?
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
+  @@index([status, dueAt])
+  @@index([createdAt])
+  @@index([sentAt])
+  @@index([providerId])
+  @@index([toHash, createdAt])
+  @@map("text_messages")
+}
+
+// Provider webhook events already handled, so a redelivery does nothing.
+model TextWebhookEvent {
+  id         String   @id
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  @@index([receivedAt])
+  @@map("text_webhook_events")
+}
+
+// ---- Quad arcade gameplay (ADR-0012, docs/GAMEPLAY.md) ------------------------------------------
+
+// A tenant's changes to the default rules: only the keys an admin set, validated on every read.
+model QuadRules {
+  tenantId  String   @id @map("tenant_id")
+  overrides Json
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("quad_rules")
+}
+
+// One player's battery and power-ups on one canvas. No row means a full battery and nothing held.
+// Written only inside the canvas-serialized placement transaction, stamped with the database clock.
+// `refills` holds one [spentAtMs, backAtMs] pair per spent charge that is not back yet. Each pair is
+// written when its charge is spent and never rewritten: charges come back independently.
+model QuadPlayerState {
+  canvasId        String    @map("canvas_id")
+  userId          String    @map("user_id")
+  tenantId        String    @map("tenant_id")
+  refills         Json      @default("[]")
+  spentAt         DateTime? @map("spent_at")
+  placements      Int       @default(0)
+  powerups        String[]
+  freeAt          DateTime? @map("free_at")
+  supplyEventId   String?   @map("supply_event_id")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([canvasId, userId])
+  @@index([canvasId, spentAt])
+  @@map("quad_player_state")
+}
+
+// A block closed to painting for a while. Rows are kept after they end: the relock rule reads them.
+model QuadShield {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  canvasId  String   @map("canvas_id")
+  userId    String   @map("user_id")
+  x         Int
+  y         Int
+  w         Int
+  h         Int
+  startsAt  DateTime @map("starts_at")
+  endsAt    DateTime @map("ends_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([canvasId, endsAt])
+  @@map("quad_shields")
+}
+
+// A Second Wind or a Shield spent, once per idempotency key: the replay record for those two
+// commands. (A Burst is a placement; its record is the placement's own events.)
+model QuadPowerupUse {
+  id             String   @id @default(cuid())
+  tenantId       String   @map("tenant_id")
+  canvasId       String   @map("canvas_id")
+  userId         String   @map("user_id")
+  kind           String
+  idempotencyKey String   @map("idempotency_key")
+  detail         Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([canvasId, createdAt])
+  @@map("quad_powerup_uses")
+}
+
+// An event the director or an admin started or scheduled. Power Hour and the Finale follow the
+// calendar and are computed, not stored. `params` holds the numbers the event was created with.
+model QuadEvent {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  canvasId    String    @map("canvas_id")
+  kind        String
+  source      String
+  announcedAt DateTime  @map("announced_at")
+  startsAt    DateTime  @map("starts_at")
+  endsAt      DateTime  @map("ends_at")
+  params      Json
+  zoneX       Int?      @map("zone_x")
+  zoneY       Int?      @map("zone_y")
+  zoneW       Int?      @map("zone_w")
+  zoneH       Int?      @map("zone_h")
+  major       Boolean   @default(false)
+  createdBy   String?   @map("created_by")
+  cancelledAt DateTime? @map("cancelled_at")
+  // Director events: the earliest the next one may start (gap plus this event's random jitter).
+  notBefore   DateTime? @map("not_before")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+
+  @@index([canvasId, endsAt])
+  @@map("quad_events")
+}
+
+// One row per canvas per minute: what the director saw, what it decided and why. The primary key
+// is also the lock: of several API nodes, only the one whose insert lands acts on that minute.
+model QuadDirectorDecision {
+  canvasId  String   @map("canvas_id")
+  minute    DateTime
+  tenantId  String   @map("tenant_id")
+  fired     String?
+  reason    String
+  inputs    Json
+  eventId   String?  @map("event_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+
+  @@id([canvasId, minute])
+  @@map("quad_director_decisions")
 }
