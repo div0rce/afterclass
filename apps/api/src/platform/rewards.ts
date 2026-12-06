@@ -36,6 +36,15 @@ export interface RewardsConfig {
     /** ...to unlock this many tickets, and the game's own reward (Quad: Rally, whose numbers are in Quad's rules, docs/GAMEPLAY.md). */
     readonly gameTickets: number;
   };
+  /** The campus ambassador bonus (docs/AMBASSADORS.md), on top of `referral.referrer`. */
+  readonly ambassador: {
+    /** Tickets for each real sign-up that plays. */
+    readonly tickets: number;
+    /** Granted with the first real sign-up. */
+    readonly itemId: string;
+    /** Most sign-ups paid per ambassador per term. */
+    readonly termCap: number;
+  };
   readonly creator: {
     /** Creator's share of each community sale, in basis points (7000 = 70%). */
     readonly shareBps: number;
@@ -82,6 +91,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     gameGoal: 3,
     gameTickets: 150,
   },
+  ambassador: { tickets: 100, itemId: 'frm_ambassador', termCap: 50 },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
   guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200, challengeMembers: 3 },
   retention: {

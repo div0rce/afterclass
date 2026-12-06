@@ -33,6 +33,7 @@ not your school, and we have no access to your education records.
 | **Event entries**: your entry, seed, score, rank and bracket results, and any staff note on your entry | Events and brackets | Signed-in players at your school. A staff note: only you and staff |
 | **Your scores in every game** (points per day and per season, first and last played) and your ranks | Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2) | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
 | **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards, and growth measurement (see §2) | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
+| **Campus ambassador applications**: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided | The ambassador program (see `AMBASSADORS.md`) | Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school's ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school |
 | **Tickets**: your balance and the full history of every ticket earned or spent, with its note (including a staff reason) | Running the ticket economy | You, and admins at your school. Never shown on your profile |
 | **Your streak**: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid | Streaks, freezes, daily tasks and the comeback bonus (see `RETENTION.md`) | Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history |
 | **Your locker**: the items you own and the ones you wear | Cosmetics | What you own: only you. What you wear: on your player card |
@@ -133,6 +134,8 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   honored even if the number is removed from the account.
 - **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
 - **Your streak:** kept with your account, one record that each play overwrites.
+- **Ambassador applications, including the reason you wrote:** kept with your account, one record per term.
+  A staff decision about one is also on the staff record (see below).
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
   account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
@@ -226,6 +229,8 @@ notice in the app or email you. When a new game opens, this policy will say what
     card, profile visibility, friend-request and activity settings.
   - `apps/api/src/platform/social.ts`, `guilds.ts`, `events.ts`, `scores.ts` and `invites.ts`: friends,
     blocks, search, guilds and their history log, events, scoreboards and exclusions, invites.
+  - `AMBASSADORS.md` and `apps/api/src/platform/ambassadors.ts`: ambassador applications, the reason, the
+    profile badge, the campus board and the certificate.
   - `ECONOMY.md`, `WORKSHOP.md` and ADR-0011: tickets, the append-only ledger, shop, locker,
     achievements, Workshop review and earnings; no real money.
   - `GAMEPLAY.md` and `packages/db/prisma/schema.prisma`: Quad's placements, arcade state and stats.

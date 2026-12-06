@@ -10,14 +10,15 @@ export function serverApiOrigin(env: Record<string, string | undefined> = proces
 
 /**
  * GET an API path as `host` would: the API picks the tenant by the Host header, which fetch() will not
- * let us set, so this goes through node:http. Resolves null on any failure or timeout.
+ * let us set, so this goes through node:http. Resolves null on any failure or timeout. `cookie` is
+ * passed on only for a player's own read (their certificate), never for a public preview.
  */
-export function getJsonAs(host: string, path: string, timeoutMs = 1500): Promise<unknown> {
+export function getJsonAs(host: string, path: string, timeoutMs = 1500, cookie?: string): Promise<unknown> {
   const origin = serverApiOrigin();
   if (!origin) return Promise.resolve(null);
   return new Promise((resolve) => {
     const url = new URL(path, `${origin}/`);
-    const req = (url.protocol === 'https:' ? https : http).get(url, { headers: { host, accept: 'application/json' }, timeout: timeoutMs }, (res) => {
+    const req = (url.protocol === 'https:' ? https : http).get(url, { headers: { host, accept: 'application/json', ...(cookie ? { cookie } : {}) }, timeout: timeoutMs }, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
         resolve(null);

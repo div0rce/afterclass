@@ -14,7 +14,7 @@ type Env = Record<string, string | undefined>;
 /** Pages that live on the platform root. */
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
-  '/events', '/invite', '/workshop', '/settings', '/admin', '/notifications', '/schools', '/you',
+  '/events', '/invite', '/ambassadors', '/workshop', '/settings', '/admin', '/notifications', '/schools', '/you',
   '/terms', '/privacy',
 ] as const;
 

@@ -55,6 +55,7 @@ override and restart the API. A file that cannot be read falls back to the defau
 | Finishing a game's tutorial, once per version | `tutorial` | 50 | `tutorial` |
 | A friend you invited plays for the first time | `referral.platform` | 200 | `referral.referrer` |
 | Your own first play, if you joined through a link | `referral.welcome` | 100 | `referral.referred` |
+| A student you brought, as a campus ambassador, plays before the term ends (on top of `referral.platform`) | `ambassador.signup` | 100, at most 50 a term | `ambassador.tickets`, `ambassador.termCap` (`AMBASSADORS.md` §5) |
 | Lifetime invite milestones | `referral.milestone` | 100, 300, 1,000, 2,500 at 1, 3, 10, 25 friends | `referral.milestones` |
 | A game's invite goal, once per season | `referral.game` | 150 | `referral.gameTickets` |
 | A prize in a free event | `event.prize` | set per finishing place on each event by an admin, up to 100,000 a player | — (`EVENTS.md` §6) |
@@ -72,7 +73,7 @@ the play itself, not of the moment the server got round to paying it.
 First run and tutorials are paid by `apps/api/src/platform/onboarding.ts` and invites by
 `packages/db/src/platform/invites.ts` (`INVITES.md` §3 and §4). Both call `applyLedger` with a key
 that names the payment, so each is paid once, and neither is counted against the daily cap. The
-milestone items (`frm_ringleader`, `ttl_headliner`, `bnr_marquee`) are catalog items with no price,
+milestone items (`frm_ringleader`, `ttl_headliner`, `bnr_marquee`) and the ambassador frame (`frm_ambassador`) are catalog items with no price,
 added to the inventory with source `reward`. The reward table also holds the amount for phone
 verification, paid by the part of the platform that owns that flow, through the same ledger.
 
@@ -127,6 +128,7 @@ what it refers to (`refType`, `refId`) and a short memo shown in the player's hi
 | Daily task | `daily:<campus day>:<goal>` | One payment per task per campus day, however often the plays that reach it are reported or race. |
 | Comeback bonus | `comeback:<last day played before the absence>` | One bonus per absence. The streak row also records the day it was paid, which enforces the 30-day spacing. |
 | Streak freeze | `freeze:<Idempotency-Key header>` | A retried purchase charges once and answers with the first balance. |
+| Ambassador bonus | `ambassador:signup:<invited user id>` | One bonus per student brought in, however their first plays race. |
 | Event prize | `event:<event>:<entry>` | One prize per player per entry, however often results are made final. A guild entry pays each member of its roster under the same key. |
 
 ## 5. Buying

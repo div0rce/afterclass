@@ -43,6 +43,8 @@ A code that does not exist, belongs to a player of another university, or names 
 
 Default milestones: 1 friend (100), 3 (300 and the frame `frm_ringleader`), 10 (1,000 and the title `ttl_headliner`), 25 (2,500 and the banner `bnr_marquee`). The three items are in the first-party catalog (`apps/api/src/platform/catalog.ts`) with no price: they are earned, never sold, and the shop shows how. An item is added to the inventory once, with source `reward`, so it appears in the locker like anything else a player owns. A milestone's tickets are paid even if its item is missing from the `items` table (a reward table pointing at an item that was never synced); the item is granted the next time an invite of theirs qualifies and it exists. Both players get a notification (`invite.welcome`, `invite.joined`, and `invite.milestone` per milestone).
 
+**Campus ambassadors.** When the inviter is an active campus ambassador and the invite was recorded after their approval, the same transaction also pays the ambassador bonus (`ambassador.signup`, key `ambassador:signup:<invited user id>`) and, with the first, the Ambassador frame; capped per term. The link and the rules above are unchanged: an ambassador's link is this link (`AMBASSADORS.md`).
+
 Every payment goes through `applyLedger` (`ECONOMY.md` §3) with the key above, and the ledger is unique per player and key. A replay, a retry or a second worker lands on the same entry and pays nothing. Nothing here writes a balance any other way. Each entry carries a memo, so the ticket history in the locker says what it was.
 
 ## 4. Game invites (per game, per season)

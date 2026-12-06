@@ -198,6 +198,16 @@ export default function TermsPage(): React.ReactElement {
             most one inviter, ever. You can&apos;t invite yourself, and invites are limited per day. Rewards may be
             voided if you aren&apos;t in good standing.
           </li>
+          <li id="ambassadors">
+            <strong>Campus ambassadors:</strong> you can apply to be a campus ambassador for a term; staff at your
+            school approve or decline. Ambassadors are players, not employees, contractors or agents of Afterclass:
+            there is no pay in money, no hours and nothing you have to do. You earn tickets and a cosmetic when
+            someone who signed up through your invite link plays, up to a limit per term. Share your link in your
+            own words; don&apos;t spam, don&apos;t pay or pressure anyone to sign up, and don&apos;t promise anything
+            Afterclass doesn&apos;t offer. Staff may end an ambassadorship that breaks these rules; tickets already
+            earned stay yours. A certificate is issued after a term with at least one sign-up who played, and states
+            only the real numbers.
+          </li>
           <li>
             <strong>Scoreboards:</strong> every game ranks its players. Quad&apos;s pixels-placed and still-standing
             boards are public; other boards are seen by signed-in players at your school. There is no opt-out from

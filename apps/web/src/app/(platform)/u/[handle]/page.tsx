@@ -222,6 +222,11 @@ export default function ProfilePage(): ReactElement {
                   <p className="ac-crest-sub">
                     {card.displayName ? <span>@{card.handle}</span> : null}
                     {card.title ? <span className="ac-title">{card.title}</span> : null}
+                    {profile.ambassador ? (
+                      <Link className="ac-amb-badge" href="/ambassadors" title={`Campus ambassador, ${profile.ambassador.term}`}>
+                        <Sprite name="crown" size={14} /> Ambassador
+                      </Link>
+                    ) : null}
                   </p>
                 </div>
                 <div className="ac-crest-actions">

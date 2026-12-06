@@ -226,6 +226,8 @@ export interface PlayerProfile {
   readonly bio?: string;
   readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: GuildRole };
   readonly friends?: number;
+  /** A campus ambassador this term (docs/AMBASSADORS.md): the term's name, while it lasts. */
+  readonly ambassador?: { readonly term: string };
   readonly games?: readonly ProfileGame[];
   /** What they have unlocked: counts, points and the newest few. */
   readonly achievements?: {
@@ -1150,3 +1152,4 @@ export * from './growth.js';
 export * from './growth-report.js';
 export * from './live.js';
 export * from './streaks.js';
+export * from './ambassadors.js';

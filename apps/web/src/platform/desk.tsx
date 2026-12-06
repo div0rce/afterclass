@@ -8,7 +8,7 @@ import './admin.css';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { api, useApi, type Loaded } from './api';
 import { ItemArt, Sprite, type SpriteName } from './pixels';
 import { usePlayer } from './player';
@@ -277,6 +277,7 @@ const DOORS: readonly Door[] = [
   { key: 'tickets', href: '/admin/tickets', label: 'Tickets', what: "A player's ledger. Grant, take back, refund.", icon: 'ticket', room: 'shop', admin: true },
   { key: 'scores', href: '/admin/scores', label: 'Scores', what: 'Who is off the boards, and why.', icon: 'trophy', room: 'scores' },
   { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'shield', room: 'schools' },
+  { key: 'ambassadors', href: '/admin/ambassadors', label: 'Ambassadors', what: 'Applications to be a campus ambassador, and who is one.', icon: 'crown', room: 'ambassadors', admin: true },
   { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },
   { key: 'texts', href: '/admin/texts', label: 'Texts', what: 'What was sent and what it cost. Estimates.', icon: 'mail', room: 'invite', admin: true },
   { key: 'quad', href: '/moderation/quad', label: 'Quad rules', what: 'The emergency switch, events, abilities and their numbers.', icon: 'gear', room: 'games', admin: true, game: true },
@@ -285,6 +286,7 @@ const DOORS: readonly Door[] = [
 
 function Doors({ admin }: { readonly admin: boolean }): ReactElement {
   const reports = useApi<platform.StaffReportsResponse>('/api/v1/staff/reports');
+  const applications = useApi<platform.StaffAmbassadorsResponse>(admin ? '/api/v1/staff/ambassadors?status=pending' : null);
   const queue = useApi<platform.StaffWorkshopResponse>('/api/v1/staff/workshop');
   const events = useApi<platform.StaffEventsResponse>('/api/v1/staff/events');
   // What is waiting behind a door, when the door has a queue.
@@ -292,6 +294,7 @@ function Doors({ admin }: { readonly admin: boolean }): ReactElement {
     reports: reports.data ? [reports.data.reports.length, 'open'] : undefined,
     workshop: queue.data ? [queue.data.items.length, 'to review'] : undefined,
     events: events.data ? [events.data.events.filter((e) => e.state === 'ended').length, 'need results'] : undefined,
+    ambassadors: applications.data ? [applications.data.ambassadors.length, 'to review'] : undefined,
   };
   return (
     <>
@@ -1123,6 +1126,120 @@ function TextsDesk(): ReactElement {
   );
 }
 
+// ---- Ambassadors ---------------------------------------------------------------------------------------
+
+const AMB_STATES = [
+  { value: 'pending', label: 'To review' },
+  { value: 'active', label: 'Ambassadors' },
+  { value: 'declined', label: 'Declined' },
+  { value: 'removed', label: 'Ended' },
+] as const;
+
+function AmbassadorsDesk(): ReactElement {
+  const [status, setStatus] = useState<platform.AmbassadorState>('pending');
+  const path = `/api/v1/staff/ambassadors?status=${status}`;
+  const list = useApi<platform.StaffAmbassadorsResponse>(path);
+  const { busy, said, act } = useAct(list.reload);
+  const { ask, dialog } = useAsk();
+  const step = (id: string, action: 'approve' | 'decline' | 'remove', reason: string, done: string) =>
+    act(id, 'POST', `/api/v1/staff/ambassadors/${seg(id)}/${action}`, reason ? { reason } : {}, done);
+  const rows = list.data?.ambassadors ?? [];
+  return (
+    <>
+      <Pills label="Which ambassadors" value={status} onChange={setStatus} options={AMB_STATES} />
+      <Gate loading={list.data === undefined} error={list.error}>
+        {rows.length === 0 ? (
+          <Empty icon="crown" title={status === 'pending' ? 'No applications waiting' : 'Nobody here'}>
+            Players apply from the Ambassadors page with a short reason. Approving starts counting their invite link for the term; it never pays money.
+          </Empty>
+        ) : (
+          <ul className="ad-stack">
+            {rows.map((row) => (
+              <li key={row.id} className="ac-card ad-report">
+                <p className="ad-report-head">
+                  <span className="ac-tag">{platformTerm(row.term)}</span>
+                  <span className="ac-dim ac-small">
+                    applied <time dateTime={row.appliedAt}>{timeAgo(row.appliedAt)}</time>
+                  </span>
+                </p>
+                <PlayerChip card={row.card} size={48} />
+                <blockquote className="ad-quote">{row.reason}</blockquote>
+                {row.numbers ? (
+                  <p className="ac-dim ac-small">
+                    Link opened {count(row.numbers.opens)} · {count(row.numbers.signups)} signed up · {count(row.numbers.played)} played
+                  </p>
+                ) : null}
+                <div className="ac-actions">
+                  {row.status === 'pending' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="ac-btn ac-btn--small"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          ask({
+                            title: `Make @${row.card.handle} an ambassador?`,
+                            body: 'Their invite link starts counting now, until the term ends. They get the badge and earn tickets for students who play.',
+                            action: 'Approve',
+                            run: () => step(row.id, 'approve', '', `@${row.card.handle} is an ambassador.`),
+                          })
+                        }
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="ac-btn ac-btn--small ac-btn--quiet"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          ask({
+                            title: `Decline @${row.card.handle}?`,
+                            body: 'They are told the application was not accepted, without your reason. They can apply again next term.',
+                            action: 'Decline',
+                            tone: 'bad',
+                            reason: 'Why (kept on the staff record)',
+                            run: (why) => step(row.id, 'decline', why, 'Declined.'),
+                          })
+                        }
+                      >
+                        Decline
+                      </button>
+                    </>
+                  ) : null}
+                  {row.status === 'active' ? (
+                    <button
+                      type="button"
+                      className="ac-btn ac-btn--small ac-btn--bad"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        ask({
+                          title: `End @${row.card.handle}'s ambassadorship?`,
+                          body: 'The badge goes, their link stops counting for the program and no certificate is issued. Tickets they earned stay theirs.',
+                          action: 'End it',
+                          tone: 'bad',
+                          reason: 'Why (kept on the staff record)',
+                          run: (why) => step(row.id, 'remove', why, 'Ended.'),
+                        })
+                      }
+                    >
+                      End ambassadorship
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Gate>
+      <Toast said={said} />
+      {dialog}
+    </>
+  );
+}
+
+/** "Fall 2026" from a term label. */
+const platformTerm = (label: string): string => platform.termByLabel(label)?.name ?? label;
+
 // ---- Which room a path opens ---------------------------------------------------------------------------
 
 const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly lede: string; readonly icon: SpriteName; readonly adminOnly?: boolean; readonly body: () => ReactElement }>> = {
@@ -1131,6 +1248,7 @@ const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly 
   workshop: { title: 'Workshop review', lede: 'Look at every drawing before it is sold. You cannot review your own.', icon: 'pencil', body: WorkshopQueue },
   tickets: { title: 'Tickets', lede: 'Every ticket a player earned or spent. Each change needs a reason.', icon: 'ticket', adminOnly: true, body: TicketsDesk },
   scores: { title: 'Scores', lede: 'Take a player off a board, or put them back. Their plays are never deleted.', icon: 'trophy', body: ScoresDesk },
+  ambassadors: { title: 'Ambassadors', lede: 'Approve or decline applications. Every number is counted from invite records.', icon: 'crown', adminOnly: true, body: AmbassadorsDesk },
   growth: { title: 'Growth', lede: 'Sign-ups, first plays and returns, by week, source and invite.', icon: 'star', adminOnly: true, body: GrowthDesk },
   texts: { title: 'Texts', lede: 'What was sent, what it cost and whether it seemed to help.', icon: 'mail', adminOnly: true, body: TextsDesk },
   activity: { title: 'Activity', lede: 'Who did what, to what, and why. Newest first.', icon: 'clock', body: () => <ActivityList limit={100} paged /> },

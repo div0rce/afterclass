@@ -10,6 +10,7 @@
 import type { Conn, Db, Tx } from './shared.js';
 import { applyLedger, grantItem, lockWallets } from './economy.js';
 import { notify } from './progress.js';
+import { payAmbassador, type AmbassadorRewards } from './ambassadors.js';
 
 /**
  * Most invites one player's links may start in any 24 hours, counted per kind. Past it the invited
@@ -31,6 +32,8 @@ export interface InviteRewards {
   readonly milestones: ReadonlyArray<{ readonly count: number; readonly tickets: number; readonly itemId?: string }>;
   readonly gameGoal: number;
   readonly gameTickets: number;
+  /** The campus ambassador bonus on a real sign-up (docs/AMBASSADORS.md). Absent: none. */
+  readonly ambassador?: AmbassadorRewards;
 }
 
 /** What a game hands the inviter for a full season goal: a row in `game_buffs` its own rules read. */
@@ -136,7 +139,7 @@ export function invites(db: Db) {
 
   /** The new account became a real player: pay both sides and walk the inviter's lifetime track. */
   async function qualifyPlatform(
-    ref: { id: string; referrerUserId: string },
+    ref: { id: string; referrerUserId: string; createdAt: Date },
     input: { tenantId: string; userId: string; gameId: string; now: Date; rewards: InviteRewards },
   ): Promise<void> {
     const { rewards, now } = input;
@@ -163,6 +166,9 @@ export function invites(db: Db) {
         await applyLedger(tx, { userId: inviter, delta: rewards.referrer, kind: 'referral.platform', idempotencyKey: `referral:platform:${input.userId}`, refType: 'referral', refId: ref.id, memo: 'A friend you invited played' }, undefined, now);
       }
       await notify(tx, inviter, 'invite.joined', { handle: name.get(input.userId) ?? '', tickets: rewards.referrer });
+      if (rewards.ambassador) {
+        await payAmbassador(tx, { tenantId: input.tenantId, inviterId: inviter, invitedId: input.userId, referredAt: ref.createdAt, now, reward: rewards.ambassador });
+      }
 
       const count = await tx.platformReferral.count({ where: { referrerUserId: inviter, status: 'qualified' } });
       for (const m of rewards.milestones) {
@@ -216,7 +222,7 @@ export function invites(db: Db) {
   async function qualify(input: Season & { tenantId: string; userId: string; now: Date; rewards: InviteRewards; reward?: GameReward }): Promise<readonly string[]> {
     const { gameId, instanceId, userId } = input;
     const [lifetime, season] = await Promise.all([
-      db.platformReferral.findUnique({ where: { referredUserId: userId }, select: { id: true, referrerUserId: true, status: true } }),
+      db.platformReferral.findUnique({ where: { referredUserId: userId }, select: { id: true, referrerUserId: true, status: true, createdAt: true } }),
       db.gameReferral.findUnique({ where: { gameId_instanceId_referredUserId: { gameId, instanceId, referredUserId: userId } }, select: { id: true, referrerUserId: true, status: true, createdAt: true } }),
     ]);
     if (lifetime?.status === 'pending') await qualifyPlatform(lifetime, input);

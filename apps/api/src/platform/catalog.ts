@@ -1088,6 +1088,15 @@ export const CATALOG: readonly CatalogItem[] = [
     art: { type: 'frame', style: 'double', color: YELLOW, accent: RED },
   },
   {
+    id: 'frm_ambassador',
+    kind: 'frame',
+    name: 'Ambassador',
+    description: 'Someone you brought to Afterclass played. Earned by campus ambassadors.',
+    rarity: 'epic',
+    price: null,
+    art: { type: 'frame', style: 'notched', color: LIME, accent: YELLOW },
+  },
+  {
     id: 'frm_screen_glow',
     kind: 'frame',
     name: 'Screen Glow',

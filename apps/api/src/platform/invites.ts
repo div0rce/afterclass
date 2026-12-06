@@ -104,7 +104,7 @@ export async function qualifyInvites(platform: Platform, play: Play): Promise<vo
     gameId: play.gameId,
     instanceId: play.instanceId,
     now: play.at,
-    rewards: platform.rewards.referral,
+    rewards: { ...platform.rewards.referral, ambassador: platform.rewards.ambassador },
     ...(reward ? { reward } : {}),
   });
   // The play follow-up checks the player; an invite moves the inviter's numbers instead.

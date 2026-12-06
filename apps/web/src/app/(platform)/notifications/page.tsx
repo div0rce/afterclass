@@ -4,7 +4,7 @@
 // marks everything read, so the bell clears.
 import { useEffect, useRef, type ReactElement } from 'react';
 import Link from 'next/link';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
 import { Sprite, type SpriteName } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
@@ -32,6 +32,8 @@ const guildPage = (data: Data): string => (data['slug'] ? `/guilds/${seg(text(da
 
 const eventOf = (data: Data): string => text(data, 'title', 'An event');
 const eventPage = (data: Data): string => (data['slug'] ? `/events/${seg(text(data, 'slug'))}` : '/events');
+/** "Fall 2026" from a term label the server stored ("F26"). */
+const termName = (data: Data): string => platform.termByLabel(text(data, 'term'))?.name ?? 'this term';
 const note = (data: Data): string => (data['note'] ? `. Staff said: ${text(data, 'note')}` : '');
 
 const GUILD_ROLE: Readonly<Record<string, string>> = { owner: 'the owner', officer: 'an officer', member: 'a member' };
@@ -59,6 +61,10 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
     text: `${text(d, 'count')} ${Number(d['count']) === 1 ? 'friend you invited now plays' : 'friends you invited now play'}${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`,
     href: '/invite',
   }),
+  'ambassador.approved': (d) => ({ room: 'ambassadors', icon: 'crown', text: `You are a campus ambassador for ${termName(d)}. Your link is counting`, href: '/ambassadors' }),
+  'ambassador.declined': (d) => ({ room: 'ambassadors', text: `Your ambassador application for ${termName(d)} was not accepted`, href: '/ambassadors' }),
+  'ambassador.removed': (d) => ({ room: 'ambassadors', text: `Your ambassadorship for ${termName(d)} was ended by staff`, href: '/ambassadors' }),
+  'ambassador.signup': (d) => ({ room: 'ambassadors', icon: 'crown', text: `A student you brought played${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/ambassadors' }),
   'invite.goal': (d) => ({ room: 'invite', text: `Invite goal reached. Your reward is unlocked${tickets(d)}`, href: '/invite' }),
   'event.started': (d) => ({ room: 'events', text: `${eventOf(d)} has started. You are in`, href: eventPage(d) }),
   'event.results': (d) => ({
