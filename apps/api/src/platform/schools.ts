@@ -103,7 +103,7 @@ function launchSheet(row: SchoolRow): contracts.LaunchSheet {
       hosts: [`${row.slug}.localhost`],
       domains: [...row.domains],
       authProvider: { type: 'email-verification' },
-      theme: { hero: 'pixel-war' },
+      theme: {},
       palette: 'default',
       featureFlags: { readOnlyViewing: true, archiveVisibility: 'public' },
       termCadence: 'semester',

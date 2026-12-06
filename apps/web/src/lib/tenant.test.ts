@@ -11,7 +11,6 @@ describe('toPublicTenant', () => {
       slug: configured.slug,
       themePrimary: configured.theme.primary,
       palette: configured.palette,
-      hero: configured.theme.hero ?? null,
     });
   });
 });

@@ -116,7 +116,7 @@ body:has(.ac-root) {
   z-index: -1;
 }
 
-/* Quad's mural (shared with its own welcome page) fills the screen edge to edge. */
+/* Quad's mural fills the screen edge to edge. */
 .ac-hero-art .pixel-war-timelapse {
   position: absolute;
   inset: 0;
