@@ -15,7 +15,7 @@ cat > "$Q/env/bin/psql" <<'EOF'
 #!/usr/bin/env bash
 echo "psql $*" >> "$HOME/calls"
 case "$*" in
-  *_prisma_migrations*) case "$1" in *quad_restore_check*) cat "$HOME/got-migrations" ;; *) cat "$HOME/live-migrations" ;; esac ;;
+  *_prisma_migrations*) case "$1" in *quad_restore_check*) [ -f "$HOME/got-migrations" ] || exit 1; cat "$HOME/got-migrations" ;; *) cat "$HOME/live-migrations" ;; esac ;;
   *-XAtq*) case "$1" in *quad_restore_check*) cat "$HOME/got" ;; *) cat "$HOME/live" ;; esac ;;
 esac
 EOF
@@ -70,6 +70,11 @@ is "and the journal names the newer migration" "$(grep -c 'predates 1 migration(
 printf 'public.a|9\n' > "$T/got"
 run
 is "but more rows restored than live still fails" "$rc" 1
+printf 'public.a|5\n' > "$T/got"
+rm "$T/got-migrations"
+run
+is "a dump whose migration list cannot be read fails, though a table is missing" "$rc" 1
+is "and alerts once" "$(alerts)" 1
 cp "$T/live-migrations" "$T/got-migrations"
 
 echo 1 > "$T/restore-rc"

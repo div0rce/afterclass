@@ -43,7 +43,11 @@ got=$(counts "$scratch")
 # migration added. That is not a broken backup: a table live has and the dump lacks fails only when
 # the dump has every migration live has.
 migrations() { "$B/psql" "$1" -XAtq -v ON_ERROR_STOP=1 -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY 1"; }
-newer=$(comm -23 <(migrations "$DATABASE_URL") <(migrations "$scratch"))
+# Plain assignments, so a failed query (a dump with no _prisma_migrations) stops the check rather than
+# reading as "every migration is newer" and excusing every missing table.
+live_migrations=$(migrations "$DATABASE_URL")
+dump_migrations=$(migrations "$scratch")
+newer=$(comm -23 <(echo "$live_migrations") <(echo "$dump_migrations"))
 # ponytail: a table that live has legitimately shrunk since the dump (expired tokens deleted) reads
 # as a mismatch; the journal names it. The timer runs an hour after the nightly dump to keep that rare.
 diffs=$(awk -F'|' 'NR == FNR { live[$1] = $2; next }
