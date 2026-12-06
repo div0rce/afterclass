@@ -25,6 +25,8 @@ export function requestMessage(status: number): string {
       return "That address isn't from a university on Afterclass yet. Use your university email.";
     case 429:
       return 'Too many tries. Wait a minute, then ask again.';
+    case 503:
+      return "Sign-in email isn't working right now, so no link was sent. Try again later.";
     case 0:
       return "Can't reach Afterclass. Check your connection and try again.";
     default:

@@ -5,6 +5,7 @@ import { buildApp } from '../app.js';
 import { AuthService } from '../auth/auth-service.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryVerificationStore } from '../auth/verification-store.js';
+import { NullMailTransport } from '../auth/mail.js';
 
 const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
 const prisma = createPrismaClient({ connectionString: DATABASE_URL });
@@ -35,13 +36,13 @@ async function seed(): Promise<void> {
 }
 
 async function build(
-  over: { authRateLimit?: { limit: number; windowSec: number }; trustProxy?: boolean | string } = {},
+  over: { authRateLimit?: { limit: number; windowSec: number }; trustProxy?: boolean | string; noMail?: boolean } = {},
 ): Promise<{ app: Awaited<ReturnType<typeof buildApp>>; mail: CaptureMail }> {
   const sessions = new InMemorySessionStore();
   const mail = new CaptureMail();
   const service = new AuthService({
     verifications: new InMemoryVerificationStore(),
-    mail,
+    mail: over.noMail ? new NullMailTransport() : mail,
     repo,
     sessions,
     verificationTtlSeconds: 900,
@@ -114,6 +115,23 @@ describe('auth verification front-door (HTTP)', () => {
         payload: { email: 'me@gmail.com' },
       });
       expect(res.statusCode).toBe(403);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers 503, not "sent", when no mail provider is configured', async () => {
+    await seed();
+    const { app } = await build({ noMail: true });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/verify/request',
+        headers: { host: 'rutgers.localhost', 'content-type': 'application/json' },
+        payload: { email: 'me@rutgers.edu' },
+      });
+      expect(res.statusCode).toBe(503);
+      expect(res.json().error.message).toMatch(/not available/i);
     } finally {
       await app.close();
     }
