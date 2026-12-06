@@ -1351,3 +1351,52 @@ button.quad-just-placed__row {
     display: none;
   }
 }
+
+/* ----- The battery is spent (docs/INVITES.md): pass the invite link on, follow @afterclass.lol. ----- */
+.quad-session-share {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: var(--border-component) solid var(--ink);
+  background: var(--qa-tint2);
+  color: var(--ink);
+}
+.quad-session-share p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.quad-session-share__btn {
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border: var(--border-component) solid var(--ink);
+  box-shadow: var(--shadow-xs);
+  font-family: var(--font-pixel), var(--font-pixel-fallback);
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--ink);
+  cursor: pointer;
+}
+.quad-session-share__btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.quad-session-share__link {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.quad-session-share .ac-socials {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+}
+.quad-session-share .ac-social {
+  padding: 0 8px;
+  border: var(--border-component) solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}

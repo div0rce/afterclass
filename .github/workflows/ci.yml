@@ -53,6 +53,13 @@ jobs:
       - name: Quad invariant catalogue
         run: pnpm check:invariants
 
+      # Player-facing copy says nothing ADR-0015 rules out (fake scarcity, typed countdowns, pressure,
+      # "free" beside a price, ads worded as recommendations).
+      - name: Copy lint
+        run: |
+          node --test scripts/copy-lint.test.mjs
+          pnpm check:copy
+
       # The status page Worker (deploy/status) answers up, slow or down correctly.
       - name: Status page
         run: node --test deploy/status/worker.test.mjs

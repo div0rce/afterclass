@@ -103,6 +103,7 @@ export function growthReport({ rows, counters, withVisits, now }: ReportInput): 
     sources,
     invites: {
       opens: sum('invite_open'),
+      shares: Object.fromEntries(counters.filter((c) => c.metric === 'share').map((c) => [c.key, c.n])),
       signups: referred.length,
       played: played(referred),
       referred: returns(referred, today),

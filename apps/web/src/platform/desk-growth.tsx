@@ -151,6 +151,9 @@ export function GrowthDesk(): ReactElement {
                     ['Not invited: back on day 7', <Share key="o7" rate={data.invites.organic.d7} />],
                     ['Invited: back on day 30', <Share key="i30" rate={data.invites.referred.d30} />],
                     ['Not invited: back on day 30', <Share key="o30" rate={data.invites.organic.d30} />],
+                    ['Links shared from the invite room', count(data.invites.shares.invite ?? 0)],
+                    ['Links shared during sign-up', count(data.invites.shares.start ?? 0)],
+                    ['Links shared after playing', count(data.invites.shares.session ?? 0)],
                   ]}
                 />
               </Section>

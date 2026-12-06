@@ -24,6 +24,7 @@
     "dr:drill": "bash scripts/dr-drill.sh",
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:invariants": "node scripts/check-invariants.mjs",
+    "check:copy": "node scripts/copy-lint.mjs",
     "check:legacy-migration": "bash scripts/check-legacy-migration.sh"
   },
   "devDependencies": {
