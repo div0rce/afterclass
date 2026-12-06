@@ -1,5 +1,6 @@
 // @quad/db — growth measurement (docs/ANALYTICS.md §13): counts that name nobody, the campaign tags
-// an account arrived with, and the per-account facts the staff Growth report is computed from.
+// an account arrived with, and the per-account facts the staff Growth report is computed from. Every
+// read goes through the ops_* views, the same ones the read-only Ops MCP's login role can see.
 import type { Db } from './shared.js';
 
 /** One account in a growth report: when it signed up, how it arrived, and whether it played. */
@@ -8,8 +9,8 @@ export interface SignupRow {
   readonly createdAt: Date;
   readonly source: string | null;
   readonly campaign: string | null;
-  /** The inviter, when the account was created through an invite link. */
-  readonly referrerId: string | null;
+  /** Created through an invite link and credited to an inviter. */
+  readonly referred: boolean;
   readonly firstPlayAt: Date | null;
   /** Which of days 1, 7 and 30 after the sign-up day (UTC) the account played on. */
   readonly returned: readonly number[];
@@ -17,8 +18,16 @@ export interface SignupRow {
 
 export interface CounterRow {
   readonly metric: string;
-  readonly key: string;
+  /** A visit's tags; null for an invite open, whose key (a code) the view leaves out. */
+  readonly key: string | null;
   readonly n: number;
+}
+
+/** One day's counter, from the `ops_daily_counters` view: no invite code, only how many links. */
+export interface DailyCounterRow extends CounterRow {
+  readonly day: string;
+  readonly tenantId: string;
+  readonly links: number;
 }
 
 export function growth(db: Db) {
@@ -46,33 +55,35 @@ export function growth(db: Db) {
   /** Counters summed from `since` (a UTC day), for one campus or (null) every campus. */
   async function counters(since: string, tenantId: string | null): Promise<CounterRow[]> {
     return db.$queryRaw<CounterRow[]>`
-      SELECT metric, key, sum(n)::int AS n FROM daily_counters
+      SELECT metric, key, sum(n)::int AS n FROM ops_daily_counters
       WHERE day >= ${since}::date AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId})
       GROUP BY metric, key`;
   }
 
+  /** Each day's counters from `since`, newest first, optionally one campus and one metric. */
+  async function daily(since: string, tenantId: string | null, metric: string | null): Promise<DailyCounterRow[]> {
+    return db.$queryRaw<DailyCounterRow[]>`
+      SELECT to_char(day, 'YYYY-MM-DD') AS day, tenant_id AS "tenantId", metric, key, n, links FROM ops_daily_counters
+      WHERE day >= ${since}::date AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId}) AND (${metric}::text IS NULL OR metric = ${metric})
+      ORDER BY day DESC, tenant_id, metric, key NULLS FIRST`;
+  }
+
   /**
-   * Every account created since `since`, for one campus or (null) every campus. An account belongs
-   * to the campus of its first membership. "User"."createdAt" holds UTC without a zone, so its
-   * ::date is the UTC day; game_days.day is a UTC day too.
+   * Every account created since `since`, for one campus or (null) every campus, from the
+   * `ops_signups` view (its migration says how each column is made). "User"."createdAt" holds UTC
+   * without a zone, so its ::date is the UTC day; game_days.day is a UTC day too.
    * ponytail: one row per account, fine to ~100k sign-ups in a window; aggregate in SQL past that.
    */
   async function signups(since: string, tenantId: string | null): Promise<SignupRow[]> {
     return db.$queryRaw<SignupRow[]>`
-      SELECT m."tenantId" AS "tenantId", u."createdAt" AS "createdAt", u."signupSource" AS source, u."signupCampaign" AS campaign,
-        (SELECT r.referrer_user_id FROM platform_referrals r WHERE r.referred_user_id = u.id) AS "referrerId",
-        (SELECT min(p.first_at) FROM game_participation p WHERE p.user_id = u.id) AS "firstPlayAt",
-        ARRAY(SELECT DISTINCT (d.day - u."createdAt"::date)::int FROM game_days d
-              WHERE d.user_id = u.id AND d.day IN (u."createdAt"::date + 1, u."createdAt"::date + 7, u."createdAt"::date + 30)) AS returned
-      FROM "User" u
-      JOIN LATERAL (SELECT "tenantId" FROM "Membership" WHERE "userId" = u.id ORDER BY "createdAt" LIMIT 1) m ON true
-      WHERE u."createdAt" >= ${since}::date AND (${tenantId}::text IS NULL OR m."tenantId" = ${tenantId})`;
+      SELECT tenant_id AS "tenantId", created_at AS "createdAt", source, campaign, referred, first_play_at AS "firstPlayAt", returned
+      FROM ops_signups
+      WHERE created_at >= ${since}::date AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId})`;
   }
 
   async function campuses(): Promise<Array<{ id: string; title: string }>> {
-    const rows = await db.tenant.findMany({ select: { id: true, publicTitle: true }, orderBy: { publicTitle: 'asc' } });
-    return rows.map((r) => ({ id: r.id, title: r.publicTitle }));
+    return db.$queryRaw<Array<{ id: string; title: string }>>`SELECT id, title FROM ops_campuses ORDER BY title`;
   }
 
-  return { count, campusOfCode, setSource, counters, signups, campuses };
+  return { count, campusOfCode, setSource, counters, daily, signups, campuses };
 }

@@ -54,6 +54,60 @@ Each check comes out up, slow (over 2 s) or down (an error, a 4xx/5xx after redi
 
 To deploy, run `npx wrangler deploy deploy/status/worker.js --name afterclass-status --compatibility-date 2026-12-01 --domain status.afterclass.lol` while logged in to Cloudflare (`npx wrangler login`). That uploads the Worker and attaches the custom domain. `node --test deploy/status/worker.test.mjs` runs in CI's quality job.
 
+## 9b. Ops MCP (read-only growth numbers for a Claude session)
+
+`apps/ops-mcp` is a small MCP server, run over stdio by the operator's Claude Code (or any MCP client). It answers questions about growth and health with the same numbers the staff Growth page shows, and it cannot name a person or change anything.
+
+**Tools.** All read-only.
+
+| Tool | What it returns |
+| --- | --- |
+| `campuses` | Campus ids and titles, for the `campus` argument. |
+| `growth_funnel` | Visits, sign-ups, played once, back on day 1, 7 and 30, and the weekly sign-up cohorts. Arguments: `weeks` (1 to 52, default 12), `campus` (optional). |
+| `growth_sources` | The same per acquisition source: `invite`, `utm_source / campaign`, or `direct`. |
+| `invite_performance` | Invite link opens, sign-ups through a link, the share who played, day 7 and 30 return for invited and not-invited accounts. |
+| `daily_counters` | The day counters, newest first: `visit` by campaign tags, `invite_open` per campus with no code (`links` is how many links the count came from). Arguments: `days` (1 to 366, default 14), `campus`, `metric`. |
+| `experiments` | The register in `docs/EXPERIMENTS.md`, read from the file each call. Argument: `id` (e.g. `G-02`). |
+| `live_health` | `GET /readyz` on the API and the status page's `/json` (§9a), each with its HTTP status, time and JSON body. |
+
+The growth tools call the Growth report's own arithmetic (`growthReport` in `@quad/core`) over the same rows as `GET /api/v1/staff/growth`, so the two never disagree. Every share is `k` of `n` with its 95% range, as `ANALYTICS.md` §13.2 describes.
+
+**Why it cannot name anyone or write.** It connects as `afterclass_ops`, a login role that can `SELECT` from three views and nothing else: `ops_signups`, `ops_daily_counters` and `ops_campuses` (`ANALYTICS.md` §13.4). None of them has an account id, email, handle or invite code, so there is nothing to leak whatever a session asks. The role's sessions are read-only (`default_transaction_read_only`), and a statement stops after 10 seconds. The server itself runs only the fixed queries in `@quad/db` (no SQL tool), checks every argument against a short pattern, and sends a database error to its stderr, never to the client.
+
+**Create the role (once per database, by hand).** `deploy/sql/ops-readonly-role.sql`, run as the database owner after the migration that makes the views. Never in CI or a deploy, and not until the owner decides to give a Claude session these numbers:
+
+```sh
+psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f deploy/sql/ops-readonly-role.sql
+psql "$OWNER_DATABASE_URL" -c '\password afterclass_ops'   # asks for the password; only its hash is sent
+```
+
+Running the script again is safe: it resets the role's settings and grants and leaves the password alone. To take the access away: `REVOKE ALL ON ops_signups, ops_daily_counters, ops_campuses FROM afterclass_ops; ALTER ROLE afterclass_ops NOLOGIN;`.
+
+**Build and run.** `pnpm install --frozen-lockfile`, then `pnpm exec turbo run build --filter=ops-mcp`, which builds `@quad/core` and `@quad/db` first. The server reads:
+
+| Variable | |
+| --- | --- |
+| `OPS_DATABASE_URL` | Required. The database as `afterclass_ops`. From off the host, through the same tunnel as any other database session. |
+| `OPS_READYZ_URL` | Default `https://quad.afterclass.lol/readyz`. |
+| `OPS_STATUS_URL` | Default `https://status.afterclass.lol/json`. |
+| `OPS_EXPERIMENTS_PATH` | Default `docs/EXPERIMENTS.md` in this checkout. |
+
+**Add it to Claude Code.** Put the entry below in a `.mcp.json` that is not committed (or use `claude mcp add`). The connection string holds a password, so it lives in your shell environment, not in the file: Claude Code expands `${OPS_DATABASE_URL}` when it starts the server.
+
+```json
+{
+  "mcpServers": {
+    "afterclass-ops": {
+      "command": "node",
+      "args": ["/absolute/path/to/quad-canvas/apps/ops-mcp/dist/index.js"],
+      "env": { "OPS_DATABASE_URL": "${OPS_DATABASE_URL}" }
+    }
+  }
+}
+```
+
+Tests: `apps/ops-mcp/src/server.test.ts` (the protocol, argument checks, hidden errors, the register parser, the health probe) and `apps/ops-mcp/src/ops.integration.test.ts` (each tool's numbers against a real database, connected as a role made by the script above; load-test accounts left out; no id, email, handle or code in any output; the role reads the views and no table and cannot write).
+
 ## 10. Relationship to Deployment / Security / DR
 - **`DEPLOYMENT.md`:** deploy/rollback/migration mechanics the runbooks invoke.
 - **`SECURITY.md`:** incident-response levers + audit.

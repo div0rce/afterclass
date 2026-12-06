@@ -53,6 +53,7 @@ A **monorepo** (pnpm workspaces + Turborepo, see `TECH_BASELINE.md`) holding two
 | --- | --- | --- |
 | `apps/web` | App (Next.js) | Presentation: UI shell, canvas surface, profiles/leaderboards/replay views. **No business logic.** |
 | `apps/api` | App (Fastify) | Command handling, domain orchestration, event append, projection maintenance, REST + WebSocket transport, background jobs/cron, projector. |
+| `apps/ops-mcp` | Tool (Node, stdio) | Read-only MCP server for the operator's Claude sessions: growth numbers from the `ops_*` views, the experiment register and live health (`OPERATIONS.md` §9b). Not deployed; runs on the operator's machine. |
 | `@quad/core` | Library (pure) | **Canonical contracts** + domain logic with no I/O (see §7). |
 | `@quad/db` | Adapter | Persistence: schema, repositories, the event store + projection access. Owns Prisma; nobody else touches the DB directly. |
 | `@quad/realtime` | Adapter | WebSocket server/client helpers + Redis pub/sub fan-out + presence. |
