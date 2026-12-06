@@ -563,7 +563,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
   const countCurrentTermPlacements = async (tenantId: string, userId: string): Promise<number> => {
     const canvas = await findLatestCanvas(tenantId);
     if (!canvas) return 0;
-    return prisma.pixelEvent.count({ where: { tenantId, actorUserId: userId, type: 'PixelPlaced', canvasId: canvas.id } });
+    return prisma.pixelEvent.count({ where: { tenantId, actorUserId: userId, type: 'PixelPlaced', burstOf: null, canvasId: canvas.id } });
   };
   // Per-day placement counts over the last year (oldest→newest) for the contribution heatmap.
   const contributionHistogram = async (
@@ -573,7 +573,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     const rows = await prisma.$queryRaw<Array<{ day: string; count: number }>>`
       SELECT to_char(date_trunc('day', "created_at"), 'YYYY-MM-DD') AS day, count(*)::int AS count
       FROM pixel_events
-      WHERE tenant_id = ${tenantId} AND user_id = ${userId} AND type = 'PixelPlaced'
+      WHERE tenant_id = ${tenantId} AND user_id = ${userId} AND type = 'PixelPlaced' AND burst_of IS NULL
         AND "created_at" >= now() - interval '365 days'
       GROUP BY 1
       ORDER BY 1 ASC`;
@@ -584,7 +584,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
       const rows = await prisma.$queryRaw<Array<{ day: string }>>`
         SELECT to_char(date_trunc('day', "created_at"), 'YYYY-MM-DD') AS day
         FROM pixel_events
-        WHERE tenant_id = ${tenantId} AND user_id = ${userId} AND canvas_id = ${canvasId} AND type = 'PixelPlaced'
+        WHERE tenant_id = ${tenantId} AND user_id = ${userId} AND canvas_id = ${canvasId} AND type = 'PixelPlaced' AND burst_of IS NULL
         GROUP BY 1
         ORDER BY 1 ASC`;
       return rows.map((r) => r.day);
@@ -592,7 +592,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     const rows = await prisma.$queryRaw<Array<{ day: string }>>`
       SELECT to_char(date_trunc('day', "created_at"), 'YYYY-MM-DD') AS day
       FROM pixel_events
-      WHERE tenant_id = ${tenantId} AND user_id = ${userId} AND type = 'PixelPlaced'
+      WHERE tenant_id = ${tenantId} AND user_id = ${userId} AND type = 'PixelPlaced' AND burst_of IS NULL
       GROUP BY 1
       ORDER BY 1 ASC`;
     return rows.map((r) => r.day);
@@ -602,7 +602,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     const placementWhere = {
       tenantId,
       actorUserId: userId,
-      type: 'PixelPlaced',
+      type: 'PixelPlaced', burstOf: null,
       ...(canvasId ? { canvasId } : {}),
     };
     const [pixelsPlaced, survivingPixels, canvasGroups, favoriteGroups, days] = await Promise.all([
@@ -694,7 +694,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     const guildOf = new Map(activeMemberships.map((m) => [m.userId, m.guildId]));
     const counts = await prisma.pixelEvent.groupBy({
       by: ['actorUserId'],
-      where: { canvasId: canvas.id, type: 'PixelPlaced', actorUserId: { in: [...guildOf.keys()] } },
+      where: { canvasId: canvas.id, type: 'PixelPlaced', burstOf: null, actorUserId: { in: [...guildOf.keys()] } },
       _count: { _all: true },
     });
     for (const c of counts) {
@@ -729,7 +729,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     if (member.user.publicHandle === null) return null;
     const latestCanvas = await findLatestCanvas(tenantId);
     const [pixelsPlaced, currentTermPixelsPlaced, contributions, lifetimeStats, currentTermStats, recent] = await Promise.all([
-      prisma.pixelEvent.count({ where: { tenantId, actorUserId: member.userId, type: 'PixelPlaced' } }),
+      prisma.pixelEvent.count({ where: { tenantId, actorUserId: member.userId, type: 'PixelPlaced', burstOf: null } }),
       countCurrentTermPlacements(tenantId, member.userId),
       contributionHistogram(tenantId, member.userId),
       profileStats(tenantId, member.userId),
@@ -805,7 +805,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     },
 
     async countRecentPlacements(canvasId, since) {
-      return prisma.pixelEvent.count({ where: { canvasId, type: 'PixelPlaced', createdAt: { gte: since } } });
+      return prisma.pixelEvent.count({ where: { canvasId, type: 'PixelPlaced', burstOf: null, createdAt: { gte: since } } });
     },
 
     async listRecentCanvasPlacements(canvasId, limit) {
@@ -898,7 +898,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
       // Per-user placement counts for the term.
       const groups = await prisma.pixelEvent.groupBy({
         by: ['actorUserId'],
-        where: { canvasId: c.id, type: 'PixelPlaced' },
+        where: { canvasId: c.id, type: 'PixelPlaced', burstOf: null },
         _count: { _all: true },
       });
       const totalPlacements = groups.reduce((sum, g) => sum + g._count._all, 0);

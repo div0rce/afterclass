@@ -56,6 +56,8 @@ To add an achievement, add a line. If no existing stat counts what it asks for, 
 
 Days and streaks are counted in UTC from `game_days`, the same tally the weekly boards read.
 
+"Pixels placed" counts placements, not painted cells: a Burst is one, however many cells it paints (`GAMEPLAY.md` §4). "Pixels standing" counts cells.
+
 ## 3. The check
 
 `checkAchievements(platform, tenantId, userId)` reads the player's stats and what they already hold, unlocks whatever is earned, and repeats (an unlock pays tickets, which can earn the next one) for at most three passes.

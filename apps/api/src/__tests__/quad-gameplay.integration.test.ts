@@ -7,6 +7,7 @@ import { gameplay, platform as contracts } from '@quad/core';
 import type { dto } from '@quad/core';
 import type { RateCounter } from '../services/rate-counter.js';
 import { GAME_HOST, TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { InMemoryRateCounter, type RateCounter } from '../services/rate-counter.js';
 
 useGameHost();
 
@@ -49,6 +50,8 @@ interface Setup {
   rateCounter?: RateCounter;
   /** Placement requests one account may send a minute (the request limiter, which is not a game rule). */
   requestsPerMin?: number;
+  /** The load from a rate counter (Redis in production) instead of the database count. */
+  rateCounter?: RateCounter;
 }
 
 /** A server instance on the database as it stands. */
@@ -58,6 +61,7 @@ const boot = (over: Setup = {}): Promise<World> =>
     ...(over.dynamic ? { dynamicCooldown: over.dynamic } : {}),
     ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}),
     ...(over.requestsPerMin ? { placementRateLimit: { limit: over.requestsPerMin, windowSec: 60 } } : {}),
+    ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}),
     ...(over.at ? { at: over.at, sessionTtlSeconds: 400 * 24 * 3600 } : {}),
     ...(over.plain ? {} : { gameplay: { defaults: rulesWith(over.rules), random: () => dice.value, players: () => connected.players } }),
   });
@@ -189,15 +193,16 @@ describe('the battery', () => {
   });
 
   it('counts each charge down from its own spend, not from the charge before it', async () => {
-    await start({ cooldownMs: 1000 });
+    // Wide enough margins that slow requests on a busy runner stay on the right side of each deadline.
+    await start({ cooldownMs: 3000 });
     const ana = await signIn(world, 'ana');
     await put(ana, 0, 0);
-    await sleep(600);
+    await sleep(1500);
     await put(ana, 1, 0);
     await put(ana, 2, 0);
-    await sleep(500); // 1.1 s after the first, half a second after the other two
+    await sleep(1700); // 3.2 s after the first, 1.7 s after the other two
     expect((await state(ana)).me?.charges).toBe(1);
-    await sleep(600);
+    await sleep(2000); // the other two are back 3 s after their spend
     expect((await state(ana)).me?.charges).toBe(3);
   });
 
@@ -360,6 +365,34 @@ describe('the battery under the load-based cooldown', () => {
     expect(lengths((await state(ben)).me)).toEqual([at(2), at(3), at(5)]);
   });
 
+  it('counts a Burst as one play everywhere: profile, guild, progress, director, load and archive', async () => {
+    const ana = await holding('ana', 'burst'); // two placements
+    expect((await quad.createGuild({ tenantId: TENANT_ID, userId: ana.userId, name: 'Night Owls', description: null })).kind).toBe('created');
+    expect((await put(ana, 10, 10, { use: 'burst' })).body.cells).toHaveLength(9);
+    expect(await placements(ana)).toBe(2 + 9); // eleven events in the log, three plays in every count
+
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(3)); // not at(11), which the cap would show as at(10)
+    expect(await quad.getProfileByUserId(TENANT_ID, ana.userId)).toMatchObject({ pixelsPlaced: 3, currentTermPixelsPlaced: 3, lifetimeStats: { pixelsPlaced: 3 } });
+    expect((await quad.listGuilds(TENANT_ID, ana.userId)).map((g) => g.pixels)).toEqual([3]);
+    expect((await platformRepo.progress.stats(TENANT_ID, ana.userId)).placements).toBe(3);
+    const nextMinute = new Date((await quad.game.now()).getTime() + MINUTE);
+    expect(await quad.game.activity(canvasId, nextMinute)).toEqual({ last10: 3, last60: 3 });
+    expect(await quad.game.participation(canvasId, new Date(0), nextMinute)).toEqual({ placements: 3, players: 1 });
+    expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
+
+    await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived' } });
+    expect((await quad.getArchiveStats(TENANT_ID, 'F26'))?.totalPlacements).toBe(3);
+  });
+
+  it('counts a Burst as one play on the rate counter too', async () => {
+    const counter = new InMemoryRateCounter(60, () => 0); // one window that never rolls
+    await start({ dynamic: DYNAMIC, rateCounter: counter });
+    const ana = await holding('ana', 'burst');
+    expect((await put(ana, 10, 10, { use: 'burst' })).body.cells).toHaveLength(9);
+    expect(await counter.recent(canvasId)).toBe(3);
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(3));
+  });
+
   it('with arcade rules off it is the plain cooldown: one placement, then the wait in force now', async () => {
     await start({ dynamic: DYNAMIC, plain: true });
     const [ana, ben] = [await signIn(world, 'ana'), await signIn(world, 'ben')];
@@ -429,6 +462,28 @@ describe('power-ups', () => {
       // Scores too: three plays, and a recount from the event log (eleven events) finds nothing to correct.
       expect(await prisma.gameDay.findMany({ where: { userId: ana.userId }, select: { score: true } })).toEqual([{ score: 3 }]);
       expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
+    });
+
+    it('replays from the event log to exactly what was broadcast live and what the canvas shows', async () => {
+      const ana = await holding('ana', 'burst');
+      const before = world.published.length;
+      const burst = await put(ana, 5, 5, { use: 'burst', color: 7 });
+      expect(burst.status).toBe(201);
+      const cell = (c: { at: { x: number; y: number }; color: number; seq: number }) => `${c.at.x},${c.at.y}:${c.color}@${c.seq}`;
+      const live = (world.published.slice(before) as Array<{ type?: string; at: { x: number; y: number }; color: number; seq: number }>)
+        .filter((m) => m.type === 'PixelPlaced')
+        .map(cell);
+      expect(live).toEqual((burst.body.cells ?? []).map((c) => cell({ ...c, color: 7 })));
+
+      // Replay: the archive's point-in-time read rebuilds the canvas from the event log alone.
+      await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived' } });
+      const lastSeq = burst.body.seq + 8;
+      const replay = await call<{ cells: Array<{ x: number; y: number; color: number }> }>(world, null, 'GET', `/api/v1/archives/F26/at/${lastSeq}`, undefined, onGame());
+      expect(replay.status).toBe(200);
+      const sorted = (cells: Array<{ x: number; y: number; color: number }>) => cells.map((c) => `${c.x},${c.y}:${c.color}`).sort();
+      const projection = await prisma.pixel.findMany({ where: { canvasId }, select: { x: true, y: true, color: true } });
+      expect(sorted(replay.body.cells)).toEqual(sorted(projection));
+      expect(replay.body.cells.filter((c) => c.color === 7)).toHaveLength(9);
     });
 
     it('is clipped at the edge of the canvas', async () => {
@@ -824,6 +879,24 @@ describe('Land Rush', () => {
     expect(await prisma.quadEvent.findMany({ select: { tenantId: true, canvasId: true } })).toEqual([{ tenantId: TENANT_ID, canvasId }]);
     // A rush pixel is written under its own university and canvas, like any other.
     expect(await prisma.pixelEvent.count({ where: { tenantId: 'ten_other' } })).toBe(0);
+  });
+});
+
+// ---- Another university ----------------------------------------------------------------------
+
+describe('another university', () => {
+  it('cannot be played by a student of another university: no placement, power-up or shield lands here', async () => {
+    const ana = await holding('ana', 'shield');
+    const events = await prisma.pixelEvent.count({ where: { canvasId } });
+    // Ana moves to another university: her session no longer belongs to this one.
+    await outsider('stranger'); // makes sure the other university exists
+    await prisma.membership.updateMany({ where: { tenantId: TENANT_ID, userId: ana.userId }, data: { tenantId: 'ten_other' } });
+    for (const res of [await put(ana, 1, 1), await shield(ana, 4, 4), await secondWind(ana)]) {
+      expect(res.status, res.raw).toBeGreaterThanOrEqual(400);
+      expect(res.status, res.raw).toBeLessThan(500);
+    }
+    expect(await prisma.pixelEvent.count({ where: { canvasId } })).toBe(events);
+    expect(await prisma.quadShield.count()).toBe(0);
   });
 });
 

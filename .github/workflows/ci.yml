@@ -49,6 +49,10 @@ jobs:
       - name: Migration safety
         run: pnpm check:migrations
 
+      # Every Quad invariant in docs/GAMEPLAY.md §14 still names tests that exist.
+      - name: Quad invariant catalogue
+        run: pnpm check:invariants
+
       # The operator host's switch, switch-back and release lock, against stand-in services.
       - name: Host release script
         run: bash deploy/host/release.test.sh

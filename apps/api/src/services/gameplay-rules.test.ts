@@ -2,6 +2,8 @@
 // tested here because the API is their first caller and already has a test runner.
 import { describe, expect, it } from 'vitest';
 import { gameplay } from '@quad/core';
+import type { GameplayRepository } from '@quad/db';
+import { rulesLoader } from './game-facts.js';
 
 const R = gameplay.DEFAULT_RULES;
 const MIN = 60_000;
@@ -88,6 +90,16 @@ describe('the rules config', () => {
   it('reads a thrown emergency switch out of overrides without trusting the rest of them', () => {
     expect(gameplay.switchedOff({ enabled: false, battery: { cap: 99 } })).toBe(true);
     expect([gameplay.switchedOff({ enabled: true }), gameplay.switchedOff({}), gameplay.switchedOff(null), gameplay.switchedOff({ enabled: 0 })]).toEqual([false, false, false, false]);
+  });
+
+  it('falls back to the defaults on a stored row that is no longer valid, keeping a thrown emergency switch thrown', async () => {
+    const stored = (overrides: unknown) => ({ rules: async () => ({ overrides }) }) as unknown as GameplayRepository;
+    const warnings: string[] = [];
+    const load = (overrides: unknown) => rulesLoader(stored(overrides), R, (m) => warnings.push(m))('ten_x');
+    expect(await load({ battery: { cap: 99 } })).toBe(R);
+    expect(await load({ enabled: false, battery: { cap: 99 } })).toEqual({ ...R, enabled: false });
+    expect(warnings).toHaveLength(2);
+    expect(await load({ battery: { cap: 4 } })).toMatchObject({ enabled: true, battery: { cap: 4 } });
   });
 });
 
