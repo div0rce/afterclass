@@ -9,7 +9,8 @@ import { newVerificationToken, type VerificationStore } from './verification-sto
 import type { MailTransport } from './mail.js';
 
 export interface AuthRepository {
-  findOrCreateUserByEmail(email: string): Promise<{ id: string; created?: boolean }>;
+  /** `synthetic` creates a load-test account, and must refuse (throw for) an existing real one. */
+  findOrCreateUserByEmail(email: string, synthetic?: boolean): Promise<{ id: string; created?: boolean }>;
   ensureActiveMembership(tenantId: string, userId: string, role: string): Promise<void>;
   findActiveMembership(tenantId: string, userId: string): Promise<{ role: string } | null>;
 }
@@ -61,6 +62,9 @@ export interface ConfirmedSignIn {
   readonly created: boolean;
   readonly next?: string;
 }
+
+/** Load-test accounts' addresses: `.invalid` is reserved (RFC 2606) and never a university's. */
+export const SYNTHETIC_EMAIL_DOMAIN = 'synthetic.invalid';
 
 /** Canonicalize an email so case/whitespace variants map to one account. */
 function normalizeEmail(email: string): string {
@@ -130,6 +134,20 @@ export class AuthService {
     }
     const sessionId = await this.#deps.sessions.create({ userId: user.id, tenantId: pending.tenantId }, this.#deps.sessionTtlSeconds);
     return { sessionId, userId: user.id, tenantId: pending.tenantId, created, ...(pending.next ? { next: pending.next } : {}) };
+  }
+
+  /**
+   * Sign in a load-test account (docs/TESTING.md "Synthetic accounts"): `<name>+<tenant>@synthetic.invalid`,
+   * a domain no university has and no mail reaches, so no real student can ever be one. No invite
+   * attribution and no sign-in follow-ups. The caller has already refused production hosts and
+   * checked the operator's secret. Returns null when the membership is not active.
+   */
+  async signInSynthetic(name: string, tenantId: string): Promise<{ sessionId: string; userId: string } | null> {
+    const user = await this.#deps.repo.findOrCreateUserByEmail(`${name}+${tenantId}@${SYNTHETIC_EMAIL_DOMAIN}`, true);
+    await this.#deps.repo.ensureActiveMembership(tenantId, user.id, 'participant');
+    if (!(await this.#deps.repo.findActiveMembership(tenantId, user.id))) return null;
+    const sessionId = await this.#deps.sessions.create({ userId: user.id, tenantId }, this.#deps.sessionTtlSeconds);
+    return { sessionId, userId: user.id };
   }
 
   /** Session id only (kept for callers that need nothing else). */

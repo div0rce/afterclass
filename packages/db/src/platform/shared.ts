@@ -20,6 +20,14 @@ export const ROSTERS = Prisma.sql`(
   JOIN events ev ON ev.id = e.event_id AND ev.rostered_at IS NULL
   JOIN guild_members gm ON gm.guild_id = e.guild_id AND gm.joined_at <= ev.registration_closes_at)`;
 
+/**
+ * A SQL condition true when the user id in `column` is a real player, not a load-test account
+ * (docs/TESTING.md "Synthetic accounts"). Every count of people (boards, players, growth and funnel
+ * reports, cohorts) adds it. `column` is a column name written in code, never input.
+ */
+export const realPlayer = (column: string): Prisma.Sql =>
+  Prisma.sql`NOT EXISTS (SELECT 1 FROM "User" syn WHERE syn.id = ${Prisma.raw(column)} AND syn."isSynthetic")`;
+
 export function isUniqueViolation(e: unknown): boolean {
   return !!e && typeof e === 'object' && (e as { code?: string }).code === 'P2002';
 }

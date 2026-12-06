@@ -5,9 +5,10 @@
 // root (the university is then read from the email's domain) or on a university's own game host (the
 // email must belong to that university). The session cookie is opaque and HttpOnly; the UI never
 // sees the token. CSRF: SameSite=Lax plus the origin checks in plugins/csrf.ts.
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { dto, platform as contracts } from '@quad/core';
-import { isPlatformHost, resolveTenantByEmailDomain, safeReturnUrl } from '@quad/config';
+import { isPlatformHost, isProductionHost, resolveTenantByEmailDomain, safeReturnUrl } from '@quad/config';
 import type { AuthService } from '../auth/auth-service.js';
 import { MailUnavailableError } from '../auth/mail.js';
 import type { SessionStore } from '../auth/session-store.js';
@@ -24,7 +25,14 @@ export interface AuthRouteOptions {
   readonly rateLimit?: PreHandler;
   /** Whether a signed-in account has finished first-run onboarding (platform wiring). */
   readonly isOnboarded?: (userId: string) => Promise<boolean>;
+  /** The operator's secret for load-test sign-ins (SYNTHETIC_SIGNIN_SECRET). Unset: the endpoint answers 404. */
+  readonly syntheticSecret?: string;
 }
+
+/** A load-test account's name: short, lowercase, and nothing an address could be built from. */
+const SYNTHETIC_NAME = /^[a-z0-9-]{1,32}$/;
+
+const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
 
 /** An invite reference: the inviter's code, optionally followed by ".<game id>". */
 const REF_PATTERN = /^[0-9A-Z]{6,16}(\.[a-z0-9]{2,24})?$/;
@@ -101,6 +109,28 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       };
       void reply.header('Cache-Control', 'no-store');
       return reply.status(200).send(response);
+    });
+
+    // Load-test sign-in (docs/TESTING.md "Synthetic accounts"). Refused on every production host
+    // before anything else is looked at, absent unless the operator set a secret, and only on a
+    // university's own game host. The account it signs in is marked synthetic for good. Not behind
+    // the per-IP sign-in budget: one load runner signs in hundreds of accounts, and the secret (32+
+    // characters, compared in constant time) is what keeps everyone else out.
+    app.post('/api/v1/auth/synthetic', async (request, reply) => {
+      if (isProductionHost(request.headers.host)) return err(reply, request, 403, 'FORBIDDEN', 'Load-test sign-in is never available on production.');
+      if (!opts.syntheticSecret) return err(reply, request, 404, 'NOT_FOUND', 'Not found.');
+      const presented = request.headers['x-synthetic-secret'];
+      if (typeof presented !== 'string' || !timingSafeEqual(digest(presented), digest(opts.syntheticSecret))) {
+        return err(reply, request, 403, 'FORBIDDEN', 'Wrong or missing load-test secret.');
+      }
+      if (!request.tenant) return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      const name = (request.body as { name?: unknown } | undefined)?.name;
+      if (typeof name !== 'string' || !SYNTHETIC_NAME.test(name)) return err(reply, request, 422, 'VALIDATION_ERROR', 'name must match [a-z0-9-]{1,32}.');
+      const signedIn = await service.signInSynthetic(name, request.tenant.id);
+      if (!signedIn) return err(reply, request, 403, 'FORBIDDEN', 'That load-test account is not active here.');
+      setSessionCookie(reply, request, signedIn.sessionId, cookie);
+      void reply.header('Cache-Control', 'no-store');
+      return reply.status(200).send({ status: 'authenticated' });
     });
 
     // Sign out of this browser: the server-side session is destroyed, so the cookie is dead on every

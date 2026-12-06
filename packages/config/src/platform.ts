@@ -110,6 +110,20 @@ export function sessionCookieDomain(rawHost: string | null | undefined, env: Env
   return platformRootFor(rawHost, env);
 }
 
+/** The production platform root. A staging copy lives under a `staging` label: quad.staging.afterclass.lol. */
+export const PRODUCTION_ROOT = 'afterclass.lol';
+
+/**
+ * True for the production root and every host one label under it (quad.afterclass.lol,
+ * www.afterclass.lol): the hosts real players use. Load-test sign-ins are refused on these whatever
+ * else is configured (docs/TESTING.md "Synthetic accounts").
+ */
+export function isProductionHost(rawHost: string | null | undefined): boolean {
+  const host = normalizeHost(rawHost ?? '');
+  if (!host) return false;
+  return host === PRODUCTION_ROOT || (host.endsWith(`.${PRODUCTION_ROOT}`) && !host.slice(0, -PRODUCTION_ROOT.length - 1).includes('.'));
+}
+
 function isLocalHost(host: string): boolean {
   return host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1';
 }

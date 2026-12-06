@@ -178,5 +178,10 @@ export function accounts(db: Db) {
     return out;
   }
 
-  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards };
+  /** Whether this is a load-test account (docs/TESTING.md "Synthetic accounts"). One row by primary key. */
+  async function isSynthetic(userId: string): Promise<boolean> {
+    return (await db.user.findUnique({ where: { id: userId }, select: { isSynthetic: true } }))?.isSynthetic === true;
+  }
+
+  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards, isSynthetic };
 }

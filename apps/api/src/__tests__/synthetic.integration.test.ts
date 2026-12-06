@@ -1,0 +1,152 @@
+// Load-test accounts (docs/TESTING.md "Synthetic accounts"): how they sign in, where that is refused,
+// and that their plays reach the canvas and nothing else. The last test runs the socket load harness
+// (scripts/load/socket-load.mjs) in its local mode against this app, as CI does at small N.
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type { platform as contracts } from '@quad/core';
+import { runLoad, refuseTarget } from '../../../../scripts/load/socket-load.mjs';
+import { GAME_HOST, TENANT_ID, call, makeWorld, place, platformRepo, prisma, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+
+useGameHost();
+
+const SECRET = 'test-only-load-secret-at-least-32-characters';
+
+let world: World;
+let ana: Player;
+
+beforeEach(async () => {
+  await world?.app.close();
+  await reset();
+  await seedWorld();
+  world = await makeWorld({ syntheticSecret: SECRET });
+  ana = await signIn(world, 'ana');
+});
+afterAll(async () => {
+  await world?.app.close();
+  await prisma.$disconnect();
+});
+
+function synthetic(name: string, host = GAME_HOST, secret = SECRET) {
+  return world.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/synthetic',
+    headers: { host, 'content-type': 'application/json', 'x-synthetic-secret': secret },
+    payload: { name },
+  });
+}
+
+async function syntheticPlayer(name: string): Promise<Player> {
+  const res = await synthetic(name);
+  expect(res.statusCode, res.body).toBe(200);
+  const cookie = `ac_session=${res.cookies.find((c) => c.name === 'ac_session')?.value ?? ''}`;
+  const user = await prisma.user.findFirstOrThrow({ where: { email: { startsWith: `${name}+` } }, select: { id: true, publicHandle: true } });
+  return { cookie, userId: user.id, handle: user.publicHandle ?? '', email: '', confirm: { created: true, onboarded: false, next: null } };
+}
+
+describe('load-test sign-in', () => {
+  it('is refused on every production host, even with the right secret', async () => {
+    for (const host of ['quad.afterclass.lol', 'afterclass.lol', 'www.afterclass.lol']) {
+      const res = await synthetic('bot-1', host);
+      expect(res.statusCode, host).toBe(403);
+    }
+    expect(await prisma.user.count({ where: { isSynthetic: true } })).toBe(0);
+  });
+
+  it('needs the secret, a game host and a plain name', async () => {
+    expect((await synthetic('bot-1', GAME_HOST, 'wrong')).statusCode).toBe(403);
+    expect((await synthetic('bot-1', 'afterclass.localhost')).statusCode).toBe(404);
+    expect((await synthetic('Bot 1')).statusCode).toBe(422);
+    expect(await prisma.user.count({ where: { isSynthetic: true } })).toBe(0);
+  });
+
+  it('signs in a marked account at the host\'s university, the same one each time', async () => {
+    const first = await syntheticPlayer('bot-1');
+    const again = await syntheticPlayer('bot-1');
+    expect(again.userId).toBe(first.userId);
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: first.userId }, select: { isSynthetic: true, email: true, memberships: { select: { tenantId: true } } } });
+    expect(user.isSynthetic).toBe(true);
+    expect(user.email).toBe(`bot-1+${TENANT_ID}@synthetic.invalid`);
+    expect(user.memberships.map((m) => m.tenantId)).toEqual([TENANT_ID]);
+  });
+
+  it('never turns a real account into a load-test one', async () => {
+    await expect(quad.findOrCreateUserByEmail(ana.email, true)).rejects.toThrow();
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).isSynthetic).toBe(false);
+  });
+
+  it('is off without a secret of at least 32 characters', async () => {
+    await world.app.close();
+    world = await makeWorld({ syntheticSecret: 'short' });
+    expect((await synthetic('bot-1', GAME_HOST, 'short')).statusCode).toBe(404);
+    expect((await synthetic('bot-1', 'quad.afterclass.lol', 'short')).statusCode).toBe(403);
+  });
+});
+
+describe('a load-test account\'s plays', () => {
+  it('reach the canvas and no score, ticket, achievement, board or count of players', async () => {
+    const bot = await syntheticPlayer('bot-1');
+    for (let x = 0; x < 3; x++) expect(await place(world, bot, x, 5)).toBe(201);
+    expect(await place(world, ana, 0, 9)).toBe(201);
+
+    // On the canvas, like anyone's.
+    expect(await prisma.pixelEvent.count({ where: { actorUserId: bot.userId } })).toBe(3);
+    // Nothing else: no tallies, tickets, achievements or notifications.
+    expect(await prisma.gameDay.count({ where: { userId: bot.userId } })).toBe(0);
+    expect(await prisma.gameParticipation.count({ where: { userId: bot.userId } })).toBe(0);
+    expect(await prisma.ledgerEntry.count({ where: { userId: bot.userId } })).toBe(0);
+    expect(await prisma.userAchievement.count({ where: { userId: bot.userId } })).toBe(0);
+    expect(await prisma.notification.count({ where: { userId: bot.userId } })).toBe(0);
+    // The real player's play counted as usual.
+    expect(await prisma.gameDay.count({ where: { userId: ana.userId } })).toBe(1);
+    expect(await prisma.userAchievement.count({ where: { userId: ana.userId } })).toBeGreaterThan(0);
+
+    // Opening achievements settles nothing for it either.
+    expect((await call(world, bot, 'GET', '/api/v1/achievements', undefined, { host: GAME_HOST })).status).toBe(200);
+    expect(await prisma.userAchievement.count({ where: { userId: bot.userId } })).toBe(0);
+
+    // A recount from the event log does not add its plays back.
+    await platformRepo.scores.recountQuad();
+    expect(await prisma.gameDay.count({ where: { userId: bot.userId } })).toBe(0);
+
+    // Even a tally written straight to the table stays off the boards.
+    await prisma.gameDay.create({ data: { userId: bot.userId, gameId: 'quad', day: new Date(), tenantId: TENANT_ID, score: 99 } });
+    const board = await call<contracts.ScoresResponse>(world, ana, 'GET', '/api/v1/scores?board=quad.placed&period=all', undefined, { host: GAME_HOST });
+    expect(board.status, board.raw).toBe(200);
+    expect(board.body.rows.map((r) => r.card?.handle)).toEqual(['ana']);
+
+    // "x% of players" is a share of real players.
+    expect(await platformRepo.progress.activePlayers(TENANT_ID)).toBe(1);
+  });
+});
+
+describe('socket load harness', () => {
+  it('refuses every target that is not local or staging', () => {
+    for (const target of ['https://quad.afterclass.lol', 'https://afterclass.lol', 'https://example.com', 'ftp://quad.staging.afterclass.lol', 'nonsense']) {
+      expect(refuseTarget(target), target).not.toBeNull();
+    }
+    for (const target of ['https://quad.staging.afterclass.lol', 'http://quad.afterclass.localhost:3001', 'http://127.0.0.1:3001']) {
+      expect(refuseTarget(target), target).toBeNull();
+    }
+  });
+
+  it('runs locally at small N: every socket subscribes, every play is delivered, nothing errors', async () => {
+    await world.app.listen({ port: 0, host: '127.0.0.1' });
+    const address = world.app.server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    const report = await runLoad({ target: `http://${GAME_HOST}:${port}`, clients: 5, rate: 10, durationSec: 2, secret: SECRET, local: true });
+
+    expect(report.connect).toEqual({ subscribed: 5, successRate: 1 });
+    expect(report.serverErrors).toBe(0);
+    expect(report.errors.signIn).toBe(0);
+    expect(report.placements.accepted).toBeGreaterThan(0);
+    // Each accepted play reached all five sockets.
+    expect(report.deltas.samples).toBe(report.placements.accepted * 5);
+    expect(report.deltas.missing).toBe(0);
+    expect(report.deltas.p99ms).not.toBeNull();
+    expect(report.memory.rssAfter).toBeGreaterThan(0);
+
+    // The run left no trace on the boards or in the tallies.
+    expect(await prisma.user.count({ where: { isSynthetic: true } })).toBe(5);
+    expect(await prisma.gameDay.count({ where: { user: { isSynthetic: true } } })).toBe(0);
+    expect(await prisma.ledgerEntry.count({ where: { user: { isSynthetic: true } } })).toBe(0);
+  });
+});

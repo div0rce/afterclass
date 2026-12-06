@@ -106,9 +106,11 @@ const MAX_PASSES = 3;
 /** Unlock everything the player has earned and not yet been given. Returns what they hold after. */
 async function settle(platform: Platform, tenantId: string, userId: string): Promise<{ stats: PlayerStats; unlocked: ReadonlyMap<string, Date> }> {
   const { progress } = platform.repo;
+  // A load-test account never unlocks anything (docs/TESTING.md "Synthetic accounts").
+  const synthetic = await platform.repo.accounts.isSynthetic(userId);
   for (let pass = 1; ; pass++) {
     const [stats, unlocked] = await Promise.all([progress.stats(tenantId, userId), progress.unlocked(userId)]);
-    const earned = ACHIEVEMENTS.filter((a) => !unlocked.has(a.id) && Number(stats[a.stat]) >= a.need);
+    const earned = synthetic ? [] : ACHIEVEMENTS.filter((a) => !unlocked.has(a.id) && Number(stats[a.stat]) >= a.need);
     if (earned.length === 0 || pass > MAX_PASSES) {
       // Reward items that were not in the catalog when their achievement unlocked.
       await progress.grantOwed(userId, ACHIEVEMENTS.flatMap((a) => (a.itemId && unlocked.has(a.id) ? [{ achievementId: a.id, itemId: a.itemId }] : [])));

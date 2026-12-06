@@ -106,7 +106,7 @@ export const SITE_URL = `http://${PLATFORM_HOST}`;
  * `cooldownMs`, `dynamicCooldown` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']> } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -139,7 +139,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
     placement: { repo: quad, cooldownMs: over.cooldownMs ?? 0, now: () => new Date(clock.now), bus, ...(over.dynamicCooldown ? { dynamicCooldown: over.dynamicCooldown } : {}), ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}) },
     ...(over.placementRateLimit ? { placementRateLimit: over.placementRateLimit } : {}),
     ...(over.gameplay ? { gameplay: over.gameplay } : {}),
-    auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600 },
+    auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600, ...(over.syntheticSecret ? { syntheticSecret: over.syntheticSecret } : {}) },
     platform: {
       repo: platformRepo,
       rewards: mergeRewards(over.rewards ?? {}),
