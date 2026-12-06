@@ -193,15 +193,16 @@ describe('the battery', () => {
   });
 
   it('counts each charge down from its own spend, not from the charge before it', async () => {
-    await start({ cooldownMs: 1000 });
+    // Wide enough margins that slow requests on a busy runner stay on the right side of each deadline.
+    await start({ cooldownMs: 3000 });
     const ana = await signIn(world, 'ana');
     await put(ana, 0, 0);
-    await sleep(600);
+    await sleep(1500);
     await put(ana, 1, 0);
     await put(ana, 2, 0);
-    await sleep(500); // 1.1 s after the first, half a second after the other two
+    await sleep(1700); // 3.2 s after the first, 1.7 s after the other two
     expect((await state(ana)).me?.charges).toBe(1);
-    await sleep(600);
+    await sleep(2000); // the other two are back 3 s after their spend
     expect((await state(ana)).me?.charges).toBe(3);
   });
 

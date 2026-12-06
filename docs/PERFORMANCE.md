@@ -163,6 +163,32 @@ Placement validity, cooldown enforcement, audit, and tenant isolation are **neve
 - **Tenant isolation under load** (no cross-tenant degradation).
 - **No-regression budgets in CI** for the canvas hot path where feasible (B06/B07/B10).
 
+## 21a. Socket load runs (`scripts/load/socket-load.mjs`)
+What it measures, per run:
+
+| Number | Meaning |
+|---|---|
+| `connect.successRate` | Sockets that reached `CanvasSubscribed` within 15 s, out of `--clients` |
+| `deltas.p50ms/p95ms/p99ms` | For every accepted placement and every subscribed socket: the `PixelPlaced` arrival time minus the time the POST was sent (B09 measured end to end, fan-out included) |
+| `deltas.missing` | Deliveries that never arrived (accepted placements × sockets − arrivals) |
+| `serverErrors` | 5xx answers + network failures + socket `Error` frames + sockets the server closed mid-run |
+| `placements.refused` | 4xx answers by status: cooldown, battery and rate-limit refusals are rules working, not errors |
+| `memory.rssBefore/rssAfter` | `process_resident_memory_bytes` (the API's `/metrics` now also reports it and `nodejs_heap_used_bytes`), or null when unreachable. The public edge does not proxy `/metrics`, so on staging pass `--metrics http://127.0.0.1:<api port>/metrics` through an SSH tunnel to the API |
+
+Each account keeps one placement in flight and waits out its own cooldown; a refused account rests 5 s. So the achieved rate is at most `--rate` and at most what the accounts' cooldowns allow: raise `--clients` for more writers.
+
+**Where it may run.** Local hosts (`localhost`, `*.localhost`, `127.0.0.1`, `::1`) and hosts with a `staging` label. The script exits `2` for anything else, and the API refuses load-test sign-in on production hosts (`TESTING.md` §8b), so a mistaken target fails twice.
+
+**On staging** (a copy with its own database and secrets, `DEPLOYMENT.md`):
+1. Set `SYNTHETIC_SIGNIN_SECRET` (`openssl rand -hex 32`) in the staging API's environment and restart it. The API logs that load-test sign-in is on.
+2. Check the plan: `node scripts/load/socket-load.mjs --target https://quad.staging.afterclass.lol --clients 200 --rate 20 --duration 60 --dry-run`.
+3. Run it from a machine other than the server, with the secret in the environment only: `LOAD_SYNTHETIC_SECRET=… node scripts/load/socket-load.mjs --target https://quad.staging.afterclass.lol --clients 200 --rate 20 --duration 60 --max-p99 500`. It exits non-zero below 99% connect success (`--min-connect`), on any server error, or over `--max-p99` when given. Step N up (100, 200, 500, 1,000) and keep each report.
+4. Unset the secret and restart when done. The synthetic accounts stay (marked; they count for nothing) so the next run reuses them.
+
+The run itself is not a placement storm: at 1,000 sockets every accepted placement is 1,000 sends, so start with a low `--rate` and watch memory between steps.
+
+**On production: never.** The harness refuses the host, the API refuses the sign-in, and the live presence count would show the sockets to real players. A production check is the status page and `/readyz`, not load.
+
 ## 22. Performance Invariants (`PERF-INV-*`)
 - **`PERF-INV-1`** Every performance claim has a target, a blocking threshold, and a measurement method.
 - **`PERF-INV-2`** Correctness/fairness is never sacrificed for speed.

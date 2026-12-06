@@ -151,6 +151,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | POST | `/api/v1/auth/verify/request` | public | resolved | `RequestVerificationCommand` | `VerificationStartedResponse` | 403,422,429,503 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/verify/confirm` | public | resolved | `ConfirmVerificationCommand` | `SessionResponse` | 422,409 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/signout` | participant | resolved | — | `SignOutResponse` | 401 | `AUTHENTICATION` |
+| POST | `/api/v1/auth/synthetic` | load-test secret (`x-synthetic-secret`) | resolved | `{ name }` | `{ status: 'authenticated' }` + session cookie | 403 (any production host, wrong secret),404,422 | `TESTING` §8b |
 | GET | `/api/v1/invites` | participant | account | — | `InvitesResponse` (DC2) | 401,404,429 | `INVITES` |
 | GET | `/api/v1/account/onboarding` | participant | account | — | `OnboardingResponse` | 401 | `FRONTEND` §9b |
 | POST | `/api/v1/account/onboarding/avatar` | participant | account | `{ itemId }` | `{ status: 'equipped' }` | 401,404,429 | `FRONTEND` §9b |
@@ -335,6 +336,8 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | GET | `/api/v1/staff/scores/exclusions` | moderator | own university | `before`, `limit` (1–200, default 100) | `StaffExclusionsResponse` (who is off which board, why, by whom; `nextCursor`) | 401,403,422,429 | `LEADERBOARDS` |
 | PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422,429 | `LEADERBOARDS` |
 | GET | `/api/v1/staff/activity` | moderator | own university | `before`, `limit` (1–100, default 50) | `StaffActivityResponse` (`staff_actions` recorded at this university, by its `tenant_id`: what, on what, who, why; `nextCursor`) | 401,403,422,429 | `MODERATION` |
+| GET | `/api/v1/staff/growth` | admin | own university; the operator: every university, or `campus` | `weeks` (1–52, default 12), `campus` (operator only; ignored for an admin) | `StaffGrowthResponse` (totals and shares with n and a 95% Wilson range; no person named; `no-store`) | 401,403,429 | `ANALYTICS` §13 |
+| POST | `/api/v1/visits` | public | none | `{source?, medium?, campaign?}` (utm tags; anything outside the tag pattern is dropped) | `204`. Adds one to a day count; nothing about the caller is stored. 60 an hour per IP (`visits`) | 403,415,429 | `ANALYTICS` §13 |
 
 The desk's Guilds room (`/admin/guilds`) looks a guild up by its address through `GET /api/v1/guilds/{slug}`, which answers staff for a suspended guild too, and acts through the guild endpoint above: a guild can be suspended, restored or disbanded whether or not anyone reported it, and a suspended one can be found again to restore it. For admins the desk also opens Quad's game controls (`/moderation/quad` on the game host, `GAMEPLAY.md` §9); moderators do not see that door, and the API refuses them (`403`) anyway.
 

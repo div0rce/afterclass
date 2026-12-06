@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { campusOffers, isPlatformHost, isTrustedHost, platformOrigin, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
+import { campusOffers, isPlatformHost, isProductionHost, isTrustedHost, platformOrigin, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
 import { isValidHandle, rejectName } from './names.js';
 import { TENANTS, resolveTenantByEmailDomain } from './tenants.js';
 import type { tenant } from '@quad/core';
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol', QUAD_TENANT_HOSTS: 'rutgers=quad.afterclass.lol' };
+
+describe('production hosts', () => {
+  it('are the production root and the hosts one label under it, and no staging or local host', () => {
+    for (const host of ['afterclass.lol', 'quad.afterclass.lol', 'QUAD.afterclass.lol:443', 'www.afterclass.lol.', 'https://quad.afterclass.lol/canvas']) {
+      expect(isProductionHost(host), host).toBe(true);
+    }
+    for (const host of ['quad.staging.afterclass.lol', 'staging.example.com', 'quad.afterclass.localhost', 'rutgers.localhost', '127.0.0.1', 'evilafterclass.lol', 'afterclass.lol.evil.example', '', null]) {
+      expect(isProductionHost(host), String(host)).toBe(false);
+    }
+  });
+});
 
 describe('platform hosts', () => {
   it('recognises the platform root and nothing that merely looks like it', () => {

@@ -19,6 +19,7 @@ A board is one entry in `BOARDS` (`apps/api/src/platform/scores.ts`): what it co
 - **A board never mixes games.** It counts one thing in one game, or one platform-wide number. The only score that spans games is achievement points, and each achievement sets its worth explicitly.
 - **Guild scoring is capped.** Only a guild's best scorers count and each counts up to a limit (`rewards.guild.scoreTop`, `scoreMemberCap`), so headcount alone cannot win.
 - **Adding a game's board** is one line: `playsBoard(gameId, id, name, unit, season)`. The game reports plays through `recordPlay`; the board reads the tallies that call writes.
+- **Load-test accounts are never ranked.** `recordPlay` writes no tally for a synthetic account, and every board and guild score leaves synthetic accounts out even if a tally exists (`TESTING.md` §8b).
 
 ## 2. Scope and period
 

@@ -83,6 +83,13 @@ const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, qualifyInvites, ch
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
   // A campus that does not list the game earns nothing from it and puts nothing on its boards.
   if (!campusOffers(play.tenantId, play.gameId)) return platform.warn('a play of a game this campus does not offer', new Error(`${play.tenantId}/${play.gameId}`));
+  // A load-test account's play lands on the canvas and nowhere else: no score, tickets, invite
+  // credit or achievement (docs/TESTING.md "Synthetic accounts").
+  try {
+    if (await platform.repo.accounts.isSynthetic(play.userId)) return;
+  } catch (err) {
+    return platform.warn('a follow-up to a play failed', err);
+  }
   for (const step of FOLLOW_UPS) {
     try {
       await step(platform, play);

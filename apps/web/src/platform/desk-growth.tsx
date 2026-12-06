@@ -1,0 +1,163 @@
+'use client';
+
+// apps/web — the staff Growth room (docs/ANALYTICS.md §13): who signs up, starts playing and comes
+// back, and what invites bring. Totals only, never a person. Every share shows what it is out of (n) and a 95% range, and a group
+// under 30 says so. Nothing here compares two numbers and calls the difference real. The API decides
+// which campus a viewer may see; this page only shows what it was given.
+import './admin.css';
+import { Fragment, useState, type ReactElement } from 'react';
+import type { platform } from '@quad/core';
+import { useApi } from './api';
+import { Empty, Gate, Notice, Pills, Section } from './ui';
+
+type Rate = platform.Rate;
+
+const WEEKS = [
+  { value: '4', label: '4 weeks' },
+  { value: '12', label: '12 weeks' },
+  { value: '26', label: '26 weeks' },
+] as const;
+
+const pct = (n: number): string => `${Math.round(n * 100)}%`;
+const count = (n: number): string => n.toLocaleString('en-US');
+
+/** A share as "42%", then "31–55%, n=24", flagged when the group is under 30. */
+export function Share({ rate }: { readonly rate: Rate | null }): ReactElement {
+  if (!rate || rate.rate === null || rate.low === null || rate.high === null) {
+    return (
+      <span className="ad-rate">
+        <b>–</b>
+        <small>{rate ? 'none due yet' : 'not counted'}</small>
+      </span>
+    );
+  }
+  return (
+    <span className="ad-rate" title={`${rate.k} of ${rate.n}. 95% range ${pct(rate.low)} to ${pct(rate.high)}.`}>
+      <b>{pct(rate.rate)}</b>
+      <small>
+        {pct(rate.low)}–{pct(rate.high)}, n={count(rate.n)}
+        {rate.small ? <em className="ad-few"> under 30</em> : null}
+      </small>
+    </span>
+  );
+}
+
+function Tiles({ tiles }: { readonly tiles: ReadonlyArray<readonly [string, ReactElement | string]> }): ReactElement {
+  return (
+    <dl className="ad-counts">
+      {tiles.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Rows of shares in a table that scrolls sideways on a phone rather than squeezing. */
+function Table({ head, rows }: { readonly head: readonly string[]; readonly rows: ReadonlyArray<{ readonly key: string; readonly cells: readonly ReactElement[] }> }): ReactElement {
+  return (
+    <div className="ad-scroll">
+      <table className="ad-table">
+        <thead>
+          <tr>
+            {head.map((h) => (
+              <th key={h} scope="col">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.key}>
+              {row.cells.map((c, i) => (
+                <Fragment key={i}>{c}</Fragment>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const num = (n: number): ReactElement => <td className="ad-num">{count(n)}</td>;
+const cell = (rate: Rate): ReactElement => (
+  <td>
+    <Share rate={rate} />
+  </td>
+);
+
+export function GrowthDesk(): ReactElement {
+  const [weeks, setWeeks] = useState<string>('12');
+  const [campus, setCampus] = useState('');
+  const report = useApi<platform.StaffGrowthResponse>(`/api/v1/staff/growth?weeks=${weeks}${campus ? `&campus=${encodeURIComponent(campus)}` : ''}`);
+  const data = report.data;
+  return (
+    <>
+      <Notice>
+        Counts from our own records, never a list of people. Each share shows n (how many it is out of) and a 95% range: when two ranges overlap, the gap may be chance. Under 30 is flagged as too few to
+        read much into. Nothing here shows that anything caused anything.
+      </Notice>
+      <Pills label="Period" options={WEEKS} value={weeks as (typeof WEEKS)[number]['value']} onChange={setWeeks} />
+      {data && data.campuses.length > 0 ? (
+        <Pills label="Campus" options={[{ value: '', label: 'All campuses' }, ...data.campuses.map((c) => ({ value: c.id, label: c.title }))]} value={campus} onChange={setCampus} />
+      ) : null}
+      <Gate loading={data === undefined} error={report.error}>
+        {data ? (
+          data.funnel.signups === 0 && !data.funnel.visits ? (
+            <Empty icon="star" title="Nothing to count yet">
+              No sign-ups {data.campus ? `at ${data.campus.title} ` : ''}since {data.since}.
+            </Empty>
+          ) : (
+            <>
+              <Section title={`Funnel since ${data.since}${data.campus ? ` · ${data.campus.title}` : ''}`}>
+                <Tiles
+                  tiles={[
+                    ['Visits', data.funnel.visits === null ? 'all campuses only' : count(data.funnel.visits)],
+                    ['Signed up', count(data.funnel.signups)],
+                    ['Signed up, of visits', <Share key="s" rate={data.funnel.signedUp} />],
+                    ['Played once', <Share key="p" rate={data.funnel.played} />],
+                    ['Back on day 1', <Share key="1" rate={data.funnel.d1} />],
+                    ['Back on day 7', <Share key="7" rate={data.funnel.d7} />],
+                    ['Back on day 30', <Share key="30" rate={data.funnel.d30} />],
+                  ]}
+                />
+                <p className="ac-dim ac-small">
+                  Back on day N: played on the Nth day after signing up (UTC), out of those whose day N has ended. A visit is a signed-out arrival, once per browser tab.
+                </p>
+              </Section>
+              <Section title="Weekly cohorts">
+                <Table
+                  head={['Week of', 'Signed up', 'Played', 'Day 1', 'Day 7', 'Day 30']}
+                  rows={data.cohorts.map((c) => ({ key: c.week, cells: [<th key="w" scope="row">{c.week}</th>, num(c.signups), cell(c.played), cell(c.d1), cell(c.d7), cell(c.d30)] }))}
+                />
+              </Section>
+              <Section title="Where sign-ups came from">
+                <Table
+                  head={['Source', 'Signed up', 'Played', 'Day 7', 'Day 30']}
+                  rows={data.sources.map((s) => ({ key: s.source, cells: [<th key="s" scope="row">{s.source}</th>, num(s.signups), cell(s.played), cell(s.d7), cell(s.d30)] }))}
+                />
+              </Section>
+              <Section title="Invites">
+                <Tiles
+                  tiles={[
+                    ['Link opens', count(data.invites.opens)],
+                    ['Signed up through one', count(data.invites.signups)],
+                    ['Of those, played', <Share key="p" rate={data.invites.played} />],
+                    ['Invited: back on day 7', <Share key="i7" rate={data.invites.referred.d7} />],
+                    ['Not invited: back on day 7', <Share key="o7" rate={data.invites.organic.d7} />],
+                    ['Invited: back on day 30', <Share key="i30" rate={data.invites.referred.d30} />],
+                    ['Not invited: back on day 30', <Share key="o30" rate={data.invites.organic.d30} />],
+                  ]}
+                />
+              </Section>
+            </>
+          )
+        ) : null}
+      </Gate>
+    </>
+  );
+}

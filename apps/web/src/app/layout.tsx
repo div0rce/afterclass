@@ -2,9 +2,12 @@ import './globals.css';
 
 import type { CSSProperties, ReactNode } from 'react';
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { Press_Start_2P, VT323 } from 'next/font/google';
 import { resolveCurrentTenant, FALLBACK_PRIMARY } from '@/lib/tenant';
 import { TenantProvider } from '@/components/tenant-provider';
+import { siteMetadata } from '@/og/site-metadata';
+import { Arrival } from '@/components/arrival';
 
 // Two display faces: a pixel face for titles/numbers/wordmark, a tall monospace for
 // body and data. Loaded at build time (self-hosted, no render-blocking request) and
@@ -12,10 +15,11 @@ import { TenantProvider } from '@/components/tenant-provider';
 const pixelFont = Press_Start_2P({ subsets: ['latin'], weight: '400', variable: '--font-pixel', display: 'swap' });
 const monoFont = VT323({ subsets: ['latin'], weight: '400', variable: '--font-mono', display: 'swap' });
 
-export const metadata: Metadata = {
-  title: 'Quad',
-  description: 'Quad — a multi-tenant collaborative pixel canvas.',
-};
+/** Titles and link previews for this host (og/site-metadata.ts). */
+export async function generateMetadata(): Promise<Metadata> {
+  const head = await headers();
+  return siteMetadata(head.get('host') ?? '', head.get('x-forwarded-proto'));
+}
 
 export default async function RootLayout({ children }: { readonly children: ReactNode }) {
   // Tenant is resolved on the SERVER; only the DC2-safe PublicTenant crosses into the client.
@@ -28,6 +32,7 @@ export default async function RootLayout({ children }: { readonly children: Reac
     <html lang="en" className={`${pixelFont.variable} ${monoFont.variable}`}>
       <body style={themeStyle}>
         <TenantProvider tenant={tenant}>{children}</TenantProvider>
+        <Arrival />
       </body>
     </html>
   );

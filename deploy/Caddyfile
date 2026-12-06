@@ -1,5 +1,6 @@
 # Quad edge — a single origin fronting the web UI + the API (DEPLOYMENT.md §9 networking).
-# `/api/*` (including the WebSocket at /api/v1/canvas/current/ws) → the API; everything else → the
+# `/api/*` (including the WebSocket at /api/v1/canvas/current/ws) and `/readyz` (for the public status
+# page) → the API; everything else → the
 # Next.js app. Caddy v2 preserves the incoming Host header by default, so the API resolves the tenant
 # from it (no default tenant; TENANT-INV-1) — and upgrades WebSocket connections automatically.
 # QUAD_EDGE_TRUSTED_PROXIES: proxies in front of the edge (e.g. private_ranges behind a Cloudflare
@@ -17,7 +18,7 @@
 # QUAD_API_UPSTREAM / QUAD_WEB_UPSTREAM: upstream addresses; default to the compose service names.
 {$QUAD_SITE_ADDRESS::80} {
 	bind {$QUAD_EDGE_BIND:0.0.0.0}
-	@api path /api/*
+	@api path /api/* /readyz
 	handle @api {
 		reverse_proxy {$QUAD_API_UPSTREAM:api:3000} {
 			header_up X-Forwarded-For {client_ip}
