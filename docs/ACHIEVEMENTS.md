@@ -78,6 +78,9 @@ Days and streaks are counted in UTC from `game_days`, the same tally the weekly 
 | An invite that qualifies (the invited player's first play) | The inviter |
 | First run completed (`POST /api/v1/account/onboarding/complete`) | The player |
 | A tutorial completed | The player |
+| An event entered (`POST /api/v1/events/{slug}/enter`) | The entrant; for a guild entry, every member on the roster |
+| An event made final (`POST /api/v1/staff/events/{slug}/finalize`) | Every member of the first-place entry (a solo winner, or the winning guild's roster at registration close) and everyone handed a prize item |
+| A workshop item approved (`POST /api/v1/staff/workshop/{id}/approve`) | Its maker |
 | `GET /api/v1/achievements` | The caller |
 
 A full check costs about twenty small queries, so a play triggers one only when it is the player's first play of the UTC day in that game, when their lifetime total in that game crosses a number some achievement asks for, or every tenth point. One read of `game_days` decides. The read is not atomic with the play, so a trigger can be missed under concurrency; it is then at most ten plays late, or settled by the page.
@@ -88,7 +91,7 @@ Any other code that moves a number in `PlayerStats` adds one line after its own 
 await checkAchievements(platform, tenantId, userId);
 ```
 
-Still to be added by the slices that own them: a workshop item published (its maker), an invite qualifying (the inviter), a game invite counting (the inviter), account setup finished, a tutorial finished, an event entered, an event finalized (the winner).
+Every number in `PlayerStats` now has a trigger in the table above. A guild's entry counts as an entry for each member who was on its roster by registration close, and a guild's first place as a win for each of them, the same roster its prizes go to (`eventsEntered` and `eventWins` in `packages/db/src/platform/progress.ts`). A member who leaves the guild later stops counting there; an achievement already unlocked stays.
 
 ## 4. API
 
@@ -108,7 +111,8 @@ No response or log line carries an email address or a phone number.
 ## 6. Tests
 
 - Unit (`achievements.test.ts`): definitions are valid; progress caps at `need`; the profile summary; the play trigger.
-- Integration (`platform-achievements.integration.test.ts`): unlock at the threshold and not before; rewards paid once; a first purchase paid on the purchase's own ledger and not again on a repeat; ten racing checks; item granted; missing item, then granted once when it appears; first-canvas rule; streak across days; friends and guild triggers; progress and totals; secrets hidden until unlocked; rarity ignores suspended members; no address in any response; open and limited profiles.
+- Integration (`platform-achievements.integration.test.ts`): unlock at the threshold and not before; rewards paid once; a first purchase paid on the purchase's own ledger and not again on a repeat; ten racing checks; item granted; missing item, then granted once when it appears; first-canvas rule; streak across days; friends and guild triggers; progress and totals; secrets hidden until unlocked; rarity ignores suspended members; no address in any response; open, friends-only and limited profiles; lifetime tickets counted on the next play.
+- Elsewhere: `platform-events.integration.test.ts` (an entry unlocks `event.enter`; a solo win and a guild win unlock `event.win` once for each roster member, not for a late joiner; a second-place prize item settles `shop.collector`), `platform-workshop.integration.test.ts` (approval unlocks `shop.published`), `platform-invites.integration.test.ts` (`invite.one`; the third player brought into a game unlocks `invite.game` once), `platform-onboarding.integration.test.ts` (`platform.setup`, `platform.tutorial`).
 
 ## 7. Known limits
 

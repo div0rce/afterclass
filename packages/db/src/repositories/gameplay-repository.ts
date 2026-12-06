@@ -580,11 +580,12 @@ export function createGameplayRepository(db: Db) {
      * Staff and tests only: write the Rally buff another part of the platform normally writes (the
      * game-referral reward). One per player per canvas; a repeat moves the expiry. Call inside `audited`.
      */
-    async grantRally(tx: Tx, canvasId: string, userId: string, expiresAt: Date): Promise<void> {
+    async grantRally(tx: Tx, canvasId: string, userId: string, startsAt: Date, expiresAt: Date): Promise<void> {
       const sourceKey = `rally:quad:${canvasId}`;
+      // Stamped by the database clock that reads it back, not this process's (the column default).
       await tx.gameBuff.upsert({
         where: { userId_sourceKey: { userId, sourceKey } },
-        create: { userId, gameId: 'quad', instanceId: canvasId, kind: 'rally', value: 1, sourceKey, expiresAt },
+        create: { userId, gameId: 'quad', instanceId: canvasId, kind: 'rally', value: 1, sourceKey, startsAt, expiresAt },
         update: { expiresAt },
       });
     },

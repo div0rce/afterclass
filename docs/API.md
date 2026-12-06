@@ -336,6 +336,8 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422,429 | `LEADERBOARDS` |
 | GET | `/api/v1/staff/activity` | moderator | own university | `before`, `limit` (1–100, default 50) | `StaffActivityResponse` (`staff_actions` recorded at this university, by its `tenant_id`: what, on what, who, why; `nextCursor`) | 401,403,422,429 | `MODERATION` |
 
+The desk's Guilds room (`/admin/guilds`) looks a guild up by its address through `GET /api/v1/guilds/{slug}`, which answers staff for a suspended guild too, and acts through the guild endpoint above: a guild can be suspended, restored or disbanded whether or not anyone reported it, and a suspended one can be found again to restore it. For admins the desk also opens Quad's game controls (`/moderation/quad` on the game host, `GAMEPLAY.md` §9); moderators do not see that door, and the API refuses them (`403`) anyway.
+
 ---
 
 ## 13. Endpoint Specs by Group (Architecture Level)

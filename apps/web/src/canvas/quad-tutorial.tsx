@@ -6,15 +6,15 @@
 // real screen, with a short practice cooldown so a charge is back while the player is still looking.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { gameplay } from '@quad/core';
-import { getPaletteByKey } from '@quad/config';
+import { getGame, getPaletteByKey } from '@quad/config';
 import { Tutorial, type TutorialPlay, type TutorialStep } from '@/tutorial/tutorial';
 import { formatCountdown } from './cooldown';
 import { armedRect, banner, turn, type Game } from './game';
 import { Battery, EventBanner, PowerupSlots } from './game-hud';
 import { play, unlock } from './sound';
 
-/** Must match the platform's `TUTORIALS` entry for Quad (apps/api/src/platform/onboarding.ts). */
-export const QUAD_TUTORIAL_VERSION = 1;
+/** Quad's registry entry holds the version; the API reads the same one. */
+export const QUAD_TUTORIAL_VERSION = getGame('quad')?.tutorialVersion ?? 1;
 
 const SIZE = 10;
 const COOLDOWN_MS = 15_000;

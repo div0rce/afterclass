@@ -9,7 +9,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { platform } from '@quad/core';
 import { getGame } from '@quad/config';
 import { api, useApi } from '@/platform/api';
-import { GuildFields, VISIBILITY, draftOf } from '@/platform/guild-ui';
+import { GuildFields, VISIBILITY, draftOf, logLine } from '@/platform/guild-ui';
 import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { GuildEmblem, Menu, MenuItem, Toast, guildBanner, inkOn, lit, seg, timeAgo, useAct, useConfirm, useReport, type Act } from '@/platform/social';
@@ -25,39 +25,6 @@ const OFFICERS_MAY: ReadonlyArray<readonly [keyof platform.GuildPermissions, str
   ['kick', 'Remove members'],
   ['edit', 'Change the description and the emblem'],
 ];
-
-function logLine(entry: platform.GuildLogEntry): string {
-  const actor = entry.actor ? `@${entry.actor}` : 'Someone';
-  const target = entry.target ? `@${entry.target}` : 'a player';
-  switch (entry.type) {
-    case 'created':
-      return `${actor} started the guild`;
-    case 'joined':
-      return entry.actor && entry.target && entry.actor !== entry.target ? `${target} joined on ${actor}’s invitation` : `${target} joined`;
-    case 'approved':
-      return `${actor} let ${target} in`;
-    case 'invited':
-      return `${actor} invited ${target}`;
-    case 'left':
-      return `${actor} left`;
-    case 'removed':
-      return `${actor} removed ${target}`;
-    case 'promoted':
-      return `${actor} made ${target} an officer`;
-    case 'demoted':
-      return `${actor} made ${target} a member again`;
-    case 'transferred':
-      return `${actor} handed the guild to ${target}`;
-    case 'edited':
-      return `${actor} changed the guild`;
-    case 'suspended':
-      return 'A moderator suspended the guild';
-    case 'restored':
-      return 'A moderator restored the guild';
-    default:
-      return entry.type;
-  }
-}
 
 function Edit({ guild, full, onClose, onSaved }: { readonly guild: platform.GuildDetail; readonly full: boolean; readonly onClose: () => void; readonly onSaved: () => void }): ReactElement {
   const ref = useRef<HTMLDialogElement>(null);

@@ -173,7 +173,7 @@ export function progress(db: Db) {
   }
 
   async function stats(tenantId: string, userId: string): Promise<PlayerStats> {
-    const [placements, surviving, days, firstCanvas, friends, member, referrals, gameInvites, owned, purchases, published, entered, wins, user, tutorials, games, wallet] =
+    const [placements, surviving, days, firstCanvas, friends, member, referrals, gameInvites, owned, purchases, published, events, user, tutorials, games, wallet] =
       await Promise.all([
         db.pixelEvent.count({ where: { tenantId, actorUserId: userId, type: 'PixelPlaced' } }),
         db.pixel.count({ where: { tenantId, ownerUserId: userId } }),
@@ -197,8 +197,14 @@ export function progress(db: Db) {
         db.inventoryItem.count({ where: { userId } }),
         db.inventoryItem.count({ where: { userId, source: 'purchase' } }),
         db.item.count({ where: { creatorUserId: userId, source: 'community', status: 'active' } }),
-        db.eventEntry.count({ where: { registeredByUserId: userId, status: { in: ['registered', 'forfeit'] } } }),
-        db.eventEntry.count({ where: { userId, rank: 1, status: 'registered', event: { status: 'completed' } } }),
+        // A guild entry counts for every member on its roster by registration close, as its prizes do.
+        // ponytail: a member who leaves the guild later stops counting here; an unlock they already have stays.
+        db.$queryRaw<Array<{ entered: number; wins: number }>>`
+          SELECT count(*)::int AS entered,
+            (count(*) FILTER (WHERE e.status = 'registered' AND e.rank = 1 AND ev.status = 'completed' AND (e.user_id = ${userId} OR gm.user_id IS NOT NULL)))::int AS wins
+          FROM event_entries e JOIN events ev ON ev.id = e.event_id
+          LEFT JOIN guild_members gm ON gm.guild_id = e.guild_id AND gm.user_id = ${userId} AND gm.joined_at <= ev.registration_closes_at
+          WHERE e.status IN ('registered', 'forfeit') AND (e.registered_by_user_id = ${userId} OR e.user_id = ${userId} OR gm.user_id IS NOT NULL)`,
         db.user.findUnique({ where: { id: userId }, select: { onboardedAt: true } }),
         db.tutorialCompletion.count({ where: { userId } }),
         db.gameParticipation.groupBy({ by: ['gameId'], where: { userId } }),
@@ -223,8 +229,8 @@ export function progress(db: Db) {
       itemsOwned: owned,
       purchases,
       itemsPublished: published,
-      eventsEntered: entered,
-      eventWins: wins,
+      eventsEntered: Number(events[0]?.entered ?? 0),
+      eventWins: Number(events[0]?.wins ?? 0),
       onboarded: user?.onboardedAt != null,
       tutorials,
       gamesPlayed: games.length,

@@ -302,6 +302,8 @@ describe('a game invite', () => {
     expect(await paid(ana, 'referral.game')).toBe(150);
     expect(await rewards()).toEqual([{ gameId: 'quad', instanceId: canvasId, kind: 'rally', value: 1 }]);
     expect(await notes(ana, 'invite.goal')).toBe(1);
+    // The third player brought in unlocks the achievement for it, once.
+    expect(await prisma.userAchievement.count({ where: { userId: ana.userId, achievementId: 'invite.game' } })).toBe(1);
 
     await play(eve);
     await play(ben);
@@ -309,6 +311,7 @@ describe('a game invite', () => {
     expect(await paid(ana, 'referral.game')).toBe(150);
     expect(await rewards()).toHaveLength(1);
     expect(await notes(ana, 'invite.goal')).toBe(1);
+    expect(await prisma.userAchievement.count({ where: { userId: ana.userId, achievementId: 'invite.game' } })).toBe(1);
     // Players who already had accounts never touch the lifetime track.
     expect(await lifetime(ana)).toEqual([]);
   });

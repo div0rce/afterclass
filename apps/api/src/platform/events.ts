@@ -11,7 +11,7 @@
 // staff, match by match. Prizes are tickets and catalog items, paid once through the ledger.
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { art, domain, dto, platform as contracts } from '@quad/core';
-import { GAMES, getGame, rejectName } from '@quad/config';
+import { GAMES, campusOffers, getGame, rejectName } from '@quad/config';
 import type { EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, isStaff, noStore, param, requireAccount, requireStaff, toCard } from './http.js';
@@ -285,6 +285,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
     if (entryKind !== 'solo' && entryKind !== 'guild') return { error: 'entryKind is "solo" or "guild".' };
     const gameId = typeof input['gameId'] === 'string' && input['gameId'] ? input['gameId'] : null;
     if (gameId !== null && !getGame(gameId)) return { error: 'Unknown game.' };
+    if (gameId !== null && !campusOffers(tenantId, gameId)) return { error: 'This campus does not offer that game.' };
     if (format === 'leaderboard' && !gameBoards(gameId).unit) return { error: 'A leaderboard event needs a game whose plays are counted.' };
 
     const at = (key: string): Date | null => {
@@ -497,11 +498,12 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
         });
         if (no) return no;
         await s.putEntry(guild ? { guildId: guild.guildId } : { userId: account.userId }, account.userId);
-        return 'ok' as const;
+        // A guild's entry puts its whole roster in the event, so each member's entry counts.
+        return guild ? await s.members(guild.guildId, now) : [account.userId];
       });
       if (refusal === null) return fail(reply, request, 404, 'NOT_FOUND', 'No such event.');
-      if (refusal !== 'ok') return refuse(reply, request, refusal);
-      await checkAchievements(platform, account.tenantId, account.userId);
+      if (!Array.isArray(refusal)) return refuse(reply, request, refusal);
+      for (const userId of refusal) await checkAchievements(platform, account.tenantId, userId);
       return reply.status(201).send({ entered: true });
     });
 
@@ -537,7 +539,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({
         paidEventsEnabled: PAID_EVENTS_ENABLED,
         events: await summaries(account, true),
-        games: GAMES.map((g) => ({ id: g.id, name: g.name })),
+        games: GAMES.filter((g) => campusOffers(account.tenantId, g.id)).map((g) => ({ id: g.id, name: g.name })),
       } satisfies contracts.StaffEventsResponse);
     });
 
@@ -678,7 +680,8 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
 
         const prizes = new Map(prizesOf(s.event.prizes).map((p) => [p.rank, p]));
         const { boards } = gameBoards(s.event.gameId);
-        const winners: string[] = [];
+        // Everyone whose achievements this result can move: the winning roster and every prize-item holder.
+        const winners = new Set<string>();
         let paid = 0;
         // A guild's result belongs to the members it had when registration closed.
         const rosters = new Map<string, string[]>();
@@ -697,6 +700,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
           // A member removed from the game's boards or the guilds board did not count toward the guild's score, and takes no share of its prize.
           const allowed = prize && entry.guildId && s.event.format === 'leaderboard' ? await repo.scores.eligible(s.event.tenantId, [...boards, 'guilds'], players, s.conn) : null;
           for (const userId of players) {
+            if (place === 1) winners.add(userId);
             await s.notify(userId, 'event.results', { title: s.event.title, slug: s.event.slug, ...(place !== undefined ? { rank: place } : {}) });
             if (!prize || place === undefined || (allowed && !allowed.has(userId))) continue;
             if (prize.tickets > 0) {
@@ -708,12 +712,12 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
             }
             // A prize item removed from the catalog since is not handed out; the tickets still are.
             const granted = prize.itemId ? await s.grant(userId, prize.itemId, s.event.id) : false;
+            if (granted) winners.add(userId);
             if (prize.tickets > 0 || granted) await s.notify(userId, 'event.prize', { title: s.event.title, slug: s.event.slug, rank: place, tickets: prize.tickets });
           }
-          if (place === 1 && entry.userId) winners.push(entry.userId);
         }
         await s.audit({ actorId: account.userId, action: 'event.finalize', targetType: 'event', targetId: s.event.id, details: { label: s.event.title, entries: live.length, ticketsPaid: paid } });
-        return { already: false, winners };
+        return { already: false, winners: [...winners] };
       });
       if (result === null) return fail(reply, request, 404, 'NOT_FOUND', 'No such event.');
       if (Array.isArray(result)) return fail(reply, request, result[0] as number, result[1] as dto.ErrorCode, result[2] as string);

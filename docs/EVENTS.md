@@ -58,7 +58,7 @@ Once a bracket is drawn nobody enters or withdraws, whatever the clock of the se
 
 A player may withdraw until registration closes, and may enter again while it is still open. After that an entry leaves only by a staff forfeit or disqualification, which is on the record.
 
-Entering counts toward the `event.enter` achievement.
+A solo entry counts toward the entrant's `event.enter` achievement; a guild entry counts for every member on the guild's roster by registration close (`ACHIEVEMENTS.md` §3).
 
 ## 4. Leaderboard events
 
@@ -102,7 +102,7 @@ Sending the request again finds the event completed and changes nothing (`alread
 - A guild's prize is paid to each member who was on the roster when registration closed, except, in a leaderboard event, a member removed from the game's boards or from the `guilds` board (who also added nothing to the guild's score).
 - Forfeited, disqualified and withdrawn entries are ranked nowhere and paid nothing.
 - A cancelled event cannot be made final and pays nothing.
-- Winning a solo event counts toward the `event.win` achievement.
+- First place counts toward `event.win` for the solo winner, or for every member of the winning guild's roster at registration close. Everyone handed a prize item is checked too, so an item that completes a collection unlocks `shop.collector` there and then.
 
 Prizes are at most 8 places, each tickets (up to 100,000 per player), a catalog item, or both. Prize tickets are minted (`ECONOMY.md` §3), which is why only admins define events.
 
@@ -135,4 +135,3 @@ Timed steps (drawing a bracket, the reminder, the start notice) are each claimed
 
 - The window of a leaderboard event is whole UTC days (§4).
 - Entries are ranked in memory on each read; an event holds at most 5,000 entries, a bracket 256.
-- A guild event win does not count toward the personal `event.win` achievement.

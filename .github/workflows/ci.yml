@@ -113,6 +113,13 @@ jobs:
       - name: Integration tests
         run: pnpm test:integration
 
+      # Pre-platform rows (accounts, friendships, guilds) survive the platform migration. Works in its
+      # own scratch database, quad_legacy_check.
+      - name: Legacy carry-over
+        run: pnpm check:legacy-migration
+        env:
+          PSQL: psql postgresql://quad:quad@localhost:5432
+
   release_validation:
     name: production image validation and browser E2E
     runs-on: ubuntu-latest

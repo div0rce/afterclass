@@ -114,21 +114,6 @@ a.ad-door:active {
   transform: translateY(2px);
 }
 
-/* A room that is not built: its place is kept, and it is plainly not a door yet. */
-.ad-door--later {
-  border: 2px dashed var(--line);
-  background: none;
-}
-
-.ad-door--later .ad-door-icon {
-  background: var(--deck);
-  color: #6f76a8;
-}
-
-.ad-door--later strong {
-  color: var(--dim);
-}
-
 /* ---- Activity --------------------------------------------------------------------------------------- */
 
 .ad-log {

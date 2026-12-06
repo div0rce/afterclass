@@ -5,7 +5,7 @@
 // Two independent dimensions (docs/MULTI_TENANCY.md §12a): a GAME is what you play and has a
 // subdomain of the platform host; a TENANT is whose campus it is and is resolved by `tenants.ts`.
 import type { tenant } from '@quad/core';
-import { listTenants, normalizeHost, resolveTenantByHost } from './tenants.js';
+import { getTenantById, listTenants, normalizeHost, resolveTenantByHost } from './tenants.js';
 
 type EnvShape = Record<string, string | undefined>;
 
@@ -24,12 +24,17 @@ export interface GameSeed {
   readonly tagline: string;
   readonly week: number;
   readonly enabled?: boolean;
+  /**
+   * The game's current tutorial version, read by the API (what completes and pays) and the game
+   * (what it offers). Raise it when the tutorial changes enough to be worth taking again.
+   */
+  readonly tutorialVersion?: number;
 }
 
 // The season's lineup. Adding a game is one line here plus its own code; nothing else on the
 // platform (accounts, tickets, friends, guilds, referrals) changes.
 export const GAMES: readonly GameSeed[] = [
-  { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true },
+  { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true, tutorialVersion: 1 },
   { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2 },
   { id: 'sixdegrees', slug: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', week: 3 },
   { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
@@ -49,6 +54,12 @@ export function currentGame(): GameSeed {
 
 export function getGame(id: string): GameSeed | undefined {
   return GAMES.find((g) => g.id === id);
+}
+
+/** Whether a campus plays a game: a registered game its list names, or any registered game when it lists none. */
+export function campusOffers(tenantId: string, gameId: string): boolean {
+  const campus = getTenantById(tenantId as tenant.TenantConfig['id']);
+  return getGame(gameId) !== undefined && campus !== undefined && (!campus.games || campus.games.includes(gameId));
 }
 
 /** Every host that is the platform root: the configured one, then the local-dev alias. */

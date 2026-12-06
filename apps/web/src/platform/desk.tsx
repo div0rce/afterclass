@@ -263,16 +263,20 @@ interface Door {
   /** The room whose color the door wears. */
   readonly room: RoomKey;
   readonly admin?: boolean;
+  /** A page of the game's own host: a full page load, so routing sends it there. */
+  readonly game?: boolean;
 }
 
 const DOORS: readonly Door[] = [
   { key: 'reports', href: '/admin/reports', label: 'Reports', what: 'Players, guilds and shop items someone flagged.', icon: 'eye', room: 'friends' },
+  { key: 'guilds', href: '/admin/guilds', label: 'Guilds', what: 'Look up any guild to suspend, restore or disband it.', icon: 'banner', room: 'guilds' },
   { key: 'workshop', href: '/admin/workshop', label: 'Workshop', what: 'Drawings waiting to go on sale, and what is on the shelf.', icon: 'pencil', room: 'workshop' },
   { key: 'events', href: '/admin/events', label: 'Events', what: 'Set one up, run it, make its results final.', icon: 'flag', room: 'events' },
   { key: 'tickets', href: '/admin/tickets', label: 'Tickets', what: "A player's ledger. Grant, take back, refund.", icon: 'ticket', room: 'shop', admin: true },
   { key: 'scores', href: '/admin/scores', label: 'Scores', what: 'Who is off the boards, and why.', icon: 'trophy', room: 'scores' },
   { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'flag', room: 'schools' },
   { key: 'texts', href: '/admin/texts', label: 'Texts', what: 'What was sent and what it cost. Estimates.', icon: 'mail', room: 'invite', admin: true },
+  { key: 'quad', href: '/moderation/quad', label: 'Quad rules', what: 'The emergency switch, events, abilities and their numbers.', icon: 'gear', room: 'games', admin: true, game: true },
   { key: 'activity', href: '/admin/activity', label: 'Activity', what: 'Everything staff did here, newest first.', icon: 'clock', room: 'admin' },
 ];
 
@@ -291,37 +295,36 @@ function Doors({ admin }: { readonly admin: boolean }): ReactElement {
       <ul className="ad-doors">
         {DOORS.filter((door) => admin || !door.admin).map((door) => {
           const line = waiting[door.key];
+          const inside = (
+            <>
+              <span className="ad-door-icon">
+                <Sprite name={door.icon} size={26} />
+              </span>
+              <span className="ad-door-text">
+                <strong>{door.label}</strong>
+                <span>{door.what}</span>
+              </span>
+              {line && line[0] > 0 ? (
+                <span className="ad-door-count">
+                  <b>{count(line[0])}</b> {line[1]}
+                </span>
+              ) : null}
+            </>
+          );
           return (
             <li key={door.key}>
-              <Link className="ad-door" href={door.href} style={roomStyle(door.room)}>
-                <span className="ad-door-icon">
-                  <Sprite name={door.icon} size={26} />
-                </span>
-                <span className="ad-door-text">
-                  <strong>{door.label}</strong>
-                  <span>{door.what}</span>
-                </span>
-                {line && line[0] > 0 ? (
-                  <span className="ad-door-count">
-                    <b>{count(line[0])}</b> {line[1]}
-                  </span>
-                ) : null}
-              </Link>
+              {door.game ? (
+                <a className="ad-door" href={door.href} style={roomStyle(door.room)}>
+                  {inside}
+                </a>
+              ) : (
+                <Link className="ad-door" href={door.href} style={roomStyle(door.room)}>
+                  {inside}
+                </Link>
+              )}
             </li>
           );
         })}
-        {/* A place kept for a room that is not built: named, and plainly not a link. */}
-        <li>
-          <div className="ad-door ad-door--later">
-            <span className="ad-door-icon">
-              <Sprite name="gear" size={26} />
-            </span>
-            <span className="ad-door-text">
-              <strong>Quad rules</strong>
-              <span>Canvas size, cooldowns and seasons will be set here. Not built yet.</span>
-            </span>
-          </div>
-        </li>
       </ul>
       <Section
         title="Lately"
@@ -371,6 +374,98 @@ function takeDown(name: string, admin: boolean, hideOnly = false): Pick<Ask, 'ti
   };
 }
 
+type GuildStep = 'suspend' | 'restore' | 'disband';
+
+/** The question before a staff step on a guild, from a report or from a look-up. */
+function guildAsk(name: string, step: GuildStep, run: (reason: string) => unknown): Ask {
+  return {
+    title: `${step === 'suspend' ? 'Suspend' : step === 'restore' ? 'Restore' : 'Disband'} ${name}?`,
+    body:
+      step === 'suspend'
+        ? 'It disappears from lists and its page until it is restored. Members stay.'
+        : step === 'disband'
+          ? 'Every member is released and the guild is gone for good.'
+          : 'It goes back on the lists as it was.',
+    action: step === 'suspend' ? 'Suspend' : step === 'restore' ? 'Restore' : 'Disband',
+    ...(step === 'restore' ? {} : { tone: 'bad' as const }),
+    reason: 'Why (kept on the record)',
+    run,
+  };
+}
+
+/** Any guild by its address, reported or not: a suspended one included, so it can be restored. */
+function GuildsDesk(): ReactElement {
+  const [typed, setTyped] = useState('');
+  const [slug, setSlug] = useState<string | null>(null);
+  const guild = useApi<platform.GuildDetail>(slug ? `/api/v1/guilds/${seg(slug)}` : null);
+  const { busy, said, act } = useAct(guild.reload);
+  const { ask, dialog } = useAsk();
+  const g = guild.data;
+  const step = (name: string, at: string, which: GuildStep): void =>
+    ask(guildAsk(name, which, (reason) => act(which, 'POST', `/api/v1/staff/guilds/${seg(at)}/${which}`, { reason }, `${name}: done.`)));
+  return (
+    <>
+      <form
+        className="ad-lookup"
+        onSubmit={(event) => {
+          event.preventDefault();
+          // The address as typed, or pasted from the guild's page.
+          setSlug(typed.trim().replace(/^.*\/guilds\//, '').replace(/\/.*$/, '').toLowerCase() || null);
+        }}
+      >
+        <label className="ac-field">
+          <span>Guild address</span>
+          <input className="ac-input" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="night-owls" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={120} required />
+        </label>
+        <button type="submit" className="ac-btn">
+          Look up
+        </button>
+      </form>
+      {slug === null ? (
+        <Empty icon="banner" title="Which guild?">
+          Type the part of its address after /guilds/. Suspended guilds show here too, so they can be restored.
+        </Empty>
+      ) : (
+        <Gate loading={g === undefined} error={guild.error}>
+          {g ? (
+            <div className="ac-card ad-report">
+              <span className="ad-shown-text">
+                <strong>
+                  {g.name} {g.tag ? <span className="ac-tag">{g.tag}</span> : null}
+                </strong>
+                <span className="ac-dim ac-small">
+                  Guild · {g.status} · {count(g.members)} members
+                </span>
+                {g.description ? <span>{g.description}</span> : null}
+              </span>
+              <div className="ac-actions">
+                {g.status === 'active' ? (
+                  <button type="button" className="ac-btn ac-btn--small ac-btn--bad" disabled={busy !== null} onClick={() => step(g.name, g.slug, 'suspend')}>
+                    Suspend
+                  </button>
+                ) : null}
+                {g.status === 'suspended' ? (
+                  <button type="button" className="ac-btn ac-btn--small" disabled={busy !== null} onClick={() => step(g.name, g.slug, 'restore')}>
+                    Restore
+                  </button>
+                ) : null}
+                <button type="button" className="ac-btn ac-btn--small ac-btn--quiet" disabled={busy !== null} onClick={() => step(g.name, g.slug, 'disband')}>
+                  Disband
+                </button>
+                <Link className="ac-btn ac-btn--small ac-btn--quiet" href={`/guilds/${seg(g.slug)}`}>
+                  Open guild
+                </Link>
+              </div>
+            </div>
+          ) : null}
+        </Gate>
+      )}
+      <Toast said={said} />
+      {dialog}
+    </>
+  );
+}
+
 function Reports(): ReactElement {
   const { player } = usePlayer();
   const admin = player ? isAdmin(player.role) : false;
@@ -380,20 +475,8 @@ function Reports(): ReactElement {
   const list = reports.data?.reports ?? [];
   const close = (report: platform.StaffReport, status: 'resolved' | 'dismissed'): void =>
     void act(report.id, 'POST', `/api/v1/staff/reports/${seg(report.id)}`, { status }, status === 'resolved' ? 'Marked as handled.' : 'Dismissed.');
-  const guildStep = (report: platform.StaffReport, step: 'suspend' | 'restore' | 'disband'): void =>
-    ask({
-      title: `${step === 'suspend' ? 'Suspend' : step === 'restore' ? 'Restore' : 'Disband'} ${report.label}?`,
-      body:
-        step === 'suspend'
-          ? 'It disappears from lists and its page until it is restored. Members stay.'
-          : step === 'disband'
-            ? 'Every member is released and the guild is gone for good.'
-            : 'It goes back on the lists as it was.',
-      action: step === 'suspend' ? 'Suspend' : step === 'restore' ? 'Restore' : 'Disband',
-      ...(step === 'restore' ? {} : { tone: 'bad' as const }),
-      reason: 'Why (kept on the record)',
-      run: (reason) => act(report.id, 'POST', `/api/v1/staff/guilds/${seg(report.target)}/${step}`, { reason }, `${report.label}: done.`),
-    });
+  const guildStep = (report: platform.StaffReport, step: GuildStep): void =>
+    ask(guildAsk(report.label, step, (reason) => act(report.id, 'POST', `/api/v1/staff/guilds/${seg(report.target)}/${step}`, { reason }, `${report.label}: done.`)));
 
   return (
     <Gate loading={reports.data === undefined} error={reports.error}>
@@ -1032,6 +1115,7 @@ function TextsDesk(): ReactElement {
 
 const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly lede: string; readonly icon: SpriteName; readonly adminOnly?: boolean; readonly body: () => ReactElement }>> = {
   reports: { title: 'Reports', lede: 'What players flagged, with the thing itself in front of you.', icon: 'eye', body: Reports },
+  guilds: { title: 'Guilds', lede: 'Any guild by its address, reported or not. Each step needs a reason.', icon: 'banner', body: GuildsDesk },
   workshop: { title: 'Workshop review', lede: 'Look at every drawing before it is sold. You cannot review your own.', icon: 'pencil', body: WorkshopQueue },
   tickets: { title: 'Tickets', lede: 'Every ticket a player earned or spent. Each change needs a reason.', icon: 'ticket', adminOnly: true, body: TicketsDesk },
   scores: { title: 'Scores', lede: 'Take a player off a board, or put them back. Their plays are never deleted.', icon: 'trophy', body: ScoresDesk },

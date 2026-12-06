@@ -4,6 +4,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { platform as contracts } from '@quad/core';
 import { createPlatformRepository, createPrismaClient } from '@quad/db';
+import { TENANTS } from '@quad/config';
+import type { tenant } from '@quad/core';
 import { TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -223,6 +225,38 @@ describe('the life of an event', () => {
   });
 });
 
+describe('a game the campus does not offer', () => {
+  /** Runs `body` while this campus lists only another game. */
+  async function offering<T>(games: string[], body: () => Promise<T>): Promise<T> {
+    const campuses = TENANTS as tenant.TenantConfig[];
+    const i = campuses.findIndex((t) => t.id === TENANT_ID);
+    const campus = campuses[i]!;
+    campuses[i] = { ...campus, games };
+    try {
+      return await body();
+    } finally {
+      campuses[i] = campus;
+    }
+  }
+
+  it('cannot hold an event, and is not offered to staff', async () => {
+    await offering(['rps'], async () => {
+      const made = await create();
+      expect([made.status, made.body.error?.message]).toEqual([422, 'This campus does not offer that game.']);
+      const list = await call<contracts.StaffEventsResponse>(world, admin, 'GET', '/api/v1/staff/events');
+      expect(list.body.games.map((g) => g.id)).toEqual(['rps']);
+    });
+  });
+
+  it('pays nothing and counts nothing for a play', async () => {
+    await offering(['rps'], () => placeMany(ana, 1));
+    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId } })).toBe(0);
+    expect(await prisma.gameParticipation.count({ where: { userId: ana.userId } })).toBe(0);
+    await placeMany(ana, 1);
+    expect(await prisma.gameParticipation.count({ where: { userId: ana.userId } })).toBe(1);
+  });
+});
+
 describe('events are free', () => {
   it('refuses any entry fee or cash prize, on create and on edit', async () => {
     for (const over of [{ entryFeeCents: 500 }, { cashPrizeCents: 10_000 }, { entryFeeCents: -1 }, { cashPrizeCents: '100' }, { entryFeeCents: 1, cashPrizeCents: 1 }]) {
@@ -390,6 +424,15 @@ describe('guild events', () => {
     expect(await prizesPaid()).toEqual([['ana', 40], ['ben', 40], ['cat', 40]]);
     expect(await inbox(cat)).toEqual(expect.arrayContaining(['event.results', 'event.prize']));
     expect(await inbox(eve)).toEqual([]);
+    // The guild's entry and its win count for every member on the roster, once; not for a late joiner.
+    const holders = async (id: string): Promise<string[]> => {
+      const names = new Map([ana, ben, cat, dan, eve].map((p) => [p.userId, p.handle]));
+      return (await prisma.userAchievement.findMany({ where: { achievementId: id }, select: { userId: true } })).map((r) => names.get(r.userId) ?? '?').sort();
+    };
+    expect(await holders('event.enter')).toEqual(['ana', 'ben', 'cat', 'dan']);
+    expect(await holders('event.win')).toEqual(['ana', 'ben', 'cat']);
+    expect((await finalize(slug)).body.already).toBe(true);
+    expect(await holders('event.win')).toEqual(['ana', 'ben', 'cat']);
   });
 });
 
@@ -529,6 +572,22 @@ describe('making results final', () => {
     // Results stay frozen whatever is played afterwards.
     await placeMany(dan, 9);
     expect(table(await detail(dan, slug))).toEqual([['ana', 1, 4], ['ben', 2, 3], ['cat', 3, 2], ['dan', 4, 1]]);
+  });
+
+  it('settles the collector achievement for a prize item that is not first place', async () => {
+    const shelf = Array.from({ length: 10 }, (_, i) => ({ id: `pin${i}`, kind: 'collectible' as const, name: `Pin ${i}`, rarity: 'common' as const, price: null, art: { type: 'pixels' as const, palette: ['#ffd635'], rows: ['0'] } }));
+    await platformRepo.economy.syncCatalog(shelf);
+    // Nine items already, written straight to the database with no trigger: the tenth is the prize.
+    await prisma.inventoryItem.createMany({ data: shelf.slice(1).map((i) => ({ userId: ben.userId, itemId: i.id, source: 'grant' })) });
+    const slug = await publish({ prizes: [{ rank: 1, tickets: 10 }, { rank: 2, tickets: 0, itemId: 'pin0' }] });
+    goto(OPEN);
+    for (const p of [ana, ben]) expect((await enter(p, slug)).status).toBe(201);
+    goto(LIVE);
+    await placeMany(ana, 2);
+    await placeMany(ben, 1);
+    goto(OVER);
+    expect((await finalize(slug)).status).toBe(200);
+    expect(await prisma.userAchievement.count({ where: { userId: ben.userId, achievementId: 'shop.collector' } })).toBe(1);
   });
 
   it('pays nothing to an entry that was disqualified, forfeited or withdrawn', async () => {

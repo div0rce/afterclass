@@ -383,8 +383,9 @@ export function createGame(deps: GameDeps) {
     if (!canvas) return refuse('CONFLICT', 'No canvas is open.');
     const userId = await game.memberByHandle(actor.tenantId, handle);
     if (!userId) return refuse('NOT_FOUND', 'No such player at this university.');
-    const expiresAt = new Date((await game.now()).getTime() + hours * 60 * MINUTE);
-    const done = await audited(actor, 'quad_rally', `user:${userId}`, `${hours}h on ${canvas.id}`, idempotencyKey, (tx) => game.grantRally(tx, canvas.id, userId, expiresAt));
+    const now = await game.now();
+    const expiresAt = new Date(now.getTime() + hours * 60 * MINUTE);
+    const done = await audited(actor, 'quad_rally', `user:${userId}`, `${hours}h on ${canvas.id}`, idempotencyKey, (tx) => game.grantRally(tx, canvas.id, userId, now, expiresAt));
     return done.ok ? { ok: true, value: { status: done.value.status } } : done;
   }
 

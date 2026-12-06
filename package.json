@@ -19,7 +19,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "load:gate": "node scripts/load-gate.mjs",
     "dr:drill": "bash scripts/dr-drill.sh",
-    "check:migrations": "node scripts/check-migrations.mjs"
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "check:legacy-migration": "bash scripts/check-legacy-migration.sh"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

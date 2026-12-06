@@ -57,7 +57,7 @@ A tenant's conceptual fields (storage in `DATABASE.md` §7; config in §5):
 | **`featureFlags`** | Per-tenant toggles (§17). |
 | **`termCadence`** | Term model (semester default; configurable, `P-Q-4`). |
 | **`status`** | Lifecycle state (§15). |
-| **`games`** *(optional)* | Game ids this campus offers. Absent means every game. The Afterclass homepage never links a game that no active campus offers. |
+| **`games`** *(optional)* | Game ids this campus offers. Absent means every game. The Afterclass homepage never links a game that no active campus offers. On the server (`campusOffers` in `packages/config/src/platform.ts`), a play of a game the campus does not list records nothing and pays nothing (`recordPlay`), and staff cannot hold an event for it (`422`); the staff event form lists only the campus's games. A signed-in student's homepage still shows every game some active campus offers. |
 
 ---
 

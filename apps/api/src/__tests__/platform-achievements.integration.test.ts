@@ -87,6 +87,13 @@ describe('unlocking', () => {
     expect((await platformRepo.economy.wallet(ana.userId)).balance).toBe(25);
   });
 
+  it('counts every ticket earned toward the lifetime ones, on the next play', async () => {
+    await give(ana, 1000);
+    await placeMany(ana, 1);
+    expect(await held(ana)).toContain('platform.tickets-1k');
+    expect(await held(ana)).not.toContain('platform.tickets-10k');
+  });
+
   it('unlocks exactly once when ten checks race: one ledger entry, one notification', async () => {
     // Earned but not yet given: a friendship written straight to the database, with no trigger.
     await prisma.friendship.create({ data: { tenantId: TENANT_ID, requesterUserId: ana.userId, addresseeUserId: ben.userId, status: 'accepted' } });
@@ -263,5 +270,19 @@ describe('achievements on a profile', () => {
     expect(limited.raw).not.toContain('First pixel');
     // The owner still sees their own.
     expect((await call<contracts.PlayerProfile>(world, ana, 'GET', '/api/v1/players/ana')).body.achievements?.unlocked).toBe(2);
+  });
+
+  it('shows them to friends only when the profile is for friends', async () => {
+    const cat = await signIn(world, 'cat');
+    await placeMany(ana, 1);
+    await befriend(world, ana, ben);
+    expect((await call(world, ana, 'PATCH', '/api/v1/account', { privacy: { profileVisibility: 'friends' } })).status).toBe(200);
+    const friend = await call<contracts.PlayerProfile>(world, ben, 'GET', '/api/v1/players/ana');
+    expect(friend.body.limited).toBe(false);
+    expect(friend.body.achievements?.recent.map((r) => r.name)).toContain('First pixel');
+    const stranger = await call<contracts.PlayerProfile>(world, cat, 'GET', '/api/v1/players/ana');
+    expect(stranger.body.limited).toBe(true);
+    expect(stranger.body.achievements).toBeUndefined();
+    expect(stranger.raw).not.toContain('First pixel');
   });
 });

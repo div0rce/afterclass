@@ -5,6 +5,7 @@
 // Everything that follows a play is best-effort and safe to repeat. A failure here is logged and
 // never undoes or fails the move itself, which the game has already committed.
 import type { platform as contracts } from '@quad/core';
+import { campusOffers } from '@quad/config';
 import { qualifyInvites } from './invites.js';
 import type { Platform } from './platform.js';
 import { checkAchievements, playCouldUnlock } from './achievements.js';
@@ -80,6 +81,8 @@ export function earnByPlaying(rewards: RewardsConfig): { readonly ways: readonly
 const FOLLOW_UPS: readonly FollowUp[] = [countIt, payForPlay, qualifyInvites, checkIt];
 
 export async function recordPlay(platform: Platform, play: Play): Promise<void> {
+  // A campus that does not list the game earns nothing from it and puts nothing on its boards.
+  if (!campusOffers(play.tenantId, play.gameId)) return platform.warn('a play of a game this campus does not offer', new Error(`${play.tenantId}/${play.gameId}`));
   for (const step of FOLLOW_UPS) {
     try {
       await step(platform, play);

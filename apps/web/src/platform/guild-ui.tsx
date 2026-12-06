@@ -1,7 +1,7 @@
 'use client';
 
 // apps/web — the guild pieces two pages share: the form a guild is founded and edited with (its
-// emblem designer included) and the row a guild is listed as.
+// emblem designer included) and the row a guild is listed as. Also the guild log's lines in words.
 import { useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
 import { platform } from '@quad/core';
@@ -214,4 +214,42 @@ export function GuildRow({ guild }: { readonly guild: platform.GuildSummary }): 
       </span>
     </Link>
   );
+}
+
+/** One line of a guild's members-only log, in words. */
+export function logLine(entry: platform.GuildLogEntry): string {
+  const actor = entry.actor ? `@${entry.actor}` : 'Someone';
+  const target = entry.target ? `@${entry.target}` : 'a player';
+  switch (entry.type) {
+    case 'created':
+      return `${actor} started the guild`;
+    case 'joined':
+      return entry.actor && entry.target && entry.actor !== entry.target ? `${target} joined on ${actor}’s invitation` : `${target} joined`;
+    case 'approved':
+      return `${actor} let ${target} in`;
+    case 'invited':
+      return `${actor} invited ${target}`;
+    case 'left':
+      return `${actor} left`;
+    case 'removed':
+      return `${actor} removed ${target}`;
+    case 'promoted':
+      return `${actor} made ${target} an officer`;
+    case 'demoted':
+      return `${actor} made ${target} a member again`;
+    case 'transferred':
+      return `${actor} handed the guild to ${target}`;
+    case 'edited':
+      return `${actor} changed the guild`;
+    case 'suspended':
+      return 'A moderator suspended the guild';
+    case 'restored':
+      return 'A moderator restored the guild';
+    case 'member_carried_over':
+      return `${target} came over from Quad’s guilds`;
+    case 'membership_kept_as_history':
+      return `${target} was in this guild on Quad and moved on to another`;
+    default:
+      return entry.type;
+  }
 }

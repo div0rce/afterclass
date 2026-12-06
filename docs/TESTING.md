@@ -71,6 +71,7 @@ The `@quad/testing` package provides reusable, dependency-light building blocks 
 **Tiers & commands** (always run via Turbo so workspace deps `@quad/core`/`@quad/config` build first):
 - **Unit** (no Docker; part of `pnpm check`): `pnpm test`.
 - **Integration** (needs local datastores): `docker compose up -d postgres redis` → `pnpm test:integration` → `docker compose down`.
+- **Legacy carry-over** (needs Postgres and a `psql` that may create a database): `PSQL='psql postgresql://quad:quad@127.0.0.1:5432' pnpm check:legacy-migration` builds the pre-platform schema in its own scratch database (`quad_legacy_check`), seeds old-shape rows and proves the platform migration keeps them. CI runs it in the integration job.
 
 Integration tests target the Dockerized Postgres/Redis in `docker-compose.yml` (`TEST-INV-3`) and assert **protocol** readiness, not just port reachability.
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isPlatformHost, isTrustedHost, platformOrigin, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
+import { campusOffers, isPlatformHost, isTrustedHost, platformOrigin, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
 import { isValidHandle, rejectName } from './names.js';
-import { resolveTenantByEmailDomain } from './tenants.js';
+import { TENANTS, resolveTenantByEmailDomain } from './tenants.js';
+import type { tenant } from '@quad/core';
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol', QUAD_TENANT_HOSTS: 'rutgers=quad.afterclass.lol' };
 
@@ -95,5 +96,22 @@ describe('resolveTenantByEmailDomain', () => {
     expect(resolveTenantByEmailDomain('me@gmail.com')).toBeUndefined();
     expect(resolveTenantByEmailDomain('me@evil.rutgers.edu.example')).toBeUndefined();
     expect(resolveTenantByEmailDomain('not-an-email')).toBeUndefined();
+  });
+});
+
+describe('campusOffers', () => {
+  it('lets a campus play only the registered games it lists, or every registered game when it lists none', () => {
+    expect(campusOffers('ten_rutgers', 'quad')).toBe(true);
+    expect(campusOffers('ten_rutgers', 'chess')).toBe(false);
+    expect(campusOffers('ten_nowhere', 'quad')).toBe(false);
+    const campuses = TENANTS as tenant.TenantConfig[];
+    const campus = campuses[0]!;
+    campuses[0] = { ...campus, games: ['rps'] };
+    try {
+      expect(campusOffers('ten_rutgers', 'quad')).toBe(false);
+      expect(campusOffers('ten_rutgers', 'rps')).toBe(true);
+    } finally {
+      campuses[0] = campus;
+    }
   });
 });

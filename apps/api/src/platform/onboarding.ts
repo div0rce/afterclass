@@ -10,17 +10,16 @@
 // retry or ten requests at the same instant all land on the same entry.
 import type { FastifyPluginAsync } from 'fastify';
 import type { art, domain, platform as contracts } from '@quad/core';
-import { currentGame, platformOrigin, platformRootFor, safeReturnUrl } from '@quad/config';
+import { GAMES, currentGame, platformOrigin, platformRootFor, safeReturnUrl } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount } from './http.js';
 import { checkAchievements } from './achievements.js';
 
 /**
- * Each game's current tutorial version. Raise a number when the tutorial changes enough to be worth
- * taking again: players can then complete, and be paid for, the new one. A Map because the game id
- * comes from the URL.
+ * Each game's current tutorial version, from its registry entry (`GameSeed.tutorialVersion`, shared
+ * with the game's own page). A Map because the game id comes from the URL.
  */
-export const TUTORIALS: ReadonlyMap<string, number> = new Map([['quad', 1]]);
+export const TUTORIALS: ReadonlyMap<string, number> = new Map(GAMES.flatMap((g) => (g.tutorialVersion ? [[g.id, g.tutorialVersion] as const] : [])));
 /** One tutorial per game so far; the table has room for more. */
 const TUTORIAL_ID = 'main';
 const STARTERS_MAX = 8;
