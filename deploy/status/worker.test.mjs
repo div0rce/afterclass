@@ -21,7 +21,7 @@ test('probes every public check and treats a 5xx or a thrown fetch as down', asy
   const seen = [];
   const fake = async (url) => {
     seen.push(url);
-    if (url.includes('/api/')) throw new Error('timeout');
+    if (url.includes('/readyz')) throw new Error('timeout');
     return { status: url.includes('canvas') ? 502 : 200 };
   };
   const results = await runChecks(fake, clock([0, 100]));

@@ -5,7 +5,8 @@
 export const CHECKS = [
   { name: 'Afterclass', what: 'afterclass.lol', url: 'https://afterclass.lol/' },
   { name: 'Quad', what: 'the canvas page', url: 'https://quad.afterclass.lol/canvas' },
-  { name: 'Game server', what: 'placements and live updates', url: 'https://quad.afterclass.lol/api/v1/canvas/current' },
+  // /readyz checks the database and Redis, which every signed-in placement needs; it answers 503 when either is out.
+  { name: 'Game server', what: 'placements and live updates', url: 'https://quad.afterclass.lol/readyz' },
 ];
 const TIMEOUT_MS = 5000;
 const SLOW_MS = 2000;

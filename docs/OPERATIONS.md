@@ -48,7 +48,7 @@ Announce launches, incidents (status + ETA), maintenance, and term-close/archive
 `status.afterclass.lol` is a Cloudflare Worker (`deploy/status/worker.js`). It runs on Cloudflare, not on the home host, so it still answers when the host, the tunnel or the database is down. Each visit checks, live:
 - Afterclass: `https://afterclass.lol/`
 - Quad: `https://quad.afterclass.lol/canvas`
-- the game server: `https://quad.afterclass.lol/api/v1/canvas/current`
+- the game server: `https://quad.afterclass.lol/readyz`, the API's readiness check. It answers 503 when the database or Redis is out, since signed-in placements need both. The edge (`deploy/Caddyfile`) sends `/readyz` to the API for this.
 
 Each check comes out up, slow (over 2 s) or down (an error, a 4xx/5xx after redirects are not followed, or no answer in 5 s). Results are cached for 30 seconds, so many visitors produce only one probe. `/json` returns the same results as JSON. The Worker reads no secrets and stores nothing.
 
