@@ -532,6 +532,29 @@ describe('asking for a text: every reason it is not sent, in the documented orde
     expect(await ask(ben, EVENT)).toEqual({ status: 'queued' });
   });
 
+  it('11. budget: replies at the same moment with room for one send one, and a failed send gives its room back', async () => {
+    await start({ dailyBudgetCents: 1 }); // one text at 0.98 cents
+    world.sms.delayMs = 200; // every send is still on its way when the others check the budget
+    world.sms.failures.push(new TextSendError('transient', 'timeout'));
+    await said(phoneOf(10), 'HELP');
+    expect(world.sms.sent).toHaveLength(0);
+    expect(await prisma.textMessage.findFirstOrThrow({ where: { kind: 'help_reply' } })).toMatchObject({ status: 'failed', costMicros: 0 });
+    await Promise.all([11, 12, 13, 14, 15].map((n) => said(phoneOf(n), 'HELP')));
+    expect(world.sms.sent).toHaveLength(1);
+    expect(await prisma.textMessage.count({ where: { kind: 'help_reply', status: 'sent' } })).toBe(1);
+    expect(world.warnings.filter((w) => w.includes('budget is spent'))).toHaveLength(1);
+  });
+
+  it('11. budget: a reply and the dispatcher at the same moment with room for one send one', async () => {
+    await start({ dailyBudgetCents: 1 });
+    const ana = await ready('ana', 0);
+    settle(DAY);
+    expect(await ask(ana, EVENT)).toEqual({ status: 'queued' });
+    world.sms.delayMs = 200;
+    await Promise.all([world.texts.tick(), said(phoneOf(10), 'HELP')]);
+    expect(world.sms.sent).toHaveLength(1);
+  });
+
   it('12. quiet hours: a late text waits for 10:00, and one that would be stale by then is dropped', async () => {
     const [ana, ben] = [await ready('ana', 0), await ready('ben', 1)];
     settle();
@@ -1027,6 +1050,8 @@ describe('staff statistics', () => {
         ...some('battery_full', 2, { status: 'suppressed', reason: 'cap_day' }),
         ...some('battery_full', 1, { status: 'expired', reason: 'quiet_hours' }),
         ...some('battery_full', 1, { status: 'queued', dueAt: now }),
+        // A send that never finished: its reservation holds budget room but is no cost of the kind.
+        ...some('battery_full', 1, { status: 'sending', costMicros: 9800 }),
         // Too few to say anything.
         ...sent('weekly_release', 10, 5),
         ...held('weekly_release', 10, 0),
@@ -1041,17 +1066,17 @@ describe('staff statistics', () => {
 
     const res = await stats(admin);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ days: 30, holdoutPercent: 0, budget: { dailyUsd: 3, monthlyUsd: 40, spentTodayUsd: 0.833, spentMonthUsd: 0.833 } });
+    expect(res.body).toMatchObject({ days: 30, holdoutPercent: 0, budget: { dailyUsd: 3, monthlyUsd: 40, spentTodayUsd: 0.8428, spentMonthUsd: 0.8428 } });
     expect(res.body.kinds.map((k) => k.kind)).toEqual(['battery_full', 'event_starting', 'weekly_release']);
     expect(res.body.kinds[0]).toEqual({
-      kind: 'battery_full', requested: 91, queued: 1, sent: 40, delivered: 30, failed: 3, expired: 1,
+      kind: 'battery_full', requested: 92, queued: 1, sent: 40, delivered: 30, failed: 3, expired: 1,
       suppressed: { holdout: 40, category_off: 4, cap_day: 2 },
       clicks: 5, clickRate: 0.125, stops: 2, costUsd: 0.392,
       effect: { estimate: true, sent: { texts: 40, played: 20, rate: 0.5 }, holdout: { texts: 40, played: 10, rate: 0.25 }, difference: 0.25, costPerReturnUsd: 0.04 },
     });
     expect(res.body.kinds[1]?.effect).toEqual({ estimate: true, sent: { texts: 30, played: 3, rate: 0.1 }, holdout: { texts: 30, played: 6, rate: 0.2 }, difference: -0.1, costPerReturnUsd: null });
     expect(res.body.kinds[2]?.effect).toEqual({ estimate: true, sent: { texts: 10, played: 5, rate: 0.5 }, holdout: { texts: 10, played: 0, rate: 0 }, difference: null, costPerReturnUsd: null });
-    expect((await stats(admin, 90)).body.kinds[0]).toMatchObject({ requested: 92, suppressed: { cap_week: 1 } });
+    expect((await stats(admin, 90)).body.kinds[0]).toMatchObject({ requested: 93, suppressed: { cap_week: 1 } });
     await prisma.textMessage.deleteMany({});
   });
 

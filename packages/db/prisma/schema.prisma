@@ -100,6 +100,7 @@ model User {
   buffs             GameBuff[]
   tutorials         TutorialCompletion[]
   eventEntries      EventEntry[]
+  eventRosters      EventEntryMember[]
   contentReports    ContentReport[]
   releaseNotices    ReleaseNotice[]
   gameDays          GameDay[]
@@ -724,6 +725,8 @@ model Event {
   seededAt             DateTime? @map("seeded_at")
   remindedAt           DateTime? @map("reminded_at")
   startedAt            DateTime? @map("started_at")
+  // Set once registration has closed and every guild entry's roster has been stored.
+  rosteredAt           DateTime? @map("rostered_at")
   // Set when it is published: a draft cancelled before then stays hidden from players.
   publishedAt          DateTime? @map("published_at")
   createdAt            DateTime  @default(now()) @map("created_at")
@@ -751,14 +754,29 @@ model EventEntry {
   note               String?
   createdAt          DateTime @default(now()) @map("created_at")
 
-  event Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user  User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
-  guild Guild? @relation(fields: [guildId], references: [id], onDelete: Restrict)
+  event   Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User?              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guild   Guild?             @relation(fields: [guildId], references: [id], onDelete: Restrict)
+  members EventEntryMember[]
 
   @@unique([eventId, userId])
   @@unique([eventId, guildId])
   @@index([eventId, status])
   @@map("event_entries")
+}
+
+// A guild entry's roster when registration closed: written once, never changed. Results, prizes,
+// notices and achievements read it, so leaving the guild later takes nobody out of the event.
+model EventEntryMember {
+  entryId String @map("entry_id")
+  userId  String @map("user_id")
+
+  entry EventEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, userId])
+  @@index([userId])
+  @@map("event_entry_members")
 }
 
 model EventMatch {

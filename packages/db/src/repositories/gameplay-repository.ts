@@ -421,9 +421,10 @@ export function createGameplayRepository(db: Db) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'command:' + input.tenantId + ':' + input.idempotencyKey})::bigint)`;
         const prior = await tx.moderationAction.findUnique({
           where: { tenantId_idempotencyKey: { tenantId: input.tenantId, idempotencyKey: input.idempotencyKey } },
-          select: { actorUserId: true, actionType: true, reason: true },
+          select: { actorUserId: true, actionType: true, targetRef: true, reason: true },
         });
-        if (prior) return prior.actorUserId === input.actorUserId && prior.actionType === input.actionType && prior.reason === input.reason ? { kind: 'replayed' } : { kind: 'conflict' };
+        const same = prior && prior.actorUserId === input.actorUserId && prior.actionType === input.actionType && prior.targetRef === input.targetRef && prior.reason === input.reason;
+        if (prior) return same ? { kind: 'replayed' } : { kind: 'conflict' };
         const value = await work(tx);
         await tx.moderationAction.create({
           data: { tenantId: input.tenantId, actorUserId: input.actorUserId, actionType: input.actionType, targetRef: input.targetRef, reason: input.reason, idempotencyKey: input.idempotencyKey },

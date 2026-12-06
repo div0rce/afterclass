@@ -194,6 +194,14 @@ When a budget would be passed, texts are suppressed with reason `budget` (never 
 and the API logs one warning that day. A waiting text counts as money already promised. One-segment
 texts only, so the cost of a text is known before it is asked for.
 
+The check and the spending happen under one database lock, so texts sent at the same moment cannot
+all take the last room. A text sent at once (a confirmation or a reply) reserves its estimated cost
+on its `sending` row before it goes; the reservation becomes the real cost when the provider
+answers, and is given back if the send fails. The dispatcher holds the lock while it sends its one
+text, so a reply asked for meanwhile waits and then sees that cost. A process that dies mid-send
+keeps its reservation until the day (or month) turns. A reservation counts against the budget only:
+the staff page's cost per kind leaves out rows still `sending`.
+
 ### What it costs
 
 **These are estimates** from the provider's published prices on 2026-12-02: about $0.0098 per text

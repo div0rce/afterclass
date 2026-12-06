@@ -60,6 +60,8 @@ A player may withdraw until registration closes, and may enter again while it is
 
 A solo entry counts toward the entrant's `event.enter` achievement; a guild entry counts for every member on the guild's roster by registration close (`ACHIEVEMENTS.md` §3).
 
+**A guild entry's roster** is stored when registration closes (`event_entry_members`): the first timed pass after the close writes, under the event's lock and in one transaction with a bracket's draw, every member who joined by then, and marks the event `rostered_at`. Score, prizes, notices and achievements read that stored roster from then on, so a member who leaves, is removed, or leaves and joins again after the close stays in the event, and anyone who joins later is not. Until it is stored, the guild's members who joined by the close stand in for it. Once it is stored the event takes no new entry, whatever the entering server's clock says. Finalizing or cancelling stores it too, in case no pass has run since the close.
+
 ## 4. Leaderboard events
 
 The score is real activity and nothing else: the event's game, the days the event spans, the same per-day tally the scoreboards read (`game_days`, `LEADERBOARDS.md`). There is no second way of counting.
@@ -129,9 +131,10 @@ Inbox lines (`/notifications`): `event.started` when an event they are in starts
 
 Text messages: only an event staff marked **major**, only to players who are in it, once, within the 15 minutes before it starts (a bracket drawn earlier, at registration close, waits for that window), through `platform.texts.request` with the `eventStarting` message (category `event`). The text service still applies all its own rules: the player must have turned event texts on, allowed hours, the budget (`NOTIFICATIONS.md`). An event that is not major never asks for a text.
 
-Timed steps (drawing a bracket, the reminder, the start notice) are each claimed once in the database, so several servers or readers noticing at the same moment do the step once. They run from a 30-second timer in the API process and whenever events are read.
+Timed steps (storing rosters and drawing a bracket, the reminder, the start notice) are each taken once, so several servers or readers noticing at the same moment do the step once. They run from a 30-second timer in the API process and whenever events are read. A step is marked taken (`reminded_at`, `started_at`) only in the transaction that wrote what it sends: the start notices are inserted in that transaction, and the reminder's text requests (one per player per key, so asking again is a no-op) are all recorded before it commits. A pass that fails partway leaves the step open, and the next pass sends each notice and text exactly once. The mark is made only while the event is still published: a cancel that commits while a pass runs rolls that pass's notices back (texts already requested stay requested). A pass that finds another one working on the step skips it rather than waiting.
 
 ## 9. Known limits
 
 - The window of a leaderboard event is whole UTC days (§4).
 - Entries are ranked in memory on each read; an event holds at most 5,000 entries, a bracket 256.
+- A guild's roster is stored by the first pass after registration closes (the 30-second timer, or the next read of events): a member who leaves in that gap is not on it. The pass compares join times with the close, so anyone who joined after the close is never on it.

@@ -7,8 +7,9 @@
 // cannot both win. Every membership and moderation change appends a row to guild_events, which the
 // database keeps append-only.
 import { randomBytes } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from './shared.js';
-import { isUniqueViolation } from './shared.js';
+import { ROSTERS, isUniqueViolation } from './shared.js';
 import { applyLedger } from './economy.js';
 import { notify } from './progress.js';
 import { audit } from './staff.js';
@@ -187,8 +188,8 @@ export function guilds(db: Db) {
    * Guild scores for one game since `since` (null = all time): each member's points are capped at
    * `memberCap`, and only a guild's best `top` scorers count. A big guild cannot win on headcount;
    * ten players who show up beat fifty who do not. Players removed from the boards do not count.
-   * An event narrows it: days up to `until`, members who had joined by `joinedBy`, and players
-   * removed from any of `boards` left out.
+   * A week or an event narrows it: days up to `until`, members who had joined by `joinedBy` (or,
+   * for an event, the rosters its guild entries put in it), and players removed from any of `boards` left out.
    */
   async function scores(
     tenantId: string,
@@ -196,7 +197,7 @@ export function guilds(db: Db) {
     since: Date | null,
     top: number,
     memberCap: number,
-    only: { readonly until?: Date; readonly joinedBy?: Date; readonly boards?: readonly string[] } = {},
+    only: { readonly until?: Date; readonly joinedBy?: Date; readonly eventId?: string; readonly boards?: readonly string[] } = {},
     conn: Conn = db,
   ): Promise<Map<string, { score: number; active: number }>> {
     const from = since ?? new Date(0);
@@ -204,6 +205,9 @@ export function guilds(db: Db) {
     // As text: a timestamp column holds UTC clock time, whatever zone the session is in.
     const joinedBy = only.joinedBy ? only.joinedBy.toISOString() : null;
     const boards = ['*', 'guilds', ...(only.boards ?? [])];
+    const members = only.eventId
+      ? Prisma.sql`SELECT e.guild_id, r.user_id FROM event_entries e JOIN ${ROSTERS} r ON r.entry_id = e.id WHERE e.event_id = ${only.eventId}`
+      : Prisma.sql`SELECT guild_id, user_id FROM guild_members WHERE tenant_id = ${tenantId} AND (${joinedBy}::timestamp IS NULL OR joined_at <= ${joinedBy}::timestamp)`;
     const rows = await conn.$queryRaw<Array<{ guild_id: string; score: number; active: number }>>`
       WITH s AS (
         SELECT d.user_id, LEAST(sum(d.score), ${memberCap})::int AS pts
@@ -218,8 +222,7 @@ export function guilds(db: Db) {
         HAVING sum(d.score) > 0
       ), r AS (
         SELECT gm.guild_id, s.pts, row_number() OVER (PARTITION BY gm.guild_id ORDER BY s.pts DESC, gm.user_id) AS rn
-        FROM guild_members gm JOIN s ON s.user_id = gm.user_id
-        WHERE gm.tenant_id = ${tenantId} AND (${joinedBy}::timestamp IS NULL OR gm.joined_at <= ${joinedBy}::timestamp)
+        FROM (${members}) gm JOIN s ON s.user_id = gm.user_id
       )
       SELECT guild_id, sum(pts)::int AS score, count(*)::int AS active FROM r WHERE rn <= ${top} GROUP BY guild_id`;
     return new Map(rows.map((r) => [r.guild_id, { score: Number(r.score), active: Number(r.active) }]));
@@ -402,6 +405,11 @@ export function guilds(db: Db) {
         if (await inAnyGuild(tx, input.tenantId, input.targetId)) {
           await tx.guildRequest.update({ where: { id: pending.id }, data: { status: 'cancelled', decidedAt: input.now } });
           return 'in_guild';
+        }
+        // The owner may have blocked the player since they asked: a block closes every way in.
+        if (await ownerBlocks(tx, g.id, input.targetId)) {
+          await tx.guildRequest.update({ where: { id: pending.id }, data: { status: 'cancelled', decidedAt: input.now } });
+          return 'not_found';
         }
         if (g.members >= input.max) return 'full';
         await admit(tx, g, input.targetId, input.actorId, 'approved', input.now);

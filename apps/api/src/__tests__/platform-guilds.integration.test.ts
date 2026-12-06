@@ -204,6 +204,14 @@ describe('joining', () => {
     expect((again.body as { error: { message: string } }).error.message).toBe('You can invite friends only.');
   });
 
+  it('a request waiting when the owner blocks its sender cannot be approved', async () => {
+    await found(ana, 'Night Owls', 'OWL', { visibility: 'request' });
+    expect((await post(ben, 'night-owls/requests')).status).toBe(201);
+    await call(world, ana, 'PUT', '/api/v1/blocks/ben');
+    expect((await post(ana, 'night-owls/requests/ben/accept')).status).toBe(404);
+    expect(await roles('night-owls')).toEqual({ ana: 'owner' });
+  });
+
   it('a player the owner blocked can neither ask to join nor walk in, and the owner hears nothing', async () => {
     await found(ana, 'Night Owls', 'OWL', { visibility: 'request' });
     await found(cat, 'Day Larks', 'LRK');

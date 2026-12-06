@@ -221,8 +221,11 @@ export function createTexts(deps: TextsDeps) {
   /** A confirmation or a reply: one segment, inside the budget, recorded like any other text. */
   async function sendService(to: string, who: { userId: string | null; tenantId: string | null }, kind: string, body: string, now: Date): Promise<void> {
     if (!channel || !fitsOneSegment(body)) return;
-    if (overBudget(await repo.texts.spend(now), 0, config)) return budgetReached(now);
-    const id = await repo.texts.createDirect({ userId: who.userId, tenantId: who.tenantId, kind, toHash: toHash(to), now });
+    const id = await repo.texts.createDirect(
+      { userId: who.userId, tenantId: who.tenantId, kind, toHash: toHash(to), costMicros: config.costPerSegmentMicros, now },
+      (spend) => !overBudget(spend, 0, config),
+    );
+    if (!id) return budgetReached(now);
     const failure = await sendDirect(id, to, body, true, now);
     if (failure?.optedOut) await repo.texts.stop(to, now);
   }

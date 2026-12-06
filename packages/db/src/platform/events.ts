@@ -6,8 +6,8 @@
 // this file makes sure it happens atomically, and hands the caller only operations bound to that
 // transaction. Prizes go through `applyLedger` and `grantItem` like every other ticket and item.
 import type { Prisma } from '../generated/prisma/client.js';
-import type { Db, Tx } from './shared.js';
-import { isUniqueViolation } from './shared.js';
+import type { Conn, Db, Tx } from './shared.js';
+import { ROSTERS, isUniqueViolation } from './shared.js';
 import { applyLedger, grantItem, lockWallets, type LedgerInput, type LedgerResult } from './economy.js';
 import { notify } from './progress.js';
 import { audit, type StaffActionInput } from './staff.js';
@@ -15,7 +15,7 @@ import { audit, type StaffActionInput } from './staff.js';
 const EVENT_SELECT = {
   id: true, tenantId: true, slug: true, gameId: true, title: true, description: true, format: true, entryKind: true, status: true,
   registrationOpensAt: true, registrationClosesAt: true, startsAt: true, endsAt: true, capacity: true, eligibility: true, prizes: true,
-  major: true, finalizedAt: true, seededAt: true, remindedAt: true, startedAt: true, publishedAt: true, createdAt: true,
+  major: true, finalizedAt: true, seededAt: true, remindedAt: true, startedAt: true, rosteredAt: true, publishedAt: true, createdAt: true,
 } as const;
 
 export interface EventRow {
@@ -41,6 +41,7 @@ export interface EventRow {
   readonly seededAt: Date | null;
   readonly remindedAt: Date | null;
   readonly startedAt: Date | null;
+  readonly rosteredAt: Date | null;
   readonly publishedAt: Date | null;
   readonly createdAt: Date;
 }
@@ -115,8 +116,13 @@ export interface EventSession {
   setResults(rows: ReadonlyArray<{ id: string; score: number | null; rank: number | null }>): Promise<void>;
   /** The guild this player is in, their role there, and whether the guild is in good standing. */
   guildOf(userId: string): Promise<{ guildId: string; role: string; active: boolean } | null>;
-  /** A guild's members who were on the roster by `joinedBy`. */
-  members(guildId: string, joinedBy: Date): Promise<string[]>;
+  /** The players a guild entry puts in the event (see `ROSTERS`). */
+  members(entryId: string): Promise<string[]>;
+  /**
+   * Store every guild entry's roster as it stands now (members who joined by the close), once:
+   * later calls change nothing. Taken when registration has closed, and when an event ends early.
+   */
+  storeRosters(now: Date): Promise<void>;
   pay(input: LedgerInput, now: Date): Promise<LedgerResult>;
   /**
    * Before paying several prizes: lock the prize items (key share, what a grant takes), then the
@@ -166,9 +172,20 @@ function session(tx: Tx, event: EventRow): EventSession {
       const row = await tx.guildMember.findUnique({ where: { tenantId_userId: { tenantId: event.tenantId, userId } }, select: { guildId: true, role: true, guild: { select: { status: true } } } });
       return row ? { guildId: row.guildId, role: row.role, active: row.guild.status === 'active' } : null;
     },
-    async members(guildId, joinedBy) {
-      const rows = await tx.guildMember.findMany({ where: { guildId, joinedAt: { lte: joinedBy } }, select: { userId: true } });
-      return rows.map((r) => r.userId);
+    async members(entryId) {
+      const rows = await tx.$queryRaw<Array<{ user_id: string }>>`SELECT r.user_id FROM ${ROSTERS} r WHERE r.entry_id = ${entryId} ORDER BY r.user_id`;
+      return rows.map((r) => r.user_id);
+    },
+    async storeRosters(now) {
+      const done = await tx.event.updateMany({ where: { id: event.id, rosteredAt: null }, data: { rosteredAt: now } });
+      if (done.count === 0) return;
+      // Every guild entry, whatever its status: one put back later keeps the roster it had.
+      await tx.$executeRaw`
+        INSERT INTO event_entry_members (entry_id, user_id)
+        SELECT e.id, gm.user_id FROM event_entries e JOIN events ev ON ev.id = e.event_id
+        JOIN guild_members gm ON gm.guild_id = e.guild_id AND gm.joined_at <= ev.registration_closes_at
+        WHERE e.event_id = ${event.id}
+        ON CONFLICT DO NOTHING`;
     },
     pay: (input, now) => applyLedger(tx, input, undefined, now),
     async lockPrizes(itemIds, userIds) {
@@ -253,13 +270,14 @@ export function events(db: Db) {
     );
   }
 
-  /** Published events with a timed step still to take: a bracket to draw, a reminder to ask for, a start to announce. */
+  /** Published events with a timed step still to take: rosters to store, a bracket to draw, a reminder to ask for, a start to announce. */
   async function due(now: Date, remindBefore: Date, tenantId?: string): Promise<EventRow[]> {
     return db.event.findMany({
       where: {
         status: 'published',
         ...(tenantId ? { tenantId } : {}),
         OR: [
+          { rosteredAt: null, registrationClosesAt: { lte: now } },
           { format: 'bracket', seededAt: null, registrationClosesAt: { lte: now } },
           { startedAt: null, startsAt: { lte: now } },
           { major: true, remindedAt: null, startsAt: { gt: now, lte: remindBefore } },
@@ -271,29 +289,51 @@ export function events(db: Db) {
     });
   }
 
-  /** Take a once-only step for this server. True for exactly one caller, ever. */
-  async function claim(eventId: string, step: 'remindedAt' | 'startedAt', now: Date): Promise<boolean> {
-    const res = await db.event.updateMany({ where: { id: eventId, status: 'published', [step]: null }, data: { [step]: now } });
-    return res.count === 1;
+  /**
+   * Take a once-only step: run `work`, then mark the step taken, in one transaction. A pass that
+   * fails leaves the step open for the next one; one that finds another pass on it moves on. `work`
+   * gets the event's players and a way to write their notices that commits with the mark.
+   */
+  const LOST = new Error('the event changed while the step ran');
+  async function once(
+    eventId: string,
+    step: 'remindedAt' | 'startedAt',
+    now: Date,
+    work: (players: string[], notify: (userIds: readonly string[], type: string, data: Record<string, unknown>) => Promise<void>) => Promise<void>,
+  ): Promise<boolean> {
+    // ponytail: the transaction stays open while `work` runs (a text request per player); past a few
+    // thousand players, queue the requests in a table and let the pass mark the step at once.
+    return db.$transaction(
+      async (tx) => {
+        // Not the event's row lock: staff changes go on while this runs, and a second pass skips rather than waits.
+        const [mine] = await tx.$queryRaw<Array<{ ok: boolean }>>`SELECT pg_try_advisory_xact_lock(hashtext(${`event:${eventId}:${step}`})) AS ok`;
+        if (!mine?.ok) return false;
+        const open = await tx.event.count({ where: { id: eventId, status: 'published', [step]: null } });
+        if (open === 0) return false;
+        await work(await players(eventId, tx), async (userIds, type, data) => {
+          if (userIds.length > 0) await tx.notification.createMany({ data: userIds.map((userId) => ({ userId, type, data: data as object })) });
+        });
+        // The count above took no lock: a cancel that committed since then rolls the notices back.
+        const marked = await tx.event.updateMany({ where: { id: eventId, status: 'published', [step]: null }, data: { [step]: now } });
+        if (marked.count === 0) throw LOST;
+        return true;
+      },
+      { timeout: 120_000, maxWait: 20_000 },
+    ).catch((err: unknown) => {
+      if (err === LOST) return false;
+      throw err;
+    });
   }
 
-  /**
-   * Everyone in an event: each solo entrant, and every member an entered guild had by `joinedBy`.
-   * The driver sends a date without a zone, so the timestamp column compares in UTC whatever zone
-   * the session is in (a test holds it to that).
-   */
-  async function players(eventId: string, joinedBy: Date): Promise<string[]> {
-    const rows = await db.$queryRaw<Array<{ id: string }>>`
+  /** Everyone in an event: each solo entrant, and every player an entered guild puts in it (see `ROSTERS`). */
+  async function players(eventId: string, conn: Conn = db): Promise<string[]> {
+    const rows = await conn.$queryRaw<Array<{ id: string }>>`
       SELECT e.user_id AS id FROM event_entries e WHERE e.event_id = ${eventId} AND e.status = 'registered' AND e.user_id IS NOT NULL
       UNION
-      SELECT gm.user_id FROM event_entries e JOIN guild_members gm ON gm.guild_id = e.guild_id AND gm.joined_at <= ${joinedBy}
+      SELECT r.user_id FROM event_entries e JOIN ${ROSTERS} r ON r.entry_id = e.id
       WHERE e.event_id = ${eventId} AND e.status = 'registered'`;
     return rows.map((r) => r.id);
   }
 
-  async function notifyMany(userIds: readonly string[], type: string, data: Record<string, unknown>): Promise<void> {
-    if (userIds.length > 0) await db.notification.createMany({ data: userIds.map((userId) => ({ userId, type, data: data as object })) });
-  }
-
-  return { list, bySlug, entries, matches, enteredBy, create, locked, due, claim, players, notifyMany };
+  return { list, bySlug, entries, matches, enteredBy, create, locked, due, once, players };
 }

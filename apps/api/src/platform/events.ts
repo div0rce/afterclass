@@ -142,10 +142,15 @@ const outOf = (entries: readonly EventEntryRow[]): Set<string> => new Set(entrie
 
 // ---- Timed steps: each happens once, whichever server notices first -----------------------------
 
-/** Draw a bracket once registration has closed: seeds on the entries, the matches, the mark that it is done. */
-async function draw(platform: Platform, event: EventRow, now: Date): Promise<void> {
+/**
+ * Once registration has closed, in one transaction: store every guild entry's roster, and draw a
+ * bracket (seeds on the entries, the matches, the mark that it is done).
+ */
+async function close(platform: Platform, event: EventRow, now: Date): Promise<void> {
   await platform.repo.events.locked(event.tenantId, event.slug, async (s) => {
-    if (s.event.seededAt || s.event.status !== 'published') return;
+    if (s.event.status !== 'published') return;
+    await s.storeRosters(now);
+    if (s.event.format !== 'bracket' || s.event.seededAt) return;
     const order = drawOrder(s.event.id, (await s.entries()).filter(standing).map((e) => e.id));
     for (const [index, id] of order.entries()) await s.setEntry(id, { seed: index + 1 });
     await s.saveMatches(buildBracket(order));
@@ -162,20 +167,26 @@ export async function runEvents(platform: Platform, tenantId?: string): Promise<
   const now = platform.now();
   for (const event of await repo.events.due(now, new Date(now.getTime() + REMIND_MS), tenantId)) {
     try {
-      if (event.format === 'bracket' && !event.seededAt && event.registrationClosesAt <= now) await draw(platform, event, now);
+      if (event.registrationClosesAt <= now && (!event.rosteredAt || (event.format === 'bracket' && !event.seededAt))) await close(platform, event, now);
+      // Each step is marked taken only in the transaction that wrote what it sends, so a pass that
+      // fails halfway leaves it for the next one, which sends nothing twice.
       // Only a major event may text, and only people who are in it. The texts service still applies
-      // every rule of its own (the player's consent for "event" texts, quiet hours, the budget).
+      // every rule of its own (the player's consent for "event" texts, quiet hours, the budget), and
+      // keeps one text per player per key, so a request made again is a no-op.
       // Only inside the window: a bracket is also due when its registration closes, long before it starts.
       const soon = event.startsAt > now && event.startsAt.getTime() - now.getTime() <= REMIND_MS;
-      if (event.major && !event.remindedAt && soon && (await repo.events.claim(event.id, 'remindedAt', now))) {
-        const minutes = Math.max(1, Math.round((event.startsAt.getTime() - now.getTime()) / 60_000));
-        const draft = eventStarting(event.title, (event.gameId ? getGame(event.gameId)?.name : undefined) ?? '', minutes, 'You are in.');
-        for (const userId of await repo.events.players(event.id, event.registrationClosesAt)) {
-          await platform.texts.request({ userId, ...draft, path: `/events/${event.slug}`, dedupeKey: `event:${event.id}:start`, expiresAt: event.startsAt });
-        }
+      if (event.major && !event.remindedAt && soon) {
+        await repo.events.once(event.id, 'remindedAt', now, async (players) => {
+          const minutes = Math.max(1, Math.round((event.startsAt.getTime() - now.getTime()) / 60_000));
+          const draft = eventStarting(event.title, (event.gameId ? getGame(event.gameId)?.name : undefined) ?? '', minutes, 'You are in.');
+          for (const userId of players) {
+            const asked = await platform.texts.request({ userId, ...draft, path: `/events/${event.slug}`, dedupeKey: `event:${event.id}:start`, expiresAt: event.startsAt });
+            if (asked.reason === 'error') throw new Error('a reminder text could not be recorded');
+          }
+        });
       }
-      if (!event.startedAt && event.startsAt <= now && (await repo.events.claim(event.id, 'startedAt', now))) {
-        await repo.events.notifyMany(await repo.events.players(event.id, event.registrationClosesAt), 'event.started', { title: event.title, slug: event.slug });
+      if (!event.startedAt && event.startsAt <= now) {
+        await repo.events.once(event.id, 'startedAt', now, (players, notify) => notify(players, 'event.started', { title: event.title, slug: event.slug }));
       }
     } catch (err) {
       platform.warn('a timed event step failed', err);
@@ -199,7 +210,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
     if (event.entryKind === 'guild') {
       const [scores, guilds] = await Promise.all([
         repo.guilds.scores(event.tenantId, event.gameId, window.since, rewards.guild.scoreTop, rewards.guild.scoreMemberCap, {
-          until: window.until, joinedBy: event.registrationClosesAt, boards,
+          until: window.until, eventId: event.id, boards,
         }, conn),
         repo.guilds.byIds(live.flatMap((e) => (e.guildId ? [e.guildId] : [])), conn),
       ]);
@@ -488,8 +499,9 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       const facts = await playerFacts(account, event, now);
       // Everything that can change between two requests is read again here, under the event's lock.
       const refusal = await repo.events.locked(account.tenantId, event.slug, async (s) => {
-        // A drawn bracket takes nobody new, whatever another server's clock said a moment ago.
-        if (s.event.seededAt) return 'not_open' as const;
+        // A stored roster or a drawn bracket takes nobody new, whatever this or another server's clock
+        // said a moment ago: an entry after the rosters are stored would have nobody in it.
+        if (s.event.seededAt || s.event.rosteredAt) return 'not_open' as const;
         const [entries, guild] = await Promise.all([s.entries(), s.event.entryKind === 'guild' ? s.guildOf(account.userId) : Promise.resolve(null)]);
         const mine = entries.find((e) => (guild ? e.guildId === guild.guildId : e.userId === account.userId));
         const no = entryRefusal({
@@ -497,9 +509,9 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
           registered: entries.filter(standing).length, mine: mine?.status ?? null, guildRole: guild?.active ? guild.role : null, ...facts,
         });
         if (no) return no;
-        await s.putEntry(guild ? { guildId: guild.guildId } : { userId: account.userId }, account.userId);
+        const entryId = await s.putEntry(guild ? { guildId: guild.guildId } : { userId: account.userId }, account.userId);
         // A guild's entry puts its whole roster in the event, so each member's entry counts.
-        return guild ? await s.members(guild.guildId, now) : [account.userId];
+        return guild ? await s.members(entryId) : [account.userId];
       });
       if (refusal === null) return fail(reply, request, 404, 'NOT_FOUND', 'No such event.');
       if (!Array.isArray(refusal)) return refuse(reply, request, refusal);
@@ -583,9 +595,11 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       if (!requireStaff(request, reply, 'admin')) return reply;
       const reason = cleanText(body(request)['reason'], 300);
       if (!reason) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say why: { reason }.');
-      return staffChange(request, reply, 'admin', async (s, account) => {
+      return staffChange(request, reply, 'admin', async (s, account, now) => {
         if (s.event.status === 'cancelled') return { status: 'cancelled' };
         if (s.event.status === 'completed') return [409, 'CONFLICT', 'Results are final. A finished event cannot be cancelled.'] as const;
+        // The roster it was cancelled with is the one its entries keep counting for.
+        if (s.event.status === 'published') await s.storeRosters(now);
         const told = s.event.status === 'published' ? await playersIn(s) : [];
         await s.set({ status: 'cancelled' });
         for (const userId of told) await s.notify(userId, 'event.cancelled', { title: s.event.title, slug: s.event.slug });
@@ -662,6 +676,8 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
         if (s.event.status === 'completed') return { already: true, winners: [] as string[] };
         if (await inEvent(s, account.userId)) return CONFLICTED;
         if (s.event.status !== 'published') return [409, 'CONFLICT', 'Only a published event can be made final.'] as const;
+        // Normally stored by the timed pass when registration closed; here in case no pass has run since.
+        await s.storeRosters(now);
         const entries = await s.entries();
         const live = entries.filter(standing);
         let results: Map<string, { score: number | null; rank: number }>;
@@ -685,7 +701,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
         let paid = 0;
         // A guild's result belongs to the members it had when registration closed.
         const rosters = new Map<string, string[]>();
-        for (const entry of live) rosters.set(entry.id, entry.userId ? [entry.userId] : entry.guildId ? await s.members(entry.guildId, s.event.registrationClosesAt) : []);
+        for (const entry of live) rosters.set(entry.id, entry.userId ? [entry.userId] : entry.guildId ? await s.members(entry.id) : []);
         // Every prize item, then every wallet a prize goes to, locked up front in id order, so a payout
         // cannot deadlock with another payout, a purchase or a take-down's refunds.
         const won = live.map((e) => prizes.get(results.get(e.id)?.rank ?? 0));
@@ -737,7 +753,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
   async function playersIn(s: EventSession): Promise<string[]> {
     const ids = new Set<string>();
     for (const entry of (await s.entries()).filter(standing)) {
-      for (const userId of entry.userId ? [entry.userId] : entry.guildId ? await s.members(entry.guildId, s.event.registrationClosesAt) : []) ids.add(userId);
+      for (const userId of entry.userId ? [entry.userId] : entry.guildId ? await s.members(entry.id) : []) ids.add(userId);
     }
     return [...ids];
   }

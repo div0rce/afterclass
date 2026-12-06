@@ -156,7 +156,10 @@ export function turn(game: Game, cell: gameplay.Cell | null, now: number, burst 
     return { can: true, free: true, waitMs: 0 };
   }
   const charged = me.charges > 0 || (me.nextChargeAt !== null && me.nextChargeAt <= now);
-  const freeFrom = !burst && gameplay.runningFrenzy(game.events, now) && me.freeAt !== null ? me.freeAt : null;
+  // The server sets freeAt only for a Frenzy running when it answered. One that started since (the
+  // standing was read before it) gives its first free pixel at its start, as nextFreeAt does.
+  const frenzy = burst ? null : gameplay.runningFrenzy(game.events, now);
+  const freeFrom = frenzy ? (me.freeAt ?? frenzy.startsAt) : null;
   if (freeFrom !== null && freeFrom <= now) return { can: true, free: true, waitMs: 0 };
   if (charged) return { can: true, free: false, waitMs: 0 };
   const soonest = Math.min(me.nextChargeAt ?? Infinity, freeFrom ?? Infinity);

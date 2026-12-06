@@ -91,7 +91,7 @@ Any other code that moves a number in `PlayerStats` adds one line after its own 
 await checkAchievements(platform, tenantId, userId);
 ```
 
-Every number in `PlayerStats` now has a trigger in the table above. A guild's entry counts as an entry for each member who was on its roster by registration close, and a guild's first place as a win for each of them, the same roster its prizes go to (`eventsEntered` and `eventWins` in `packages/db/src/platform/progress.ts`). A member who leaves the guild later stops counting there; an achievement already unlocked stays.
+Every number in `PlayerStats` now has a trigger in the table above. A guild's entry counts as an entry for each member who was on its roster by registration close, and a guild's first place as a win for each of them, the same roster its prizes go to (`eventsEntered` and `eventWins` in `packages/db/src/platform/progress.ts`, read from the roster stored at the close, `EVENTS.md` §3). Leaving the guild after the close changes neither.
 
 ## 4. API
 

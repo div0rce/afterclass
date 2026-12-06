@@ -229,7 +229,8 @@ export function createGame(deps: GameDeps) {
     const key = `quad:event:${e.id}`;
     if (!deps.texts || texted.has(key)) return;
     remember(texted, key);
-    const draft = eventStarting(gameplay.EVENT_NAMES[e.kind], 'Quad', Math.max(1, Math.round((e.startsAt - now) / MINUTE)), HOOKS[e.kind]);
+    // The link opens the board the event runs on, not the platform's competitive events.
+    const draft = { ...eventStarting(gameplay.EVENT_NAMES[e.kind], 'Quad', Math.max(1, Math.round((e.startsAt - now) / MINUTE)), HOOKS[e.kind]), path: '/canvas' };
     // ponytail: one request after the other, 5,000 players at most; hand the text service a batch if a canvas outgrows that.
     for (const userId of await game.players(canvasId, 5000)) await deps.texts.request({ userId, ...draft, dedupeKey: key, expiresAt: new Date(e.endsAt) });
   }

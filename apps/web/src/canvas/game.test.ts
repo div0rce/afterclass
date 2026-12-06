@@ -103,6 +103,8 @@ describe('whose turn it is', () => {
     expect(turn(game({ me: empty, events: [rush] }), { x: 1, y: 1 }, NOW)).toMatchObject({ can: false });
     // A Land Rush has no pace: the pixel after a free one is free too, with nothing banked and nothing to wait for.
     expect(turn(game({ me: me({ charges: 0, freeAt: null }), events: [rush] }), { x: 40, y: 5 }, NOW)).toEqual({ can: true, free: true, waitMs: 0 });
+    // A Frenzy that started after the standing was read: its first free pixel is at its start.
+    expect(turn(game({ me: me({ charges: 0, freeAt: null }), events: [event()] }), null, NOW)).toEqual({ can: true, free: true, waitMs: 0 });
     // A Burst is never free.
     expect(turn(game({ me: empty, events: [event()] }), { x: 0, y: 0 }, NOW, true)).toMatchObject({ can: false, free: false });
   });

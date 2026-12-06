@@ -141,14 +141,24 @@ async function lockUser(tx: Tx, userId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`texts:${userId}`}, 0))`;
 }
 
+/**
+ * One lock for spending: whoever checks the budget and then sends holds it, so two sends cannot both
+ * take the last room. Held briefly by a send at once (it reserves, then lets go) and for one text by the dispatcher.
+ */
+async function lockBudget(tx: Tx): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('texts:budget', 0))`;
+}
+
+/** Money spent, plus money reserved: a text still `sending` counts at its estimate from when it was asked for. */
 async function spendOf(conn: Conn, now: Date): Promise<TextSpend> {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const rows = await conn.$queryRaw<Array<{ day: bigint; month: bigint; queued: number }>>`
     SELECT
-      COALESCE(sum(cost_micros) FILTER (WHERE sent_at >= ${utcDayStart(now)}::timestamp), 0)::bigint AS day,
+      COALESCE(sum(cost_micros) FILTER (WHERE COALESCE(sent_at, created_at) >= ${utcDayStart(now)}::timestamp), 0)::bigint AS day,
       COALESCE(sum(cost_micros), 0)::bigint AS month,
       (SELECT count(*) FROM text_messages WHERE status = 'queued')::int AS queued
-    FROM text_messages WHERE sent_at >= ${monthStart}::timestamp AND category <> 'verify'`;
+    FROM text_messages
+    WHERE category <> 'verify' AND (sent_at >= ${monthStart}::timestamp OR (status = 'sending' AND created_at >= ${monthStart}::timestamp))`;
   const row = rows[0];
   return { dayMicros: Number(row?.day ?? 0), monthMicros: Number(row?.month ?? 0), queued: row?.queued ?? 0 };
 }
@@ -497,6 +507,8 @@ export function texts(db: Db) {
           FOR UPDATE OF t SKIP LOCKED`;
         const row = rows[0];
         if (!row) return null;
+        // Held through the send, so a text sent at once waits and then sees this one's cost.
+        await lockBudget(tx);
         const result = await handle({
           id: row.id, userId: row.user_id, tenantId: row.tenant_id, category: row.category, kind: row.kind, body: row.body ?? '',
           linkCode: row.link_code ?? '', names: row.names ?? [], attempts: row.attempts, phone: row.phone, stopped: row.stopped, on: row.enabled,
@@ -538,13 +550,28 @@ export function texts(db: Db) {
     return rows[0]?.failures ?? 0;
   }
 
-  /** The row for a text sent at once (a reply to STOP or HELP, the opt-in confirmation). */
-  async function createDirect(input: { userId: string | null; tenantId: string | null; kind: string; toHash: string; now: Date }): Promise<string> {
-    const row = await db.textMessage.create({
-      data: { userId: input.userId, tenantId: input.tenantId, category: 'service', kind: input.kind, status: 'sending', toHash: input.toHash, createdAt: input.now },
-      select: { id: true },
-    });
-    return row.id;
+  /**
+   * The row for a text sent at once (a reply to STOP or HELP, the opt-in confirmation), written only
+   * if `fits` the spend. The row reserves its estimated cost until `finishDirect` settles it. Null: no room.
+   */
+  async function createDirect(
+    input: { userId: string | null; tenantId: string | null; kind: string; toHash: string; costMicros: number; now: Date },
+    fits: (spend: TextSpend) => boolean,
+  ): Promise<string | null> {
+    return db.$transaction(
+      async (tx) => {
+        await lockBudget(tx);
+        if (!fits(await spendOf(tx, input.now))) return null;
+        const row = await tx.textMessage.create({
+          data: { userId: input.userId, tenantId: input.tenantId, category: 'service', kind: input.kind, status: 'sending', toHash: input.toHash, costMicros: input.costMicros, createdAt: input.now },
+          select: { id: true },
+        });
+        return row.id;
+      },
+      // The dispatcher holds the budget lock through one provider call (10 second timeout).
+      // ponytail: a process that dies mid-send keeps its reservation until the day (or month) turns.
+      { timeout: 30_000, maxWait: 10_000 },
+    );
   }
 
   /** What became of a text sent at once. A verification code's words are never kept. */
@@ -553,7 +580,7 @@ export function texts(db: Db) {
       where: { id },
       data: 'providerId' in result
         ? { status: 'sent', providerId: result.providerId, costMicros: result.costMicros, sentAt: now, body: result.body ?? null, attempts: 1 }
-        : { status: 'failed', reason: 'send_failed', errorCode: result.errorCode, attempts: 1 },
+        : { status: 'failed', reason: 'send_failed', errorCode: result.errorCode, costMicros: 0, attempts: 1 },
     });
   }
 
@@ -693,7 +720,7 @@ export function texts(db: Db) {
           count(*) FILTER (WHERE status = 'expired')::int AS expired,
           count(*) FILTER (WHERE clicked_at IS NOT NULL)::int AS clicks,
           count(*) FILTER (WHERE stopped_at IS NOT NULL)::int AS stops,
-          COALESCE(sum(cost_micros), 0)::bigint AS cost_micros,
+          COALESCE(sum(cost_micros) FILTER (WHERE status <> 'sending'), 0)::bigint AS cost_micros, -- a reservation is not spend yet
           count(*) FILTER (WHERE sent_at IS NOT NULL AND played IS NOT NULL)::int AS sent_judged,
           count(*) FILTER (WHERE sent_at IS NOT NULL AND played)::int AS sent_played,
           count(*) FILTER (WHERE reason = 'holdout' AND played IS NOT NULL)::int AS holdout_judged,

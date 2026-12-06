@@ -434,6 +434,51 @@ describe('guild events', () => {
     expect((await finalize(slug)).body.already).toBe(true);
     expect(await holders('event.win')).toEqual(['ana', 'ben', 'cat']);
   });
+
+  it('take no guild in once the rosters are stored, whatever the entering server\'s clock says', async () => {
+    await start({ guild: { scoreTop: 3, scoreMemberCap: 10 } });
+    const slug = await publish({ entryKind: 'guild' });
+    await foundGuild(ana, 'Night Owls', 'OWL');
+    await foundGuild(dan, 'Day Larks', 'LARK');
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    goto(CLOSED);
+    await world.app.runEvents?.();
+    // A request that read its clock just before the close, and got the lock after the pass stored the rosters.
+    goto(OPEN);
+    const late = await enter(dan, slug);
+    expect([late.status, late.body.error?.details?.reason]).toEqual([409, 'not_open']);
+    expect(await prisma.eventEntry.count()).toBe(1);
+  });
+
+  it('keep the roster they had when registration closed, whoever leaves or comes back after', async () => {
+    await start({ guild: { scoreTop: 3, scoreMemberCap: 10 } });
+    const slug = await publish({ entryKind: 'guild', prizes: [{ rank: 1, tickets: 40 }] });
+    const owls = await foundGuild(ana, 'Night Owls', 'OWL');
+    await joinGuild(ben, owls);
+    await joinGuild(cat, owls);
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+
+    goto(CLOSED);
+    await world.app.runEvents?.();
+    expect(await prisma.eventEntryMember.count()).toBe(3);
+    goto(LIVE);
+    await placeMany(ana, 1);
+    await placeMany(ben, 4);
+    await placeMany(cat, 2);
+    // After the event, before staff make it final: ben leaves, cat leaves and joins again.
+    goto(OVER);
+    for (const p of [ben, cat]) expect((await call(world, p, 'POST', '/api/v1/guilds/leave')).status).toBe(200);
+    await joinGuild(cat, owls);
+    expect(table(await detail(ana, slug))).toEqual([[owls, 1, 7]]);
+    expect((await finalize(slug)).status).toBe(200);
+    expect(table(await detail(ana, slug))).toEqual([[owls, 1, 7]]);
+    expect(await prizesPaid()).toEqual([['ana', 40], ['ben', 40], ['cat', 40]]);
+    expect(await inbox(ben)).toEqual(expect.arrayContaining(['event.results', 'event.prize']));
+    const stats = await platformRepo.progress.stats(TENANT_ID, ben.userId);
+    expect([stats.eventsEntered, stats.eventWins]).toEqual([1, 1]);
+  });
 });
 
 describe('guild prizes', () => {
@@ -885,7 +930,7 @@ describe('telling entrants', () => {
     goto(OPEN);
     expect((await enter(ana, slug)).status).toBe(201);
     // Ben joined two hours before registration closed: read in New York's zone, his join would fall
-    // after it. The driver sends dates without a zone, so the column compares in UTC.
+    // after it. The roster compares two timestamp columns, so the session's zone never moves the line.
     goto('2026-12-03T22:00:00.000Z');
     await joinGuild(ben, owls);
     const url = new URL(process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad');
@@ -893,11 +938,81 @@ describe('telling entrants', () => {
     const zoned = createPrismaClient({ connectionString: url.toString() });
     try {
       const { id } = await prisma.event.findUniqueOrThrow({ where: { tenantId_slug: { tenantId: TENANT_ID, slug } }, select: { id: true } });
-      const players = await createPlatformRepository(zoned).events.players(id, new Date(TIMES.registrationClosesAt));
+      const players = await createPlatformRepository(zoned).events.players(id);
       expect(players.sort()).toEqual([ana.userId, ben.userId].sort());
     } finally {
       await zoned.$disconnect();
     }
+  });
+
+  it('sends the start notices on the next pass when a pass fails before they are written', async () => {
+    const slug = await publish();
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    expect((await enter(ben, slug)).status).toBe(201);
+    goto(LIVE);
+    // The database refuses the first write of notices (a sequence counts outside the transaction it
+    // rolls back): the pass fails after it has taken the step, before the notices land.
+    await prisma.$executeRawUnsafe('CREATE SEQUENCE refuse_once_seq');
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION refuse_once() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF nextval('refuse_once_seq') = 1 THEN RAISE EXCEPTION 'refused'; END IF; RETURN NULL; END $$`);
+    await prisma.$executeRawUnsafe('CREATE TRIGGER refuse_once BEFORE INSERT ON notifications FOR EACH STATEMENT EXECUTE FUNCTION refuse_once()');
+    try {
+      await world.app.runEvents?.();
+      expect((await prisma.event.findFirstOrThrow({ select: { startedAt: true } })).startedAt).toBeNull();
+      expect([await inbox(ana), await inbox(ben)]).toEqual([[], []]);
+      await world.app.runEvents?.();
+      await world.app.runEvents?.();
+      expect([await inbox(ana), await inbox(ben)]).toEqual([['event.started'], ['event.started']]);
+      expect((await prisma.event.findFirstOrThrow({ select: { startedAt: true } })).startedAt).toEqual(new Date(LIVE));
+    } finally {
+      await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS refuse_once ON notifications');
+      await prisma.$executeRawUnsafe('DROP FUNCTION refuse_once()');
+      await prisma.$executeRawUnsafe('DROP SEQUENCE refuse_once_seq');
+    }
+  });
+
+  it('sends no start notices for an event cancelled while the pass runs', async () => {
+    const slug = await publish();
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    const { id } = await prisma.event.findFirstOrThrow({ select: { id: true } });
+    const took = await platformRepo.events.once(id, 'startedAt', new Date(LIVE), async (players, notify) => {
+      // Staff cancel on another connection: the pass has counted the event as open, and holds no row lock.
+      await prisma.event.update({ where: { id }, data: { status: 'cancelled' } });
+      await notify(players, 'event.started', { slug });
+    });
+    expect(took).toBe(false);
+    expect(await inbox(ana)).toEqual([]);
+    expect((await prisma.event.findFirstOrThrow({ select: { startedAt: true } })).startedAt).toBeNull();
+  });
+
+  it('asks for a reminder text again when a pass fails partway, and sends each once', async () => {
+    const soon = { registrationOpensAt: '2026-12-01T18:30:00.000Z', registrationClosesAt: '2026-12-02T19:00:00.000Z', startsAt: '2026-12-02T20:00:00.000Z', endsAt: '2026-12-03T20:00:00.000Z' };
+    const slug = await publish({ ...soon, title: 'Frenzy', major: true });
+    goto('2026-12-02T18:00:00.000Z');
+    for (const [p, phone] of [[ana, '+12015550101'], [ben, '+12015550102']] as const) {
+      expect((await call(world, p, 'POST', '/api/v1/account/phone', { phone })).status).toBe(200);
+      const code = /code: (\d{6})/.exec(world.sms.sent.at(-1)?.body ?? '')?.[1] ?? '';
+      expect((await call(world, p, 'POST', '/api/v1/account/phone/verify', { code })).status).toBe(200);
+      expect((await call(world, p, 'PUT', '/api/v1/notifications/preferences', { texts: { event: true }, consent: true, disclosure: contracts.TEXT_DISCLOSURE.version })).status).toBe(200);
+      expect((await enter(p, slug)).status).toBe(201);
+    }
+    world.sms.sent.length = 0;
+    // The first request of the first pass goes through; the second cannot be recorded.
+    const request = world.texts.request;
+    let calls = 0;
+    (world.texts as { request: typeof request }).request = async (input) => (++calls === 2 ? { status: 'suppressed', reason: 'error' } : request(input));
+    goto('2026-12-02T19:50:00.000Z');
+    await world.app.runEvents?.();
+    expect((await prisma.event.findFirstOrThrow({ select: { remindedAt: true } })).remindedAt).toBeNull();
+    await world.app.runEvents?.();
+    await world.app.runEvents?.();
+    expect((await prisma.event.findFirstOrThrow({ select: { remindedAt: true } })).remindedAt).toEqual(new Date('2026-12-02T19:50:00.000Z'));
+    const queued = await prisma.textMessage.findMany({ where: { category: 'event' }, select: { userId: true, status: true } });
+    expect(queued.map((t) => [t.userId, t.status]).sort()).toEqual([[ana.userId, 'queued'], [ben.userId, 'queued']].sort());
+    await world.texts.tick();
+    expect(world.sms.sent.map((m) => m.to).sort()).toEqual(['+12015550101', '+12015550102']);
   });
 
   it('asks for a text only for a major event, only for people in it, once', async () => {

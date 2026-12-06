@@ -1,5 +1,6 @@
 // @quad/db — notifications, achievements, and the per-player numbers achievements are judged on.
 import type { Conn, Db } from './shared.js';
+import { ROSTERS } from './shared.js';
 import { applyLedger, grantItem } from './economy.js';
 
 export interface NotificationRow {
@@ -197,14 +198,14 @@ export function progress(db: Db) {
         db.inventoryItem.count({ where: { userId } }),
         db.inventoryItem.count({ where: { userId, source: 'purchase' } }),
         db.item.count({ where: { creatorUserId: userId, source: 'community', status: 'active' } }),
-        // A guild entry counts for every member on its roster by registration close, as its prizes do.
-        // ponytail: a member who leaves the guild later stops counting here; an unlock they already have stays.
+        // A guild entry counts for every player its roster put in the event, as its prizes do; leaving
+        // the guild after registration closed changes nothing.
         db.$queryRaw<Array<{ entered: number; wins: number }>>`
           SELECT count(*)::int AS entered,
-            (count(*) FILTER (WHERE e.status = 'registered' AND e.rank = 1 AND ev.status = 'completed' AND (e.user_id = ${userId} OR gm.user_id IS NOT NULL)))::int AS wins
+            (count(*) FILTER (WHERE e.status = 'registered' AND e.rank = 1 AND ev.status = 'completed' AND (e.user_id = ${userId} OR r.user_id IS NOT NULL)))::int AS wins
           FROM event_entries e JOIN events ev ON ev.id = e.event_id
-          LEFT JOIN guild_members gm ON gm.guild_id = e.guild_id AND gm.user_id = ${userId} AND gm.joined_at <= ev.registration_closes_at
-          WHERE e.status IN ('registered', 'forfeit') AND (e.registered_by_user_id = ${userId} OR e.user_id = ${userId} OR gm.user_id IS NOT NULL)`,
+          LEFT JOIN ${ROSTERS} r ON r.entry_id = e.id AND r.user_id = ${userId}
+          WHERE e.status IN ('registered', 'forfeit') AND (e.registered_by_user_id = ${userId} OR e.user_id = ${userId} OR r.user_id IS NOT NULL)`,
         db.user.findUnique({ where: { id: userId }, select: { onboardedAt: true } }),
         db.tutorialCompletion.count({ where: { userId } }),
         db.gameParticipation.groupBy({ by: ['gameId'], where: { userId } }),

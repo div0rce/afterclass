@@ -979,6 +979,13 @@ describe('admin controls', () => {
     expect((await admin(root, 'POST', '/rally', { handle: 'ana', hours: 24 })).status).toBe(200);
     expect((await state(ana)).me).toMatchObject({ cap: 4, rally: true });
     expect(await audits('quad_rally')).toBe(1);
+
+    // A key is one command for one target: the same key for another player is refused, not replayed.
+    const ben = await signIn(world, 'ben');
+    expect((await admin(root, 'POST', '/rally', { handle: 'ana', hours: 12 }, 'rally-once')).body.status).toBe('applied');
+    expect((await admin(root, 'POST', '/rally', { handle: 'ana', hours: 12 }, 'rally-once')).body.status).toBe('replayed');
+    expect((await admin(root, 'POST', '/rally', { handle: 'ben', hours: 12 }, 'rally-once')).status).toBe(409);
+    expect((await state(ben)).me).toMatchObject({ rally: false });
   });
 });
 
@@ -1190,6 +1197,8 @@ describe('texts', () => {
     expect((await trigger(root, 'frenzy', { major: true })).body.event?.major).toBe(true);
     await tick();
     expect(await texts('event_starting')).toMatchObject([{ userId: ana.userId, status: 'queued', body: 'Frenzy hits Quad in 1 min. Free pixels for everyone.' }]);
+    // Its link opens the board the event runs on.
+    expect((await prisma.textMessage.findFirstOrThrow({ where: { kind: 'event_starting' }, select: { path: true } })).path).toBe('/canvas');
   });
 
   it('never texts about an event the director started', async () => {

@@ -1,12 +1,24 @@
 // @quad/db — shared plumbing for the Afterclass platform repositories.
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '../client.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 
 export type Db = PrismaClient;
 export type Tx = Prisma.TransactionClient;
 /** Anything that can run a query: the client itself or an open transaction. */
 export type Conn = Db | Tx;
+
+/**
+ * Who each guild entry puts in its event, as rows (entry_id, user_id): the roster stored when
+ * registration closed, or, until that is stored, the guild's members who had joined by the close.
+ * Both sides compare database columns, so the session's time zone never moves the line.
+ */
+export const ROSTERS = Prisma.sql`(
+  SELECT em.entry_id, em.user_id FROM event_entry_members em
+  UNION ALL
+  SELECT e.id, gm.user_id FROM event_entries e
+  JOIN events ev ON ev.id = e.event_id AND ev.rostered_at IS NULL
+  JOIN guild_members gm ON gm.guild_id = e.guild_id AND gm.joined_at <= ev.registration_closes_at)`;
 
 export function isUniqueViolation(e: unknown): boolean {
   return !!e && typeof e === 'object' && (e as { code?: string }).code === 'P2002';
