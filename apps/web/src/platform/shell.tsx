@@ -88,11 +88,10 @@ export function BarEnd(): ReactElement | null {
   );
 }
 
-/** The rooms under your thumb (phones only). `always` shows it to visitors too. */
-export function TabBar({ always = true }: { readonly always?: boolean }): ReactElement | null {
+/** The rooms under your thumb (phones only). */
+export function TabBar(): ReactElement {
   const pathname = usePathname();
   const { player } = usePlayer();
-  if (!always && !player) return null;
   const here = roomOfPath(pathname);
   const me = player ? `/u/${encodeURIComponent(player.card.handle)}` : '/signin';
   return (
@@ -111,27 +110,39 @@ export function TabBar({ always = true }: { readonly always?: boolean }): ReactE
   );
 }
 
-function Frame({ children }: { readonly children: ReactNode }): ReactElement {
+/** The bar along the top of every page: the name, the rooms (wide screens) and you. On the
+ *  homepage the name is the page's heading. */
+export function TopBar({ focused = false, home = false }: { readonly focused?: boolean; readonly home?: boolean }): ReactElement {
   const pathname = usePathname();
   const here = roomOfPath(pathname);
+  const mark = (
+    <Link className="ac-bar-mark" href="/">
+      Afterclass
+    </Link>
+  );
+  return (
+    <header className="ac-bar">
+      {home ? <h1 className="ac-bar-name">{mark}</h1> : mark}
+      {focused ? null : (
+        <nav className="ac-nav" aria-label="Rooms">
+          {BAR.map((key) => (
+            <Link key={key} href={ROOMS[key].href} style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})}>
+              {ROOMS[key].label}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <div className="ac-bar-end">{focused ? null : <BarEnd />}</div>
+    </header>
+  );
+}
+
+function Frame({ children }: { readonly children: ReactNode }): ReactElement {
+  const pathname = usePathname();
   const focused = FOCUSED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   return (
     <>
-      <header className="ac-bar">
-        <Link className="ac-bar-mark" href="/">
-          Afterclass
-        </Link>
-        {focused ? null : (
-          <nav className="ac-nav" aria-label="Rooms">
-            {BAR.map((key) => (
-              <Link key={key} href={ROOMS[key].href} style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})}>
-                {ROOMS[key].label}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <div className="ac-bar-end">{focused ? null : <BarEnd />}</div>
-      </header>
+      <TopBar focused={focused} />
       <main className="ac-page">{children}</main>
       {focused ? null : <TabBar />}
     </>
