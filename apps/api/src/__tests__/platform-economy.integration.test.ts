@@ -67,7 +67,8 @@ async function open(rewards: unknown = {}): Promise<void> {
   await world?.app.close();
   await reset();
   canvasId = await seedWorld();
-  world = await makeWorld({ rewards, sessionTtlSeconds: WEEK_SECONDS });
+  // Dailies pay for play too, and have scenarios of their own (platform-streaks): off here.
+  world = await makeWorld({ rewards: { retention: { dailiesPerDay: 0 }, ...(rewards as object) }, sessionTtlSeconds: WEEK_SECONDS });
   world.clock.now = noonTomorrow();
   ana = await signIn(world, 'ana');
   ben = await signIn(world, 'ben');

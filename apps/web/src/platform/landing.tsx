@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
-import { Countdown } from './landing-client';
+import { Countdown, SignedInStreak } from './landing-client';
 
 /** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
@@ -90,6 +90,7 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
     // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
     <>
         <p className="ac-motto">New game every week.</p>
+        <SignedInStreak />
 
         <main className="ac-main">
           {hero ? <Hero game={hero} now={now} /> : null}

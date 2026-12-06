@@ -12,6 +12,7 @@ import { schools } from './schools.js';
 import { scores } from './scores.js';
 import { social } from './social.js';
 import { staff } from './staff.js';
+import { streaks } from './streaks.js';
 import { texts } from './texts.js';
 import { tutorials } from './tutorials.js';
 import { workshop } from './workshop.js';
@@ -29,6 +30,7 @@ export function createPlatformRepository(db: Db) {
     scores: scores(db),
     social: social(db),
     staff: staff(db),
+    streaks: streaks(db),
     texts: texts(db),
     tutorials: tutorials(db),
     workshop: workshop(db),
@@ -49,6 +51,7 @@ export type { SchoolPatch, SchoolRow } from './schools.js';
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
+export type { FreezeResult, StreakRow } from './streaks.js';
 export type {
   DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
   TextSwitches, TextVerdict, VerificationCheck, VerificationStart,

@@ -12,7 +12,8 @@ staff can do. Endpoints are listed in `API.md` §12.1.
 - **No payment code path exists.** There is no price in money anywhere in the schema, no payment
   provider, no checkout route. `402` is never returned. An integration test posts to the obvious
   guesses (deposit, top-up, withdraw, transfer, checkout) and expects `404` and unchanged balances.
-- **Tickets buy cosmetics only.** Nothing in the shop changes a rule of play (ADR-0011).
+- **Tickets buy cosmetics and streak freezes only.** Nothing in the shop changes a rule of play
+  (ADR-0011). A freeze protects a streak count and nothing else (`RETENTION.md`).
 - **The server decides everything.** A client sends an item id and a key; it never sends a balance,
   an amount to earn, or a price to charge. `expectedPrice` on a purchase can only cause a refusal.
 
@@ -24,8 +25,8 @@ rules above describe the running system.
 - **Money (ADR-0013).** Afterclass+, cosmetics, streak freezes, a starter pack and a season pass may
   be sold for money; Afterclass+, the starter pack and the season pass may include tickets. No
   standalone ticket pack. Tickets that came with a paid product are recorded as bought and can never
-  open a random reward; random rewards open with earned tickets only. Tickets may also buy streak
-  freezes, the one non-cosmetic they buy; a freeze protects a streak count and nothing else.
+  open a random reward; random rewards open with earned tickets only. Selling a streak freeze for money
+  waits for checkout; buying one with tickets is built (§2, `RETENTION.md`).
   Checkout records an 18+ attestation. The no-payment-route test above is replaced by the checkout
   PR, not before.
 - **Rewarded ads (ADR-0013).** Watching an ad by choice may pay tickets, through the ledger, as an
@@ -57,6 +58,8 @@ override and restart the API. A file that cannot be read falls back to the defau
 | Lifetime invite milestones | `referral.milestone` | 100, 300, 1,000, 2,500 at 1, 3, 10, 25 friends | `referral.milestones` |
 | A game's invite goal, once per season | `referral.game` | 150 | `referral.gameTickets` |
 | A prize in a free event | `event.prize` | set per finishing place on each event by an admin, up to 100,000 a player | — (`EVENTS.md` §6) |
+| A daily task reached, once per task per campus day | `streak.daily` | 15 to 60 by task; three drawn a day from a pool of six | `retention.dailies`, `retention.dailiesPerDay` |
+| First play back after 7 or more campus days away, once per absence, at most every 30 days | `streak.comeback` | 150 | `retention.comeback`, `retention.comebackAfterDays`, `retention.comebackCooldownDays` |
 | Staff grant | `adjustment` | any, up to 100,000 a time | — |
 | Refund of a purchase | `shop.refund` | what was paid | — |
 
@@ -73,12 +76,17 @@ milestone items (`frm_ringleader`, `ttl_headliner`, `bnr_marquee`) are catalog i
 added to the inventory with source `reward`. The reward table also holds the amount for phone
 verification, paid by the part of the platform that owns that flow, through the same ledger.
 
+Dailies and the comeback bonus are paid by `trackStreak` in `apps/api/src/platform/streaks.ts`, a
+follow-up to each play, in the same transaction that moves the player's streak. They are not counted
+against the play cap. Their rules, days and timings are in `RETENTION.md`.
+
 ### Sinks
 
 | Sink | Ledger kind | Amount |
 | --- | --- | --- |
 | Buying an item in the shop | `shop.purchase` | the item's price |
 | Founding a guild | `guild.create` | `guild.createCost` (100) |
+| Buying a streak freeze (`POST /api/v1/streak/freezes`) | `streak.freeze` | `retention.freezePrice` (200); refused before any charge when the player holds `retention.maxFreezes` (2) |
 | Staff removal | `adjustment` | any, never below a zero balance |
 
 ### The catalog
@@ -116,6 +124,9 @@ what it refers to (`refType`, `refId`) and a short memo shown in the player's hi
 | Refund | `refund:<item>:<purchase key>` | A purchase is refunded at most once. |
 | Staff adjustment | `adjust:<staff member>:<Idempotency-Key header>` | A double-clicked grant lands once. |
 | Founding a guild | `guild:create:<guild>` | One charge per guild. |
+| Daily task | `daily:<campus day>:<goal>` | One payment per task per campus day, however often the plays that reach it are reported or race. |
+| Comeback bonus | `comeback:<last day played before the absence>` | One bonus per absence. The streak row also records the day it was paid, which enforces the 30-day spacing. |
+| Streak freeze | `freeze:<Idempotency-Key header>` | A retried purchase charges once and answers with the first balance. |
 | Event prize | `event:<event>:<entry>` | One prize per player per entry, however often results are made final. A guild entry pays each member of its roster under the same key. |
 
 ## 5. Buying
@@ -175,4 +186,4 @@ units sold and tickets earned straight from the `creator.sale` lines of this led
 
 - **Path:** `docs/ECONOMY.md`
 - **Purpose:** The ticket economy as built: sources, sinks, the ledger and its guarantees, purchase and refund flows, staff tools.
-- **Dependencies:** `API.md`, `DATABASE.md`, `PLATFORM_MANIFEST.md` (section E), ADR-0011, ADR-0013, ADR-0014, ADR-0015.
+- **Dependencies:** `API.md`, `DATABASE.md`, `RETENTION.md`, `PLATFORM_MANIFEST.md` (section E), ADR-0011, ADR-0013, ADR-0014, ADR-0015.
