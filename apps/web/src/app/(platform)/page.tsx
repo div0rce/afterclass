@@ -8,6 +8,7 @@ import { resolveCurrentTenant } from '@/lib/tenant';
 import { isPlatformHost } from '@/platform/host';
 import { lineup, loadGames } from '@/platform/games';
 import { Landing } from '@/platform/landing';
+import { INVITED } from '@/og/invited';
 import { schemeFor, siteOrigins } from '@/platform/routes';
 
 // The schedule is read per request, so a config change never needs a rebuild.
@@ -22,12 +23,15 @@ async function onPlatform(): Promise<boolean> {
   return isPlatformHost((await headers()).get('host'));
 }
 
-export async function generateMetadata(): Promise<Metadata> {
+type Props = { readonly searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   if (!(await onPlatform())) return {};
-  return {
-    title: 'Afterclass',
-    description: 'A new campus-wide game every week. Out now: Quad. One campus, one canvas.',
-  };
+  // An invite link (/r/CODE) lands here with ?invited=1: its preview says so.
+  if ((await searchParams)['invited'] === '1') {
+    return { ...INVITED, title: { absolute: INVITED.title } };
+  }
+  return {};
 }
 
 export default async function RootPage() {

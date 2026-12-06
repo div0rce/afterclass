@@ -7,6 +7,7 @@
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
+//   and that a shared link to the homepage, an invite, a school or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
 // scripts/e2e-quad-gameplay.mjs, reachable on the platform root and the Quad subdomain of it
@@ -102,6 +103,16 @@ const go = async (page, url) => {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // the game keeps a socket open
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
 };
+
+/** A shared link unfurls: its HTML, as a link-preview crawler reads it, names an absolute og:image that answers a PNG. */
+async function unfurls(context, url) {
+  const html = await (await context.request.get(url)).text();
+  const meta = (key) => new RegExp(`<meta (?:property|name)="${key}" content="([^"]+)"`).exec(html)?.[1]?.replaceAll('&amp;', '&');
+  const image = meta('og:image');
+  const res = image?.startsWith('http') ? await context.request.get(image) : null;
+  const ok = Boolean(meta('og:title')) && meta('twitter:card') === 'summary_large_image' && res?.status() === 200 && res.headers()['content-type'] === 'image/png';
+  check(`${url} unfurls into a card`, ok, `${image} ${res?.status()} ${res?.headers()['content-type']}`);
+}
 
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
@@ -397,6 +408,9 @@ try {
   check('a confirmed address counts once, on the server', (await count()) === counted + 1);
   await go(page, schoolUrl);
   check('and the page shows what the server counted', (await until(tally, (t) => t === String(counted + 1))) === String(counted + 1));
+
+  // ---- Link previews: the card a message app shows for a shared link -----------------------------------
+  for (const url of [`${WEB}/`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
 
   check('no script error on either page', errors.length === 0, errors.join(' | '));
 } catch (err) {
