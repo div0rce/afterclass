@@ -43,7 +43,7 @@ import type { Platform } from './platform/platform.js';
 import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
-import { makeGuildRoutes } from './platform/guilds.js';
+import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeSchoolRoutes } from './platform/schools.js';
 import { makeProfileRoutes } from './platform/profile.js';
@@ -238,9 +238,13 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeScoreRoutes(platform));
     await app.register(makeEconomyRoutes(platform));
     await app.register(makeEventRoutes(platform));
-    // The listener's timer takes the timed event steps (bracket draws, start notices) through this.
+    // The listener's timer takes the timed steps through this: event steps (bracket draws, start
+    // notices), then closing ended guild weeks.
     const events = platform;
-    app.decorate('runEvents', () => runEvents(events));
+    app.decorate('runEvents', async () => {
+      await runEvents(events);
+      await closeGuildWeeks(events);
+    });
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeTextRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));

@@ -1,6 +1,6 @@
 // @quad/db — what the scoreboards read. Every number is a sum or a count of stored activity:
 // nothing is seeded, padded or estimated. One grouped query per board, never one per row.
-import type { Conn, Db } from './shared.js';
+import { markGuildWeeks, type Conn, type Db } from './shared.js';
 import type { LedgerCursor as PageCursor } from './economy.js';
 import { after, audit, type StaffActionInput } from './staff.js';
 
@@ -15,6 +15,9 @@ export type GameWindow = { readonly since: Date; readonly until?: Date } | { rea
 
 /** The UTC day, as the day tally counts it. */
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
+
+/** Removals from these boards change a guild's score. */
+const GUILD_BOARDS = ['*', 'guilds'];
 
 export function scores(db: Db) {
   /** Each player's points in one game at one university, over a window. */
@@ -88,6 +91,7 @@ export function scores(db: Db) {
     return db.$transaction(async (tx) => {
       if (await tx.leaderboardExclusion.findFirst({ where: { tenantId, userId, boardId, liftedAt: null }, select: { id: true } })) return false;
       await tx.leaderboardExclusion.create({ data: { tenantId, userId, boardId, reason: input.reason, createdByUserId: input.byUserId } });
+      if (GUILD_BOARDS.includes(boardId)) await markGuildWeeks(tx, tenantId, userId);
       if (record) await audit(tx, record);
       return true;
     });
@@ -101,6 +105,7 @@ export function scores(db: Db) {
         data: { liftedAt: input.now, liftedByUserId: input.byUserId, liftReason: input.reason },
       });
       if (res.count === 0) return false;
+      if (GUILD_BOARDS.includes(input.boardId)) await markGuildWeeks(tx, input.tenantId, input.userId);
       if (record) await audit(tx, record);
       return true;
     });
@@ -151,7 +156,10 @@ export function scores(db: Db) {
         )
         SELECT ((SELECT count(*) FROM fixed) + (SELECT count(*) FROM zeroed))::int AS n`,
     ]);
-    return { days: Number(days[0]?.n ?? 0), seasons: Number(seasons[0]?.n ?? 0) };
+    const fixed = Number(days[0]?.n ?? 0);
+    // ponytail: every stored guild week of every university is recounted after a repair; rare enough.
+    if (fixed > 0) await markGuildWeeks(db, null);
+    return { days: fixed, seasons: Number(seasons[0]?.n ?? 0) };
   }
 
   /** Everyone currently removed from a board at this university, newest first. */

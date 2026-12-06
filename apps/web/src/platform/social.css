@@ -648,6 +648,29 @@ a.ac-guild-row:hover {
   cursor: not-allowed;
 }
 
+/* A color the guild has not unlocked yet: visible, with a lock and its level, so there is something
+   to aim for. The badge is ink on paper, readable on any swatch, light or dark. */
+.ac-pick--locked input:disabled + span {
+  opacity: 1;
+}
+
+.ac-pick-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.ac-level p {
+  margin: 0 0 6px;
+}
+
 .ac-cost {
   font-weight: 800;
 }

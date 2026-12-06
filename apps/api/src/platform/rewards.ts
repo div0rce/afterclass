@@ -50,6 +50,8 @@ export interface RewardsConfig {
     /** A guild's score counts its best `scoreTop` members, each capped at `scoreMemberCap` points. */
     readonly scoreTop: number;
     readonly scoreMemberCap: number;
+    /** The weekly challenge: this many members score in the week (fewer for a smaller guild). */
+    readonly challengeMembers: number;
   };
   readonly schools: {
     /**
@@ -78,7 +80,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     gameTickets: 150,
   },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
-  guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200 },
+  guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200, challengeMembers: 3 },
   schools: { reviewThreshold: 100 },
 };
 

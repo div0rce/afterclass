@@ -176,8 +176,8 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/canvas/current/placements/recent` | public¹ | resolved | `limit` | `CanvasRecentPlacementsResponse` (DC2) | 404 | `EVENT_SOURCING` |
 | GET | `/api/v1/scores/boards` | public | none | — | `ScoreBoardsResponse` | 429 | `LEADERBOARDS` |
 | GET | `/api/v1/scores` | public⁶ | account's university⁶ | `board`, `scope`, `period`, `cursor`, `limit`, `university` | `ScoresResponse` (DC2) | 401,404,422,429 | `LEADERBOARDS` |
-| PUT | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: true, board }` | 401,403,404,422 | `LEADERBOARDS` |
-| DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: false, board }` | 401,403,404,422 | `LEADERBOARDS` |
+| PUT | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: true, board }`; for `guilds` or every board, also flags the player's stored guild weeks for a recount | 401,403,404,422 | `LEADERBOARDS` §3, §13 |
+| DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | account's university | `{ board?, reason }` | `{ excluded: false, board }`; recounts stored guild weeks as the removal did | 401,403,404,422 | `LEADERBOARDS` §3, §13 |
 | GET | `/api/v1/achievements` | participant | account's university | — | `AchievementsResponse` | 401,429 | `ACHIEVEMENTS` |
 | GET | `/api/v1/archives` | public¹ | resolved | `ListArchivesQuery` | `ArchiveListResponse` | — | `ARCHIVES` |
 | GET | `/api/v1/archives/{term}` | public¹ | resolved | — | `ArchiveResponse` | 404 | `ARCHIVES` |
@@ -224,9 +224,9 @@ These belong to the Afterclass account, not to a game: they answer on the platfo
 | POST | `/api/v1/friends/{username}/invite` | `{gameId}` | 201, or 200 `{status:'already'}` (one per friend, per game, per day) | 403, 404 |
 | PUT, DELETE | `/api/v1/blocks/{username}` | — | — | 404 |
 | GET | `/api/v1/guilds?q=` | optional search | `GuildsResponse` (list, your guild, your invitations, founding cost) | — |
-| POST | `/api/v1/guilds` | `CreateGuildCommand` | 201 `{slug}` | 409 (name or tag taken, already in a guild, not enough tickets), 422 |
-| GET | `/api/v1/guilds/{slug}` | — | `GuildDetail` (requests, invitations and the log only for those allowed to see them) | 404 |
-| PATCH | `/api/v1/guilds/{slug}` | `UpdateGuildCommand` | — | 403, 409, 422 |
+| POST | `/api/v1/guilds` | `CreateGuildCommand` | 201 `{slug}` | 409 (name or tag taken, already in a guild, not enough tickets), 422 (including an emblem color the guild's level has not unlocked) |
+| GET | `/api/v1/guilds/{slug}` | — | `GuildDetail` (requests, invitations and the log only for those allowed to see them). `progression`: `{ xp, level, nextLevelXp, streak, challenge: { target, members, met }, weeks: [{ weekStart, score, rank, challengeMet }] (last 12 closed weeks, newest first), podiums }`; `trophies` holds `{ kind: 'event', event, title, rank, at }` and `{ kind: 'week', rank, at }` (a top-three closed week, `at` its Monday). See `LEADERBOARDS.md` §13 | 404 |
+| PATCH | `/api/v1/guilds/{slug}` | `UpdateGuildCommand` | — | 403, 409, 422 (including an emblem color above the guild's level) |
 | DELETE | `/api/v1/guilds/{slug}` | — (owner disbands) | — | 403 |
 | POST | `/api/v1/guilds/leave` | — | — | 409 (an owner with members hands the guild over first) |
 | POST | `/api/v1/guilds/{slug}/join` | — (open guild, or accepting an invitation; 404 when a block stands between the player and the guild's owner) | — | 403, 404, 409 (full, already in a guild) |

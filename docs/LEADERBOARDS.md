@@ -56,7 +56,7 @@ A board lists the scopes and periods it supports; asking for another is a 422.
 | Players staff removed | An open row in `leaderboard_exclusions` for that board or for all boards (`*`) |
 | The other side of a block | Hidden from that caller only. **Ranks stay as computed for everyone**, so a hidden player leaves a gap in the numbers rather than changing anyone's rank |
 
-Staff removal is `PUT /api/v1/staff/scores/exclusions/{handle}` with `{ board?, reason }` (moderator or admin; no `board` means every board). `DELETE` with a reason puts the player back, and their real numbers return because nothing was changed but the visibility. The removal row is kept with who lifted it and why. A player removed from every board, or from `guilds`, does not count toward a guild's score either.
+Staff removal is `PUT /api/v1/staff/scores/exclusions/{handle}` with `{ board?, reason }` (moderator or admin; no `board` means every board). `DELETE` with a reason puts the player back, and their real numbers return because nothing was changed but the visibility. The removal row is kept with who lifted it and why. A player removed from every board, or from `guilds`, does not count toward a guild's score either, and that includes guild weeks already stored: the removal and its lift both flag the stored weeks the player played in for a recount (§13).
 
 ## 5. Paging
 
@@ -91,6 +91,7 @@ There is no write endpoint for a score. Responses carry usernames and cosmetics 
 | `game_participation` | One row per player, game and instance. `score` is the season tally, added in migration `20261207090000_scores` and backfilled from `pixel_events` |
 | `pixels` | The current canvas; `quad.standing` groups it by owner |
 | `leaderboard_exclusions` | Staff removals; gains `lifted_by_user_id` and `lift_reason` |
+| `guild_weeks` | One row per guild per closed week of the `guilds` board in which it scored (§13). Migration `20261211090000_guild_weeks`, additive |
 
 The migration also adds `game_participation(tenant_id, game_id)`, which the all-time read uses. It is additive.
 
@@ -141,6 +142,7 @@ A whole `GET /api/v1/scores` for `quad.placed` with all 5,040 ranked answered in
 
 - Unit (`apps/api/src/platform/ranking.test.ts`): ordering, competition ranks, zero scores, cursors, paging.
 - Integration (`apps/api/src/__tests__/platform-scores.integration.test.ts`): every number comes from pixels placed through the API in the test. Week, season and all time across a week boundary and a new canvas; the points and invites boards; a client cannot move a score; ties; paging with `you`; validation; friends and guild scopes; another university never appears; suspended and unnamed accounts; blocked pairs; staff removal per board and for all boards, and return; visitor rules; no address in any response; capped guild scoring; recount repairs corrupted rows.
+- Guild progression: unit (`apps/api/src/platform/guild-progress.test.ts`: level curve, unlock levels, challenge target, streaks, the last closed week) and integration (`apps/api/src/__tests__/platform-guild-weeks.integration.test.ts`: a closed week is stored once when the pass runs twice and on two servers at once; the stored score equals the live capped score for exactly that week and a big quiet guild does not outrank a small active one; a second save of the same week inserts only new rows and does not fail; nothing is stored for a week that has not ended, weeks before the first close are never ranked, and a missed week after it is made up from real plays only; a staff removal from `guilds` and its lift recount the stored week (a guild suspended since keeps its place), and so do a suspension and a tally recount; another university never appears in ranks or payloads; experience, level, streak, podiums and the challenge on the page come from stored weeks; a locked emblem color is refused with 422 until the level is reached). Web: `apps/web/src/platform/guild-progress.test.tsx` (locked colors carry their unlock level visibly on the swatch).
 
 ## 12. Known limits
 
@@ -148,3 +150,33 @@ A whole `GET /api/v1/scores` for `quad.placed` with all 5,040 ranked answered in
 - Seasons are not snapshotted: a past season's board is not offered once a new one starts, though its rows remain in `game_participation`.
 - There is no staff screen or listing endpoint for removals yet; the two calls in §7 are the whole surface.
 - Two moderators removing the same player in the same instant can write two open rows. They read as one and are lifted together.
+
+## 13. Guild progression
+
+A guild has a level that grows from its real weekly results. Nothing here is estimated or seeded: every number is a stored closed week of the `guilds` board, or this week's live count.
+
+**Closing a week.** The timed pass (`app.runEvents`, every 30 s on each API node) ends with `closeGuildWeeks` (`apps/api/src/platform/guilds.ts`). For each university with a guild, and each week that has ended (Monday 00:00 UTC plus a 10-minute grace for plays in flight) after the university's newest stored week, it computes the board exactly as the live board does (`repo.guilds.scores` with `since` = the week's Monday and `until` = its Sunday: each member capped at `scoreMemberCap`, the best `scoreTop` counted, staff removals respected, members who joined after the week ended left out) and writes one row per active guild that scored to `guild_weeks` in a single `INSERT ... ON CONFLICT DO NOTHING` (primary key `guild_id, week_start`). Several nodes closing the same week store it once. A week that has not ended is never written. A university with no stored week starts at the last closed week: weeks before the first close are never ranked after the fact, so a deploy awards no podium nobody saw. A week the pass missed after the newest stored one is made up from the stored plays, at most 8 weeks back; if one fails, the pass stops there and retries, so no later week is stored before it. A guild that did not score that week gets no row.
+
+**Corrections after close.** A stored week is rewritten only when a score correction flags it (`recount`, set by `markGuildWeeks` in `packages/db/src/platform/shared.ts`): a staff removal from `guilds` or every board and its lift (the weeks that player played in), a change to an account's standing by moderation (the same), and a recount of the play tallies that changed a row (every stored week). The next pass recounts each flagged week of the last 8 as at close, keeping the guilds it stored even if suspended since, re-ranks them, and replaces the week's rows in one transaction. So xp, level, podiums, streak and unlocks never keep points a correction removed, and get back points a lifted removal restores.
+
+| Column | Meaning |
+| --- | --- |
+| `score` | The guild's capped week score, the same number the board showed for that week when it closed on time, corrections since then applied |
+| `active_members` | Members who scored, counted among the best `scoreTop` |
+| `rank` | Among the university's active guilds that scored that week. Ties share a rank: one more than the number of guilds strictly ahead (1, 2, 2, 4), as on the live board |
+| `challenge_met` | `active_members` reached the week's challenge target |
+| `recount` | A correction flagged the week; the next pass rewrites it and clears this |
+
+**Experience and level.** Experience is the sum of a guild's stored weekly scores. Level `n` needs `500 × n(n−1)/2` experience: level 1 at 0, 2 at 500, 3 at 1,500, 4 at 3,000, 5 at 5,000 (`guildLevel`, `guildLevelXp` in `@quad/core`). Because a week is already capped per member and counts only the best few, a bigger roster does not level faster once its best `scoreTop` play.
+
+**Weekly challenge.** `rewards.guild.challengeMembers` (default 3) distinct members score in the week, but never more than the guild's roster at close or `scoreTop`, so a two-player guild needs two (`guildChallengeTarget`). This week's progress on the page is live; whether a closed week met it is stored.
+
+**Streak.** Weeks in a row, ending with the last closed week, with the challenge met. A week with no stored row breaks it.
+
+**Podiums.** Every stored week with rank 1 to 3 is a trophy on the guild page next to event trophies (`kind: 'week'` versus `kind: 'event'`), and `progression.podiums` counts them.
+
+**Unlocks, cosmetic only.** Levels unlock extra emblem colors: Bronze and Silver at level 3, Brass and Royal at level 5 (`GUILD_UNLOCK_COLORS`). The designer shows locked colors with the level that unlocks them, as an `L3`/`L5` badge on the swatch (visible on a phone, not only in a tooltip); the server refuses a locked color on create and on edit with 422, whatever the page sends.
+
+**What it never affects.** Level, experience, streak, the challenge and unlocks change no score, rank, event entry, prize, ticket amount or game rule. The board itself is unchanged: it still ranks by this week's capped score. Progression reads only guild-level totals; no member's name, address or personal number is in it.
+
+**Known limits.** A week written late (a missed close, the first close after a deploy that lands mid-week, or a recount) is computed with guild rosters and guild status at the time it is written: a member who left since is not counted, and a late close leaves out a guild suspended since. Its challenge target uses the roster at that time too. A correction older than the last 8 closed weeks is not applied to stored weeks. The guild page reads every stored week of the guild on each view; aggregate in SQL once guilds have years of weeks. Rows record the current game's board (`currentGame()`); they do not name a game.

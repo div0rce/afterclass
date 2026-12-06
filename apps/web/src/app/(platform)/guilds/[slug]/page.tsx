@@ -9,7 +9,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { platform } from '@quad/core';
 import { getGame } from '@quad/config';
 import { api, useApi } from '@/platform/api';
-import { GuildFields, VISIBILITY, draftOf, logLine } from '@/platform/guild-ui';
+import { GuildFields, GuildProgress, VISIBILITY, draftOf, logLine, trophyLine } from '@/platform/guild-ui';
 import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { GuildEmblem, Menu, MenuItem, Toast, guildBanner, inkOn, lit, seg, timeAgo, useAct, useConfirm, useReport, type Act } from '@/platform/social';
@@ -63,7 +63,7 @@ function Edit({ guild, full, onClose, onSaved }: { readonly guild: platform.Guil
         }}
       >
         <h2>Edit guild</h2>
-        <GuildFields draft={draft} onChange={setDraft} full={full} />
+        <GuildFields draft={draft} onChange={setDraft} full={full} level={guild.progression.level} />
         {full ? (
           <fieldset className="ac-picker">
             <legend className="ac-legend">Officers may</legend>
@@ -315,6 +315,10 @@ export default function GuildPage(): ReactElement {
               </p>
             </section>
 
+            <Section title="Progress">
+              <GuildProgress progression={guild.progression} />
+            </Section>
+
             {guild.requests && guild.requests.length > 0 ? (
               <Section title={`Asking to join (${guild.requests.length})`}>
                 <ul className="ac-rows">
@@ -442,17 +446,29 @@ export default function GuildPage(): ReactElement {
             {guild.trophies.length > 0 ? (
               <Section title="Trophies">
                 <ul className="ac-rows">
-                  {guild.trophies.map((t) => (
-                    <li key={t.event} className="ac-row">
-                      <span className="ac-rank">#{t.rank}</span>
-                      <Link className="ac-player" href={`/events/${seg(t.event)}`}>
-                        <span className="ac-player-text">
-                          <span className="ac-player-name">{t.title}</span>
-                          <span className="ac-player-sub">{new Date(t.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                  {guild.trophies.map((t) => {
+                    const { title, href } = trophyLine(t);
+                    const text = (
+                      <span className="ac-player-text">
+                        <span className="ac-player-name">{title}</span>
+                        <span className="ac-player-sub">
+                          {t.kind === 'event' ? new Date(t.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Guild board'}
                         </span>
-                      </Link>
-                    </li>
-                  ))}
+                      </span>
+                    );
+                    return (
+                      <li key={`${t.kind}:${t.at}:${title}`} className="ac-row">
+                        <span className="ac-rank">#{t.rank}</span>
+                        {href ? (
+                          <Link className="ac-player" href={href}>
+                            {text}
+                          </Link>
+                        ) : (
+                          <span className="ac-player">{text}</span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </Section>
             ) : null}

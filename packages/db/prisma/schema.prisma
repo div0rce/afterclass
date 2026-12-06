@@ -33,6 +33,7 @@ model Tenant {
   guilds            Guild[]
   guildMemberships  GuildMembership[]
   guildMembers      GuildMember[]
+  guildWeeks        GuildWeek[]
   events            Event[]
   exclusions        LeaderboardExclusion[]
   quadRules         QuadRules?
@@ -315,6 +316,7 @@ model Guild {
   requests  GuildRequest[]
   events    GuildEvent[]
   entries   EventEntry[]
+  weeks     GuildWeek[]
 
   @@unique([tenantId, slug])
   @@unique([tenantId, tag])
@@ -502,6 +504,28 @@ model GuildMember {
   @@unique([tenantId, userId])
   @@index([guildId])
   @@map("guild_members")
+}
+
+// One closed week of a guild on the guild board, written once when the week ends (LEADERBOARDS.md
+// §Guild progression). Only guilds that scored that week get a row. Rewritten only when a score
+// correction flags it (`recount`).
+model GuildWeek {
+  tenantId      String   @map("tenant_id")
+  guildId       String   @map("guild_id")
+  weekStart     DateTime @map("week_start") @db.Date
+  score         Int
+  activeMembers Int      @map("active_members")
+  rank          Int
+  challengeMet  Boolean  @map("challenge_met")
+  recount       Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guild  Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, weekStart])
+  @@index([tenantId, weekStart])
+  @@map("guild_weeks")
 }
 
 // An invitation (guild -> player) or a join request (player -> guild).

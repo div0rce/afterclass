@@ -298,6 +298,71 @@ export function guildCan(role: GuildRole | null | undefined, permissions: GuildP
   return role === 'officer' && action !== 'manage' && permissions[action];
 }
 
+// ---- Guild progression (docs/LEADERBOARDS.md §Guild progression) -----------------------------------
+
+/** Experience a guild needs to reach level `n`: 0, 500, 1500, 3000, 5000, ... (500 × n(n−1)/2). */
+export const guildLevelXp = (n: number): number => (500 * n * (n - 1)) / 2;
+
+/** The level a guild's experience (the sum of its stored weekly scores) has reached. Level 1 at 0. */
+export function guildLevel(xp: number): number {
+  let n = 1;
+  while (guildLevelXp(n + 1) <= xp) n++;
+  return n;
+}
+
+/** Extra emblem colors a guild unlocks by level. Cosmetic only: nothing else reads them. */
+export const GUILD_UNLOCK_COLORS: ReadonlyArray<{ readonly color: string; readonly name: string; readonly level: number }> = [
+  { color: '#b0703c', name: 'Bronze', level: 3 },
+  { color: '#c3cad6', name: 'Silver', level: 3 },
+  { color: '#c9a227', name: 'Brass', level: 5 },
+  { color: '#5b2a86', name: 'Royal', level: 5 },
+];
+
+/** The level an emblem color needs (1 for the stock colors). */
+export const guildColorLevel = (color: string): number => GUILD_UNLOCK_COLORS.find((u) => u.color === color)?.level ?? 1;
+
+/** Members who must score in a week for the weekly challenge: `members`, but never more than the guild can field. */
+export const guildChallengeTarget = (members: number, roster: number, top: number): number => Math.max(1, Math.min(members, roster, top));
+
+/**
+ * Weeks in a row, ending with the last closed week, in which the guild met its challenge. `weeks` are
+ * the guild's stored weeks (any order); a week with no stored row breaks the run like a missed one.
+ */
+export function guildStreak(weeks: ReadonlyArray<{ readonly weekStart: string; readonly challengeMet: boolean }>, lastClosed: Date): number {
+  const met = new Set(weeks.filter((w) => w.challengeMet).map((w) => w.weekStart.slice(0, 10)));
+  let n = 0;
+  while (met.has(new Date(lastClosed.getTime() - n * 7 * 86_400_000).toISOString().slice(0, 10))) n++;
+  return n;
+}
+
+export interface GuildWeek {
+  /** Monday 00:00 UTC that began the week. */
+  readonly weekStart: string;
+  readonly score: number;
+  /** Among the university's guilds that scored that week; ties share a rank. */
+  readonly rank: number;
+  readonly challengeMet: boolean;
+}
+
+export interface GuildProgression {
+  readonly xp: number;
+  readonly level: number;
+  /** Experience the next level needs (total, not remaining). */
+  readonly nextLevelXp: number;
+  /** Weeks in a row the challenge was met, up to the last closed week. */
+  readonly streak: number;
+  /** This week, live: distinct members who have scored against the target. */
+  readonly challenge: { readonly target: number; readonly members: number; readonly met: boolean };
+  /** The last 12 stored weeks, newest first. */
+  readonly weeks: readonly GuildWeek[];
+  /** Stored weeks finished in the top three. */
+  readonly podiums: number;
+}
+
+export type GuildTrophy =
+  | { readonly kind: 'event'; readonly event: string; readonly title: string; readonly rank: number; readonly at: string }
+  | { readonly kind: 'week'; readonly rank: number; readonly at: string };
+
 export interface GuildSummary {
   readonly slug: string;
   readonly name: string;
@@ -342,8 +407,9 @@ export interface GuildDetail extends GuildSummary {
   /** How the weekly score is counted, so the page can explain it. */
   readonly scoring: { readonly gameId: string; readonly top: number; readonly memberCap: number };
   readonly badges: readonly GuildBadge[];
-  /** Results in finished events. */
-  readonly trophies: ReadonlyArray<{ readonly event: string; readonly title: string; readonly rank: number; readonly at: string }>;
+  /** Podium finishes: in finished events (`event`), and in closed weeks of the guild board (`week`, `at` is the week's start). */
+  readonly trophies: readonly GuildTrophy[];
+  readonly progression: GuildProgression;
   readonly viewer: {
     readonly role?: GuildRole;
     /** The viewer has a pending invitation to, or a pending request to join, this guild. */

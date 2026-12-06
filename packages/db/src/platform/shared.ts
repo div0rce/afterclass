@@ -25,3 +25,17 @@ export function placeholderHandle(): string {
 export function utcDayStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
+
+/**
+ * Flag stored guild weeks for the timed pass to recount after a score correction (a staff removal or
+ * its lift, a recount of plays, a change to an account's standing). With a player, only the weeks they
+ * played in; with no university, every one (LEADERBOARDS.md §13).
+ */
+export function markGuildWeeks(conn: Conn, tenantId: string | null, userId: string | null = null): Promise<number> {
+  return conn.$executeRaw`
+    UPDATE guild_weeks w SET recount = true
+    WHERE NOT w.recount AND (${tenantId}::text IS NULL OR w.tenant_id = ${tenantId})
+      AND (${userId}::text IS NULL OR EXISTS (
+        SELECT 1 FROM game_days d
+        WHERE d.user_id = ${userId} AND d.tenant_id = w.tenant_id AND d.day >= w.week_start AND d.day < w.week_start + 7))`;
+}

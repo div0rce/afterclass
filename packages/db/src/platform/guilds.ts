@@ -35,6 +35,9 @@ export interface GuildRow {
   readonly members: number;
 }
 
+/** One guild's closed week, as stored. */
+export interface WeekRow { tenantId: string; guildId: string; weekStart: Date; score: number; activeMembers: number; rank: number; challengeMet: boolean }
+
 export interface GuildPatch {
   readonly name?: string;
   readonly tag?: string;
@@ -241,6 +244,55 @@ export function guilds(db: Db) {
       select: { rank: true, event: { select: { slug: true, title: true, endsAt: true } } },
     });
     return rows.map((r) => ({ slug: r.event.slug, title: r.event.title, rank: r.rank ?? 0, at: r.event.endsAt }));
+  }
+
+  // ---- Closed weeks (LEADERBOARDS.md §Guild progression) -------------------------------------------
+
+  /** Universities with a guild that is not disbanded: the ones whose weeks get closed. */
+  async function weekTenants(): Promise<string[]> {
+    const rows = await db.guild.findMany({ where: { status: { not: 'disbanded' } }, distinct: ['tenantId'], select: { tenantId: true } });
+    return rows.map((r) => r.tenantId);
+  }
+
+  /** Weeks (YYYY-MM-DD of their start) a university already has stored, from `from` on: the guilds in each, and whether a correction flagged it. */
+  async function storedWeeks(tenantId: string, from: Date): Promise<Map<string, { recount: boolean; guildIds: string[] }>> {
+    const rows = await db.guildWeek.findMany({ where: { tenantId, weekStart: { gte: from } }, select: { weekStart: true, guildId: true, recount: true } });
+    const weeks = new Map<string, { recount: boolean; guildIds: string[] }>();
+    for (const r of rows) {
+      const day = r.weekStart.toISOString().slice(0, 10);
+      const week = weeks.get(day) ?? { recount: false, guildIds: [] };
+      week.recount ||= r.recount;
+      week.guildIds.push(r.guildId);
+      weeks.set(day, week);
+    }
+    return weeks;
+  }
+
+  /**
+   * Store a closed week in one statement. A row already there is kept as it was, so several servers
+   * closing the same week at once store it once.
+   */
+  async function saveWeek(rows: readonly WeekRow[]): Promise<number> {
+    if (rows.length === 0) return 0;
+    return (await db.guildWeek.createMany({ data: [...rows], skipDuplicates: true })).count;
+  }
+
+  /**
+   * Replace a university's stored week with its recount, in one transaction. Two servers recounting at
+   * once: the second inserts nothing over the first's rows.
+   * ponytail: a correction flagged between the recount's read and this write is cleared with it; a
+   * second flag (the next correction) recounts it again.
+   */
+  async function replaceWeek(tenantId: string, weekStart: Date, rows: readonly WeekRow[]): Promise<void> {
+    await db.$transaction([
+      db.guildWeek.deleteMany({ where: { tenantId, weekStart } }),
+      db.guildWeek.createMany({ data: [...rows], skipDuplicates: true }),
+    ]);
+  }
+
+  /** Every stored week of one guild, newest first. ponytail: all of them; aggregate in SQL once guilds have years of weeks. */
+  async function weeks(guildId: string): Promise<Array<{ weekStart: Date; score: number; rank: number; challengeMet: boolean }>> {
+    return db.guildWeek.findMany({ where: { guildId }, orderBy: { weekStart: 'desc' }, select: { weekStart: true, score: true, rank: true, challengeMet: true } });
   }
 
   /** Art of emblem items by id (items taken down by moderation are left out). */
@@ -543,6 +595,7 @@ export function guilds(db: Db) {
 
   return {
     discover, bySlug, byIds, membership, roster, waiting, waitingFor, log, scores, memberScores, trophies, emblemArt,
+    weekTenants, storedWeeks, saveWeek, replaceWeek, weeks,
     create, join, requestJoin, decide, invite, closeRequest, leave, kick, setRole, transfer, update, disband, setStatus,
   };
 }

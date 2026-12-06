@@ -9,7 +9,7 @@ import { useApi } from './api';
 import { ItemArt, Sprite } from './pixels';
 import { GuildEmblem, guildBanner, seg } from './social';
 
-const { DEFAULT_GUILD_EMBLEM, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES } = platform;
+const { DEFAULT_GUILD_EMBLEM, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES, GUILD_UNLOCK_COLORS } = platform;
 
 export const VISIBILITY: ReadonlyArray<{ readonly value: platform.GuildVisibility; readonly label: string; readonly detail: string; readonly short: string }> = [
   { value: 'public', label: 'Anyone can join', detail: 'Players walk straight in.', short: 'Open' },
@@ -20,7 +20,11 @@ export const VISIBILITY: ReadonlyArray<{ readonly value: platform.GuildVisibilit
 const COLOR_NAMES: Readonly<Record<string, string>> = {
   '#f7f4ea': 'Paper', '#0b0d1c': 'Ink', '#cc0033': 'Scarlet', '#ff4d8f': 'Pink', '#ff7a1a': 'Orange', '#ffd635': 'Gold',
   '#b6f03c': 'Lime', '#0fa697': 'Teal', '#51e9f4': 'Cyan', '#2743ff': 'Blue', '#c77dff': 'Violet', '#8a8fb5': 'Slate',
+  ...Object.fromEntries(GUILD_UNLOCK_COLORS.map((u) => [u.color, u.name])),
 };
+
+/** Every emblem color with the guild level that unlocks it (1 for the stock ones). */
+const SWATCHES = [...GUILD_COLORS.map((color) => ({ color, level: 1 })), ...GUILD_UNLOCK_COLORS];
 
 export type Emblem = Pick<platform.GuildEmblem, 'shape' | 'fg' | 'bg' | 'pattern' | 'itemId' | 'art'>;
 
@@ -43,19 +47,31 @@ export function draftOf(guild?: platform.GuildSummary): GuildDraft {
   };
 }
 
-function Swatches({ legend, value, other, onChange }: { readonly legend: string; readonly value: string; readonly other: string; readonly onChange: (color: string) => void }): ReactElement {
+function Swatches({ legend, value, other, level, onChange }: { readonly legend: string; readonly value: string; readonly other: string; readonly level: number; readonly onChange: (color: string) => void }): ReactElement {
   return (
     <fieldset className="ac-picker">
       <legend className="ac-legend">{legend}</legend>
       <div className="ac-swatches">
-        {GUILD_COLORS.map((color) => (
-          <label key={color} className="ac-pick" title={COLOR_NAMES[color]}>
-            {/* The two colors must differ, or the emblem would vanish into its banner. */}
-            <input type="radio" name={legend} checked={value === color} disabled={other === color} onChange={() => onChange(color)} />
-            <span style={{ background: color }} />
-            <span className="ac-sr">{COLOR_NAMES[color] ?? color}</span>
-          </label>
-        ))}
+        {SWATCHES.map(({ color, level: needs }) => {
+          // The server refuses a locked color too; this only shows what the guild is working towards.
+          const locked = needs > level && value !== color;
+          const name = COLOR_NAMES[color] ?? color;
+          return (
+            <label key={color} className={locked ? 'ac-pick ac-pick--locked' : 'ac-pick'} title={locked ? `${name}: unlocks at guild level ${needs}` : name}>
+              {/* The two colors must differ, or the emblem would vanish into its banner. */}
+              <input type="radio" name={legend} checked={value === color} disabled={other === color || locked} onChange={() => onChange(color)} />
+              {/* The level is on the swatch itself: a title tooltip never shows on a phone. */}
+              <span style={{ background: color }}>
+                {locked ? (
+                  <small className="ac-pick-lock" aria-hidden="true">
+                    <Sprite name="lock" size={10} />L{needs}
+                  </small>
+                ) : null}
+              </span>
+              <span className="ac-sr">{locked ? `${name}, unlocks at guild level ${needs}` : name}</span>
+            </label>
+          );
+        })}
       </div>
     </fieldset>
   );
@@ -66,9 +82,12 @@ export function EmblemPicker({
   value,
   onChange,
   owned = [],
+  level = 1,
 }: {
   readonly value: Emblem;
   readonly onChange: (emblem: Emblem) => void;
+  /** The guild's level: colors above it show locked. */
+  readonly level?: number;
   /** Emblems from the shop that the guild's owner holds: drawn in place of a shape. */
   readonly owned?: readonly platform.LockerItem[];
 }): ReactElement {
@@ -101,8 +120,9 @@ export function EmblemPicker({
           ))}
         </div>
       </fieldset>
-      <Swatches legend="Emblem color" value={value.fg} other={value.bg} onChange={(fg) => onChange({ ...value, fg })} />
-      <Swatches legend="Banner color" value={value.bg} other={value.fg} onChange={(bg) => onChange({ ...value, bg })} />
+      <Swatches legend="Emblem color" value={value.fg} other={value.bg} level={level} onChange={(fg) => onChange({ ...value, fg })} />
+      <Swatches legend="Banner color" value={value.bg} other={value.fg} level={level} onChange={(bg) => onChange({ ...value, bg })} />
+      {level < 5 ? <p className="ac-hint">Locked colors show the guild level that unlocks them (L3, L5). They change how it looks, nothing else.</p> : null}
       <fieldset className="ac-picker">
         <legend className="ac-legend">Banner pattern</legend>
         <div className="ac-swatches">
@@ -123,7 +143,7 @@ export function EmblemPicker({
  * The fields of a guild. `full` is the owner's form (name, tag, who can join); without it only what
  * an officer with the edit permission may change is shown (the words and the look).
  */
-export function GuildFields({ draft, onChange, full }: { readonly draft: GuildDraft; readonly onChange: (draft: GuildDraft) => void; readonly full: boolean }): ReactElement {
+export function GuildFields({ draft, onChange, full, level = 1 }: { readonly draft: GuildDraft; readonly onChange: (draft: GuildDraft) => void; readonly full: boolean; readonly level?: number }): ReactElement {
   const [look, setLook] = useState(false);
   // Only the owner's own emblems can be flown (the server checks), so only the owner's form offers them.
   const locker = useApi<platform.LockerResponse>(full && look ? '/api/v1/locker' : null);
@@ -172,7 +192,7 @@ export function GuildFields({ draft, onChange, full }: { readonly draft: GuildDr
       ) : null}
       {look ? (
         <>
-          <EmblemPicker value={draft.emblem} onChange={(emblem) => onChange({ ...draft, emblem })} owned={locker.data?.items.emblem ?? []} />
+          <EmblemPicker value={draft.emblem} onChange={(emblem) => onChange({ ...draft, emblem })} owned={locker.data?.items.emblem ?? []} level={level} />
           {full ? (
             <p className="ac-hint">
               Emblems you buy in the <Link href="/shop">shop</Link> show up here.
@@ -214,6 +234,75 @@ export function GuildRow({ guild }: { readonly guild: platform.GuildSummary }): 
       </span>
     </Link>
   );
+}
+
+const weekOf = (at: string): string => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** Level, this week's challenge, the streak and the closed weeks: all from stored results, never estimated. */
+export function GuildProgress({ progression: p }: { readonly progression: platform.GuildProgression }): ReactElement {
+  const floor = platform.guildLevelXp(p.level);
+  return (
+    <div className="ac-stack">
+      <div className="ac-level">
+        <p>
+          <strong>Level {p.level}</strong>
+          <span className="ac-dim ac-small">
+            {' '}
+            {p.xp.toLocaleString('en-US')} / {p.nextLevelXp.toLocaleString('en-US')} xp
+          </span>
+        </p>
+        <progress className="ac-meter" max={p.nextLevelXp - floor} value={p.xp - floor} aria-label={`Progress to level ${p.level + 1}`} />
+      </div>
+      <dl className="ac-stats">
+        <div>
+          <dt>This week’s challenge</dt>
+          <dd>
+            {Math.min(p.challenge.members, p.challenge.target)}
+            <small> of {p.challenge.target}</small>
+            {p.challenge.met ? <span className="ac-tag">met</span> : null}
+          </dd>
+        </div>
+        <div>
+          <dt>Streak</dt>
+          <dd>
+            {p.streak}
+            <small> {p.streak === 1 ? 'week' : 'weeks'}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Weekly podiums</dt>
+          <dd>{p.podiums}</dd>
+        </div>
+      </dl>
+      <p className="ac-hint">
+        The challenge: {p.challenge.target} {p.challenge.target === 1 ? 'member scores' : 'members score'} this week. Each closed week adds its score to the guild’s xp. Levels unlock emblem colors and change nothing else.
+      </p>
+      {p.weeks.length > 0 ? (
+        <details className="ac-fold">
+          <summary>Past weeks ({p.weeks.length})</summary>
+          <ul className="ac-rows">
+            {p.weeks.map((w) => (
+              <li key={w.weekStart} className="ac-row ac-row--line">
+                <span className="ac-rank">#{w.rank}</span>
+                <span className="ac-player-text">
+                  <span className="ac-player-name">Week of {weekOf(w.weekStart)}</span>
+                  <span className="ac-player-sub">{w.challengeMet ? 'Challenge met' : 'Challenge missed'}</span>
+                </span>
+                <span className="ac-row-end ac-score">{w.score.toLocaleString('en-US')}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <p className="ac-hint">No closed weeks yet. The first one is stored when this week ends.</p>
+      )}
+    </div>
+  );
+}
+
+/** A podium finish, in an event or a closed week. */
+export function trophyLine(t: platform.GuildTrophy): { readonly title: string; readonly href?: string } {
+  return t.kind === 'event' ? { title: t.title, href: `/events/${seg(t.event)}` } : { title: `Week of ${weekOf(t.at)}` };
 }
 
 /** One line of a guild's members-only log, in words. */

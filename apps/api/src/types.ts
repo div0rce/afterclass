@@ -9,7 +9,7 @@ declare module 'fastify' {
   interface FastifyInstance {
     /** Quad's gameplay service, present when placement is wired. The listener calls `quad.tick()`. */
     quad?: Game;
-    /** Take every timed event step that is due. Present when the platform layer is. */
+    /** Take every timed step that is due (event steps, closing ended guild weeks). Present when the platform layer is. */
     runEvents?: () => Promise<void>;
   }
   interface FastifyRequest {

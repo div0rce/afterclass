@@ -12,7 +12,91 @@ import { body, cardsOf, cleanText, fail, isStaff, noStore, param, query, require
 import { guildInvite } from './texts/messages.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 
-const { DEFAULT_GUILD_EMBLEM, DEFAULT_GUILD_PERMISSIONS, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES, guildCan } = contracts;
+const {
+  DEFAULT_GUILD_EMBLEM, DEFAULT_GUILD_PERMISSIONS, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES, GUILD_UNLOCK_COLORS,
+  guildCan, guildChallengeTarget, guildColorLevel, guildLevel, guildLevelXp, guildStreak,
+} = contracts;
+const EMBLEM_COLORS: readonly string[] = [...GUILD_COLORS, ...GUILD_UNLOCK_COLORS.map((u) => u.color)];
+
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+/** A week is closed this long after it ends, so a play in flight at midnight is in it. */
+const CLOSE_GRACE_MS = 10 * 60_000;
+/** How far back a missed close is made up, and a correction recounts, from the stored plays. */
+const BACKFILL_WEEKS = 8;
+/** Start of the newest week that is closed at `now`. */
+export const lastClosedWeek = (now: Date): Date => new Date(weekStart(new Date(now.getTime() - CLOSE_GRACE_MS)).getTime() - WEEK_MS);
+/** Weeks known closed by this app (stored, or nobody scored), so its pass asks for each once. */
+const closedBy = new WeakMap<Platform, Set<string>>();
+
+/**
+ * Close every guild week that has ended: store each scoring guild's capped score (the same count as
+ * the live board, for exactly [weekStart, next weekStart)), its rank among the university's active
+ * scoring guilds (ties share a rank: one more than the guilds strictly ahead), its members who scored
+ * (counted among its top scorers), and whether it met the weekly challenge.
+ * Called by the timed pass. Idempotent: a stored week is written again only when a score correction
+ * flagged it (`recount`). Weeks older than a university's newest stored week are never made up, and a
+ * university with none stored starts at the last closed week: no week is ranked long after the fact.
+ */
+export async function closeGuildWeeks(platform: Platform): Promise<void> {
+  const { repo, rewards } = platform;
+  const { scoreTop: top, scoreMemberCap: cap, challengeMembers } = rewards.guild;
+  const last = lastClosedWeek(platform.now()).getTime();
+  const gameId = currentGame().id;
+  const closed = closedBy.get(platform) ?? new Set<string>();
+  closedBy.set(platform, closed);
+  for (const tenantId of await repo.guilds.weekTenants()) {
+    const oldest = new Date(last - (BACKFILL_WEEKS - 1) * WEEK_MS);
+    const stored = await repo.guilds.storedWeeks(tenantId, oldest);
+    const newest = [...stored.keys()].sort().at(-1);
+    const from = newest ? new Date(newest).getTime() + WEEK_MS : last;
+    for (let at = oldest.getTime(); at <= last; at += WEEK_MS) {
+      const start = new Date(at);
+      const day = start.toISOString().slice(0, 10);
+      const key = `${tenantId}:${day}`;
+      const recount = stored.get(day)?.recount ? stored.get(day) : undefined;
+      if (!recount && (at < from || closed.has(key))) continue;
+      try {
+        // Members who joined after the week ended do not count for it.
+        const week = await repo.guilds.scores(tenantId, gameId, start, top, cap, { until: new Date(at + WEEK_MS - DAY_MS), joinedBy: new Date(at + WEEK_MS) });
+        // As the guild board ranks them: a suspended guild is out of it. A recount keeps the guilds it stored.
+        const kept = new Set(recount?.guildIds);
+        const rosters = new Map((await repo.guilds.byIds([...week.keys()])).filter((g) => g.status === 'active' || kept.has(g.id)).map((g) => [g.id, g.members]));
+        const scored = [...week].filter(([id]) => rosters.has(id));
+        // ponytail: rosters are read when the week is written; a recount or a late close counts the members still in the guild.
+        const rows = scored.map(([guildId, s]) => ({
+          tenantId, guildId, weekStart: start, score: s.score, activeMembers: s.active,
+          rank: scored.filter(([, o]) => o.score > s.score).length + 1,
+          challengeMet: s.active >= guildChallengeTarget(challengeMembers, rosters.get(guildId) ?? 0, top),
+        }));
+        if (recount) await repo.guilds.replaceWeek(tenantId, start, rows);
+        else await repo.guilds.saveWeek(rows);
+        closed.add(key);
+      } catch (err) {
+        platform.warn('closing a guild week failed', err);
+        break; // the next pass retries from here, so no week after it is stored first
+      }
+    }
+  }
+}
+
+/** A guild's progression, from its stored weeks and this week's live count. */
+function progressionOf(
+  stored: ReadonlyArray<{ weekStart: Date; score: number; rank: number; challengeMet: boolean }>,
+  now: Date,
+  live: { target: number; members: number },
+): contracts.GuildProgression {
+  const weeks = stored.map((w) => ({ weekStart: w.weekStart.toISOString(), score: w.score, rank: w.rank, challengeMet: w.challengeMet }));
+  const xp = weeks.reduce((sum, w) => sum + w.score, 0);
+  const level = guildLevel(xp);
+  return {
+    xp, level, nextLevelXp: guildLevelXp(level + 1),
+    streak: guildStreak(weeks, lastClosedWeek(now)),
+    challenge: { ...live, met: live.members >= live.target },
+    weeks: weeks.slice(0, 12),
+    podiums: weeks.filter((w) => w.rank <= 3).length,
+  };
+}
 
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} '&.!-]{1,30}[\p{L}\p{N}.!]$/u;
 const TAG = /^[A-Z0-9]{2,5}$/;
@@ -35,8 +119,8 @@ function emblemOf(raw: unknown): contracts.GuildEmblem {
   const one = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
   return {
     shape: one(e['shape'], GUILD_SHAPES, DEFAULT_GUILD_EMBLEM.shape),
-    fg: one(e['fg'], GUILD_COLORS, DEFAULT_GUILD_EMBLEM.fg),
-    bg: one(e['bg'], GUILD_COLORS, DEFAULT_GUILD_EMBLEM.bg),
+    fg: one(e['fg'], EMBLEM_COLORS, DEFAULT_GUILD_EMBLEM.fg),
+    bg: one(e['bg'], EMBLEM_COLORS, DEFAULT_GUILD_EMBLEM.bg),
     pattern: one(e['pattern'], GUILD_PATTERNS, DEFAULT_GUILD_EMBLEM.pattern),
     ...(typeof e['itemId'] === 'string' ? { itemId: e['itemId'] } : {}),
   };
@@ -127,7 +211,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   /** Validate the editable fields of a create or update. Returns the patch, or a message to refuse with. */
-  async function fields(input: Record<string, unknown>, ownerId: string, creating: boolean): Promise<{ patch: Record<string, unknown> } | { error: string }> {
+  async function fields(input: Record<string, unknown>, ownerId: string, creating: boolean, level = 1): Promise<{ patch: Record<string, unknown> } | { error: string }> {
     const patch: Record<string, unknown> = {};
     if (input['name'] !== undefined || creating) {
       const name = cleanText(input['name'], 32)?.replace(/\s+/g, ' ') ?? '';
@@ -154,6 +238,9 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       const raw = (input['emblem'] && typeof input['emblem'] === 'object' ? input['emblem'] : {}) as Record<string, unknown>;
       const emblem = emblemOf(raw);
       if (emblem.fg === emblem.bg) return { error: 'Pick two different emblem colors.' };
+      // Unlocked colors are earned by the guild's level, checked here and not only on the page.
+      const needs = Math.max(guildColorLevel(emblem.fg), guildColorLevel(emblem.bg));
+      if (needs > level) return { error: `That color unlocks at guild level ${needs}.` };
       // A shop emblem can be flown only by a guild whose owner holds it.
       if (emblem.itemId && (await repo.economy.ownedKind(ownerId, emblem.itemId)) !== 'emblem') return { error: 'You do not own that emblem.' };
       patch['emblem'] = emblem;
@@ -224,7 +311,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       const permissions = permissionsOf(g.permissions);
       const canApprove = guildCan(role, permissions, 'approve');
       const canInvite = guildCan(role, permissions, 'invite');
-      const [roster, week, allTime, trophies, waiting, mineWaiting, log] = await Promise.all([
+      const [roster, week, allTime, trophies, waiting, mineWaiting, log, stored] = await Promise.all([
         repo.guilds.roster(g.id),
         scoresOf(account.tenantId, since),
         scoresOf(account.tenantId, null),
@@ -232,6 +319,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         canApprove || canInvite ? repo.guilds.waiting(g.id) : Promise.resolve([]),
         role ? Promise.resolve([]) : repo.guilds.waitingFor(account.userId),
         role ? repo.guilds.log(g.id, 30) : Promise.resolve([]),
+        repo.guilds.weeks(g.id),
       ]);
       const ids = new Set([...roster.map((m) => m.userId), ...waiting.map((w) => w.userId)]);
       for (const e of log) for (const id of [e.actorUserId, e.targetUserId]) if (id) ids.add(id);
@@ -270,7 +358,14 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         stats: { allTimeScore: allTime.get(g.id)?.score ?? 0, activeThisWeek: week.get(g.id)?.active ?? 0, rank },
         scoring: { gameId: currentGame().id, top: rewards.guild.scoreTop, memberCap: rewards.guild.scoreMemberCap },
         badges,
-        trophies: trophies.map((t) => ({ event: t.slug, title: t.title, rank: t.rank, at: t.at.toISOString() })),
+        trophies: [
+          ...trophies.map((t) => ({ kind: 'event' as const, event: t.slug, title: t.title, rank: t.rank, at: t.at.toISOString() })),
+          ...stored.filter((w) => w.rank <= 3).map((w) => ({ kind: 'week' as const, rank: w.rank, at: w.weekStart.toISOString() })),
+        ].sort((a, b) => b.at.localeCompare(a.at)),
+        progression: progressionOf(stored, platform.now(), {
+          target: guildChallengeTarget(rewards.guild.challengeMembers, g.members, rewards.guild.scoreTop),
+          members: week.get(g.id)?.active ?? 0,
+        }),
         viewer: {
           ...(role ? { role } : {}),
           ...(pending === 'invite' || pending === 'request' ? { pending } : {}),
@@ -297,7 +392,10 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const input = body(request);
       const slug = param(request, 'slug');
-      const checked = await fields(input, account.userId, false);
+      // The level that unlocks emblem colors. ponytail: read outside the guild's lock; a level never goes down.
+      const guild = input['emblem'] !== undefined ? await repo.guilds.bySlug(account.tenantId, slug) : null;
+      const level = guild ? guildLevel((await repo.guilds.weeks(guild.id)).reduce((sum, w) => sum + w.score, 0)) : 1;
+      const checked = await fields(input, account.userId, false, level);
       if ('error' in checked) return fail(reply, request, 422, 'VALIDATION_ERROR', checked.error);
       // Officers with the edit permission change how the guild looks and reads. Its name, tag, who
       // can join and what officers may do are the owner's alone.

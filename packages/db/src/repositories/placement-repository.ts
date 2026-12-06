@@ -6,6 +6,7 @@
 // ordering are all atomic with the append (docs/EVENT_SOURCING.md §9, DB-INV-4, docs/GAMEPLAY.md).
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '../client.js';
+import { markGuildWeeks } from '../platform/shared.js';
 import { createGameplayRepository, type GameplayRepository } from './gameplay-repository.js';
 
 /** The tenant's current (active) canvas. */
@@ -1018,6 +1019,8 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
           data: { status: input.status },
         });
         if (result.count === 0) return { kind: 'not_found' };
+        // Only active accounts count toward a guild: its stored weeks are recounted.
+        await markGuildWeeks(tx, input.tenantId, input.targetUserId);
         const action = await tx.moderationAction.create({
           data: {
             tenantId: input.tenantId,
