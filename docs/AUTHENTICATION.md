@@ -79,6 +79,8 @@ No passwords, a magic-link/code verification gated by the tenant's domain allowl
 6. **Create membership**, bind the user to the tenant with role `participant`, marked verified.
 7. **Establish session**, issue a session (`§9`); the user is now a verified participant.
 
+Every email (sign-in, and the school request and launch notices) comes from **Afterclass** and never names a single game: the sender name is fixed in code and only the address in `EMAIL_FROM` is used (`afterclassSender`). They share one layout, `apps/api/src/auth/email-layout.ts`: the wordmark and a shelf of game covers on night navy, then a card with the message and one button, with a plain-text alternative. The two images are baked from the site's own covers by `node scripts/build-mail-art.mjs` into `apps/web/public/mail` and served at `/mail/*.png`; every word a reader needs is live text, so an email still works with images blocked.
+
 ```mermaid
 sequenceDiagram
   actor U as Student

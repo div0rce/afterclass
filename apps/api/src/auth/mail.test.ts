@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CreateEmailOptions, CreateEmailResponse } from 'resend';
-import { LogMailTransport, MailUnavailableError, NullMailTransport, ResendMailTransport } from './mail.js';
+import { afterclassSender, LogMailTransport, MailUnavailableError, NullMailTransport, ResendMailTransport } from './mail.js';
 
 class FakeResendClient {
   readonly sent: CreateEmailOptions[] = [];
@@ -30,13 +30,19 @@ describe('mail transports', () => {
     expect(client.sent).toHaveLength(1);
     const payload = client.sent[0];
     expect(payload).toMatchObject({
-      from: 'Rutgers Quad <auth@example.edu>',
+      from: 'Afterclass <auth@example.edu>',
       to: 'student@scarletmail.rutgers.edu',
       subject: 'Sign in to Afterclass',
     });
     expect(payload?.text).toContain('https://quad-canvas-web-test.vercel.app/signin/confirm?token=tok+en%2F%3F');
     expect(payload?.html).toContain('href="https://quad-canvas-web-test.vercel.app/signin/confirm?token=tok+en%2F%3F"');
     expect(logs).toEqual(['verification email submitted for *@scarletmail.rutgers.edu (resend id email_123)']);
+  });
+
+  it('always sends as Afterclass, whatever name the configured sender carries', () => {
+    expect(afterclassSender('Rutgers Quad <signin@afterclass.lol>')).toBe('Afterclass <signin@afterclass.lol>');
+    expect(afterclassSender('"Quad" <a@b.c>')).toBe('Afterclass <a@b.c>');
+    expect(afterclassSender(' signin@afterclass.lol ')).toBe('Afterclass <signin@afterclass.lol>');
   });
 
   it('propagates Resend send failures without logging the token', async () => {
