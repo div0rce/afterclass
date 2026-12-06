@@ -88,7 +88,7 @@ Land Rush is unrestricted territorial warfare inside a time window.
 - **The ordinary rules are back the instant it ends**, by the server's clock. Nothing has to tick and no client has to be told.
 - **Shields still hold.** A shielded cell in the zone cannot be painted. A Burst in the zone is still a Burst and costs its charge.
 
-What bounds a Land Rush is infrastructure, not a rule of the game: the per-account request limit on placements (240 a minute by default, answered with `429 RATE_LIMITED`, which is not `COOLDOWN_ACTIVE`), the canvas lock that takes placements one at a time, idempotency keys, and the university's own canvas.
+What bounds a Land Rush is infrastructure, not a rule of the game: the per-account request limit on placements (240 a minute by default, answered with `429 RATE_LIMITED`, which is not `COOLDOWN_ACTIVE`), the canvas lock that takes placements one at a time, idempotency keys, and the university's own canvas. A placement that waits too long for the lock is answered `503` with `Retry-After` and writes nothing; resending it with the same key is safe.
 
 ## 7. Rally
 
