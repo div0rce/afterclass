@@ -7,7 +7,7 @@
 import { useState, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
 import { useApi } from '@/platform/api';
-import { countShare } from '@/platform/share';
+import { shareLink } from '@/platform/share';
 import { Socials } from '@/platform/socials';
 
 export function SessionShare(): ReactElement | null {
@@ -19,21 +19,8 @@ export function SessionShare(): ReactElement | null {
   const text = data.links.game && data.game ? `Play ${data.game.name} with me on Afterclass:` : 'Come play on Afterclass with me:';
 
   async function share(): Promise<void> {
-    if (typeof navigator.share === 'function') {
-      // Dismissing the sheet rejects: not an error, and not a share.
-      await navigator.share({ text, url: link }).then(
-        () => countShare('session'),
-        () => undefined,
-      );
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      countShare('session');
-    } catch {
-      setCopied(false);
-    }
+    const r = await shareLink('session', text, link);
+    if (r === 'copied' || r === 'failed') setCopied(r === 'copied');
   }
 
   return (

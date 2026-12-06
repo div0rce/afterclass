@@ -234,7 +234,7 @@ Rules that hold in every arrangement:
 - **The view is the player's.** When the tray grows (a cell is selected, its history opens, the color mixer opens) or the device rotates, a zoomed-in board keeps its cell size and center, and a selected cell stays in sight; a fitted board re-fits.
 - **The feed is a map.** Pressing a "just placed" entry flies to that pixel and rings it.
 - **Cell lines** are painted in device pixels on an overlay, only once cells are at least 10px, so they stay hairlines at any zoom.
-- **A spent battery is the end of a session.** When a signed-in player's charges reach zero, the tray shows a small panel under Place (`src/canvas/session-share.tsx`): the charges come back on their own, and one button shares the player's invite link (the share sheet, or the clipboard where there is none), with links to @afterclass.lol on Instagram and TikTok under it. It goes once a charge is back. Nothing is locked behind sharing (`INVITES.md` §7).
+- **A spent battery is the end of a session.** When a signed-in player's charges reach zero, the tray shows a small panel under Place (`src/canvas/session-share.tsx`): the charges come back on their own, and one button shares the player's invite link (the share sheet, or the clipboard where there is none or it cannot open), with links to @afterclass.lol on Instagram and TikTok under it. It goes once a charge is back. Nothing is locked behind sharing (`INVITES.md` §7).
 
 `scripts/e2e-canvas.mjs` holds this screen to its contract in a real browser at a desk and on a phone (§17).
 

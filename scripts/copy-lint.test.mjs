@@ -8,6 +8,8 @@ const rules = (text) => lint(text).map((f) => f.rule);
 test('flags wording ADR-0015 rules out', () => {
   assert.deepEqual(rules('<p>Only 3 left!</p>'), ['fake-scarcity']);
   assert.deepEqual(rules('<p>Selling fast</p>'), ['fake-scarcity']);
+  assert.deepEqual(rules('<p>Only three left</p>'), ['fake-scarcity']);
+  assert.deepEqual(rules('<p>Hurry up</p>'), ['pressure']);
   assert.deepEqual(rules('<b>Act now</b>'), ['pressure']);
   assert.deepEqual(rules('<p>Offer ends in 2 hours</p>'), ['fake-deadline']);
   assert.deepEqual(rules("<span>'00:59:59'</span>"), ['fake-deadline']);
@@ -21,6 +23,7 @@ test('lets real numbers, plain facts, comments and allowed lines through', () =>
   assert.deepEqual(rules('<p>Ends in {formatCountdown(ms)}</p>'), []);
   assert.deepEqual(rules('<p>Liability is limited to $0, since the service is free.</p>'), []);
   assert.deepEqual(rules('<p>Afterclass+ is $4.99 a month.</p>'), []);
+  assert.deepEqual(rules('<p>No hurry: your charges come back on their own.</p>'), []);
   assert.deepEqual(rules('// never write "act now" in copy'), []);
   assert.deepEqual(rules('{/* copy-lint: allow fake-deadline the launch is fixed */}\n<p>Opens at 18:00:00 sharp</p>'), []);
   assert.deepEqual(rules('<p>Last chance</p> {/* copy-lint: allow pressure the event really closes tonight */}'), []);

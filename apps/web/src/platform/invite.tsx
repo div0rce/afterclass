@@ -9,7 +9,7 @@ import type { platform } from '@quad/core';
 import { useApi } from './api';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
-import { countShare } from './share';
+import { copyLink, countShare, shareLink } from './share';
 import { Socials } from './socials';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, Tickets } from './ui';
 
@@ -24,32 +24,17 @@ export function ShareLink({ link, message, surface }: { readonly link: string; r
   const canShare = useSyncExternalStore(never, () => typeof navigator.share === 'function', () => false);
   const [copied, setCopied] = useState<boolean | null>(null);
 
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      countShare(surface);
-    } catch {
-      setCopied(false);
-    }
-  }
+  // A sheet that cannot open falls back to the clipboard, so either way can leave a copy behind.
+  const after = (r: 'shared' | 'cancelled' | 'copied' | 'failed'): void => {
+    if (r === 'copied' || r === 'failed') setCopied(r === 'copied');
+  };
 
   return (
     <div className="inv-share">
       <input className="ac-input inv-link" readOnly value={link} aria-label="Your invite link" onFocus={(e) => e.currentTarget.select()} />
       <div className="inv-actions">
         {canShare ? (
-          // Dismissing the share sheet rejects the promise; that is not an error, and not a share.
-          <button
-            type="button"
-            className="ac-btn"
-            onClick={() =>
-              void navigator
-                .share({ text: message, url: link })
-                .then(() => countShare(surface))
-                .catch(() => undefined)
-            }
-          >
+          <button type="button" className="ac-btn" onClick={() => void shareLink(surface, message, link).then(after)}>
             Share
           </button>
         ) : null}
@@ -57,7 +42,7 @@ export function ShareLink({ link, message, surface }: { readonly link: string; r
         <a className={canShare ? 'ac-btn ac-btn--quiet' : 'ac-btn'} href={`sms:?&body=${encodeURIComponent(`${message} ${link}`)}`} onClick={() => countShare(surface)}>
           Text a friend
         </a>
-        <button type="button" className="ac-btn ac-btn--quiet" onClick={() => void copy()}>
+        <button type="button" className="ac-btn ac-btn--quiet" onClick={() => void copyLink(surface, link).then(after)}>
           {copied ? <Sprite name="check" size={16} /> : null}
           {copied ? 'Copied' : 'Copy'}
         </button>

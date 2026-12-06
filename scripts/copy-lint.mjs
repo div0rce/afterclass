@@ -13,9 +13,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const RULES = [
-  { id: 'fake-scarcity', why: 'a scarcity claim with a typed number, not a real count', re: /\bonly\s+\d+\s+(left|remaining|spots?|seats?)\b/i },
+  { id: 'fake-scarcity', why: 'a scarcity claim with a typed number, not a real count', re: /\bonly\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a few)\s+(left|remaining|spots?|seats?)\b/i },
   { id: 'fake-scarcity', why: 'scarcity with no count behind it', re: /\b(selling fast|going fast|almost gone|nearly gone|while (supplies|stocks) last)\b/i },
-  { id: 'pressure', why: 'pressure wording', re: /\b(act now|hurry|don'?t miss out|last chance|before it'?s too late|now or never)\b/i },
+  { id: 'pressure', why: 'pressure wording', re: /\b(act now|(?<!\bno )hurry|don'?t miss out|last chance|before it'?s too late|now or never)\b/i },
   { id: 'fake-deadline', why: 'a countdown with a typed time, not a real deadline', re: /\b(ends|expires|closes|offer ends|left)\s+in\s+\d+\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|days?)\b/i },
   { id: 'fake-deadline', why: 'a typed clock, not a real deadline', re: /(['">]|\s)\d{1,2}:\d{2}:\d{2}(['"<]|\s)/ },
   // "$0" is no price: "liability is limited to $0, since the service is free" is plain fact.

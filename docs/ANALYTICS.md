@@ -122,7 +122,7 @@ Rules every number follows (`ADR-0015`):
 - **`ANALYTICS-INV-6`** The Growth report is admin-only and scoped: an admin sees only their own campus; only the operator sees more.
 - **`ANALYTICS-INV-7`** Every share in the report carries `n` and a 95% Wilson interval, and counts a return only once its day has ended.
 
-Tests: `apps/api/src/platform/growth-report.test.ts` (Wilson values, cohort and return arithmetic, sources, referred versus organic, tag cleaning), `apps/api/src/__tests__/platform-growth.integration.test.ts` (counting, once per browser across hosts, no identifiers, restart, shares by surface, sign-up source, role and campus scoping), `apps/web/src/proxy.test.ts` (the invite landing tag, first-touch `ac_src`).
+Tests: `apps/api/src/platform/growth-report.test.ts` (Wilson values, cohort and return arithmetic, sources, referred versus organic, tag cleaning), `apps/api/src/__tests__/platform-growth.integration.test.ts` (counting, once per browser across hosts, no identifiers, restart, shares by surface, sign-up source, role and campus scoping), `apps/web/src/proxy.test.ts` (the invite landing tag, first-touch `ac_src`), `apps/web/src/platform/share.test.ts` (a share is counted only when it happened: not on a closed sheet or a failed copy).
 
 ## 14. Document Control
 - **Path:** `docs/ANALYTICS.md` · **Purpose:** derived metrics/projection definitions.
