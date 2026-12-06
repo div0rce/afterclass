@@ -258,4 +258,31 @@ describe('websocket server', () => {
       await app.close();
     }
   });
+
+  it('coalesces presence for a burst of joins instead of sending every join to every socket', async () => {
+    const canvasId = await seedCanvas();
+    const app = await buildApp({ placement: makeDeps() });
+    const port = await listen(app);
+    const N = 40;
+    const conns = await Promise.all(Array.from({ length: N }, () => connect(port)));
+    const presence: number[][] = conns.map(() => []);
+    conns.forEach(({ socket }, i) => {
+      socket.on('message', (data) => {
+        const msg = JSON.parse(data.toString()) as WsMessage;
+        if (msg.type === 'PresenceUpdated') presence[i]!.push(msg.approximateActive ?? -1);
+      });
+    });
+    try {
+      for (const { socket } of conns) socket.send(JSON.stringify({ type: 'SubscribeCanvas', canvasId }));
+      await new Promise((resolve) => setTimeout(resolve, 2_500)); // past the trailing broadcast
+      const total = presence.reduce((sum, received) => sum + received.length, 0);
+      // Per-join fan-out would send 1 + 2 + … + N = N(N+1)/2 (820); coalesced it stays linear.
+      expect(total).toBeLessThanOrEqual(3 * N);
+      // Everyone still converges on the true count.
+      for (const received of presence) expect(received.at(-1)).toBe(N);
+    } finally {
+      for (const { socket } of conns) socket.close();
+      await app.close();
+    }
+  });
 });

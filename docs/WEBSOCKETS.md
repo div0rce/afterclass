@@ -213,9 +213,10 @@ flowchart TB
 
 ## 14. Backpressure & Slow-Client Strategy
 
-- Each connection has a **bounded send buffer**; the server **never blocks** on a slow client.
+- Each connection has a **bounded send buffer**; the server **never blocks** on a slow client. Implemented: every send checks the socket's outbound buffer first (`boundedSend`, `@quad/realtime`); once it is over **1 MiB** (thousands of unread ~100-byte messages) the client is closed with code **1013** ("Try Again Later", reason `slow consumer`), removed from the registry and from presence at once, and every later send to it is a no-op. A send is never awaited, so fan-out to everyone else carries on, and a dead socket holds at most the cap plus one message until the close handshake times out.
 - When a client falls behind: **coalesce** (drop superseded intermediate deltas, the latest cell state is what matters) and/or send `CanvasSnapshotAvailable`/`ReconnectRequired` to force a **snapshot resync** rather than replaying a huge backlog.
-- A persistently slow/unresponsive client is disconnected with `ReconnectRequired`; it recovers via the snapshot path (`§12`). This keeps one slow client from degrading others (`P-CANVAS-7`).
+- A persistently slow/unresponsive client is disconnected; it recovers via the snapshot path (`§12`). This keeps one slow client from degrading others (`P-CANVAS-7`). A `ReconnectRequired` message would sit behind the full buffer it is meant to relieve, so the drop is signalled by the close code (1013) instead; the client treats it like any other close.
+- **Reconnect storms**: the web client reconnects with exponential backoff (1 s base, doubling, 30 s cap) and **full jitter**, a delay drawn uniformly from `[0, ceiling]`, so when a deploy drops every socket at once the reconnects spread across the window instead of arriving together. Presence coalescing (`§16`) keeps a burst of N rejoins at O(N) sends rather than O(N²).
 
 ---
 
@@ -230,6 +231,7 @@ flowchart TB
 ## 16. Presence Model
 
 - Presence is **approximate**: an estimated count of active participants per canvas, surfaced via `PresenceUpdated`.
+- **Coalesced, not per join**: a join or leave marks the canvas changed. The first change on a quiet canvas broadcasts at once; further changes within the next second collapse into one trailing broadcast carrying the count as of that moment (`PresenceCoalescer`, `@quad/realtime`). Each broadcast costs one send per subscriber, so presence costs O(N) sends per canvas per second however many joins arrive; sending every change to every subscriber made a burst of N joins cost N(N+1)/2. A client's `PresencePing` is answered to that client alone.
 - It is **not authoritative for identity** and never enumerates who is present (privacy); it carries **counts/aggregates only**, never `DC2`/`DC3` identity lists.
 - Presence **feeds the cooldown load signal as telemetry** (concurrent-user input to the cooldown, `COOLDOWN.md`), but the cooldown computation/authority lives server-side (`§17`).
 
@@ -317,7 +319,7 @@ WS test layers (strategy → `TESTING.md`):
 - **Reconnect convergence**: after drop + reconnect, the client converges to server truth via snapshot.
 - **Duplicate/out-of-order**: monotonic guard ignores stale/dup `seq`; final state is correct.
 - **Heartbeat timeout**: missed heartbeats close the connection; client recovers.
-- **Slow-client/backpressure**: a slow client is coalesced/forced-resync without degrading others.
+- **Slow-client/backpressure**: a slow client is coalesced/forced-resync without degrading others. Covered: `packages/realtime/src/__tests__/fanout.test.ts` (the buffer stays under the cap with a socket that never drains; a slow consumer is closed once with 1013 while the others receive every message; N joins cost 1 + N presence sends) and `apps/api/src/__tests__/ws.integration.test.ts` (40 real sockets joining at once receive at most 3N presence messages, against 820 with per-join fan-out, and all end on the true count).
 - **Privacy**: no `DC3` in any payload; presence carries counts only.
 
 ---

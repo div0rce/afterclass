@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { domain, dto } from '@quad/core';
 import { CanvasClient, type SocketLike } from './canvas-client';
 
@@ -438,5 +438,46 @@ describe('CanvasClient', () => {
     );
     expect([client.buffer?.colorAt(0, 0), client.buffer?.colorAt(1, 0), client.buffer?.colorAt(0, 1)]).toEqual([5, 5, 5]);
     expect(client.buffer?.seq).toBe(3);
+  });
+
+  it('spreads reconnects with full jitter over an exponentially growing, capped window', async () => {
+    const sockets: Array<ReturnType<typeof fakeSocket>> = [];
+    const delays: number[] = [];
+    const pending: Array<() => void> = [];
+    const client = new CanvasClient({
+      fetchMeta: () => Promise.resolve(meta),
+      fetchSnapshot: () => Promise.resolve(emptySnapshot),
+      openSocket: () => {
+        const s = fakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      onUpdate: () => undefined,
+      schedule: (fn, ms) => {
+        delays.push(ms);
+        pending.push(fn);
+      },
+    });
+    const started = client.start();
+    await nextTurn();
+    acknowledge(sockets[0]!);
+    await started;
+
+    const random = vi.spyOn(Math, 'random');
+    try {
+      // The server stays down: every reconnect closes before it is acknowledged.
+      for (const draw of [1, 0, 1, 1, 1, 1, 1, 0.5]) {
+        random.mockReturnValue(draw);
+        sockets.at(-1)!.onclose?.();
+        await nextTurn();
+        pending.shift()!();
+        await nextTurn();
+      }
+    } finally {
+      random.mockRestore();
+    }
+    // Full jitter reaches 0 (no floor clumping retries together) and the ceiling doubles to 30 s.
+    expect(delays).toEqual([1000, 0, 4000, 8000, 16000, 30000, 30000, 15000]);
+    client.stop();
   });
 });

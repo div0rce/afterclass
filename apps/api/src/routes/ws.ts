@@ -8,13 +8,16 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ws as wsmsg } from '@quad/core';
 import { resolveTenantByHost } from '@quad/config';
-import type { SubscriptionRegistry, RealtimeConnection } from '@quad/realtime';
+import { boundedSend, PresenceCoalescer, type SubscriptionRegistry, type RealtimeConnection } from '@quad/realtime';
 import type { PlacementRepository } from '@quad/db';
 
 const HEARTBEAT_MS = 30_000;
 const MESSAGE_LIMIT = 120;
 const MESSAGE_WINDOW_MS = 60_000;
 const MAX_CANVAS_ID_LENGTH = 200;
+// A client whose outbound buffer passes this is dropped (close 1013), not waited on. Live messages are
+// ~100 bytes, so 1 MiB is thousands of unread messages: far past anything a healthy client lags by.
+const MAX_BUFFERED_BYTES = 1_048_576;
 
 function originMatchesTenant(origin: string | undefined, tenantId: string): boolean {
   if (!origin) return false;
@@ -45,14 +48,33 @@ function parseClientMessage(raw: string): wsmsg.ClientToServerMessage | null {
 
 export function makeWsRoutes(registry: SubscriptionRegistry, repo: PlacementRepository): FastifyPluginAsync {
   return async (app) => {
+    // One coalescer per server: presence goes out at most once per canvas per second, not per join.
+    const presence = new PresenceCoalescer(registry);
+    app.addHook('onClose', async () => {
+      presence.close();
+    });
     app.get('/api/v1/canvas/current/ws', { websocket: true }, (socket, request) => {
       const tenant = request.tenant;
+      const connId = randomUUID();
+      let subscribedCanvasId: string | null = null;
+      let heartbeat: ReturnType<typeof setInterval> | undefined = undefined; // started once the connection is admitted
+      // Idempotent: a failed socket emits 'error' AND then 'close', and a slow-consumer drop runs it
+      // before either, so guard against running twice (which would double-count a presence change).
+      let closed = false;
+      const cleanup = (): void => {
+        if (closed) return;
+        closed = true;
+        clearInterval(heartbeat);
+        const wasSubscribed = subscribedCanvasId;
+        registry.remove(connId);
+        if (wasSubscribed && tenant) presence.changed(tenant.id, wasSubscribed); // remaining subscribers see the lower count
+      };
+      const sendRaw = boundedSend(socket, MAX_BUFFERED_BYTES, () => {
+        app.log.warn({ connId }, 'ws slow consumer dropped');
+        cleanup();
+      });
       const send = (message: wsmsg.ServerToClientMessage): void => {
-        try {
-          socket.send(JSON.stringify(message));
-        } catch {
-          /* socket already closed */
-        }
+        sendRaw(JSON.stringify(message));
       };
 
       if (!tenant) {
@@ -70,13 +92,12 @@ export function makeWsRoutes(registry: SubscriptionRegistry, repo: PlacementRepo
       // identity plugin set request.principal); anonymous connections are still allowed — viewing is
       // public, like the snapshot/read endpoints.
       const conn: RealtimeConnection = {
-        id: randomUUID(),
+        id: connId,
         tenantId: tenant.id,
         ...(request.principal ? { userId: request.principal.userId } : {}),
         send,
       };
       registry.add(conn);
-      let subscribedCanvasId: string | null = null;
       // Protocol-level liveness: a half-open/dead peer that never closes (TCP black-hole) would
       // otherwise hold a registry slot + inflate presence until the OS TCP timeout. Each tick: if the
       // previous ping got no pong, terminate (reclaim the slot now); else send a ping + the app
@@ -85,7 +106,7 @@ export function makeWsRoutes(registry: SubscriptionRegistry, repo: PlacementRepo
       socket.on('pong', () => {
         isAlive = true;
       });
-      const heartbeat = setInterval(() => {
+      heartbeat = setInterval(() => {
         if (!isAlive) {
           socket.terminate();
           return;
@@ -99,9 +120,9 @@ export function makeWsRoutes(registry: SubscriptionRegistry, repo: PlacementRepo
         send({ type: 'Heartbeat' });
       }, HEARTBEAT_MS);
 
-      // Presence: broadcast the canvas's approximate active (subscribed) count to its subscribers.
+      // Presence: the canvas's approximate active (subscribed) count, coalesced per canvas.
       const broadcastPresence = (canvasId: string): void => {
-        registry.broadcast(tenant.id, canvasId, { type: 'PresenceUpdated', approximateActive: registry.subscriberCount(canvasId) });
+        presence.changed(tenant.id, canvasId);
       };
 
       const handle = async (message: wsmsg.ClientToServerMessage): Promise<void> => {
@@ -142,6 +163,7 @@ export function makeWsRoutes(registry: SubscriptionRegistry, repo: PlacementRepo
       let messageCount = 0;
       let messageWindowStartedAt = Date.now();
       socket.on('message', (raw) => {
+        if (closed) return; // dropped as a slow consumer; ignore what it still sends
         const now = Date.now();
         if (now - messageWindowStartedAt >= MESSAGE_WINDOW_MS) {
           messageWindowStartedAt = now;
@@ -165,17 +187,6 @@ export function makeWsRoutes(registry: SubscriptionRegistry, repo: PlacementRepo
         });
       });
 
-      // Idempotent: a failed socket emits 'error' AND then 'close', so guard against running twice
-      // (which would double-decrement presence and broadcast a duplicate PresenceUpdated).
-      let closed = false;
-      const cleanup = (): void => {
-        if (closed) return;
-        closed = true;
-        clearInterval(heartbeat);
-        const wasSubscribed = subscribedCanvasId;
-        registry.remove(conn.id);
-        if (wasSubscribed) broadcastPresence(wasSubscribed); // remaining subscribers see the lower count
-      };
       socket.on('close', cleanup);
       socket.on('error', cleanup);
     });
