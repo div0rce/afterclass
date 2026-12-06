@@ -9,6 +9,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { dto, platform as contracts } from '@quad/core';
 import { isPlatformHost, resolveTenantByEmailDomain, safeReturnUrl } from '@quad/config';
 import type { AuthService } from '../auth/auth-service.js';
+import { MailUnavailableError } from '../auth/mail.js';
 import type { SessionStore } from '../auth/session-store.js';
 import { clearReferralCookie, clearSessionCookies, presentedSession, REFERRAL_COOKIE, setSessionCookie } from '../auth/cookies.js';
 
@@ -58,11 +59,20 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       // A return URL is only ever stored after validation: an unchecked one is an open redirect.
       const next = typeof body.next === 'string' ? safeReturnUrl(body.next) : null;
       const ref = cleanRef(body.ref) ?? cleanRef(request.cookies?.[REFERRAL_COOKIE]);
-      const result = await service.requestVerification(
-        body.email,
-        { id: tenant.id, domains: tenant.domains },
-        { ...(next ? { next } : {}), ...(ref ? { ref } : {}) },
-      );
+      let result: Awaited<ReturnType<AuthService['requestVerification']>>;
+      try {
+        result = await service.requestVerification(
+          body.email,
+          { id: tenant.id, domains: tenant.domains },
+          { ...(next ? { next } : {}), ...(ref ? { ref } : {}) },
+        );
+      } catch (error) {
+        // No provider means no email: say so rather than answering "sent" for a link nobody gets.
+        if (error instanceof MailUnavailableError) {
+          return err(reply, request, 503, 'INTERNAL', 'Sign-in email is not available right now. Try again later.');
+        }
+        throw error;
+      }
       if (!result.ok && result.reason === 'INVALID_EMAIL') return err(reply, request, 422, 'VALIDATION_ERROR', 'Invalid email.');
       if (!result.ok && result.reason === 'DOMAIN_NOT_ALLOWED') {
         return err(reply, request, 403, 'FORBIDDEN', 'This email domain is not eligible for this tenant.');

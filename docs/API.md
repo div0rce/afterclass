@@ -148,7 +148,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/tenant` | public | resolved | — | `TenantMetaResponse` | 404 | `MULTI_TENANCY` |
 | GET | `/api/v1/tenant/palette` | public | resolved | — | `PaletteResponse` | 404 | `MULTI_TENANCY` |
 | GET | `/api/v1/session` | public | resolved | — | `SessionResponse` | — | `AUTHENTICATION` |
-| POST | `/api/v1/auth/verify/request` | public | resolved | `RequestVerificationCommand` | `VerificationStartedResponse` | 422,429 | `AUTHENTICATION` |
+| POST | `/api/v1/auth/verify/request` | public | resolved | `RequestVerificationCommand` | `VerificationStartedResponse` | 403,422,429,503 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/verify/confirm` | public | resolved | `ConfirmVerificationCommand` | `SessionResponse` | 422,409 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/signout` | participant | resolved | — | `SignOutResponse` | 401 | `AUTHENTICATION` |
 | GET | `/api/v1/invites` | participant | account | — | `InvitesResponse` (DC2) | 401,404,429 | `INVITES` |
