@@ -81,7 +81,7 @@ flowchart TB
 
 ## 13. Growth measurement (funnel, cohorts, acquisition)
 
-Built, first party and aggregate only: no third-party script, no fingerprint, no device id. The purpose wording in `PRIVACY.md` §2 covers it. Code: `apps/web/src/proxy.ts` and `apps/web/src/components/arrival.tsx` (the browser side), `apps/api/src/platform/growth.ts` (routes), `apps/api/src/platform/growth-report.ts` (the arithmetic), `packages/db/src/platform/growth.ts` (storage), `apps/web/src/platform/desk-growth.tsx` (the staff room). Experiments that read these numbers are registered in `EXPERIMENTS.md`.
+Built, first party and aggregate only: no third-party script, no fingerprint, no device id. The purpose wording in `PRIVACY.md` §2 covers it. Code: `apps/web/src/proxy.ts` and `apps/web/src/components/arrival.tsx` (the browser side), `apps/api/src/platform/growth.ts` (routes), `packages/core/src/platform/growth-report.ts` (the arithmetic, shared with the Ops MCP), `packages/db/src/platform/growth.ts` (storage, read through the views in §13.4), `apps/web/src/platform/desk-growth.tsx` (the staff room). Experiments that read these numbers are registered in `EXPERIMENTS.md`.
 
 ### 13.1 What is recorded
 
@@ -97,7 +97,7 @@ Built, first party and aggregate only: no third-party script, no fingerprint, no
 
 A tag is kept only if it matches `^[a-z0-9][a-z0-9._-]{0,39}$` after lowercasing (`platform.cleanTags` in `@quad/core`), so an address, a name or free text pasted into a link is dropped and never stored. A counter row has no column that could hold a person: day, campus, metric, key, count.
 
-Counts are estimates of arrivals, not of people: one browser is one visit until it closes, so a second visit the same day is missed and two browsers are two visits; a blocked script is none, and an invite opened by a signed-in player may be missed if another request cleared `ac_ref` first. Synthetic load-test accounts (`isSynthetic`, `TESTING.md` §8b) are left out of the sign-up rows the report is built from; visits are counted before anyone signs in, so a load run that loads pages would add visits. A share from a synthetic account is not counted.
+Counts are estimates of arrivals, not of people: one browser is one visit until it closes, so a second visit the same day is missed and two browsers are two visits; a blocked script is none, and an invite opened by a signed-in player may be missed if another request cleared `ac_ref` first. Synthetic load-test accounts (`isSynthetic`, `TESTING.md` §8b) are left out of the sign-up rows the report is built from (`ops_signups` skips them); visits are counted before anyone signs in, so a load run that loads pages would add visits. A share from a synthetic account is not counted.
 
 ### 13.2 The report: `GET /api/v1/staff/growth`
 
@@ -121,8 +121,21 @@ Rules every number follows (`ADR-0015`):
 - **`ANALYTICS-INV-5`** Growth counters hold no user id, IP address, device id or free text; their keys are clean tags, an invite code or a share surface from a fixed list.
 - **`ANALYTICS-INV-6`** The Growth report is admin-only and scoped: an admin sees only their own campus; only the operator sees more.
 - **`ANALYTICS-INV-7`** Every share in the report carries `n` and a 95% Wilson interval, and counts a return only once its day has ended.
+- **`ANALYTICS-INV-8`** The report's inputs are read only through the `ops_*` views (§13.4), which have no column for an account id, email, handle or invite code; the Ops MCP's login role can read those views and nothing else.
 
-Tests: `apps/api/src/platform/growth-report.test.ts` (Wilson values, cohort and return arithmetic, sources, referred versus organic, tag cleaning), `apps/api/src/__tests__/platform-growth.integration.test.ts` (counting, once per browser across hosts, no identifiers, restart, shares by surface, sign-up source, role and campus scoping), `apps/web/src/proxy.test.ts` (the invite landing tag, first-touch `ac_src`), `apps/web/src/platform/share.test.ts` (a share is counted only when it happened: not on a closed sheet or a failed copy).
+Tests: `apps/api/src/platform/growth-report.test.ts` (Wilson values, cohort and return arithmetic, sources, referred versus organic, tag cleaning), `apps/api/src/__tests__/platform-growth.integration.test.ts` (counting, once per browser across hosts, no identifiers, restart, shares by surface, sign-up source, role and campus scoping), `apps/web/src/proxy.test.ts` (the invite landing tag, first-touch `ac_src`), `apps/web/src/platform/share.test.ts` (a share is counted only when it happened: not on a closed sheet or a failed copy), `apps/ops-mcp/src/ops.integration.test.ts` (the views as the ops role: the same numbers, load-test accounts left out, no identifier in any output, no table readable).
+
+### 13.4 The views
+
+Migration `20261216093713_ops_views` defines the report's inputs once, as views. The staff Growth report (`@quad/db` `growth.signups`, `growth.counters`, `growth.campuses`) and the Ops MCP (`OPERATIONS.md` §9b) both read them, so they cannot drift apart.
+
+| View | One row per | Columns |
+| --- | --- | --- |
+| `ops_signups` | real account (not a load-test one), with its first membership's campus | `tenant_id`, `created_at`, `source`, `campaign`, `referred` (credited to an inviter), `first_play_at`, `returned` (which of days 1, 7, 30 it played on) |
+| `ops_daily_counters` | day, campus, metric and key | `day`, `tenant_id`, `metric`, `key` (null for `invite_open`: the code is left out), `n`, `links` (invite links summed into the row) |
+| `ops_campuses` | campus | `id`, `title` |
+
+A view reads its tables with its owner's rights, so a role given `SELECT` on these views reads nothing else.
 
 ## 14. Document Control
 - **Path:** `docs/ANALYTICS.md` · **Purpose:** derived metrics/projection definitions.

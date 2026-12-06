@@ -13,7 +13,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
 import { REFERRAL_COOKIE, VISIT_COOKIE, setVisitCookie } from '../auth/cookies.js';
 import type { Platform } from './platform.js';
-import { growthReport, windowStart } from './growth-report.js';
 import { parseRef } from './invites.js';
 import { body, fail, intParam, noStore, query, requireAccount, requireStaff } from './http.js';
 
@@ -75,7 +74,7 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
       const campus = all.find((c) => c.id === asked) ?? null;
       const tenantId = campus?.id ?? (operator ? null : account.tenantId);
       const now = platform.now();
-      const since = windowStart(now, weeks);
+      const since = contracts.windowStart(now, weeks);
       const [rows, counters] = await Promise.all([repo.growth.signups(since, tenantId), repo.growth.counters(since, tenantId)]);
       noStore(reply);
       return reply.send({
@@ -83,7 +82,7 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
         campuses: operator ? all : [],
         weeks,
         since,
-        ...growthReport({ rows, counters, withVisits: tenantId === null, now }),
+        ...contracts.growthReport({ rows, counters, withVisits: tenantId === null, now }),
       } satisfies contracts.StaffGrowthResponse);
     });
   };

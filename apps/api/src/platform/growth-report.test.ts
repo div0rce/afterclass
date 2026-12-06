@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
-import type { SignupRow } from '@quad/db';
-import { growthReport, sourceOf, wilson, windowStart } from './growth-report.js';
+
+// The arithmetic lives in @quad/core (shared with apps/ops-mcp); its tests stay here, beside the route.
+const { growthReport, sourceOf, wilson, windowStart } = platform;
+type SignupRow = platform.SignupRow;
 
 const NOW = new Date('2026-12-06T12:00:00Z'); // a Sunday
 const row = (createdAt: string, over: Partial<SignupRow> = {}): SignupRow => ({
-  tenantId: 'ten_rutgers', createdAt: new Date(createdAt), source: null, campaign: null, referrerId: null, firstPlayAt: null, returned: [], ...over,
+  createdAt: new Date(createdAt), source: null, campaign: null, referred: false, firstPlayAt: null, returned: [], ...over,
 });
 const played = { firstPlayAt: new Date('2026-11-01T11:00:00Z') };
 const share = (r: platform.Rate) => [r.k, r.n];
@@ -40,7 +42,7 @@ describe('the growth report', () => {
     row('2026-11-02T00:00:00Z', { ...played, returned: [1], source: 'instagram', campaign: 'launch' }),
     row('2026-12-01T09:00:00Z', { source: 'instagram' }),
     // Its day 1 is today, which has not ended: it is not counted toward any return yet.
-    row('2026-12-05T23:59:00Z', { referrerId: 'u_ana' }),
+    row('2026-12-05T23:59:00Z', { referred: true }),
   ];
   const report = growthReport({ rows, counters: [{ metric: 'visit', key: 'direct', n: 40 }], withVisits: true, now: NOW });
 
@@ -80,9 +82,9 @@ describe('the growth report', () => {
   it('compares referred with organic accounts: three referred, two back on day 7, is 2 of 3', () => {
     const week = (day: number, over: Partial<SignupRow>) => row(`2026-11-0${day}T08:00:00Z`, over);
     const invited = [
-      week(2, { referrerId: 'u_ana', ...played, returned: [7] }),
-      week(3, { referrerId: 'u_ana', ...played, returned: [1, 7] }),
-      week(4, { referrerId: 'u_ben', ...played }),
+      week(2, { referred: true, ...played, returned: [7] }),
+      week(3, { referred: true, ...played, returned: [1, 7] }),
+      week(4, { referred: true, ...played }),
       week(5, { returned: [7] }),
     ];
     const r = growthReport({

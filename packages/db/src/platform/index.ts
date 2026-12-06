@@ -41,7 +41,7 @@ export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow } from './accounts.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
-export type { CounterRow, SignupRow } from './growth.js';
+export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
 export { INVITES_PER_DAY } from './invites.js';

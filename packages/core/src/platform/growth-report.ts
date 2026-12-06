@@ -1,8 +1,26 @@
-// apps/api — the staff Growth report's arithmetic (docs/ANALYTICS.md §13). Pure: rows in, numbers
-// out. Every share carries its count and a 95% Wilson interval, and nothing here compares two
-// groups and calls the difference real.
-import type { platform as contracts } from '@quad/core';
-import type { CounterRow, SignupRow } from '@quad/db';
+// @quad/core — the Growth report's arithmetic (docs/ANALYTICS.md §13), shared by the staff Growth
+// report (apps/api) and the Ops MCP (apps/ops-mcp). Pure: rows in, numbers out. Every share carries
+// its count and a 95% Wilson interval, and nothing here compares two groups and calls the difference real.
+import type * as contracts from './growth.js';
+
+/** One account in a growth report: no id, email, handle or code, only what the arithmetic reads. */
+export interface SignupRow {
+  readonly createdAt: Date;
+  readonly source: string | null;
+  readonly campaign: string | null;
+  /** Created through an invite link and credited to an inviter. */
+  readonly referred: boolean;
+  readonly firstPlayAt: Date | null;
+  /** Which of days 1, 7 and 30 after the sign-up day (UTC) the account played on. */
+  readonly returned: readonly number[];
+}
+
+export interface CounterRow {
+  readonly metric: string;
+  /** A visit's tags, or the surface a share came from; null for an invite open (the code is left out). */
+  readonly key: string | null;
+  readonly n: number;
+}
 
 const Z = 1.96;
 /** Below this many, a share is flagged as too few to read anything into. */
@@ -45,7 +63,7 @@ const played = (rows: readonly SignupRow[]): contracts.Rate => wilson(rows.filte
  * The tag counts on its own because the reward cap (INVITES_PER_DAY) stops writing referral rows,
  * and an account past the cap still came by invite.
  */
-export const invited = (row: SignupRow): boolean => row.referrerId !== null || row.source === 'invite';
+export const invited = (row: SignupRow): boolean => row.referred || row.source === 'invite';
 
 /** How an account arrived: an invite link first, then its campaign tags, else `direct`. */
 export function sourceOf(row: SignupRow): string {
@@ -65,7 +83,7 @@ function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, 
   return groups;
 }
 
-export interface ReportInput {
+export interface GrowthReportInput {
   readonly rows: readonly SignupRow[];
   readonly counters: readonly CounterRow[];
   /** Visits are not split by campus: false when one campus is shown. */
@@ -73,9 +91,9 @@ export interface ReportInput {
   readonly now: Date;
 }
 
-export type Report = Pick<contracts.StaffGrowthResponse, 'funnel' | 'cohorts' | 'sources' | 'invites'>;
+export type GrowthReport = Pick<contracts.StaffGrowthResponse, 'funnel' | 'cohorts' | 'sources' | 'invites'>;
 
-export function growthReport({ rows, counters, withVisits, now }: ReportInput): Report {
+export function growthReport({ rows, counters, withVisits, now }: GrowthReportInput): GrowthReport {
   const today = dayIndex(now);
   const sum = (metric: string): number => counters.filter((c) => c.metric === metric).reduce((total, c) => total + c.n, 0);
   const visits = withVisits ? sum('visit') : null;
@@ -103,7 +121,7 @@ export function growthReport({ rows, counters, withVisits, now }: ReportInput): 
     sources,
     invites: {
       opens: sum('invite_open'),
-      shares: Object.fromEntries(counters.filter((c) => c.metric === 'share').map((c) => [c.key, c.n])),
+      shares: Object.fromEntries(counters.filter((c) => c.metric === 'share').map((c) => [c.key ?? '', c.n])),
       signups: referred.length,
       played: played(referred),
       referred: returns(referred, today),
