@@ -3,3 +3,5 @@
 export * from './subscription-registry.js';
 export * from './realtime-bus.js';
 export * from './redis-bus.js';
+export * from './backpressure.js';
+export * from './presence.js';
