@@ -5,6 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { gameplay, platform as contracts } from '@quad/core';
 import type { dto } from '@quad/core';
+import type { RateCounter } from '../services/rate-counter.js';
 import { GAME_HOST, TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -44,6 +45,8 @@ interface Setup {
   plain?: boolean;
   /** The load-based cooldown, as production runs it. */
   dynamic?: { minMs: number; maxMs: number; saturationRatePerMin: number };
+  /** The Redis fast path for the load, when a test needs one (a broken one, say). */
+  rateCounter?: RateCounter;
   /** Placement requests one account may send a minute (the request limiter, which is not a game rule). */
   requestsPerMin?: number;
 }
@@ -53,6 +56,7 @@ const boot = (over: Setup = {}): Promise<World> =>
   makeWorld({
     cooldownMs: over.cooldownMs ?? COOLDOWN,
     ...(over.dynamic ? { dynamicCooldown: over.dynamic } : {}),
+    ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}),
     ...(over.requestsPerMin ? { placementRateLimit: { limit: over.requestsPerMin, windowSec: 60 } } : {}),
     ...(over.at ? { at: over.at, sessionTtlSeconds: 400 * 24 * 3600 } : {}),
     ...(over.plain ? {} : { gameplay: { defaults: rulesWith(over.rules), random: () => dice.value, players: () => connected.players } }),
@@ -270,6 +274,19 @@ describe('the battery under the load-based cooldown', () => {
     expect(fourth.status).toBe(429);
     expect(fourth.body.error?.details?.['retryAfterMs']).toBeLessThanOrEqual(at(0)); // the soonest deadline, not the cooldown in force now
     expect((await cooldownNow(ana)).cooldownMs).toBe(at(3));
+  });
+
+  it('keeps placing, reading and using power-ups on the database count when Redis cannot be read', async () => {
+    const down = (): Promise<never> => Promise.reject(new Error('redis down'));
+    await start({ dynamic: DYNAMIC, rateCounter: { recent: down, record: down } });
+    const ana = await signIn(world, 'ana');
+    dice.value = 0.1;
+    expect((await put(ana, 0, 0)).status).toBe(201);
+    expect((await put(ana, 1, 0)).body.game?.earned).toEqual(['second_wind']);
+    // The second charge was spent on the load the database counted: her first placement.
+    expect(lengths((await state(ana)).me)).toEqual([at(0), at(1)]);
+    expect((await call<State>(world, ana, 'GET', '/api/v1/canvas/current/game', undefined, onGame())).status).toBe(200);
+    expect((await secondWind(ana)).status).toBe(200);
   });
 
   it('a quieter canvas creates no charge and shortens no deadline; only the next spend is quicker', async () => {

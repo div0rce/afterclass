@@ -174,12 +174,16 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       await bus?.close();
     });
     // Redis fast-path for the dynamic-cooldown load (offloads the per-placement DB count). Falls back
-    // to the indexed DB count when Redis is absent.
+    // to the indexed DB count when Redis is absent or cannot be read.
     let rateCounter: RateCounter | undefined;
     if (DYNAMIC_COOLDOWN && REDIS_URL) {
-      const rcRedis = new Redis(REDIS_URL);
+      // Fail fast rather than queue: by default ioredis holds a command through ~20 reconnect attempts
+      // (about 10 s) while Redis is down, and forever on a hung server, and every placement would wait
+      // that long before cooldownInForce falls back to the database count.
+      const rcRedis = new Redis(REDIS_URL, { enableOfflineQueue: false, maxRetriesPerRequest: 1, commandTimeout: 500 });
       cleanups.push(async () => {
-        await rcRedis.quit();
+        // Without the offline queue a quit while Redis is down rejects; the counter holds nothing to flush.
+        await rcRedis.quit().catch(() => rcRedis.disconnect());
       });
       rateCounter = new RedisRateCounter(rcRedis);
     }
