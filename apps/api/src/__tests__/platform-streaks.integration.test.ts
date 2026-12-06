@@ -79,8 +79,14 @@ describe('the streak', () => {
     at('2026-12-01T17:00:00Z');
     await play();
     at('2026-12-02T17:00:00Z');
-    await Promise.all(Array.from({ length: 8 }, (_, i) => place(world, ana, i, 19)));
+    const placed = await Promise.all(Array.from({ length: 8 }, (_, i) => place(world, ana, i, 19)));
+    expect(placed.every((s) => s === 201)).toBe(true);
     expect((await streak()).current).toBe(2);
+    // Plays reported at once, straight to the follow-ups (no canvas lock in between): every point
+    // lands, because each one waits for the streak row the one before it holds.
+    const platformLike = { repo: platformRepo, quad, rewards: mergeRewards(REWARDS), now: () => new Date(world.clock.now), warn: () => undefined, limit: () => () => Promise.resolve() } as unknown as Parameters<typeof recordPlay>[0];
+    await Promise.all(Array.from({ length: 8 }, (_, i) => recordPlay(platformLike, { tenantId: TENANT_ID, userId: ana.userId, gameId: 'quad', instanceId: canvasId, key: `race:${i}`, score: 1, at: new Date(world.clock.now) })));
+    expect((await prisma.streak.findUnique({ where: { userId: ana.userId } }))?.dayScore).toBe(16);
   });
 });
 

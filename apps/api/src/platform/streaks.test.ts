@@ -32,6 +32,10 @@ describe('campus days', () => {
     // Fall back (Nov 1 2026, 2 am): a 25-hour day.
     expect(p.nextMidnight(new Date('2026-11-01T12:00:00Z'), NY).toISOString()).toBe('2026-11-02T05:00:00.000Z');
     expect(p.nextMidnight(new Date('2026-10-31T12:00:00Z'), NY).toISOString()).toBe('2026-11-01T04:00:00.000Z');
+    // Just after midnight on a change day, before the 2 am change: the clock's offset now is not the
+    // one at the coming midnight, so it has to be read at midnight itself.
+    expect(p.nextMidnight(new Date('2026-11-01T04:30:00Z'), NY).toISOString()).toBe('2026-11-02T05:00:00.000Z'); // 12:30 am EDT
+    expect(p.nextMidnight(new Date('2026-03-08T05:30:00Z'), NY).toISOString()).toBe('2026-03-09T04:00:00.000Z'); // 12:30 am EST
     // A moment before midnight still counts down to that midnight, not the next.
     expect(p.nextMidnight(new Date('2026-12-07T04:59:59Z'), NY).toISOString()).toBe('2026-12-07T05:00:00.000Z');
     expect(p.nextMidnight(new Date('2026-12-07T05:00:00Z'), NY).toISOString()).toBe('2026-12-08T05:00:00.000Z');

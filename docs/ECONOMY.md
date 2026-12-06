@@ -59,7 +59,7 @@ override and restart the API. A file that cannot be read falls back to the defau
 | A game's invite goal, once per season | `referral.game` | 150 | `referral.gameTickets` |
 | A prize in a free event | `event.prize` | set per finishing place on each event by an admin, up to 100,000 a player | — (`EVENTS.md` §6) |
 | A daily task reached, once per task per campus day | `streak.daily` | 15 to 60 by task; three drawn a day from a pool of six | `retention.dailies`, `retention.dailiesPerDay` |
-| First play back after 7 or more campus days away, once per absence, at most every 30 days | `streak.comeback` | 150 | `retention.comeback`, `retention.comebackAfterDays`, `retention.comebackCooldownDays` |
+| First play 7 or more campus days after the last one, once per absence, at most every 30 days | `streak.comeback` | 150 | `retention.comeback`, `retention.comebackAfterDays`, `retention.comebackCooldownDays` |
 | Staff grant | `adjustment` | any, up to 100,000 a time | — |
 | Refund of a purchase | `shop.refund` | what was paid | — |
 

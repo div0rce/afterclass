@@ -185,7 +185,7 @@ export function streakRules(rules: StreakRules): readonly string[] {
     FREEZE_RULE,
     `You can hold ${rules.maxFreezes} freezes. You earn one every ${rules.freezeEvery} days of streak, or buy one in the shop for ${rules.freezePrice} tickets. Tickets only: no money.`,
     `Dailies change at campus midnight. Each pays once, automatically, when you reach it.`,
-    `Away ${rules.comebackAfterDays} days or more? Your first play back pays ${rules.comeback} tickets, once per absence and at most once every ${rules.comebackCooldownDays} days.`,
+    `Playing ${rules.comebackAfterDays} or more days after your last play? That first play back pays ${rules.comeback} tickets, once per absence and at most once every ${rules.comebackCooldownDays} days.`,
   ];
 }
 

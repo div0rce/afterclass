@@ -62,8 +62,8 @@ key charges once and answers with the first balance.
 
 ## 5. The comeback bonus
 
-A play after 7 or more campus days with none (`retention.comebackAfterDays`) pays 150 tickets
-(`retention.comeback`), once for that absence, keyed `comeback:<last day played>`. Bonuses are at least
+A play 7 or more campus days after the last one (`retention.comebackAfterDays`; last played on a Monday,
+back on the next Monday or later) pays 150 tickets (`retention.comeback`), once for that absence, keyed `comeback:<last day played>`. Bonuses are at least
 30 days apart (`retention.comebackCooldownDays`): the row keeps the day the last one was paid. The card
 says "Welcome back" with the amount before the play that earns it, and only when the next play would.
 
