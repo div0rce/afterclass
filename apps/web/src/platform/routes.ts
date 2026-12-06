@@ -15,7 +15,7 @@ type Env = Record<string, string | undefined>;
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
   '/events', '/invite', '/workshop', '/settings', '/admin', '/notifications', '/schools', '/you',
-  '/terms', '/privacy',
+  '/terms', '/privacy', '/games',
 ] as const;
 
 /** Pages that live on a game host. */

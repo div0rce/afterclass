@@ -25,6 +25,8 @@ export interface GameDefinition {
   readonly url: string;
   /** A game that is not enabled is never shown as playable, whatever its dates say. */
   readonly enabled: boolean;
+  /** An always-on game on the platform root (`GameSeed.path`): no release week, never featured. */
+  readonly evergreen?: boolean;
 }
 
 export interface ScheduledGame extends GameDefinition {
@@ -43,6 +45,9 @@ export const DEFAULT_WEEK1_AT = '2026-12-01T22:00:00.000Z';
 const LINEUP = GAMES;
 
 type Env = Record<string, string | undefined>;
+
+/** An always-on game's end date: far enough away to mean "never". */
+const EVERGREEN_END = '9999-12-31T00:00:00.000Z';
 
 /** Per-game overrides an operator may set in the JSON file (keyed by game id). */
 type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>>;
@@ -76,6 +81,18 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
   const offered = (id: string): boolean => campuses.some((t) => !t.games || t.games.includes(id));
   return LINEUP.map((seed) => {
     const o = overrides[seed.id] ?? {};
+    if (seed.path) {
+      // Out since Week 01 and never over: it has no week of its own. Its page is on this same host.
+      return {
+        ...seed,
+        releaseAt: new Date(week1).toISOString(),
+        endsAt: EVERGREEN_END,
+        ...(o.status === 'archived' ? { status: 'archived' as const } : {}),
+        url: seed.path,
+        enabled: (o.enabled ?? seed.enabled ?? false) && offered(seed.id),
+        evergreen: true,
+      };
+    }
     const releaseAt = validIso(o.releaseAt) ?? new Date(week1 + (seed.week - 1) * WEEK_MS).toISOString();
     const endsAt = validIso(o.endsAt) ?? new Date(Date.parse(releaseAt) + WEEK_MS).toISOString();
     return {
@@ -111,10 +128,12 @@ export interface Lineup {
 
 export function lineup(games: readonly GameDefinition[], now: number): Lineup {
   const scheduled = [...withStatus(games, now)].sort((a, b) => a.week - b.week);
-  const live = scheduled.filter((g) => g.status === 'live');
-  const played = scheduled.filter((g) => g.playable);
+  // The hero and the countdown follow the weekly lineup; an always-on game sits on the shelf only.
+  const weekly = scheduled.filter((g) => !g.evergreen);
+  const live = weekly.filter((g) => g.status === 'live');
+  const played = weekly.filter((g) => g.playable);
   // A disabled game whose date has passed is delayed, not "next": the countdown would sit at zero.
-  const upcoming = scheduled.filter((g) => g.status === 'upcoming' && Date.parse(g.releaseAt) > now);
+  const upcoming = weekly.filter((g) => g.status === 'upcoming' && Date.parse(g.releaseAt) > now);
   return {
     featured: live.at(-1) ?? played.at(-1) ?? null,
     next: [...upcoming].sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt))[0] ?? null,

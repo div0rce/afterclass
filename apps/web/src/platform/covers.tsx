@@ -320,6 +320,47 @@ function ButtonCover() {
   );
 }
 
+// ---- AVALANCHE: snowballs roll off the peak and keep going, into the board and your store.
+
+const ICE = '#8fd8ff';
+/** The run of snowballs down the slope, growing as they go: [cx, cy, r]. */
+const BALLS = [
+  [196, 128, 6],
+  [214, 160, 8],
+  [233, 197, 11],
+  [250, 240, 14],
+  [262, 287, 17],
+] as const;
+
+function AvalancheCover() {
+  const pits = Array.from({ length: 6 }, (_, i) => 70 + i * 32);
+  return (
+    <Poster field={ICE}>
+      <text className="ac-art-display" x="22" y="60" fontSize="40" fill={INK} textLength="256" lengthAdjust="spacingAndGlyphs">
+        AVALANCHE
+      </text>
+      <path d="M-10 312L120 104L150 140L176 92L310 292V312Z" fill="#1b2a5c" />
+      <path d="M120 104L100 136L118 128L130 146L150 140ZM176 92L150 140L166 132L178 150L196 128L206 140Z" fill="#fff" />
+      <path d="M40 250L66 214L82 236M226 250L246 226" stroke="#2f4686" strokeWidth="5" strokeLinecap="round" fill="none" />
+      {BALLS.map(([cx, cy, r], i) => (
+        <circle key={cx} className="ac-v-ball" style={{ animationDelay: `${i * 70}ms` }} cx={cx} cy={cy} r={r} fill="#fff" stroke={INK} strokeWidth="3" />
+      ))}
+      <rect x="18" y="304" width="264" height="84" rx="42" fill={INK} />
+      <ellipse cx="40" cy="346" rx="12" ry="30" fill="#1e2456" />
+      <ellipse cx="260" cy="346" rx="12" ry="30" fill={ICE} />
+      {pits.map((x) => (
+        <g key={x}>
+          <ellipse cx={x} cy="328" rx="12" ry="10" fill="#1e2456" />
+          <ellipse cx={x} cy="364" rx="12" ry="10" fill="#1e2456" />
+        </g>
+      ))}
+      {[[70, 364], [102, 361], [106, 367], [166, 364], [198, 328], [134, 328], [138, 332], [260, 336], [256, 346], [263, 354], [258, 362]].map(([cx, cy]) => (
+        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="4" fill="#fff" />
+      ))}
+    </Poster>
+  );
+}
+
 interface Cover {
   /** The game's signature color: its featured panel and the edge its cover shows on hover. */
   readonly color: string;
@@ -338,4 +379,5 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   outbreak: { color: LIME, ink: INK, Art: OutbreakCover },
   hitman: { color: '#0fa697', Art: HitmanCover },
   button: { color: '#ffcc00', ink: INK, Art: ButtonCover },
+  avalanche: { color: ICE, ink: INK, Art: AvalancheCover },
 };

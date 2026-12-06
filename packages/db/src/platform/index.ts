@@ -2,6 +2,7 @@
 // Game-specific storage (Quad's canvas, event log and projection) stays in `repositories/`.
 import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
+import { avalanche } from './avalanche.js';
 import { economy } from './economy.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
@@ -20,6 +21,7 @@ import { workshop } from './workshop.js';
 export function createPlatformRepository(db: Db) {
   return {
     accounts: accounts(db),
+    avalanche: avalanche(db),
     economy: economy(db),
     events: events(db),
     growth: growth(db),
@@ -39,6 +41,7 @@ export function createPlatformRepository(db: Db) {
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow } from './accounts.js';
+export type { ChainRow, ChainScore, PickResult } from './avalanche.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';

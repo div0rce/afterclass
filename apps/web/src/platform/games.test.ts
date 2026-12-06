@@ -14,7 +14,7 @@ const DAY = 86_400_000;
 
 describe('loadGames', () => {
   it('schedules each week seven days after Week 01, each game running one week', () => {
-    const games = loadGames(env);
+    const games = loadGames(env).filter((g) => !g.evergreen);
     expect(games.map((g) => [g.id, g.week])).toEqual([
       ['quad', 1],
       ['rps', 2],
@@ -30,8 +30,14 @@ describe('loadGames', () => {
     expect(games.find((g) => g.id === 'rps')!.releaseAt).toBe('2026-12-08T22:00:00.000Z');
   });
 
-  it('enables only Quad by default', () => {
-    expect(loadGames(env).filter((g) => g.enabled).map((g) => g.id)).toEqual(['quad']);
+  it('enables only Quad and the always-on Avalanche by default', () => {
+    expect(loadGames(env).filter((g) => g.enabled).map((g) => g.id)).toEqual(['quad', 'avalanche']);
+  });
+
+  it('puts an always-on game on the platform root, out since Week 01 and never ending', () => {
+    const avalanche = loadGames(env).find((g) => g.id === 'avalanche')!;
+    expect(avalanche).toMatchObject({ url: '/games/avalanche', evergreen: true, releaseAt: WEEK1 });
+    expect(withStatus([avalanche], at(WEEK1) + 400 * DAY)[0]).toMatchObject({ status: 'live', playable: true });
   });
 
   it('puts each game on its own subdomain of the platform host', () => {
@@ -54,7 +60,7 @@ describe('loadGames', () => {
   });
 
   it('ignores an unreadable games file', () => {
-    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: '/nonexistent/games.json' })).toHaveLength(6);
+    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: '/nonexistent/games.json' })).toHaveLength(7);
   });
 
   it('does not offer a game that no active campus lists', () => {
@@ -66,7 +72,7 @@ describe('loadGames', () => {
     } finally {
       campuses[0] = campus;
     }
-    expect(loadGames(env).filter((g) => g.enabled).map((g) => g.id)).toEqual(['quad']);
+    expect(loadGames(env).filter((g) => g.enabled).map((g) => g.id)).toEqual(['quad', 'avalanche']);
   });
 });
 
@@ -76,7 +82,15 @@ describe('withStatus / lineup', () => {
     expect(l.featured?.id).toBe('quad');
     expect(l.featured?.status).toBe('live');
     expect(l.next?.id).toBe('rps');
-    expect(l.games.filter((g) => g.playable).map((g) => g.id)).toEqual(['quad']);
+    expect(l.games.filter((g) => g.playable).map((g) => g.id)).toEqual(['avalanche', 'quad']);
+  });
+
+  it('never features an always-on game or counts down to it', () => {
+    for (const t of [at(WEEK1) - DAY, at(WEEK1) + DAY, at(WEEK1) + 60 * DAY]) {
+      const l = lineup(loadGames(env), t);
+      expect(l.featured?.id).not.toBe('avalanche');
+      expect(l.next?.id).not.toBe('avalanche');
+    }
   });
 
   it('never makes a disabled game playable, even after its release date', () => {
