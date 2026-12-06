@@ -10,6 +10,7 @@ import { api } from '@/platform/api';
 import { Avatar, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
 import { ROOMS, type RoomKey } from '@/platform/rooms';
+import { StreakCard } from '@/platform/streak';
 import { Section, SignInLink, roomStyle } from '@/platform/ui';
 
 const YOURS: ReadonlyArray<readonly [RoomKey, string]> = [
@@ -93,6 +94,7 @@ export default function YouPage(): ReactElement | null {
     <div className="ac-room ac-hub" style={roomStyle('you')}>
       <title>You · Afterclass</title>
       {player ? <Card player={player} /> : <Visitor />}
+      {player ? <StreakCard /> : null}
 
       <Section title="Yours">
         <div className="ac-tiles ac-tiles--4">

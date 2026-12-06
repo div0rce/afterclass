@@ -34,6 +34,7 @@ not your school, and we have no access to your education records.
 | **Your scores in every game** (points per day and per season, first and last played) and your ranks | Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2) | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
 | **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards, and growth measurement (see §2) | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
 | **Tickets**: your balance and the full history of every ticket earned or spent, with its note (including a staff reason) | Running the ticket economy | You, and admins at your school. Never shown on your profile |
+| **Your streak**: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid | Streaks, freezes, daily tasks and the comeback bonus (see `RETENTION.md`) | Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history |
 | **Your locker**: the items you own and the ones you wear | Cosmetics | What you own: only you. What you wear: on your player card |
 | **Achievements** you unlock, and their points | Rewards and the achievement points scoreboard | A summary (count, points, the 6 most recent) on your profile. The full list: only you |
 | **Workshop submissions**: the drawing, name, description, price, status and review notes, and your sales and earnings | The Workshop | While waiting for review: you and staff. Once approved: everyone browsing your school's shop, with your handle. Sales and earnings: only you |
@@ -131,6 +132,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **A number that replied STOP:** kept on a stop list until that phone texts START, so the stop is
   honored even if the number is removed from the account.
 - **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
+- **Your streak:** kept with your account, one record that each play overwrites.
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
   account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
@@ -227,6 +229,8 @@ notice in the app or email you. When a new game opens, this policy will say what
   - `ECONOMY.md`, `WORKSHOP.md` and ADR-0011: tickets, the append-only ledger, shop, locker,
     achievements, Workshop review and earnings; no real money.
   - `GAMEPLAY.md` and `packages/db/prisma/schema.prisma`: Quad's placements, arcade state and stats.
+  - `RETENTION.md` and `apps/api/src/platform/streaks.ts`: the streak record, freezes, dailies and the
+    comeback bonus.
   - `OBSERVABILITY.md` and `apps/api/src/plugins/access-log.ts`: DC-safe access log; `auth/mail.ts`:
     masked mail log lines.
   - `MODERATION.md` and `apps/api/src/platform/staff.ts`: the two audit logs and content reports.
