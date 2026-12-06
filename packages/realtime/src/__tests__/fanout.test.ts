@@ -133,6 +133,31 @@ describe('PresenceCoalescer', () => {
     presence.close();
   });
 
+  it('coalesces the leaves caused by its own broadcast dropping slow sockets, then corrects the count', () => {
+    const registry = new SubscriptionRegistry();
+    const presence = new PresenceCoalescer(registry, 1000);
+    for (let i = 0; i < 3; i += 1) {
+      const socket = stuckSocket();
+      socket.bufferedAmount = CAP + 1; // already over the cap: the next send drops it
+      const sendRaw = boundedSend(socket, CAP, () => {
+        registry.remove(`slow${i}`);
+        presence.changed('t', 'canvas'); // what the route does on a drop, synchronously
+      });
+      registry.add({ id: `slow${i}`, tenantId: 't', send: (m) => void sendRaw(JSON.stringify(m)) });
+      registry.subscribe(`slow${i}`, 'canvas');
+    }
+    const inbox: ws.ServerToClientMessage[] = [];
+    counted(registry, 'ok', inbox);
+    registry.subscribe('ok', 'canvas');
+
+    presence.changed('t', 'canvas');
+    expect(inbox).toEqual([{ type: 'PresenceUpdated', approximateActive: 4 }]); // one broadcast, not one per drop
+    vi.advanceTimersByTime(1000);
+    expect(inbox.at(-1)).toEqual({ type: 'PresenceUpdated', approximateActive: 1 });
+    expect(inbox).toHaveLength(2);
+    presence.close();
+  });
+
   it('sends nothing after close', () => {
     const registry = new SubscriptionRegistry();
     const presence = new PresenceCoalescer(registry, 1000);

@@ -231,7 +231,7 @@ flowchart TB
 ## 16. Presence Model
 
 - Presence is **approximate**: an estimated count of active participants per canvas, surfaced via `PresenceUpdated`.
-- **Coalesced, not per join**: a join or leave marks the canvas changed. The first change on a quiet canvas broadcasts at once; further changes within the next second collapse into one trailing broadcast carrying the count as of that moment (`PresenceCoalescer`, `@quad/realtime`). Each broadcast costs one send per subscriber, so presence costs O(N) sends per canvas per second however many joins arrive; sending every change to every subscriber made a burst of N joins cost N(N+1)/2. A client's `PresencePing` is answered to that client alone.
+- **Coalesced, not per join**: a join or leave marks the canvas changed. The first change on a quiet canvas broadcasts at once; further changes within the next second collapse into one trailing broadcast carrying the count as of that moment (`PresenceCoalescer`, `@quad/realtime`). Each broadcast costs one send per subscriber, so presence costs O(N) sends per canvas per second however many joins arrive; sending every change to every subscriber made a burst of N joins cost N(N+1)/2. Leaves caused by a broadcast itself (a slow consumer dropped mid-send) fall inside that broadcast's interval, so they collapse into the trailing correction too. A client's `PresencePing` is answered to that client alone.
 - It is **not authoritative for identity** and never enumerates who is present (privacy); it carries **counts/aggregates only**, never `DC2`/`DC3` identity lists.
 - Presence **feeds the cooldown load signal as telemetry** (concurrent-user input to the cooldown, `COOLDOWN.md`), but the cooldown computation/authority lives server-side (`§17`).
 

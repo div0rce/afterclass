@@ -34,7 +34,6 @@ export class PresenceCoalescer {
   }
 
   #flush(key: string, tenantId: string, canvasId: string): void {
-    this.#registry.broadcast(tenantId, canvasId, { type: 'PresenceUpdated', approximateActive: this.#registry.subscriberCount(canvasId) });
     const cooldown: Cooldown = {
       dirty: false,
       timer: setTimeout(() => {
@@ -43,7 +42,10 @@ export class PresenceCoalescer {
       }, this.#intervalMs),
     };
     cooldown.timer.unref?.();
+    // Cool down before sending: a send that drops a slow socket calls changed() synchronously, and
+    // that must mark this canvas dirty (one trailing correction), not start a nested broadcast.
     this.#cooling.set(key, cooldown);
+    this.#registry.broadcast(tenantId, canvasId, { type: 'PresenceUpdated', approximateActive: this.#registry.subscriberCount(canvasId) });
   }
 
   /** Cancel pending broadcasts (server shutdown). */
