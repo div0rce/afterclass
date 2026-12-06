@@ -59,6 +59,13 @@ describe('rivalCopy', () => {
     ]);
   });
 
+  it('says a player moved up when they passed others while being passed', () => {
+    expect(rivalCopy({ passed: 1, was: 3, rank: 2, painted: 0, painters: 0 }, '7 PM EST').lines[0]).toBe(
+      "1 player passed you on Quad's weekly board in the day to 7 PM EST. You are #2 now, up from #3.",
+    );
+    expect(rivalCopy({ passed: 1, was: 2, rank: 2, painted: 0, painters: 0 }, '7 PM EST').lines[0]).toContain('You are still #2.');
+  });
+
   it('uses the painted count alone when nobody passed you', () => {
     expect(rivalCopy({ painted: 10, painters: 1 }, '7 PM EST')).toEqual({
       subject: '10 of your pixels got painted over',

@@ -93,10 +93,14 @@ export function dayEnd(end: Date, timeZone: string): string {
 }
 
 /** The subject and the lines of one rival notice. `until` names when the day ended ("7 PM EST"). */
+/** Where the player stands after being passed. Passing others at the same time can still move them up. */
+const rankLine = (rank: number, was: number): string =>
+  rank > was ? `You are #${n(rank)} now, down from #${n(was)}` : rank < was ? `You are #${n(rank)} now, up from #${n(was)}` : `You are still #${n(rank)}`;
+
 export function rivalCopy(f: RivalFacts, until: string): { subject: string; lines: string[] } {
   const lines: string[] = [];
   if (f.passed && f.rank && f.was) {
-    lines.push(`${plural(f.passed, 'player', 'players')} passed you on Quad's weekly board in the day to ${until}. You are #${n(f.rank)} now, down from #${n(f.was)}.`);
+    lines.push(`${plural(f.passed, 'player', 'players')} passed you on Quad's weekly board in the day to ${until}. ${rankLine(f.rank, f.was)}.`);
   }
   if (f.painted) {
     lines.push(`${plural(f.painted, 'of your pixels was', 'of your pixels were')} painted over in the day to ${until}, by ${plural(f.painters ?? 1, 'other player', 'other players')}.`);
