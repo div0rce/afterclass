@@ -102,23 +102,27 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
   );
 }
 
-function Frame({ children }: { readonly children: ReactNode }): ReactElement {
+// The homepage lives inside this frame too, so moving between it and a room keeps the same bar
+// (and the same signed-in player) instead of building a new one: the bar never flashes. The homepage
+// lays out its own wide shelf, so it skips the room column.
+function Frame({ children, home }: { readonly children: ReactNode; readonly home: boolean }): ReactElement {
   const pathname = usePathname();
   const focused = FOCUSED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   return (
     <>
-      <TopBar focused={focused} />
-      <main className="ac-page">{children}</main>
+      <TopBar focused={focused} home={home} />
+      {home ? children : <main className="ac-page">{children}</main>}
       {focused ? null : <TabBar />}
     </>
   );
 }
 
 export function Shell({ fonts, children }: { readonly fonts: string; readonly children: ReactNode }): ReactElement {
+  const home = usePathname() === '/';
   return (
     <PlayerProvider>
-      <div className={`ac-root ac-app ${fonts}`}>
-        <Frame>{children}</Frame>
+      <div className={`ac-root ${home ? '' : 'ac-app '}${fonts}`}>
+        <Frame home={home}>{children}</Frame>
       </div>
     </PlayerProvider>
   );

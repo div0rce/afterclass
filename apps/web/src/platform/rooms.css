@@ -103,7 +103,8 @@
 }
 
 .ac-nav a {
-  padding: 9px 13px;
+  /* Narrower just past the breakpoint, so all six rooms fit beside the full name and the account. */
+  padding: 9px clamp(6px, 1.2vw - 4px, 13px);
   border-radius: 999px;
   color: var(--dim);
   font-weight: 800;

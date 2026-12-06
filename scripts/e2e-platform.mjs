@@ -183,6 +183,15 @@ try {
   check('the You tab is lit on the hub', (await page.locator('.ac-tabs a[href="/you"]').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
+  // ---- One bar everywhere: leaving Games keeps the same bar, so it never flashes --------------------------
+  await go(page, `${WEB}/`);
+  await page.evaluate(() => {
+    document.querySelector('.ac-tabs').dataset.kept = 'yes';
+  });
+  await page.locator('.ac-tabs a[href="/shop"]').click();
+  await page.waitForURL((url) => url.pathname === '/shop');
+  check('Games to Shop keeps the same bar (no flash)', (await page.locator('.ac-tabs').getAttribute('data-kept')) === 'yes');
+
   // ---- One account across games: the Quad host already knows them --------------------------------------
   await go(page, `${GAME}/canvas`);
   const there = await page.evaluate(async () => (await fetch('/api/v1/account')).json());

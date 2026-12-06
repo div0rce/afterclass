@@ -11,6 +11,7 @@ vi.mock('next/font/google', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/' }));
 const { Landing } = await import('./landing');
+const { Shell } = await import('./shell');
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };
 
@@ -42,7 +43,13 @@ describe('Landing', () => {
   const WEEK1 = Date.parse('2026-12-01T22:00:00Z');
   const DAY = 86_400_000;
   const games = loadGames({ ...env, AFTERCLASS_WEEK1_AT: '2026-12-01T22:00:00Z' });
-  const render = (now: number, list: readonly GameDefinition[] = games) => renderToStaticMarkup(<Landing lineup={lineup(list, now)} now={now} />);
+  // As the app renders it: inside the Afterclass shell, which brings the bar and the tab bar.
+  const render = (now: number, list: readonly GameDefinition[] = games) =>
+    renderToStaticMarkup(
+      <Shell fonts="">
+        <Landing lineup={lineup(list, now)} now={now} />
+      </Shell>,
+    );
   const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
   /** Links inside the games themselves (the hero and the shelf), not the bars around them. */
   const gameHrefs = (html: string) => hrefs(html.slice(html.indexOf('<main'), html.indexOf('</main>')));
