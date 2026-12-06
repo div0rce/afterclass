@@ -60,7 +60,8 @@ describe('Landing', () => {
     for (const room of ['/shop', '/scores', '/friends', '/guilds', '/events']) expect(bar).toContain(`href="${room}"`);
     expect(bar).toContain('aria-current="page"'); // Games is lit on the homepage
     const tabs = html.slice(html.indexOf('<nav class="ac-tabs"'));
-    for (const label of ['Games', 'Shop', 'Scores', 'Friends', 'Sign in']) expect(tabs).toContain(label);
+    for (const label of ['Games', 'Shop', 'Scores', 'Friends', 'You']) expect(tabs).toContain(label);
+    expect(tabs).toContain('href="/you"'); // visitors reach every other room from the You hub
   });
 
   it('features live Quad with PLAY NOW pointing at its subdomain', () => {

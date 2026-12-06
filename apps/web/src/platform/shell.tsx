@@ -1,66 +1,30 @@
 'use client';
 
 // apps/web — the frame around every Afterclass room: the wordmark, the rooms, your tickets and you.
-// On a phone the rooms move to a tab bar under your thumb.
-import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
+// On a phone the rooms move to a tab bar under your thumb. Everything that is yours (and every room
+// the bar has no space for) is on one page, /you, that the You tab and your avatar both open: no menus.
+import type { ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { api } from './api';
+import { usePathname } from 'next/navigation';
 import { Avatar, Sprite } from './pixels';
 import { PlayerProvider, usePlayer, type Player } from './player';
-import { ROOMS, roomOfPath, type RoomKey } from './rooms';
+import { AVATAR_YOU, ROOMS, TAB_YOU, roomOfPath, type RoomKey } from './rooms';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
 const BAR: readonly RoomKey[] = ['games', 'shop', 'scores', 'friends', 'guilds', 'events'];
 const TABS: readonly RoomKey[] = ['games', 'shop', 'scores', 'friends'];
-const MENU: readonly RoomKey[] = ['locker', 'achievements', 'guilds', 'events', 'invite', 'workshop', 'settings'];
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start'];
 
-function AccountMenu({ player }: { readonly player: Player }): ReactElement {
-  const menu = useRef<HTMLDivElement>(null);
-  const pathname = usePathname();
-  const router = useRouter();
-  const { refresh } = usePlayer();
-  async function signOut(): Promise<void> {
-    await api('POST', '/api/v1/auth/signout');
-    menu.current?.hidePopover();
-    await refresh();
-    router.push('/');
-  }
-  // Following a link inside the menu should put it away.
-  useEffect(() => {
-    if (menu.current?.matches(':popover-open')) menu.current.hidePopover();
-  }, [pathname]);
-  const staff = player.role !== 'participant';
-  return (
-    <>
-      <button type="button" className="ac-me" popoverTarget="ac-account" aria-label={`Your account, @${player.card.handle}`}>
-        <Avatar card={player.card} size={40} />
-      </button>
-      <div id="ac-account" ref={menu} popover="auto" className="ac-menu">
-        <Link className="ac-menu-me" href={`/u/${encodeURIComponent(player.card.handle)}`}>
-          <Avatar card={player.card} size={48} />
-          <span>
-            <strong>@{player.card.handle}</strong>
-            <span>See your profile</span>
-          </span>
-        </Link>
-        <nav aria-label="Your account">
-          {[...MENU, ...(staff ? (['admin'] as const) : [])].map((key) => (
-            <Link key={key} href={ROOMS[key].href} style={roomStyle(key)}>
-              <Sprite name={ROOMS[key].icon} size={18} />
-              {ROOMS[key].label}
-            </Link>
-          ))}
-        </nav>
-        <button type="button" className="ac-menu-out" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      </div>
-    </>
-  );
+type Current = { 'aria-current'?: 'page' | 'true' };
+
+/** How a link to /you is lit: the hub itself, a room it opens, or your own profile. */
+function youCurrent(pathname: string, player: Player | null | undefined, rooms: readonly RoomKey[]): Current {
+  const here = roomOfPath(pathname);
+  if (here === 'you') return { 'aria-current': 'page' };
+  const own = player ? pathname === `/u/${encodeURIComponent(player.card.handle)}` : false;
+  return own || (here !== null && rooms.includes(here)) ? { 'aria-current': 'true' } : {};
 }
 
 /** Your tickets, your notifications and you (or a way to sign in). */
@@ -83,7 +47,9 @@ export function BarEnd(): ReactElement | null {
         <Sprite name="bell" size={20} />
         {player.unread > 0 ? <span className="ac-bell-dot" /> : null}
       </Link>
-      <AccountMenu player={player} />
+      <Link className="ac-me" href="/you" aria-label={`You, @${player.card.handle}`} {...youCurrent(pathname, player, AVATAR_YOU)}>
+        <Avatar card={player.card} size={40} />
+      </Link>
     </>
   );
 }
@@ -93,7 +59,6 @@ export function TabBar(): ReactElement {
   const pathname = usePathname();
   const { player } = usePlayer();
   const here = roomOfPath(pathname);
-  const me = player ? `/u/${encodeURIComponent(player.card.handle)}` : '/signin';
   return (
     <nav className="ac-tabs" aria-label="Rooms">
       {TABS.map((key) => (
@@ -102,9 +67,9 @@ export function TabBar(): ReactElement {
           {ROOMS[key].label}
         </Link>
       ))}
-      <Link href={me} style={roomStyle('account')} {...(player && pathname === me ? ({ 'aria-current': 'page' } as const) : {})}>
+      <Link href="/you" style={roomStyle('you')} {...youCurrent(pathname, player, TAB_YOU)}>
         <Sprite name="person" size={22} />
-        {player ? 'You' : 'Sign in'}
+        You
       </Link>
     </nav>
   );
