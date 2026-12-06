@@ -118,6 +118,27 @@ flowchart LR
 
 ---
 
+## Afterclass phases *(owner plan, 2026-12-06)*
+
+Afterclass is the platform above Quad (ADR-0011). The owner's plan stages its work in phases. Each phase is product capability; the PRs that build it live in `MILESTONES.md`. Every engagement or money feature follows ADR-0015.
+
+| Phase | Goal | Capabilities |
+| --- | --- | --- |
+| 0 · Charter | Record the decisions the rest depends on | ADR-0013 (paid features, sponsorship, labelled ads), ADR-0014 (creator marketplace), ADR-0015 (engagement and monetization standard), ADR-0016 (course guilds). `NG-CRYPTO` and `NG-NFT` unchanged. |
+| 1 · Quad correctness | The game counts and serves correctly under failure | Placements continue when the cache fails; the rules loader falls back to documented defaults; a Burst counts as one play everywhere; the rule catalogue maps to named tests. |
+| 2 · Reliability | Survive a campus push | Real-time fan-out with backpressure; synthetic load users kept out of scores; a load test to 1,000 sockets; off-host backups with a restore drill; a status page that stays up when the host is down. |
+| 3 · Measurement | Know what works | Funnel and cohort retention, referral attribution, a staff growth page with honest intervals, an experiment register, a read-only ops view. |
+| 4 · Growth loop | Players bring players | Share images and invite landing pages, the ambassador program, real players-now counts and live windows, a growth announcer. |
+| 5 · Retention | Reasons to come back | Streaks with earned or bought freezes, expiring dailies, comeback bonuses, rival pushes and campus rivalry, a term-driven LiveOps calendar, a new daily puzzle game. |
+| 6 · Money | Income without selling power | Afterclass+, cosmetics, starter pack, season pass, limited drops with true counts, personalized offers, 18+ attestation at checkout (ADR-0013). Needs the owner's payments account. |
+| 7 · Ads and sponsorship | Labelled ads and sponsors | "Presented by" sponsor slots (no alcohol or gambling), rewarded ads and labelled interstitials, none for subscribers (ADR-0013). Needs an ad-network account. |
+| 8 · Creator marketplace | Creators earn from their work | Ticket-priced Workshop listings in escrow with self-trade defenses (ADR-0014); cash payouts later, under their own ADR. |
+| 9 · Intelligence sidecars | Assist staff and players | Local model pre-screening and blurbs, a staff policy assistant, secret encryption, duo pairing, replay determinism checks. |
+
+Course guilds (ADR-0016) follow the campus calendar work. Stretch work waits until the levers above have shown value.
+
+---
+
 ## What this roadmap deliberately omits
 
 - **Dates/commitments** beyond illustrative term anchoring, owned by `LAUNCH_PLAN.md`.
@@ -130,7 +151,7 @@ flowchart LR
 
 - **Path:** `docs/ROADMAP.md`
 - **Purpose:** Product-level staging of user-facing capability (deep-before-broad), with product readiness gates between stages.
-- **Dependencies:** `docs/PRODUCT.md` (`P-FEAT-*`, `P-POST-*`, `P-AC-*`), `docs/PRINCIPLES.md`, `docs/NON_GOALS.md`. **Feeds:** `LAUNCH_PLAN.md` (readiness/go-no-go), and later `MILESTONES.md` (engineering sequencing).
+- **Dependencies:** `docs/PRODUCT.md` (`P-FEAT-*`, `P-POST-*`, `P-AC-*`), `docs/PRINCIPLES.md`, `docs/NON_GOALS.md`, ADR-0013 to ADR-0016 (Afterclass phases). **Feeds:** `LAUNCH_PLAN.md` (readiness/go-no-go), and later `MILESTONES.md` (engineering sequencing).
 - **Acceptance checklist:** ☑ product-level only (no engineering milestones) ☑ stages with goals + capabilities + readiness gates ☑ deep-before-broad thesis explicit ☑ `P-*` IDs cited ☑ no versions/architecture ☑ tenant-neutral (Rutgers = tenant #1) ☑ explicitly defers dates to LAUNCH_PLAN and sequencing to MILESTONES.
 - **Open questions:** first-term timing (→ `LAUNCH_PLAN.md`); term-cadence generalization (`P-Q-4`); cross-tenant showcase scope (post-MVP).
 - **Next recommended:** `docs/LAUNCH_PLAN.md` (this batch).

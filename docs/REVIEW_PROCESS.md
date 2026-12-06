@@ -28,12 +28,13 @@ Review is the gate that keeps every merge spec-linked, tested, documented, and d
 - [ ] **Security/performance impacts considered** (`SECURITY.md`/`PERFORMANCE.md`; gates where relevant).
 - [ ] **Tenant neutrality preserved** (no hardcoded tenant; config-driven).
 - [ ] **No forbidden patterns** (`CODE_QUALITY.md` §5) / fitness checks pass.
+- [ ] **Engagement and monetization standard met** (ADR-0015): every displayed count, deadline and price is real and tested; cancel, unsubscribe and SMS opt-in rules hold; ads labelled; no money for chance.
 
 ## 5. Required Evidence in PR Summary
 Files changed · milestone/spec link · contracts touched · **test commands + results** · security/perf notes · doc/spec diffs (for contract changes) · risks · follow-ups. **No hidden background work; no fabricated results** (`PROC-INV-10/11`).
 
 ## 6. Rejection Reasons
-Missing/failing tests · missing or contradicted docs/specs · architecture drift (any `CODE_QUALITY.md` §5 / fitness violation) · scope creep / oversized PR · contract change without ADR (where required) · unverifiable claims (no evidence) · tenant hardcoding · security/perf regression. **Any single one is sufficient to reject.**
+Missing/failing tests · missing or contradicted docs/specs · architecture drift (any `CODE_QUALITY.md` §5 / fitness violation) · scope creep / oversized PR · contract change without ADR (where required) · unverifiable claims (no evidence) · tenant hardcoding · security/perf regression · a feature that crosses the ADR-0015 line. **Any single one is sufficient to reject.**
 
 ## 7. Reviewer-Engineer Responsibilities
 The reviewer (`process/review-guidelines.md`, Phase 4) independently verifies the §4 checklist, re-runs/inspects evidence, checks invariants across the touched subsystems, and rejects with specific, actionable reasons. The reviewer is **independent** of the implementing engineer.
