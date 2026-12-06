@@ -108,11 +108,16 @@ describe('a load-test account\'s plays', () => {
     await platformRepo.scores.recountQuad();
     expect(await prisma.gameDay.count({ where: { userId: bot.userId } })).toBe(0);
 
-    // Even a tally written straight to the table stays off the boards.
+    // Even tallies written straight to the tables stay off the boards: the day tally (week boards,
+    // guild scores) and the season tally (season and all-time boards).
     await prisma.gameDay.create({ data: { userId: bot.userId, gameId: 'quad', day: new Date(), tenantId: TENANT_ID, score: 99 } });
-    const board = await call<contracts.ScoresResponse>(world, ana, 'GET', '/api/v1/scores?board=quad.placed&period=all', undefined, { host: GAME_HOST });
-    expect(board.status, board.raw).toBe(200);
-    expect(board.body.rows.map((r) => r.card?.handle)).toEqual(['ana']);
+    await prisma.gameParticipation.create({ data: { userId: bot.userId, gameId: 'quad', instanceId: canvasId, tenantId: TENANT_ID, score: 99 } });
+    // Its pixels on the canvas do not put it on "Still standing" either.
+    for (const query of ['quad.placed&period=week', 'quad.placed&period=season', 'quad.placed&period=all', 'quad.standing&period=season']) {
+      const board = await call<contracts.ScoresResponse>(world, ana, 'GET', `/api/v1/scores?board=${query}`, undefined, { host: GAME_HOST });
+      expect(board.status, board.raw).toBe(200);
+      expect(board.body.rows.map((r) => r.card?.handle), query).toEqual(['ana']);
+    }
 
     // "x% of players" is a share of real players.
     expect(await platformRepo.progress.activePlayers(TENANT_ID)).toBe(1);
