@@ -120,7 +120,7 @@ export interface EventSession {
   members(entryId: string): Promise<string[]>;
   /**
    * Store every guild entry's roster as it stands now (members who joined by the close), once:
-   * later calls change nothing. Taken when registration has closed, and when an event ends early.
+   * later calls change nothing. Taken when registration has closed; before the close it does nothing.
    */
   storeRosters(now: Date): Promise<void>;
   pay(input: LedgerInput, now: Date): Promise<LedgerResult>;
@@ -177,6 +177,8 @@ function session(tx: Tx, event: EventRow): EventSession {
       return rows.map((r) => r.user_id);
     },
     async storeRosters(now) {
+      // Not before the close: a refused early finalize must not end registration.
+      if (now < event.registrationClosesAt) return;
       const done = await tx.event.updateMany({ where: { id: event.id, rosteredAt: null }, data: { rosteredAt: now } });
       if (done.count === 0) return;
       // Every guild entry, whatever its status: one put back later keeps the roster it had.

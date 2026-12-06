@@ -1110,6 +1110,29 @@ describe('only staff', () => {
     expect((await finalize(slug, admin)).status).toBe(200);
   });
 
+  it('do not run a guild event their old guild is in, once its roster holds them', async () => {
+    const slug = await publish({ entryKind: 'guild' });
+    const owls = await foundGuild(ana, 'Night Owls', 'OWL');
+    await joinGuild(mod, owls);
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    goto(CLOSED);
+    await world.app.runEvents?.();
+    // Leaving after the close does not take them off the roster the prizes follow.
+    expect((await call(world, mod, 'POST', '/api/v1/guilds/leave')).status).toBe(200);
+    goto(OVER);
+    expect((await finalize(slug)).status).toBe(403);
+    expect((await finalize(slug, admin)).status).toBe(200);
+  });
+
+  it('keep registration open when a finalize comes too early', async () => {
+    const slug = await publish();
+    goto(OPEN);
+    expect((await finalize(slug, admin)).status).toBe(409);
+    expect(await prisma.event.findFirstOrThrow({ select: { rosteredAt: true } })).toEqual({ rosteredAt: null });
+    expect((await enter(ana, slug)).status).toBe(201);
+  });
+
   it('can cancel a draft without players ever seeing it', async () => {
     const slug = (await create()).body.slug;
     expect((await call(world, admin, 'POST', `/api/v1/staff/events/${slug}/cancel`, { reason: 'Never mind.' })).status).toBe(200);

@@ -172,11 +172,12 @@ describe('the battery', () => {
   });
 
   it('brings every spent charge back one cooldown after it was spent, all of them side by side', async () => {
-    await start({ cooldownMs: 600 });
+    // Long enough that three requests on a slow machine finish well inside one cooldown.
+    await start({ cooldownMs: 3000 });
     const ana = await signIn(world, 'ana');
     for (let i = 0; i < 3; i++) await put(ana, i, 0);
     expect((await put(ana, 3, 0)).status).toBe(429);
-    await sleep(700);
+    await sleep(3100);
     // One cooldown later all three are back, not the first of three.
     expect((await state(ana)).me).toMatchObject({ charges: 3, refills: [], nextChargeAt: null });
     for (let i = 3; i < 6; i++) expect((await put(ana, i, 0)).status).toBe(201);

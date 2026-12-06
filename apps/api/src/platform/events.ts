@@ -745,8 +745,13 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
 
   /** Whether this staff member is in the event, themselves or through their guild: they may not run it. */
   async function inEvent(s: EventSession, userId: string): Promise<boolean> {
-    const guild = s.event.entryKind === 'guild' ? await s.guildOf(userId) : null;
-    return (await s.entries()).some((e) => e.status !== 'withdrawn' && (e.userId === userId || (guild !== null && e.guildId === guild.guildId)));
+    const entries = (await s.entries()).filter((e) => e.status !== 'withdrawn');
+    if (entries.some((e) => e.userId === userId)) return true;
+    if (s.event.entryKind !== 'guild') return false;
+    // In an entered guild now, or on a roster its entry keeps (prizes follow the roster, so does this).
+    const guild = await s.guildOf(userId);
+    for (const e of entries) if (e.guildId && (e.guildId === guild?.guildId || (await s.members(e.id)).includes(userId))) return true;
+    return false;
   }
 
   /** Everyone in a published event, read under its lock: each entrant, and each entered guild's members. */

@@ -60,7 +60,7 @@ A player may withdraw until registration closes, and may enter again while it is
 
 A solo entry counts toward the entrant's `event.enter` achievement; a guild entry counts for every member on the guild's roster by registration close (`ACHIEVEMENTS.md` §3).
 
-**A guild entry's roster** is stored when registration closes (`event_entry_members`): the first timed pass after the close writes, under the event's lock and in one transaction with a bracket's draw, every member who joined by then, and marks the event `rostered_at`. Score, prizes, notices and achievements read that stored roster from then on, so a member who leaves, is removed, or leaves and joins again after the close stays in the event, and anyone who joins later is not. Until it is stored, the guild's members who joined by the close stand in for it. Once it is stored the event takes no new entry, whatever the entering server's clock says. Finalizing or cancelling stores it too, in case no pass has run since the close.
+**A guild entry's roster** is stored when registration closes (`event_entry_members`): the first timed pass after the close writes, under the event's lock and in one transaction with a bracket's draw, every member who joined by then, and marks the event `rostered_at`. Score, prizes, notices and achievements read that stored roster from then on, so a member who leaves, is removed, or leaves and joins again after the close stays in the event, and anyone who joins later is not. Until it is stored, the guild's members who joined by the close stand in for it. Once it is stored the event takes no new entry, whatever the entering server's clock says. Finalizing or cancelling after the close stores it too, in case no pass has run since; before the close nothing is stored, so a refused early finalize leaves registration open.
 
 ## 4. Leaderboard events
 
@@ -119,7 +119,7 @@ Prizes are at most 8 places, each tickets (up to 100,000 per player), a catalog 
 | Report a bracket match | moderator | `event.report` |
 | Make results final | moderator | `event.finalize` |
 
-A staff member who is in an event, themselves or through their guild, cannot disqualify, forfeit or put back its entries, report its matches or make its results final (`403`). Another staff member does it. Putting an entry back is refused (`409`) when the event is full.
+A staff member who is in an event, themselves, through their guild, or on a guild roster it stored (leaving the guild afterwards does not change that), cannot disqualify, forfeit or put back its entries, report its matches or make its results final (`403`). Another staff member does it. Putting an entry back is refused (`409`) when the event is full.
 
 A published event cannot be edited: it is what players signed up for. To change one, cancel it and publish another.
 
