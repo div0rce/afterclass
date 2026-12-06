@@ -2,6 +2,7 @@
 // and that their plays reach the canvas and nothing else. The last test runs the socket load harness
 // (scripts/load/socket-load.mjs) in its local mode against this app, as CI does at small N.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
 import type { platform as contracts } from '@quad/core';
 import { runLoad, refuseTarget } from '../../../../scripts/load/socket-load.mjs';
 import { GAME_HOST, TENANT_ID, call, makeWorld, place, platformRepo, prisma, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
@@ -144,6 +145,42 @@ describe('a load-test account\'s plays', () => {
     expect(stats.participants).toBe(1);
     expect(stats.topPlacers.map((t) => t.handle)).toEqual(['ana']);
   });
+});
+
+describe('the live count', () => {
+  /** Open the game and subscribe, as the page does; resolves once the server has counted it. */
+  function openGame(port: number, cookie?: string): Promise<WebSocket> {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/api/v1/canvas/current/ws`, { headers: { host: GAME_HOST, origin: `http://${GAME_HOST}`, ...(cookie ? { cookie } : {}) } });
+    return new Promise((resolve, reject) => {
+      socket.once('open', () => socket.send(JSON.stringify({ type: 'SubscribeCanvas', canvasId })));
+      socket.on('message', (raw) => {
+        if ((JSON.parse(raw.toString()) as { type: string }).type === 'CanvasSubscribed') resolve(socket);
+      });
+      socket.once('error', reject);
+    });
+  }
+
+  it('counts real signed-in players once each, never load-test accounts or signed-out viewers', async () => {
+    await world.app.listen({ port: 0, host: '127.0.0.1' });
+    const address = world.app.server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    const real = [ana, ...(await Promise.all(['ben', 'cyd', 'dee', 'eli'].map((n) => signIn(world, n))))];
+    const bots = await Promise.all(['bot-1', 'bot-2', 'bot-3'].map((n) => syntheticPlayer(n)));
+    // Four real players, ana in two tabs, three load-test accounts and two signed-out viewers.
+    const sockets = await Promise.all([...real.slice(0, 4), ana, ...bots].map((p) => openGame(port, p.cookie)).concat([openGame(port), openGame(port)]));
+    const quadLive = async (host: string) => {
+      const res = await world.app.inject({ method: 'GET', url: '/api/v1/games/live', headers: { host } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as contracts.LiveGamesResponse).games.find((g) => g.id === 'quad');
+    };
+    // Four real players are under Quad's minimum of five: no number, though the bots would make seven.
+    expect((await quadLive(GAME_HOST))?.here).toBeNull();
+    sockets.push(await openGame(port, real[4]?.cookie));
+    await new Promise((r) => setTimeout(r, 5_100)); // past the read cache
+    expect((await quadLive(GAME_HOST))?.here).toBe(5);
+    expect((await quadLive('afterclass.localhost'))?.here).toBe(5);
+    for (const socket of sockets) socket.close();
+  }, 20_000);
 });
 
 describe('socket load harness', () => {

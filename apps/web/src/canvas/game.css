@@ -175,7 +175,13 @@ html:has(.quad-game) {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   pointer-events: auto;
+}
+/* The player's chip and the menu keep their size; the live line gives way. */
+.quad-game-hud > :last-child,
+.quad-hud--menu {
+  flex: none;
 }
 .quad-hud {
   display: inline-flex;
@@ -194,6 +200,20 @@ html:has(.quad-game) {
 /* Status, not a control: a press on it goes through to the board. */
 .quad-hud--live {
   pointer-events: none;
+  min-width: 0;
+  max-width: 100%;
+}
+/* The live count or next live hour, after LIVE; it is the part that gives on a narrow phone. */
+.quad-live-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.quad-live-now::before {
+  content: '· ';
+  color: var(--muted-tag);
 }
 .quad-hud--menu {
   cursor: pointer;

@@ -49,6 +49,7 @@ import { Battery, EventBanner, HowItWorks, PowerupSlots } from './game-hud';
 import { QUAD_TUTORIAL_VERSION, QuadTutorial } from './quad-tutorial';
 import { play, setSoundOn, soundOn, subscribeSound, unlock } from './sound';
 import { useGame } from './use-game';
+import { LiveNow } from '@/platform/live-client';
 
 const SCALE_MIN = 1; // the whole board fits the stage
 const TAP_CELL_PX = 16; // a finger can't single out a cell drawn smaller than this
@@ -1227,6 +1228,8 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
       {/* Steady while connected; only loading blinks, so a dot caught mid-blink never reads as a dropped line. */}
       <span className={loadState === 'loading' ? 'quad-dot quad-blink' : 'quad-dot'} style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
       <span>{loadState === 'ready' ? 'LIVE' : loadState === 'error' ? 'OFFLINE' : 'LOADING'}</span>
+      {/* A real count of signed-in players here, or the next live hour; nothing below Quad's minimum. */}
+      <LiveNow gameId="quad" className="quad-live-now" short />
     </span>
   );
   // Over the stage on a phone; in the rail's top bar at a desk, where nothing floats over the board.

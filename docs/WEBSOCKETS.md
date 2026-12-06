@@ -231,6 +231,7 @@ flowchart TB
 
 - Presence is **approximate**: an estimated count of active participants per canvas, surfaced via `PresenceUpdated`.
 - It is **not authoritative for identity** and never enumerates who is present (privacy); it carries **counts/aggregates only**, never `DC2`/`DC3` identity lists.
+- Outside the socket, `GET /api/v1/games/live` reports an aggregate built from the same registry: distinct signed-in, non-synthetic accounts with a canvas open, per campus or for all campuses, hidden below the game's minimum (`GAMEPLAY.md` §11a). Anonymous viewers count toward `PresenceUpdated` but not toward that figure.
 - Presence **feeds the cooldown load signal as telemetry** (concurrent-user input to the cooldown, `COOLDOWN.md`), but the cooldown computation/authority lives server-side (`§17`).
 
 ---

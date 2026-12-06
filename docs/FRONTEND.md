@@ -262,6 +262,10 @@ A new account is sent here after sign-in (`afterSignIn`, `src/auth/auth-client.t
 
 Nothing is behind a menu. On a phone the tab bar holds Games, Shop, Scores, Friends and You; the top bar holds your tickets (the shop), the bell (notifications) and your avatar. The You tab and the avatar are the same link: `/you`, a page that lays out every other room as a tile (§4). So every room is one tap away (a tab, the bell) or two (You, then its tile), and always in sight. The You tab stays lit in every room the hub opens and on your own profile (`TAB_YOU` in `src/platform/rooms.ts`); on wide screens the bar adds Guilds and Events, and the avatar gets a ring in the rooms only the hub reaches (`AVATAR_YOU`). A visitor sees the same tabs, with You leading to the same map and a way to sign in; a room that needs an account asks for one when opened. `/signin` and `/start` show no rooms or tabs.
 
+### 9d. Live line
+
+A playable game's card on the homepage, the hero, and the LIVE light in the game carry one short line from `GET /api/v1/games/live` (`src/platform/live-client.tsx`, words in `src/platform/live.ts`): "12 here now" when the server sent a count, else the next live window ("Live tonight 9–10 PM EST", "Live tomorrow…", "Live Mon…"), else nothing. During a window the card is lit with a green ring and the line says "Live hour now, till 10 PM". The line is loaded in the browser only, never server-rendered or written into a link preview, and is absent until it loads and when there is nothing true to say. Times are in the viewer's time zone (campus time as the fallback). Who is counted and why is `GAMEPLAY.md` §11a. The game's LIVE light carries the short form ("14 here", "next 9 PM", "next tmrw 9 PM", "live hour"; the full sentence is its tooltip), and on a narrow phone it is the part of the bar that gives way (ellipsis) before the menu or the player's chip.
+
 ## 10. Accessibility (Canvas-Heavy App)
 
 A pixel canvas is inherently opaque to assistive tech, so the frontend provides accessible **parallels** (target: WCAG AA; detailed bar in `TESTING.md`/`specs/ui`):
