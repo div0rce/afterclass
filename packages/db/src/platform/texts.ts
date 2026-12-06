@@ -343,7 +343,7 @@ export function texts(db: Db) {
         if ((await tx.user.count({ where: { phoneE164: row.phone_e164, NOT: { id: userId } } })) > 0) return { kind: 'taken' as const };
         await tx.user.update({ where: { id: userId }, data: { phoneE164: row.phone_e164, phoneVerifiedAt: now } });
         if (input.reward <= 0) return { kind: 'ok' as const, rewarded: 0 };
-        const paid = await applyLedger(tx, { userId, delta: input.reward, kind: 'phone.verified', idempotencyKey: 'phone:verified' }, undefined, now);
+        const paid = await applyLedger(tx, { userId, delta: input.reward, kind: 'phone.verified', memo: 'Verified your phone', idempotencyKey: 'phone:verified' }, undefined, now);
         return { kind: 'ok' as const, rewarded: paid.kind === 'applied' ? paid.delta : 0 };
       });
     } catch (e) {

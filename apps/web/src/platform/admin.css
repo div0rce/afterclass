@@ -8,6 +8,9 @@
 }
 
 .ad-crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   text-underline-offset: 3px;
 }
 
@@ -382,7 +385,7 @@ a.ad-door:active {
 
 .ad-counts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 6px;
   margin: 0;
 }
@@ -406,6 +409,11 @@ a.ad-door:active {
   font-size: 1.15rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+.ad-counts dd.ad-counts-note {
+  color: var(--dim);
+  font-size: 0.78rem;
 }
 
 .ad-estimate {

@@ -401,7 +401,8 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const [armed, setArmed] = useState<number | null>(null); // the slot of the power-up the button will use
   const armedKind = armed !== null ? (me?.powerups[armed] ?? null) : null;
   const liveBanner = g && serverNow ? eventBanner(g.events, serverNow) : null;
-  const hasBanner = liveBanner !== null;
+  const paused = g?.rules.enabled === false;
+  const hasBanner = liveBanner !== null || paused;
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const howRef = useRef<HTMLDialogElement>(null);
   const sound = useSyncExternalStore(subscribeSound, soundOn, () => true);
@@ -1214,7 +1215,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   );
   const pendingHex = pendingColor !== null && dims ? colorHexForValue(dims.palette, pendingColor, EMPTY_HEX) : undefined;
   const look = shield
-    ? `Shielded: nobody can paint here for ${formatCountdown(shield.endsAt - serverNow)}`
+    ? `Shielded · ${formatCountdown(shield.endsAt - serverNow)}`
     : selected && keyboardQuickLook?.key === `${selected.x},${selected.y}`
       ? keyboardQuickLook.label
       : '';
@@ -1223,7 +1224,8 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const nav = mainNav('canvas');
   const live = (
     <span className="quad-hud quad-hud--live">
-      <span className="quad-dot quad-blink" style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
+      {/* Steady while connected; only loading blinks, so a dot caught mid-blink never reads as a dropped line. */}
+      <span className={loadState === 'loading' ? 'quad-dot quad-blink' : 'quad-dot'} style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
       <span>{loadState === 'ready' ? 'LIVE' : loadState === 'error' ? 'OFFLINE' : 'LOADING'}</span>
     </span>
   );
@@ -1411,8 +1413,9 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
             )}
           </div>
 
-          <EventBanner banner={liveBanner} {...(zone ? { onShowZone: showZone } : {})} />
-          {ticker('quad-ticker')}
+          <EventBanner banner={liveBanner} paused={paused} {...(zone ? { onShowZone: showZone } : {})} />
+          {/* A picked cell may sit under the corner: the ticker steps aside while one is picked. */}
+          {selected ? null : ticker('quad-ticker')}
           {!roomy && zoom}
           <p role="status" aria-live="polite" className="quad-toast">
             {status}
@@ -1618,10 +1621,11 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
           {selected && dims && (roomy || storyOpen) && (
             <div className="quad-pixel-story">
               <span className="quad-eyebrow">Pixel story</span>
-              <PixelInspector key={`${selected.x},${selected.y}`} x={selected.x} y={selected.y} palette={dims.palette} />
-              <div className="quad-report-slot">
-                <ReportControl key={`${selected.x},${selected.y}`} x={selected.x} y={selected.y} />
-              </div>
+              <PixelInspector key={`${selected.x},${selected.y}`} x={selected.x} y={selected.y} palette={dims.palette}>
+                <div className="quad-report-slot">
+                  <ReportControl x={selected.x} y={selected.y} />
+                </div>
+              </PixelInspector>
             </div>
           )}
 

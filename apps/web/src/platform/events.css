@@ -48,13 +48,14 @@
   place-content: center;
   justify-items: center;
   gap: 8px;
-  padding: 10px 6px;
+  padding: 10px 10px 10px 8px;
   border-right: 3px dashed var(--night);
   background: var(--deck-2);
   color: var(--paper);
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  text-align: center;
   text-transform: uppercase;
 }
 
@@ -217,10 +218,10 @@
   list-style: none;
 }
 
+/* A stepper, not tabs: a bar over each stage, lit up to where the event is. Nothing here is pressed. */
 .ev-track li {
-  padding: 8px 4px;
-  border-radius: 8px;
-  background: var(--night);
+  padding: 8px 4px 0;
+  border-top: 5px solid var(--night);
   color: #6f76a8;
   font-size: 0.8rem;
   font-weight: 800;
@@ -230,13 +231,13 @@
 }
 
 .ev-track li[data-done] {
-  background: var(--deck-2);
+  border-color: var(--deck-2);
   color: var(--paper);
 }
 
 .ev-track li[aria-current] {
-  background: var(--room);
-  color: var(--room-ink);
+  border-color: var(--room);
+  color: var(--paper);
 }
 
 .ev-clock {
@@ -293,6 +294,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
+}
+
+/* Withdrawing is quiet, but still a full thumb tall. */
+.ev-entry .ac-btn {
+  min-height: 44px;
 }
 
 /* The one thing to do here: as wide as the thumb can reach, and taller than any other button. */

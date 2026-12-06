@@ -18,7 +18,8 @@ import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, Tickets, roomSty
 import { KIND_LABEL } from './wardrobe';
 
 const count = (n: number): string => n.toLocaleString('en-US');
-const usd = (n: number): string => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 });
+/** Cents, always two places; a fraction of a cent reads as under one. */
+const usd = (n: number): string => (n > 0 && n < 0.01 ? '<$0.01' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const percent = (rate: number | null): string => (rate === null ? 'too few to say' : `${(rate * 100).toFixed(1)}%`);
 /** A username as typed: with or without the @, any case. */
 const handleOf = (typed: string): string => typed.trim().replace(/^@/, '').toLowerCase();
@@ -274,7 +275,7 @@ const DOORS: readonly Door[] = [
   { key: 'events', href: '/admin/events', label: 'Events', what: 'Set one up, run it, make its results final.', icon: 'flag', room: 'events' },
   { key: 'tickets', href: '/admin/tickets', label: 'Tickets', what: "A player's ledger. Grant, take back, refund.", icon: 'ticket', room: 'shop', admin: true },
   { key: 'scores', href: '/admin/scores', label: 'Scores', what: 'Who is off the boards, and why.', icon: 'trophy', room: 'scores' },
-  { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'flag', room: 'schools' },
+  { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'shield', room: 'schools' },
   { key: 'texts', href: '/admin/texts', label: 'Texts', what: 'What was sent and what it cost. Estimates.', icon: 'mail', room: 'invite', admin: true },
   { key: 'quad', href: '/moderation/quad', label: 'Quad rules', what: 'The emergency switch, events, abilities and their numbers.', icon: 'gear', room: 'games', admin: true, game: true },
   { key: 'activity', href: '/admin/activity', label: 'Activity', what: 'Everything staff did here, newest first.', icon: 'clock', room: 'admin' },
@@ -1030,6 +1031,9 @@ const DAYS: ReadonlyArray<{ readonly value: string; readonly label: string }> = 
 /** "eventStarting" as "Event starting". */
 const words = (kind: string): string => kind.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase()).replace(/ ./g, (c) => c.toLowerCase());
 
+/** Why a text was held back, finishing "Not sent: 2 …". */
+const HELD: Readonly<Record<string, string>> = { no_phone: 'had no phone', stopped: 'had replied STOP', category_off: 'had this kind off' };
+
 function TextsDesk(): ReactElement {
   const [days, setDays] = useState('30');
   const stats = useApi<platform.StaffTextStatsResponse>(`/api/v1/staff/texts/stats?days=${days}`);
@@ -1063,42 +1067,48 @@ function TextsDesk(): ReactElement {
                   .filter((kind) => kind.requested > 0)
                   .map((kind) => {
                     const held = Object.entries(kind.suppressed).filter(([, n]) => n > 0);
+                    // A code text carries no link, and nobody is meant to come back because of one.
+                    const code = kind.kind === 'verify_code';
+                    const tiles: ReadonlyArray<readonly [string, string, string?]> = [
+                      ['Asked for', count(kind.requested)],
+                      ['Sent', count(kind.sent)],
+                      ['Delivered', count(kind.delivered)],
+                      ['Failed', count(kind.failed)],
+                      ...(code ? [] : [['Opened the link', count(kind.clicks), percent(kind.clickRate)] as const]),
+                      ['Replied STOP', count(kind.stops)],
+                      ['Cost (estimate)', usd(kind.costUsd)],
+                    ];
                     return (
                       <li key={kind.kind} className="ac-card">
                         <h3>{words(kind.kind)}</h3>
                         <dl className="ad-counts">
-                          {(
-                            [
-                              ['Asked for', count(kind.requested)],
-                              ['Sent', count(kind.sent)],
-                              ['Delivered', count(kind.delivered)],
-                              ['Failed', count(kind.failed)],
-                              ['Opened the link', `${count(kind.clicks)} (${percent(kind.clickRate)})`],
-                              ['Replied STOP', count(kind.stops)],
-                              ['Cost (estimate)', usd(kind.costUsd)],
-                            ] as const
-                          ).map(([label, value]) => (
+                          {tiles.map(([label, value, note]) => (
                             <div key={label}>
                               <dt>{label}</dt>
                               <dd>{value}</dd>
+                              {note ? <dd className="ad-counts-note">{note}</dd> : null}
                             </div>
                           ))}
                         </dl>
-                        {held.length > 0 ? <p className="ac-dim ac-small">Not sent: {held.map(([why, n]) => `${count(n)} ${words(why).toLowerCase()}`).join(', ')}.</p> : null}
-                        <div className="ad-estimate">
-                          <strong>Did it bring players back? An estimate.</strong>
-                          <span>
-                            With a text: {count(kind.effect.sent.played)} of {count(kind.effect.sent.texts)} played within a day ({percent(kind.effect.sent.rate)}).
-                          </span>
-                          <span>
-                            Held back on purpose ({data.holdoutPercent}%): {count(kind.effect.holdout.played)} of {count(kind.effect.holdout.texts)} played ({percent(kind.effect.holdout.rate)}).
-                          </span>
-                          <span>
-                            Difference: {kind.effect.difference === null ? 'too few texts to say' : `${(kind.effect.difference * 100).toFixed(1)} points`}
-                            {kind.effect.costPerReturnUsd === null ? '' : `, about ${usd(kind.effect.costPerReturnUsd)} per player who came back`}.
-                          </span>
-                          <span className="ac-dim ac-small">Two small groups compared. This does not prove a text caused anything.</span>
-                        </div>
+                        {held.length > 0 ? <p className="ac-dim ac-small">Not sent: {held.map(([why, n]) => `${count(n)} ${HELD[why] ?? words(why).toLowerCase()}`).join(', ')}.</p> : null}
+                        {code ? null : kind.effect.sent.texts + kind.effect.holdout.texts === 0 ? (
+                          <p className="ac-dim ac-small">No texts sent yet, so no estimate.</p>
+                        ) : (
+                          <div className="ad-estimate">
+                            <strong>Did it bring players back? An estimate.</strong>
+                            <span>
+                              With a text: {count(kind.effect.sent.played)} of {count(kind.effect.sent.texts)} played within a day ({percent(kind.effect.sent.rate)}).
+                            </span>
+                            <span>
+                              Held back on purpose ({data.holdoutPercent}%): {count(kind.effect.holdout.played)} of {count(kind.effect.holdout.texts)} played ({percent(kind.effect.holdout.rate)}).
+                            </span>
+                            <span>
+                              Difference: {kind.effect.difference === null ? 'too few texts to say' : `${(kind.effect.difference * 100).toFixed(1)} points`}
+                              {kind.effect.costPerReturnUsd === null ? '' : `, about ${usd(kind.effect.costPerReturnUsd)} per player who came back`}.
+                            </span>
+                            <span className="ac-dim ac-small">Two small groups compared. This does not prove a text caused anything.</span>
+                          </div>
+                        )}
                       </li>
                     );
                   })}

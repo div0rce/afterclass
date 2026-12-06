@@ -94,7 +94,7 @@ function Podium({ rows, unit, isYou }: { readonly rows: readonly platform.ScoreR
               {row.rank}
             </span>
             {row.card ? <Avatar card={row.card} size={56} /> : row.guild ? <Emblem guild={row.guild} size={56} /> : null}
-            <Link className="sc-step-name" href={href}>
+            <Link className="sc-step-name" href={href} title={name}>
               {name}
             </Link>
             {isYou(row) ? <span className="ac-tag">You</span> : null}

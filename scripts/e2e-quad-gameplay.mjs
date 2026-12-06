@@ -161,7 +161,7 @@ try {
   const next = tutorial.locator('.quad-tutorial__next');
   const practice = tutorial.locator('.quad-place');
   const square = (x, y) => tutorial.getByRole('button', { name: `Square ${x}, ${y}`, exact: true });
-  check('Next waits until the step is done', await next.isDisabled());
+  check('Next waits until the step is done', (await next.count()) === 0);
   await shots(page, 'tutorial-1-place');
   await tutorial.locator('.quad-swatch').first().click();
   await square(3, 3).click();
@@ -300,7 +300,7 @@ try {
   const shielded = await until(() => text(place(page)), (t) => t.startsWith('Shielded'));
   check('a tap inside says how long it lasts and holds the button', /^Shielded \d+:\d\d$/.test(shielded) && (await place(page).isDisabled()), shielded);
   await shots(page, 'game-shield');
-  await page.locator('.quad-dock-close').click();
+  await page.getByRole('button', { name: 'Cancel selection' }).click();
 
   await hand(['second_wind'], 1);
   await page.reload({ waitUntil: 'networkidle' });
@@ -342,6 +342,7 @@ try {
   check('the emergency switch reaches the player without a reload: one charge', (plain ?? '').includes('of 1 charges'), plain ?? '');
   check('and the power-ups are put away', (await page.locator('.quad-game-dock .quad-slot').count()) === 0);
   await shots(page, 'game-emergency', ['phone']);
+  await admin.evaluate(() => window.scrollTo(0, 0)); // the switch sits at the top; the click left the page scrolled
   await shots(admin, 'admin-emergency', ['phone']);
   await adminDid(() => admin.getByRole('button', { name: 'Switch back on' }).click(), 'Arcade rules are back on.');
   const back = await until(() => battery(page).getAttribute('aria-label'), (t) => (t ?? '').includes('of 3 charges'), 10000);

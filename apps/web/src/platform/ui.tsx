@@ -90,7 +90,7 @@ export function PlayerChip({
       <span className="ac-player-text">
         <span className="ac-player-name">
           {card.displayName ?? `@${card.handle}`}
-          {card.guildTag ? <span className="ac-tag">{card.guildTag}</span> : null}
+          {card.guildTag ? <span className="ac-tag" title={`Guild tag: ${card.guildTag}`}>{card.guildTag}</span> : null}
         </span>
         {card.displayName || second ? (
           <span className="ac-player-sub">

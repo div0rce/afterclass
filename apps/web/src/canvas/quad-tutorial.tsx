@@ -29,7 +29,7 @@ const RULES: gameplay.Rules = {
 };
 
 export const QUAD_TUTORIAL_STEPS: readonly TutorialStep[] = [
-  { id: 'place', title: 'Place a pixel', body: 'Pick a color, tap a square, then press Place.', done: 'That is the whole game: one pixel, placed on purpose.' },
+  { id: 'place', title: 'Place a pixel', body: 'Pick a color, tap a square, then press Place pixel.', done: 'That is the whole game: one pixel, placed on purpose.' },
   {
     id: 'battery',
     title: 'Your battery',
@@ -105,6 +105,7 @@ function Board({ play: tutorial, paletteKey }: { readonly play: TutorialPlay; re
     setPrepared(stepId);
     setPractice((p) => prepare(p, stepId, now));
     setArmed(null);
+    setSaid('');
   }
 
   const game: Game = useMemo(
@@ -136,12 +137,17 @@ function Board({ play: tutorial, paletteKey }: { readonly play: TutorialPlay; re
     if (id === 'place' || id === 'battery' || (id === 'powerup' && result.burst) || (id === 'event' && result.free)) tutorial.complete(id);
   }, [burst, cell, hex, practice, tutorial]);
 
+  const shown = now > 0 ? banner(practice.events, now) : null;
+  // The Frenzy step empties the battery on purpose: what unlocks the button is the event, not a charge.
+  const waitingForEvent = stepId === 'event' && shown !== null && !shown.running;
   const label = !hex
     ? 'Pick a color'
     : !cell
       ? 'Pick a square'
       : !can.can
-        ? `Next charge in ${formatCountdown(Math.max(1000, can.waitMs))}`
+        ? waitingForEvent
+          ? `Free in ${shown.countdown}`
+          : `Next charge in ${formatCountdown(Math.max(1000, can.waitMs))}`
         : burst
           ? 'Burst here'
           : can.free
@@ -150,7 +156,7 @@ function Board({ play: tutorial, paletteKey }: { readonly play: TutorialPlay; re
 
   return (
     <div className="quad-practice">
-      <EventBanner banner={now > 0 ? banner(practice.events, now) : null} />
+      <EventBanner banner={shown} />
       <div className="quad-practice__board" role="group" aria-label="Practice board. Nothing here touches the real canvas." style={{ '--size': SIZE } as React.CSSProperties}>
         {practice.cells.map((fill, i) => {
           const at = { x: i % SIZE, y: Math.floor(i / SIZE) };
@@ -181,9 +187,12 @@ function Board({ play: tutorial, paletteKey }: { readonly play: TutorialPlay; re
         {me && now > 0 && <Battery me={me} now={now} />}
         <PowerupSlots held={me?.powerups ?? []} armed={armed} disabled={false} onArm={setArmed} />
       </div>
-      <button type="button" className="quad-place" data-state={hex && cell && can.can ? 'ready' : 'pick-pixel'} disabled={!hex || !cell || !can.can} onClick={press}>
-        {label}
-      </button>
+      {/* Once the step is done its Next takes this place: one action at a time, and it fits a short phone. */}
+      {tutorial.did ? null : (
+        <button type="button" className="quad-place" data-state={hex && cell && can.can ? 'ready' : 'pick-pixel'} disabled={!hex || !cell || !can.can} onClick={press}>
+          {label}
+        </button>
+      )}
     </div>
   );
 }

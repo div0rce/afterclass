@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react';
 import type { dto } from '@quad/core';
 import { colorHex, colorName, fetchPixelHistory } from './inspector-client';
 
-export function PixelInspector({ x, y, palette }: { x: number; y: number; palette: string }): React.ReactElement {
+/** `children` (the report button) shows only under a cell that has something to report. */
+export function PixelInspector({ x, y, palette, children }: { x: number; y: number; palette: string; children?: React.ReactNode }): React.ReactElement {
   // undefined = loading, null = error.
   const [data, setData] = useState<dto.PixelHistoryListResponse | null | undefined>(undefined);
 
@@ -47,6 +48,7 @@ export function PixelInspector({ x, y, palette }: { x: number; y: number; palett
           ))}
         </ol>
       )}
+      {data && data.data.length > 0 ? children : null}
     </div>
   );
 }

@@ -887,8 +887,8 @@ button.quad-just-placed__row {
 
 /* A shield: a quiet double outline and a faint hatch. The cell under a tap says how long is left. */
 .quad-shield {
-  background: repeating-linear-gradient(45deg, #ffffff40 0 3px, transparent 3px 9px);
-  box-shadow: inset 0 0 0 1px var(--ink), inset 0 0 0 3px #ffffffd9;
+  background: repeating-linear-gradient(45deg, #ffffff80 0 3px, transparent 3px 9px), #2f6fe03d;
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #ffffffd9;
 }
 .quad-zone {
   background: #ff9f451f;
@@ -1011,8 +1011,9 @@ button.quad-just-placed__row {
   justify-content: space-between;
 }
 .quad-tutorial__skip {
-  min-height: 36px;
-  padding: 0 4px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px;
   background: none;
   border: 0;
   font: inherit;
@@ -1069,21 +1070,22 @@ button.quad-just-placed__row {
   flex-direction: column;
   gap: 8px;
 }
-/* The banner keeps its line while there is no event, so the board holds still when one starts. */
+/* The banner takes a line only while there is an event; a short phone needs that line for the board. */
 .quad-practice .quad-event {
   position: static;
   align-self: center;
   transform: none;
 }
-.quad-practice .quad-event:empty {
-  display: flex;
-  visibility: hidden;
+/* Swatches fill the sheet and stand a thumb tall. */
+.quad-practice .quad-swatch {
+  aspect-ratio: auto;
+  height: 44px;
 }
 .quad-practice__board {
   display: grid;
   grid-template-columns: repeat(var(--size), 1fr);
   align-self: center;
-  width: min(100%, 34dvh, 300px);
+  width: min(100%, 28dvh, 300px);
   aspect-ratio: 1;
   background: var(--canvas-well);
   border: var(--border-structural) solid var(--ink);
@@ -1249,7 +1251,16 @@ button.quad-just-placed__row {
     flex-basis: 0;
   }
   .quad-dock-link {
+    min-height: 44px;
     margin-left: 0;
+    padding: 0 6px;
+  }
+  /* Thumb-sized targets: power-ups, close and the zoom buttons. */
+  .quad-slot,
+  .quad-dock-close,
+  .quad-zoom .quad-hud-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
   .quad-color-grid {
     grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -1276,11 +1287,11 @@ button.quad-just-placed__row {
     max-width: calc(100% - 168px);
     height: 40px;
     padding: 0 10px;
-    background: #141414d9;
+    background: #141414;
     font-size: 16px;
     color: #fff;
   }
-  /* The LIVE chip already blinks. */
+  /* The LIVE chip already shows the dot. */
   .quad-ticker .quad-dot {
     display: none;
   }
@@ -1314,16 +1325,13 @@ button.quad-just-placed__row {
 
 /* Fingers get bigger targets than cursors. */
 @media (pointer: coarse) {
-  .quad-hud-btn {
-    width: 44px;
-    height: 40px;
-  }
+  .quad-hud-btn,
   .quad-dock-close {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
   .quad-slot {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 

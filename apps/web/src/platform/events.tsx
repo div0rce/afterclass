@@ -87,7 +87,7 @@ export function EventCard({ event, now, href }: { readonly event: Summary; reado
     <Link className="ev-card" data-state={event.state} href={href}>
       <span className="ev-stub">
         <Sprite name={event.format === 'bracket' ? 'bracket' : 'trophy'} size={30} />
-        <span>{event.format === 'bracket' ? 'Bracket' : 'Leaderboard'}</span>
+        <span>{event.format === 'bracket' ? 'Bracket' : 'Top score'}</span>
       </span>
       <span className="ev-card-body">
         <span className="ev-kicker">
@@ -103,8 +103,7 @@ export function EventCard({ event, now, href }: { readonly event: Summary; reado
           </span>
           {top && top.tickets > 0 ? (
             <span>
-              <span className="ac-sr">First prize </span>
-              <Tickets amount={top.tickets} />
+              1st wins <Tickets amount={top.tickets} />
             </span>
           ) : null}
           {top?.item ? <span>{top.item.name}</span> : null}
@@ -191,7 +190,7 @@ const two = (n: number): string => String(n).padStart(2, '0');
 function Clock({ label, at, now }: { readonly label: string; readonly at: string; readonly now: number }): ReactElement {
   const left = countdownParts(at, now);
   const cells: ReadonlyArray<readonly [string, string]> = [
-    [String(left.days), 'days'],
+    [two(left.days), 'days'],
     [two(left.hours), 'hours'],
     [two(left.minutes), 'min'],
     [two(left.seconds), 'sec'],
@@ -300,7 +299,11 @@ function Who({ entrant }: { readonly entrant: Entrant }): ReactElement {
       <span className="ac-player-text">
         <span className="ac-player-name">
           {entrant.guild.name}
-          {entrant.guild.tag ? <span className="ac-tag">{entrant.guild.tag}</span> : null}
+          {entrant.guild.tag ? (
+            <span className="ac-tag" title="Guild tag">
+              {entrant.guild.tag}
+            </span>
+          ) : null}
         </span>
       </span>
     </Link>

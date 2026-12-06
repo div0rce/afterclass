@@ -48,7 +48,9 @@ function lineTitle(line: platform.LedgerLine): string {
   if (line.kind === 'guild.create') return `Started the guild ${memo}`;
   if (line.kind === 'achievement') return `Unlocked ${memo}`;
   if (line.kind === 'adjustment') return memo ? `Adjustment: ${memo}` : 'Adjustment';
-  return memo || line.kind;
+  if (line.kind === 'phone.verified') return 'Verified your phone';
+  // An entry with no words of its own never shows its internal key.
+  return memo || 'Tickets';
 }
 
 function History(): ReactElement {

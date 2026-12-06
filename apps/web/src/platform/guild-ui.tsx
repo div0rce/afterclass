@@ -51,7 +51,7 @@ function Swatches({ legend, value, other, level, onChange }: { readonly legend: 
   return (
     <fieldset className="ac-picker">
       <legend className="ac-legend">{legend}</legend>
-      <div className="ac-swatches">
+      <div className="ac-swatches ac-swatches--colors">
         {SWATCHES.map(({ color, level: needs }) => {
           // The server refuses a locked color too; this only shows what the guild is working towards.
           const locked = needs > level && value !== color;
@@ -253,7 +253,7 @@ export function GuildProgress({ progression: p }: { readonly progression: platfo
         </p>
         <progress className="ac-meter" max={p.nextLevelXp - floor} value={p.xp - floor} aria-label={`Progress to level ${p.level + 1}`} />
       </div>
-      <dl className="ac-stats">
+      <dl className="ac-stats ac-stats--wide ac-stats--three">
         <div>
           <dt>This week’s challenge</dt>
           <dd>

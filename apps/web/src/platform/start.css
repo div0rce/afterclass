@@ -223,9 +223,10 @@
 
 /* ---- Pick a look ---------------------------------------------------------------------------------------- */
 
+/* However few starters the shop has, they share the whole row. */
 .st-looks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;

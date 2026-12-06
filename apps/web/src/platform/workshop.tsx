@@ -271,7 +271,7 @@ function Bench({ player, data, onSent }: { readonly player: Player; readonly dat
           <h3>How it looks</h3>
           {made ? (
             <>
-              {tried ? <BigCard card={tried.card} banner={tried.banner} caption="You, wearing it" /> : null}
+              {tried ? <BigCard card={tried.card} banner={tried.banner} caption="How you would look" /> : null}
               {kind === 'emblem' ? (
                 <p className="ws-flown">
                   <GuildEmblem emblem={{ ...platform.DEFAULT_GUILD_EMBLEM, art: made }} size={64} />

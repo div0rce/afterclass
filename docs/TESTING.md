@@ -73,6 +73,8 @@ The `@quad/testing` package provides reusable, dependency-light building blocks 
 - **Integration** (needs local datastores): `docker compose up -d postgres redis` → `pnpm test:integration` → `docker compose down`.
 - **Legacy carry-over** (needs Postgres and a `psql` that may create a database): `PSQL='psql postgresql://quad:quad@127.0.0.1:5432' pnpm check:legacy-migration` builds the pre-platform schema in its own scratch database (`quad_legacy_check`), seeds old-shape rows and proves the platform migration keeps them. CI runs it in the integration job.
 
+- **Browser suites** (Playwright, against a running local stack and a scratch database they may write to): `pnpm test:e2e:quad` (`scripts/e2e-quad-gameplay.mjs`, the Quad arcade rules on the campus host) and `pnpm test:e2e:platform` (`scripts/e2e-platform.mjs`, the Afterclass site on the platform root and the Quad subdomain: sign-in, first run, profile, shop and locker, friends, guilds and their progress, scores, achievements, inbox, events, workshop, the staff desk, Add your school, and no sideways scroll at 375×812, 768×1024 and 1440×900). Each needs `E2E_URL`, `E2E_API_LOG` (the API's output; outside production sign-in links and texted codes are printed there) and `DATABASE_URL` of that same local database; the header of each script has the stack recipe. `E2E_SHOTS=<folder>` saves a screenshot of every state, `E2E_CHANNEL=chrome` uses an installed Chrome. Both exit non-zero on any failure. The platform suite walks first run with the phone step when the server can text a code and without it when it cannot.
+
 Integration tests target the Dockerized Postgres/Redis in `docker-compose.yml` (`TEST-INV-3`) and assert **protocol** readiness, not just port reachability.
 
 ## 9. No Production Data
@@ -82,7 +84,7 @@ Never use real student/production data in tests/dev (`SEC-INV` privacy). `DC3` n
 Test results are reported with the commands that produced them; a skipped/failing test is reported as such (`PROC-INV-10`).
 
 ## 11. CI Expectations
-CI runs (Turbo-cached) lint → typecheck → unit → integration (PG+Redis) → contract → build → security/dep/secret scan → relevant e2e; perf/load on a schedule or pre-launch. Green required before deploy (`DEPLOYMENT.md` §14).
+CI runs (Turbo-cached) lint → typecheck → unit → integration (PG+Redis) → contract → build → security/dep/secret scan → relevant e2e; perf/load on a schedule or pre-launch. The `browser_suites` job builds the API and web app, runs them against its own Postgres and Redis behind `scripts/dev-edge.mjs`, and runs both browser suites with the bundled Chromium; `verify` requires it. Green required before deploy (`DEPLOYMENT.md` §14).
 
 ## 12. Testing Invariants (`TEST-INV-*`)
 - **`TEST-INV-1`** Every feature ships with tests; claims require commands + results.

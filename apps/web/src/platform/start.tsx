@@ -15,7 +15,8 @@ import { usePlayer, type Player } from './player';
 import { Gate, Notice, Tickets, roomStyle } from './ui';
 
 /**
- * The steps, in order. Only `name` is required; every step after it shows Skip. `look` and `phone`
+ * The steps, in order. `name` is required, and so is `phone` where texts can be sent (the server will
+ * not finish first run without it); every other step shows Skip. `look` and `phone`
  * are left out when there is nothing to offer (see <Flow>).
  */
 const STEPS = ['name', 'look', 'how', 'phone', 'friends'] as const;
@@ -25,7 +26,7 @@ const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: strin
   name: { title: 'Pick your name', lede: 'This is how every player sees you, in every game.' },
   look: { title: 'Pick a look', lede: 'A starter, on the house. Swap it whenever you like.' },
   how: { title: 'How Afterclass works', lede: 'Three things, then you play.' },
-  phone: { title: 'Verify your phone', lede: 'One account per player. It earns tickets, and no texts are sent unless you switch them on.' },
+  phone: { title: 'Verify your phone', lede: 'Needed to finish: one account per player. It earns tickets, and no texts are sent unless you switch them on.' },
   friends: { title: 'Bring friends?', lede: 'Up to you. Nothing is locked behind it.' },
 };
 

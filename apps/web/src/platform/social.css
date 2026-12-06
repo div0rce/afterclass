@@ -593,6 +593,24 @@ a.ac-guild-row:hover {
   gap: 8px;
 }
 
+/* Sixteen colors in even rows (eight, or four on a phone), each a full thumb tall: no swatch is left alone on a line. */
+.ac-swatches--colors {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.ac-swatches--colors .ac-pick > span:not(.ac-sr) {
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+}
+
+@media (max-width: 480px) {
+  .ac-swatches--colors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .ac-pick {
   position: relative;
   display: block;
@@ -669,6 +687,17 @@ a.ac-guild-row:hover {
 
 .ac-level p {
   margin: 0 0 6px;
+}
+
+/* The xp bar's track shows even at zero: the same bar the achievement cards use. */
+.ac-level .ac-meter,
+.ac-level .ac-meter::-webkit-progress-bar {
+  background: var(--deck-2);
+}
+
+/* Level progress: three numbers, one row at every width. */
+.ac-stats.ac-stats--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .ac-cost {
@@ -771,6 +800,27 @@ a.ac-note:hover {
 .ac-note-text {
   font-weight: 800;
   overflow-wrap: anywhere;
+}
+
+.ac-note-go {
+  flex: none;
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* The step a row is waiting on, shaped like the buttons it leads to. */
+.ac-note-go--act {
+  display: inline-grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-size: 0.9rem;
 }
 
 .ac-note-new {

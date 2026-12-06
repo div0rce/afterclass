@@ -106,6 +106,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* Inside a sentence the amount sits on the line's middle, not raised on the icon's bottom edge. */
+  vertical-align: middle;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -608,9 +610,12 @@ textarea.ac-input {
   display: flex;
   gap: 8px;
   margin: 0 calc(-1 * var(--pad));
-  padding: 2px var(--pad);
+  /* The right edge fades, so a strip that runs off the screen says it scrolls; the extra end
+     padding lets the last pill scroll clear of the fade. */
+  padding: 2px calc(var(--pad) + 24px) 2px var(--pad);
   overflow-x: auto;
   scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
 }
 
 .ac-pill {
@@ -618,7 +623,7 @@ textarea.ac-input {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 16px;
   border: 2px solid var(--line);
   border-radius: 999px;
@@ -971,6 +976,20 @@ textarea.ac-input {
   cursor: pointer;
 }
 
+/* A fold-out says it opens: a plus at the end of the line, a minus once open. */
+.ac-staff > summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--room);
+}
+
+.ac-staff[open] > summary::after {
+  content: '\2212';
+}
+
 .ac-staff-facts {
   display: flex;
   flex-wrap: wrap;
@@ -1047,6 +1066,7 @@ textarea.ac-input {
     margin: 0;
     padding: 2px 0;
     overflow: visible;
+    mask-image: none;
   }
 
   .ac-cols {

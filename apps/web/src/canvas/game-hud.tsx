@@ -62,13 +62,19 @@ export function PowerupSlots({
 }
 
 /** One slim line over the board, only while an event is announced or running. */
-export function EventBanner({ banner, onShowZone }: { readonly banner: Banner | null; readonly onShowZone?: () => void }): React.ReactElement {
-  // The live region is always there, so a screen reader hears the banner arrive.
+export function EventBanner({ banner, paused = false, onShowZone }: { readonly banner: Banner | null; readonly paused?: boolean; readonly onShowZone?: () => void }): React.ReactElement {
+  // The live region is always there, so a screen reader hears the banner arrive. With the arcade
+  // rules switched off, the strip says so: held power-ups and spare charges are out of play.
   const text = banner ? (
     <>
       <span className="quad-event__name">{banner.title}</span>
       <span className="quad-event__detail">{banner.detail}</span>
       <span className="quad-event__time">{banner.countdown}</span>
+    </>
+  ) : paused ? (
+    <>
+      <span className="quad-event__name">Arcade rules paused</span>
+      <span className="quad-event__detail">One pixel, then wait.</span>
     </>
   ) : null;
   return (

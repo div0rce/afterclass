@@ -150,9 +150,12 @@ export function Tutorial({
             {did ? step.done : step.body}
           </p>
           <div className="quad-tutorial__play">{children({ step, did, complete })}</div>
-          <button type="button" className="quad-tutorial__next quad-btn quad-btn--primary" disabled={!did || busy} onClick={() => void next()}>
-            {index + 1 >= steps.length ? 'Finish' : 'Next'}
-          </button>
+          {/* Next appears once the step is done; until then the game's own action is the way forward. */}
+          {did ? (
+            <button type="button" className="quad-tutorial__next quad-btn quad-btn--primary" disabled={busy} onClick={() => void next()}>
+              {index + 1 >= steps.length ? 'Finish' : 'Next'}
+            </button>
+          ) : null}
         </>
       )}
     </dialog>

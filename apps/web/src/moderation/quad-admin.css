@@ -163,3 +163,13 @@
   top: 0;
   background: var(--paper);
 }
+/* On a phone the cells wrap instead, so every column fits without a sideways scroll. */
+@media (max-width: 480px) {
+  .quad-admin__scroll table {
+    font-size: 14px;
+  }
+  .quad-admin__scroll :is(th, td) {
+    padding: 6px;
+    white-space: normal;
+  }
+}

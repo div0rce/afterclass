@@ -167,7 +167,7 @@ function Preview({
       <Notice tone="good">You are wearing it.</Notice>
     ) : (
       <button type="button" className="ac-btn ac-btn--wide" onClick={() => void wear()} disabled={busy}>
-        {busy ? 'Putting it on…' : 'Equip now'}
+        {busy ? 'Putting it on…' : 'Wear it now'}
       </button>
     )
   ) : null;
@@ -339,7 +339,7 @@ function Preview({
           {item.kind === 'emblem' ? <li>Flown by a guild you lead</li> : null}
           {item.kind === 'collectible' ? <li>For keeping, not wearing</li> : null}
         </ul>
-        {tried ? <BigCard card={tried.card} banner={tried.banner} caption="You, wearing it" /> : null}
+        {tried ? <BigCard card={tried.card} banner={tried.banner} caption={worn ? 'You, wearing it' : 'How you would look'} /> : null}
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {action}
         {/* A student made this one: anyone but its maker can flag it for staff to look at. */}

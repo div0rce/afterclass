@@ -9,7 +9,7 @@ import { api } from './api';
 import { usePlayer } from './player';
 import { Notice, Room } from './ui';
 
-export function SignIn({ next, children }: { readonly next: string; readonly children?: ReactNode }): ReactElement {
+export function SignIn({ next, placeholder = 'you@school.edu', children }: { readonly next: string; readonly placeholder?: string; readonly children?: ReactNode }): ReactElement {
   const { player } = usePlayer();
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState('');
@@ -76,7 +76,7 @@ export function SignIn({ next, children }: { readonly next: string; readonly chi
                   inputMode="email"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="netid@scarletmail.rutgers.edu"
+                  placeholder={placeholder}
                   required
                 />
                 <span className="ac-hint">We email you a link. There is no password.</span>

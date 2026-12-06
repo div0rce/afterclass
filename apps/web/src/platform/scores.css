@@ -61,15 +61,19 @@
   line-height: 1;
 }
 
+/* One line: a long name ends in an ellipsis (the whole name is its title), never broken mid-word. */
 .sc-step-name {
-  display: grid;
-  align-items: center;
+  display: block;
+  box-sizing: border-box;
   max-width: 100%;
   min-height: 44px;
+  padding: 12px 0;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 20px;
   text-decoration: none;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sc-step-name:hover {

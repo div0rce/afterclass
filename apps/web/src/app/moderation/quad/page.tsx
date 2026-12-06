@@ -6,6 +6,7 @@
 // every change (docs/GAMEPLAY.md, docs/API.md); a non-admin sees one line and no controls.
 import '@/moderation/quad-admin.css';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { gameplay } from '@quad/core';
 import { AppBar } from '@/components/ui/app-bar';
@@ -15,6 +16,24 @@ import { SWITCHES, fieldGroups, localToIso, patchAt, rulesPatch, valueAt } from 
 
 const when = (ms: number): string => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const clock = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const day = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+/** Who started an event, in words: the schedule runs itself. */
+const by = (source: gameplay.EventSource): string => (source === 'schedule' ? 'automatic' : source);
+
+/**
+ * Running and one-off events each get a row. A schedule that repeats (Power Hour, every day) is folded
+ * into one row for its next occurrence, so two weeks of identical rows never bury the controls.
+ */
+function listed(running: readonly gameplay.GameEvent[], upcoming: readonly gameplay.GameEvent[]): { event: gameplay.GameEvent; repeats: boolean }[] {
+  const scheduled = upcoming.filter((e) => e.source === 'schedule');
+  const seen = new Set<string>();
+  const folded = scheduled.flatMap((e) => {
+    if (seen.has(e.kind)) return [];
+    seen.add(e.kind);
+    return [{ event: e, repeats: scheduled.filter((o) => o.kind === e.kind).length > 1 }];
+  });
+  return [...running.map((event) => ({ event, repeats: false })), ...upcoming.filter((e) => e.source !== 'schedule').map((event) => ({ event, repeats: false })), ...folded];
+}
 
 export default function QuadAdminPage(): React.ReactElement {
   const tenant = useTenant();
@@ -66,12 +85,18 @@ export default function QuadAdminPage(): React.ReactElement {
   };
   const startIso = localToIso(startsAt);
   const endIso = localToIso(seasonEnd);
+  const rows = listed(data.running, data.upcoming);
 
   return (
     <main className="quad-page quad-admin">
       <p className="quad-board-label">Moderation / Quad game controls</p>
       <div className="quad-panel">
-        <AppBar variant="dark" tenantLabel={tenant?.title ?? null} right={<a href="/moderation">Reports ▸</a>} />
+        <AppBar variant="dark" tenantLabel={tenant?.title ?? null} right={
+            <>
+              <Link href="/admin">◂ Staff desk</Link>
+              <a href="/moderation">Reports ▸</a>
+            </>
+          } />
         <div className="quad-admin__body">
           <p role="status" aria-live="polite" className="quad-admin__said">
             {said}
@@ -96,15 +121,20 @@ export default function QuadAdminPage(): React.ReactElement {
 
           <section>
             <h2>Running and coming up</h2>
-            {[...data.running, ...data.upcoming].length === 0 ? (
+            {rows.length === 0 ? (
               <p>Nothing is running or scheduled.</p>
             ) : (
               <ul className="quad-admin__list">
-                {[...data.running, ...data.upcoming].map((event) => (
+                {rows.map(({ event, repeats }) => (
                   <li key={event.id}>
                     <b>{gameplay.EVENT_NAMES[event.kind]}</b>
                     <span>
-                      {event.startsAt <= data.now ? `running until ${clock(event.endsAt)}` : `${when(event.startsAt)} to ${clock(event.endsAt)}`} · {event.source}
+                      {event.startsAt <= data.now
+                        ? `running until ${clock(event.endsAt)}`
+                        : repeats
+                          ? `daily ${clock(event.startsAt)} to ${clock(event.endsAt)}, next ${day(event.startsAt)}`
+                          : `${when(event.startsAt)} to ${clock(event.endsAt)}`}{' '}
+                      · {by(event.source)}
                       {event.major ? ' · major' : ''}
                     </span>
                     {event.source !== 'schedule' && (
@@ -116,6 +146,7 @@ export default function QuadAdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
+            {off ? <p>Switch arcade rules back on to start an event.</p> : null}
             <form
               className="quad-admin__row"
               onSubmit={(e) => {
@@ -125,7 +156,7 @@ export default function QuadAdminPage(): React.ReactElement {
             >
               <label>
                 Event
-                <select value={kind} onChange={(e) => setKind(e.currentTarget.value)}>
+                <select disabled={off} value={kind} onChange={(e) => setKind(e.currentTarget.value)}>
                   {gameplay.TRIGGERABLE_EVENTS.map((k) => (
                     <option key={k} value={k}>
                       {gameplay.EVENT_NAMES[k]}
@@ -135,13 +166,13 @@ export default function QuadAdminPage(): React.ReactElement {
               </label>
               <label>
                 Start (your time; empty = now)
-                <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.currentTarget.value)} />
+                <input type="datetime-local" disabled={off} value={startsAt} onChange={(e) => setStartsAt(e.currentTarget.value)} />
               </label>
               <label className="quad-admin__check">
-                <input type="checkbox" checked={major} onChange={(e) => setMajor(e.currentTarget.checked)} />
+                <input type="checkbox" disabled={off} checked={major} onChange={(e) => setMajor(e.currentTarget.checked)} />
                 Major: text players who asked for event texts
               </label>
-              <button type="submit" className="quad-btn quad-btn--primary" disabled={busy || !data.canvasId}>
+              <button type="submit" className="quad-btn quad-btn--primary" disabled={busy || off || !data.canvasId}>
                 {startIso ? 'Schedule' : 'Start now'}
               </button>
             </form>
@@ -297,7 +328,7 @@ export default function QuadAdminPage(): React.ReactElement {
                           {row.cancelled ? ' (called off)' : ''}
                         </td>
                         <td>{when(row.event.startsAt)}</td>
-                        <td>{row.event.source}</td>
+                        <td>{by(row.event.source)}</td>
                         <td>{row.placements}</td>
                         <td>{row.players}</td>
                       </tr>

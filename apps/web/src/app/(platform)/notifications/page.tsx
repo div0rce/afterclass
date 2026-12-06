@@ -20,6 +20,8 @@ interface Line {
   readonly icon?: SpriteName;
   readonly text: string;
   readonly href: string;
+  /** Something waits on the player: the row names what they will do where it leads. */
+  readonly action?: string;
 }
 
 const text = (data: Data, key: string, otherwise = ''): string => (typeof data[key] === 'string' || typeof data[key] === 'number' ? String(data[key]) : otherwise);
@@ -36,16 +38,17 @@ const GUILD_ROLE: Readonly<Record<string, string>> = { owner: 'the owner', offic
 
 /** How each kind of notification reads. A game or system adds its own kind with one line here. */
 const LINES: Readonly<Record<string, (data: Data) => Line>> = {
-  'friend.request': (d) => ({ room: 'friends', text: `${who(d)} wants to be friends`, href: '/friends' }),
+  'friend.request': (d) => ({ room: 'friends', text: `${who(d)} wants to be friends`, href: '/friends', action: 'Accept' }),
   'friend.accepted': (d) => ({ room: 'friends', text: `${who(d)} is now your friend`, href: d['handle'] ? `/u/${seg(text(d, 'handle'))}` : '/friends' }),
   'game.invite': (d) => ({
     room: 'games',
     text: `${who(d)} invited you to play ${text(d, 'game', 'a game')}`,
     href: d['code'] && d['gameId'] ? `/r/${seg(text(d, 'code'))}/${seg(text(d, 'gameId'))}` : '/',
+    action: 'Play',
   }),
-  'guild.request': (d) => ({ room: 'guilds', text: `${who(d)} asked to join ${guildOf(d)}`, href: guildPage(d) }),
+  'guild.request': (d) => ({ room: 'guilds', text: `${who(d)} asked to join ${guildOf(d)}`, href: guildPage(d), action: 'Review' }),
   'guild.accepted': (d) => ({ room: 'guilds', text: `You are in ${guildOf(d)}`, href: guildPage(d) }),
-  'guild.invite': (d) => ({ room: 'guilds', text: `${who(d)} invited you to ${guildOf(d)}`, href: guildPage(d) }),
+  'guild.invite': (d) => ({ room: 'guilds', text: `${who(d)} invited you to ${guildOf(d)}`, href: guildPage(d), action: 'Join' }),
   'guild.removed': (d) => ({ room: 'guilds', text: `You were removed from ${guildOf(d)}`, href: '/guilds' }),
   'guild.role': (d) => ({ room: 'guilds', icon: 'crown', text: `You are now ${GUILD_ROLE[text(d, 'role')] ?? 'a member'} of ${guildOf(d)}`, href: guildPage(d) }),
   'guild.disbanded': (d) => ({ room: 'guilds', text: `${guildOf(d)} was disbanded`, href: '/guilds' }),
@@ -125,6 +128,10 @@ export default function NotificationsPage(): ReactElement {
                         <time dateTime={entry.at}>{timeAgo(entry.at)}</time>
                         {entry.read ? null : <span className="ac-note-new"> · New</span>}
                       </span>
+                    </span>
+                    {/* Every row leads somewhere: a named step where one waits, a chevron otherwise. */}
+                    <span className={line.action ? 'ac-row-end ac-note-go ac-note-go--act' : 'ac-row-end ac-note-go'} aria-hidden={line.action ? undefined : true}>
+                      {line.action ?? '›'}
                     </span>
                   </a>
                 </li>

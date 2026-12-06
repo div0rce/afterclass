@@ -16,9 +16,11 @@ const num = (n: number): string => n.toLocaleString('en-US');
 const students = (n: number): string => `${num(n)} ${n === 1 ? 'student' : 'students'}`;
 
 /** Where a school stands, in one sentence. Never a date and never a promise. */
-export function standing(s: School): string {
+export function standing(s: School, asked = false): string {
   if (s.status === 'live') return `${s.name} is on Afterclass.`;
   if (s.status === 'approved') return `${s.name} is approved. No opening date is set.`;
+  // The viewer just asked: their own request is not counted until they confirm it.
+  if (asked) return 'You asked. Confirm your address to be counted.';
   if (s.count >= s.threshold) return `Enough students asked. We are reviewing ${s.name}.`;
   if (s.count === 0) return `Nobody from ${s.name} has asked yet. Be the first.`;
   return `${students(s.count)} asked so far. We review ${s.name} at ${num(s.threshold)}.`;
@@ -70,7 +72,7 @@ function Progress({ school }: { readonly school: School }): ReactElement {
 }
 
 /** One email, one optional tick. `target` is a school from the search, or the name someone typed. */
-function RequestForm({ target }: { readonly target: School | string }): ReactElement {
+function RequestForm({ target, onSent }: { readonly target: School | string; readonly onSent?: (sent: boolean) => void }): ReactElement {
   const listed = typeof target === 'string' ? null : target;
   const name = typeof target === 'string' ? target : target.name;
   const [email, setEmail] = useState('');
@@ -78,6 +80,7 @@ function RequestForm({ target }: { readonly target: School | string }): ReactEle
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [sentTo, setSentTo] = useState('');
+  useEffect(() => onSent?.(sentTo !== ''), [sentTo, onSent]);
 
   async function send(event?: FormEvent): Promise<void> {
     event?.preventDefault();
@@ -248,6 +251,7 @@ export function SchoolSearch(): ReactElement {
 export function SchoolPage({ slug, name }: { readonly slug: string; readonly name: string | null }): ReactElement {
   const { data, error, status } = useApi<platform.SchoolResponse>(`/api/v1/schools/${encodeURIComponent(slug)}`);
   const school = data?.school;
+  const [asked, setAsked] = useState(false);
 
   if (!school) {
     return (
@@ -277,7 +281,7 @@ export function SchoolPage({ slug, name }: { readonly slug: string; readonly nam
   // A campus plays on its own host, reached the same way this page was (scheme and port included).
   const play = live && school.playHost ? `${window.location.protocol}//${school.playHost}${window.location.port ? `:${window.location.port}` : ''}` : '/signin';
   return (
-    <Room room="schools" title={school.name} lede={standing(school)}>
+    <Room room="schools" title={school.name} lede={standing(school, asked)}>
       {/* On a phone: the count, then the form, then sharing. On a desk the form sits beside the other two. */}
       <div className="ac-school-page">
         <div className="ac-card">
@@ -291,7 +295,7 @@ export function SchoolPage({ slug, name }: { readonly slug: string; readonly nam
             </div>
           ) : null}
         </div>
-        {live ? null : <RequestForm target={school} />}
+        {live ? null : <RequestForm target={school} onSent={setAsked} />}
         <div className="ac-actions">
           <Share school={school} />
           <Link className="ac-link" href="/schools">

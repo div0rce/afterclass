@@ -6,7 +6,8 @@ import { useState, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
 import { usePlayer } from '@/platform/player';
-import { Empty, Gate, Notice, Room } from '@/platform/ui';
+import { DeskRoom } from '@/platform/desk';
+import { Empty, Gate, Notice } from '@/platform/ui';
 
 type School = platform.StaffSchool;
 type Said = { readonly tone: 'good' | 'bad'; readonly text: string } | null;
@@ -243,11 +244,11 @@ export default function StaffSchoolsPage(): ReactElement {
   const open = data?.schools.filter((s) => !s.mergedInto && s.status !== 'rejected') ?? [];
 
   return (
-    <Room room="admin" title="School requests" lede="Approving a school opens nothing. It records the decision and gives you the lines to add.">
-      <Gate loading={player === undefined || (player !== null && data === undefined)} signedOut={player === null} error={error}>
+    <DeskRoom title="Schools" icon="shield" lede="Approving a school opens nothing. It records the decision and gives you the lines to add.">
+      <Gate loading={data === undefined} error={error}>
         {data && data.schools.length === 0 ? (
           <Empty icon="flag" title="No requests yet">
-            A school appears here when the first student asks for it.
+            A school appears here once a student confirms their university email.
           </Empty>
         ) : null}
         <p className="ac-dim">Review threshold: {data?.threshold.toLocaleString('en-US')} confirmed students, unless a school sets its own.</p>
@@ -257,6 +258,6 @@ export default function StaffSchoolsPage(): ReactElement {
           ))}
         </div>
       </Gate>
-    </Room>
+    </DeskRoom>
   );
 }

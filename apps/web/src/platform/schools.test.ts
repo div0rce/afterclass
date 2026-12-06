@@ -28,6 +28,11 @@ describe('where a school stands', () => {
     expect(shortStanding(school(over))).toBe(short);
   });
 
+  it('tells someone who just asked that confirming is what counts', () => {
+    expect(standing(school({ count: 0 }), true)).toBe('You asked. Confirm your address to be counted.');
+    expect(standing(school({ status: 'live' }), true)).toBe('Example University is on Afterclass.');
+  });
+
   it('never names a date or promises an opening', () => {
     for (const [over] of cases) expect(standing(school(over))).not.toMatch(/\d{4}|soon|coming|will open|launch/i);
   });
