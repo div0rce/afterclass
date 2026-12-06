@@ -100,6 +100,18 @@ export class SubscriptionRegistry {
     return players.size;
   }
 
+  /**
+   * Distinct signed-in users with a canvas open on this node, for one tenant or all of them. Anonymous
+   * viewers are not here; whether an id is a load-test account is the caller's to check.
+   */
+  signedInUsers(tenantId?: string): Set<string> {
+    const users = new Set<string>();
+    for (const { conn, canvasIds } of this.#connections.values()) {
+      if (conn.userId && canvasIds.size > 0 && (tenantId === undefined || conn.tenantId === tenantId)) users.add(conn.userId);
+    }
+    return users;
+  }
+
   /** Total live connections. */
   connectionCount(): number {
     return this.#connections.size;

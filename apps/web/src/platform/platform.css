@@ -273,6 +273,64 @@ a.ac-cover:active {
   font-weight: 800;
 }
 
+/* ---- Live line: a real count of people here, or the next live hour (docs/FRONTEND.md) ----------- */
+
+.ac-live {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45em;
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-live::before {
+  content: '';
+  flex: none;
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  margin-top: 0.4em; /* on the first line when a narrow card wraps it */
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.ac-live[data-kind='count']::before,
+.ac-live[data-lit]::before {
+  background: var(--good);
+  opacity: 1;
+}
+
+.ac-live--hero {
+  margin-top: 16px;
+}
+
+/* During a live hour the card is lit in its own color. */
+.ac-game:has(.ac-live[data-lit]) .ac-cover {
+  box-shadow:
+    0 0 0 3px var(--night),
+    0 0 0 6px var(--good);
+}
+
+.ac-hero-card:has(.ac-live[data-lit]) {
+  box-shadow:
+    10px 10px 0 var(--ink),
+    0 0 0 4px var(--good);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ac-live[data-lit]::before {
+    animation: ac-live-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes ac-live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* ---- Covers answer the pointer ------------------------------------------------------------------ */
 
 .ac-b-reset {
