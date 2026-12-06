@@ -1,38 +1,43 @@
 // apps/web — runs before every page: sends each path to the host it belongs on (platform root or
-// game host, see platform/routes.ts) and turns an invite link into a first-party cookie.
+// game host, see platform/routes.ts) and turns an invite link, or a link with campaign tags, into a
+// first-party cookie.
 import { NextResponse, type NextRequest } from 'next/server';
+import { platform } from '@quad/core';
 import { platformRootFor } from '@quad/config';
 import { parseInvite, routePage, schemeFor, siteOrigins } from '@/platform/routes';
 
 /** Who invited this visitor. HttpOnly: only the API reads it, when the visitor signs up. */
 const REFERRAL_COOKIE = 'ac_ref';
+/** The campaign tags of the first tagged link this browser opened (docs/ANALYTICS.md §13). Read by the API at sign-up. */
+const SOURCE_COOKIE = 'ac_src';
 const THIRTY_DAYS = 60 * 60 * 24 * 30;
 
 export function proxy(request: NextRequest) {
   const host = request.headers.get('host');
   const proto = schemeFor(host, request.headers.get('x-forwarded-proto'));
-  const { pathname, search } = request.nextUrl;
+  const { pathname, search, searchParams } = request.nextUrl;
+  const domain = host ? platformRootFor(host) : null;
+  const cookie = { httpOnly: true, secure: proto === 'https', sameSite: 'lax', path: '/', maxAge: THIRTY_DAYS, ...(domain ? { domain } : {}) } as const;
 
   const invite = host ? parseInvite(pathname) : null;
   if (host && invite) {
     const site = siteOrigins(host, proto);
-    // A game invite lands on that game; a platform invite on the homepage.
-    const response = NextResponse.redirect(invite.gameId ? `${site.game(invite.gameId)}/` : `${site.platform}/`, 307);
-    const domain = platformRootFor(host);
-    response.cookies.set(REFERRAL_COOKIE, invite.ref, {
-      httpOnly: true,
-      secure: proto === 'https',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: THIRTY_DAYS,
-      ...(domain ? { domain } : {}),
-    });
+    // A game invite lands on that game; a platform invite on the homepage. The tag tells the landing
+    // page's visit count that this one came through an invite link (it counts one open of it).
+    const landing = new URL(invite.gameId ? `${site.game(invite.gameId)}/` : `${site.platform}/`);
+    landing.search = 'utm_source=invite&utm_medium=link';
+    const response = NextResponse.redirect(landing, 307);
+    response.cookies.set(REFERRAL_COOKIE, invite.ref, cookie);
     return response;
   }
 
   const routed = routePage(host, pathname, search, proto);
   // Safe to echo: routePage only builds URLs on the platform root, a registered game host, or this host.
-  return routed.kind === 'redirect' ? NextResponse.redirect(routed.to, 307) : NextResponse.next();
+  const response = routed.kind === 'redirect' ? NextResponse.redirect(routed.to, 307) : NextResponse.next();
+  // First touch: the first tagged link wins until sign-up. Only clean tags are ever stored.
+  const tags = platform.cleanTags(searchParams.get('utm_source'), searchParams.get('utm_medium'), searchParams.get('utm_campaign'));
+  if (tags && !request.cookies.has(SOURCE_COOKIE)) response.cookies.set(SOURCE_COOKIE, platform.encodeTags(tags), cookie);
+  return response;
 }
 
 export const config = {

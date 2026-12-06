@@ -20,8 +20,8 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Friends, friend requests and blocks', 'Social features', 'Only you. Others see only your friend count'],
   ["Your guild: membership, role, join date, weekly score, and the guild's history of who did what", 'Guilds', 'Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers'],
   ['Event entries: your entry, seed, score, rank and bracket results, and any staff note on your entry', 'Events and brackets', 'Signed-in players at your school. A staff note: only you and staff'],
-  ['Your scores in every game (points per day and per season, first and last played) and your ranks', 'Scoreboards, events and profiles', "Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked"],
-  ['Invites: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played', 'Invite rewards', 'You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard'],
+  ['Your scores in every game (points per day and per season, first and last played) and your ranks', 'Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2)', "Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked"],
+  ['Invites: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played', 'Invite rewards, and growth measurement (see §2)', 'You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard'],
   ['Tickets: your balance and the full history of every ticket earned or spent, with its note (including a staff reason)', 'Running the ticket economy', 'You, and admins at your school. Never shown on your profile'],
   ['Your locker: the items you own and the ones you wear', 'Cosmetics', 'What you own: only you. What you wear: on your player card'],
   ['Achievements you unlock, and their points', 'Rewards and the achievement points scoreboard', 'A summary (count, points, the 6 most recent) on your profile. The full list: only you'],
@@ -32,7 +32,9 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Quad: stats from your placements (pixels placed per day, streaks, pixels still standing, favourite colour)', 'Profiles and scoreboards', "Pixels placed and still standing: on Quad's public scoreboards (everyone). Streaks and favourite colour: as your profile setting allows"],
   ['Reports you file', 'Moderation', "A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it"],
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
-  ['Cookies (see §4)', 'Keeping you signed in, and crediting whoever invited you', 'Only your browser and our server'],
+  ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
+  ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day, kept against the inviter\'s invite code. No count holds the visitor\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens; visits are not tied to a school, so only the operator sees them'],
+  ['Cookies (see §4)', 'Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once', 'Only your browser and our server'],
   ['Your IP address', 'Rate limiting and abuse prevention. Also saved with each text switch you turn on (above)', 'Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours)'],
   ['A keyed hash of your university email, if you ask for Afterclass at your school ("Add your school")', "So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it", 'Nobody. Only the number of confirmed students per school is public'],
   ['Your university email itself, only if you tick "Email me when Afterclass opens" on that request', 'To send that one email', 'Only the operator. Never shown publicly, and not shown to staff'],
@@ -97,6 +99,7 @@ export default function PrivacyPage(): React.ReactElement {
             checking whether texts help: about 1 in 10 players, picked at random, are left out of each kind of
             reminder to compare against;
           </li>
+          <li>measuring, in aggregate and visible only to the operator and staff, whether players sign up, start playing and come back, and whether invites bring players who stay;</li>
           <li>keeping the service secure and working.</li>
         </ul>
         <p>
@@ -125,12 +128,14 @@ export default function PrivacyPage(): React.ReactElement {
         <ul>
           <li><strong><code>ac_session</code></strong> keeps you signed in on Afterclass and every game. It lasts 30 days from sign-in, even if you use it, or until you sign out.</li>
           <li><strong><code>ac_ref</code></strong> is set when you open someone&apos;s invite link. It holds their invite code (and the game), so they can be credited when you play. It lasts up to 30 days and is cleared when you sign in.</li>
+          <li><strong><code>ac_src</code></strong> is set when you open a link carrying campaign tags (utm_source, utm_medium, utm_campaign). It holds those tags, so we can count which campaigns bring players who stay. Only the first such link counts: a later one doesn&apos;t replace it. It lasts up to 30 days and is cleared when you sign in.</li>
+          <li><strong><code>ac_visit</code></strong> is set the first time a page counts your visit while you&apos;re signed out. It holds only <code>1</code>, so a visit that moves between afterclass.lol and a game isn&apos;t counted twice. It&apos;s gone when you close your browser.</li>
           <li><strong><code>quad_session</code></strong> is Quad&apos;s old sign-in cookie. We no longer set it. If your browser still has one, we move you onto <code>ac_session</code> and clear it.</li>
         </ul>
         <p>
           Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
           last few Quad placements, which tutorials you&apos;ve seen, an unsent Workshop draft, and your step in
-          account setup. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
+          account setup, and, for as long as a tab is open, that it already counted as a visit. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
         </p>
 
         <h2>5. How long we keep it</h2>
@@ -156,6 +161,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Moderation and staff audit logs, and reports:</strong> kept permanently, so moderation stays accountable. A removal from a scoreboard stays on record after it is lifted.</li>
           <li><strong>Sign-in links:</strong> single-use, and they expire after 15 minutes. <strong>Sessions:</strong> 30 days from sign-in.</li>
           <li><strong>Rate-limit counters:</strong> only for their window, from 1 minute to 24 hours.</li>
+          <li><strong>Visit counts:</strong> with no set limit; they name nobody. <strong>Invite-link open counts</strong> and <strong>how you found Afterclass:</strong> kept with your account, and deleted with it.</li>
           <li><strong>Server logs:</strong> [LOG RETENTION].</li>
           <li>
             <strong>School requests:</strong> asking for a school needs no account. We email a link to the address you
@@ -198,7 +204,7 @@ export default function PrivacyPage(): React.ReactElement {
             <strong>Delete your account:</strong> email {mail} from the university address you sign in with. The
             operator does this by hand. We will:
             <ul>
-              <li>delete your email address (and the hash of it used for invites), mobile number and sessions;</li>
+              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, and the open counts of your invite link;</li>
               <li>remove you from friends and your guild;</li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the

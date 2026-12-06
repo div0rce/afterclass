@@ -1,0 +1,72 @@
+// apps/api — growth measurement (docs/ANALYTICS.md §13). Two routes:
+//
+//   POST /api/v1/visits        a page tells us a visitor arrived, with the link's campaign tags. We add
+//                              one to a day's count. Nothing about the visitor is kept: no account, no
+//                              IP, no device id. Opening someone's invite link adds one to that link's count.
+//                              An HttpOnly `ac_visit` cookie (until the browser closes) stops a recount.
+//   GET  /api/v1/staff/growth  the staff Growth report: funnel, weekly cohorts, sources and invites.
+//                              Admins see their own campus; the operator sees every campus or picks one.
+import type { FastifyPluginAsync } from 'fastify';
+import { platform as contracts } from '@quad/core';
+import { REFERRAL_COOKIE, VISIT_COOKIE, setVisitCookie } from '../auth/cookies.js';
+import type { Platform } from './platform.js';
+import { growthReport, windowStart } from './growth-report.js';
+import { parseRef } from './invites.js';
+import { body, intParam, noStore, query, requireStaff } from './http.js';
+
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
+
+export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecure: boolean }): FastifyPluginAsync {
+  const { repo } = platform;
+  // Per address: a page sends at most one a tab, so this only stops a script inflating the counts.
+  const beacon = { preHandler: platform.limit('visits', 60, 3600, 'ip') };
+  const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
+
+  return async (app) => {
+    app.post('/api/v1/visits', beacon, async (request, reply) => {
+      const input = body(request);
+      const tags = contracts.cleanTags(input['source'], input['medium'], input['campaign']);
+      const day = utcDay(platform.now());
+      try {
+        // A player who is signed in is not a visit; their return is counted from their plays. A
+        // browser that already counted (any Afterclass host, until it closes) is not counted again.
+        if (!request.account && !request.cookies?.[VISIT_COOKIE]) {
+          await repo.growth.count(day, '', 'visit', tags ? contracts.encodeTags(tags) : 'direct');
+          setVisitCookie(reply, request, opts.cookieSecure);
+        }
+        // The web proxy tags an invite link's landing `utm_source=invite`, so a later page view
+        // carrying the same cookie is not counted as another open.
+        const ref = tags?.source === 'invite' ? parseRef(request.cookies?.[REFERRAL_COOKIE]) : null;
+        const campus = ref ? await repo.growth.campusOfCode(ref.code) : null;
+        if (ref && campus) await repo.growth.count(day, campus, 'invite_open', ref.code);
+      } catch (err) {
+        platform.warn('a visit could not be counted', err); // a count is never the visitor's problem
+      }
+      return reply.status(204).send();
+    });
+
+    app.get('/api/v1/staff/growth', desk, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      const q = query(request);
+      const weeks = intParam(q['weeks'], 12, 1, 52);
+      const all = await repo.growth.campuses();
+      // An admin sees their own campus whatever they ask for; only the operator sees others.
+      const operator = account.role === 'operator';
+      const asked = operator ? (q['campus'] ?? '') : account.tenantId;
+      const campus = all.find((c) => c.id === asked) ?? null;
+      const tenantId = campus?.id ?? (operator ? null : account.tenantId);
+      const now = platform.now();
+      const since = windowStart(now, weeks);
+      const [rows, counters] = await Promise.all([repo.growth.signups(since, tenantId), repo.growth.counters(since, tenantId)]);
+      noStore(reply);
+      return reply.send({
+        campus: campus ?? (tenantId ? { id: tenantId, title: tenantId } : null),
+        campuses: operator ? all : [],
+        weeks,
+        since,
+        ...growthReport({ rows, counters, withVisits: tenantId === null, now }),
+      } satisfies contracts.StaffGrowthResponse);
+    });
+  };
+}
