@@ -45,7 +45,7 @@ not your school, and we have no access to your education records.
 | **Moderation and staff actions about you** (suspensions, bans, removals from scoreboards, ticket changes, item removals) | Keeping Afterclass safe and staff accountable | Staff. A reason for a ticket change also shows in your ticket history |
 | **How you found Afterclass**: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped | Growth measurement (see §2) | The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly |
 | **Visit and invite-link counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day. A count is stored with no account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens; visits are not tied to a school, so only the operator sees them |
-| **Cookies** (see §4) | Keeping you signed in, crediting whoever invited you, and knowing which campaign brought you | Only your browser and our server |
+| **Cookies** (see §4) | Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once | Only your browser and our server |
 | **Your IP address** | Rate limiting and abuse prevention. Also saved with each text switch you turn on (above) | Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours) |
 | **A keyed hash of your university email**, if you ask for Afterclass at your school ("Add your school") | So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it | Nobody. Only the number of confirmed students per school is public |
 | **Your university email itself**, only if you tick "Email me when Afterclass opens" on that request | To send that one email | Only the operator. Never shown publicly, and not shown to staff |
@@ -107,6 +107,9 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
 - **`ac_src`** is set when you open a link carrying campaign tags (utm_source, utm_medium, utm_campaign). It
   holds those tags, so we can count which campaigns bring players who stay. Only the first such link counts: a
   later one doesn't replace it. It lasts up to 30 days and is cleared when you sign in.
+- **`ac_visit`** is set the first time a page counts your visit while you're signed out. It holds only `1`,
+  so a visit that moves between afterclass.lol and a game isn't counted twice. It's gone when you close your
+  browser.
 - **`quad_session`** is Quad's old sign-in cookie. We no longer set it. If your browser still has one, we
   move you onto `ac_session` and clear it.
 
@@ -214,7 +217,7 @@ notice in the app or email you. When a new game opens, this policy will say what
 
 - **Grounded in:**
   - `AUTHENTICATION.md`, `apps/api/src/auth/` and `packages/config/src/tenants.ts`: sign-in by school email
-    domain, magic links, the 30-day session, the `ac_session`, `ac_ref` and `quad_session` cookies, and
+    domain, magic links, the 30-day session, the `ac_session`, `ac_ref`, `ac_visit` and `quad_session` cookies, and
     `DC3` email never public.
   - `PROFILES.md`, `apps/api/src/platform/account.ts` and `profile.ts`: `DC2` public identity, the player
     card, profile visibility, friend-request and activity settings.

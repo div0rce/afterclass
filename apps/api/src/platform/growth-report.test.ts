@@ -112,4 +112,22 @@ describe('campaign tags', () => {
     expect(platform.decodeTags('ig/bad value/x')).toEqual({ source: 'ig', campaign: 'x' });
     expect(platform.decodeTags(undefined)).toBeNull();
   });
+
+  it('counts an invite-tagged sign-up past the reward cap as invited, not organic', () => {
+    // Past INVITES_PER_DAY no referral row is written, but the landing still tagged it `invite`.
+    const capped = [row('2026-11-02T08:00:00Z', { source: 'invite', ...played, returned: [7] }), row('2026-11-03T08:00:00Z', { returned: [7] })];
+    const r = growthReport({ rows: capped, counters: [], withVisits: false, now: NOW });
+    expect(capped.map(sourceOf)).toEqual(['invite', 'direct']);
+    expect(r.invites.signups).toBe(1);
+    expect(share(r.invites.referred.d7)).toEqual([1, 1]);
+    expect(share(r.invites.organic.d7)).toEqual([1, 1]);
+  });
+
+  it('groups a large window in linear time', () => {
+    const many = Array.from({ length: 50_000 }, () => row('2026-11-02T08:00:00Z'));
+    const started = performance.now();
+    const r = growthReport({ rows: many, counters: [], withVisits: false, now: NOW });
+    expect(r.sources).toEqual([expect.objectContaining({ source: 'direct', signups: 50_000 })]);
+    expect(performance.now() - started).toBeLessThan(3000); // copying each bucket per row took minutes here
+  });
 });

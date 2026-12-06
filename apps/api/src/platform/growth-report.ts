@@ -37,16 +37,28 @@ export function returns(rows: readonly SignupRow[], today: number): contracts.Re
 
 const played = (rows: readonly SignupRow[]): contracts.Rate => wilson(rows.filter((r) => r.firstPlayAt !== null).length, rows.length);
 
-/** How an account arrived: its inviter first, then its campaign tags, else `direct`. */
+/**
+ * Arrived through an invite link: credited to an inviter, or tagged `invite` by the link's landing.
+ * The tag counts on its own because the reward cap (INVITES_PER_DAY) stops writing referral rows,
+ * and an account past the cap still came by invite.
+ */
+export const invited = (row: SignupRow): boolean => row.referrerId !== null || row.source === 'invite';
+
+/** How an account arrived: an invite link first, then its campaign tags, else `direct`. */
 export function sourceOf(row: SignupRow): string {
-  if (row.referrerId) return 'invite';
+  if (invited(row)) return 'invite';
   if (!row.source) return 'direct';
   return row.campaign ? `${row.source} / ${row.campaign}` : row.source;
 }
 
 function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
-  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  for (const item of items) {
+    const k = key(item);
+    const group = groups.get(k);
+    if (group) group.push(item);
+    else groups.set(k, [item]);
+  }
   return groups;
 }
 
@@ -73,8 +85,8 @@ export function growthReport({ rows, counters, withVisits, now }: ReportInput): 
     .map(([source, members]) => ({ source, signups: members.length, played: played(members), ...returns(members, today) }))
     .sort((a, b) => b.signups - a.signups || a.source.localeCompare(b.source));
 
-  const referred = rows.filter((r) => r.referrerId !== null);
-  const organic = rows.filter((r) => r.referrerId === null);
+  const referred = rows.filter(invited);
+  const organic = rows.filter((r) => !invited(r));
 
   return {
     funnel: {

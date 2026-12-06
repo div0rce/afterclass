@@ -87,7 +87,7 @@ Built, first party and aggregate only: no third-party script, no fingerprint, no
 
 | Step | Where it comes from | Stored as |
 | --- | --- | --- |
-| **Visit** | Each page load runs `Arrival`, which posts once per browser tab (a `sessionStorage` flag that is never sent) to `POST /api/v1/visits` with the address's `utm_source`, `utm_medium` and `utm_campaign`, then takes those tags off the address. The API counts it only when nobody is signed in. | `daily_counters` row (`metric = visit`, campus `''`, key `source/medium/campaign` or `direct`), plus one. |
+| **Visit** | Each page load runs `Arrival`, which posts once per browser tab (a `sessionStorage` flag that is never sent) to `POST /api/v1/visits` with the address's `utm_source`, `utm_medium` and `utm_campaign`, then takes those tags off the address. The API counts it only when nobody is signed in and the browser has no `ac_visit` cookie, then sets that cookie (HttpOnly, for the platform root, gone when the browser closes). So a visit that moves from afterclass.lol to a game's host is one visit, not two. A game host's `/` keeps the tags when it redirects to the game's page. | `daily_counters` row (`metric = visit`, campus `''`, key `source/medium/campaign` or `direct`), plus one. |
 | **Invite link open** | The web proxy lands `/r/CODE[/game]` on `?utm_source=invite&utm_medium=link`. The visit post from that landing carries the `ac_ref` cookie, and the API adds one for that code. A later page view carries the cookie but not the tag, so it is not another open. | `daily_counters` row (`metric = invite_open`, the inviter's campus, key = the code). |
 | **Acquisition source** | The proxy writes the first clean set of utm tags it sees into the HttpOnly `ac_src` cookie (first touch, 30 days, never overwritten). `POST /auth/verify/request` stores it with the pending sign-in (like `ac_ref`, it survives the email round trip); the sign-in that **creates** an account saves it, and confirmation clears the cookie. | `User.signupSource`, `signupMedium`, `signupCampaign` (nullable). |
 | **Sign-up** | The account's creation time. | `User.createdAt` (already stored). |
@@ -96,7 +96,7 @@ Built, first party and aggregate only: no third-party script, no fingerprint, no
 
 A tag is kept only if it matches `^[a-z0-9][a-z0-9._-]{0,39}$` after lowercasing (`platform.cleanTags` in `@quad/core`), so an address, a name or free text pasted into a link is dropped and never stored. A counter row has no column that could hold a person: day, campus, metric, key, count.
 
-Counts are estimates of arrivals, not of people: one person in two tabs is two visits, a blocked script is none, and an invite opened by a signed-in player may be missed if another request cleared `ac_ref` first. Synthetic load-test accounts are not yet excluded (audit M19 adds the marker); until then, do not run a load test against a database whose report matters.
+Counts are estimates of arrivals, not of people: one browser is one visit until it closes, so a second visit the same day is missed and two browsers are two visits; a blocked script is none, and an invite opened by a signed-in player may be missed if another request cleared `ac_ref` first. Synthetic load-test accounts are not yet excluded (audit M19 adds the marker); until then, do not run a load test against a database whose report matters.
 
 ### 13.2 The report: `GET /api/v1/staff/growth`
 
@@ -104,7 +104,7 @@ Admins and the operator only (`403` for anyone else). An admin always gets their
 
 - **Funnel:** visits; sign-ups (and sign-ups as a share of visits, when visits are at least sign-ups); played at least once; back on day 1, 7 and 30.
 - **Cohorts:** the same, per sign-up week (Monday, UTC), newest first.
-- **Sources:** per acquisition source: `invite` when the account has an inviter, else `utm_source` (with ` / campaign`), else `direct`.
+- **Sources:** per acquisition source: `invite` when the account arrived by an invite link (it has an inviter, or its sign-up tags say `invite`: past the daily reward cap no inviter is recorded, but it still came by invite), else `utm_source` (with ` / campaign`), else `direct`.
 - **Invites:** link opens, sign-ups through a link, the share of those who played, and day 7 and day 30 return for invited and not-invited accounts side by side.
 
 Rules every number follows (`ADR-0015`):
@@ -121,7 +121,7 @@ Rules every number follows (`ADR-0015`):
 - **`ANALYTICS-INV-6`** The Growth report is admin-only and scoped: an admin sees only their own campus; only the operator sees more.
 - **`ANALYTICS-INV-7`** Every share in the report carries `n` and a 95% Wilson interval, and counts a return only once its day has ended.
 
-Tests: `apps/api/src/platform/growth-report.test.ts` (Wilson values, cohort and return arithmetic, sources, referred versus organic, tag cleaning), `apps/api/src/__tests__/platform-growth.integration.test.ts` (counting, no identifiers, restart, sign-up source, role and campus scoping), `apps/web/src/proxy.test.ts` (the invite landing tag, first-touch `ac_src`).
+Tests: `apps/api/src/platform/growth-report.test.ts` (Wilson values, cohort and return arithmetic, sources, referred versus organic, tag cleaning), `apps/api/src/__tests__/platform-growth.integration.test.ts` (counting, once per browser across hosts, no identifiers, restart, sign-up source, role and campus scoping), `apps/web/src/proxy.test.ts` (the invite landing tag, first-touch `ac_src`).
 
 ## 14. Document Control
 - **Path:** `docs/ANALYTICS.md` · **Purpose:** derived metrics/projection definitions.

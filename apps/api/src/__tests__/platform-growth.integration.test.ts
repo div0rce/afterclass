@@ -56,6 +56,16 @@ describe('a visit', () => {
     expect(Object.keys(rows[0]!).sort()).toEqual(['day', 'key', 'metric', 'n', 'tenantId']);
   });
 
+  it('counts a browser once until it closes, across every Afterclass host', async () => {
+    const first = await visit({ source: 'instagram' });
+    const set = first.setCookie.join('\n');
+    expect(set).toMatch(/ac_visit=1;/);
+    expect(set).toMatch(/HttpOnly/i);
+    expect(set).not.toMatch(/Max-Age|Expires/i); // gone when the browser closes
+    await visit({}, 'ac_visit=1'); // e.g. the game host after "Play now" on afterclass.lol
+    expect((await counters()).map((r) => [r.key, r.n])).toEqual([['instagram', 1]]);
+  });
+
   it('is not counted for a player who is signed in', async () => {
     await visit({ source: 'instagram' }, undefined, ana);
     expect(await counters()).toEqual([]);

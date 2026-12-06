@@ -233,7 +233,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
-    await app.register(makeGrowthRoutes(platform));
+    await app.register(makeGrowthRoutes(platform, { cookieSecure }));
     await app.register(makeSchoolRoutes(platform));
     await app.register(makeProfileRoutes(platform));
     await app.register(makeAchievementRoutes(platform));

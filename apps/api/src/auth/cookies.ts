@@ -13,6 +13,9 @@ export const REFERRAL_COOKIE = 'ac_ref';
 /** The campaign tags of the first tagged link this browser opened (set by the web app). Value: source/medium/campaign. */
 export const SOURCE_COOKIE = 'ac_src';
 
+/** This browser already counted as a visit (docs/ANALYTICS.md §13). Value `1`; a browser-session cookie. */
+export const VISIT_COOKIE = 'ac_visit';
+
 export interface SessionCookieOptions {
   readonly secure: boolean;
   readonly maxAgeSeconds: number;
@@ -49,6 +52,14 @@ export function clearSessionCookies(reply: FastifyReply, request: FastifyRequest
 
 export function clearReferralCookie(reply: FastifyReply, request: FastifyRequest): void {
   void reply.clearCookie(REFERRAL_COOKIE, { path: '/', ...domainFor(request) });
+}
+
+/**
+ * Mark this browser as counted until it closes. Set for the platform root, so a visit that moves
+ * from afterclass.lol to a game's host is still one visit. No Max-Age: the browser drops it on exit.
+ */
+export function setVisitCookie(reply: FastifyReply, request: FastifyRequest, secure: boolean): void {
+  void reply.setCookie(VISIT_COOKIE, '1', { httpOnly: true, secure, sameSite: 'lax', path: '/', ...domainFor(request) });
 }
 
 export function clearSourceCookie(reply: FastifyReply, request: FastifyRequest): void {
