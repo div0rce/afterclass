@@ -13,7 +13,10 @@ import { createPlatformRepository, createPrismaClient, type PrismaClient } from 
 import { handle } from './server.js';
 import { TOOLS, type ToolDeps } from './tools.js';
 
-const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
+// The api suite empties every table of this same database, so there is no default to fall back on
+// (docs/TESTING.md §8a): a run without DATABASE_URL stops here, before any connection.
+const DATABASE_URL = process.env['DATABASE_URL'] ?? '';
+if (!DATABASE_URL) throw new Error('Set DATABASE_URL to a database you can lose (docs/TESTING.md §8a); these tests create and drop a role on it.');
 const NOW = new Date('2026-12-06T12:00:00Z'); // a Sunday
 const ROLE = `ops_test_${randomBytes(4).toString('hex')}`;
 const PASSWORD = randomBytes(12).toString('hex');

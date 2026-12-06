@@ -7,6 +7,7 @@ import { createPlatformRepository, createPrismaClient } from '@quad/db';
 import { TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { DATABASE_URL } from './test-database.js';
 
 useGameHost();
 
@@ -933,7 +934,7 @@ describe('telling entrants', () => {
     // after it. The roster compares two timestamp columns, so the session's zone never moves the line.
     goto('2026-12-03T22:00:00.000Z');
     await joinGuild(ben, owls);
-    const url = new URL(process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad');
+    const url = new URL(DATABASE_URL);
     url.searchParams.set('options', '-c TimeZone=America/New_York');
     const zoned = createPrismaClient({ connectionString: url.toString() });
     try {
