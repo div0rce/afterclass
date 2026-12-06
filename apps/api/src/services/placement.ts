@@ -217,10 +217,11 @@ export async function placePixel(
   // Broadcast only genuinely-new placements (a duplicate replay was already broadcast originally).
   if (outcome.kind === 'placed') {
     const { cells } = outcome.placement;
-    // Count toward the rate fast-path (best-effort — load is an estimate, not truth).
+    // Count toward the rate fast-path (best-effort — load is an estimate, not truth). One unit per
+    // command, like the database count it stands in for: a Burst is one play, whatever it painted.
     if (deps.rateCounter) {
       try {
-        for (let i = 0; i < cells.length; i += 1) await deps.rateCounter.record(canvas.id);
+        await deps.rateCounter.record(canvas.id);
       } catch {
         // swallow — the counter is advisory; a failure must never fail the (committed) placement
       }

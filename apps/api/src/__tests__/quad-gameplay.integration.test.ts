@@ -343,6 +343,24 @@ describe('the battery under the load-based cooldown', () => {
     expect(lengths((await state(ben)).me)).toEqual([at(2), at(3), at(5)]);
   });
 
+  it('counts a Burst as one play everywhere: profile, guild, progress, director, load and archive', async () => {
+    const ana = await holding('ana', 'burst'); // two placements
+    expect((await quad.createGuild({ tenantId: TENANT_ID, userId: ana.userId, name: 'Night Owls', description: null })).kind).toBe('created');
+    expect((await put(ana, 10, 10, { use: 'burst' })).body.cells).toHaveLength(9);
+    expect(await placements(ana)).toBe(2 + 9); // eleven events in the log, three plays in every count
+
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(3)); // not at(11), which the cap would show as at(10)
+    expect(await quad.getProfileByUserId(TENANT_ID, ana.userId)).toMatchObject({ pixelsPlaced: 3, currentTermPixelsPlaced: 3, lifetimeStats: { pixelsPlaced: 3 } });
+    expect((await quad.listGuilds(TENANT_ID, ana.userId)).map((g) => g.pixels)).toEqual([3]);
+    expect((await platformRepo.progress.stats(TENANT_ID, ana.userId)).placements).toBe(3);
+    const nextMinute = new Date((await quad.game.now()).getTime() + MINUTE);
+    expect(await quad.game.activity(canvasId, nextMinute)).toEqual({ last10: 3, last60: 3 });
+    expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
+
+    await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived' } });
+    expect((await quad.getArchiveStats(TENANT_ID, 'F26'))?.totalPlacements).toBe(3);
+  });
+
   it('with arcade rules off it is the plain cooldown: one placement, then the wait in force now', async () => {
     await start({ dynamic: DYNAMIC, plain: true });
     const [ana, ben] = [await signIn(world, 'ana'), await signIn(world, 'ben')];

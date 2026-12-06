@@ -125,7 +125,7 @@ export function scores(db: Db) {
       db.$queryRaw<Array<{ n: number }>>`
         WITH truth AS (
           SELECT user_id, (created_at AT TIME ZONE 'UTC')::date AS day, min(tenant_id) AS tenant_id, count(*)::int AS score
-          FROM pixel_events WHERE type = 'PixelPlaced' AND (payload #>> '{g,burstOf}') IS NULL GROUP BY 1, 2
+          FROM pixel_events WHERE type = 'PixelPlaced' AND burst_of IS NULL GROUP BY 1, 2
         ), fixed AS (
           INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
           SELECT user_id, 'quad', day, tenant_id, score FROM truth
@@ -141,7 +141,7 @@ export function scores(db: Db) {
       db.$queryRaw<Array<{ n: number }>>`
         WITH truth AS (
           SELECT user_id, canvas_id, min(tenant_id) AS tenant_id, min(created_at) AS first_at, max(created_at) AS last_at, count(*)::int AS score
-          FROM pixel_events WHERE type = 'PixelPlaced' AND (payload #>> '{g,burstOf}') IS NULL GROUP BY 1, 2
+          FROM pixel_events WHERE type = 'PixelPlaced' AND burst_of IS NULL GROUP BY 1, 2
         ), fixed AS (
           INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at, score)
           SELECT user_id, 'quad', canvas_id, tenant_id, first_at, last_at, score FROM truth
