@@ -898,13 +898,14 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         select: { id: true, status: true },
       });
       if (!c || c.status !== 'archived') return null;
-      // Per-user placement counts for the term.
-      const groups = await prisma.pixelEvent.groupBy({
+      // Per-user placement counts for the term. Load-test accounts are not participants and never
+      // top placers (docs/TESTING.md "Synthetic accounts"); their pixels still count as placements.
+      const placed = { canvasId: c.id, type: 'PixelPlaced', burstOf: null };
+      const [totalPlacements, groups] = await Promise.all([prisma.pixelEvent.count({ where: placed }), prisma.pixelEvent.groupBy({
         by: ['actorUserId'],
-        where: { canvasId: c.id, type: 'PixelPlaced', burstOf: null },
+        where: { ...placed, actor: { isSynthetic: false } },
         _count: { _all: true },
-      });
-      const totalPlacements = groups.reduce((sum, g) => sum + g._count._all, 0);
+      })]);
       const participants = groups.length;
       // Top placers: busiest first, DC2-eligible (active member + public handle), up to 5. Resolve
       // eligibility for ALL placers in ONE query (no N+1), then pick the top 5 eligible by count.

@@ -12,11 +12,12 @@ const SECRET = 'test-only-load-secret-at-least-32-characters';
 
 let world: World;
 let ana: Player;
+let canvasId: string;
 
 beforeEach(async () => {
   await world?.app.close();
   await reset();
-  await seedWorld();
+  canvasId = await seedWorld();
   world = await makeWorld({ syntheticSecret: SECRET });
   ana = await signIn(world, 'ana');
 });
@@ -120,6 +121,23 @@ describe('a load-test account\'s plays', () => {
     const signups = await platformRepo.growth.signups('2000-01-01', null);
     expect(signups.length).toBeGreaterThan(0);
     expect(await prisma.user.count({ where: { isSynthetic: false } })).toBe(signups.length);
+
+    // A guild score counts only its real members' points.
+    const guild = await prisma.guild.create({ data: { tenantId: TENANT_ID, slug: 'mixed', name: 'Mixed', tag: 'MIX', createdByUserId: ana.userId } });
+    await prisma.guildMember.createMany({ data: [ana, bot].map((p) => ({ tenantId: TENANT_ID, guildId: guild.id, userId: p.userId })) });
+    expect((await platformRepo.guilds.scores(TENANT_ID, 'quad', null, 10, 1000)).get(guild.id)).toEqual({ score: 1, active: 1 });
+
+    // The staff's "players who took part" in an event counts real players; placements are placements.
+    expect(await quad.game.participation(canvasId, new Date(0), new Date(Date.now() + 60_000))).toEqual({ placements: 4, players: 1 });
+
+    // The term's archive: its pixels count, but it is not a participant or a top placer.
+    await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived' } });
+    const archive = await world.app.inject({ method: 'GET', url: '/api/v1/archives/F26/stats', headers: { host: GAME_HOST } });
+    expect(archive.statusCode, archive.body).toBe(200);
+    const stats = archive.json() as { totalPlacements: number; participants: number; topPlacers: Array<{ handle: string }> };
+    expect(stats.totalPlacements).toBe(4);
+    expect(stats.participants).toBe(1);
+    expect(stats.topPlacers.map((t) => t.handle)).toEqual(['ana']);
   });
 });
 
