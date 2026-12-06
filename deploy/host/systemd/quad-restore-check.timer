@@ -1,0 +1,7 @@
+[Unit]
+Description=Restore the newest Quad backup weekly and compare it with live
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+Persistent=true
+[Install]
+WantedBy=timers.target

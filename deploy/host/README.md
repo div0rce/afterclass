@@ -9,7 +9,7 @@ units. Public traffic arrives over a Cloudflare Tunnel, so no inbound ports are 
 | Path | What |
 | --- | --- |
 | `env/` | Postgres 17 and Redis from conda-forge (`micromamba create -p ~/quad/env -c conda-forge postgresql=17 redis-server`) |
-| `bin/` | `node` (symlink to nvm's Node 22), `caddy`, `cloudflared`, and the scripts in this folder, copied here by hand when they change (`release.sh` refreshes its own copy on every release) |
+| `bin/` | `node` (symlink to nvm's Node 22), `caddy`, `cloudflared`, and the scripts in this folder, copied here by hand when they change (`release.sh` refreshes its own copy on every release, and `healthcheck.sh` and `restore-check.sh` after every switch) |
 | `quad.env` | Secrets and settings, mode 600. Keys: see below |
 | `app.new/` | The source tree `ship.sh` sends, with its own `node_modules`; releases are built here |
 | `releases/<stamp>/`, `current` | `pnpm deploy` trees (`api`, `db`) plus the Next standalone `web`, `Caddyfile` and `REVISION` (the commit); `current` is a symlink |
@@ -33,8 +33,10 @@ Requires lingering (`loginctl enable-linger`), so services run without a login a
 | `quad-health.timer` | every minute: `healthcheck.sh` restarts a service after 3 failed checks and emails `QUAD_ALERT_TO` through Resend |
 | `quad-backup.timer` | 03:30 daily: `backup.sh`, `pg_dump`, 14-day retention |
 | `quad-basebackup.timer` | Sunday 04:00: `basebackup.sh`, keeps 2 base backups and prunes older WAL |
+| `quad-restore-check.timer` | Sunday 04:30: `restore-check.sh` restores the newest dump into a scratch database `quad_restore_check`, checks it has the same tables as live and no table with more rows than live, drops it, and mails `QUAD_ALERT_TO` on any failure (`healthcheck.sh alert`). Installed and enabled by `release.sh` after every switch |
 
-All long-running units use `Restart=always`.
+All long-running units use `Restart=always`. Backups share the production disk; see
+`docs/DISASTER_RECOVERY.md` §5a for what that does and does not protect against.
 
 ## `quad.env` keys
 
@@ -54,7 +56,8 @@ key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`
 `TEXTS_HOLDOUT_PERCENT` (defaults apply when unset).
 
 Who reads what: the api and web units and the edge load the whole file; `backup.sh`, `basebackup.sh`
-(`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) source it.
+(`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) and `restore-check.sh`
+(`DATABASE_URL`) source it.
 Nothing else belongs here. The tunnel token lives only in `tunnel.token`, so the services never
 see it. Before removing a key, check that no release you might roll back to still reads it
 (`grep -rl <KEY> ~/quad/releases/*/api/dist ~/quad/releases/*/web/apps/web/.next/server`) and keep a
@@ -76,7 +79,21 @@ That bounds data loss to about a minute. To restore to a time `T`:
 2. Set `restore_command = 'cp $Q/wal/%f %p'`, `recovery_target_time = 'T'` and `recovery_target_action = 'promote'`.
 3. `touch recovery.signal` and start Postgres on that directory.
 
-Not yet covered: copies held off this machine (`docs/DISASTER_RECOVERY.md`).
+Not covered: copies held off this machine. Backups stay on the production disk by the owner's
+decision (`docs/DISASTER_RECOVERY.md` §5a).
+
+## Restore check
+
+`quad-restore-check.timer` proves every Sunday that the newest nightly dump restores. Run it now with
+`systemctl --user start quad-restore-check` and read the result with
+`journalctl --user -u quad-restore-check`. A failure names the tables that differ there; the mail
+only says that it failed. A table that live has legitimately shrunk since the dump (rows deleted
+after 03:30) also reads as a mismatch: run it again after the next nightly dump. While it runs the
+database needs free disk for a second copy of itself, and the restore is written to the WAL archive
+like any other write: `wal/` holds about two copies of the database's size from these checks until
+`basebackup.sh` prunes them two base backups later. The counts can show rows that live lost after the
+dump; they cannot show a dump that is missing rows live still has, since live may have grown. `bash deploy/host/restore-check.test.sh` runs
+it against stand-ins (CI runs it).
 
 ## Deploy a release
 
@@ -104,6 +121,9 @@ the meantime is refused and changes nothing. `release.sh`:
 5. Moves `current`, restarts only the services whose files changed, and checks the site through the
    edge. A release whose services do not restart, or that does not answer there, is switched back
    and the script exits non-zero.
+6. Copies `healthcheck.sh` and `restore-check.sh` to `~/quad/bin/` and the `quad-restore-check`
+   units to `~/.config/systemd/user/`, and enables the timer. The other units are still installed by
+   hand.
 
 A failed step stops before `current` moves; the unfinished `releases/<stamp>/` stays on disk for
 inspection and can be deleted. Migrations must be additive: they are applied while the previous
@@ -114,6 +134,7 @@ To look at a staged release before it is live, start its web app on a spare port
 over SSH.
 
 On a new host, copy `release.sh` to `~/quad/bin/` once; after that every release refreshes it.
+`switch` and `rollback` do not reinstall the host jobs; the next release does.
 `bash deploy/host/release.test.sh` runs the switch, the switch-back, the lock and the upload against
 stand-in services (Linux only; CI runs it), so those paths are checked without an outage.
 
