@@ -124,9 +124,9 @@ When two principles tension against each other, resolve in this order:
 
 **Why.** A direct corollary of fairness; called out as its own law because monetization pressure is the most likely future attempt to erode fairness.
 
-**Requires.** Any future monetization (if ever) must be strictly non-influencing (e.g., the product takes no money for placement advantage at all in scope today).
+**Requires.** All monetization is strictly non-influencing. ADR-0013 allows a subscription (Afterclass+), cosmetic purchases, streak freezes, a starter pack, a season pass, labelled sponsorship and labelled ads; none of them may touch game power, and each follows the standard in ADR-0015.
 
-**Forbids.** Premium tiers, supporter perks, ads that grant placements, "boosts," cosmetic items that affect placement, or priority queues. (Enforced as anti-backdoor rules in `NON_GOALS.md`.)
+**Forbids.** Premium tiers or supporter perks that touch play, ads that grant placements or power-ups, "boosts," cosmetic items that affect placement, priority queues, or random rewards bought with money. (Enforced as anti-backdoor rules in `NON_GOALS.md`.)
 
 ---
 
