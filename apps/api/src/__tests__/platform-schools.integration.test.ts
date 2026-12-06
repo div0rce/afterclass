@@ -477,7 +477,7 @@ describe('staff', () => {
     expect(approved.body.school.launchSheet).toEqual({
       tenant: {
         id: 'ten_example_state', slug: 'example-state', publicTitle: 'Example State Quad', hosts: ['example-state.localhost'],
-        domains: ['example.edu', 'mail.example.org'], authProvider: { type: 'email-verification' }, theme: { hero: 'pixel-war' }, palette: 'default',
+        domains: ['example.edu', 'mail.example.org'], authProvider: { type: 'email-verification' }, theme: {}, palette: 'default',
         featureFlags: { readOnlyViewing: true, archiveVisibility: 'public' }, termCadence: 'semester', status: 'active', games: ['quad'],
       },
       tenantHosts: 'example-state=example-state.afterclass.localhost',

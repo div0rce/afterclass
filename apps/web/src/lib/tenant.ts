@@ -11,8 +11,6 @@ export interface PublicTenant {
   readonly title: string;
   readonly themePrimary: string;
   readonly palette: string;
-  /** Landing hero background from tenant config; null → the static motif preview. */
-  readonly hero: 'pixel-war' | null;
 }
 
 /** Neutral theme color used when no tenant resolves. */
@@ -24,7 +22,6 @@ export function toPublicTenant(config: tenant.TenantConfig): PublicTenant {
     title: config.publicTitle,
     themePrimary: config.theme.primary ?? FALLBACK_PRIMARY,
     palette: config.palette,
-    hero: config.theme.hero ?? null,
   };
 }
 

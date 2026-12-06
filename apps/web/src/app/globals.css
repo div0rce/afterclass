@@ -932,130 +932,6 @@ a {
   }
 }
 
-/* ----- Signed-in dashboard (/home) ----- */
-.quad-home {
-  display: flex;
-  flex-direction: column;
-}
-.quad-home__loading {
-  padding: 48px 24px;
-  color: var(--muted-tag);
-  font-size: 20px;
-}
-.quad-home__hero {
-  padding: 28px 24px 8px;
-}
-.quad-home__welcome {
-  font-size: 22px;
-  color: var(--ink);
-  margin: 0;
-  line-height: 1.3;
-}
-.quad-home__subtitle {
-  font-size: 20px;
-  color: var(--ink-strong);
-  margin: 10px 0 0;
-}
-.quad-home__grid {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 20px;
-  padding: 20px 24px 32px;
-}
-@media (max-width: 720px) {
-  .quad-home__grid {
-    grid-template-columns: 1fr;
-  }
-}
-.quad-home__canvas-card,
-.quad-home__profile-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  text-decoration: none;
-  color: var(--ink);
-  transition: box-shadow 0.08s ease, transform 0.08s ease;
-}
-.quad-home__canvas-card:hover,
-.quad-home__profile-card:hover {
-  box-shadow: var(--shadow-md);
-  transform: translate(-1px, -1px);
-}
-.quad-home__card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.quad-home__live {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  color: var(--live-green);
-  text-transform: uppercase;
-}
-.quad-home__live-dot {
-  width: 9px;
-  height: 9px;
-  background: var(--live-green);
-  animation: qblink 1.1s steps(1, end) infinite;
-}
-.quad-home__canvas-title {
-  font-family: var(--font-pixel), var(--font-pixel-fallback);
-  font-size: 15px;
-  color: var(--ink);
-}
-.quad-home__stats {
-  display: flex;
-  gap: 26px;
-  margin: 0;
-}
-.quad-home__stats dt {
-  font-size: 15px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted-tag);
-}
-.quad-home__stats dd {
-  margin: 2px 0 0;
-  font-size: 24px;
-  color: var(--ink);
-}
-.quad-home__cta,
-.quad-home__profile-link {
-  align-self: flex-start;
-}
-.quad-home__profile-link {
-  font-size: 18px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted-tag);
-}
-.quad-home__canvas-card:hover .quad-home__profile-link,
-.quad-home__profile-card:hover .quad-home__profile-link {
-  color: var(--ink);
-}
-.quad-home__profile-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.quad-home__profile-avatar {
-  width: 46px;
-  height: 46px;
-  font-size: 20px;
-}
-.quad-home__profile-handle {
-  font-size: 22px;
-  color: var(--ink);
-}
-.quad-home__profile-stats {
-  font-size: 18px;
-  color: var(--muted-tag);
-}
-
 /* ----- Friends area (/friends, /friends/add) ----- */
 .quad-friends {
   display: flex;
@@ -1321,68 +1197,6 @@ a {
   color: var(--muted-tag);
 }
 
-/* ----- Home: lower cards (guild / guild board / friends / live feed) ----- */
-.quad-home__lower {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 20px;
-  padding: 0 24px 32px;
-}
-.quad-home__card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px;
-  text-decoration: none;
-  color: var(--ink);
-}
-a.quad-home__card:hover {
-  box-shadow: var(--shadow-md);
-  transform: translate(-1px, -1px);
-}
-.quad-home__card-title {
-  font-family: var(--font-pixel), var(--font-pixel-fallback);
-  font-size: 14px;
-  color: var(--ink);
-}
-.quad-home__card-meta {
-  font-size: 18px;
-  color: var(--muted-tag);
-}
-.quad-home__card-meta a {
-  color: var(--ink);
-}
-.quad-home__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 19px;
-}
-.quad-home__list li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.quad-home__list a {
-  color: var(--ink);
-  text-decoration: none;
-}
-.quad-home__list a:hover {
-  text-decoration: underline;
-}
-.quad-home__list-rank {
-  color: var(--muted-tag);
-  font-size: 16px;
-}
-.quad-home__list-meta {
-  margin-left: auto;
-  color: var(--muted-tag);
-  font-size: 16px;
-}
-
 /* ----- Settings ----- */
 .quad-settings__saved {
   color: var(--live-green);
@@ -1390,20 +1204,7 @@ a.quad-home__card:hover {
   margin: 4px 0 0;
 }
 
-.pixel-war-landing.quad-panel { overflow: clip; }
-.pixel-war-hero {
-  overflow: clip;
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-items: center;
-  min-height: clamp(590px, 78vh, 760px);
-  padding: clamp(24px, 4vw, 64px);
-  border-bottom: var(--border-structural) solid var(--ink);
-  margin-bottom: 24px;
-  background: #273b48;
-}
-.pixel-war-hero__track { position: absolute; inset: 0 0 -80px; z-index: -1; }
+/* Quad's mural, drawn by PixelTimelapse; the Afterclass homepage places it (platform.css). */
 .pixel-war-timelapse {
   position: sticky;
   top: 0;
@@ -1414,14 +1215,4 @@ a.quad-home__card:hover {
   object-position: 70% 50%;
   image-rendering: pixelated;
   pointer-events: none;
-}
-.pixel-war-hero__copy {
-  width: min(42%, 470px); box-sizing: border-box;
-  padding: clamp(18px, 2.4vw, 34px); background: var(--surface);
-  border: var(--border-structural) solid var(--ink); box-shadow: var(--shadow-board);
-}
-@media (max-width: 780px) {
-  .pixel-war-hero { display: block; padding: calc(86vw + 14px) 12px 24px; min-height: 0; }
-
-  .pixel-war-hero__copy { width: 100%; max-width: 520px; margin-inline: auto; }
 }

@@ -18,7 +18,7 @@ export const PLATFORM_PATHS = [
 ] as const;
 
 /** Pages that live on a game host. */
-export const GAME_PATHS = ['/canvas', '/welcome', '/archives', '/moderation', '/learn'] as const;
+export const GAME_PATHS = ['/canvas', '/archives', '/moderation', '/learn'] as const;
 
 /** Pages every host serves as-is. */
 const SHARED_PATHS = ['/terms', '/privacy', '/policy'] as const;
@@ -31,6 +31,7 @@ const MOVED: ReadonlyArray<readonly [from: string, to: string]> = [
   ['/onboarding', '/start'],
   ['/leaderboards', '/scores'],
   ['/home', '/canvas'],
+  ['/welcome', '/canvas'],
 ];
 
 function under(pathname: string, prefix: string): boolean {

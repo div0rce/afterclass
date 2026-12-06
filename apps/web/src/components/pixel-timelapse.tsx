@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { createMural, HEIGHT, WIDTH } from './campus-territories';
 
 /**
- * The Rutgers hero board: one live pixel buffer, simulated in the browser and flushed every frame.
+ * Quad's mural on the Afterclass homepage: one live pixel buffer, simulated in the browser and flushed every frame.
  * `headStart` (ms) skips that far into the opening, so the board is already under way when it appears.
  */
 export function PixelTimelapse({ headStart = 0 }: { readonly headStart?: number }): React.ReactElement {
