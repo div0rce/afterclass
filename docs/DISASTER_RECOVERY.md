@@ -58,11 +58,11 @@ A manual drill on 2026-12-06 restored the newest dump with row counts matching l
 
 **Restore procedure** (on the host, as the service user; `Q=~/quad`, `B=$Q/env/bin`, settings sourced from `$Q/quad.env`):
 1. Pick the dump: the newest `$Q/backups/quad-*.dump`, or the one `release.sh` took right before the release you are undoing. For a point in time between dumps, use point-in-time recovery from the base backup + WAL instead (`deploy/host/README.md`, Point-in-time recovery).
-2. Stop the writers: `systemctl --user stop quad-api quad-web`.
+2. Pause the health check first, or it restarts what you stop after three failed checks: `systemctl --user stop quad-health.timer quad-health.service`. Then stop the writers: `systemctl --user stop quad-api quad-web`.
 3. Keep the current state first: `$B/pg_dump -Fc -f $Q/backups/before-restore-$(date +%Y%m%d-%H%M%S).dump "$DATABASE_URL"`.
 4. Restore into a fresh database next to live: `$B/psql "$DATABASE_URL" -c "CREATE DATABASE quad_restored"`, then `$B/pg_restore --no-owner --no-acl --exit-on-error -d <DATABASE_URL with quad_restored as the database> <dump>`, and check it as the restore check does.
 5. Swap it in: from the `postgres` database, `ALTER DATABASE quad RENAME TO quad_old` and `ALTER DATABASE quad_restored RENAME TO quad` (no session may be connected to either).
-6. Apply any migrations newer than the dump (the next `release.sh` does it, or `prisma migrate deploy` from `$Q/current/db`), start `quad-api quad-web`, and check the site through the edge.
+6. Apply any migrations newer than the dump (the next `release.sh` does it, or `prisma migrate deploy` from `$Q/current/db`), start `quad-api quad-web`, check the site through the edge, then resume monitoring: `systemctl --user start quad-health.timer`.
 7. Drop `quad_old` only once the restored data is confirmed.
 
 ## 9. Disaster Scenarios
