@@ -135,6 +135,8 @@ Afterclass is the platform above Quad (ADR-0011). The owner's plan stages its wo
 | 8 · Creator marketplace | Creators earn from their work | Ticket-priced Workshop listings in escrow with self-trade defenses (ADR-0014); cash payouts later, under their own ADR. |
 | 9 · Intelligence sidecars | Assist staff and players | Local model pre-screening and blurbs, a staff policy assistant, secret encryption, duo pairing, replay determinism checks. |
 
+**Growth announcer status (phase 4).** Built: a share button on the invite page, the last onboarding step and Quad's game screen once a battery is spent, counted per day and surface (`ANALYTICS.md` §13); footer and share-card links to the two official accounts, Instagram and TikTok @afterclass.lol (no other networks); a copy lint in CI that holds player-facing wording to ADR-0015 (`scripts/copy-lint.mjs`). **Blocked:** auto-posting and mention tracking need the Instagram Graph API and the TikTok API, which need Meta and TikTok app review the project does not have yet. Nothing scrapes either site in the meantime; this waits on that review.
+
 Course guilds (ADR-0016) follow the campus calendar work. Stretch work waits until the levers above have shown value.
 
 ---
