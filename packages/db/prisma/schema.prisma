@@ -690,6 +690,8 @@ model Event {
   seededAt             DateTime? @map("seeded_at")
   remindedAt           DateTime? @map("reminded_at")
   startedAt            DateTime? @map("started_at")
+  // Set when it is published: a draft cancelled before then stays hidden from players.
+  publishedAt          DateTime? @map("published_at")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
@@ -852,6 +854,8 @@ model SchoolInterest {
 // What staff did, for the record. Append-only: the database rejects UPDATE and DELETE.
 model StaffAction {
   id         String   @id @default(cuid())
+  /// The university it happened at; null for platform-wide work (schools).
+  tenantId   String?  @map("tenant_id")
   actorId    String   @map("actor_id")
   action     String
   targetType String   @map("target_type")
@@ -863,6 +867,7 @@ model StaffAction {
 
   @@index([targetType, targetId, createdAt])
   @@index([actorId, createdAt])
+  @@index([tenantId, createdAt])
   @@map("staff_actions")
 }
 

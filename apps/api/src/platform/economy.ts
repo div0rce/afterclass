@@ -44,6 +44,12 @@ export function shelvesOf(
 }
 
 /** A page cursor is "<time>|<entry id>" of the last line already shown. Null when it is not one. */
+/** The cursor after a page read with one extra row (`found`), or null when there is no next page. */
+export function nextCursor(found: ReadonlyArray<{ readonly createdAt: Date; readonly id: string }>, limit: number): string | null {
+  const last = found[limit - 1];
+  return found.length > limit && last ? `${last.createdAt.toISOString()}|${last.id}` : null;
+}
+
 export function readCursor(raw: string): LedgerCursor | null {
   const [iso = '', id = '', ...rest] = raw.split('|');
   const at = new Date(iso);
@@ -115,9 +121,7 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
     if (before === null) return null;
     // One more than asked for says whether there is a next page without a second query.
     const found = await repo.economy.history(userId, limit + 1, before);
-    const rows = found.slice(0, limit);
-    const last = rows.at(-1);
-    return { rows, page: { nextCursor: found.length > limit && last ? `${last.createdAt.toISOString()}|${last.id}` : null, limit } };
+    return { rows: found.slice(0, limit), page: { nextCursor: nextCursor(found, limit), limit } };
   }
 
   /** Everything a player owns and what they wear. Null only for an account with no username yet. */
@@ -294,12 +298,10 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
         { userId: target.userId, delta, kind: 'adjustment', idempotencyKey: `adjust:${account.userId}:${key.key}`, refType: 'staff', refId: account.userId, memo: reason },
         undefined,
         platform.now(),
+        { tenantId: account.tenantId, actorId: account.userId, action: 'tickets.adjust', targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, delta, reason } },
       );
       if (result.kind === 'insufficient') {
         return fail(reply, request, 409, 'CONFLICT', 'That would take the balance below zero.', { balance: result.balance });
-      }
-      if (result.kind === 'applied') {
-        await repo.staff.audit({ actorId: account.userId, action: 'tickets.adjust', targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, delta, reason } });
       }
       noStore(reply);
       // A repeat of the same key reports the adjustment that was made the first time.
@@ -318,10 +320,12 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
       }
       const target = await repo.accounts.findByHandle(account.tenantId, handle);
       if (!target) return fail(reply, request, 404, 'NOT_FOUND', 'No player with that username.');
-      const result = await repo.economy.refund({ userId: target.userId, itemId, staffUserId: account.userId, reason, now: platform.now() });
+      const result = await repo.economy.refund(
+        { userId: target.userId, itemId, staffUserId: account.userId, reason, now: platform.now() },
+        { tenantId: account.tenantId, actorId: account.userId, action: 'tickets.refund', targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, item: itemId, reason } },
+      );
       noStore(reply);
       if (result.kind === 'ok') {
-        await repo.staff.audit({ actorId: account.userId, action: 'tickets.refund', targetType: 'player', targetId: target.userId, details: { label: `@${target.handle}`, item: itemId, refunded: result.refunded, reason } });
         return reply.send({ handle: target.handle, itemId, refunded: result.refunded, balance: result.balance } satisfies contracts.RefundItemResponse);
       }
       if (result.kind === 'not_owned') return fail(reply, request, 404, 'NOT_FOUND', 'That player does not own that item.');

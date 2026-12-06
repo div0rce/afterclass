@@ -2,7 +2,7 @@
 // which board, and the record of what staff did. Every endpoint is tried as every kind of caller.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform as contracts } from '@quad/core';
-import { call, give, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { TENANT_ID, call, give, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -139,11 +139,65 @@ describe('the record of what staff did', () => {
     expect((await activity(admin)).map((e) => [e.action, e.target, e.by, e.reason])).toEqual([['tickets.refund', '@ana', 'ada', 'Bought by mistake.']]);
   });
 
-  it('shows only this university\'s staff', async () => {
+  it('shows only what happened at this university', async () => {
     const stranger = await outsider('zed');
-    await platformRepo.staff.audit({ actorId: stranger, action: 'guild.suspend', targetType: 'guild', targetId: 'gld_elsewhere', details: { label: 'Elsewhere' } });
+    await platformRepo.staff.audit({ tenantId: 'ten_other', actorId: stranger, action: 'guild.suspend', targetType: 'guild', targetId: 'gld_elsewhere', details: { label: 'Elsewhere' } });
+    // Our own admin acting at another university: theirs to see, not ours.
+    await platformRepo.staff.audit({ tenantId: 'ten_other', actorId: admin.userId, action: 'guild.disband', targetType: 'guild', targetId: 'gld_elsewhere', details: { label: 'Elsewhere' } });
+    // Platform-wide work (schools) belongs to no university's desk.
+    await platformRepo.staff.audit({ actorId: admin.userId, action: 'school.approve', targetType: 'school', targetId: 'sch_1' });
     expect((await call(world, mod, 'PUT', '/api/v1/staff/scores/exclusions/ben', { reason: 'Botting.' })).status).toBe(200);
     expect((await activity(admin)).map((e) => e.action)).toEqual(['scores.exclude']);
+    expect(await prisma.staffAction.findFirstOrThrow({ where: { action: 'scores.exclude' }, select: { tenantId: true } })).toEqual({ tenantId: TENANT_ID });
+  });
+
+  it('records an action once, and nothing when it changed nothing', async () => {
+    const owls = await foundGuild(ana);
+    for (let i = 0; i < 2; i++) {
+      expect((await call(world, mod, 'POST', `/api/v1/staff/guilds/${owls}/suspend`, { reason: 'Under review.' })).status).toBe(200);
+      expect((await call(world, mod, 'PUT', '/api/v1/staff/scores/exclusions/ben', { reason: 'Botting.' })).status).toBe(200);
+    }
+    expect((await call(world, mod, 'DELETE', '/api/v1/staff/scores/exclusions/ana', { reason: 'Never removed.' })).status).toBe(404);
+    expect((await call(world, mod, 'POST', '/api/v1/staff/reports/none', { status: 'resolved' })).status).toBe(404);
+    expect((await activity(mod)).map((e) => e.action)).toEqual(['scores.exclude', 'guild.suspend']);
+    expect(await prisma.staffAction.count({ where: { tenantId: TENANT_ID } })).toBe(2);
+  });
+
+  it('pages the record and the removals with a cursor', async () => {
+    for (const handle of ['ana', 'ben', 'moe']) {
+      expect((await call(world, admin, 'PUT', `/api/v1/staff/scores/exclusions/${handle}`, { reason: 'Botting.' })).status).toBe(200);
+    }
+    const page = async <T extends { nextCursor: string | null }>(url: string, pick: (r: T) => readonly unknown[]) => {
+      const seen: unknown[] = [];
+      let next: string | null = '';
+      while (next !== null) {
+        const res = await call<T>(world, mod, 'GET', `${url}?limit=2${next ? `&before=${encodeURIComponent(next)}` : ''}`);
+        expect(res.status, res.raw).toBe(200);
+        expect(pick(res.body).length).toBeLessThanOrEqual(2);
+        seen.push(...pick(res.body));
+        next = res.body.nextCursor;
+      }
+      return seen;
+    };
+    expect(await page<contracts.StaffActivityResponse>('/api/v1/staff/activity', (r) => r.entries.map((e) => e.target))).toEqual(['@moe', '@ben', '@ana']);
+    expect(await page<contracts.StaffExclusionsResponse>('/api/v1/staff/scores/exclusions', (r) => r.exclusions.map((e) => e.handle))).toEqual(['moe', 'ben', 'ana']);
+    // The largest page, as the full list asks for it, still says there is more.
+    await prisma.staffAction.createMany({ data: Array.from({ length: 100 }, (_, i) => ({ tenantId: TENANT_ID, actorId: mod.userId, action: 'scores.exclude', targetType: 'user', targetId: `u${i}`, createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)) })) });
+    const full = await call<contracts.StaffActivityResponse>(world, mod, 'GET', '/api/v1/staff/activity?limit=100');
+    expect(full.body.entries).toHaveLength(100);
+    expect(full.body.nextCursor).not.toBeNull();
+    const rest = await call<contracts.StaffActivityResponse>(world, mod, 'GET', `/api/v1/staff/activity?limit=100&before=${encodeURIComponent(full.body.nextCursor ?? '')}`);
+    expect([rest.body.entries.length, rest.body.nextCursor]).toEqual([3, null]);
+    expect((await call(world, mod, 'GET', '/api/v1/staff/activity?before=yesterday')).status).toBe(422);
+    expect((await call(world, mod, 'GET', '/api/v1/staff/scores/exclusions?before=yesterday')).status).toBe(422);
+  });
+
+  it('holds each staff account to a budget on the desk', async () => {
+    let last = 0;
+    for (let i = 0; i < 121; i++) last = (await call(world, mod, 'GET', '/api/v1/staff/activity')).status;
+    expect(last).toBe(429);
+    // The budget is the account's: another moderator still reads.
+    expect((await call(world, admin, 'GET', '/api/v1/staff/scores/exclusions')).status).toBe(200);
   });
 });
 

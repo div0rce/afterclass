@@ -76,8 +76,9 @@ A visitor may read the `university` scope of a board marked `public`. The univer
 | --- | --- | --- | --- |
 | GET | `/api/v1/scores/boards` | none | 200 `ScoreBoardsResponse`; 429 |
 | GET | `/api/v1/scores?board=&scope=&period=&cursor=&limit=&university=` | see §6 | 200 `ScoresResponse`; 401 board or scope needs an account; 404 unknown board, or `scope=guild` with no guild; 422 unsupported scope or period, bad cursor, or no university named; 429 |
-| PUT | `/api/v1/staff/scores/exclusions/{handle}` | moderator | 200 `{ excluded: true, board }` (repeating it changes nothing); 401; 403; 404 unknown player; 422 unknown board or no reason |
-| DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | 200 `{ excluded: false, board }`; 401; 403; 404 unknown player or nothing to lift; 422 |
+| PUT | `/api/v1/staff/scores/exclusions/{handle}` | moderator | 200 `{ excluded: true, board }` (repeating it changes nothing and records nothing); 401; 403; 404 unknown player; 422 unknown board or no reason; 429 |
+| DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | 200 `{ excluded: false, board }`; 401; 403; 404 unknown player or nothing to lift; 422; 429 |
+| GET | `/api/v1/staff/scores/exclusions?before=&limit=` | moderator | 200 `StaffExclusionsResponse`, newest first, `nextCursor` for the next `before`; 401; 403; 422 bad cursor; 429 |
 
 There is no write endpoint for a score. Responses carry usernames and cosmetics only, never an email address or a phone number.
 

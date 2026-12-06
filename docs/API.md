@@ -286,16 +286,16 @@ Free competitions inside the caller's university. Where an event stands (`state`
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/events` | participant | own university | — | `EventsResponse` (upcoming, live, past) | 401,429 | `EVENTS` |
 | GET | `/api/v1/events/{slug}` | participant | own university | — | `EventDetail` (rules, entrants, standings or bracket, results, what the caller may do) | 401,404,429 | `EVENTS` |
-| POST | `/api/v1/events/{slug}/enter` | participant | own university | — (a guild event enters the caller's guild) | `{entered: true}` (201) | 401,**403** (`not_officer`, `too_new`, `not_played`),404,**409** (`not_open`, `entered`, `no_guild`, `full`),429 | `EVENTS` |
-| DELETE | `/api/v1/events/{slug}/enter` | participant | own university | — | `{entered: false}` | 401,403,404,409 (registration closed),429 | `EVENTS` |
+| POST | `/api/v1/events/{slug}/enter` | participant | own university | — (a guild event enters the caller's guild) | `{entered: true}` (201) | 401,**403** (`not_officer`, `too_new`, `not_played`),404,**409** (`not_open`, including a bracket already drawn; `entered`, `no_guild`, `full`),429 | `EVENTS` |
+| DELETE | `/api/v1/events/{slug}/enter` | participant | own university | — | `{entered: false}` | 401,403,404,409 (registration closed or bracket drawn),429 | `EVENTS` |
 | GET | `/api/v1/staff/events` | moderator | own university | — | `StaffEventsResponse` (drafts included; `paidEventsEnabled` is always `false`) | 401,403 | `EVENTS` |
-| POST | `/api/v1/staff/events` | admin | own university | `StaffEventCommand` | `{slug}` (201) | 401,403,409,**422** (`paid_events_disabled` for any entry fee or cash prize other than 0) | `EVENTS` |
+| POST | `/api/v1/staff/events` | admin | own university | `StaffEventCommand` | `{slug}` (201) | 401,403,409,**422** (`paid_events_disabled` for any entry fee or cash prize other than 0; a removed prize item; a bracket prize for a place a bracket cannot decide) | `EVENTS` |
 | PATCH | `/api/v1/staff/events/{slug}` | admin | own university | `StaffEventCommand` (the whole definition; drafts only) | `{slug}` | 401,403,404,409,422 | `EVENTS` |
 | POST | `/api/v1/staff/events/{slug}/publish` | admin | own university | — | `{status}` | 401,403,404,409 | `EVENTS` |
-| POST | `/api/v1/staff/events/{slug}/cancel` | admin | own university | `{reason}` | `{status}` | 401,403,404,409 (results are final),422 | `EVENTS` |
-| POST | `/api/v1/staff/events/{slug}/entries/{entryId}` | moderator | own university | `{status: "disqualified" \| "forfeit" \| "registered", note}` | `{status}` | 401,403,404,409,422 | `EVENTS` |
-| POST | `/api/v1/staff/events/{slug}/matches/{round}/{slot}` | moderator | own university | `{winner, scoreA?, scoreB?}` (`winner` is an entry id) | `{reported, done}` | 401,403,404,409 (not ready; too late to correct),422 | `EVENTS` |
-| POST | `/api/v1/staff/events/{slug}/finalize` | moderator | own university | — | `{status: "completed", already}`; safe to repeat | 401,403,404,409 (not over; bracket unfinished; cancelled) | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/cancel` | admin | own university | `{reason}` | `{status}` (a draft cancelled before publishing stays hidden from players) | 401,403,404,409 (results are final),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/entries/{entryId}` | moderator | own university | `{status: "disqualified" \| "forfeit" \| "registered", note}` | `{status}` | 401,403 (also: the caller is in the event),404,409 (also: putting back into a full event),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/matches/{round}/{slot}` | moderator | own university | `{winner, scoreA?, scoreB?}` (`winner` is an entry id) | `{reported, done}` | 401,403 (also: the caller is in the event),404,409 (not ready; too late to correct),422 | `EVENTS` |
+| POST | `/api/v1/staff/events/{slug}/finalize` | moderator | own university | — | `{status: "completed", already}`; safe to repeat | 401,403 (also: the caller is in the event),404,409 (not over; bracket not started or unfinished; cancelled) | `EVENTS` |
 
 No endpoint takes an entry fee or pays a cash prize, and none exists to withdraw anything: prizes are tickets and catalog items.
 
@@ -310,20 +310,20 @@ Player-made cosmetics. A submission is JSON pixel data only; there is no upload 
 | GET | `/api/v1/staff/workshop` | moderator | own university | `status` (`pending` by default) | `StaffWorkshopResponse` | 401,403 | `WORKSHOP` |
 | POST | `/api/v1/staff/workshop/{id}/approve` | moderator | own university | `{note?}` | `{status: "active"}` | 401,403 (own submission),404,409 (already decided) | `WORKSHOP` |
 | POST | `/api/v1/staff/workshop/{id}/reject` | moderator | own university | `{note}` | `{status: "rejected"}` | 401,403,404,409,422 | `WORKSHOP` |
-| POST | `/api/v1/staff/workshop/{id}/remove` | moderator; `refund: true` needs admin | own university | `{note, hide?, refund?}` | `{status: "retired" \| "removed", refunded?}` | 401,403,404,409 (not in the shop),422 | `WORKSHOP` |
+| POST | `/api/v1/staff/workshop/{id}/remove` | moderator; `refund: true` needs admin | own university | `{note, hide?, refund?}` | `{status: "retired" \| "removed", refunded?}`; with `refund`, repeating it is not an error and refunds only purchases still standing (`refunded: 0` on a retry) | 401,403,404,409 (not in the shop),422 | `WORKSHOP` |
 
 ### 12.5 Afterclass: staff desk
 
-What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every one checks the caller's role on the server; none trusts a client's idea of who is staff.
+What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every one checks the caller's role on the server; none trusts a client's idea of who is staff. Budgets are per staff account (`429 RATE_LIMITED`): the reads below share 120 a minute (`staff-desk`), and acting on a report, a guild or a board removal shares 60 a minute (`staff-act`). The activity list and the removals list page newest first with a keyset cursor: `nextCursor` is passed back as `before` (a malformed `before` is `422`), the same shape as the wallet history. Every action and its line in `staff_actions` commit in one transaction, and an action that changed nothing (a repeat, a refusal) writes no line.
 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/staff/reports` | moderator | own university | `status` (`open` by default) | `StaffReportsResponse`; each row carries the reported player card, guild or item | 401,403 | `MODERATION` |
-| POST | `/api/v1/staff/reports/{id}` | moderator | own university | `{status: "resolved" \| "dismissed"}` | `{status}` | 401,403,404,422 | `MODERATION` |
-| POST | `/api/v1/staff/guilds/{slug}/{suspend\|restore\|disband}` | moderator | own university | `{reason}` | `{ok}` | 401,403,404,422 | `MODERATION` |
-| GET | `/api/v1/staff/scores/exclusions` | moderator | own university | — | `StaffExclusionsResponse` (who is off which board, why, by whom) | 401,403 | `LEADERBOARDS` |
-| PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422 | `LEADERBOARDS` |
-| GET | `/api/v1/staff/activity` | moderator | own university | `limit` (1–100) | `StaffActivityResponse` (recent `staff_actions` by this university's staff: what, on what, who, why) | 401,403 | `MODERATION` |
+| GET | `/api/v1/staff/reports` | moderator | own university | `status` (`open` by default) | `StaffReportsResponse`; each row carries the reported player card, guild or item | 401,403,429 | `MODERATION` |
+| POST | `/api/v1/staff/reports/{id}` | moderator | own university | `{status: "resolved" \| "dismissed"}` | `{status}` | 401,403,404,422,429 | `MODERATION` |
+| POST | `/api/v1/staff/guilds/{slug}/{suspend\|restore\|disband}` | moderator | own university | `{reason}` | `{ok}` (suspending a suspended guild changes nothing and records nothing) | 401,403,404,422,429 | `MODERATION` |
+| GET | `/api/v1/staff/scores/exclusions` | moderator | own university | `before`, `limit` (1–200, default 100) | `StaffExclusionsResponse` (who is off which board, why, by whom; `nextCursor`) | 401,403,422,429 | `LEADERBOARDS` |
+| PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422,429 | `LEADERBOARDS` |
+| GET | `/api/v1/staff/activity` | moderator | own university | `before`, `limit` (1–100, default 50) | `StaffActivityResponse` (`staff_actions` recorded at this university, by its `tenant_id`: what, on what, who, why; `nextCursor`) | 401,403,422,429 | `MODERATION` |
 
 ---
 

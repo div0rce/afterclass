@@ -161,7 +161,7 @@ export function makeWorkshopRoutes(platform: Platform): FastifyPluginAsync {
       const itemId = param(request, 'id');
       const now = platform.now();
       const result = await repo.workshop.decide({
-        tenantId: account.tenantId, itemId, actorId: account.userId, now, note, action: `workshop.${action}`,
+        tenantId: account.tenantId, itemId, actorId: account.userId, now, note, action: `workshop.${action}`, refund,
         from: action === 'remove' ? (hide ? ['active', 'retired'] : ['active']) : ['pending'],
         to: action === 'approve' ? 'active' : action === 'reject' ? 'rejected' : hide ? 'removed' : 'retired',
       });
@@ -170,20 +170,10 @@ export function makeWorkshopRoutes(platform: Platform): FastifyPluginAsync {
         if (result.kind === 'own_item') return fail(reply, request, 403, 'FORBIDDEN', 'Someone else reviews your own submission.');
         return fail(reply, request, 409, 'CONFLICT', action === 'remove' ? 'That item is not in the shop.' : 'That submission has already been decided.');
       }
-
-      let refunded = 0;
-      if (action === 'remove') {
-        if (refund && note) {
-          for (const userId of await repo.workshop.buyers(itemId)) {
-            const back = await repo.economy.refund({ userId, itemId, staffUserId: account.userId, reason: note, now });
-            if (back.kind === 'ok') refunded++;
-          }
-        }
-        // Taking it down answers the reports about it.
-        await repo.staff.resolveReportsAbout({ tenantId: account.tenantId, targetType: 'item', targetId: itemId, status: 'resolved', byUserId: account.userId, now });
-      }
+      // Taking it down answers the reports about it.
+      if (action === 'remove') await repo.staff.resolveReportsAbout({ tenantId: account.tenantId, targetType: 'item', targetId: itemId, status: 'resolved', byUserId: account.userId, now });
       if (action === 'approve' && result.creatorUserId) await checkAchievements(platform, account.tenantId, result.creatorUserId);
-      return reply.send({ status: action === 'approve' ? 'active' : action === 'reject' ? 'rejected' : hide ? 'removed' : 'retired', ...(refund ? { refunded } : {}) });
+      return reply.send({ status: action === 'approve' ? 'active' : action === 'reject' ? 'rejected' : hide ? 'removed' : 'retired', ...(refund ? { refunded: result.refunded } : {}) });
     });
   };
 }

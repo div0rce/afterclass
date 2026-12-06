@@ -110,7 +110,7 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 | `idempotency_records` | Duplicate-safe command application | tenant_id, key, command_type, result_ref, created_at | ✅ | — | state |
 | `schools` | A university students asked for (`MULTI_TENANCY.md` §14a). Not a tenant: no host, user or canvas hangs off it | id, slug, aliases[], name, name_key, status, verified, domains[], threshold?, launch_games[], merged_into_id?, launch_notified_at? | n/a (platform) | DC1 | truth |
 | `school_interests` | One row per address that asked for a school; counted once confirmed | id, school_id, email_hash *(keyed hash, unique)*, verified_at?, token_hash?, token_expires_at?, sends, notify_email? *(DC3, only with consent)*, notify_consent_at?, notified_at? | n/a (platform) | DC3 | truth |
-| `staff_actions` | What staff did on the platform, outside any one campus | id, actor_id, action, target_type, target_id, details, created_at | n/a (platform) | DC4 | **truth (append-only)** |
+| `staff_actions` | What staff did: at one university (`tenant_id`), or platform-wide school work (`tenant_id` null) | id, tenant_id, actor_id, action, target_type, target_id, details, created_at; index (tenant_id, created_at) for the staff desk's activity list | `tenant_id` (nullable) | DC4 | **truth (append-only)** |
 
 > `moderation_actions` vs `audit_log`: moderation actions are a typed, first-class part of the audit story; an implementation may unify them or keep `moderation_actions` as a typed view over `audit_log`. Either way, **both are append-only** (`DB-INV-6`). Decision deferred to `MODERATION.md`/implementation.
 

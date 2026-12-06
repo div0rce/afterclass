@@ -52,9 +52,9 @@ Moderators and admins of the creator's university (`/admin/workshop`). Nobody re
 | Reject, with a note | `pending` | `rejected` | Never listed. The creator reads the note on their dashboard and in their inbox. |
 | Remove, with a note | `active` | `retired` | Leaves the shop. Players who own it keep it and can still wear it. |
 | Remove and hide (`hide: true`) | `active`, `retired` | `removed` | Also stops being drawn anywhere. Inventories are untouched. |
-| Remove and refund (`refund: true`, admins only) | as above | as above | Each buyer is refunded through the ordinary refund (`ECONOMY.md` §7): the item leaves their inventory and they get back what they paid. The creator keeps their copy and the shares already paid; taking those back is a separate adjustment. |
+| Remove and refund (`refund: true`, admins only) | as above | as above | Each buyer is refunded through the ordinary refund (`ECONOMY.md` §7), in the same transaction as the take-down, wallets in id order: the item leaves their inventory and they get back what they paid. The `staff_actions` line records `refunded`, the number of purchases refunded. Sending it again (a retry, or a refund asked for after a plain take-down) is not an error: it refunds only purchases still standing, and writes a line only when it refunded any. The creator keeps their copy and the shares already paid; taking those back is a separate adjustment. |
 
-Each decision is one transaction: the item changes status, the creator gets an inbox line (`workshop.approve`, `workshop.reject`, `workshop.remove`, with the note), and a line goes to `staff_actions`. A second decision on a submission that is already decided answers `409`.
+Each decision is one transaction: the item changes status, the creator gets an inbox line (`workshop.approve`, `workshop.reject`, `workshop.remove`, with the note), and a line goes to `staff_actions`. A second decision on a submission that is already decided answers `409`, except a remove-and-refund, as above.
 
 ## 5. Reports
 

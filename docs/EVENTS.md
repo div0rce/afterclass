@@ -28,11 +28,11 @@ The stored `status` is one of `draft`, `published`, `cancelled`, `completed`. Ev
 | `live` | `startsAt` ≤ now < `endsAt`. |
 | `ended` | Past `endsAt`, results not yet made final. |
 | `completed` | Staff made the results final. Ranks are frozen and prizes paid. |
-| `cancelled` | Staff cancelled it. Nothing is paid. |
+| `cancelled` | Staff cancelled it. Nothing is paid. A draft cancelled before it was ever published stays hidden from players, like a draft (`published_at` is empty). |
 
 Times must be in order: registration opens, then closes, then (at the same moment or later) the event starts, then it ends. An event runs at most 60 days.
 
-Completed and cancelled events stay readable at their address for good.
+Completed and cancelled events stay readable at their address for good, except a draft cancelled before it was published: only staff ever see that.
 
 ## 3. Entering
 
@@ -50,9 +50,11 @@ Rules, checked in this order, first refusal wins (`entryRefusal`; the reason is 
 | `no_guild`, `not_officer` | Guild events only. |
 | `too_new` | The account is younger than `eligibility.minAccountAgeDays`. |
 | `not_played` | `eligibility.mustHavePlayed` and the player has never played the event's game. |
-| `full` | Entries that stand have reached `capacity`. |
+| `full` | Entries that stand have reached `capacity`. An event with no capacity given holds the most it can: 5,000 for a leaderboard, 256 for a bracket. |
 
 Everything that can change between two requests (state, the player's entry, their guild role, how many are in) is read again inside one transaction that first locks the event's row. Capacity cannot be oversold however many requests arrive together, and a player cannot hold two entries. Account age and "has played" are read just before the lock; neither can go backwards.
+
+Once a bracket is drawn nobody enters or withdraws, whatever the clock of the server answering says (`not_open`): the draw is checked under the same lock.
 
 A player may withdraw until registration closes, and may enter again while it is still open. After that an entry leaves only by a staff forfeit or disqualification, which is on the record.
 
@@ -80,24 +82,24 @@ Single elimination. Results are reported by staff, match by match.
 - **Byes.** A field that is not a power of two leaves the top seeds without a first opponent. They go straight to round two. Two byes never meet.
 - **Reporting.** Staff name the winner of a match that is ready (and scores, if kept). The winner moves to the next match. A result can be corrected until the next match its winner went to has itself been reported.
 - **Forfeit and disqualification.** The entry is out: its opponent in any match not yet reported goes through without playing. A reported result stands.
-- **Places.** The winner of the final is 1st, the loser 2nd, both losing semi-finalists 3rd, the four losing quarter-finalists 5th. An entry that is out has no place. A field of one wins unopposed.
+- **Places.** The winner of the final is 1st, the loser 2nd, both losing semi-finalists 3rd, the four losing quarter-finalists 5th, then 9th, 17th, 33rd. An entry that is out has no place. A field of one wins unopposed. A bracket's prize table may name only these places (1, 2, 3, 5, 9, 17, 33); any other is refused with `422` when the event is defined.
 
 A bracket holds at most 256 entries (it is recomputed and rewritten as a whole on each change).
 
 ## 6. Making results final
 
-`POST /api/v1/staff/events/{slug}/finalize`, once the event has ended (leaderboard) or every match is decided (bracket). Under the event's lock, in one transaction:
+`POST /api/v1/staff/events/{slug}/finalize`, once the event has ended (leaderboard), or once it has started and every match is decided (bracket). Under the event's lock, in one transaction:
 
-1. Each entry that stands gets its final `score` and `rank`.
+1. Each entry that stands gets its final `score` and `rank`. A leaderboard's standings are read inside this same transaction, so the ranks paid are those of the entries locked here.
 2. The event becomes `completed`.
-3. Prizes are paid by place from the event's prize table. Tickets go through the ledger (`applyLedger`, kind `event.prize`, key `event:<event>:<entry>` per player, so a second attempt writes nothing). Items are granted with `grantItem` (source `reward`); a player who already owns the item keeps the one they have.
+3. Prizes are paid by place from the event's prize table. Every prize item is locked first (key share, what a grant takes), then every wallet a prize goes to, each in id order. That is the order a purchase and a workshop take-down's refunds use too, so a payout cannot deadlock with another payout, a purchase, or a take-down refunding a prize item. Tickets go through the ledger (`applyLedger`, kind `event.prize`, key `event:<event>:<entry>` per player, so a second attempt writes nothing). Items are granted with `grantItem` (source `reward`); a player who already owns the item keeps the one they have. An item removed from the catalog since the event was defined is not handed out and nothing replaces it; that place's tickets are still paid. The item is no longer shown on the event's prize table. An event cannot be defined with a removed item.
 4. Every player in the event gets an inbox line with their result, and each winner another with their prize.
 5. One `event.finalize` line is written to `staff_actions`.
 
 Sending the request again finds the event completed and changes nothing (`already: true`). Two staff sending it at once: one does the work, the other waits for the lock and then finds it done.
 
 - A tie for a place pays each of the tied entries that place's prize.
-- A guild's prize is paid to each member who was on the roster when registration closed.
+- A guild's prize is paid to each member who was on the roster when registration closed, except, in a leaderboard event, a member removed from the game's boards or from the `guilds` board (who also added nothing to the guild's score).
 - Forfeited, disqualified and withdrawn entries are ranked nowhere and paid nothing.
 - A cancelled event cannot be made final and pays nothing.
 - Winning a solo event counts toward the `event.win` achievement.
@@ -115,6 +117,8 @@ Prizes are at most 8 places, each tickets (up to 100,000 per player), a catalog 
 | Report a bracket match | moderator | `event.report` |
 | Make results final | moderator | `event.finalize` |
 
+A staff member who is in an event, themselves or through their guild, cannot disqualify, forfeit or put back its entries, report its matches or make its results final (`403`). Another staff member does it. Putting an entry back is refused (`409`) when the event is full.
+
 A published event cannot be edited: it is what players signed up for. To change one, cancel it and publish another.
 
 The note on a removed entry is shown to staff and to the player (or guild members) it concerns, not to anyone else.
@@ -123,7 +127,7 @@ The note on a removed entry is shown to staff and to the player (or guild member
 
 Inbox lines (`/notifications`): `event.started` when an event they are in starts, `event.results` when results are final, `event.prize` for each prize, `event.cancelled` if it is cancelled.
 
-Text messages: only an event staff marked **major**, only to players who are in it, once, about 15 minutes before it starts, through `platform.texts.request` with the `eventStarting` message (category `event`). The text service still applies all its own rules: the player must have turned event texts on, allowed hours, the budget (`NOTIFICATIONS.md`). An event that is not major never asks for a text.
+Text messages: only an event staff marked **major**, only to players who are in it, once, within the 15 minutes before it starts (a bracket drawn earlier, at registration close, waits for that window), through `platform.texts.request` with the `eventStarting` message (category `event`). The text service still applies all its own rules: the player must have turned event texts on, allowed hours, the budget (`NOTIFICATIONS.md`). An event that is not major never asks for a text.
 
 Timed steps (drawing a bracket, the reminder, the start notice) are each claimed once in the database, so several servers or readers noticing at the same moment do the step once. They run from a 30-second timer in the API process and whenever events are read.
 

@@ -5,7 +5,7 @@
 // active -> retired (off the shelf, owners keep it) or removed (taken down everywhere). Selling it
 // is the ordinary purchase in economy.ts, which also pays the creator's share.
 import type { Db } from './shared.js';
-import { grantItem } from './economy.js';
+import { grantItem, refundPurchase } from './economy.js';
 import { notify } from './progress.js';
 import { audit } from './staff.js';
 
@@ -26,7 +26,8 @@ export interface WorkshopItemRow {
 }
 
 export type WorkshopResult =
-  | { readonly kind: 'ok'; readonly creatorUserId: string | null; readonly name: string }
+  /** `refunded`: purchases refunded by this call (a retry refunds only what the first one did not). */
+  | { readonly kind: 'ok'; readonly creatorUserId: string | null; readonly name: string; readonly refunded: number }
   /** `own_item`: nobody reviews their own submission. */
   | { readonly kind: 'not_found' | 'wrong_status' | 'own_item' };
 
@@ -85,37 +86,50 @@ export function workshop(db: Db) {
   /**
    * A staff decision, with its record and the creator's notification, all or nothing. The item row
    * is locked first, the same order a purchase takes, so a sale and a removal cannot interleave.
+   *
+   * With `refund`, every purchase still standing is refunded in the same transaction and the record
+   * says how many. Taking down an item already in `to` is not an error: it refunds what is left (a
+   * retry finds nothing left) and writes a record only when it refunded something.
+   * ponytail: every refund in one transaction; fine to thousands of buyers, batch it past that.
    */
   async function decide(input: {
     readonly tenantId: string; readonly itemId: string; readonly actorId: string;
     readonly from: readonly string[]; readonly to: string;
     /** `workshop.approve`, `workshop.reject`, `workshop.remove`: the staff record and the inbox line. */
     readonly action: string; readonly note: string | null; readonly now: Date;
+    readonly refund?: boolean;
   }): Promise<WorkshopResult> {
     return db.$transaction(async (tx): Promise<WorkshopResult> => {
       await tx.$queryRaw`SELECT id FROM items WHERE id = ${input.itemId} FOR UPDATE`;
       const item = await tx.item.findUnique({ where: { id: input.itemId }, select: { name: true, status: true, source: true, tenantId: true, creatorUserId: true } });
       if (!item || item.source !== 'community' || item.tenantId !== input.tenantId) return { kind: 'not_found' };
-      if (!input.from.includes(item.status)) return { kind: 'wrong_status' };
+      const again = input.refund === true && item.status === input.to;
+      if (!again && !input.from.includes(item.status)) return { kind: 'wrong_status' };
       if (item.creatorUserId === input.actorId) return { kind: 'own_item' };
-      await tx.item.update({ where: { id: input.itemId }, data: { status: input.to, reviewedByUserId: input.actorId, reviewedAt: input.now, reviewNote: input.note } });
-      if (item.creatorUserId) {
-        // A creator owns a copy of what they made the moment it is published.
-        if (input.to === 'active') await grantItem(tx, item.creatorUserId, input.itemId, 'creator');
-        await notify(tx, item.creatorUserId, input.action, { name: item.name, ...(input.note ? { note: input.note } : {}) });
+      let refunded = 0;
+      if (input.refund && input.note) {
+        const bought = await tx.inventoryItem.findMany({ where: { itemId: input.itemId, source: 'purchase' }, orderBy: { userId: 'asc' }, select: { userId: true } });
+        for (const { userId } of bought) {
+          const back = await refundPurchase(tx, { userId, itemId: input.itemId, staffUserId: input.actorId, reason: input.note, now: input.now });
+          if (back.kind === 'ok') refunded++;
+        }
+      }
+      if (again && refunded === 0) return { kind: 'ok', creatorUserId: item.creatorUserId, name: item.name, refunded };
+      if (!again) {
+        await tx.item.update({ where: { id: input.itemId }, data: { status: input.to, reviewedByUserId: input.actorId, reviewedAt: input.now, reviewNote: input.note } });
+        if (item.creatorUserId) {
+          // A creator owns a copy of what they made the moment it is published.
+          if (input.to === 'active') await grantItem(tx, item.creatorUserId, input.itemId, 'creator');
+          await notify(tx, item.creatorUserId, input.action, { name: item.name, ...(input.note ? { note: input.note } : {}) });
+        }
       }
       await audit(tx, {
-        actorId: input.actorId, action: input.action, targetType: 'item', targetId: input.itemId,
-        details: { label: item.name, from: item.status, to: input.to, ...(input.note ? { reason: input.note } : {}) },
+        tenantId: input.tenantId, actorId: input.actorId, action: input.action, targetType: 'item', targetId: input.itemId,
+        details: { label: item.name, from: item.status, to: input.to, ...(input.note ? { reason: input.note } : {}), ...(input.refund ? { refunded } : {}) },
       });
-      return { kind: 'ok', creatorUserId: item.creatorUserId, name: item.name };
+      return { kind: 'ok', creatorUserId: item.creatorUserId, name: item.name, refunded };
     });
   }
 
-  /** Players who bought an item (not the ones who were given it): who a refund would reach. */
-  async function buyers(itemId: string): Promise<string[]> {
-    return (await db.inventoryItem.findMany({ where: { itemId, source: 'purchase' }, select: { userId: true } })).map((r) => r.userId);
-  }
-
-  return { submit, mine, sales, queue, decide, buyers };
+  return { submit, mine, sales, queue, decide };
 }

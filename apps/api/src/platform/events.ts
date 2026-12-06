@@ -84,6 +84,8 @@ export function entryRefusal(input: {
   return null;
 }
 
+const CONFLICTED = [403, 'FORBIDDEN', 'You are in this event. Another staff member has to run it.'] as const;
+
 const REFUSALS: Readonly<Record<contracts.EventEntryRefusal, readonly [number, dto.ErrorCode, string]>> = {
   not_open: [409, 'CONFLICT', 'Registration is not open.'],
   entered: [409, 'CONFLICT', 'You are already in this event.'],
@@ -132,6 +134,10 @@ const slugOf = (title: string): string =>
   title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/, '');
 
 const standing = (e: EventEntryRow): boolean => e.status === 'registered';
+/** Players never see a draft, nor a draft that was cancelled before it was ever published. */
+const hidden = (e: Pick<EventRow, 'status' | 'publishedAt'>): boolean => e.status === 'draft' || (e.status === 'cancelled' && e.publishedAt === null);
+/** A bracket can only decide places 1, 2, 3, 5, 9, ...: everyone out in the same round shares one. */
+const bracketPlace = (place: number): boolean => ((place - 1) & (place - 2)) === 0;
 const outOf = (entries: readonly EventEntryRow[]): Set<string> => new Set(entries.filter((e) => e.status === 'forfeit' || e.status === 'disqualified').map((e) => e.id));
 
 // ---- Timed steps: each happens once, whichever server notices first -----------------------------
@@ -159,7 +165,9 @@ export async function runEvents(platform: Platform, tenantId?: string): Promise<
       if (event.format === 'bracket' && !event.seededAt && event.registrationClosesAt <= now) await draw(platform, event, now);
       // Only a major event may text, and only people who are in it. The texts service still applies
       // every rule of its own (the player's consent for "event" texts, quiet hours, the budget).
-      if (event.major && !event.remindedAt && event.startsAt > now && (await repo.events.claim(event.id, 'remindedAt', now))) {
+      // Only inside the window: a bracket is also due when its registration closes, long before it starts.
+      const soon = event.startsAt > now && event.startsAt.getTime() - now.getTime() <= REMIND_MS;
+      if (event.major && !event.remindedAt && soon && (await repo.events.claim(event.id, 'remindedAt', now))) {
         const minutes = Math.max(1, Math.round((event.startsAt.getTime() - now.getTime()) / 60_000));
         const draft = eventStarting(event.title, (event.gameId ? getGame(event.gameId)?.name : undefined) ?? '', minutes, 'You are in.');
         for (const userId of await repo.events.players(event.id, event.registrationClosesAt)) {
@@ -182,7 +190,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
   const staff = { preHandler: platform.limit('staff-events', 120, 60) };
 
   /** Score and rank of every standing entry of a leaderboard event, from the day tally. */
-  async function standings(event: EventRow, entries: readonly EventEntryRow[]): Promise<Map<string, { score: number; rank: number }>> {
+  async function standings(event: EventRow, entries: readonly EventEntryRow[], conn?: EventSession['conn']): Promise<Map<string, { score: number; rank: number }>> {
     if (event.format !== 'leaderboard' || !event.gameId) return new Map();
     const window = windowOf(event);
     const { boards } = gameBoards(event.gameId);
@@ -192,8 +200,8 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       const [scores, guilds] = await Promise.all([
         repo.guilds.scores(event.tenantId, event.gameId, window.since, rewards.guild.scoreTop, rewards.guild.scoreMemberCap, {
           until: window.until, joinedBy: event.registrationClosesAt, boards,
-        }),
-        repo.guilds.byIds(live.flatMap((e) => (e.guildId ? [e.guildId] : []))),
+        }, conn),
+        repo.guilds.byIds(live.flatMap((e) => (e.guildId ? [e.guildId] : [])), conn),
       ]);
       const active = new Map(guilds.filter((g) => g.status === 'active').map((g) => [g.id, g.slug]));
       scored = live.flatMap((e) => {
@@ -202,7 +210,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       });
     } else {
       const ids = live.flatMap((e) => (e.userId ? [e.userId] : []));
-      const [scores, keys] = await Promise.all([repo.scores.game(event.tenantId, event.gameId, window), repo.scores.eligible(event.tenantId, boards, ids)]);
+      const [scores, keys] = await Promise.all([repo.scores.game(event.tenantId, event.gameId, window, conn), repo.scores.eligible(event.tenantId, boards, ids, conn)]);
       const byUser = new Map(scores.map((s) => [s.id, s.score]));
       scored = live.flatMap((e) => {
         const key = e.userId ? keys.get(e.userId) : undefined;
@@ -212,11 +220,11 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
     return new Map(rank(scored).map((r) => [r.id, { score: r.score, rank: r.rank }]));
   }
 
-  /** Prize items by id, for the ones that exist. */
+  /** Prize items by id, for the ones that exist and have not been removed from the catalog. */
   async function prizeItems(events: readonly EventRow[]): Promise<Map<string, NonNullable<contracts.EventPrize['item']>>> {
     const ids = [...new Set(events.flatMap((e) => prizesOf(e.prizes).flatMap((p) => (p.itemId ? [p.itemId] : []))))];
     const items = await Promise.all(ids.map((id) => repo.economy.getItem(id)));
-    return new Map(items.flatMap((i) => (i ? [[i.id, { id: i.id, name: i.name, kind: i.kind as art.ItemKind, art: i.art as art.ItemArt }] as const] : [])));
+    return new Map(items.flatMap((i) => (i && i.status !== 'removed' ? [[i.id, { id: i.id, name: i.name, kind: i.kind as art.ItemKind, art: i.art as art.ItemArt }] as const] : [])));
   }
 
   function toSummary(event: EventRow, entries: number, entered: boolean, items: ReadonlyMap<string, NonNullable<contracts.EventPrize['item']>>, now: Date): contracts.EventSummary {
@@ -293,8 +301,8 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
     if (rawCapacity !== null && !(typeof rawCapacity === 'number' && Number.isInteger(rawCapacity) && rawCapacity >= 2 && rawCapacity <= most)) {
       return { error: `capacity is a whole number from 2 to ${most}, or empty.` };
     }
-    // A bracket always has a ceiling: its whole draw is held in memory.
-    const capacity = rawCapacity ?? (format === 'bracket' ? MAX_BRACKET : null);
+    // Every event has a ceiling: a bracket's whole draw, and a leaderboard's standings, are held in memory.
+    const capacity = rawCapacity ?? most;
 
     const rawEligibility = (input['eligibility'] && typeof input['eligibility'] === 'object' ? input['eligibility'] : {}) as Record<string, unknown>;
     const days = rawEligibility['minAccountAgeDays'] ?? 0;
@@ -311,6 +319,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       const tickets = p['tickets'] ?? 0;
       const itemId = typeof p['itemId'] === 'string' && p['itemId'] ? p['itemId'] : undefined;
       if (!(typeof place === 'number' && Number.isInteger(place) && place >= 1 && place <= 64) || prizes.some((x) => x.rank === place)) return { error: 'Each prize names one finishing place, once.' };
+      if (format === 'bracket' && !bracketPlace(place)) return { error: 'A bracket decides places 1, 2, 3, 5, 9, 17 and 33 only: everyone out in the same round shares a place.' };
       if (!(typeof tickets === 'number' && Number.isInteger(tickets) && tickets >= 0 && tickets <= MAX_PRIZE_TICKETS)) return { error: `A prize is at most ${MAX_PRIZE_TICKETS} tickets.` };
       if (tickets === 0 && !itemId) return { error: 'A prize is tickets, an item, or both.' };
       if (itemId) {
@@ -344,7 +353,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
   /** The event at this address as this account may see it: a draft exists for staff only. */
   async function visible(request: FastifyRequest, account: domain.Account): Promise<EventRow | null> {
     const event = await repo.events.bySlug(account.tenantId, param(request, 'slug'));
-    return event && (event.status !== 'draft' || isStaff(account)) ? event : null;
+    return event && (!hidden(event) || isStaff(account)) ? event : null;
   }
 
   /** A staff change to one event, under its lock, answered the same way everywhere. */
@@ -473,11 +482,13 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const event = await visible(request, account);
-      if (!event || event.status === 'draft') return fail(reply, request, 404, 'NOT_FOUND', 'No such event.');
+      if (!event || hidden(event)) return fail(reply, request, 404, 'NOT_FOUND', 'No such event.');
       const now = platform.now();
       const facts = await playerFacts(account, event, now);
       // Everything that can change between two requests is read again here, under the event's lock.
       const refusal = await repo.events.locked(account.tenantId, event.slug, async (s) => {
+        // A drawn bracket takes nobody new, whatever another server's clock said a moment ago.
+        if (s.event.seededAt) return 'not_open' as const;
         const [entries, guild] = await Promise.all([s.entries(), s.event.entryKind === 'guild' ? s.guildOf(account.userId) : Promise.resolve(null)]);
         const mine = entries.find((e) => (guild ? e.guildId === guild.guildId : e.userId === account.userId));
         const no = entryRefusal({
@@ -500,11 +511,11 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const now = platform.now();
       const result = await repo.events.locked(account.tenantId, param(request, 'slug'), async (s) => {
-        if (s.event.status === 'draft') return 'not_found' as const;
+        if (hidden(s.event)) return 'not_found' as const;
         const guild = s.event.entryKind === 'guild' ? await s.guildOf(account.userId) : null;
         const mine = (await s.entries()).find((e) => standing(e) && (s.event.entryKind === 'guild' ? guild !== null && e.guildId === guild.guildId : e.userId === account.userId));
         if (!mine) return 'not_entered' as const;
-        if (eventState(s.event, now) !== 'registration') return 'not_open' as const;
+        if (eventState(s.event, now) !== 'registration' || s.event.seededAt) return 'not_open' as const;
         if (guild && guild.role !== 'owner' && guild.role !== 'officer') return 'not_officer' as const;
         await s.setEntry(mine.id, { status: 'withdrawn' });
         return 'ok' as const;
@@ -561,7 +572,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       staffChange(request, reply, 'admin', async (s, account, now) => {
         if (s.event.status !== 'draft') return [409, 'CONFLICT', 'Only a draft can be published.'] as const;
         if (s.event.registrationClosesAt <= now) return [409, 'CONFLICT', 'Registration would already be over. Move the times first.'] as const;
-        await s.set({ status: 'published' });
+        await s.set({ status: 'published', publishedAt: now });
         await s.audit({ actorId: account.userId, action: 'event.publish', targetType: 'event', targetId: s.event.id, details: { label: s.event.title } });
         return { status: 'published' };
       }));
@@ -591,12 +602,14 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       }
       if (!note) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say why: { note }.');
       return staffChange(request, reply, 'moderator', async (s, account) => {
+        if (await inEvent(s, account.userId)) return CONFLICTED;
         if (s.event.status !== 'published') return [409, 'CONFLICT', 'Entries change only while an event is published and not final.'] as const;
         const entries = await s.entries();
         const entry = entries.find((e) => e.id === param(request, 'entryId'));
         if (!entry || entry.status === 'withdrawn') return [404, 'NOT_FOUND', 'No such entry.'] as const;
         if (entry.status === status) return { status };
         if (status === 'registered' && s.event.seededAt) return [409, 'CONFLICT', 'The bracket is drawn. An entry cannot come back into it.'] as const;
+        if (status === 'registered' && s.event.capacity !== null && entries.filter(standing).length >= s.event.capacity) return REFUSALS.full;
         await s.setEntry(entry.id, { status, note: status === 'registered' ? null : note });
         if (s.event.seededAt) {
           const out = outOf(entries);
@@ -623,6 +636,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
         return fail(reply, request, 422, 'VALIDATION_ERROR', 'A result needs { winner } (an entry id) and, if kept, whole-number scores.');
       }
       return staffChange(request, reply, 'moderator', async (s, account, now) => {
+        if (await inEvent(s, account.userId)) return CONFLICTED;
         if (s.event.status !== 'published' || !s.event.seededAt) return [409, 'CONFLICT', 'This bracket is not being played.'] as const;
         const next = report(await s.matches(), outOf(await s.entries()), {
           round, slot, winner, by: account.userId, at: now, ...(scoreA !== undefined ? { scoreA } : {}), ...(scoreB !== undefined ? { scoreB } : {}),
@@ -642,38 +656,49 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireStaff(request, reply);
       if (!account) return reply;
       const now = platform.now();
-      const event = await repo.events.bySlug(account.tenantId, param(request, 'slug'));
-      if (!event) return fail(reply, request, 404, 'NOT_FOUND', 'No such event.');
-      // Scores are read before the lock (they need other tables); the lock decides who makes them final.
-      const scored = await standings(event, await repo.events.entries(event.id));
-      const result = await repo.events.locked(account.tenantId, event.slug, async (s) => {
+      const result = await repo.events.locked(account.tenantId, param(request, 'slug'), async (s) => {
         if (s.event.status === 'completed') return { already: true, winners: [] as string[] };
+        if (await inEvent(s, account.userId)) return CONFLICTED;
         if (s.event.status !== 'published') return [409, 'CONFLICT', 'Only a published event can be made final.'] as const;
         const entries = await s.entries();
         const live = entries.filter(standing);
         let results: Map<string, { score: number | null; rank: number }>;
         if (s.event.format === 'bracket') {
+          if (now < s.event.startsAt) return [409, 'CONFLICT', 'The event has not started yet.'] as const;
           const matches = await s.matches();
           if (!s.event.seededAt || !bracketDone(matches)) return [409, 'CONFLICT', 'The bracket is not finished: report every match first.'] as const;
           results = new Map([...bracketRanks(matches, live.map((e) => e.id))].map(([id, place]) => [id, { score: null, rank: place }]));
         } else {
           if (now < s.event.endsAt) return [409, 'CONFLICT', 'The event is not over yet.'] as const;
-          results = new Map(live.flatMap((e) => (scored.has(e.id) ? [[e.id, scored.get(e.id) as { score: number; rank: number }] as const] : [])));
+          // Read in this transaction, so the ranks paid are the ranks of the entries locked here.
+          results = await standings(s.event, entries, s.conn);
         }
         await s.setResults(entries.map((e) => ({ id: e.id, score: results.get(e.id)?.score ?? null, rank: results.get(e.id)?.rank ?? null })));
         await s.set({ status: 'completed', finalizedAt: now });
 
         const prizes = new Map(prizesOf(s.event.prizes).map((p) => [p.rank, p]));
+        const { boards } = gameBoards(s.event.gameId);
         const winners: string[] = [];
         let paid = 0;
+        // A guild's result belongs to the members it had when registration closed.
+        const rosters = new Map<string, string[]>();
+        for (const entry of live) rosters.set(entry.id, entry.userId ? [entry.userId] : entry.guildId ? await s.members(entry.guildId, s.event.registrationClosesAt) : []);
+        // Every prize item, then every wallet a prize goes to, locked up front in id order, so a payout
+        // cannot deadlock with another payout, a purchase or a take-down's refunds.
+        const won = live.map((e) => prizes.get(results.get(e.id)?.rank ?? 0));
+        await s.lockPrizes(
+          won.flatMap((p) => (p?.itemId ? [p.itemId] : [])),
+          live.flatMap((e, i) => ((won[i]?.tickets ?? 0) > 0 ? (rosters.get(e.id) ?? []) : [])),
+        );
         for (const entry of live) {
           const place = results.get(entry.id)?.rank;
-          // A guild's result belongs to the members it had when registration closed.
-          const players = entry.userId ? [entry.userId] : entry.guildId ? await s.members(entry.guildId, s.event.registrationClosesAt) : [];
+          const players = rosters.get(entry.id) ?? [];
           const prize = place !== undefined ? prizes.get(place) : undefined;
+          // A member removed from the game's boards or the guilds board did not count toward the guild's score, and takes no share of its prize.
+          const allowed = prize && entry.guildId && s.event.format === 'leaderboard' ? await repo.scores.eligible(s.event.tenantId, [...boards, 'guilds'], players, s.conn) : null;
           for (const userId of players) {
             await s.notify(userId, 'event.results', { title: s.event.title, slug: s.event.slug, ...(place !== undefined ? { rank: place } : {}) });
-            if (!prize || place === undefined) continue;
+            if (!prize || place === undefined || (allowed && !allowed.has(userId))) continue;
             if (prize.tickets > 0) {
               const entryPaid = await s.pay({
                 userId, delta: prize.tickets, kind: 'event.prize', idempotencyKey: `event:${s.event.id}:${entry.id}`,
@@ -681,8 +706,9 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
               }, now);
               if (entryPaid.kind === 'applied') paid += entryPaid.delta;
             }
-            if (prize.itemId) await s.grant(userId, prize.itemId, s.event.id);
-            await s.notify(userId, 'event.prize', { title: s.event.title, slug: s.event.slug, rank: place, tickets: prize.tickets });
+            // A prize item removed from the catalog since is not handed out; the tickets still are.
+            const granted = prize.itemId ? await s.grant(userId, prize.itemId, s.event.id) : false;
+            if (prize.tickets > 0 || granted) await s.notify(userId, 'event.prize', { title: s.event.title, slug: s.event.slug, rank: place, tickets: prize.tickets });
           }
           if (place === 1 && entry.userId) winners.push(entry.userId);
         }
@@ -696,6 +722,12 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ status: 'completed', already: done.already });
     });
   };
+
+  /** Whether this staff member is in the event, themselves or through their guild: they may not run it. */
+  async function inEvent(s: EventSession, userId: string): Promise<boolean> {
+    const guild = s.event.entryKind === 'guild' ? await s.guildOf(userId) : null;
+    return (await s.entries()).some((e) => e.status !== 'withdrawn' && (e.userId === userId || (guild !== null && e.guildId === guild.guildId)));
+  }
 
   /** Everyone in a published event, read under its lock: each entrant, and each entered guild's members. */
   async function playersIn(s: EventSession): Promise<string[]> {

@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { platform } from '@quad/core';
-import { api, useApi } from './api';
+import { api, useApi, type Loaded } from './api';
 import { ItemArt, Sprite, type SpriteName } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
@@ -195,9 +195,33 @@ const DID: Readonly<Record<string, string>> = {
 
 const ACTION_ROOM: Readonly<Record<string, RoomKey>> = { report: 'friends', guild: 'guilds', workshop: 'workshop', event: 'events', tickets: 'shop', scores: 'scores', school: 'schools' };
 
-function ActivityList({ limit }: { readonly limit: number }): ReactElement {
-  const log = useApi<platform.StaffActivityResponse>(`/api/v1/staff/activity?limit=${limit}`);
-  const entries = log.data?.entries ?? [];
+/** A list read a page at a time: the first page, then older pages on asking, until there are none. */
+function useMore<R extends { readonly nextCursor: string | null }, L>(path: string, loaded: Loaded<R>, rows: (page: R) => readonly L[]) {
+  // Kept with the first page it continues: a reload starts the list over.
+  const [extra, setExtra] = useState<{ readonly of: R; readonly lines: readonly L[]; readonly next: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const more = extra && extra.of === loaded.data ? extra : null;
+  const next = more ? more.next : (loaded.data?.nextCursor ?? null);
+  async function load(): Promise<void> {
+    const first = loaded.data;
+    if (!first || !next) return;
+    setBusy(true);
+    const res = await api<R>('GET', `${path}${path.includes('?') ? '&' : '?'}before=${encodeURIComponent(next)}`);
+    setBusy(false);
+    if (res.ok && res.data) setExtra({ of: first, lines: [...(more?.lines ?? []), ...rows(res.data)], next: res.data.nextCursor });
+  }
+  const button = next ? (
+    <button type="button" className="ac-btn ac-btn--quiet ad-more" disabled={busy} onClick={() => void load()}>
+      {busy ? 'Loading…' : 'Older'}
+    </button>
+  ) : null;
+  return { lines: [...(loaded.data ? rows(loaded.data) : []), ...(more?.lines ?? [])], button };
+}
+
+function ActivityList({ limit, paged = false }: { readonly limit: number; readonly paged?: boolean }): ReactElement {
+  const path = `/api/v1/staff/activity?limit=${limit}`;
+  const log = useApi<platform.StaffActivityResponse>(path);
+  const { lines: entries, button } = useMore(path, log, (page) => page.entries);
   return (
     <Gate loading={log.data === undefined} error={log.error}>
       {entries.length === 0 ? (
@@ -223,6 +247,7 @@ function ActivityList({ limit }: { readonly limit: number }): ReactElement {
           ))}
         </ol>
       )}
+      {paged ? button : null}
     </Gate>
   );
 }
@@ -807,6 +832,7 @@ function TicketsDesk(): ReactElement {
 
 function ScoresDesk(): ReactElement {
   const off = useApi<platform.StaffExclusionsResponse>('/api/v1/staff/scores/exclusions');
+  const { lines: list, button: older } = useMore('/api/v1/staff/scores/exclusions', off, (page) => page.exclusions);
   const boards = useApi<platform.ScoreBoardsResponse>('/api/v1/scores/boards');
   const { busy, said, act } = useAct(off.reload);
   const { ask, dialog } = useAsk();
@@ -815,7 +841,6 @@ function ScoresDesk(): ReactElement {
   const [reason, setReason] = useState('');
   const boardName = (id: string): string => (id === '*' ? 'Every board' : (boards.data?.boards.find((b) => b.id === id)?.name ?? id));
   const at = (handle: string): string => `/api/v1/staff/scores/exclusions/${seg(handle)}`;
-  const list = off.data?.exclusions ?? [];
 
   async function remove(): Promise<void> {
     const handle = handleOf(typed);
@@ -868,6 +893,7 @@ function ScoresDesk(): ReactElement {
               ))}
             </ul>
           )}
+          {older}
         </Gate>
       </Section>
 
@@ -1010,7 +1036,7 @@ const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly 
   tickets: { title: 'Tickets', lede: 'Every ticket a player earned or spent. Each change needs a reason.', icon: 'ticket', adminOnly: true, body: TicketsDesk },
   scores: { title: 'Scores', lede: 'Take a player off a board, or put them back. Their plays are never deleted.', icon: 'trophy', body: ScoresDesk },
   texts: { title: 'Texts', lede: 'What was sent, what it cost and whether it seemed to help.', icon: 'mail', adminOnly: true, body: TextsDesk },
-  activity: { title: 'Activity', lede: 'Who did what, to what, and why. Newest first.', icon: 'clock', body: () => <ActivityList limit={100} /> },
+  activity: { title: 'Activity', lede: 'Who did what, to what, and why. Newest first.', icon: 'clock', body: () => <ActivityList limit={100} paged /> },
 };
 
 export function DeskSection(): ReactElement {

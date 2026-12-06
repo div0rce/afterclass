@@ -9,6 +9,7 @@
 // player's previous one, so a ledger reads back in the order it happened.
 import type { Conn, Db, Tx } from './shared.js';
 import { utcDayStart } from './shared.js';
+import { audit, type StaffActionInput } from './staff.js';
 
 export interface LedgerInput {
   readonly userId: string;
@@ -99,6 +100,44 @@ export async function grantItem(conn: Conn, userId: string, itemId: string, sour
     skipDuplicates: true,
   });
   return res.count === 1;
+}
+
+export interface RefundInput { readonly userId: string; readonly itemId: string; readonly staffUserId: string; readonly reason: string; readonly now: Date }
+
+/**
+ * Take a bought item back and return what was paid for it, by a staff member, inside `tx`.
+ * The refund entry is keyed by the purchase it reverses, so a purchase is refunded at most once;
+ * the item leaves the inventory (and so every slot it was worn in) and goes back into the supply.
+ * A creator keeps the share already paid: taking it back is a separate, deliberate adjustment.
+ */
+export async function refundPurchase(tx: Tx, input: RefundInput): Promise<RefundResult> {
+  // Same lock order as a purchase: the item, then the wallet.
+  const locked = await tx.$queryRaw<Array<{ name: string }>>`SELECT name FROM items WHERE id = ${input.itemId} FOR UPDATE`;
+  const owned = await tx.inventoryItem.findUnique({
+    where: { userId_itemId: { userId: input.userId, itemId: input.itemId } },
+    select: { id: true, source: true, refId: true },
+  });
+  if (!locked[0] || !owned) return { kind: 'not_owned' };
+  if (owned.source !== 'purchase') return { kind: 'not_bought' };
+  const paid = owned.refId
+    ? await tx.ledgerEntry.findUnique({
+        where: { userId_idempotencyKey: { userId: input.userId, idempotencyKey: `buy:${input.itemId}:${owned.refId}` } },
+        select: { delta: true },
+      })
+    : null;
+  if (!paid) return { kind: 'nothing_paid' };
+  const back = await applyLedger(tx, {
+    userId: input.userId,
+    delta: -paid.delta,
+    kind: 'shop.refund',
+    idempotencyKey: `refund:${input.itemId}:${owned.refId}`,
+    refType: 'staff',
+    refId: input.staffUserId,
+    memo: `${locked[0].name}: ${input.reason}`,
+  }, undefined, input.now);
+  await tx.inventoryItem.delete({ where: { id: owned.id } }); // equipped rows go with it (cascade)
+  await tx.item.update({ where: { id: input.itemId }, data: { sold: { decrement: 1 } } });
+  return { kind: 'ok', balance: back.balance, refunded: -paid.delta };
 }
 
 export interface CatalogItem {
@@ -198,9 +237,13 @@ export function economy(db: Db) {
     return w ?? { balance: 0, lifetimeEarned: 0 };
   }
 
-  /** Grant or spend in its own transaction. */
-  function apply(input: LedgerInput, cap?: DailyCap, now?: Date): Promise<LedgerResult> {
-    return db.$transaction((tx) => applyLedger(tx, input, cap, now));
+  /** Grant or spend in its own transaction. `record` is a staff record written with it, only when it applied. */
+  function apply(input: LedgerInput, cap?: DailyCap, now?: Date, record?: StaffActionInput): Promise<LedgerResult> {
+    return db.$transaction(async (tx) => {
+      const result = await applyLedger(tx, input, cap, now);
+      if (record && result.kind === 'applied' && result.delta !== 0) await audit(tx, record);
+      return result;
+    });
   }
 
   /** A player's ledger, newest first. `before` continues from the last entry of the previous page. */
@@ -362,41 +405,12 @@ export function economy(db: Db) {
     });
   }
 
-  /**
-   * Take a bought item back and return what was paid for it, by a staff member, in one transaction.
-   * The refund entry is keyed by the purchase it reverses, so a purchase is refunded at most once;
-   * the item leaves the inventory (and so every slot it was worn in) and goes back into the supply.
-   * A creator keeps the share already paid: taking it back is a separate, deliberate adjustment.
-   */
-  async function refund(input: { readonly userId: string; readonly itemId: string; readonly staffUserId: string; readonly reason: string; readonly now: Date }): Promise<RefundResult> {
-    return db.$transaction(async (tx): Promise<RefundResult> => {
-      // Same lock order as a purchase: the item, then the wallet.
-      const locked = await tx.$queryRaw<Array<{ name: string }>>`SELECT name FROM items WHERE id = ${input.itemId} FOR UPDATE`;
-      const owned = await tx.inventoryItem.findUnique({
-        where: { userId_itemId: { userId: input.userId, itemId: input.itemId } },
-        select: { id: true, source: true, refId: true },
-      });
-      if (!locked[0] || !owned) return { kind: 'not_owned' };
-      if (owned.source !== 'purchase') return { kind: 'not_bought' };
-      const paid = owned.refId
-        ? await tx.ledgerEntry.findUnique({
-            where: { userId_idempotencyKey: { userId: input.userId, idempotencyKey: `buy:${input.itemId}:${owned.refId}` } },
-            select: { delta: true },
-          })
-        : null;
-      if (!paid) return { kind: 'nothing_paid' };
-      const back = await applyLedger(tx, {
-        userId: input.userId,
-        delta: -paid.delta,
-        kind: 'shop.refund',
-        idempotencyKey: `refund:${input.itemId}:${owned.refId}`,
-        refType: 'staff',
-        refId: input.staffUserId,
-        memo: `${locked[0].name}: ${input.reason}`,
-      }, undefined, input.now);
-      await tx.inventoryItem.delete({ where: { id: owned.id } }); // equipped rows go with it (cascade)
-      await tx.item.update({ where: { id: input.itemId }, data: { sold: { decrement: 1 } } });
-      return { kind: 'ok', balance: back.balance, refunded: -paid.delta };
+  /** A staff refund in its own transaction; `record` is written with it, with `refunded` added, only when it refunded. */
+  function refund(input: RefundInput, record?: StaffActionInput): Promise<RefundResult> {
+    return db.$transaction(async (tx) => {
+      const result = await refundPurchase(tx, input);
+      if (record && result.kind === 'ok') await audit(tx, { ...record, details: { ...record.details, refunded: result.refunded } });
+      return result;
     });
   }
 

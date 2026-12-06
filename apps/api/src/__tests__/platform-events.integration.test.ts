@@ -3,6 +3,7 @@
 // event ends" happen when the test says so. Nothing is ever charged: events are free.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { platform as contracts } from '@quad/core';
+import { createPlatformRepository, createPrismaClient } from '@quad/db';
 import { TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -204,7 +205,15 @@ describe('the life of an event', () => {
     expect(await bad({ prizes: [{ rank: 1, tickets: 100_001 }] })).toBe(422);
     expect(await bad({ prizes: [{ rank: 1, tickets: 0 }] })).toBe(422);
     expect(await bad({ prizes: [{ rank: 1, tickets: 5, itemId: 'no_such_item' }] })).toBe(422);
+    // A bracket shares places by the round a player went out in: 4th or 6th never happens.
+    for (const rank of [4, 6, 7, 8]) expect(await bad({ format: 'bracket', prizes: [{ rank, tickets: 5 }] }), `place ${rank}`).toBe(422);
     expect(await prisma.event.count()).toBe(0);
+    expect((await create({ format: 'bracket', prizes: [{ rank: 3, tickets: 5 }, { rank: 5, tickets: 2 }, { rank: 9, tickets: 1 }] })).status).toBe(201);
+  });
+
+  it('has a ceiling even when staff leave the capacity empty', async () => {
+    const made = await create();
+    expect((await detail(mod, made.body.slug)).capacity).toBe(5000);
   });
 
   it('cannot publish an event whose registration is already over', async () => {
@@ -384,6 +393,28 @@ describe('guild events', () => {
   });
 });
 
+describe('guild prizes', () => {
+  it('go only to members still on the game\'s boards and the guilds board', async () => {
+    const slug = await publish({ entryKind: 'guild', prizes: [{ rank: 1, tickets: 40 }] });
+    const owls = await foundGuild(ana, 'Night Owls', 'OWL');
+    await joinGuild(ben, owls);
+    await joinGuild(cat, owls);
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    goto(LIVE);
+    await placeMany(ana, 2);
+    await placeMany(ben, 1);
+    await placeMany(cat, 3);
+    expect((await call(world, mod, 'PUT', '/api/v1/staff/scores/exclusions/cat', { board: 'quad.placed', reason: 'Scripted placements.' })).status).toBe(200);
+    expect((await call(world, mod, 'PUT', '/api/v1/staff/scores/exclusions/ben', { board: 'guilds', reason: 'Joined to farm prizes.' })).status).toBe(200);
+    goto(OVER);
+    expect((await finalize(slug)).status).toBe(200);
+    expect(await prizesPaid()).toEqual([['ana', 40]]);
+    expect(await inbox(ben)).not.toContain('event.prize');
+    expect(await inbox(cat)).not.toContain('event.prize');
+  });
+});
+
 describe('a leaderboard event', () => {
   it('counts only plays inside its window, by its entrants, and shares a rank on a tie', async () => {
     const slug = await publish();
@@ -527,6 +558,97 @@ describe('making results final', () => {
     expect((await setEntry(slug, entryOf(live, 'ana'), 'registered', 'Mistake.')).status).toBe(409);
   });
 
+  it('ranks from standings read under the same lock that pays', async () => {
+    const slug = await played();
+    const anaEntry = entryOf(await detail(mod, slug), 'ana');
+    goto(OVER);
+    let pending: ReturnType<typeof finalize> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM events WHERE slug = ${slug} FOR UPDATE`;
+      pending = finalize(slug);
+      // Wait until the finalize is queued behind this lock, then change who stands.
+      for (let i = 0; i < 400; i++) {
+        const [row] = await tx.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted`;
+        if ((row?.n ?? 0) > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      await tx.eventEntry.update({ where: { id: anaEntry }, data: { status: 'disqualified', note: 'Used a script.' } });
+    }, { timeout: 20_000 });
+    expect((await pending)?.status).toBe(200);
+    expect(await prizesPaid()).toEqual([['ben', 50], ['cat', 20], ['dan', 5]]);
+  });
+
+  /** Holds `lock`, starts a finalize, and once it waits, says whose wallets it already holds. */
+  async function heldWhileWaiting(slug: string, lock: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<unknown>): Promise<string[]> {
+    const held: string[] = [];
+    let pending: ReturnType<typeof finalize> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await lock(tx);
+      pending = finalize(slug);
+      for (let i = 0; i < 400; i++) {
+        const [row] = await tx.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted`;
+        if ((row?.n ?? 0) > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      for (const p of [ana, ben, cat]) {
+        await prisma.$queryRaw`SELECT 1 FROM wallets WHERE user_id = ${p.userId} FOR UPDATE NOWAIT`.catch(() => held.push(p.handle));
+      }
+    }, { timeout: 20_000 });
+    expect((await pending)?.status).toBe(200);
+    return held;
+  }
+
+  it('takes a prize item before any wallet, so it cannot deadlock with a take-down refunding that item', async () => {
+    const slug = await played();
+    for (const p of [ana, ben, cat]) await give(p, 1);
+    goto(OVER);
+    // A take-down holds the item while it refunds each buyer's wallet: finalize waits on it holding no wallet.
+    expect(await heldWhileWaiting(slug, (tx) => tx.$queryRaw`SELECT id FROM items WHERE id = 'trophy' FOR UPDATE`)).toEqual([]);
+    expect(await prizesPaid()).toEqual([['ana', 50], ['ben', 20], ['cat', 5]]);
+  });
+
+  it('locks every prize wallet up front in id order, not one by one as it pays', async () => {
+    // The player with the last id enters first and wins, so entry and rank order differ from id order.
+    const [low, mid, high] = [ana, ben, cat].sort((a, b) => (a.userId < b.userId ? -1 : 1)) as [Player, Player, Player];
+    const slug = await publish({ prizes: [{ rank: 1, tickets: 50 }, { rank: 2, tickets: 20 }, { rank: 3, tickets: 5 }] });
+    goto(OPEN);
+    for (const p of [high, mid, low]) expect((await enter(p, slug)).status).toBe(201);
+    goto(LIVE);
+    await placeMany(high, 3);
+    await placeMany(mid, 2);
+    await placeMany(low, 1);
+    for (const p of [ana, ben, cat]) await give(p, 1);
+    goto(OVER);
+    // Waiting on the winner's wallet (held here), it already holds the two before it in id order.
+    expect((await heldWhileWaiting(slug, (tx) => tx.$queryRaw`SELECT 1 FROM wallets WHERE user_id = ${high.userId} FOR UPDATE`)).sort()).toEqual([ana.handle, ben.handle, cat.handle].sort());
+    expect(await prizesPaid()).toEqual([[high.handle, 50], [low.handle, 5], [mid.handle, 20]].sort() as Array<[string, number]>);
+  });
+
+  it('hands out the tickets but not a prize item removed from the catalog since', async () => {
+    const slug = await played();
+    await prisma.item.update({ where: { id: 'trophy' }, data: { status: 'removed' } });
+    expect((await detail(dan, slug)).prizes[0]).toEqual({ rank: 1, tickets: 50 });
+    goto(OVER);
+    expect((await finalize(slug)).status).toBe(200);
+    expect((await finalize(slug)).body.already).toBe(true);
+    expect(await prizesPaid()).toEqual([['ana', 50], ['ben', 20], ['cat', 5]]);
+    expect(await prisma.inventoryItem.count({ where: { itemId: 'trophy' } })).toBe(0);
+    expect((await inbox(ana)).filter((t) => t === 'event.prize')).toHaveLength(1);
+    // Nor can it be named as a prize again.
+    expect((await create({ title: 'Next Rush', prizes: [{ rank: 1, tickets: 5, itemId: 'trophy' }] })).status).toBe(422);
+  });
+
+  it('puts an entry back only while there is room for it', async () => {
+    const slug = await publish({ capacity: 2 });
+    goto(OPEN);
+    for (const p of [ana, ben]) expect((await enter(p, slug)).status).toBe(201);
+    const anaEntry = entryOf(await detail(mod, slug), 'ana');
+    expect((await setEntry(slug, anaEntry, 'disqualified')).status).toBe(200);
+    expect((await enter(cat, slug)).status).toBe(201);
+    expect((await setEntry(slug, anaEntry, 'registered', 'Cleared on review.')).status).toBe(409);
+    expect(await prisma.eventEntry.count({ where: { status: 'registered' } })).toBe(2);
+  });
+
   it('lets staff put an entry back before the end', async () => {
     const slug = await played();
     const live = await detail(mod, slug);
@@ -644,12 +766,40 @@ describe('a bracket event', () => {
     expect((await actions()).filter((a) => a === 'event.report')).toHaveLength(3);
   });
 
+  it('takes nobody in or out once it is drawn', async () => {
+    const slug = await bracket();
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    // Another server, its clock a little ahead, has drawn it already.
+    await prisma.event.updateMany({ data: { seededAt: new Date(OPEN) } });
+    const late = await enter(ben, slug);
+    expect([late.status, late.body.error?.details?.reason]).toEqual([409, 'not_open']);
+    expect((await withdraw(ana, slug)).status).toBe(409);
+    expect(await prisma.eventEntry.findMany({ select: { userId: true, status: true } })).toEqual([{ userId: ana.userId, status: 'registered' }]);
+  });
+
+  it('asks for a major bracket\'s texts just before it starts, not when it is drawn', async () => {
+    const slug = await bracket({ major: true });
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    const stamps = () => prisma.event.findFirstOrThrow({ select: { seededAt: true, remindedAt: true } });
+    goto(CLOSED);
+    await world.app.runEvents?.();
+    expect(await stamps()).toEqual({ seededAt: new Date(CLOSED), remindedAt: null });
+    goto('2026-12-04T23:50:00.000Z');
+    await world.app.runEvents?.();
+    expect((await stamps()).remindedAt).toEqual(new Date('2026-12-04T23:50:00.000Z'));
+  });
+
   it('gives a field of one the win without a match', async () => {
     const slug = await bracket();
     goto(OPEN);
     expect((await enter(ana, slug)).status).toBe(201);
     goto(CLOSED);
     expect((await detail(ana, slug)).bracket).toEqual({ rounds: 0, matches: [] });
+    // Not before it starts, finished bracket or not.
+    expect((await finalize(slug)).status).toBe(409);
+    goto(LIVE);
     expect((await finalize(slug)).status).toBe(200);
     expect(await prizesPaid()).toEqual([['ana', 100]]);
   });
@@ -668,6 +818,27 @@ describe('telling entrants', () => {
     await world.app.runEvents?.();
     expect(await inbox(ana)).toEqual(['event.started']);
     expect(await inbox(ben)).toEqual([]);
+  });
+
+  it('counts a guild\'s roster in UTC whatever zone the database session is in', async () => {
+    const slug = await publish({ entryKind: 'guild' });
+    const owls = await foundGuild(ana, 'Night Owls', 'OWL');
+    goto(OPEN);
+    expect((await enter(ana, slug)).status).toBe(201);
+    // Ben joined two hours before registration closed: read in New York's zone, his join would fall
+    // after it. The driver sends dates without a zone, so the column compares in UTC.
+    goto('2026-12-03T22:00:00.000Z');
+    await joinGuild(ben, owls);
+    const url = new URL(process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad');
+    url.searchParams.set('options', '-c TimeZone=America/New_York');
+    const zoned = createPrismaClient({ connectionString: url.toString() });
+    try {
+      const { id } = await prisma.event.findUniqueOrThrow({ where: { tenantId_slug: { tenantId: TENANT_ID, slug } }, select: { id: true } });
+      const players = await createPlatformRepository(zoned).events.players(id, new Date(TIMES.registrationClosesAt));
+      expect(players.sort()).toEqual([ana.userId, ben.userId].sort());
+    } finally {
+      await zoned.$disconnect();
+    }
   });
 
   it('asks for a text only for a major event, only for people in it, once', async () => {
@@ -747,6 +918,30 @@ describe('only staff', () => {
       const res = await call(world, need === 'admin' ? admin : mod, method, url, payload);
       expect([401, 403], `${need} ${method} ${url}: ${res.raw}`).not.toContain(res.status);
     }
+  });
+
+  it('do not run an event they are in themselves', async () => {
+    const slug = await publish();
+    goto(OPEN);
+    for (const p of [mod, ana]) expect((await enter(p, slug)).status).toBe(201);
+    const anaEntry = entryOf(await detail(admin, slug), 'ana');
+    goto(LIVE);
+    expect((await setEntry(slug, anaEntry, 'disqualified')).status).toBe(403);
+    expect((await reportMatch(slug, 1, 0, anaEntry)).status).toBe(403);
+    goto(OVER);
+    expect((await finalize(slug)).status).toBe(403);
+    expect(await prisma.event.findFirstOrThrow({ select: { status: true } })).toEqual({ status: 'published' });
+    // Someone who is not in it can.
+    expect((await setEntry(slug, anaEntry, 'disqualified', 'Used a script.', admin)).status).toBe(200);
+    expect((await finalize(slug, admin)).status).toBe(200);
+  });
+
+  it('can cancel a draft without players ever seeing it', async () => {
+    const slug = (await create()).body.slug;
+    expect((await call(world, admin, 'POST', `/api/v1/staff/events/${slug}/cancel`, { reason: 'Never mind.' })).status).toBe(200);
+    expect((await call(world, ana, 'GET', `/api/v1/events/${slug}`)).status).toBe(404);
+    expect((await call<contracts.EventsResponse>(world, ana, 'GET', '/api/v1/events')).body).toEqual({ upcoming: [], live: [], past: [] });
+    expect((await detail(mod, slug)).state).toBe('cancelled');
   });
 
   it('see drafts in the staff list, and players never do', async () => {

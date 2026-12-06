@@ -1055,9 +1055,10 @@ export interface StaffExclusion {
   readonly at: string;
 }
 
-/** GET /api/v1/staff/scores/exclusions */
+/** GET /api/v1/staff/scores/exclusions?before=&limit= . Newest first; `nextCursor` is the next `before`. */
 export interface StaffExclusionsResponse {
   readonly exclusions: readonly StaffExclusion[];
+  readonly nextCursor: string | null;
 }
 
 /** One line of the staff record: who did what to what, and why when a reason was given. */
@@ -1073,7 +1074,8 @@ export interface StaffActivityEntry {
   readonly at: string;
 }
 
-/** GET /api/v1/staff/activity */
+/** GET /api/v1/staff/activity?before=&limit= . Newest first; `nextCursor` is the next `before`. */
 export interface StaffActivityResponse {
   readonly entries: readonly StaffActivityEntry[];
+  readonly nextCursor: string | null;
 }

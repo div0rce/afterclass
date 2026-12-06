@@ -146,9 +146,8 @@ units sold and tickets earned straight from the `creator.sale` lines of this led
 - A refunded guild emblem stays on a guild that is already flying it.
 - A reticle can be worn but Quad's game screen does not draw it yet.
 - The staff endpoints are rate limited per staff account. An adjustment and a refund each also leave
-  a line in `staff_actions` (`tickets.adjust`, `tickets.refund`) for the staff desk's activity list.
-  That line is written just after the ledger entry, not in its transaction: the ledger is the record
-  of the tickets, the staff line is an index to it.
+  a line in `staff_actions` (`tickets.adjust`, `tickets.refund`) for the staff desk's activity list,
+  in the same transaction as the ledger entry. A replayed adjustment or a refused refund writes none.
 - Lifetime earnings count every credit, including refunds and staff grants.
 
 ## Document Control

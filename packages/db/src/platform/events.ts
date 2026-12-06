@@ -8,14 +8,14 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Db, Tx } from './shared.js';
 import { isUniqueViolation } from './shared.js';
-import { applyLedger, grantItem, type LedgerInput, type LedgerResult } from './economy.js';
+import { applyLedger, grantItem, lockWallets, type LedgerInput, type LedgerResult } from './economy.js';
 import { notify } from './progress.js';
 import { audit, type StaffActionInput } from './staff.js';
 
 const EVENT_SELECT = {
   id: true, tenantId: true, slug: true, gameId: true, title: true, description: true, format: true, entryKind: true, status: true,
   registrationOpensAt: true, registrationClosesAt: true, startsAt: true, endsAt: true, capacity: true, eligibility: true, prizes: true,
-  major: true, finalizedAt: true, seededAt: true, remindedAt: true, startedAt: true, createdAt: true,
+  major: true, finalizedAt: true, seededAt: true, remindedAt: true, startedAt: true, publishedAt: true, createdAt: true,
 } as const;
 
 export interface EventRow {
@@ -41,6 +41,7 @@ export interface EventRow {
   readonly seededAt: Date | null;
   readonly remindedAt: Date | null;
   readonly startedAt: Date | null;
+  readonly publishedAt: Date | null;
   readonly createdAt: Date;
 }
 
@@ -100,6 +101,8 @@ function definitionData(def: EventDefinition) {
 /** Everything a caller may do to one event while its row is locked. Bound to that transaction. */
 export interface EventSession {
   readonly event: EventRow;
+  /** The locked transaction, for reads other repositories make (standings at finalize). */
+  readonly conn: Tx;
   entries(): Promise<EventEntryRow[]>;
   matches(): Promise<EventMatchRow[]>;
   /** A new entry, or a withdrawn one entered again. */
@@ -107,7 +110,7 @@ export interface EventSession {
   setEntry(id: string, data: { status?: string; seed?: number | null; score?: number | null; rank?: number | null; note?: string | null }): Promise<void>;
   /** Replace the whole bracket. */
   saveMatches(matches: readonly EventMatchRow[]): Promise<void>;
-  set(data: Partial<EventDefinition> & { status?: string; finalizedAt?: Date; seededAt?: Date }): Promise<void>;
+  set(data: Partial<EventDefinition> & { status?: string; finalizedAt?: Date; seededAt?: Date; publishedAt?: Date }): Promise<void>;
   /** Freeze every entry's final score and rank in one statement. */
   setResults(rows: ReadonlyArray<{ id: string; score: number | null; rank: number | null }>): Promise<void>;
   /** The guild this player is in, their role there, and whether the guild is in good standing. */
@@ -115,6 +118,12 @@ export interface EventSession {
   /** A guild's members who were on the roster by `joinedBy`. */
   members(guildId: string, joinedBy: Date): Promise<string[]>;
   pay(input: LedgerInput, now: Date): Promise<LedgerResult>;
+  /**
+   * Before paying several prizes: lock the prize items (key share, what a grant takes), then the
+   * wallets, each in id order. Items before wallets is the order a purchase and a take-down use too.
+   */
+  lockPrizes(itemIds: readonly string[], userIds: readonly string[]): Promise<void>;
+  /** False when it was already owned, or the item has since been removed from the catalog. */
   grant(userId: string, itemId: string, refId: string): Promise<boolean>;
   notify(userId: string, type: string, data: Record<string, unknown>): Promise<void>;
   audit(entry: StaffActionInput): Promise<void>;
@@ -123,6 +132,7 @@ export interface EventSession {
 function session(tx: Tx, event: EventRow): EventSession {
   return {
     event,
+    conn: tx,
     entries: () => tx.eventEntry.findMany({ where: { eventId: event.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: ENTRY_SELECT }),
     matches: () => tx.eventMatch.findMany({ where: { eventId: event.id }, orderBy: [{ round: 'asc' }, { slot: 'asc' }], select: MATCH_SELECT }),
     async putEntry(who, registeredByUserId) {
@@ -161,17 +171,27 @@ function session(tx: Tx, event: EventRow): EventSession {
       return rows.map((r) => r.userId);
     },
     pay: (input, now) => applyLedger(tx, input, undefined, now),
-    grant: (userId, itemId, refId) => grantItem(tx, userId, itemId, 'reward', refId),
+    async lockPrizes(itemIds, userIds) {
+      if (itemIds.length > 0) await tx.$queryRaw`SELECT 1 FROM items WHERE id = ANY(${[...new Set(itemIds)]}::text[]) ORDER BY id FOR KEY SHARE`;
+      await lockWallets(tx, userIds);
+    },
+    async grant(userId, itemId, refId) {
+      const item = await tx.item.findUnique({ where: { id: itemId }, select: { status: true } });
+      return item !== null && item.status !== 'removed' && grantItem(tx, userId, itemId, 'reward', refId);
+    },
     notify: (userId, type, data) => notify(tx, userId, type, data),
-    audit: (entry) => audit(tx, entry),
+    audit: (entry) => audit(tx, { tenantId: event.tenantId, ...entry }),
   };
 }
 
 export function events(db: Db) {
-  /** A university's events, newest start first, each with how many entries stand. Drafts only when asked. */
+  /**
+   * A university's events, newest start first, each with how many entries stand. Drafts, and drafts
+   * cancelled before they were ever published, only when asked.
+   */
   async function list(tenantId: string, drafts: boolean): Promise<Array<EventRow & { entries: number }>> {
     const rows = await db.event.findMany({
-      where: { tenantId, ...(drafts ? {} : { status: { not: 'draft' } }) },
+      where: { tenantId, ...(drafts ? {} : { status: { not: 'draft' }, NOT: { status: 'cancelled', publishedAt: null } }) },
       orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
       take: 200,
       select: { ...EVENT_SELECT, _count: { select: { entries: { where: { status: 'registered' } } } } },
@@ -207,7 +227,7 @@ export function events(db: Db) {
     try {
       return await db.$transaction(async (tx) => {
         const row = await tx.event.create({ data: { tenantId, slug, createdByUserId, status: 'draft', ...definitionData(def) }, select: EVENT_SELECT });
-        await audit(tx, { actorId: createdByUserId, action: 'event.create', targetType: 'event', targetId: row.id, details: { label } });
+        await audit(tx, { tenantId, actorId: createdByUserId, action: 'event.create', targetType: 'event', targetId: row.id, details: { label } });
         return row;
       });
     } catch (e) {
@@ -257,7 +277,11 @@ export function events(db: Db) {
     return res.count === 1;
   }
 
-  /** Everyone in an event: each solo entrant, and every member an entered guild had by `joinedBy`. */
+  /**
+   * Everyone in an event: each solo entrant, and every member an entered guild had by `joinedBy`.
+   * The driver sends a date without a zone, so the timestamp column compares in UTC whatever zone
+   * the session is in (a test holds it to that).
+   */
   async function players(eventId: string, joinedBy: Date): Promise<string[]> {
     const rows = await db.$queryRaw<Array<{ id: string }>>`
       SELECT e.user_id AS id FROM event_entries e WHERE e.event_id = ${eventId} AND e.status = 'registered' AND e.user_id IS NOT NULL

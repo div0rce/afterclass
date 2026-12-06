@@ -705,6 +705,18 @@ describe('staff', () => {
     expect((await locker(ana)).items.frame).toHaveLength(1);
     expect(await balance(ana)).toBe(0);
   });
+
+  it('commits an adjustment and its record together, or neither', async () => {
+    // A record that cannot be written (no such staff member) takes the adjustment down with it.
+    const broken = { tenantId: TENANT_ID, actorId: 'usr_missing', action: 'tickets.adjust', targetType: 'player', targetId: ana.userId };
+    const input = { userId: ana.userId, delta: 50, kind: 'adjustment', idempotencyKey: 'adjust:atomic', refType: 'staff', refId: dean.userId, memo: 'Test' };
+    await expect(platformRepo.economy.apply(input, undefined, new Date(), broken)).rejects.toThrow();
+    expect(await balance(ana)).toBe(0);
+    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'adjustment' } })).toBe(0);
+
+    expect((await adjust(dean, { handle: 'ana', delta: 50, reason: 'Make-good' })).status).toBe(200);
+    expect(await prisma.staffAction.findMany({ where: { action: 'tickets.adjust' }, select: { tenantId: true, actorId: true } })).toEqual([{ tenantId: TENANT_ID, actorId: dean.userId }]);
+  });
 });
 
 describe('the catalog', () => {

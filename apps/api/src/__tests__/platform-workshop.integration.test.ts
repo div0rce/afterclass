@@ -325,6 +325,26 @@ describe('taking a live item down', () => {
     // The share already paid stays where it is: taking it back is a separate, deliberate adjustment.
     expect(await net(ana)).toBe(168);
     expect(await prisma.ledgerEntry.count({ where: { kind: 'shop.refund' } })).toBe(2);
+    // The record says how many were refunded, with the take-down, in one row.
+    const records = () => prisma.staffAction.findMany({ where: { action: 'workshop.remove' }, select: { tenantId: true, details: true } });
+    expect(await records()).toEqual([{ tenantId: TENANT_ID, details: expect.objectContaining({ to: 'retired', refunded: 2 }) as unknown }]);
+
+    // A retry (a lost answer, a double tap) is not an error, refunds nobody twice and records nothing new.
+    expect((await decide(admin, id, 'remove', { note: 'Stolen art.', refund: true })).body).toEqual({ status: 'retired', refunded: 0 });
+    expect(await net(ben)).toBe(0);
+    expect(await prisma.ledgerEntry.count({ where: { kind: 'shop.refund' } })).toBe(2);
+    expect(await records()).toHaveLength(1);
+  });
+
+  it('refunds what a plain take-down left, when an admin asks afterwards', async () => {
+    const id = await published();
+    await give(ben, 500);
+    expect((await buy(ben, id)).status).toBe(201);
+    expect((await decide(mod, id, 'remove', { note: 'Stolen art.' })).body).toEqual({ status: 'retired' });
+    expect((await decide(admin, id, 'remove', { note: 'Refund the buyers.', refund: true })).body).toEqual({ status: 'retired', refunded: 1 });
+    expect(await net(ben)).toBe(0);
+    expect((await prisma.staffAction.findMany({ where: { action: 'workshop.remove' }, orderBy: { createdAt: 'asc' }, select: { details: true } })).map((r) => (r.details as { refunded?: number }).refunded ?? null))
+      .toEqual([null, 1]);
   });
 
   it('answers the reports about it, copyright included', async () => {
