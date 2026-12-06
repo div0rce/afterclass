@@ -2,6 +2,7 @@
 
 import { Fragment } from 'react';
 import { AppBar } from '@/components/ui/app-bar';
+import { mainNav } from '@/components/main-nav';
 import { SessionBadge } from '@/auth/session-badge';
 import { useTenant } from '@/components/tenant-provider';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
@@ -69,11 +70,7 @@ export function AppShell(): React.ReactElement {
       <div className={pixelWar ? "quad-panel pixel-war-landing" : "quad-panel"}>
         <AppBar
           tenantLabel={tenant.title}
-          nav={[
-            { label: 'Canvas', href: '/canvas' },
-            { label: 'Scores', href: '/scores' },
-            { label: 'Archive', href: '/archives' },
-          ]}
+          nav={mainNav()}
           right={<SessionBadge />}
         />
 

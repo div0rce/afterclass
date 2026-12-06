@@ -15,6 +15,8 @@ describe('AppShell', () => {
     expect(html).toContain('href="/canvas"');
     expect(html).toContain('href="/scores"');
     expect(html).toContain('href="/archives"');
+    // The shared Quad nav: Scores and All games live on Afterclass, so they are plain links, never prefetched.
+    expect(html).toContain('href="/afterclass"');
     expect(html).toContain('href="/signin"');
     expect(html).not.toContain('not wired up yet');
   });

@@ -43,7 +43,9 @@
   display: flex;
   align-items: center;
   gap: 10px 18px;
-  width: var(--w);
+  /* Its own width, the rooms' width, not the page's: the homepage sizes --w by the window's height,
+     and the bar must not shift or resize when you move between Games and the other rooms. */
+  width: min(100vw - 2 * var(--pad), 1160px);
   min-height: 44px;
   margin: 0 auto;
 }
