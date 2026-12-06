@@ -52,7 +52,7 @@ Announce launches, incidents (status + ETA), maintenance, and term-close/archive
 
 Each check comes out up, slow (over 2 s) or down (an error, a 4xx/5xx after redirects are not followed, or no answer in 5 s). Results are cached for 30 seconds, so many visitors produce only one probe. `/json` returns the same results as JSON. The Worker reads no secrets and stores nothing.
 
-To deploy, paste `deploy/status/worker.js` into the Worker `afterclass-status` in the Cloudflare dashboard (Workers & Pages, Edit code) and save. The custom domain `status.afterclass.lol` is attached to that Worker. `node --test deploy/status/` runs in CI's quality job.
+To deploy, run `npx wrangler deploy deploy/status/worker.js --name afterclass-status --compatibility-date 2026-12-01 --domain status.afterclass.lol` while logged in to Cloudflare (`npx wrangler login`). That uploads the Worker and attaches the custom domain. `node --test deploy/status/worker.test.mjs` runs in CI's quality job.
 
 ## 10. Relationship to Deployment / Security / DR
 - **`DEPLOYMENT.md`:** deploy/rollback/migration mechanics the runbooks invoke.
