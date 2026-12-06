@@ -74,6 +74,16 @@
   display: block;
 }
 
+/* The clip keeps 4px of room (taken back by the margin) so the 3px focus ring is never cut off. */
+.ac-bar-name {
+  padding: 4px;
+  margin: -4px;
+}
+
+.ac-bar-name .ac-bar-mark:focus-visible {
+  outline-offset: 0;
+}
+
 /* On a phone the name scales with the screen so balance, bell and account all stay on it. */
 @media (max-width: 559px) {
   .ac-bar {
