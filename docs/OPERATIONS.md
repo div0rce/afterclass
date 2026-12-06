@@ -43,6 +43,17 @@ Prefer zero-downtime (expand/contract migrations, rolling deploys, `DEPLOYMENT.m
 ## 9. Communication Expectations
 Announce launches, incidents (status + ETA), maintenance, and term-close/archive availability to the tenant's students. Incident comms are honest and timely; post-incident reviews are shared internally (`SECURITY.md` §19).
 
+## 9a. Public status page
+
+`status.afterclass.lol` is a Cloudflare Worker (`deploy/status/worker.js`). It runs on Cloudflare, not on the home host, so it still answers when the host, the tunnel or the database is down. Each visit checks, live:
+- Afterclass: `https://afterclass.lol/`
+- Quad: `https://quad.afterclass.lol/canvas`
+- the game server: `https://quad.afterclass.lol/api/v1/canvas/current`
+
+Each check comes out up, slow (over 2 s) or down (an error, a 4xx/5xx after redirects are not followed, or no answer in 5 s). Results are cached for 30 seconds, so many visitors produce only one probe. `/json` returns the same results as JSON. The Worker reads no secrets and stores nothing.
+
+To deploy, paste `deploy/status/worker.js` into the Worker `afterclass-status` in the Cloudflare dashboard (Workers & Pages, Edit code) and save. The custom domain `status.afterclass.lol` is attached to that Worker. `node --test deploy/status/` runs in CI's quality job.
+
 ## 10. Relationship to Deployment / Security / DR
 - **`DEPLOYMENT.md`:** deploy/rollback/migration mechanics the runbooks invoke.
 - **`SECURITY.md`:** incident-response levers + audit.
