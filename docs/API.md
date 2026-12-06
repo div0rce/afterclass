@@ -270,6 +270,8 @@ These run on the Afterclass account, not on one game. "Own university" means the
 | POST | `/api/v1/staff/tickets` ⁴ | admin | own university | `AdjustTicketsCommand` | `AdjustTicketsResponse` | 401,403,404,409,422,429 | `ECONOMY` |
 | POST | `/api/v1/staff/refunds` | admin | own university | `RefundItemCommand` | `RefundItemResponse` | 401,403,404,**409** (`not_bought`, `nothing_paid`),422,429 | `ECONOMY` |
 | GET | `/api/v1/staff/ledger` | admin | own university | `handle`, `before`, `limit` | `StaffLedgerResponse` | 401,403,404,422 | `ECONOMY` |
+| GET | `/api/v1/streak` | participant | own university | — | `StreakResponse` | 401,429 | `RETENTION` |
+| POST | `/api/v1/streak/freezes` ⁴ | participant | own university | `{expectedPrice?}` (refusal only: the charge is always the server's price) | `BuyFreezeResponse` (201) | 401,**409** (`full`, `insufficient`, `price_changed`),422,429 | `RETENTION` |
 
 No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells a retired item from an unknown one.
 

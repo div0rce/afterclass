@@ -90,6 +90,7 @@ model User {
   guildMemberships     GuildMembership[]
 
   wallet            Wallet?
+  streak            Streak?
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
   inventory         InventoryItem[]
@@ -371,6 +372,23 @@ model Wallet {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("wallets")
+}
+
+// A player's streak (docs/RETENTION.md). Days are campus-local calendar dates. One row per player,
+// locked for the length of each change, so two plays reported together cannot both extend it.
+model Streak {
+  userId      String    @id @map("user_id")
+  current     Int       @default(0)
+  best        Int       @default(0)
+  lastDay     DateTime? @map("last_day") @db.Date
+  dayScore    Int       @default(0) @map("day_score")
+  freezes     Int       @default(0)
+  comebackDay DateTime? @map("comeback_day") @db.Date
+  updatedAt   DateTime  @default(now()) @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("streaks")
 }
 
 // Append-only ticket ledger (DB triggers reject UPDATE/DELETE). Every balance change is one row, and
