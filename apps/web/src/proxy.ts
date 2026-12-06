@@ -36,6 +36,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Static assets, the icon and API calls never need this check.
-  matcher: ['/((?!_next/|api/|icon|favicon.ico).*)'],
+  // Static assets (the email art in public/mail included), the icon and API calls never need this check.
+  matcher: ['/((?!_next/|api/|mail/|icon|favicon.ico).*)'],
 };

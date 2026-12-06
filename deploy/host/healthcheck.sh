@@ -8,9 +8,10 @@ S="$HOME/quad/run/health"; mkdir -p "$S"
 host="${QUAD_TENANT_HOSTS#*=}"; host="${host%%,*}"
 alert() { # subject text
   [ -n "${RESEND_API_KEY:-}" ] && [ -n "${QUAD_ALERT_TO:-}" ] || return 0
-  # Encoded by JSON.stringify: a sender such as "Quad" <alerts@example.com> carries quotes.
-  body=$(SUBJECT="[Quad] $1" TEXT="$2" "$HOME/quad/bin/node" -e 'const e = process.env;
-    console.log(JSON.stringify({ from: e.EMAIL_FROM, to: [e.QUAD_ALERT_TO], subject: e.SUBJECT, text: e.TEXT }))')
+  # Encoded by JSON.stringify. The sender is always named Afterclass; only EMAIL_FROM's address is used.
+  body=$(SUBJECT="[Afterclass] $1" TEXT="$2" "$HOME/quad/bin/node" -e 'const e = process.env;
+    const at = (/<([^<>]+)>\s*$/.exec(e.EMAIL_FROM) || [, e.EMAIL_FROM])[1].trim();
+    console.log(JSON.stringify({ from: `Afterclass <${at}>`, to: [e.QUAD_ALERT_TO], subject: e.SUBJECT, text: e.TEXT }))')
   # A refused alert goes to the journal (journalctl --user -u quad-health), never silently away.
   curl -fsS -m 10 -o /dev/null https://api.resend.com/emails -H "Authorization: Bearer $RESEND_API_KEY" \
     -H "Content-Type: application/json" -d "$body" || echo "healthcheck: alert mail was not accepted: $1" >&2
@@ -26,7 +27,9 @@ check() { # name url service
   n=$(( $(cat "$S/$name.n" 2>/dev/null || echo 0) + 1 )); echo $n > "$S/$name.n"
   if [ "$n" -eq 3 ]; then
     systemctl --user restart "$svc"; touch "$S/$name.down"
-    alert "$name DOWN, restarted $svc" "$name failed 3 checks in a row ($url). Restarted $svc at $(date)."
+    # The unit and URL go to the journal; the mail names only the check (unit names and hosts say quad).
+    echo "healthcheck: $name failed 3 checks ($url); restarted $svc" >&2
+    alert "$name DOWN, restarted" "$name failed 3 checks in a row and was restarted at $(date). Details are in the health check's journal."
   fi
 }
 check api  "http://127.0.0.1:3001/readyz" quad-api

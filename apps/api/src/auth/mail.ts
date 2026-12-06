@@ -2,6 +2,7 @@
 // transport is injected: dev/tests use the logger/capture below; production wires the real provider
 // at the composition root. Email is DC3 — never log the full address.
 import { Resend, type CreateEmailOptions, type CreateEmailResponse } from 'resend';
+import { renderEmail } from './email-layout.js';
 
 /** A message the caller wrote. `to` is DC3: a transport delivers it and never logs it. */
 export interface MailMessage {
@@ -43,8 +44,10 @@ function verificationUrl(baseUrl: URL, token: string): string {
   return url.toString();
 }
 
-export function escapeHtml(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+/** Every email comes from "Afterclass", whatever name the configured sender carries: only its address is used. */
+export function afterclassSender(from: string): string {
+  const address = /<([^<>]+)>\s*$/.exec(from)?.[1] ?? from;
+  return `Afterclass <${address.trim()}>`;
 }
 
 /** Production transport: sends a magic-link email via Resend. Requires a verified sender domain in
@@ -61,19 +64,28 @@ export class ResendMailTransport implements MailTransport {
     }
     this.#client = options.client ?? new Resend(options.apiKey);
     this.#baseUrl = new URL(options.baseUrl);
-    this.#from = options.from;
+    this.#from = afterclassSender(options.from);
     this.#log = options.log ?? (() => undefined);
   }
 
   async sendVerificationLink(email: string, token: string): Promise<void> {
     const link = verificationUrl(this.#baseUrl, token);
-    const escapedLink = escapeHtml(link);
+    const subject = 'Sign in to Afterclass';
     const { data, error } = await this.#client.emails.send({
       from: this.#from,
       to: email,
-      subject: 'Sign in to Afterclass',
-      text: `Use this link to sign in to Afterclass:\n\n${link}\n\nIt signs you in to every Afterclass game. This link expires soon and can only be used once.`,
-      html: `<p>Use this link to sign in to Afterclass:</p><p><a href="${escapedLink}">Sign in to Afterclass</a></p><p>It signs you in to every Afterclass game. This link expires soon and can only be used once.</p>`,
+      subject,
+      ...renderEmail({
+        siteUrl: this.#baseUrl.origin,
+        subject,
+        preheader: 'Your sign-in link. It works once and expires soon.',
+        heading: 'Sign in to Afterclass',
+        lead: ['Use this link to sign in to Afterclass.'],
+        button: { label: 'Sign in to Afterclass', href: link },
+        after: ['It signs you in to every Afterclass game. This link expires soon and can only be used once.'],
+        fallback: true,
+        reason: "You got this because someone asked to sign in with this address. If it wasn't you, ignore it.",
+      }),
       tags: [{ name: 'category', value: 'auth_verification' }],
     });
 

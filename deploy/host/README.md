@@ -40,7 +40,7 @@ All long-running units use `Restart=always`.
 
 `NODE_ENV=production`, `PGPASSWORD`, `DATABASE_URL`, `REDIS_URL`, `TRUST_PROXY=true`,
 `QUAD_DYNAMIC_COOLDOWN=1`, `QUAD_ARCADE` (unset or `on`; `off` runs the plain cooldown with no arcade rules), `QUAD_LOG_MAIL_TOKEN=0`, `QUAD_TENANT_HOSTS` (`rutgers=<public host>`),
-`EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEB_BASE_URL` (`https://<public host>`),
+`EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM` (only its address is used: mail is always sent as Afterclass), `WEB_BASE_URL` (`https://<public host>`),
 `QUAD_SITE_ADDRESS=:8088`, `QUAD_EDGE_BIND=127.0.0.1` (only the tunnel reaches the edge), `QUAD_API_UPSTREAM=127.0.0.1:3001`, `QUAD_WEB_UPSTREAM=127.0.0.1:3002`,
 `QUAD_EDGE_TRUSTED_PROXIES=127.0.0.1/32` (cloudflared connects over loopback), `QUAD_ALERT_TO`,
 `AFTERCLASS_PLATFORM_HOST` (the root host that serves the Afterclass homepage), `AFTERCLASS_WEEK1_AT`,

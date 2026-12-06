@@ -13,7 +13,8 @@ import {
   platformHosts, platformRootFor, rejectName, RESERVED_SCHOOL_SLUGS, SCHOOLS, schoolKey, schoolMatch, schoolSlug, universityName,
 } from '@quad/config';
 import type { SchoolPatch, SchoolRow } from '@quad/db';
-import { escapeHtml, type MailMessage } from '../auth/mail.js';
+import type { MailMessage } from '../auth/mail.js';
+import { renderEmail, type EmailContent } from '../auth/email-layout.js';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, query, requireStaff } from './http.js';
 
@@ -87,15 +88,9 @@ function scrubbed(err: unknown): Error {
   return new Error((err instanceof Error ? err.message : 'mail transport error').replace(/\S+@\S+/g, '[address]'));
 }
 
-type Part = string | { readonly label: string; readonly href: string };
-
-function compose(to: string, subject: string, parts: readonly Part[]): MailMessage {
-  return {
-    to,
-    subject,
-    text: parts.map((p) => (typeof p === 'string' ? p : `${p.label}: ${p.href}`)).join('\n\n'),
-    html: parts.map((p) => (typeof p === 'string' ? `<p>${escapeHtml(p)}</p>` : `<p><a href="${escapeHtml(p.href)}">${escapeHtml(p.label)}</a></p>`)).join(''),
-  };
+/** An email in the Afterclass layout, addressed to one person. */
+function compose(to: string, content: EmailContent): MailMessage {
+  return { to, subject: content.subject, ...renderEmail(content) };
 }
 
 /** The exact lines a person adds to open an approved school. Nothing applies them automatically. */
@@ -361,18 +356,26 @@ export function makeSchoolRoutes(platform: Platform): FastifyPluginAsync {
       if (interestId) {
         const school = chosen.school.name;
         deliver(
-          compose(typed, `Confirm your request for Afterclass at ${school}`, [
-            `Someone asked for Afterclass at ${school} with this address. If that was you, confirm it within 24 hours:`,
-            { label: 'Confirm my address', href: link('/schools/confirm', token) },
-            `Confirming counts you once as a student at ${school} who wants Afterclass. If it was not you, ignore this email and nothing is counted.`,
-            ...(notify
-              ? [
-                  `You also asked for an email when Afterclass opens at ${school}. Your address is kept for that one message and deleted once it is sent.`,
-                  { label: 'Stop that email and delete my address now', href: unsubscribeLink(secret, interestId) },
-                ]
-              : []),
-            'A request is not a promise: no launch is planned for any school until Afterclass says so on its page.',
-          ]),
+          compose(typed, {
+            siteUrl: platform.siteUrl,
+            subject: `Confirm your request for Afterclass at ${school}`,
+            preheader: 'Confirm within 24 hours to be counted.',
+            heading: 'Confirm your request',
+            lead: [`Someone asked for Afterclass at ${school} with this address. If that was you, confirm it within 24 hours.`],
+            button: { label: 'Confirm my address', href: link('/schools/confirm', token) },
+            after: [
+              `Confirming counts you once as a student at ${school} who wants Afterclass. If it was not you, ignore this email and nothing is counted.`,
+              ...(notify
+                ? [
+                    `You also asked for an email when Afterclass opens at ${school}. Your address is kept for that one message and deleted once it is sent.`,
+                    { label: 'Stop that email and delete my address now', href: unsubscribeLink(secret, interestId) },
+                  ]
+                : []),
+              'A request is not a promise: no launch is planned for any school until Afterclass says so on its page.',
+            ],
+            fallback: true,
+            reason: `You got this because this address was used to ask for Afterclass at ${school}.`,
+          }),
           'school confirmation mail',
         );
       }
@@ -533,12 +536,17 @@ export function makeSchoolRoutes(platform: Platform): FastifyPluginAsync {
         if (!(await repo.takeNotice(recipient.id, recipient.email, now))) continue;
         try {
           await platform.mail.send(
-            compose(recipient.email, `Afterclass is open at ${row.name}`, [
-              `You asked to be told when Afterclass opened at ${row.name}. It has.`,
-              { label: `Play with your ${row.name} email`, href: platform.siteUrl },
-              'This is the only email about it. Your address was deleted from the request list as this message was sent.',
-              ...(secret ? [{ label: 'Unsubscribe', href: unsubscribeLink(secret, recipient.id) }] : []),
-            ]),
+            compose(recipient.email, {
+              siteUrl: platform.siteUrl,
+              subject: `Afterclass is open at ${row.name}`,
+              preheader: `Sign in with your ${row.name} email to play.`,
+              heading: `Afterclass is open at ${row.name}`,
+              lead: [`You asked to be told when Afterclass opened at ${row.name}. It has.`],
+              button: { label: `Play with your ${row.name} email`, href: platform.siteUrl },
+              after: ['This is the only email about it. Your address was deleted from the request list as this message was sent.'],
+              reason: `You got this because you asked for one email when Afterclass opened at ${row.name}.`,
+              ...(secret ? { footerLinks: [{ label: 'Unsubscribe', href: unsubscribeLink(secret, recipient.id) }] } : {}),
+            }),
           );
           result.sent += 1;
         } catch (err) {

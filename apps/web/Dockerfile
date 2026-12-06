@@ -22,9 +22,10 @@ ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 WORKDIR /app
 # Standalone output (monorepo-rooted): the server + traced node_modules, plus static assets which Next
-# requires be copied separately. No public/ dir in this app.
+# requires be copied separately, and public/ (the email art in public/mail).
 COPY --from=build /app/apps/web/.next/standalone ./
 COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build /app/apps/web/public ./apps/web/public
 EXPOSE 3000
 USER node
 # Liveness: the root page renders (no curl in slim — use node's fetch). Honours $PORT.
