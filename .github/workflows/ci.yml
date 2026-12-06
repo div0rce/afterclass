@@ -55,7 +55,7 @@ jobs:
 
       # The status page Worker (deploy/status) answers up, slow or down correctly.
       - name: Status page
-        run: node --test deploy/status/
+        run: node --test deploy/status/worker.test.mjs
 
       # The operator host's switch, switch-back and release lock, against stand-in services.
       - name: Host release script
