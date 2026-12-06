@@ -27,6 +27,19 @@ DR ensures Quad's **permanence promise survives disasters** (`PRIN-PERMANENCE`).
 - **Configs:** tenant config (`@quad/config`) versioned in repo/IaC.
 - **Secrets:** **metadata/rotation posture only**: secrets live in the secrets manager (`DEPLOYMENT.md`), never in backups in plaintext; DR documents how to re-provision, not the secrets themselves.
 
+## 5a. Where the backups live today (operator host)
+Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard drive holds Ubuntu on one partition; the rest of that drive and the machine's NVMe drive are BitLocker-encrypted Windows that Ubuntu does not use. **Every backup is on the same disk as the production database:** the nightly `pg_dump` files (`~/quad/backups`, 14 days), the weekly base backups (`~/quad/base`, newest 2) and the WAL archive (`~/quad/wal`). Nothing is copied off the machine.
+
+**Owner decision, 2026-12-06:** backups stay on that disk. The risk below is accepted.
+
+| Protects against | Does not protect against |
+| --- | --- |
+| A bad deploy or a bad migration (`release.sh` takes a dump right before every migration) | The disk failing: production and every backup go together |
+| A data mistake (a wrong delete or update): restore a dump, or recover to a point in time from the base backup + WAL | Theft of the machine, fire, flood or a power surge that destroys it |
+| Corruption that a restore exposes: the weekly restore check (§8a) restores the newest dump and compares it with live | Anything that wipes or encrypts the whole Ubuntu partition (ransomware, a mistaken reformat) |
+
+Revisit this decision before real money or a second school depends on the data: an encrypted off-machine copy of the nightly dump and the WAL is the upgrade.
+
 ## 6. Restore Strategy
 1. **Restore Postgres** (event log + audit + relational data) to target RPO.
 2. **Verify event-log integrity** (append-only continuity; recommended hash-chain check, `ES-INV-12`).
@@ -39,6 +52,18 @@ Concrete **RPO/RTO targets are owned here but set with the deployment provider**
 
 ## 8. Restore-Drill Expectations
 Periodic, scheduled drills that: restore to a clean environment, verify event-log integrity, rebuild projections deterministically, confirm tenant isolation, and measure actual RPO/RTO against targets. **A passing drill is a launch gate (`LG-8`).**
+
+## 8a. Weekly restore check and restore procedure (operator host)
+A manual drill on 2026-12-06 restored the newest dump with row counts matching live. Since then `quad-restore-check.timer` (Sunday 04:30) repeats it: `deploy/host/restore-check.sh` restores the newest nightly dump into a scratch database `quad_restore_check`, checks that it has the same tables as live and that no table holds more rows than live does now (live may have grown since the dump), then drops the scratch database. A missing dump, a dump older than two days, a failed restore or a mismatch exits non-zero and mails the operator through the health check's alert; the journal (`journalctl --user -u quad-restore-check`) names the tables. It checks row counts only, not row contents, the event-log hash chain or tenant isolation (§6 steps 2-5), and because live may have grown it cannot tell a dump that is missing rows live still has. Rows live deleted after the dump (expired verifications, pruned director decisions) read as a mismatch; run it again after the next nightly dump.
+
+**Restore procedure** (on the host, as the service user; `Q=~/quad`, `B=$Q/env/bin`, settings sourced from `$Q/quad.env`):
+1. Pick the dump: the newest `$Q/backups/quad-*.dump`, or the one `release.sh` took right before the release you are undoing. For a point in time between dumps, use point-in-time recovery from the base backup + WAL instead (`deploy/host/README.md`, Point-in-time recovery).
+2. Pause the health check first, or it restarts what you stop after three failed checks: `systemctl --user stop quad-health.timer quad-health.service`. Then stop the writers: `systemctl --user stop quad-api quad-web`.
+3. Keep the current state first: `$B/pg_dump -Fc -f $Q/backups/before-restore-$(date +%Y%m%d-%H%M%S).dump "$DATABASE_URL"`.
+4. Restore into a fresh database next to live: `$B/psql "$DATABASE_URL" -c "CREATE DATABASE quad_restored"`, then `$B/pg_restore --no-owner --no-acl --exit-on-error -d <DATABASE_URL with quad_restored as the database> <dump>`, and check it as the restore check does.
+5. Swap it in: from the `postgres` database, `ALTER DATABASE quad RENAME TO quad_old` and `ALTER DATABASE quad_restored RENAME TO quad` (no session may be connected to either).
+6. Apply any migrations newer than the dump (the next `release.sh` does it, or `prisma migrate deploy` from `$Q/current/db`), start `quad-api quad-web`, check the site through the edge, then resume monitoring: `systemctl --user start quad-health.timer`.
+7. Drop `quad_old` only once the restored data is confirmed.
 
 ## 9. Disaster Scenarios
 | Scenario | Response |

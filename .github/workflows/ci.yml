@@ -61,6 +61,10 @@ jobs:
       - name: Host release script
         run: bash deploy/host/release.test.sh
 
+      # The weekly backup restore check and the alert path it mails through, against stand-ins.
+      - name: Host restore check
+        run: bash deploy/host/restore-check.test.sh
+
       # Turbo schedules independent workspace checks in parallel while respecting package build
       # dependencies. The root ESLint invocation covers scripts/config outside workspaces.
       - name: Lint, typecheck, and unit tests

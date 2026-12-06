@@ -16,6 +16,9 @@ alert() { # subject text
   curl -fsS -m 10 -o /dev/null https://api.resend.com/emails -H "Authorization: Bearer $RESEND_API_KEY" \
     -H "Content-Type: application/json" -d "$body" || echo "healthcheck: alert mail was not accepted: $1" >&2
 }
+# Other host jobs mail through the same path, without running the checks:
+#   healthcheck.sh alert <subject> <text>    (restore-check.sh)
+if [ "${1:-}" = alert ]; then alert "${2:?subject}" "${3:?text}"; exit 0; fi
 check() { # name url service
   local name="${1:?}" url="${2:?}" svc="${3:?}"
   # Any non-5xx answer means the server is up: a tenant with no current canvas returns 404.
