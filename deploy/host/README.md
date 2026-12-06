@@ -89,7 +89,10 @@ decision (`docs/DISASTER_RECOVERY.md` §5a).
 `journalctl --user -u quad-restore-check`. A failure names the tables that differ there; the mail
 only says that it failed. A table that live has legitimately shrunk since the dump (rows deleted
 after 03:30) also reads as a mismatch: run it again after the next nightly dump. While it runs the
-database needs free disk for a second copy of itself. `bash deploy/host/restore-check.test.sh` runs
+database needs free disk for a second copy of itself, and the restore is written to the WAL archive
+like any other write: `wal/` holds about two copies of the database's size from these checks until
+`basebackup.sh` prunes them two base backups later. The counts can show rows that live lost after the
+dump; they cannot show a dump that is missing rows live still has, since live may have grown. `bash deploy/host/restore-check.test.sh` runs
 it against stand-ins (CI runs it).
 
 ## Deploy a release

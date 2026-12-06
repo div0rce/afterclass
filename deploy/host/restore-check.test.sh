@@ -63,9 +63,14 @@ is "and alerts once" "$(alerts)" 1
 is "and still drops the scratch database" "$(dropped)" 1
 echo 0 > "$T/restore-rc"
 
-touch -t 202001010000 "$Q/backups/"*.dump
+age() { perl -e '$t = time - shift() * 3600; utime $t, $t, @ARGV' "$@"; } # hours files...
+printf 'public.a|5\npublic.b|7\n' > "$T/got"
+age 47 "$Q/backups/"*.dump
 run
-is "a dump older than two days fails" "$rc" 1
+is "a dump just under two days old passes" "$rc" 0
+age 49 "$Q/backups/"*.dump
+run
+is "a dump just over two days old fails" "$rc" 1
 is "and alerts" "$(alerts)" 1
 
 rm "$Q/backups/"*.dump
