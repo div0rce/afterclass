@@ -258,4 +258,71 @@ describe('websocket server', () => {
       await app.close();
     }
   });
+
+  it('closes a real client that stops reading with 1013 while a reading client gets every message', async () => {
+    const canvasId = await seedCanvas();
+    const bus = new InMemoryRealtimeBus();
+    const app = await buildApp({ placement: makeDeps(bus) });
+    const port = await listen(app);
+    const slow = await connect(port);
+    const healthy = await connect(port);
+    try {
+      for (const c of [slow, healthy]) {
+        c.socket.send(JSON.stringify({ type: 'SubscribeCanvas', canvasId }));
+        let msg = await c.next();
+        while (msg.type !== 'CanvasSubscribed') msg = await c.next();
+      }
+      let received = 0;
+      healthy.socket.on('message', (data) => {
+        if ((JSON.parse(data.toString()) as WsMessage).code === 'BULK') received += 1;
+      });
+      let closeCode: number | undefined;
+      slow.socket.once('close', (code) => {
+        closeCode = code;
+      });
+      // Stop reading: the server's writes back up into its buffer for this socket.
+      (slow.socket as unknown as { _socket: { pause(): void } })._socket.pause();
+      const COUNT = 1_000; // 1,000 × 16 KB = 16 MB, far past the 1 MiB cap plus the kernel buffers
+      const message = { type: 'Error', code: 'BULK', message: 'x'.repeat(16_000) } as const;
+      for (let i = 0; i < COUNT; i += 1) {
+        await bus.publish('ten_rutgers', canvasId, message as never);
+        await new Promise((resolve) => setTimeout(resolve, 1)); // let the healthy socket drain
+      }
+      await vi.waitFor(() => expect(received).toBe(COUNT), { timeout: 10_000 });
+      (slow.socket as unknown as { _socket: { resume(): void } })._socket.resume();
+      // It reads what was buffered up to the cap, then the server's close: 1013, slow consumer.
+      await vi.waitFor(() => expect(closeCode).toBe(1013), { timeout: 10_000 });
+    } finally {
+      slow.socket.close();
+      healthy.socket.close();
+      await app.close();
+    }
+  });
+
+  it('coalesces presence for a burst of joins instead of sending every join to every socket', async () => {
+    const canvasId = await seedCanvas();
+    const app = await buildApp({ placement: makeDeps() });
+    const port = await listen(app);
+    const N = 40;
+    const conns = await Promise.all(Array.from({ length: N }, () => connect(port)));
+    const presence: number[][] = conns.map(() => []);
+    conns.forEach(({ socket }, i) => {
+      socket.on('message', (data) => {
+        const msg = JSON.parse(data.toString()) as WsMessage;
+        if (msg.type === 'PresenceUpdated') presence[i]!.push(msg.approximateActive ?? -1);
+      });
+    });
+    try {
+      for (const { socket } of conns) socket.send(JSON.stringify({ type: 'SubscribeCanvas', canvasId }));
+      await new Promise((resolve) => setTimeout(resolve, 2_500)); // past the trailing broadcast
+      const total = presence.reduce((sum, received) => sum + received.length, 0);
+      // Per-join fan-out would send 1 + 2 + … + N = N(N+1)/2 (820); coalesced it stays linear.
+      expect(total).toBeLessThanOrEqual(3 * N);
+      // Everyone still converges on the true count.
+      for (const received of presence) expect(received.at(-1)).toBe(N);
+    } finally {
+      for (const { socket } of conns) socket.close();
+      await app.close();
+    }
+  });
 });
