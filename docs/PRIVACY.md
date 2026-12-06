@@ -44,7 +44,7 @@ not your school, and we have no access to your education records.
 | **Reports you file** | Moderation | A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it |
 | **Moderation and staff actions about you** (suspensions, bans, removals from scoreboards, ticket changes, item removals) | Keeping Afterclass safe and staff accountable | Staff. A reason for a ticket change also shows in your ticket history |
 | **How you found Afterclass**: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped | Growth measurement (see §2) | The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly |
-| **Visit and invite-link counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day. A count is stored with no account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens; visits are not tied to a school, so only the operator sees them |
+| **Visit and invite-link counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day, kept against the inviter's invite code. No count holds the visitor's account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens; visits are not tied to a school, so only the operator sees them |
 | **Cookies** (see §4) | Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once | Only your browser and our server |
 | **Your IP address** | Rate limiting and abuse prevention. Also saved with each text switch you turn on (above) | Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours) |
 | **A keyed hash of your university email**, if you ask for Afterclass at your school ("Add your school") | So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it | Nobody. Only the number of confirmed students per school is public |
@@ -141,8 +141,8 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   removal from a scoreboard stays on record after it is lifted.
 - **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 30 days from sign-in.
 - **Rate-limit counters:** only for their window, from 1 minute to 24 hours.
-- **Visit and invite-link counts:** with no set limit. They name nobody. **How you found Afterclass:** kept with
-  your account.
+- **Visit counts:** with no set limit; they name nobody. **Invite-link open counts** and **how you found
+  Afterclass:** kept with your account, and deleted with it.
 - **Server logs:** [LOG RETENTION].
 - **School requests:** asking for a school needs no account. We email a link to the address you give to
   confirm it is yours, and keep a keyed hash of the address so it counts once. We keep the address itself
@@ -171,8 +171,8 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   STOP to any text to stop them all.
 - **Delete your account:** email **hello@afterclass.lol** from the university address you sign in
   with. The operator does this by hand. We will:
-  - delete your email address (and the hash of it used for invites), mobile number, sessions, and how you
-    found Afterclass;
+  - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
+    found Afterclass, and the open counts of your invite link;
   - remove you from friends and your guild;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
     the staff log: an entry about you keeps the handle you had when the action was taken, because that

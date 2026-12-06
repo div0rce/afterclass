@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
 import type { SignupRow } from '@quad/db';
-import { growthReport, sourceOf, wilson } from './growth-report.js';
+import { growthReport, sourceOf, wilson, windowStart } from './growth-report.js';
 
 const NOW = new Date('2026-12-06T12:00:00Z'); // a Sunday
 const row = (createdAt: string, over: Partial<SignupRow> = {}): SignupRow => ({
@@ -96,6 +96,14 @@ describe('the growth report', () => {
     expect(r.invites.opens).toBe(13);
     expect(r.invites.signups).toBe(3);
     expect(share(r.invites.played)).toEqual([3, 3]);
+  });
+});
+
+describe('the report window', () => {
+  it('starts on a Monday, so the oldest weekly cohort is a whole week', () => {
+    expect(windowStart(NOW, 1)).toBe('2026-11-30'); // this week only
+    expect(windowStart(NOW, 12)).toBe('2026-09-14');
+    expect(windowStart(new Date('2026-11-30T00:00:00Z'), 1)).toBe('2026-11-30'); // a Monday is its own week
   });
 });
 

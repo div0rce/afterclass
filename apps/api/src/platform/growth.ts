@@ -10,7 +10,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
 import { REFERRAL_COOKIE, VISIT_COOKIE, setVisitCookie } from '../auth/cookies.js';
 import type { Platform } from './platform.js';
-import { growthReport } from './growth-report.js';
+import { growthReport, windowStart } from './growth-report.js';
 import { parseRef } from './invites.js';
 import { body, intParam, noStore, query, requireStaff } from './http.js';
 
@@ -57,7 +57,7 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
       const campus = all.find((c) => c.id === asked) ?? null;
       const tenantId = campus?.id ?? (operator ? null : account.tenantId);
       const now = platform.now();
-      const since = utcDay(new Date(now.getTime() - weeks * 7 * 86_400_000));
+      const since = windowStart(now, weeks);
       const [rows, counters] = await Promise.all([repo.growth.signups(since, tenantId), repo.growth.counters(since, tenantId)]);
       noStore(reply);
       return reply.send({

@@ -100,7 +100,7 @@ Counts are estimates of arrivals, not of people: one browser is one visit until 
 
 ### 13.2 The report: `GET /api/v1/staff/growth`
 
-Admins and the operator only (`403` for anyone else). An admin always gets their own campus, whatever `campus` says; the operator gets every campus, or one by `campus`. Visits are not tied to a campus, so a single-campus report shows none (`visits: null`). The window is the last `weeks` weeks of sign-ups (default 12).
+Admins and the operator only (`403` for anyone else). An admin always gets their own campus, whatever `campus` says; the operator gets every campus, or one by `campus`. Visits are not tied to a campus, so a single-campus report shows none (`visits: null`). The window is `weeks` whole weeks of sign-ups (default 12), from a Monday (UTC) through today, so the oldest cohort is a full week.
 
 - **Funnel:** visits; sign-ups (and sign-ups as a share of visits, when visits are at least sign-ups); played at least once; back on day 1, 7 and 30.
 - **Cohorts:** the same, per sign-up week (Monday, UTC), newest first.

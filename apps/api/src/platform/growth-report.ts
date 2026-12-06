@@ -26,6 +26,9 @@ const isoDay = (index: number): string => new Date(index * DAY_MS).toISOString()
 /** 1970-01-01 was a Thursday: three days after a Monday. */
 const mondayOf = (index: number): number => index - ((index + 3) % 7);
 
+/** First UTC day of a `weeks`-week window ending this week: a Monday, so the oldest cohort is a whole week. */
+export const windowStart = (now: Date, weeks: number): string => isoDay(mondayOf(dayIndex(now)) - (weeks - 1) * 7);
+
 /** Return on day N: of the accounts whose day N (UTC) has ended, the share that played on it. */
 export function returns(rows: readonly SignupRow[], today: number): contracts.Returns {
   const on = (n: number): contracts.Rate => {

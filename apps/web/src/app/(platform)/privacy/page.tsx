@@ -33,7 +33,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Reports you file', 'Moderation', "A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it"],
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
   ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
-  ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day. A count is stored with no account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens; visits are not tied to a school, so only the operator sees them'],
+  ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day, kept against the inviter\'s invite code. No count holds the visitor\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens; visits are not tied to a school, so only the operator sees them'],
   ['Cookies (see §4)', 'Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once', 'Only your browser and our server'],
   ['Your IP address', 'Rate limiting and abuse prevention. Also saved with each text switch you turn on (above)', 'Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours)'],
   ['A keyed hash of your university email, if you ask for Afterclass at your school ("Add your school")', "So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it", 'Nobody. Only the number of confirmed students per school is public'],
@@ -161,7 +161,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Moderation and staff audit logs, and reports:</strong> kept permanently, so moderation stays accountable. A removal from a scoreboard stays on record after it is lifted.</li>
           <li><strong>Sign-in links:</strong> single-use, and they expire after 15 minutes. <strong>Sessions:</strong> 30 days from sign-in.</li>
           <li><strong>Rate-limit counters:</strong> only for their window, from 1 minute to 24 hours.</li>
-          <li><strong>Visit and invite-link counts:</strong> with no set limit. They name nobody. <strong>How you found Afterclass:</strong> kept with your account.</li>
+          <li><strong>Visit counts:</strong> with no set limit; they name nobody. <strong>Invite-link open counts</strong> and <strong>how you found Afterclass:</strong> kept with your account, and deleted with it.</li>
           <li><strong>Server logs:</strong> [LOG RETENTION].</li>
           <li>
             <strong>School requests:</strong> asking for a school needs no account. We email a link to the address you
@@ -204,7 +204,7 @@ export default function PrivacyPage(): React.ReactElement {
             <strong>Delete your account:</strong> email {mail} from the university address you sign in with. The
             operator does this by hand. We will:
             <ul>
-              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, and how you found Afterclass;</li>
+              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, and the open counts of your invite link;</li>
               <li>remove you from friends and your guild;</li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the
