@@ -295,12 +295,12 @@ Prioritization and sequencing live in `ROADMAP.md` (not yet generated).
 Quad deliberately excludes the following; the authoritative list with rationale is in `NON_GOALS.md` (not yet generated):
 
 - **`P-NONGOAL-1`** No chat, **no** direct messages, **no** comments.
-- **`P-NONGOAL-2`** No social graph: no following/followers.
-- **`P-NONGOAL-3`** No marketplace, **no** purchasing pixels, **no** payments of any kind.
+- **`P-NONGOAL-2`** No social graph: no following/followers. (Mutual friends and guilds per ADR-0011; opt-in course guilds per ADR-0016.)
+- **`P-NONGOAL-3`** No marketplace, **no** purchasing pixels, **no** payments of any kind. *(Amended by ADR-0013: payments for things that change no rule of play: subscription, cosmetics, streak freezes, starter pack, season pass, labelled sponsorship and ads. Amended by ADR-0014: a ticket-priced creator marketplace for Workshop cosmetics. Purchasing pixels or any game power stays excluded.)*
 - **`P-NONGOAL-4`** No cryptocurrency, **no** NFTs.
 - **`P-NONGOAL-5`** No machine-generated artwork features.
 - **`P-NONGOAL-6`** No anonymous participation.
-- **`P-NONGOAL-7`** No premium tiers or any mechanism that gives one student more power than another.
+- **`P-NONGOAL-7`** No premium tiers or any mechanism that gives one student more power than another. (Afterclass+ under ADR-0013 is a premium tier with no game power; the power clause is unchanged.)
 
 These are product guarantees: features must not reintroduce them by the back door (e.g., "boosts," "priority placement").
 
