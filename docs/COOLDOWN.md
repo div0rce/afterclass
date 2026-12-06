@@ -229,7 +229,7 @@ Conceptual keys (names illustrative; tenant/canvas-scoped):
 
 | Failure | Handling |
 | --- | --- |
-| **Redis unavailable** | Cannot verify/set cooldown → **fail closed** (reject placements with a retriable error); reads/viewing continue (`§18`, `COOL-INV-9`). |
+| **Redis unavailable** | As built, Redis holds only the placement-rate counter, an advisory load input; who may place and when is decided in the Postgres placement transaction. When the counter cannot be read, the API logs a warning and takes the load from the indexed Postgres count of the last minute's placements instead, so placement, the game state read and power-ups keep working. Enforcement never moves out of Postgres, so this does not fail open (`§18`, `COOL-INV-9`). |
 | **Recompute job delayed** | Hold the **last known** global value (persistent key); do not jump; alert on staleness (`§19`). |
 | **Missing presence/input** | Treat as conservative (bias toward higher load) and renormalize over available inputs — never under-throttle. |
 | **Clock skew** | Use a **single server-authoritative time source** (api/Redis), never client time. |
@@ -243,7 +243,7 @@ Conceptual keys (names illustrative; tenant/canvas-scoped):
 ## 18. Fallback Behavior
 
 - **Safe default cooldown**: when the score can't be computed, hold the last known value or fall back to a **conservative configured default** (mid-to-high), never below the floor.
-- **Fail closed for placement**: if cooldown state can't be verified (Redis down / key uncertainty), **reject placements** rather than allow unbounded placement. Failing **open** would break fairness and invite abuse, so it is forbidden (`COOL-INV-9`).
+- **Fail closed for placement**: if cooldown state can't be verified, **reject placements** rather than allow unbounded placement. Failing **open** would break fairness and invite abuse, so it is forbidden (`COOL-INV-9`). As built the per-player state lives in Postgres, so a Redis outage only loses the load counter, which falls back to the Postgres count (`§17`).
 - **Degraded mode**: surface a non-alarming status (e.g., via WS/UX) when running on fallback; recover automatically when state returns.
 
 ---
@@ -281,7 +281,7 @@ These make `COOL-DP-5` ("no silent changes") enforceable: the cooldown's movemen
 - **Bounds tests**: output always within `[5,20]`.
 - **Placement enforcement**: active cooldown rejects; elapsed allows; sets correct next-allowed.
 - **Idempotency / no-double-charge**: retries don't double-set/charge.
-- **Redis failure**: placement **fails closed**; viewing continues; recovery works.
+- **Redis failure**: an unreadable rate counter falls back to the Postgres count with a warning; placement, the game state read and power-ups still succeed; enforcement stays in Postgres.
 - **Tenant isolation**: one tenant's load never affects another's cooldown.
 - **WS display update**: `CooldownUpdated` reflects new value; display-only.
 - **API `COOLDOWN_ACTIVE`**: correct status/`Retry-After`/details; distinct from `RATE_LIMITED`.
