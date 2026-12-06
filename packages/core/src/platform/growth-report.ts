@@ -17,6 +17,8 @@ export interface SignupRow {
 
 export interface CounterRow {
   readonly metric: string;
+  /** A visit's tags, or the surface a share came from; null for an invite open (the code is left out). */
+  readonly key: string | null;
   readonly n: number;
 }
 
@@ -119,6 +121,7 @@ export function growthReport({ rows, counters, withVisits, now }: GrowthReportIn
     sources,
     invites: {
       opens: sum('invite_open'),
+      shares: Object.fromEntries(counters.filter((c) => c.metric === 'share').map((c) => [c.key ?? '', c.n])),
       signups: referred.length,
       played: played(referred),
       referred: returns(referred, today),

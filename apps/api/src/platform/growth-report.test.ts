@@ -89,13 +89,14 @@ describe('the growth report', () => {
     ];
     const r = growthReport({
       rows: invited,
-      counters: [{ metric: 'invite_open', key: 'ANA123', n: 9 }, { metric: 'invite_open', key: 'GONE99', n: 4 }, { metric: 'visit', key: 'direct', n: 50 }],
+      counters: [{ metric: 'invite_open', key: 'ANA123', n: 9 }, { metric: 'invite_open', key: 'GONE99', n: 4 }, { metric: 'visit', key: 'direct', n: 50 }, { metric: 'share', key: 'invite', n: 5 }, { metric: 'share', key: 'session', n: 2 }],
       withVisits: true,
       now: NOW,
     });
     expect(share(r.invites.referred.d7)).toEqual([2, 3]);
     expect(share(r.invites.organic.d7)).toEqual([1, 1]);
     expect(r.invites.opens).toBe(13);
+    expect(r.invites.shares).toEqual({ invite: 5, session: 2 });
     expect(r.invites.signups).toBe(3);
     expect(share(r.invites.played)).toEqual([3, 3]);
   });

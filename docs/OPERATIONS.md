@@ -69,7 +69,7 @@ To deploy, run `npx wrangler deploy deploy/status/worker.js --name afterclass-st
 | `growth_funnel` | Visits, sign-ups, played once, back on day 1, 7 and 30, and the weekly sign-up cohorts. Arguments: `weeks` (1 to 52, default 12), `campus` (optional). |
 | `growth_sources` | The same per acquisition source: `invite`, `utm_source / campaign`, or `direct`. |
 | `invite_performance` | Invite link opens, sign-ups through a link, the share who played, day 7 and 30 return for invited and not-invited accounts. |
-| `daily_counters` | The day counters, newest first: `visit` by campaign tags, `invite_open` per campus with no code (`links` is how many links the count came from). Arguments: `days` (1 to 366, default 14), `campus`, `metric`. |
+| `daily_counters` | The day counters, newest first: `visit` by campaign tags, `invite_open` per campus with no code (`links` is how many links the count came from), `share` by the surface a link was shared from. Arguments: `days` (1 to 366, default 14), `campus`, `metric`. |
 | `experiments` | The register in `docs/EXPERIMENTS.md`, read from the file each call. Argument: `id` (e.g. `G-02`). |
 | `live_health` | `GET /readyz` on the API and the status page's `/json` (§9a), each with its HTTP status, time and JSON body. |
 

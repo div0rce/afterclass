@@ -109,10 +109,6 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
             Bring Afterclass to your campus
           </Link>
         </aside>
-
-        <footer className="ac-foot">
-          <p>Afterclass is a student project. It is not affiliated with Rutgers University.</p>
-        </footer>
     </>
   );
 }

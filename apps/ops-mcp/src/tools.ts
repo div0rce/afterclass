@@ -115,13 +115,13 @@ export const TOOLS: readonly Tool[] = [
   {
     name: 'daily_counters',
     description:
-      'Day-by-day counters (metric visit: key is the campaign tags; metric invite_open: no key, links is how many invite links the count came from). Newest first.',
+      'Day-by-day counters (metric visit: key is the campaign tags; metric invite_open: no key, links is how many invite links the count came from; metric share: key is the surface a link was shared from). Newest first.',
     inputSchema: {
       type: 'object',
       properties: {
         days: { type: 'integer', minimum: 1, maximum: 366, default: 14, description: 'Days back from today (UTC), today included.' },
         campus: WINDOW.campus,
-        metric: { type: 'string', description: 'visit or invite_open. Leave out for both.' },
+        metric: { type: 'string', description: 'visit, invite_open or share. Leave out for all.' },
       },
     },
     run: async (args, deps) => {
