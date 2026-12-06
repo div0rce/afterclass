@@ -29,6 +29,8 @@ export interface SignInEvent {
   /** True when this sign-in created the account. */
   readonly created: boolean;
   readonly ref?: string;
+  /** Campaign tags the browser arrived with: source/medium/campaign. */
+  readonly src?: string;
 }
 
 export interface AuthServiceDeps {
@@ -53,6 +55,7 @@ export interface RequestVerificationOptions {
   /** Already validated with safeReturnUrl. */
   readonly next?: string;
   readonly ref?: string;
+  readonly src?: string;
 }
 
 export interface ConfirmedSignIn {
@@ -103,6 +106,7 @@ export class AuthService {
         tenantId: tenant.id,
         ...(options.next ? { next: options.next } : {}),
         ...(options.ref ? { ref: options.ref } : {}),
+        ...(options.src ? { src: options.src } : {}),
       },
       token,
       this.#deps.verificationTtlSeconds,
@@ -129,7 +133,7 @@ export class AuthService {
     if (this.#deps.onSignIn) {
       // Attribution and defaults are best-effort: a failure there must not lock a player out.
       await this.#deps
-        .onSignIn({ userId: user.id, tenantId: pending.tenantId, email: pending.email, created, ...(pending.ref ? { ref: pending.ref } : {}) })
+        .onSignIn({ userId: user.id, tenantId: pending.tenantId, email: pending.email, created, ...(pending.ref ? { ref: pending.ref } : {}), ...(pending.src ? { src: pending.src } : {}) })
         .catch(() => undefined);
     }
     const sessionId = await this.#deps.sessions.create({ userId: user.id, tenantId: pending.tenantId }, this.#deps.sessionTtlSeconds);

@@ -55,6 +55,16 @@ function check(name, ok, detail = '') {
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** A shared link unfurls: its HTML, as a link-preview crawler reads it, names an absolute og:image that answers a PNG. */
+async function unfurls(context, url) {
+  const html = await (await context.request.get(url)).text();
+  const meta = (key) => new RegExp(`<meta (?:property|name)="${key}" content="([^"]+)"`).exec(html)?.[1]?.replaceAll('&amp;', '&');
+  const image = meta('og:image');
+  const res = image?.startsWith('http') ? await context.request.get(image) : null;
+  const ok = Boolean(meta('og:title')) && meta('twitter:card') === 'summary_large_image' && res?.status() === 200 && res.headers()['content-type'] === 'image/png';
+  check(`${url} unfurls into a card`, ok, `${image} ${res?.status()} ${res?.headers()['content-type']}`);
+}
+
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** One state at every size. The page is left at the size it came in with. */
 async function shots(page, name, sizes = Object.keys(SIZES)) {
@@ -357,6 +367,8 @@ try {
   const audit = await sql('SELECT action_type AS action, count(*)::int AS n FROM moderation_actions WHERE actor_user_id = $1 GROUP BY 1', [adminId]);
   const audited = Object.fromEntries(audit.map((row) => [row.action, row.n]));
   check('every admin change was audited', audited.quad_event === 3 && audited.quad_event_cancel === 3 && audited.quad_rules === 1 && audited.quad_emergency === 2, JSON.stringify(audited));
+  // A shared link to the game unfurls into Quad's card, with the canvas this run painted.
+  await unfurls(playerContext, `${WEB}/canvas`);
   check('no script error on either page', errors.length === 0, errors.join(' | '));
 } catch (err) {
   failed += 1;

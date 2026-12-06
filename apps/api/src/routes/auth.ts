@@ -7,12 +7,12 @@
 // sees the token. CSRF: SameSite=Lax plus the origin checks in plugins/csrf.ts.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import type { dto, platform as contracts } from '@quad/core';
+import { platform as contracts, type dto } from '@quad/core';
 import { isPlatformHost, isProductionHost, resolveTenantByEmailDomain, safeReturnUrl } from '@quad/config';
 import type { AuthService } from '../auth/auth-service.js';
 import { MailUnavailableError } from '../auth/mail.js';
 import type { SessionStore } from '../auth/session-store.js';
-import { clearReferralCookie, clearSessionCookies, presentedSession, REFERRAL_COOKIE, setSessionCookie } from '../auth/cookies.js';
+import { clearReferralCookie, clearSessionCookies, clearSourceCookie, presentedSession, REFERRAL_COOKIE, setSessionCookie, SOURCE_COOKIE } from '../auth/cookies.js';
 
 /** A preHandler hook (e.g. the rate limiter). */
 type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -67,12 +67,14 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       // A return URL is only ever stored after validation: an unchecked one is an open redirect.
       const next = typeof body.next === 'string' ? safeReturnUrl(body.next) : null;
       const ref = cleanRef(body.ref) ?? cleanRef(request.cookies?.[REFERRAL_COOKIE]);
+      const tags = contracts.decodeTags(request.cookies?.[SOURCE_COOKIE]);
+      const src = tags ? contracts.encodeTags(tags) : undefined;
       let result: Awaited<ReturnType<AuthService['requestVerification']>>;
       try {
         result = await service.requestVerification(
           body.email,
           { id: tenant.id, domains: tenant.domains },
-          { ...(next ? { next } : {}), ...(ref ? { ref } : {}) },
+          { ...(next ? { next } : {}), ...(ref ? { ref } : {}), ...(src ? { src } : {}) },
         );
       } catch (error) {
         // No provider means no email: say so rather than answering "sent" for a link nobody gets.
@@ -99,6 +101,7 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Invalid, expired, or already-used token.');
       setSessionCookie(reply, request, signedIn.sessionId, cookie);
       clearReferralCookie(reply, request); // attribution is recorded; the cookie has done its job
+      clearSourceCookie(reply, request);
       const onboarded = opts.isOnboarded ? await opts.isOnboarded(signedIn.userId) : true;
       const response: contracts.ConfirmSignInResponse & { status: 'authenticated' } = {
         status: 'authenticated',

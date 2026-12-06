@@ -16,6 +16,7 @@ import type { RoomKey } from './rooms';
 import { Toast, seg, timeAgo, useAct, type Said } from './social';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, Tickets, roomStyle } from './ui';
 import { KIND_LABEL } from './wardrobe';
+import { GrowthDesk } from './desk-growth';
 
 const count = (n: number): string => n.toLocaleString('en-US');
 /** Cents, always two places; a fraction of a cent reads as under one. */
@@ -276,6 +277,7 @@ const DOORS: readonly Door[] = [
   { key: 'tickets', href: '/admin/tickets', label: 'Tickets', what: "A player's ledger. Grant, take back, refund.", icon: 'ticket', room: 'shop', admin: true },
   { key: 'scores', href: '/admin/scores', label: 'Scores', what: 'Who is off the boards, and why.', icon: 'trophy', room: 'scores' },
   { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'shield', room: 'schools' },
+  { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },
   { key: 'texts', href: '/admin/texts', label: 'Texts', what: 'What was sent and what it cost. Estimates.', icon: 'mail', room: 'invite', admin: true },
   { key: 'quad', href: '/moderation/quad', label: 'Quad rules', what: 'The emergency switch, events, abilities and their numbers.', icon: 'gear', room: 'games', admin: true, game: true },
   { key: 'activity', href: '/admin/activity', label: 'Activity', what: 'Everything staff did here, newest first.', icon: 'clock', room: 'admin' },
@@ -1129,6 +1131,7 @@ const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly 
   workshop: { title: 'Workshop review', lede: 'Look at every drawing before it is sold. You cannot review your own.', icon: 'pencil', body: WorkshopQueue },
   tickets: { title: 'Tickets', lede: 'Every ticket a player earned or spent. Each change needs a reason.', icon: 'ticket', adminOnly: true, body: TicketsDesk },
   scores: { title: 'Scores', lede: 'Take a player off a board, or put them back. Their plays are never deleted.', icon: 'trophy', body: ScoresDesk },
+  growth: { title: 'Growth', lede: 'Sign-ups, first plays and returns, by week, source and invite.', icon: 'star', adminOnly: true, body: GrowthDesk },
   texts: { title: 'Texts', lede: 'What was sent, what it cost and whether it seemed to help.', icon: 'mail', adminOnly: true, body: TextsDesk },
   activity: { title: 'Activity', lede: 'Who did what, to what, and why. Newest first.', icon: 'clock', body: () => <ActivityList limit={100} paged /> },
 };

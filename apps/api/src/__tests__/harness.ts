@@ -35,8 +35,8 @@ export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   try {
-    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools and the text stop list stand alone.
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events" CASCADE');
+    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list and the growth counters stand alone.
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters" CASCADE');
   } finally {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
@@ -254,7 +254,7 @@ export async function befriend(world: World, a: Player, b: Player): Promise<void
 }
 
 /** Give a player a staff role at their university. */
-export async function promote(player: Player, role: 'moderator' | 'admin'): Promise<void> {
+export async function promote(player: Player, role: 'moderator' | 'admin' | 'operator'): Promise<void> {
   await prisma.membership.updateMany({ where: { tenantId: TENANT_ID, userId: player.userId }, data: { role } });
 }
 

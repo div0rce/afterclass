@@ -13,6 +13,7 @@ describe('the staff desk', () => {
     role = 'admin';
     const html = renderToStaticMarkup(<Desk />);
     expect(hrefs(html)).toContain('/moderation/quad');
+    expect(hrefs(html)).toContain('/admin/growth');
     expect(html).toContain('Quad rules');
     expect(html).not.toContain('Not built yet');
   });
@@ -21,6 +22,7 @@ describe('the staff desk', () => {
     role = 'moderator';
     const html = renderToStaticMarkup(<Desk />);
     expect(hrefs(html)).not.toContain('/moderation/quad');
+    expect(hrefs(html)).not.toContain('/admin/growth');
     expect(hrefs(html)).toContain('/admin/guilds');
   });
 
@@ -29,5 +31,18 @@ describe('the staff desk', () => {
     const html = renderToStaticMarkup(<DeskSection />);
     expect(html).toContain('Guild address');
     expect(html).toContain('Suspended guilds show here too');
+  });
+});
+
+describe('a share on the Growth page', () => {
+  it('shows the share, its 95% range and n, and flags a group under 30', async () => {
+    const { Share } = await import('./desk-growth');
+    const html = renderToStaticMarkup(<Share rate={{ k: 2, n: 3, rate: 2 / 3, low: 0.2077, high: 0.9385, small: true }} />);
+    expect(html).toContain('<b>67%</b>');
+    expect(html).toContain('21%–94%, n=3');
+    expect(html).toContain('under 30');
+    expect(renderToStaticMarkup(<Share rate={{ k: 15, n: 30, rate: 0.5, low: 0.33, high: 0.67, small: false }} />)).not.toContain('under 30');
+    // Nobody due yet is a dash, never a zero.
+    expect(renderToStaticMarkup(<Share rate={{ k: 0, n: 0, rate: null, low: null, high: null, small: true }} />)).toContain('none due yet');
   });
 });

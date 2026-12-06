@@ -115,6 +115,11 @@ describe('a load-test account\'s plays', () => {
 
     // "x% of players" is a share of real players.
     expect(await platformRepo.progress.activePlayers(TENANT_ID)).toBe(1);
+
+    // The staff Growth report counts real sign-ups only (docs/ANALYTICS.md §13).
+    const signups = await platformRepo.growth.signups('2000-01-01', null);
+    expect(signups.length).toBeGreaterThan(0);
+    expect(await prisma.user.count({ where: { isSynthetic: false } })).toBe(signups.length);
   });
 });
 
