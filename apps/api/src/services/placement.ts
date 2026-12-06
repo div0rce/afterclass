@@ -38,6 +38,8 @@ export interface PlacementDeps {
   readonly random?: () => number;
   /** Told about each genuinely new placement after it is committed (never a replay). Best-effort. */
   readonly onPlaced?: (placed: { tenantId: string; canvasId: string; userId: string; seq: number; at: Date }) => Promise<void>;
+  /** Told when a degraded path is taken (the rate counter could not be read). Absent: silent. */
+  readonly warn?: (message: string, err: unknown) => void;
 }
 
 /** Resolved tenant context the service needs (DC2 config only). */
@@ -104,10 +106,21 @@ export async function rulesInForce(deps: PlacementDeps, tenantId: string): Promi
  */
 export async function cooldownInForce(deps: PlacementDeps, canvasId: string): Promise<number> {
   if (!deps.dynamicCooldown) return deps.cooldownMs;
-  // Fast path: the Redis window counter when wired; otherwise the indexed DB count (fallback).
-  const recentRatePerMin = deps.rateCounter
-    ? await deps.rateCounter.recent(canvasId)
-    : await deps.repo.countRecentPlacements(canvasId, new Date(deps.now().getTime() - LOAD_WINDOW_MS));
+  // Fast path: the Redis window counter when wired; otherwise, or when Redis cannot be read, the
+  // indexed DB count. The counter is advisory, so its failure degrades the load source and never
+  // fails a placement, a game read or a power-up (docs/COOLDOWN.md).
+  const fromDb = () => deps.repo.countRecentPlacements(canvasId, new Date(deps.now().getTime() - LOAD_WINDOW_MS));
+  let recentRatePerMin: number;
+  if (deps.rateCounter) {
+    try {
+      recentRatePerMin = await deps.rateCounter.recent(canvasId);
+    } catch (err) {
+      deps.warn?.('quad: the placement-rate counter could not be read; using the database count.', err);
+      recentRatePerMin = await fromDb();
+    }
+  } else {
+    recentRatePerMin = await fromDb();
+  }
   return dynamicCooldownMs(recentRatePerMin, deps.dynamicCooldown);
 }
 

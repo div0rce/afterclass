@@ -37,7 +37,7 @@ API health · WS health · **placement hot path** (B06/B07/B09/B10) · cooldown/
 | Error spike | error/rejection rate jumps |
 | Auth failures | abnormal auth-failure/verification-abuse rate |
 | Tenant-isolation failure | any cross-tenant access signal (**page**) |
-| Infra | Redis/Postgres/object-storage unavailable/degraded |
+| Infra | Redis/Postgres/object-storage unavailable/degraded; the API's degraded-path warnings: `the placement-rate counter could not be read` (load taken from the Postgres count, `COOLDOWN.md` §17) and `stored rules for <tenant> could not be read` (arcade rules off, `GAMEPLAY.md` §10) |
 | Projection lag | lag exceeds threshold |
 | Report backlog | moderation queue depth/age exceeds threshold |
 

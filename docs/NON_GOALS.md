@@ -35,6 +35,7 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Excluded:** follow/followers, subscriptions to users, activity feeds, and anything that gives one player an audience.
 **Why:** One-way following shifts focus from the game to interpersonal status and creates new harassment vectors.
 **Allowed since the Afterclass platform (ADR-0011):** a mutual **friends list** and **guilds** on the Afterclass account, shared by every game. Both sides agree to a friendship; either can end it or block the other; nobody is "online now"; a friend sees the game you last played, by day, only if you chose to share it. A guild is a roster, an emblem and a score, with no chat (`NG-CHAT` still holds).
+**Amended by ADR-0016:** opt-in **course guilds**, created from the university's course catalogue. A player joins one only by choosing it and can leave at any time; membership is never inferred from contacts, location, email or enrollment records. A course guild is a guild like any other: no chat, no feed, no suggestions.
 **Anti-backdoor:** no "follow this artist," "favorite a user," "notify me when X places," no feed of what friends did, and no friend suggestions built from contact lists or location. (Leaderboards rank *activity*, not relationships, and are fine.)
 
 ---
@@ -44,27 +45,32 @@ Excluded features rarely return by their banned name. They return as "just a sma
 ### `NG-MARKETPLACE`: No marketplace
 **Excluded:** buying/selling/trading pixels, regions, colors, names, or any in-product asset.
 **Why:** Markets convert equal influence into purchased influence, a direct assault on `PRIN-FAIRNESS`.
-**Anti-backdoor:** no "claim/own a region," "reserve coordinates," "auction a spot," or trading of any in-canvas entity.
+**Amended by ADR-0014:** a **creator marketplace** where players list and buy **Workshop cosmetics** for **tickets**, settled in escrow through the ledger. Tickets move between players only as that settlement. Self-trade and alt-account defenses are required before it opens. No money prices and no cash payouts (those wait for their own ADR). First-party items, prizes and everything on a game board stay untradable.
+**Anti-backdoor:** no "claim/own a region," "reserve coordinates," "auction a spot," or trading of any in-canvas entity; no gifting, tipping or direct ticket transfer outside marketplace escrow; no money-priced listing.
 
 ### `NG-PURCHASE-POWER`: No purchasing pixels or placement advantage
 **Excluded:** paying to place more, faster, sooner, or with priority.
 **Why:** This is pay-to-win, forbidden by `PRIN-NO-PAY-TO-WIN`.
-**Anti-backdoor:** no "extra pixels," "skip/shorten the cooldown," "priority placement," "supporter pixels," "boosts," "power-ups," "energy refills," or "founder perks" that touch placement.
+**Anti-backdoor:** no "extra pixels," "skip/shorten the cooldown," "priority placement," "supporter pixels," "boosts," "power-ups," "energy refills," or "founder perks" that touch placement; no subscriber perk, starter pack, pass, streak freeze or ad view that touches placement.
+**Unchanged by ADR-0013:** paid features are cosmetic, tickets and ad removal only; nothing bought changes game power.
 
 ### `NG-PAYMENTS`: No payments / monetary features
 **Excluded:** in-product payments, tips, subscriptions, or stores in MVP and as a fairness-affecting mechanism ever.
 **Why:** Keeps the product clean of monetization pressure that erodes fairness; donations/sponsorship, if ever explored, must be strictly non-influencing and out of current scope.
-**Anti-backdoor:** no "tip the artist," "premium membership," "remove ads for $," "cosmetic store" that affects placement, or any spend that changes canvas power.
+**Amended by ADR-0013:** money may be taken for things that change no rule of play: the **Afterclass+** subscription (no ads, cosmetic perks, monthly tickets), **cosmetic purchases**, **streak freezes**, a **starter pack** and a **season pass**, **labelled sponsorship**, and **labelled ads** (rewarded ads that pay tickets, and labelled interstitials between rounds; none for subscribers). Paid features are 18+ by attestation at checkout. Random rewards open only with earned tickets, never with money or bought tickets. Every paid surface follows ADR-0015. Terms and Privacy change in the PR that ships each feature; until then none is live.
+**Anti-backdoor:** no "tip the artist," spend that changes canvas power, paid random reward ("crate," "spin," "mystery box" for money), paid event entry, cash prize or wager, standalone ticket pack, unlabelled or disguised ad, or ad inside a round.
 
 ### `NG-CRYPTO`: No cryptocurrency
 **Excluded:** tokens, coins, wallets, on-chain anything.
 **Why:** Off-mission, adds speculation/scam surface, and re-introduces purchased influence and complexity for no student benefit.
 **Anti-backdoor:** no "canvas token," "points redeemable for value," "wallet connect," or blockchain-backed ownership/provenance.
+**Unchanged by ADR-0013 and ADR-0014:** money and the marketplace do not make tickets redeemable for value; no ticket is ever cashed out.
 
 ### `NG-NFT`: No NFTs
 **Excluded:** minting, owning, or selling pixels/regions/artwork as NFTs.
 **Why:** Converts the shared, equal, communal artwork into private speculative property, antithetical to fairness and permanence-as-shared-record.
 **Anti-backdoor:** no "mint your pixel," "own a piece of the canvas," "collectible drops," or tradable provenance certificates.
+**Unchanged by ADR-0013 and ADR-0014:** limited cosmetic drops and marketplace items are account records in Afterclass's own database, never tokens, never minted, with no on-chain provenance.
 
 ---
 
@@ -84,6 +90,7 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Excluded:** any path, paid, granted, or algorithmic, that gives an account more canvas influence than the rules give every player. The earned mechanics of the arcade rules (banked charges, power-ups from placing, Rally from invited friends who play) are the bounded exceptions decided in ADR-0012 and specified in `GAMEPLAY.md`; nothing may be added to them without the same process.
 **Why:** The umbrella guarantee behind `PRIN-FAIRNESS`/`PRIN-EQUAL-POWER`; listed explicitly because new "engagement" ideas often smuggle this in.
 **Anti-backdoor:** no "streak grants a shorter cooldown," "top engineers place faster," "verified-longer users get perks," "regional ownership," "level-ups that affect placement," "tickets buy a charge or a power-up," "an event for one player," or moderator/admin placement privileges beyond normal rules. (Moderation powers are separate from *placement* power and are not an exception, see `P-COOL-6`.)
+**Unchanged by ADR-0013, ADR-0014 and ADR-0016:** subscriptions, purchases, ads, sponsorship, marketplace trades and course guilds add no exception.
 
 ---
 
@@ -96,6 +103,7 @@ To prevent over-correction, these are explicitly **allowed** and must not be mis
 - **Reporting + moderation** (`P-MOD-*`), safety tooling, not social messaging.
 - **Future badges/achievements** (`P-POST-3`), permitted **only** if purely recognitional and **never** affecting placement power (else they hit `NG-UNEQUAL-POWER`).
 - **Non-member read-only viewing**: only if it grants no write/placement ability (`P-Q-2`).
+- **Paid cosmetics, Afterclass+, labelled sponsorship and labelled ads** (ADR-0013), **the creator marketplace** (ADR-0014) and **course guilds** (ADR-0016), within the amendments above and the standard in ADR-0015.
 
 ---
 
@@ -115,5 +123,5 @@ Non-goals are durable, not eternal, but they do not bend casually.
 - **Purpose:** The authoritative list of what Quad refuses to be, with rationale and anti-backdoor rules so excluded features cannot return under softer names.
 - **Dependencies:** `docs/PRINCIPLES.md` (laws that justify each exclusion), `docs/PRODUCT.md` (`P-NONGOAL-*`, scope IDs).
 - **Acceptance checklist:** ☑ all `P-NONGOAL-*` covered (chat, DMs, comments, social graph, marketplace, purchasing, payments, crypto, NFTs, machine-generated art, anonymity, unequal power) ☑ rationale per item ☑ anti-backdoor rules per item ☑ scope notes (allowed look-alikes) ☑ governance/challenge process ☑ product-level only ☑ tenant-neutral.
-- **Open questions:** non-member read-only viewing (`P-Q-2`); whether any non-influencing sponsorship is ever explored post-launch (currently out of scope).
+- **Open questions:** non-member read-only viewing (`P-Q-2`). (Non-influencing sponsorship: decided in ADR-0013.)
 - **Next recommended:** `docs/ROADMAP.md` (this batch).
