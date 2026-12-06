@@ -414,6 +414,28 @@ describe('power-ups', () => {
       expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
     });
 
+    it('replays from the event log to exactly what was broadcast live and what the canvas shows', async () => {
+      const ana = await holding('ana', 'burst');
+      const before = world.published.length;
+      const burst = await put(ana, 5, 5, { use: 'burst', color: 7 });
+      expect(burst.status).toBe(201);
+      const cell = (c: { at: { x: number; y: number }; color: number; seq: number }) => `${c.at.x},${c.at.y}:${c.color}@${c.seq}`;
+      const live = (world.published.slice(before) as Array<{ type?: string; at: { x: number; y: number }; color: number; seq: number }>)
+        .filter((m) => m.type === 'PixelPlaced')
+        .map(cell);
+      expect(live).toEqual((burst.body.cells ?? []).map((c) => cell({ ...c, color: 7 })));
+
+      // Replay: the archive's point-in-time read rebuilds the canvas from the event log alone.
+      await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived' } });
+      const lastSeq = burst.body.seq + 8;
+      const replay = await call<{ cells: Array<{ x: number; y: number; color: number }> }>(world, null, 'GET', `/api/v1/archives/F26/at/${lastSeq}`, undefined, onGame());
+      expect(replay.status).toBe(200);
+      const sorted = (cells: Array<{ x: number; y: number; color: number }>) => cells.map((c) => `${c.x},${c.y}:${c.color}`).sort();
+      const projection = await prisma.pixel.findMany({ where: { canvasId }, select: { x: true, y: true, color: true } });
+      expect(sorted(replay.body.cells)).toEqual(sorted(projection));
+      expect(replay.body.cells.filter((c) => c.color === 7)).toHaveLength(9);
+    });
+
     it('is clipped at the edge of the canvas', async () => {
       const ana = await holding('ana', 'burst');
       const burst = await put(ana, 0, 0, { use: 'burst', color: 7 });
@@ -807,6 +829,24 @@ describe('Land Rush', () => {
     expect(await prisma.quadEvent.findMany({ select: { tenantId: true, canvasId: true } })).toEqual([{ tenantId: TENANT_ID, canvasId }]);
     // A rush pixel is written under its own university and canvas, like any other.
     expect(await prisma.pixelEvent.count({ where: { tenantId: 'ten_other' } })).toBe(0);
+  });
+});
+
+// ---- Another university ----------------------------------------------------------------------
+
+describe('another university', () => {
+  it('cannot be played by a student of another university: no placement, power-up or shield lands here', async () => {
+    const ana = await holding('ana', 'shield');
+    const events = await prisma.pixelEvent.count({ where: { canvasId } });
+    // Ana moves to another university: her session no longer belongs to this one.
+    await outsider('stranger'); // makes sure the other university exists
+    await prisma.membership.updateMany({ where: { tenantId: TENANT_ID, userId: ana.userId }, data: { tenantId: 'ten_other' } });
+    for (const res of [await put(ana, 1, 1), await shield(ana, 4, 4), await secondWind(ana)]) {
+      expect(res.status, res.raw).toBeGreaterThanOrEqual(400);
+      expect(res.status, res.raw).toBeLessThan(500);
+    }
+    expect(await prisma.pixelEvent.count({ where: { canvasId } })).toBe(events);
+    expect(await prisma.quadShield.count()).toBe(0);
   });
 });
 
