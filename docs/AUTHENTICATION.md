@@ -73,7 +73,7 @@ No passwords, a magic-link/code verification gated by the tenant's domain allowl
 
 1. **Request verification**, user submits their university email (`POST /api/v1/auth/verify/request`, `API.md`).
 2. **Domain allowlist check**, the email domain must match the **resolved tenant's configured domains** in `@quad/config` (e.g., `rutgers.edu`, `scarletmail.rutgers.edu` for tenant #1). Non-matching → rejected (`AUTH-INV-4`).
-3. **Send verification email**, a single-use, time-limited token/link is emailed via the email provider (`B6`).
+3. **Send verification email**, a single-use, time-limited token/link is emailed via the email provider (`B6`). If no provider is configured (production with `RESEND_API_KEY` unset), the request answers `503` instead of `202`, so the page never claims a link was sent when none was.
 4. **Confirm token**, user clicks/enters the token (`POST /api/v1/auth/verify/confirm`); the server validates it (single-use, unexpired).
 5. **Create/update user**, upsert the user account (`DC3` email + `DC2` handle).
 6. **Create membership**, bind the user to the tenant with role `participant`, marked verified.

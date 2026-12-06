@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CreateEmailOptions, CreateEmailResponse } from 'resend';
-import { afterclassSender, LogMailTransport, NullMailTransport, ResendMailTransport } from './mail.js';
+import { afterclassSender, LogMailTransport, MailUnavailableError, NullMailTransport, ResendMailTransport } from './mail.js';
 
 class FakeResendClient {
   readonly sent: CreateEmailOptions[] = [];
@@ -69,7 +69,9 @@ describe('mail transports', () => {
   it('only the explicit dev logger emits the verification token', async () => {
     const logMessages: string[] = [];
     await new LogMailTransport((m) => logMessages.push(m)).sendVerificationLink('student@rutgers.edu', 'token-123');
-    await new NullMailTransport((m) => logMessages.push(m)).sendVerificationLink('student@rutgers.edu', 'token-456');
+    await expect(new NullMailTransport((m) => logMessages.push(m)).sendVerificationLink('student@rutgers.edu', 'token-456')).rejects.toBeInstanceOf(
+      MailUnavailableError,
+    );
 
     expect(logMessages[0]).toContain('token-123');
     expect(logMessages[1]).not.toContain('token-456');

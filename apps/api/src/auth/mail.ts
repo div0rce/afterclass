@@ -129,6 +129,15 @@ export class LogMailTransport implements MailTransport {
 /** Safe default when no real provider is configured: records that a link was requested (masked
  *  recipient only) WITHOUT ever logging the token. The link is not delivered; this avoids leaking a
  *  session-granting credential to logs in production. Wire a real provider for actual delivery. */
+/** Thrown when a sign-in link is requested but no mail provider is configured, so the caller can say
+ *  so instead of reporting a link that was never sent. */
+export class MailUnavailableError extends Error {
+  constructor() {
+    super('No mail provider is configured.');
+    this.name = 'MailUnavailableError';
+  }
+}
+
 export class NullMailTransport implements MailTransport {
   readonly #log: (message: string) => void;
 
@@ -139,7 +148,7 @@ export class NullMailTransport implements MailTransport {
   sendVerificationLink(email: string, token: string): Promise<void> {
     void token;
     this.#log(`verification link requested for ${maskEmail(email)} (no mail provider configured; not delivered)`);
-    return Promise.resolve();
+    return Promise.reject(new MailUnavailableError());
   }
 
   send(message: MailMessage): Promise<void> {
