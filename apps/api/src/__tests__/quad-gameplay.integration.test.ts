@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { gameplay, platform as contracts } from '@quad/core';
 import type { dto } from '@quad/core';
 import { GAME_HOST, TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { InMemoryRateCounter, type RateCounter } from '../services/rate-counter.js';
 
 useGameHost();
 
@@ -46,6 +47,8 @@ interface Setup {
   dynamic?: { minMs: number; maxMs: number; saturationRatePerMin: number };
   /** Placement requests one account may send a minute (the request limiter, which is not a game rule). */
   requestsPerMin?: number;
+  /** The load from a rate counter (Redis in production) instead of the database count. */
+  rateCounter?: RateCounter;
 }
 
 /** A server instance on the database as it stands. */
@@ -54,6 +57,7 @@ const boot = (over: Setup = {}): Promise<World> =>
     cooldownMs: over.cooldownMs ?? COOLDOWN,
     ...(over.dynamic ? { dynamicCooldown: over.dynamic } : {}),
     ...(over.requestsPerMin ? { placementRateLimit: { limit: over.requestsPerMin, windowSec: 60 } } : {}),
+    ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}),
     ...(over.at ? { at: over.at, sessionTtlSeconds: 400 * 24 * 3600 } : {}),
     ...(over.plain ? {} : { gameplay: { defaults: rulesWith(over.rules), random: () => dice.value, players: () => connected.players } }),
   });
@@ -355,10 +359,20 @@ describe('the battery under the load-based cooldown', () => {
     expect((await platformRepo.progress.stats(TENANT_ID, ana.userId)).placements).toBe(3);
     const nextMinute = new Date((await quad.game.now()).getTime() + MINUTE);
     expect(await quad.game.activity(canvasId, nextMinute)).toEqual({ last10: 3, last60: 3 });
+    expect(await quad.game.participation(canvasId, new Date(0), nextMinute)).toEqual({ placements: 3, players: 1 });
     expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
 
     await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived' } });
     expect((await quad.getArchiveStats(TENANT_ID, 'F26'))?.totalPlacements).toBe(3);
+  });
+
+  it('counts a Burst as one play on the rate counter too', async () => {
+    const counter = new InMemoryRateCounter(60, () => 0); // one window that never rolls
+    await start({ dynamic: DYNAMIC, rateCounter: counter });
+    const ana = await holding('ana', 'burst');
+    expect((await put(ana, 10, 10, { use: 'burst' })).body.cells).toHaveLength(9);
+    expect(await counter.recent(canvasId)).toBe(3);
+    expect((await cooldownNow(ana)).cooldownMs).toBe(at(3));
   });
 
   it('with arcade rules off it is the plain cooldown: one placement, then the wait in force now', async () => {

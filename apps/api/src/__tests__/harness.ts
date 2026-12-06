@@ -14,6 +14,7 @@ import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.
 import { createTexts, type Texts } from '../platform/texts/service.js';
 import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
 import type { CooldownConfig } from '../services/cooldown.js';
+import type { RateCounter } from '../services/rate-counter.js';
 
 const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
 export const prisma = createPrismaClient({ connectionString: DATABASE_URL });
@@ -105,7 +106,7 @@ export const SITE_URL = `http://${PLATFORM_HOST}`;
  * `cooldownMs`, `dynamicCooldown` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']> } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; placementRateLimit?: { limit: number; windowSec: number }; rateCounter?: RateCounter; gameplay?: NonNullable<BuildAppOptions['gameplay']> } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -135,7 +136,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
   const app = await buildApp({
     // A test that reads the log gets every line the app would write.
     ...(logs ? { logger: { level: 'debug', stream: { write: (line: string) => void logs.push(line) } } } : {}),
-    placement: { repo: quad, cooldownMs: over.cooldownMs ?? 0, now: () => new Date(clock.now), bus, ...(over.dynamicCooldown ? { dynamicCooldown: over.dynamicCooldown } : {}) },
+    placement: { repo: quad, cooldownMs: over.cooldownMs ?? 0, now: () => new Date(clock.now), bus, ...(over.dynamicCooldown ? { dynamicCooldown: over.dynamicCooldown } : {}), ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}) },
     ...(over.placementRateLimit ? { placementRateLimit: over.placementRateLimit } : {}),
     ...(over.gameplay ? { gameplay: over.gameplay } : {}),
     auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600 },
