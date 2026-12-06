@@ -1,6 +1,14 @@
 // @quad/core — growth measurement: the campaign tags a visitor arrives with, and the staff Growth
 // report's shape (docs/ANALYTICS.md §13). Aggregate only: no field here names a visitor or a player.
 
+/**
+ * Where a player can share their invite link from: the invite room, the last onboarding step, and
+ * the game screen once their battery is spent. A share is counted per day and surface, never per person.
+ */
+export const SHARE_SURFACES = ['invite', 'start', 'session'] as const;
+export type ShareSurface = (typeof SHARE_SURFACES)[number];
+export const isShareSurface = (raw: unknown): raw is ShareSurface => (SHARE_SURFACES as readonly unknown[]).includes(raw);
+
 /** One campaign tag as stored: lowercase letters, digits, `.`, `_` and `-`, at most 40 characters. */
 const TAG = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 
@@ -101,6 +109,8 @@ export interface StaffGrowthResponse {
   readonly sources: readonly GrowthSource[];
   readonly invites: {
     readonly opens: number;
+    /** Times a player shared their invite link, by the surface they shared it from. */
+    readonly shares: Readonly<Partial<Record<ShareSurface, number>>>;
     readonly signups: number;
     readonly played: Rate;
     readonly referred: Returns;

@@ -47,6 +47,7 @@ import { shouldOffer, tutorialSeen } from '@/tutorial/tutorial';
 import { armedRect, banner as eventBanner, isPlacementGame, isPowerupResponse, placedMessage, refillProgress, refusalMessage, shieldAt, turn } from './game';
 import { Battery, EventBanner, HowItWorks, PowerupSlots } from './game-hud';
 import { QUAD_TUTORIAL_VERSION, QuadTutorial } from './quad-tutorial';
+import { SessionShare } from './session-share';
 import { play, setSoundOn, soundOn, subscribeSound, unlock } from './sound';
 import { useGame } from './use-game';
 import { LiveNow } from '@/platform/live-client';
@@ -1619,6 +1620,8 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
               {placeLabel}
             </button>
           )}
+          {/* The battery is spent: the end of a play session, and the moment to pass the link on. */}
+          {signedIn && me?.charges === 0 && <SessionShare />}
           <div className="quad-dock-extras">{extras}</div>
 
           {selected && dims && (roomy || storyOpen) && (

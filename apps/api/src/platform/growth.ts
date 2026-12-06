@@ -4,6 +4,9 @@
 //                              one to a day's count. Nothing about the visitor is kept: no account, no
 //                              IP, no device id. Opening someone's invite link adds one to that link's count.
 //                              An HttpOnly `ac_visit` cookie (until the browser closes) stops a recount.
+//   POST /api/v1/shares        a signed-in player shared their invite link (share sheet, text or copy).
+//                              One more on the day's count for that surface, at their campus. The
+//                              count says where shares happen, never who shared.
 //   GET  /api/v1/staff/growth  the staff Growth report: funnel, weekly cohorts, sources and invites.
 //                              Admins see their own campus; the operator sees every campus or picks one.
 import type { FastifyPluginAsync } from 'fastify';
@@ -12,7 +15,7 @@ import { REFERRAL_COOKIE, VISIT_COOKIE, setVisitCookie } from '../auth/cookies.j
 import type { Platform } from './platform.js';
 import { growthReport, windowStart } from './growth-report.js';
 import { parseRef } from './invites.js';
-import { body, intParam, noStore, query, requireStaff } from './http.js';
+import { body, fail, intParam, noStore, query, requireAccount, requireStaff } from './http.js';
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
@@ -20,6 +23,8 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
   const { repo } = platform;
   // Per address: a page sends at most one a tab, so this only stops a script inflating the counts.
   const beacon = { preHandler: platform.limit('visits', 60, 3600, 'ip') };
+  // Per player: a real share is a tap in the player's own apps; past this it is a script.
+  const shares = { preHandler: platform.limit('shares', 30, 3600) };
   const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
 
   return async (app) => {
@@ -41,6 +46,19 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
         if (ref && campus) await repo.growth.count(day, campus, 'invite_open', ref.code);
       } catch (err) {
         platform.warn('a visit could not be counted', err); // a count is never the visitor's problem
+      }
+      return reply.status(204).send();
+    });
+
+    app.post('/api/v1/shares', shares, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const surface = body(request)['surface'];
+      if (!contracts.isShareSurface(surface)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Unknown share surface.');
+      try {
+        await repo.growth.countShare(utcDay(platform.now()), account.userId, account.tenantId, surface);
+      } catch (err) {
+        platform.warn('a share could not be counted', err); // a count is never the player's problem
       }
       return reply.status(204).send();
     });
