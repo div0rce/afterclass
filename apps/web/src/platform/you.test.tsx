@@ -14,6 +14,7 @@ vi.mock('./player', () => ({
 
 const { default: YouPage } = await import('@/app/(platform)/you/page');
 const { BarEnd, TabBar } = await import('./shell');
+const { ROOMS } = await import('./rooms');
 
 const ada = (role: string): Player => ({ role, tickets: 120, unread: 0, card: { handle: 'ada', displayName: 'Ada' } }) as unknown as Player;
 
@@ -71,6 +72,26 @@ describe('the way to You', () => {
     }
     pathname = '/u/someone-else';
     expect(tab(renderToStaticMarkup(<TabBar />), '/you')).not.toContain('aria-current');
+  });
+
+  it('lights the tab in every hub room and the avatar only in rooms the bar has no other light for', () => {
+    player = ada('participant');
+    const lit = (html: string): boolean => tab(html, '/you').includes('aria-current');
+    // Written out, not read from rooms.ts, so a wrong list there fails here.
+    const hub = ['locker', 'achievements', 'invite', 'workshop', 'settings', 'admin', 'schools', 'terms', 'privacy'];
+    const tabOnly = ['guilds', 'events', 'notifications']; // the bar lights these itself, or the bell does
+    for (const key of Object.keys(ROOMS)) {
+      if (key === 'you') continue;
+      for (const path of [ROOMS[key as keyof typeof ROOMS].href, `${ROOMS[key as keyof typeof ROOMS].href}/nested`]) {
+        pathname = path;
+        expect(lit(renderToStaticMarkup(<TabBar />)), `tab on ${path}`).toBe(hub.includes(key) || tabOnly.includes(key));
+        expect(lit(renderToStaticMarkup(<BarEnd />)), `avatar on ${path}`).toBe(hub.includes(key));
+      }
+    }
+    for (const path of ['/you', '/u/ada']) {
+      pathname = path;
+      expect(lit(renderToStaticMarkup(<BarEnd />)), `avatar on ${path}`).toBe(true);
+    }
   });
 
   it('reads You for visitors too, so the rooms are never out of reach', () => {
