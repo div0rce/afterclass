@@ -180,6 +180,9 @@ model PixelEvent {
   prevColor      Int?     @map("prev_color")
   newColor       Int?     @map("new_color")
   payload        Json?
+  // A Burst's other cells carry the seq of the command's first cell; NULL on every event that is a
+  // play of its own. Counts of plays filter on `burstOf: null` (docs/GAMEPLAY.md: one Burst, one play).
+  burstOf        Int?     @map("burst_of")
   idempotencyKey String   @map("idempotency_key")
   schemaVersion  Int      @default(1) @map("schema_version")
   createdAt      DateTime @default(now()) @map("created_at")

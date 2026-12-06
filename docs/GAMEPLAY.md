@@ -53,10 +53,12 @@ Every 10th placement a player makes earns one power-up, drawn by the server: Sec
 | Power-up | What it does | Limits |
 | --- | --- | --- |
 | **Second Wind** | One charge back at once: the return time furthest off is removed. | Refused when the battery is full; the power-up is kept. |
-| **Burst** | Paints the 3x3 block around the chosen cell in one color. Each cell is its own placement event. | Costs one charge, always, during any event. Shielded cells are skipped; refused if every cell is shielded. One play for tickets and scores. |
+| **Burst** | Paints the 3x3 block around the chosen cell in one color. Each cell is its own placement event. | Costs one charge, always, during any event. Shielded cells are skipped; refused if every cell is shielded. One play everywhere a play is counted (below). |
 | **Shield** | Closes an 8x8 block to everyone, the owner included, for 10 minutes. | Cannot overlap another shield. The same cells cannot be shielded again for 30 minutes after it ends. At most 5% of the canvas is shielded at once. |
 
 A shield has a hard maximum duration (30 minutes) and a mandatory reopening time, so no territory is ever permanently immune.
+
+**A Burst is one play.** Every count of placements counts commands, not painted cells: tickets, scores and their recount, "pixels placed" on a profile and the "Place N pixels" achievements, guild credit, an archive's totals and top placers, event participation, the director's activity, and the load behind the cooldown (§3). The Burst's other cells are still `PixelPlaced` events of their own, and they carry `burst_of` (the seq of the command's first cell; `DATABASE.md` §7), so counts leave them out. What is about cells stays about cells: the canvas, replay, cell history, a profile's recent placements and surviving pixels.
 
 ## 5. One command, one result
 
