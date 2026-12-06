@@ -6,8 +6,8 @@ import { InMemoryRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { buildApp } from '../app.js';
 import { placePixel } from '../services/placement.js';
 import type { PlacementDeps } from '../services/placement.js';
+import { DATABASE_URL } from './test-database.js';
 
-const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
 const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 const repo = createPlacementRepository(prisma);
 

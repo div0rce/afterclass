@@ -8,9 +8,9 @@ import { cooldownStatus, placePixel } from '../services/placement.js';
 import type { PlacementDeps } from '../services/placement.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryRateCounter } from '../services/rate-counter.js';
+import { DATABASE_URL } from './test-database.js';
 
 // Requires the local Docker Compose Postgres, migrated (see vitest.integration.config.ts).
-const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
 const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 const repo = createPlacementRepository(prisma);
 

@@ -15,8 +15,8 @@ import { createTexts, type Texts } from '../platform/texts/service.js';
 import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
 import type { CooldownConfig } from '../services/cooldown.js';
 import type { RateCounter } from '../services/rate-counter.js';
+import { DATABASE_URL } from './test-database.js';
 
-const DATABASE_URL = process.env['DATABASE_URL'] ?? 'postgresql://quad:quad@127.0.0.1:5432/quad';
 export const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 export const quad = createPlacementRepository(prisma);
 export const platformRepo: PlatformRepository = createPlatformRepository(prisma);
