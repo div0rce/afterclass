@@ -29,6 +29,15 @@ export function growth(db: Db) {
       ON CONFLICT (day, tenant_id, metric, key) DO UPDATE SET n = daily_counters.n + 1`;
   }
 
+  /** A player shared their invite link: one more for the surface, at their campus. Who shared is not
+   *  kept, and a synthetic load-test account adds nothing. */
+  async function countShare(day: string, userId: string, tenantId: string, surface: string): Promise<void> {
+    await db.$executeRaw`
+      INSERT INTO daily_counters (day, tenant_id, metric, key, n)
+      SELECT ${day}::date, ${tenantId}, 'share', ${surface}, 1 WHERE EXISTS (SELECT 1 FROM "User" WHERE id = ${userId} AND NOT "isSynthetic")
+      ON CONFLICT (day, tenant_id, metric, key) DO UPDATE SET n = daily_counters.n + 1`;
+  }
+
   /** The campus of the account an invite code belongs to; null for an unknown code. */
   async function campusOfCode(code: string): Promise<string | null> {
     const owner = await db.user.findUnique({ where: { referralCode: code }, select: { memberships: { select: { tenantId: true }, orderBy: { createdAt: 'asc' }, take: 1 } } });
@@ -74,5 +83,5 @@ export function growth(db: Db) {
     return rows.map((r) => ({ id: r.id, title: r.publicTitle }));
   }
 
-  return { count, campusOfCode, setSource, counters, signups, campuses };
+  return { count, countShare, campusOfCode, setSource, counters, signups, campuses };
 }

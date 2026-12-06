@@ -91,6 +91,40 @@ describe('a visit', () => {
   });
 });
 
+describe('a share', () => {
+  const share = (p: Player | null, surface: unknown) => call(world, p, 'POST', '/api/v1/shares', { surface });
+
+  it('adds one to the day count for its surface, at the player\'s campus, and names nobody', async () => {
+    expect((await share(ana, 'invite')).status).toBe(204);
+    await share(ana, 'invite');
+    await share(ana, 'session');
+    const rows = (await counters()).filter((r) => r.metric === 'share');
+    expect(rows.map((r) => [r.tenantId, r.key, r.n])).toEqual([[TENANT_ID, 'invite', 2], [TENANT_ID, 'session', 1]]);
+    for (const r of rows) expect(JSON.stringify(r)).not.toContain(ana.userId);
+  });
+
+  it('is not counted for a synthetic load-test account', async () => {
+    await prisma.user.update({ where: { id: ana.userId }, data: { isSynthetic: true } });
+    expect((await share(ana, 'session')).status).toBe(204);
+    expect(await counters()).toEqual([]);
+  });
+
+  it('needs a signed-in player and a known surface', async () => {
+    expect((await share(null, 'invite')).status).toBe(401);
+    expect((await share(ana, 'someone@rutgers.edu')).status).toBe(422);
+    expect((await share(ana, 'constructor')).status).toBe(422);
+    expect(await counters()).toEqual([]);
+  });
+
+  it('shows in the staff Growth report as totals by surface', async () => {
+    const ada = await signIn(world, 'ada');
+    await promote(ada, 'admin');
+    await share(ana, 'start');
+    await share(ana, 'invite');
+    expect((await growth(ada)).body.invites.shares).toEqual({ start: 1, invite: 1 });
+  });
+});
+
 describe('a new account', () => {
   it('keeps the campaign tags it arrived with, and the cookie is cleared', async () => {
     const { userId, setCookie } = await signUpWith('ac_src=instagram/social/launch', 'cam1@rutgers.edu');

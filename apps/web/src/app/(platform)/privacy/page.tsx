@@ -34,7 +34,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Reports you file', 'Moderation', "A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it"],
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
   ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
-  ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, and how many times each invite link was opened each day, kept against the inviter\'s invite code. No count holds the visitor\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens; visits are not tied to a school, so only the operator sees them'],
+  ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter\'s invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor\'s or player\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens and shares; visits are not tied to a school, so only the operator sees them'],
   ['Cookies (see §4)', 'Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once', 'Only your browser and our server'],
   ['Your IP address', 'Rate limiting and abuse prevention. Also saved with each text switch you turn on (above)', 'Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours)'],
   ['A keyed hash of your university email, if you ask for Afterclass at your school ("Add your school")', "So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it", 'Nobody. Only the number of confirmed students per school is public'],
@@ -77,7 +77,8 @@ export default function PrivacyPage(): React.ReactElement {
           We never take payment, so we hold no card or bank details. We don&apos;t use advertising or tracking
           cookies, run third-party analytics, or load third-party scripts; our fonts are served from our own site.
           The link in a text is our own: it records that it was opened and sets no cookie. Images in our emails load
-          from our own site, so opening one contacts our server.
+          from our own site, so opening one contacts our server. Our links to Afterclass on Instagram and TikTok are
+          plain links: nothing from either network loads on Afterclass, and they learn of you only if you follow one.
         </p>
         <p>
           Our server logs record each request&apos;s id, method, route pattern, status, timing and school. They
