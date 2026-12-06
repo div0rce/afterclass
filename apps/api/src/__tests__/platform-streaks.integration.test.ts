@@ -84,6 +84,19 @@ describe('the streak', () => {
   });
 });
 
+describe('a load-test account', () => {
+  it('gets no streak, no daily and no comeback from its plays', async () => {
+    await prisma.user.update({ where: { id: ana.userId }, data: { isSynthetic: true } });
+    at('2026-12-01T17:00:00Z');
+    await play(4);
+    at('2026-12-09T17:00:00Z');
+    await play(4);
+    expect(await prisma.streak.count({ where: { userId: ana.userId } })).toBe(0);
+    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId } })).toBe(0);
+    expect(await streak()).toMatchObject({ current: 0, best: 0, comebackDue: false });
+  });
+});
+
 describe('freezes', () => {
   it('are earned at 7 days, spent automatically on a missed day, and said so', async () => {
     for (let d = 1; d <= 7; d += 1) {
