@@ -1,7 +1,8 @@
 // Quad — invariant catalogue gate. docs/GAMEPLAY.md §14 maps each rule that must never break to the
 // tests that hold it, as `path`: `test name` pairs. This fails if the table is missing, a row names no
-// test, a named file is gone, or the file no longer has a test by that exact name (a quoted string
-// literal), so renaming or deleting a catalogued test cannot silently drop a rule's cover.
+// test, a named file is gone, or the file no longer has a running `it`/`test` by that exact name
+// (a `.skip`/`.todo` does not count), so renaming, deleting or skipping a catalogued test cannot
+// silently drop a rule's cover.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,9 +30,13 @@ for (const row of rows) {
       problems.push(`"${rule}": ${file} does not exist`);
       continue;
     }
-    // Compare against the source with escaped quotes undone, then look for the name as a whole literal.
+    // Compare against the source with escaped quotes undone, then look for the name as the title of a
+    // running `it(`/`test(` call (`.each(...)(`, `.concurrent` and the like allowed). A `.skip`/`.todo`
+    // title, or the name in a comment or a message, holds nothing and does not count.
     const src = readFileSync(full, 'utf8').replace(/\\(['"`])/g, '$1');
-    if (![`'${name}'`, `"${name}"`, `\`${name}\``].some((q) => src.includes(q))) problems.push(`"${rule}": no test named "${name}" in ${file}`);
+    const lit = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const call = new RegExp(`\\b(?:it|test)(?:\\.(?:only|concurrent|sequential))*(?:\\.each\\([\\s\\S]*?\\))?\\(\\s*(['"\`])${lit}\\1`);
+    if (!call.test(src)) problems.push(`"${rule}": no running test named "${name}" in ${file}`);
   }
 }
 
