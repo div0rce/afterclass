@@ -28,6 +28,7 @@ describe('sign-in messages', () => {
     expect(requestMessage(422)).toMatch(/valid email/i);
     expect(requestMessage(403)).toMatch(/university email/i);
     expect(requestMessage(429)).toMatch(/too many/i);
+    expect(requestMessage(503)).toMatch(/no link was sent/i);
     expect(requestMessage(0)).toMatch(/connection/i);
     expect(requestMessage(500)).toMatch(/couldn't send/i);
   });
