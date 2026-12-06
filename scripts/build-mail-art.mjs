@@ -3,7 +3,7 @@
 // fonts, so the art is rendered once here. The covers are the site's own, from covers.tsx.
 // Needs an installed Chrome. Run after changing a cover or the shelf: node scripts/build-mail-art.mjs
 import { createRequire } from 'node:module';
-import { rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -13,19 +13,24 @@ const OUT = join(REPO, 'apps/web/public/mail');
 const web = createRequire(join(REPO, 'apps/web/package.json'));
 const esbuild = createRequire(createRequire(web.resolve('vitest/package.json')).resolve('vite/package.json'))('esbuild');
 
-// Bundle covers.tsx with React's static renderer into one file this script can require.
-const bundle = join(tmpdir(), `mail-covers-${process.pid}.cjs`);
-await esbuild.build({
-  stdin: {
-    contents: "export { COVERS } from './covers.tsx'; export { renderToStaticMarkup } from 'react-dom/server'; export { createElement } from 'react';",
-    resolveDir: join(REPO, 'apps/web/src/platform'),
-    loader: 'tsx',
-  },
-  bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic', outfile: bundle, logLevel: 'error',
-  define: { 'process.env.NODE_ENV': '"production"' },
-});
-const { COVERS, renderToStaticMarkup, createElement } = createRequire(import.meta.url)(bundle);
-rmSync(bundle);
+// Bundle covers.tsx with React's static renderer into a private temporary folder, then load it.
+const scratch = mkdtempSync(join(tmpdir(), 'mail-art-'));
+let COVERS, renderToStaticMarkup, createElement;
+try {
+  const bundle = join(scratch, 'covers.cjs');
+  await esbuild.build({
+    stdin: {
+      contents: "export { COVERS } from './covers.tsx'; export { renderToStaticMarkup } from 'react-dom/server'; export { createElement } from 'react';",
+      resolveDir: join(REPO, 'apps/web/src/platform'),
+      loader: 'tsx',
+    },
+    bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic', outfile: bundle, logLevel: 'error',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  ({ COVERS, renderToStaticMarkup, createElement } = createRequire(import.meta.url)(bundle));
+} finally {
+  rmSync(scratch, { recursive: true, force: true });
+}
 const cover = (id) => renderToStaticMarkup(createElement(COVERS[id].Art));
 
 // Every game but the one named on campus pages: Afterclass mail only ever says Afterclass.
