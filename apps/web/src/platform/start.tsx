@@ -328,7 +328,7 @@ function FriendsStep({ player, busy, onDone }: { readonly player: Player; readon
           <ShareLink link={data.links.game ?? data.links.platform} message="Come play on Afterclass with me:" />
         </div>
       ) : data === null ? (
-        <p className="ac-dim">Your invite link is not loading right now. It will be waiting in your account menu, under Invite.</p>
+        <p className="ac-dim">Your invite link is not loading right now. It will be waiting under You, then Invite.</p>
       ) : (
         <p className="ac-loading" role="status">
           Loading…
