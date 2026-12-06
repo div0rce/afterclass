@@ -8,10 +8,7 @@ import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
-import { platformFonts } from './fonts';
 import { Countdown } from './landing-client';
-import { PlayerProvider } from './player';
-import { TabBar, TopBar } from './shell';
 
 /** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
@@ -90,10 +87,8 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
   const { featured, next, games } = lineup;
   const hero = featured ?? next;
   return (
-    <div className={`ac-root ${platformFonts}`}>
-      <PlayerProvider>
-        {/* The same bar as every room: the rooms are one tap away, and the page stays about the games. */}
-        <TopBar home />
+    // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
+    <>
         <p className="ac-motto">New game every week.</p>
 
         <main className="ac-main">
@@ -118,8 +113,6 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
         <footer className="ac-foot">
           <p>Afterclass is a student project. It is not affiliated with Rutgers University.</p>
         </footer>
-        <TabBar />
-      </PlayerProvider>
-    </div>
+    </>
   );
 }

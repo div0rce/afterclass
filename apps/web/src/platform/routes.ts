@@ -14,14 +14,15 @@ type Env = Record<string, string | undefined>;
 /** Pages that live on the platform root. */
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
-  '/events', '/invite', '/workshop', '/settings', '/admin', '/notifications', '/schools',
+  '/events', '/invite', '/workshop', '/settings', '/admin', '/notifications', '/schools', '/you',
+  '/terms', '/privacy',
 ] as const;
 
 /** Pages that live on a game host. */
 export const GAME_PATHS = ['/canvas', '/archives', '/moderation', '/learn'] as const;
 
 /** Pages every host serves as-is. */
-const SHARED_PATHS = ['/terms', '/privacy', '/policy'] as const;
+const SHARED_PATHS = ['/policy'] as const;
 
 /** Old Quad addresses and where they went. Longest prefix first. */
 const MOVED: ReadonlyArray<readonly [from: string, to: string]> = [

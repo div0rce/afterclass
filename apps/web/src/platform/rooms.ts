@@ -24,14 +24,22 @@ export const ROOMS = {
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
   workshop: { href: '/workshop', label: 'Workshop', icon: 'pencil', color: '#ff99aa', ink: INK },
-  schools: { href: '/schools', label: 'Schools', icon: 'flag', color: '#8fa8ff', ink: INK },
+  schools: { href: '/schools', label: 'Schools', icon: 'crown', color: '#8fa8ff', ink: INK },
   notifications: { href: '/notifications', label: 'Notifications', icon: 'bell', color: '#f7f4ea', ink: INK },
   settings: { href: '/settings', label: 'Settings', icon: 'gear', color: '#f7f4ea', ink: INK },
+  you: { href: '/you', label: 'You', icon: 'person', color: '#ffd635', ink: INK },
+  terms: { href: '/terms', label: 'Terms', icon: 'check', color: '#f7f4ea', ink: INK },
+  privacy: { href: '/privacy', label: 'Privacy', icon: 'lock', color: '#f7f4ea', ink: INK },
   admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
   account: { href: '/signin', label: 'Sign in', icon: 'person', color: '#ffd635', ink: INK },
 } as const satisfies Record<string, RoomDef>;
 
 export type RoomKey = keyof typeof ROOMS;
+
+/** Rooms reached from the You hub. On a phone the You tab stays lit in them. */
+export const TAB_YOU: readonly RoomKey[] = ['locker', 'achievements', 'invite', 'workshop', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
+/** On wide screens Guilds, Events and the bell light themselves, so the avatar leaves them alone. */
+export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'guilds' && k !== 'events' && k !== 'notifications');
 
 /** The room a path belongs to, for lighting the right tab. */
 export function roomOfPath(pathname: string): RoomKey | null {

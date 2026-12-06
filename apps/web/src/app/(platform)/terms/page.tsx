@@ -1,0 +1,279 @@
+// apps/web — Terms of Service. Mirrors docs/TERMS.md; the repository doc is authoritative.
+// Static page (no data), linked from sign-in and from You. An Afterclass room: one set of rules for
+// the platform and every game, so a game host sends /terms here.
+import { Room } from '@/platform/ui';
+
+const CONTACT = 'hello@afterclass.lol';
+
+export default function TermsPage(): React.ReactElement {
+  const mail = <a href={`mailto:${CONTACT}`}>{CONTACT}</a>;
+
+  return (
+    <Room room="terms" lede="Terms of Service">
+      <article className="ac-card ac-legal">
+        <p>Effective date: [EFFECTIVE DATE]</p>
+
+        <h2>1. Who we are</h2>
+        <p>
+          Afterclass (&quot;we&quot;, &quot;us&quot;) is an independent, student-run project. You can reach us
+          at {mail}. Afterclass is the platform at afterclass.lol and
+          every game it hosts. Quad, the shared canvas, is one of those games. These Terms cover all of them.
+        </p>
+        <p>
+          <strong>
+            Afterclass is not affiliated with, endorsed by, or sponsored by Rutgers, The State University of New
+            Jersey, or any other university.
+          </strong>{' '}
+          School names and marks belong to their schools. We use them only to say who each community is for.
+        </p>
+        <p>
+          By signing in or using Afterclass, you agree to these Terms and to the <a href="/privacy">Privacy Policy</a>.
+          If you don&apos;t agree, don&apos;t use Afterclass.
+        </p>
+
+        <h2>2. Who can use Afterclass</h2>
+        <ul>
+          <li>
+            <strong>Anyone can view</strong> Quad&apos;s live canvas and past canvases, Quad&apos;s public scoreboards,
+            the shop&apos;s catalog and the game lineup.
+          </li>
+          <li>
+            <strong>Playing and joining in</strong> (profiles, friends, guilds, events, invites, the shop, the
+            Workshop and reports) requires signing in with a university email address you control, at a school on
+            our list. Today that is Rutgers only: <code>@rutgers.edu</code> or <code>@scarletmail.rutgers.edu</code>,
+            exactly (not other subdomains). Asking for your school (&quot;Add your school&quot;) doesn&apos;t let you
+            sign in; a school is added by us.
+          </li>
+          <li>Profiles, friends, guilds and events are seen only by signed-in players at your own school.</li>
+          <li>
+            You must be at least 13 years old. If you&apos;re under 18, you need a parent&apos;s or guardian&apos;s
+            permission. We don&apos;t check your age; by signing in, you confirm this.
+          </li>
+          <li>
+            One person, one account. Two addresses for the same mailbox are still one person. Where we offer texts,
+            finishing account setup needs a verified mobile number, to keep to one account per player. Don&apos;t
+            share your sign-in link or let someone else use your account.
+          </li>
+        </ul>
+
+        <h2>3. Your account and handle</h2>
+        <p>
+          You get a random placeholder handle when you first sign in. You choose your own during account setup or
+          later in settings: 3 to 24 letters, numbers, underscores or hyphens. Handles are unique across all of
+          Afterclass, ignoring capitals. Some names are reserved (like admin, afterclass, staff, official, quad or
+          rutgers) and some words are blocked. You can also set a display name (up to 40 characters) and a
+          bio (up to 160). Your email address is never shown publicly.
+        </p>
+        <p>
+          Don&apos;t pick a handle, display name or bio that impersonates someone, is offensive, or reveals private
+          information. Staff may suspend or ban an account that uses one.
+        </p>
+
+        <h2>4. Rules</h2>
+        <p>
+          These rules apply to everything you make or write on Afterclass: pixels, handles, display names, bios,
+          guild names, tags and descriptions, Workshop drawings, names and descriptions, and report notes. Follow
+          the <a href="/policy">content policy</a>. In short, don&apos;t post or build:
+        </p>
+        <ul>
+          <li>hate, harassment, or attacks on people for who they are;</li>
+          <li>sexual or explicit content;</li>
+          <li>threats or glorification of violence;</li>
+          <li>illegal content;</li>
+          <li>anyone&apos;s private information;</li>
+          <li>impersonation of a person or an organization;</li>
+          <li>work you don&apos;t have the right to use, or spam.</li>
+        </ul>
+        <p>And don&apos;t abuse the system:</p>
+        <ul>
+          <li>no bots, scripts or extra accounts to get around any game&apos;s limits (like Quad&apos;s cooldown);</li>
+          <li>
+            no farming tickets, invites, power-ups or Workshop sales, for example by inviting yourself or buying your
+            own items with extra accounts;
+          </li>
+          <li>no attacks on, overloading of, or scraping of the service beyond normal use;</li>
+          <li>no attempts to access other people&apos;s accounts or data.</li>
+        </ul>
+        <p>
+          Content counts as a whole: a slur spelled across many pixels by many people breaks the rules even if no
+          single pixel does.
+        </p>
+
+        <h2>5. Quad, the shared canvas</h2>
+        <ul>
+          <li>
+            Each Quad canvas runs for a season. When it ends, the canvas is frozen for good and kept permanently as an
+            archive you can replay.
+          </li>
+          <li>
+            The base cooldown between placements is the same for everyone on a canvas, and it rises when the canvas
+            is busy. Quad&apos;s arcade rules change how fast you can place: charges that refill over time, power-ups
+            earned by placing, events with faster refills or free placements, and Rally, earned when friends you
+            invited play (an admin can also grant it), which brings charges back sooner. Nothing that changes how you play can be bought,
+            with tickets or anything else.
+          </li>
+          <li>
+            <strong>Every pixel you place is public and attributed to your handle.</strong> The live canvas, each
+            pixel&apos;s history and the recent feed show who placed it. Archive images and replays show only colours;
+            archive stats name the top placers.
+          </li>
+          <li>
+            <strong>What you give us:</strong> the pixels you place become part of a shared, collective artwork. You
+            give us a worldwide, royalty-free, permanent licence to display, store, archive, replay and share your
+            placements as part of Quad&apos;s canvases, archives, replays and images of finished canvases, including in
+            materials that describe Afterclass or Quad. You confirm you have the right to place what you place.
+          </li>
+        </ul>
+
+        <h2>6. Tickets, the shop and your locker</h2>
+        <ul>
+          <li>
+            <strong>Tickets</strong> are points you earn, for example by playing, setting up your account, finishing
+            a game&apos;s tutorial, inviting friends or being invited, unlocking achievements, winning events and
+            selling Workshop items. You spend them in the shop and to found
+            a guild.
+          </li>
+          <li>
+            <strong>Tickets have no cash value.</strong> You can&apos;t buy them, sell them, give them to another player
+            or cash them out. Afterclass takes no money at all: events are free and have no cash prizes.
+          </li>
+          <li>
+            Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
+            never buy an advantage in a game.
+          </li>
+          <li>We set every price and every reward, and we may change them at any time.</li>
+          <li>
+            <strong>Items are tied to your account.</strong> They can&apos;t be traded or resold. Some are limited in
+            number or time. An item we retire from the shop stays yours. An item removed by moderation disappears from
+            your locker and your card.
+          </li>
+          <li>
+            Staff may grant or remove tickets, or refund a purchase (which takes the item back), with a reason you can
+            see in your ticket history. A balance never goes below zero.
+          </li>
+        </ul>
+
+        <h2>7. The Workshop</h2>
+        <ul>
+          <li>
+            You can submit a pixel drawing to sell as a cosmetic in your school&apos;s shop. Staff review every
+            submission by hand. They may approve it, or reject it with a note.
+          </li>
+          <li><strong>Only submit art you made yourself or have the right to use.</strong> You confirm this when you submit.</li>
+          <li>
+            You keep whatever rights you have in your art. You give us a worldwide, royalty-free, permanent licence to
+            store, display, review and sell it for tickets in the shop, to copy it into the lockers of players who buy
+            it, and to keep showing it there and on their player cards.
+          </li>
+          <li>A submission can&apos;t be edited or withdrawn once sent. You can have up to 3 waiting for review.</li>
+          <li>
+            Approved items show your handle in the shop. For each sale you earn a share of the price in tickets (70%
+            today), never money.
+          </li>
+          <li>
+            Staff may take an item down at any time. Buyers keep it unless staff also hide it everywhere or refund the
+            buyers. Taking an item down or refunding its buyers doesn&apos;t take back what you earned; staff can still
+            remove tickets earned by breaking the rules (see §6).
+          </li>
+          <li>Any signed-in player can report a shop item, for example for copying someone else&apos;s work.</li>
+        </ul>
+
+        <h2>8. Friends, guilds, events, invites and scoreboards</h2>
+        <ul>
+          <li>
+            <strong>Friends and blocks:</strong> up to 500 friends and 50 friend requests waiting at once. Blocking a
+            player ends any friendship, request or guild invite between you and hides each of you from the other.
+          </li>
+          <li>
+            <strong>Guilds:</strong> you can be in one guild at your school, shared across games. Founding one costs
+            tickets. Owners and officers manage members. Staff may suspend, restore or disband a guild.
+          </li>
+          <li>
+            <strong>Events:</strong> staff run them, free to enter. Staff report bracket results and may record a
+            forfeit or disqualify an entry. Prizes are tickets or items, never money. A guild&apos;s roster for an
+            event is fixed when registration closes.
+          </li>
+          <li>
+            <strong>Invites:</strong> your invite link credits you when a friend you invite plays. Each account has at
+            most one inviter, ever. You can&apos;t invite yourself, and invites are limited per day. Rewards may be
+            voided if you aren&apos;t in good standing.
+          </li>
+          <li>
+            <strong>Scoreboards:</strong> every game ranks its players. Quad&apos;s pixels-placed and still-standing
+            boards are public; other boards are seen by signed-in players at your school. There is no opt-out from
+            rankings, even with a private profile. Staff may remove a player from a board, with a reason.
+          </li>
+        </ul>
+
+        <h2>9. Moderation</h2>
+        <p>
+          Moderators and admins at your school, and the operator, enforce these Terms and the content policy. Actions
+          they can take:
+        </p>
+        <ul>
+          <li>revert pixels or regions on Quad;</li>
+          <li>resolve, dismiss or reopen reports;</li>
+          <li>suspend or ban accounts at a school. A suspension lasts until staff lift it, and it signs you out everywhere;</li>
+          <li>remove a player from scoreboards;</li>
+          <li>approve, reject, take down or hide Workshop items, and refund buyers;</li>
+          <li>grant or remove tickets;</li>
+          <li>suspend, restore or disband guilds, and forfeit or disqualify event entries;</li>
+          <li>turn off Quad&apos;s arcade rules, or freeze a canvas in an emergency. A frozen canvas can&apos;t be reopened.</li>
+        </ul>
+        <p>
+          Every moderation and staff action is recorded in an internal audit log. If your account is suspended or
+          banned, you can appeal by emailing {mail}.
+        </p>
+
+        <h2>10. Text messages</h2>
+        <p>
+          Texts are optional and never needed to play. Where we offer texts, finishing account setup needs a verified
+          US mobile number (see §2). Verifying a number only proves it is yours; it does not sign you up for anything.
+          We text you only the kinds of message you switch on in settings (game reminders, major events, friend and
+          guild invitations, and weekly release announcements, which are promotional), and you can switch each one
+          off on its own at any time. Texts go out during the day, and each carries a link of ours that records when
+          it is opened. Message frequency varies. Message and data rates may apply. Reply <strong>STOP</strong> to
+          any text to end all of them, or <strong>HELP</strong> for help. We never ask for, or text, anyone
+          else&apos;s number on your behalf.
+        </p>
+
+        <h2>11. Ending your use</h2>
+        <p>
+          You can stop using Afterclass at any time and ask us to delete your account (see the{' '}
+          <a href="/privacy">Privacy Policy</a>). We may suspend or end access for anyone who breaks these Terms.
+          Pixels already placed stay part of the canvas and its archive, and Workshop items you sold stay with their
+          buyers. After deletion they are no longer linked to your handle.
+        </p>
+
+        <h2>12. No warranty</h2>
+        <p>
+          Afterclass is a free, best-effort student project provided <strong>&quot;as is&quot;</strong>. We don&apos;t
+          promise it will always be available, error-free, or that canvases, tickets, items or other data will never
+          be lost, though we take backups and try hard. Games may open, end or change.
+        </p>
+
+        <h2>13. Limitation of liability</h2>
+        <p>
+          To the fullest extent the law allows, the operator is not liable for any indirect, incidental, or
+          consequential damages arising from your use of Afterclass. The operator&apos;s total liability for any claim
+          is limited to $0, since the service is free. Tickets and items have no monetary value, so losing them
+          (through moderation, a mistake, a rollback or the service ending) is not compensated. Some places don&apos;t
+          allow these limits, so they may not apply to you.
+        </p>
+
+        <h2>14. Changes</h2>
+        <p>
+          We may update these Terms. We&apos;ll post the new version here with a new effective date, and for
+          significant changes we may show a notice in the app or email you. Continuing to use Afterclass after a change means
+          you accept it.
+        </p>
+
+        <h2>15. Governing law</h2>
+        <p>These Terms are governed by the laws of the State of New Jersey, USA.</p>
+
+        <h2>16. Contact</h2>
+        <p>Questions, appeals, or reports that can&apos;t go through the app: {mail}.</p>
+      </article>
+    </Room>
+  );
+}
