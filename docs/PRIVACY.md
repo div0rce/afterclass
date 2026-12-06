@@ -1,144 +1,232 @@
-# Rutgers Quad: Privacy Policy
+# Afterclass: Privacy Policy
 
-> **Draft.** Owner: the operator named below. Effective date: **[EFFECTIVE DATE]**.
+> **Draft.** Owner: Afterclass. Effective date: **[EFFECTIVE DATE]**.
 > Placeholders in **[BRACKETS]** are filled in before launch. Shown to users at `/privacy` (`apps/web/src/app/(platform)/privacy/page.tsx`); change both together.
 > Every claim here must stay true of the running system: change this document in the same change as
 > any behaviour it describes.
 
-Rutgers Quad is an independent student project operated by **Moustafa Nasr** (contact:
-**moustafa.nasr@rutgers.edu**). It is **not affiliated with Rutgers University**. We are not the university, and
-we have no access to your education records.
+Afterclass ("we", "us") is an independent student project. You can reach us at
+**hello@afterclass.lol**. It is the platform at afterclass.lol and every game it hosts. Quad, the
+shared canvas, is one of those games. One Afterclass account works across all of them, so this one policy
+covers them all.
+
+Afterclass is **not affiliated with, endorsed by or sponsored by Rutgers or any other university**. We are
+not your school, and we have no access to your education records.
 
 ## 1. What we collect
 
 | Data | Why | Who can see it |
 | --- | --- | --- |
-| **Your Rutgers email address** | To check you're a Rutgers student and to send sign-in links | Only you and the operator. **Never shown publicly.** |
-| **Your mobile number**, only if you add one | To text you the things you switch on in Settings. Adding a number switches nothing on | Only you (its last four digits) and the operator. **Never shown publicly.** |
-| **Your text choices**: each switch you turn on or off and when; for a switch turned on, the wording you agreed to and the IP address the request came from | A record of what you asked for | Only you (the switches) and the operator |
-| **Texts we send you**: the words, whether it arrived, whether its link was opened, and whether you played in the day after | Delivery, limits on how often we text, and checking whether texts are worth sending | Only the operator. Reported as counts |
-| **Handle and display name** (you choose them) | Your public identity on Quad | Everyone |
-| **Your pixel placements** (position, colour, time) | The canvas itself | Everyone. Attributed to your handle, including the permanent archive and replay |
-| **Stats derived from placements** (counts, heatmap, leaderboard rank) | Profiles and leaderboards | Everyone |
-| **Your active guild** (name and your contribution to it) | Shown on your profile | Everyone |
-| **Friends and other guild details** (friend list, guild pages and membership lists) | Social features | Signed-in members |
-| **Reports you file** and moderation actions about your account | Keeping the canvas safe | You (your own reports) and moderators |
-| **A session cookie** | Keeping you signed in | Only your browser and our server |
-| **Your IP address**, briefly, held in memory or cache | Rate limiting and abuse prevention | Not stored in logs. Held only for the rate-limit window |
-| **A keyed hash of your university email**, if you ask for Afterclass at your school ("Add your school") | So one address counts once. The hash cannot be turned back into the address | Nobody. Only the number of confirmed students per school is public |
+| **Your university email address** | To check your school is on Afterclass and to send sign-in links | Only the operator. **Never shown publicly**, and never shown back in the app |
+| **A hash of your school and the mailbox part of your email** | To stop you inviting yourself for invite rewards. It has no secret key, so anyone holding our database could check a guessed address against it | Nobody. It stays on the server |
+| **Your mobile number** | Where we offer texts, finishing account setup needs a verified number: it is how we keep to one account per player. Verifying it pays a one-time ticket reward. It is also used to text you what you switch on. Adding a number switches nothing on | Only you (its last four digits) and the operator. **Never shown publicly.** |
+| **Your text choices**: each switch you turn on or off, when, and why it changed (you, a STOP reply, removing your number, staff, or failed delivery); for a switch turned on, the wording you agreed to and the IP address the request came from | A record of what you asked for | Only you (the switches) and the operator |
+| **Texts we send you**: the words, the kind, the cost, whether it arrived, whether its link was opened, whether you played in the day after, a hash of the number, and the handles or guild names of the people the text is about | Delivery, limits on how often we text, and checking whether texts are worth sending | Only the operator. Staff see counts only |
+| **Tutorials you finished** (which game's tutorial, its version, and when) | To pay the tutorial reward once | Only the operator |
+| **Your choice to get an email when a new game comes out**, and when you made it | To send those emails only if you asked | Only you and the operator |
+| **When you last used Afterclass**, if you have text settings | So we don't text a reminder while you're playing | Only the operator |
+| **Handle and display name** (you choose them) | Your identity across Afterclass | Anyone who sees you in a game, list or scoreboard, including signed-out visitors on Quad's canvas and Quad's public scoreboards |
+| **Your player card**: the avatar, frame, banner and title you wear, and your guild tag | How you appear to other players | The same people who see your handle |
+| **Your profile**: bio, school, join date, friend count, guild and role, games you've played (first played, seasons, days played, game stats), achievements summary, and when you last played | Your profile page | Signed-in players at your school, as your profile setting allows (public, friends or private; public unless you change it). Anyone else sees only your card. Staff always see the full profile. When you last played is shown only to you, or to friends if you turn that on |
+| **Friends, friend requests and blocks** | Social features | Only you. Others see only your friend count |
+| **Your guild**: membership, role, join date, weekly score, and the guild's history of who did what | Guilds | Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers |
+| **Event entries**: your entry, seed, score, rank and bracket results, and any staff note on your entry | Events and brackets | Signed-in players at your school. A staff note: only you and staff |
+| **Your scores in every game** (points per day and per season, first and last played) and your ranks | Scoreboards, events and profiles | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
+| **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
+| **Tickets**: your balance and the full history of every ticket earned or spent, with its note (including a staff reason) | Running the ticket economy | You, and admins at your school. Never shown on your profile |
+| **Your locker**: the items you own and the ones you wear | Cosmetics | What you own: only you. What you wear: on your player card |
+| **Achievements** you unlock, and their points | Rewards and the achievement points scoreboard | A summary (count, points, the 6 most recent) on your profile. The full list: only you |
+| **Workshop submissions**: the drawing, name, description, price, status and review notes, and your sales and earnings | The Workshop | While waiting for review: you and staff. Once approved: everyone browsing your school's shop, with your handle. Sales and earnings: only you |
+| **Notifications** (the bell): what happened, often with another player's handle | Telling you about friends, guilds, invites and events | Only you |
+| **Quad: your pixel placements** (position, colour, time) | The canvas itself | Everyone. The live canvas shows each pixel's handle and time; a pixel's history shows the handle; the recent feed shows handle and display name. Archive images and replays show only colours; archive stats name the top placers |
+| **Quad: your game state** (charges, power-ups held and used, shields you place) | Quad's arcade rules | Shields show on the board to everyone. The rest stays on the server |
+| **Quad: stats from your placements** (pixels placed per day, streaks, pixels still standing, favourite colour) | Profiles and scoreboards | Pixels placed and still standing: on Quad's public scoreboards (everyone). Streaks and favourite colour: as your profile setting allows |
+| **Reports you file** | Moderation | A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it |
+| **Moderation and staff actions about you** (suspensions, bans, removals from scoreboards, ticket changes, item removals) | Keeping Afterclass safe and staff accountable | Staff. A reason for a ticket change also shows in your ticket history |
+| **Cookies** (see §4) | Keeping you signed in, and crediting whoever invited you | Only your browser and our server |
+| **Your IP address** | Rate limiting and abuse prevention. Also saved with each text switch you turn on (above) | Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours) |
+| **A keyed hash of your university email**, if you ask for Afterclass at your school ("Add your school") | So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it | Nobody. Only the number of confirmed students per school is public |
 | **Your university email itself**, only if you tick "Email me when Afterclass opens" on that request | To send that one email | Only the operator. Never shown publicly, and not shown to staff |
 
-We **don't** collect passwords (sign-in is by emailed link), we don't use advertising or tracking
-cookies, and we don't run third-party analytics. The link in a text is our own: it records that it was
-opened and sets no cookie.
+We **don't** collect passwords (sign-in is by emailed link) or your age or date of birth. We never take
+payment, so we hold no card or bank details. We don't use advertising or tracking cookies, run third-party
+analytics, or load third-party scripts; our fonts are served from our own site. The link in a text is our own:
+it records that it was opened and sets no cookie. Images in our emails load from our own site, so opening one
+contacts our server.
 
-Our server logs record each request's method, route pattern, status, timing and community. They don't
-record your email, IP address, cookies, or what you typed.
+Our server logs record each request's id, method, route pattern, status, timing and school. They don't
+record your email, IP address, cookies, or what you typed. When we send a sign-in email, the log notes only
+the address's domain (like `*@rutgers.edu`) and the delivery id. For any other email, it notes the subject
+line (which can name a school) and the delivery id.
 
 ## 2. How we use it
 
-Only to run Quad:
+Only to run Afterclass and its games:
 
-- signing you in;
+- signing you in, and keeping to one account per player;
 - texting you what you switched on, if you added a mobile number;
-- showing the canvas and your public profile;
-- computing stats and leaderboards;
-- enforcing the cooldown and rate limits;
-- moderating content;
+- showing the games, your profile and player card, and the scoreboards;
+- running tickets, the shop, your locker, achievements and the Workshop;
+- running friends, guilds, events and invites, and paying their rewards;
+- enforcing each game's rules (on Quad: the cooldown, charges, power-ups and events) and our rate limits;
+- moderating content and reviewing Workshop submissions;
+- checking whether texts help: about 1 in 10 players, picked at random, are left out of each kind of
+  reminder to compare against;
 - keeping the service secure and working.
 
-**We don't sell your data, share it with advertisers, or use it for anything unrelated to Quad.**
+**We don't sell your data, share it with advertisers, or use it for anything unrelated to Afterclass.**
 
 ## 3. Who else handles it
 
-- **Email delivery:** [Resend](https://resend.com) sends your sign-in links, and the confirmation and
-  opening emails for a school request, so it processes your email address.
+- **Email delivery:** [Resend](https://resend.com) sends your sign-in links, the confirmation and
+  opening emails for a school request, and, if you ask for them, emails when a new game comes out, so it
+  processes your email address. Every email comes from
+  "Afterclass".
 - **Text messages:** [Telnyx](https://telnyx.com) delivers our texts, so it processes your mobile
-  number and the words of each text. Only if you add a number.
-- **Hosting:** the service and its database run on **[HOSTING PROVIDER]** servers in the United States.
+  number and the words of each text. Only US numbers are accepted.
+- **Network:** all traffic reaches us through [Cloudflare](https://cloudflare.com). It decrypts the
+  encrypted connection on the way, so it sees your IP address and your requests.
+- **Hosting:** the service and its database run on one server the operator runs. Cloudflare's tunnel is
+  the only way in.
 
-These providers process data only to provide their service to us. We may disclose data if the law
-requires it, or to protect people's safety.
+These providers process data only to provide their service to us; how long they keep it is set by their own
+policies. We may disclose data if the law requires it, or to protect people's safety.
 
-## 4. Cookies
+## 4. Cookies and browser storage
 
-One essential cookie keeps you signed in. It is HTTP-only and expires after 12 hours, or when you sign
-out. There are no other cookies.
+We set only first-party cookies, all HTTP-only (scripts can't read them), SameSite=Lax, and secure
+(HTTPS only). They cover afterclass.lol and every game under it.
+
+- **`ac_session`** keeps you signed in on Afterclass and every game. It lasts 30 days from sign-in, even if
+  you use it, or until you sign out.
+- **`ac_ref`** is set when you open someone's invite link. It holds their invite code (and the game), so they
+  can be credited when you play. It lasts up to 30 days and is cleared when you sign in.
+- **`quad_session`** is Quad's old sign-in cookie. We no longer set it. If your browser still has one, we
+  move you onto `ac_session` and clear it.
+
+Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
+last few Quad placements, which tutorials you've seen, an unsent Workshop draft, and your step in account
+setup. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
 
 ## 5. How long we keep it
 
-- **Your account (email, handle, display name):** until you ask us to delete it.
+- **Your account (email, handle, display name, bio, settings):** until you ask us to delete it.
 - **Your mobile number:** until you remove it in Settings or ask us to delete your account.
-- **The words of texts we sent you:** 90 days. We never store a verification code itself, and it
-  stops working after 10 minutes.
-- **Your text choices (the consent record):** kept, so we can show what you agreed to and when.
+- **The words of texts we sent you:** 90 days. The rest of each text's record (kind, times, whether it
+  arrived or its link was opened, a hash of the number, the handles or guild names it was about, and the
+  page its link opened) is kept with no set limit. We never store a
+  verification code itself, and it stops working after 10 minutes.
+- **Your text choices (the consent record):** kept permanently, including the IP address, so we can show
+  what you agreed to and when. It can't be edited or deleted.
 - **A number that replied STOP:** kept on a stop list until that phone texts START, so the stop is
   honored even if the number is removed from the account.
-- **Pixel placements and the canvas archive:** permanently. The archive is the record of the
-  semester's artwork.
-- **Moderation audit log:** kept permanently, so moderation stays accountable.
-- **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 12 hours.
-- **Rate-limit counters:** only for their short window.
+- **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
+- **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
+  account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
+  everywhere or refund the buyers.
+- **Your guild's history:** permanently. It can't be edited or deleted. A guild's roster for an event is
+  fixed when registration closes.
+- **Quad pixel placements and the canvas archive:** permanently. The archive is the record of the
+  shared artwork.
+- **Moderation and staff audit logs, and reports:** kept permanently, so moderation stays accountable. A
+  removal from a scoreboard stays on record after it is lifted.
+- **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 30 days from sign-in.
+- **Rate-limit counters:** only for their window, from 1 minute to 24 hours.
+- **Server logs:** [LOG RETENTION].
 - **School requests:** asking for a school needs no account. We email a link to the address you give to
   confirm it is yours, and keep a keyed hash of the address so it counts once. We keep the address itself
   only if you ticked the box for the opening email, and delete it when that email is sent, when you
-  unsubscribe (every such email has the link), or, if you never confirm, once the 24-hour link has expired (at the next request anyone makes; it is never used meanwhile). The hash stays so
-  the count stays true; email us to have it removed.
-- **Backups:** we keep rolling backups for disaster recovery. Deleted data disappears from them as old
-  backups age out.
+  unsubscribe (every such email has the link), at once if the school is already open when you confirm, or,
+  if you never confirm, once the 24-hour link has expired (at the next request anyone makes; it is never
+  used meanwhile). If your school never opens, a confirmed address is kept until you unsubscribe. The hash
+  stays, even for a request never confirmed, so the count stays true; email us to have it removed. Once the
+  opening email is sent, when you agreed and when we emailed you stay on record. If you unsubscribe, never
+  confirm, or your school is already open, when you agreed is deleted with the address.
+- **Backups:** a copy of the database every night, kept 14 days, and a full copy every week, the last two
+  kept, plus a continuous log of database changes kept back to the older weekly copy, so the database can be
+  restored to any moment in that time. Deleted data can stay in backups for about three weeks.
 
 ## 6. Your choices and rights
 
-- **See and change your info:** your profile and settings show your handle and display name, and you
-  can change them there.
+- **See and change your info:** your settings show your handle, display name and bio, and you can
+  change them there. You also choose who sees your profile (everyone at your school, friends, or nobody),
+  who can send you friend requests (everyone or nobody), whether friends see what you last played, and
+  whether we email you when a new game comes out (off unless you turn it on).
+- **Sign out:** sign out on one browser, or sign out everywhere to end every session at once.
+- **Block a player:** this ends any friendship, request or guild invite between you, and hides each of you
+  from the other in search, on profiles, on scoreboards and in invite lists.
 - **Texts:** every kind is off unless you turn it on in Settings, one kind at a time. Verifying a
   number does not sign you up for anything. Turn any kind off there, remove your number, or reply
   STOP to any text to stop them all.
-- **Delete your account:** email **moustafa.nasr@rutgers.edu** from your Rutgers address. We will:
-  - delete your email address, mobile number and sign-in data;
-  - remove you from friends and guilds;
-  - replace your handle on past pixels, leaderboards and archives with an anonymous label.
+- **Delete your account:** email **hello@afterclass.lol** from the university address you sign in
+  with. The operator does this by hand. We will:
+  - delete your email address (and the hash of it used for invites), mobile number and sessions;
+  - remove you from friends and your guild;
+  - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
+    the staff log: an entry about you keeps the handle you had when the action was taken, because that
+    log can't be edited.
 
-  The pixels themselves stay on the canvas and in its archive, because they're part of a shared
-  artwork other people built on.
-- **Questions or a copy of your data:** email **moustafa.nasr@rutgers.edu**.
+  Some records stay, tied to that anonymous label instead of you, because they can't be deleted or other
+  players depend on them: Quad pixels and the canvas archive (a shared artwork other people built on), your
+  ticket history, guild histories, event results, invite records, your text consent record (including its
+  IP addresses), the stop list, and the moderation and staff logs. Workshop items you made stay in buyers'
+  lockers unless staff hide them everywhere or refund the buyers.
+- **Questions or a copy of your data:** email **hello@afterclass.lol**.
 
 ## 7. Security
 
-- Sign-in uses single-use, expiring links.
-- Sessions are kept server-side.
+- Sign-in uses single-use links that expire after 15 minutes, and sign-in requests are rate-limited.
+- Sessions are kept server-side. Signing out, signing out everywhere, or a suspension or ban ends them at
+  once.
 - Your email never leaves the private parts of the system.
-- All traffic is encrypted (HTTPS).
+- All traffic is encrypted (HTTPS) on its way to Cloudflare, which passes it to our server through a tunnel.
 - Access to the database and logs is limited to the operator.
 
 No system is perfect. If a breach affects your data, we'll tell you.
 
 ## 8. Children
 
-Quad is for Rutgers students. We don't knowingly collect data from children under 13. If you believe
-we have, contact us and we'll delete it.
+Afterclass is for students at the universities on our list. You must be at least 13, and if you're under
+18 you need a parent's or guardian's permission. We don't ask for your age. We don't knowingly collect data
+from children under 13. If you believe we have, contact us and we'll delete it.
 
 ## 9. Changes
 
-We'll post updates at `/privacy` with a new effective date, and show an in-app notice for significant
-changes.
+We'll post updates at `/privacy` with a new effective date, and for significant changes we may show a
+notice in the app or email you. When a new game opens, this policy will say what it records before it does.
 
 ## 10. Contact
 
-**Moustafa Nasr**, **moustafa.nasr@rutgers.edu**.
+**hello@afterclass.lol**.
 
 ---
 
 ## Document control
 
 - **Grounded in:**
-  - `AUTHENTICATION.md`: magic-link sign-in, sessions, and `DC3` email never public.
-  - `PROFILES.md`: `DC2` public identity.
-  - `OBSERVABILITY.md` and `apps/api/src/plugins/access-log.ts`: DC-safe access log.
-  - `MODERATION.md`: the audit log.
-  - `ARCHIVES.md`: permanent archive.
+  - `AUTHENTICATION.md`, `apps/api/src/auth/` and `packages/config/src/tenants.ts`: sign-in by school email
+    domain, magic links, the 30-day session, the `ac_session`, `ac_ref` and `quad_session` cookies, and
+    `DC3` email never public.
+  - `PROFILES.md`, `apps/api/src/platform/account.ts` and `profile.ts`: `DC2` public identity, the player
+    card, profile visibility, friend-request and activity settings.
+  - `apps/api/src/platform/social.ts`, `guilds.ts`, `events.ts`, `scores.ts` and `invites.ts`: friends,
+    blocks, search, guilds and their history log, events, scoreboards and exclusions, invites.
+  - `ECONOMY.md`, `WORKSHOP.md` and ADR-0011: tickets, the append-only ledger, shop, locker,
+    achievements, Workshop review and earnings; no real money.
+  - `GAMEPLAY.md` and `packages/db/prisma/schema.prisma`: Quad's placements, arcade state and stats.
+  - `OBSERVABILITY.md` and `apps/api/src/plugins/access-log.ts`: DC-safe access log; `auth/mail.ts`:
+    masked mail log lines.
+  - `MODERATION.md` and `apps/api/src/platform/staff.ts`: the two audit logs and content reports.
+  - `ARCHIVES.md` and `apps/api/src/routes/archives.ts`: permanent archive without attribution in images.
   - `MULTI_TENANCY.md` §14a and `DATABASE.md` §7: school requests (keyed hash, consent-only address).
-  - `NOTIFICATIONS.md`: texts, consent records, the stop list and their retention.
+  - `NOTIFICATIONS.md`: texts, the phone step, consent records, the stop list, the holdout and their
+    retention.
+  - `deploy/host/` (README, `backup.sh`, `basebackup.sh`, the Redis and tunnel units) and `deploy/Caddyfile`:
+    Cloudflare Tunnel, IP handling, backups.
+  - `apps/web/src/proxy.ts` and `apps/web/package.json`: the referral cookie; no third-party scripts.
 - **Required before launch:** the account-deletion flow in §6 (email erasure plus handle
-  anonymisation). It is a manual operator procedure until built; tracked in `LAUNCH_PLAN.md` §2.8.
+  anonymisation). It is a manual operator procedure until built; tracked in `LAUNCH_PLAN.md` §2.8. The
+  ledger, guild history and text consent tables refuse deletes, and several tables restrict deleting the
+  user row, so the procedure anonymises the account rather than deleting it.
+- **Fill in:** `[LOG RETENTION]` (journald is not configured in the repo).
 - **Not legal advice.**
