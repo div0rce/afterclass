@@ -21,7 +21,6 @@ const PASSWORD = randomBytes(12).toString('hex');
 const owner = createPrismaClient({ connectionString: DATABASE_URL });
 let ops: PrismaClient;
 let deps: ToolDeps;
-let addedSynthetic = false;
 
 /** Every identifier the seed creates. None may appear in any tool's output. */
 const secrets: string[] = [];
@@ -59,12 +58,6 @@ beforeAll(async () => {
   await owner.$executeRawUnsafe('TRUNCATE TABLE "User", "Tenant", "daily_counters" CASCADE');
   await owner.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
   await owner.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
-  // Load-test accounts (docs/TESTING.md) carry "isSynthetic". On a schema from before that migration
-  // the test adds the column for itself and takes it away after, so the migration still applies later.
-  const [has] = await owner.$queryRaw<Array<{ n: number }>>`
-    SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'User' AND column_name = 'isSynthetic'`;
-  addedSynthetic = has?.n === 0;
-  if (addedSynthetic) await owner.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "isSynthetic" BOOLEAN NOT NULL DEFAULT false');
   await owner.tenant.createMany({ data: [{ id: 'ten_a', slug: 'alpha', publicTitle: 'Alpha U', status: 'active' }, { id: 'ten_b', slug: 'beta', publicTitle: 'Beta U', status: 'active' }] });
 
   const ana = await account('ten_a', 'ana', '2026-11-10T09:00:00Z', { source: 'instagram', campaign: 'launch' });
@@ -76,7 +69,7 @@ beforeAll(async () => {
   await account('ten_b', 'cal', '2026-12-01T09:00:00Z'); // signed up, never played; day 7 not over yet
   const syn = await account('ten_a', 'loadbot', '2026-11-20T09:00:00Z', { source: 'instagram' });
   await play(syn, 'ten_a', '2026-11-20T10:00:00Z', ['2026-11-21', '2026-11-27']);
-  await owner.$executeRaw`UPDATE "User" SET "isSynthetic" = true WHERE id = ${syn}`;
+  await owner.user.update({ where: { id: syn }, data: { isSynthetic: true } });
   await account('ten_a', 'old', '2026-10-01T09:00:00Z'); // before a 4-week window
 
   await owner.dailyCounter.createMany({
@@ -116,7 +109,6 @@ afterAll(async () => {
     await owner.$executeRawUnsafe(`DROP OWNED BY ${ROLE}`);
     await owner.$executeRawUnsafe(`DROP ROLE IF EXISTS ${ROLE}`);
   }
-  if (addedSynthetic) await owner.$executeRawUnsafe('ALTER TABLE "User" DROP COLUMN "isSynthetic"');
   await owner.$disconnect();
 });
 

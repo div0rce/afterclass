@@ -4,8 +4,7 @@
 
 -- One row per account: campus, sign-up time, tags, whether it came by invite, first play, and which
 -- of days 1, 7 and 30 it played on. No id, email, handle or code. An account belongs to the campus
--- of its first membership. Load-test accounts (a true "isSynthetic", docs/TESTING.md) are left out;
--- the column is read through the row as JSON so this view is right before and after it exists.
+-- of its first membership. Load-test accounts ("isSynthetic", docs/TESTING.md §8b) are left out.
 CREATE VIEW "ops_signups" AS
 SELECT m."tenantId" AS tenant_id,
   u."createdAt" AS created_at,
@@ -17,7 +16,7 @@ SELECT m."tenantId" AS tenant_id,
         WHERE d.user_id = u.id AND d.day IN (u."createdAt"::date + 1, u."createdAt"::date + 7, u."createdAt"::date + 30)) AS returned
 FROM "User" u
 JOIN LATERAL (SELECT "tenantId" FROM "Membership" WHERE "userId" = u.id ORDER BY "createdAt" LIMIT 1) m ON true
-WHERE NOT coalesce((to_jsonb(u) ->> 'isSynthetic')::boolean, false);
+WHERE NOT u."isSynthetic";
 
 -- The day counters with invite codes taken out: an invite_open row has no key, and `links` is how
 -- many invite links its count came from.
