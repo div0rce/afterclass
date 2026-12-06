@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import fp from 'fastify-plugin';
 import type { FastifyPluginAsync } from 'fastify';
-import type { art, platform as contracts } from '@quad/core';
+import { platform as contracts, type art } from '@quad/core';
 import { currentGame, platformOrigin } from '@quad/config';
 import type { GameReward } from '@quad/db';
 import type { SignInEvent } from '../auth/auth-service.js';
@@ -82,6 +82,9 @@ export function inviteSignIn(deps: Deps): (event: SignInEvent) => Promise<void> 
   return async (event) => {
     await deps.repo.accounts.ensureDefaults(event.userId);
     await deps.repo.invites.setIdentity(event.userId, identityKey(event.tenantId, event.email));
+    // How a new account arrived, for the staff Growth report (docs/ANALYTICS.md §13).
+    const tags = event.created ? contracts.decodeTags(event.src) : null;
+    if (tags) await deps.repo.growth.setSource(event.userId, tags);
     const ref = parseRef(event.ref);
     const inviterId = ref ? await deps.repo.invites.inviterByCode(event.tenantId, ref.code) : null;
     if (!ref || !inviterId) return;

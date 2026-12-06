@@ -19,7 +19,7 @@ The two kinds are counted separately and paid separately. One friend can count t
 
 ## 2. From link to record
 
-1. **The link.** The web proxy (`apps/web/src/proxy.ts`) answers `/r/<code>[/<game>]`, writes the cookie `ac_ref` (`CODE` or `CODE.game`; HttpOnly, SameSite=Lax, 30 days, scoped to the platform root so game subdomains send it too) and redirects to the game or to the homepage as `/?invited=1`, so the link unfurls in a message as "You're invited to Afterclass" (`FRONTEND.md` §4b). The value is only accepted in the exact shape `^[0-9A-Z]{6,16}(\.[a-z0-9]{2,24})?$`.
+1. **The link.** The web proxy (`apps/web/src/proxy.ts`) answers `/r/<code>[/<game>]`, writes the cookie `ac_ref` (`CODE` or `CODE.game`; HttpOnly, SameSite=Lax, 30 days, scoped to the platform root so game subdomains send it too) and redirects to the game, or to the homepage as `/?invited=1` so the link unfurls in a message as "You're invited to Afterclass" (`FRONTEND.md` §4b). Both landings carry `utm_source=invite&utm_medium=link`; that tag makes the landing page's visit count one open of the link (`ANALYTICS.md` §13), and the page then takes it off the address. The value is only accepted in the exact shape `^[0-9A-Z]{6,16}(\.[a-z0-9]{2,24})?$`.
 2. **A visitor** keeps the cookie until they sign in. `POST /api/v1/auth/verify/request` stores the value with the pending sign-in, so it survives the email round trip even if the link is opened in another browser. On confirmation the API clears the cookie and records what the link was for (`inviteSignIn`).
 3. **A player who is already signed in** presents the cookie on their next API request, whichever request that is. A hook that runs before the route records the game invite and clears the cookie in the same response. There is no claim endpoint.
 
@@ -90,6 +90,7 @@ With no season open a game link records nothing for that game (a new account sti
 | `game_referrals` | game, season, inviter, invited (unique per game and season), status, when. |
 | `game_buffs` | The unlocked reward: player, game, season, kind, value, source key (unique per player). Its expiry is far in the future: the season in the row is what bounds it. |
 | `ledger_entries`, `notifications`, `inventory_items` | The payments, messages and items above. |
+| `daily_counters` (`invite_open`) | How many times each code's link was opened, per day, at the inviter's university. No visitor is recorded. Staff see only the total (`ANALYTICS.md` §13). |
 
 Migration `20261208090000_invites` adds `User.identityKey` (nullable, indexed) and fills it. It is additive.
 

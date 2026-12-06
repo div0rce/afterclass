@@ -70,6 +70,11 @@ model User {
   // sha256 of "<university>:<mailbox name without a +tag>": equal for two addresses of one person.
   // Only ever compared, to refuse invite credit for yourself (docs/INVITES.md). DC3 like `email`.
   identityKey           String?
+  // How the account first arrived: the campaign tags (utm_*) of the first tagged link opened in that
+  // browser, saved once when the account is created (docs/ANALYTICS.md §13). Null: none.
+  signupSource          String?
+  signupMedium          String?
+  signupCampaign        String?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -1160,4 +1165,19 @@ model QuadDirectorDecision {
 
   @@id([canvasId, minute])
   @@map("quad_director_decisions")
+}
+
+// Growth counts with nobody in them (docs/ANALYTICS.md §13): one row per UTC day, campus, metric and
+// key, holding how many times it happened. `visit` (campus '', key: campaign tags or `direct`) and
+// `invite_open` (the inviter's campus, key: their invite code). No user id, IP or device id, ever.
+model DailyCounter {
+  day      DateTime @db.Date
+  tenantId String   @default("") @map("tenant_id")
+  metric   String
+  key      String   @default("")
+  n        Int      @default(0)
+
+  @@id([day, tenantId, metric, key])
+  @@index([metric, day])
+  @@map("daily_counters")
 }

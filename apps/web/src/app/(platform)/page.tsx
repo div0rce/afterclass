@@ -34,11 +34,18 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   return {};
 }
 
-export default async function RootPage() {
+/** The campaign tags an invite or campaign link landed with, kept through the redirect to the game. */
+const TAGS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
+
+export default async function RootPage({ searchParams }: Props) {
   if (!(await onPlatform())) {
     // An unknown host has no tenant and no default (TENANT-INV-1): nothing to show.
     if (!(await resolveCurrentTenant())) notFound();
-    redirect('/canvas');
+    const params = await searchParams;
+    const kept = new URLSearchParams();
+    for (const t of TAGS) if (typeof params[t] === 'string') kept.set(t, params[t]);
+    // Arrival on /canvas reads these, so a game invite's open is counted (docs/ANALYTICS.md §13).
+    redirect(kept.size ? `/canvas?${kept}` : '/canvas');
   }
   const now = requestTime();
   const head = await headers();

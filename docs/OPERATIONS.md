@@ -43,6 +43,17 @@ Prefer zero-downtime (expand/contract migrations, rolling deploys, `DEPLOYMENT.m
 ## 9. Communication Expectations
 Announce launches, incidents (status + ETA), maintenance, and term-close/archive availability to the tenant's students. Incident comms are honest and timely; post-incident reviews are shared internally (`SECURITY.md` §19).
 
+## 9a. Public status page
+
+`status.afterclass.lol` is a Cloudflare Worker (`deploy/status/worker.js`). It runs on Cloudflare, not on the home host, so it still answers when the host, the tunnel or the database is down. Each visit checks, live:
+- Afterclass: `https://afterclass.lol/`
+- Quad: `https://quad.afterclass.lol/canvas`
+- the game server: `https://quad.afterclass.lol/readyz`, the API's readiness check. It answers 503 when the database or Redis is out, since signed-in placements need both. The edge (`deploy/Caddyfile`) sends `/readyz` to the API for this.
+
+Each check comes out up, slow (over 2 s) or down (an error, a 4xx/5xx after redirects are not followed, or no answer in 5 s). Results are cached for 30 seconds, so many visitors produce only one probe. `/json` returns the same results as JSON. The Worker reads no secrets and stores nothing.
+
+To deploy, run `npx wrangler deploy deploy/status/worker.js --name afterclass-status --compatibility-date 2026-12-01 --domain status.afterclass.lol` while logged in to Cloudflare (`npx wrangler login`). That uploads the Worker and attaches the custom domain. `node --test deploy/status/worker.test.mjs` runs in CI's quality job.
+
 ## 10. Relationship to Deployment / Security / DR
 - **`DEPLOYMENT.md`:** deploy/rollback/migration mechanics the runbooks invoke.
 - **`SECURITY.md`:** incident-response levers + audit.

@@ -12,6 +12,8 @@ export interface PendingVerification {
   readonly next?: string;
   /** Invite attribution captured when the link was requested: CODE or CODE.game. */
   readonly ref?: string;
+  /** Campaign tags the browser arrived with (`ac_src`, already cleaned): source/medium/campaign. */
+  readonly src?: string;
 }
 
 export interface VerificationStore {
@@ -68,6 +70,7 @@ function parsePendingVerification(raw: string): PendingVerification | null {
       tenantId: pending['tenantId'],
       ...(typeof pending['next'] === 'string' ? { next: pending['next'] } : {}),
       ...(typeof pending['ref'] === 'string' ? { ref: pending['ref'] } : {}),
+      ...(typeof pending['src'] === 'string' ? { src: pending['src'] } : {}),
     };
   } catch {
     return null;
