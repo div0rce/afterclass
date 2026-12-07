@@ -122,6 +122,20 @@ describe('guild recruiting', () => {
     expect((await call(world, ana, 'POST', '/api/v1/guilds/night-owls/invites', { handle: 'ben' })).status).toBe(201);
   });
 
+  it('a declined invitation keeps that guild away until the player turns the flag on afresh', async () => {
+    await found(ana, 'Night Owls', 'OWL');
+    await look(ben, true);
+    expect((await call(world, ana, 'POST', '/api/v1/guilds/night-owls/invites', { handle: 'ben' })).status).toBe(201);
+    expect((await call(world, ben, 'DELETE', '/api/v1/guilds/night-owls/invites')).status).toBeLessThan(300);
+    expect(await handles(ana, 'night-owls')).toEqual([]);
+    expect((await call(world, ana, 'POST', '/api/v1/guilds/night-owls/invites', { handle: 'ben' })).status).toBe(403);
+    await look(ben, false);
+    world.clock.now += 1_000;
+    await look(ben, true);
+    expect(await handles(ana, 'night-owls')).toEqual(['ben']);
+    expect((await call(world, ana, 'POST', '/api/v1/guilds/night-owls/invites', { handle: 'ben' })).status).toBe(201);
+  });
+
   it('never suggests a player from another university, a load-test account, or anyone behind a block', async () => {
     await found(ana, 'Night Owls', 'OWL');
     const far = await outsider('far');
@@ -132,6 +146,10 @@ describe('guild recruiting', () => {
     await look(dan, true);
     await prisma.user.update({ where: { id: ben.userId }, data: { isSynthetic: true } });
     await call(world, dan, 'PUT', '/api/v1/blocks/ana');
+    // No longer an active player here: the flag stays, but nobody sees it.
+    const eve = await signIn(world, 'eve');
+    await look(eve, true);
+    await prisma.membership.updateMany({ where: { userId: eve.userId }, data: { status: 'suspended' } });
     expect(await handles(ana, 'night-owls')).toEqual(['cat']);
     // Inviting the outsider by name fails: they are no player of this university.
     expect((await call(world, ana, 'POST', '/api/v1/guilds/night-owls/invites', { handle: 'far' })).status).toBe(404);

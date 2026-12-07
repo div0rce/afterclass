@@ -1,7 +1,7 @@
 // @quad/db — pairing (docs/PAIRING.md): the looking-for-a-guild flag, the candidates either side of
 // guild recruiting may see, the play signals that rank them, and the duo queue.
 //
-// The queue's rule is "one player, one pair": every join runs under one advisory lock per university,
+// The queue's rule is "one player, one pair": every join runs under one advisory lock,
 // and a pair is written in the same transaction that deletes both players' places in the queue, so
 // two joins at the same instant can never both take the same waiting player.
 import { platform as contracts } from '@quad/core';
@@ -50,14 +50,14 @@ export function pairing(db: Db) {
   }
 
   /** Turn the flag on (from this university) or off. Off deletes the row: nothing is kept. */
-  async function setSeeking(tenantId: string, userId: string, on: boolean): Promise<void> {
-    if (on) await db.guildSeeker.upsert({ where: { userId }, create: { userId, tenantId }, update: { tenantId } });
+  async function setSeeking(tenantId: string, userId: string, on: boolean, now: Date): Promise<void> {
+    if (on) await db.guildSeeker.upsert({ where: { userId }, create: { userId, tenantId, createdAt: now }, update: { tenantId } });
     else await db.guildSeeker.deleteMany({ where: { userId } });
   }
 
   /**
    * Players a guild could invite: looking for a guild at this university, not blocked with the officer
-   * or the owner, not already invited by this guild. ponytail: the oldest `limit` flags are read and
+   * or the owner, not already invited by this guild, and not declined by them since they turned it on. ponytail: the oldest `limit` flags are read and
    * ranked in memory; page by score in SQL if a campus ever has thousands looking at once.
    */
   async function seekers(tenantId: string, guildId: string, viewers: readonly string[], limit = 200): Promise<string[]> {
@@ -68,9 +68,15 @@ export function pairing(db: Db) {
       },
       orderBy: { createdAt: 'asc' },
       take: limit,
-      select: { userId: true },
+      select: { userId: true, createdAt: true },
     });
-    return rows.map((r) => r.userId);
+    // A player who declined this guild since turning the flag on is not offered to it again.
+    const declined = await db.guildRequest.findMany({
+      where: { guildId, kind: 'invite', status: 'declined', userId: { in: rows.map((r) => r.userId) } },
+      select: { userId: true, decidedAt: true },
+    });
+    const no = new Map(declined.map((d) => [d.userId, d.decidedAt]));
+    return rows.filter((r) => { const at = no.get(r.userId); return !at || at < r.createdAt; }).map((r) => r.userId);
   }
 
   /** Listed guilds with an open seat whose owner and the viewer have no block between them, with their rosters. */
@@ -91,7 +97,9 @@ export function pairing(db: Db) {
 
   // ---- Duo queue --------------------------------------------------------------------------------------
 
-  const lock = (tx: Tx, tenantId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'duo:' + tenantId}))`;
+  // ponytail: one lock for every university, because a player signed in at two universities could
+  // move their place between two per-university locks; add per-player locks if joins ever queue behind it.
+  const lock = (tx: Tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('duo'))`;
 
   async function statusIn(tx: Conn, userId: string, now: Date, waitMs: number): Promise<DuoRow> {
     const entry = await tx.duoEntry.findUnique({ where: { userId }, select: { mode: true, joinedAt: true } });
@@ -116,7 +124,7 @@ export function pairing(db: Db) {
   async function duoJoin(input: { tenantId: string; userId: string; mode: string; now: Date; waitMs: number; repeatMs: number }): Promise<DuoRow> {
     const { tenantId, mode, now } = input;
     return db.$transaction(async (tx) => {
-      await lock(tx, tenantId);
+      await lock(tx);
       // Already paired (a double tap, or a second tab): that pair stands, so nobody is in two at once.
       const current = await statusIn(tx, input.userId, now, input.waitMs);
       if (current.state === 'paired') return current;

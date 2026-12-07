@@ -437,7 +437,10 @@ export function guilds(db: Db) {
       if (!g || g.status !== 'active') return 'not_found';
       if (!input.allow(g.role, g.permissions)) return 'forbidden';
       if (await blockedEither(tx, input.actorId, input.targetId)) return 'not_friends';
-      const looking = (await tx.guildSeeker.count({ where: { userId: input.targetId, tenantId: input.tenantId } })) > 0;
+      // Looking counts only until the player declines this guild: a "no" holds until they turn the flag on afresh.
+      const seeker = await tx.guildSeeker.findFirst({ where: { userId: input.targetId, tenantId: input.tenantId }, select: { createdAt: true } });
+      const looking = seeker !== null
+        && (await tx.guildRequest.count({ where: { guildId: g.id, userId: input.targetId, kind: 'invite', status: 'declined', decidedAt: { gte: seeker.createdAt } } })) === 0;
       if (!looking && !(await areFriends(tx, input.tenantId, input.actorId, input.targetId))) return 'not_friends';
       if (await inAnyGuild(tx, input.tenantId, input.targetId)) return 'in_guild';
       if ((await tx.guildRequest.count({ where: { guildId: g.id, kind: 'invite', status: 'pending' } })) >= GUILD_PENDING_INVITES) return 'too_many';
