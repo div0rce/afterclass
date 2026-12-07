@@ -1,0 +1,78 @@
+/* apps/web — a slot line (docs/SPONSORS.md). Its own dashed strip with its own label, in the ink of
+   the card it sits on, so it reads as a sponsor's (or our own) word and never as part of the game. */
+.ac-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 2px dashed currentColor;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+.ac-slot-tag {
+  flex: none;
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ac-slot-img {
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.ac-slot-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ac-slot-sub {
+  display: block;
+  opacity: 0.85;
+}
+
+.ac-slot[data-kind='house'] .ac-slot-sub {
+  opacity: 1;
+}
+
+.ac-slot-go {
+  flex: none;
+  padding: 5px 12px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  color: inherit;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ac-slot-go:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A phone: the label and the button share the top row, the words get the full width below. */
+@media (max-width: 480px) {
+  .ac-slot {
+    flex-wrap: wrap;
+  }
+
+  .ac-slot-go {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .ac-slot-text {
+    order: 2;
+    flex-basis: 100%;
+  }
+}

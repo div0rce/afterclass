@@ -14,6 +14,7 @@ import { rivals } from './rivals.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
 import { social } from './social.js';
+import { sponsors } from './sponsors.js';
 import { staff } from './staff.js';
 import { streaks } from './streaks.js';
 import { texts } from './texts.js';
@@ -35,6 +36,7 @@ export function createPlatformRepository(db: Db) {
     schools: schools(db),
     scores: scores(db),
     social: social(db),
+    sponsors: sponsors(db),
     staff: staff(db),
     streaks: streaks(db),
     texts: texts(db),
@@ -57,6 +59,7 @@ export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
+export type { PlacementInput, PlacementRow, SponsorRow } from './sponsors.js';
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
