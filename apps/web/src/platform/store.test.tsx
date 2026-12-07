@@ -77,4 +77,14 @@ describe('store notifications', () => {
     data = inbox('catalogue.revoked', { reason: 'refund', tickets: 0, product: 'Starter pack' });
     expect(renderToStaticMarkup(<NotificationsPage />)).toContain('Your Starter pack was refunded, so what it gave was taken back</span>');
   });
+
+  it('a sold-out or owned drop says so, not "tick 18 or older"', () => {
+    const drop = (left: number, owned: boolean) => ({ item: { ...item, id: `bnr_${left}_${owned}`, name: 'First Edition' }, price: usd(1499), left, of: 100, owned, pending: false });
+    data = { season: null, starter: null, drops: [drop(0, false), drop(5, true), drop(5, false)] } satisfies platform.StoreResponse;
+    const html = renderToStaticMarkup(<StorePage />);
+    expect(html).toContain('Sold out');
+    expect(html).toContain('You have this one');
+    expect(html.match(/Tick 18 or older first/g)).toHaveLength(1);
+    expect(html).toContain('<b>0</b> of 100 left');
+  });
 });

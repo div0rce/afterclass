@@ -195,6 +195,7 @@ export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
         }
         const message = open?.status === 'pending'
           ? 'Your last checkout for this is still being settled. Try again in a few minutes.'
+          : open?.status === 'revoked' ? 'Your purchase of this was refunded or disputed, so it cannot be bought again.'
           : what === 'starter' ? 'The starter pack is one per account, and you have had yours.' : what === 'season' ? 'You already have this season’s pass.' : 'You already have this drop.';
         return fail(reply, request, 409, 'CONFLICT', message, { reason: 'taken' });
       }

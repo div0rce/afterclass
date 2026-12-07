@@ -201,6 +201,7 @@ describe('the starter pack', () => {
     expect(await balance(ana)).toBe(before + 500);
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'catalogue.starter' } })).toBe(1);
     expect(await owns(ana, 'frm_open_late')).toBe(true);
+    expect(await prisma.notification.count({ where: { userId: ana.userId, type: 'catalogue.paid' } })).toBe(1);
     expect((await store(ana)).body.starter).toMatchObject({ bought: true, price: null });
   });
 
@@ -313,6 +314,10 @@ describe('refunds and disputes', () => {
     // A second refund event (a new id) changes nothing more.
     expect(await deliver('charge.dispute.created', { object: 'dispute', payment_intent: `pi_${id}` })).toBe(200);
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'catalogue.revoke' } })).toBe(1);
+    // A session event that arrives after the take-back (a Stripe retry) never grants the purchase again.
+    expect(await sessionEvent('checkout.session.completed', id, 'evt_after_refund')).toBe(200);
+    expect(await owns(ana, 'frm_open_late')).toBe(false);
+    expect((await prisma.cataloguePurchase.findFirstOrThrow({ where: { userId: ana.userId } })).status).toBe('revoked');
   });
 
   it('a full refund that arrives before the checkout is settled is kept: the completion then grants nothing', async () => {
@@ -449,6 +454,12 @@ describe('the season', () => {
     const later = (await claim(ana)).body;
     expect(later.tickets).toBe(100); // free tier 3 only
     expect((await store(ana)).body.season?.paid).toBeUndefined();
+    // A claim that read the pass as paid just before the refund landed still finds it revoked under its lock.
+    const pass = await prisma.cataloguePurchase.findFirstOrThrow({ where: { userId: ana.userId } });
+    const raced = await platformRepo.catalogue.claim({
+      userId: ana.userId, seasonId: 'season-race', points: 10_000, free: [], paid: [{ count: 1, tickets: 999 }], passId: pass.id, now: new Date(world.clock.now),
+    });
+    expect(raced).toEqual({ tickets: 0, items: [] });
   });
 
   it('the pass is not sold before or after its season, and claims close a week after the end', async () => {

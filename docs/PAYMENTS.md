@@ -303,6 +303,7 @@ the player is told (`catalogue.revoked`, 0 tickets).
 nothing is taken back on a **partial** refund. A refund or dispute that names no store purchase (an
 Afterclass+ invoice) is recorded (its reversal row is never matched) and otherwise ignored: a refunded subscription follows Stripe's subscription status
 (§5). Disputes are revoked when opened; a dispute later won by the seller is not regranted automatically.
+A session event that arrives after a take-back changes nothing.
 
 **Counts.** `GET /api/v1/staff/plus` also answers `catalogue`: starter packs, season passes and drops
 paid and kept, and purchases revoked, by members of the admin's university; load-test accounts never count

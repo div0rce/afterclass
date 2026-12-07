@@ -102,8 +102,9 @@ no single pixel does.
 - Staff may grant or remove tickets, or refund a purchase (which takes the item back), with a reason you can
   see in your ticket history. A balance never goes below zero.
 - **Prestige.** Spending tickets in Afterclass (net of refunds) earns a prestige rank shown on your profile.
-  It is a name only: it changes nothing in any game and can't be bought with money. Other players see the
-  rank; only you see how many tickets you spent.
+  It is a name only: it changes nothing in any game, and no rank is sold. Tickets that came with a purchase
+  count once you spend them, like any others. Other players see the rank; only you see how many tickets you
+  spent.
 
 ## 6a. Afterclass+, the paid subscription
 

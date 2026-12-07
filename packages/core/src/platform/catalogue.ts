@@ -20,7 +20,7 @@ export function nextTier<T extends Pick<SeasonTier, 'count'>>(points: number, ti
 
 /**
  * The prestige ladder: ranks for tickets spent, net of refunds. Cosmetic only: a rank name on the
- * profile and nothing else. It cannot be bought with money: only tickets spent in Afterclass count.
+ * profile and nothing else. No rank is sold: only tickets spent in Afterclass count, bought ones included.
  */
 export const PRESTIGE_RANKS: ReadonlyArray<{ readonly name: string; readonly spent: number }> = [
   { name: 'Regular', spent: 1_000 },

@@ -162,7 +162,7 @@ export function Offer({
       <button
         type="button"
         className="ac-btn ac-btn--wide sto-cta"
-        disabled={busy || !adult}
+        disabled={busy || !adult || label !== undefined}
         onClick={async () => {
           setBusy(true);
           setError('');
@@ -174,7 +174,8 @@ export function Offer({
           }
         }}
       >
-        {busy ? 'Opening Stripe…' : !adult ? 'Tick 18 or older first' : (label ?? (pending ? 'Resume checkout' : `Buy for ${money(price)}`))}
+        {/* A sold-out or owned drop says so whether or not the box is ticked. */}
+        {busy ? 'Opening Stripe…' : (label ?? (!adult ? 'Tick 18 or older first' : pending ? 'Resume checkout' : `Buy for ${money(price)}`))}
       </button>
       {error ? <Notice tone="bad">{error}</Notice> : null}
     </div>
@@ -237,8 +238,7 @@ function Shelf({ data }: { readonly data: Store }): ReactElement | null {
           key={drop.item.id}
           title={`Drop: ${drop.item.name}`}
           price={drop.price}
-          // A unit held by their own open checkout counts as sold, so a pending drop stays resumable at zero left.
-          adult={adult && !drop.owned && (drop.pending || drop.left > 0)}
+          adult={adult}
           product="drop"
           itemId={drop.item.id}
           pending={drop.pending}
