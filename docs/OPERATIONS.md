@@ -103,7 +103,7 @@ Running the script again is safe: it resets the role's settings and grants and l
   "mcpServers": {
     "afterclass-ops": {
       "command": "node",
-      "args": ["/absolute/path/to/quad-canvas/apps/ops-mcp/dist/index.js"],
+      "args": ["/absolute/path/to/afterclass/apps/ops-mcp/dist/index.js"],
       "env": { "OPS_DATABASE_URL": "${OPS_DATABASE_URL}" }
     }
   }
