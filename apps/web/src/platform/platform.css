@@ -394,6 +394,18 @@ a.ac-cover:active {
   .ac-game:hover .ac-o-germ {
     animation: ac-wobble 700ms ease-in-out both;
   }
+
+  .ac-game:hover .ac-v-ball {
+    animation: ac-roll 560ms ease-in both;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+
+@keyframes ac-roll {
+  50% {
+    transform: translate(6px, 9px) rotate(90deg);
+  }
 }
 
 @keyframes ac-draw {

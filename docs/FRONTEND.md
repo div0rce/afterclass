@@ -278,6 +278,10 @@ A window the LiveOps calendar made (`LIVEOPS.md`) carries its reason, and the li
 
 **Staff LiveOps room** (`/admin/liveops`, `src/platform/desk-liveops.tsx`): today's phase, this term, whether promotional pushes are held and the next study break as tiles, then the campus calendar as a table of stretches (from, to, a phase chip, and what LiveOps does in words built from `LIVEOPS_RULES`), the current stretch marked "now". It reads `@quad/config` directly, so it shows the same data and rules the API uses. Both columns wrap (the dates column takes about a third of a phone), so at 375px the table fits without sideways scrolling; from 720px the dates sit on one line.
 
+### 9f. Avalanche (`/games/avalanche`, `src/platform/avalanche.tsx`, `avalanche.css`)
+
+An always-on game on the platform root (`AVALANCHE.md`), a room of its own (ice blue, the `snow` sprite). Two modes on pills. **Daily Chain** (signed in): the stones banked against the solver's best, picks made and the time to the next board, the board, and the day's list at your school. Each tap shows the pick at once from the shared engine and sends it (`POST /api/v1/avalanche/chain/picks`); the server's answer replaces it, and a refusal reloads the server's state. Once the turn is over: the result, the best line and **Share your result** (the share flow, surface `chain`). **Practice** (anyone, nothing sent): you against the bot at easy, medium or hard; the bot picks one pit at a time, 650 ms apart, so its chain can be followed. The board is store, six pits, store; your row and store are lit in the room's color, other pits are dim; each pit shows up to twelve snowballs above its count. A pick's path pulses cup by cup in the order the stones fell (off under reduced motion). The rules are in a fold under the board. The homepage shelf shows its cover (`covers.tsx`: snowballs rolling off a peak into the board); it is never the hero. Checked at 375 px and 1280 px.
+
 ## 10. Accessibility (Canvas-Heavy App)
 
 A pixel canvas is inherently opaque to assistive tech, so the frontend provides accessible **parallels** (target: WCAG AA; detailed bar in `TESTING.md`/`specs/ui`):

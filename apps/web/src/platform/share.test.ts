@@ -40,6 +40,13 @@ describe('sharing an invite link', () => {
     expect(none.counted()).toEqual([['/api/v1/shares', { surface: 'session' }]]);
   });
 
+  it('copies the text with the link when asked, for a result where the text is the point', async () => {
+    const copy = vi.fn<(text: string) => Promise<undefined>>(async () => undefined);
+    setup({ copy });
+    expect(await shareLink('chain', 'Avalanche Daily Chain 2026-12-06\n9/11 stones', URL_, true)).toBe('copied');
+    expect(copy).toHaveBeenCalledWith(`Avalanche Daily Chain 2026-12-06\n9/11 stones\n${URL_}`);
+  });
+
   it('counts nothing when the copy fails', async () => {
     const { counted } = setup({ copy: () => Promise.reject(new Error('denied')) });
     expect(await copyLink('invite', URL_)).toBe('failed');

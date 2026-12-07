@@ -27,6 +27,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Campus ambassador applications: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided', 'The ambassador program', 'Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school\'s ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school'],
   ['Tickets: your balance and the full history of every ticket earned or spent, with its note (including a staff reason)', 'Running the ticket economy', 'You, and admins at your school. Never shown on your profile'],
   ['Your streak: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid', 'Streaks, freezes, daily tasks and the comeback bonus', 'Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history'],
+  ['Avalanche Daily Chain attempts: for each day you play, the pits you picked in order, the stones they banked, and when you started and finished', 'Scoring the puzzle on the server, one attempt a day, and the day\'s list', "Your score, number of picks and player card: signed-in players at your school, on that day's list and the Daily Chain scoreboard. The picks themselves: only you"],
   ['Your locker: the items you own and the ones you wear', 'Cosmetics', 'What you own: only you. What you wear: on your player card'],
   ['Achievements you unlock, and their points', 'Rewards and the achievement points scoreboard', 'A summary (count, points, the 6 most recent) on your profile. The full list: only you'],
   ['Workshop submissions: the drawing, name, description, price, status and review notes, and your sales and earnings', 'The Workshop', "While waiting for review: you and staff. Once approved: everyone browsing your school's shop, with your handle. Sales and earnings: only you"],
@@ -158,6 +159,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>A number that replied STOP:</strong> kept on a stop list until that phone texts START, so the stop is honored even if the number is removed from the account.</li>
           <li><strong>Your ticket history:</strong> permanently. It can&apos;t be edited or deleted, so balances always add up.</li>
           <li><strong>Your streak:</strong> kept with your account, one record that each play overwrites.</li>
+          <li><strong>Your Avalanche Daily Chain attempts:</strong> kept with your account, one record per day you played.</li>
           <li><strong>Rival and weekly notices sent to you:</strong> kept with your account, one record per day or week sent.</li>
           <li>
             <strong>Ambassador applications, including the reason you wrote:</strong> kept with your account, one

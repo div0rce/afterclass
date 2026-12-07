@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { campusOffers, isPlatformHost, isProductionHost, isTrustedHost, platformOrigin, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
+import { campusOffers, currentGame, isPlatformHost, isProductionHost, isTrustedHost, platformOrigin, platformRootFor, safeReturnUrl, sessionCookieDomain } from './platform.js';
 import { isValidHandle, rejectName } from './names.js';
 import { TENANTS, resolveTenantByEmailDomain } from './tenants.js';
 import type { tenant } from '@quad/core';
@@ -124,5 +124,14 @@ describe('campusOffers', () => {
     } finally {
       campuses[0] = campus;
     }
+  });
+});
+
+describe('an always-on game on the platform root', () => {
+  it('has no trusted subdomain and is never the current game', () => {
+    expect(isTrustedHost('avalanche.afterclass.lol', env)).toBe(false);
+    expect(isTrustedHost('quad.afterclass.lol', env)).toBe(true);
+    expect(currentGame().id).toBe('quad');
+    expect(campusOffers('ten_rutgers', 'avalanche')).toBe(true);
   });
 });

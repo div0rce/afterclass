@@ -36,6 +36,12 @@ export interface GameSeed {
   readonly minPlayers?: number;
   /** When players are asked to come at once, in campus time. */
   readonly liveWindows?: readonly platform.LiveWindowRule[];
+  /**
+   * An always-on game that lives on the platform root at this path (Avalanche: /games/avalanche)
+   * instead of its own subdomain. It is outside the weekly lineup: never the featured or "current"
+   * game, and its `week` only orders it on the shelf.
+   */
+  readonly path?: string;
 }
 
 /** Sunday to Thursday evenings: school nights, when people are in their rooms. */
@@ -50,16 +56,20 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
   { id: 'hitman', slug: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', week: 5 },
   { id: 'button', slug: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", week: 6 },
+  { id: 'avalanche', slug: 'avalanche', name: 'AVALANCHE', tagline: 'One turn. Keep the chain going.', week: 0, enabled: true, path: '/games/avalanche' },
 ];
+
+/** The games with a subdomain of their own: every game but the always-on ones on the platform root. */
+const HOSTED = GAMES.filter((g) => !g.path);
 
 /** A university's own name. Tenant titles name its Quad ("Rutgers Quad"); the platform says "Rutgers". */
 export function universityName(config: Pick<tenant.TenantConfig, 'publicTitle'>): string {
   return config.publicTitle.replace(/\s+Quad$/i, '');
 }
 
-/** The game that is live now: the latest enabled one in the lineup. */
+/** The game that is live now: the latest enabled one in the weekly lineup (an always-on game never is). */
 export function currentGame(): GameSeed {
-  return GAMES.findLast((g) => g.enabled) ?? (GAMES[0] as GameSeed);
+  return GAMES.findLast((g) => g.enabled && !g.path) ?? (GAMES[0] as GameSeed);
 }
 
 export function getGame(id: string): GameSeed | undefined {
@@ -103,13 +113,13 @@ export function isTrustedHost(rawHost: string | null | undefined, env: EnvShape 
   const host = normalizeHost(rawHost ?? '');
   if (!host) return false;
   if (resolveTenantByHost(host)) return true;
-  return platformHosts(env).some((root) => host === root || GAMES.some((g) => host === `${g.slug}.${root}`));
+  return platformHosts(env).some((root) => host === root || HOSTED.some((g) => host === `${g.slug}.${root}`));
 }
 
 /** Every trusted host, for documentation and diagnostics. */
 export function trustedHosts(env: EnvShape = processEnv()): readonly string[] {
   const roots = platformHosts(env);
-  return [...new Set([...roots, ...roots.flatMap((r) => GAMES.map((g) => `${g.slug}.${r}`)), ...listTenants().flatMap((t) => t.hosts)])];
+  return [...new Set([...roots, ...roots.flatMap((r) => HOSTED.map((g) => `${g.slug}.${r}`)), ...listTenants().flatMap((t) => t.hosts)])];
 }
 
 /**
