@@ -135,7 +135,7 @@ export default function TermsPage(): React.ReactElement {
           </li>
           <li>
             <strong>Tickets have no cash value.</strong> You can&apos;t buy them, sell them, give them to another player
-            or cash them out. Afterclass takes no money at all: events are free and have no cash prizes.
+            or cash them out. Afterclass takes no money from players: events are free and have no cash prizes.
           </li>
           <li>
             Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
@@ -212,6 +212,13 @@ export default function TermsPage(): React.ReactElement {
             <strong>Scoreboards:</strong> every game ranks its players. Quad&apos;s pixels-placed and still-standing
             boards are public; other boards are seen by signed-in players at your school. There is no opt-out from
             rankings, even with a private profile. Staff may remove a player from a board, with a reason.
+          </li>
+          <li>
+            <strong>Sponsored lines:</strong> the weekly game card and some event pages show one line labelled
+            &quot;Sponsored&quot; (&quot;Presented by …&quot;) while a sponsor has paid for it, or otherwise one labelled
+            &quot;From Afterclass&quot;. A sponsor gets no data about you, and a sponsorship changes nothing in any game,
+            event, prize or ranking. We never accept alcohol, gambling, crypto or paid loot box sponsors. A
+            sponsor&apos;s site is theirs, not ours: its own terms apply there.
           </li>
         </ul>
 

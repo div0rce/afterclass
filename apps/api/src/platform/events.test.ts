@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAID_EVENTS_ENABLED, entryRefusal, eventState } from './events.js';
+import { PAID_EVENTS_ENABLED, codeCheck, entryRefusal, eventState } from './events.js';
+import { hashAccessCode, newAccessCode, normalizeAccessCode } from '../security/access-codes.js';
 
 const times = {
   registrationOpensAt: new Date('2026-12-01T00:00:00Z'),
@@ -82,6 +83,48 @@ describe('entryRefusal', () => {
     expect(entryRefusal({ ...ok, capacity: 2, registered: 2 })).toBe('full');
     expect(entryRefusal({ ...ok, capacity: 2, registered: 2, mine: 'registered' })).toBe('entered');
     expect(entryRefusal({ ...ok, capacity: 2, registered: 2, eligibility: { mustHavePlayed: true } })).toBe('not_played');
+  });
+
+  it('asks an invite-only event for a code that opens it, after every other rule', () => {
+    const invite = { ...ok, inviteOnly: true };
+    expect(entryRefusal(invite)).toBe('code_required');
+    expect(entryRefusal({ ...invite, code: 'ok' })).toBeNull();
+    expect(entryRefusal({ ...invite, code: 'redeemed' })).toBeNull();
+    expect(entryRefusal({ ...invite, code: 'invalid' })).toBe('code_invalid');
+    expect(entryRefusal({ ...invite, code: 'expired' })).toBe('code_expired');
+    expect(entryRefusal({ ...invite, code: 'used_up' })).toBe('code_used_up');
+    // A code is never spent on an entry another rule refuses.
+    expect(entryRefusal({ ...invite, code: 'ok', capacity: 1, registered: 1 })).toBe('full');
+    expect(entryRefusal({ ...invite, code: 'invalid', state: 'closed' })).toBe('not_open');
+    expect(entryRefusal({ ...ok, code: 'invalid' })).toBeNull();
+  });
+});
+
+describe('access codes', () => {
+  const now = at('2026-12-06T12:00:00Z');
+  const code = { uses: 0, maxUses: 2, expiresAt: at('2026-12-07T00:00:00Z'), revokedAt: null };
+
+  it('opens while it has uses left and has not expired or been revoked', () => {
+    expect(codeCheck(code, now)).toBe('ok');
+    expect(codeCheck({ ...code, uses: 1 }, now)).toBe('ok');
+    expect(codeCheck({ ...code, uses: 2 }, now)).toBe('used_up');
+    expect(codeCheck({ ...code, expiresAt: now }, now)).toBe('expired');
+    expect(codeCheck({ ...code, revokedAt: now }, now)).toBe('invalid');
+    expect(codeCheck(null, now)).toBe('invalid');
+  });
+
+  it('are random, readable, and typed back loosely', () => {
+    const made = newAccessCode();
+    expect(made).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(new Set(Array.from({ length: 200 }, newAccessCode)).size).toBe(200);
+    const normalized = normalizeAccessCode(made);
+    expect(normalized).toBe(made.replace(/-/g, ''));
+    expect(normalizeAccessCode(` ${made.toLowerCase().replace(/-/g, ' ')} `)).toBe(normalized);
+    expect(normalizeAccessCode('O1IL-0000-0000')).toBe('011100000000');
+    expect(normalizeAccessCode('ABCD-EFGH-JKL')).toBeNull();
+    expect(normalizeAccessCode('ABCD-EFGH-JKLU')).toBeNull();
+    expect(hashAccessCode(normalized!)).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashAccessCode(normalized!)).not.toContain(normalized!.toLowerCase());
   });
 });
 

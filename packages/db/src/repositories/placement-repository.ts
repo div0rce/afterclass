@@ -5,6 +5,7 @@
 // rules → per-canvas sequence allocation → append → projection. So duplicate-safety, fairness and
 // ordering are all atomic with the append (docs/EVENT_SOURCING.md §9, DB-INV-4, docs/GAMEPLAY.md).
 import { randomBytes } from 'node:crypto';
+import { gameplay } from '@quad/core';
 import type { PrismaClient } from '../client.js';
 import { markGuildWeeks } from '../platform/shared.js';
 import { createGameplayRepository, type GameplayRepository } from './gameplay-repository.js';
@@ -1118,30 +1119,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         orderBy: { seq: 'asc' },
         select: { x: true, y: true, type: true, newColor: true, seq: true },
       });
-      const survivors = new Map<string, Array<{ seq: number; color: number }>>();
-      for (const e of events) {
-        const key = `${e.x},${e.y}`;
-        let stack = survivors.get(key);
-        if (!stack) {
-          stack = [];
-          survivors.set(key, stack);
-        }
-        if (e.type === 'PixelPlaced' && e.newColor !== null) stack.push({ seq: e.seq, color: e.newColor });
-        else if (e.type === 'PixelRolledBack') stack.pop();
-      }
-      const cells: SnapshotCellRow[] = [];
-      for (const [key, stack] of survivors) {
-        // stack is seq-ascending (pushed in order; only the tail is ever popped).
-        let chosen: { seq: number; color: number } | undefined;
-        for (const p of stack) {
-          if (p.seq <= seq) chosen = p;
-          else break;
-        }
-        if (chosen) {
-          const comma = key.indexOf(',');
-          cells.push({ x: Number(key.slice(0, comma)), y: Number(key.slice(comma + 1)), color: chosen.color });
-        }
-      }
+      const cells: SnapshotCellRow[] = gameplay.boardAt(gameplay.foldLog(events), seq);
       return { cells, seq };
     },
 
@@ -1154,14 +1132,9 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         orderBy: { seq: 'asc' },
         select: { type: true, newColor: true, seq: true, createdAt: true, actor: { select: { publicHandle: true } } },
       });
-      const stack: Array<{ color: number; seq: number; ownerHandle: string | null; placedAt: Date }> = [];
-      for (const e of events) {
-        if (e.type === 'PixelPlaced' && e.newColor !== null) {
-          stack.push({ color: e.newColor, seq: e.seq, ownerHandle: e.actor.publicHandle, placedAt: e.createdAt });
-        } else if (e.type === 'PixelRolledBack') {
-          stack.pop();
-        }
-      }
+      const stack = gameplay
+        .cellSurvivors(events)
+        .map((e) => ({ color: e.newColor, seq: e.seq, ownerHandle: e.actor.publicHandle, placedAt: e.createdAt }));
       // The stack is seq-ascending (pushed in order, only the tail is popped) — paginate by seq cursor.
       const cursor = query.cursor;
       const visible = cursor !== undefined ? stack.filter((s) => s.seq > cursor) : stack;
@@ -1476,13 +1449,8 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
           orderBy: { seq: 'asc' },
           select: { type: true, newColor: true, actorUserId: true },
         });
-        const stack: Array<{ color: number; owner: string }> = [];
-        for (const e of events) {
-          if (e.type === 'PixelPlaced' && e.newColor !== null) stack.push({ color: e.newColor, owner: e.actorUserId });
-          else if (e.type === 'PixelRolledBack') stack.pop();
-        }
-        const revertTo = stack.length >= 2 ? stack[stack.length - 2] : null;
-        const revertedColor = revertTo?.color ?? null;
+        const revertTo = gameplay.cellSurvivors(events).at(-2) ?? null;
+        const revertedColor = revertTo?.newColor ?? null;
         const last = await tx.pixelEvent.findFirst({ where: { canvasId }, orderBy: { seq: 'desc' }, select: { seq: true } });
         const seq = (last?.seq ?? 0) + 1;
         const event = await tx.pixelEvent.create({
@@ -1506,7 +1474,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         if (revertTo) {
           await tx.pixel.update({
             where: { canvasId_x_y: { canvasId, x, y } },
-            data: { color: revertTo.color, ownerUserId: revertTo.owner, lastEventId: event.id, seq, placedAt: event.createdAt },
+            data: { color: revertTo.newColor, ownerUserId: revertTo.actorUserId, lastEventId: event.id, seq, placedAt: event.createdAt },
           });
         } else {
           await tx.pixel.delete({ where: { canvasId_x_y: { canvasId, x, y } } });
@@ -1579,13 +1547,8 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         const cells: Array<{ x: number; y: number; color: number | null }> = [];
         for (const p of placed) {
           // Same replay as the single-cell rollback — honor intervening rollbacks per cell (seq order).
-          const stack: Array<{ color: number; owner: string }> = [];
-          for (const e of eventsByCell.get(`${p.x},${p.y}`) ?? []) {
-            if (e.type === 'PixelPlaced' && e.newColor !== null) stack.push({ color: e.newColor, owner: e.actorUserId });
-            else if (e.type === 'PixelRolledBack') stack.pop();
-          }
-          const revertTo = stack.length >= 2 ? stack[stack.length - 2] : null;
-          const revertedColor = revertTo?.color ?? null;
+          const revertTo = gameplay.cellSurvivors(eventsByCell.get(`${p.x},${p.y}`) ?? []).at(-2) ?? null;
+          const revertedColor = revertTo?.newColor ?? null;
           seq += 1;
           const event = await tx.pixelEvent.create({
             data: {
@@ -1607,7 +1570,7 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
           if (revertTo) {
             await tx.pixel.update({
               where: { canvasId_x_y: { canvasId, x: p.x, y: p.y } },
-              data: { color: revertTo.color, ownerUserId: revertTo.owner, lastEventId: event.id, seq, placedAt: event.createdAt },
+              data: { color: revertTo.newColor, ownerUserId: revertTo.actorUserId, lastEventId: event.id, seq, placedAt: event.createdAt },
             });
           } else {
             await tx.pixel.delete({ where: { canvasId_x_y: { canvasId, x: p.x, y: p.y } } });

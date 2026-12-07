@@ -59,7 +59,7 @@ Sanitized public default (§8); **no `DC3`** in any replay output (attribution i
 | Corrupt event | validate; skip/flag; integrity per `EVENT_SOURCING.md` §19 |
 
 ## 13. Testing Expectations
-Determinism (same inputs → same replay) · sanitized-vs-raw access · per-pixel/region correctness · jump-to-sequence accuracy · checkpoint correctness · no-`DC3` · renderer-feed contract.
+Determinism (same inputs → same replay; the replay check in `TESTING.md` §5.1 runs seeded command sequences against a reference model and shrinks any failure) · sanitized-vs-raw access · per-pixel/region correctness · jump-to-sequence accuracy · checkpoint correctness · no-`DC3` · renderer-feed contract.
 
 ## 14. Replay Invariants (`REPLAY-INV-*`)
 - **`REPLAY-INV-1`** Replay is derived from the log/projections; never a source of truth.

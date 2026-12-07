@@ -161,10 +161,29 @@ const FLAME_EDGE = FLAME.map((row, y) =>
   [...row].map((ch, x) => (ch === '#' && !(lit(x - 1, y) && lit(x + 1, y) && lit(x, y - 1) && lit(x, y + 1)) ? '#' : '.')).join(''),
 );
 
+/** Calls reload once the campus day has ended: on a timer, and when a tab hidden past it comes back. */
+export function watchDayEnd(endsAt: string, reload: () => void, doc: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> = document): () => void {
+  const end = Date.parse(endsAt);
+  const id = setTimeout(reload, Math.max(0, end - Date.now()) + 1000);
+  const back = (): void => {
+    if (doc.visibilityState === 'visible' && Date.now() >= end) reload();
+  };
+  doc.addEventListener('visibilitychange', back);
+  return () => {
+    clearTimeout(id);
+    doc.removeEventListener('visibilitychange', back);
+  };
+}
+
 /** The streak in the top bar: a flame with the day count inside, filled once there is a streak. */
 export function StreakFlame(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
+  const { reload } = streak;
+  // The bar never remounts between rooms, so the flame reloads itself when the campus day ends, and
+  // when the tab comes back (a sleeping laptop can miss the timer).
+  const endsAt = s?.endsAt;
+  useEffect(() => (endsAt ? watchDayEnd(endsAt, reload) : undefined), [endsAt, reload]);
   if (!s) return null;
   const on = s.current > 0;
   return (

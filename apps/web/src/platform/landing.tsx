@@ -11,6 +11,7 @@ import type { Lineup, ScheduledGame } from './games';
 import { Countdown } from './landing-client';
 import { LiveNow } from './live-client';
 import { Rivalry } from './rivalry';
+import { SlotLine } from './sponsor-line';
 
 /** Afterclass launches at Rutgers, so release dates are shown in campus time. */
 const CAMPUS_TZ = 'America/New_York';
@@ -54,6 +55,8 @@ function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: numbe
             Starts in <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} starts in`} />
           </p>
         )}
+        {/* The game card's slot: a labelled sponsor line, or one of ours (docs/SPONSORS.md). */}
+        <SlotLine slot="game" />
       </div>
     </section>
   );
