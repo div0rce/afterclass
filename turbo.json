@@ -21,11 +21,6 @@
       "dependsOn": ["^build", "db:generate"],
       "outputs": []
     },
-    "@quad/config#test": {
-      "dependsOn": ["^build", "db:generate"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/legal/**", "$TURBO_ROOT$/docs/adr/**"],
-      "outputs": []
-    },
     "test:integration": {
       "dependsOn": ["^build", "db:generate"],
       "passThroughEnv": ["DATABASE_URL", "REDIS_URL"],

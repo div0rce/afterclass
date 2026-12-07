@@ -52,6 +52,21 @@ describe('cash prize legal gate', () => {
     expect(cashPrizeClearance({ attorneyDetermination: sneaky, amendingAdr: ADR }, read).cleared).toBe(false);
   });
 
+  it('refuses out-of-range dates without throwing', () => {
+    for (const d of ['2027-13-01', '2027-01-32', '2027-00-10']) {
+      expect(cashPrizeClearance(both, files({ [DET]: DET_TEXT.replace('2027-01-15', d), [ADR]: ADR_TEXT })).cleared).toBe(false);
+    }
+  });
+
+  it('reads front matter written from the README template, comments included', () => {
+    const gate = (det: string): boolean => cashPrizeClearance(both, files({ [DET]: det, [ADR]: ADR_TEXT })).cleared;
+    const templated = DET_TEXT.replace('date: 2027-01-15', 'date: 2027-01-15          # the date counsel signed it')
+      .replace('scope: free-entry skill contests, NJ students', 'scope: "free-entry # skill contests" # what it covers');
+    expect(gate(templated)).toBe(true);
+    expect(gate(DET_TEXT.replace('A. Counsel, Esq.', '# TODO obtain signature'))).toBe(false);
+    expect(gate(DET_TEXT.replace('scope: free-entry skill contests, NJ students', 'scope: # TODO agree scope'))).toBe(false);
+  });
+
   it('clears only with a dated permitting determination and an amending ADR that cites it', () => {
     expect(cashPrizeClearance(both, files({ [DET]: DET_TEXT, [ADR]: ADR_TEXT }))).toEqual({ cleared: true, missing: [] });
     expect(cashPrizeClearance(both, files({ [DET]: DET_TEXT, [ADR]: ADR_TEXT.replace('§2.7 on', '§2.7. On') })).cleared).toBe(true);
