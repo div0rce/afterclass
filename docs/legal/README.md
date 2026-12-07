@@ -21,9 +21,9 @@ Neither exists today, and `manifest.json` names neither. That is the point: the 
 
 ## How it is checked
 
-- `cashPrizeClearance(manifest, read)` in `packages/config/src/legal.ts` is a pure function. Given the manifest and a way to read repo files, it returns `{ cleared, missing }`. It is cleared only when both documents above are present, well formed and named in the manifest. One without the other is refused.
+- `cashPrizeClearance(manifest, read)` in `packages/config/src/legal.ts` is a pure function. Given the manifest and a way to read repo files, it returns `{ cleared, missing }`. It is cleared only when both documents above are present, well formed and named in the manifest. One without the other is refused, and so is a path with `.` or `..` segments, so one file cannot stand in for both.
 - `CASH_PRIZES_CLEARED` in the same file is a literal, `false`. The API reads it, never the docs. Nothing reads `docs/` at runtime.
-- `packages/config/src/legal.test.ts` runs the function over the committed files and fails if `CASH_PRIZES_CLEARED` disagrees. So the literal cannot be flipped to `true` without the paperwork, and committing the paperwork forces a deliberate flip in the same PR.
+- `packages/config/src/legal.test.ts` runs the function over the committed files and fails if `CASH_PRIZES_CLEARED` disagrees. So the literal cannot be flipped to `true` without the paperwork, and committing the paperwork forces a deliberate flip in the same PR. `turbo.json` lists `docs/legal/**` and `docs/adr/**` as inputs of `@quad/config#test`, so a change to either reruns the test instead of replaying a cached pass.
 - `apps/api/src/platform/events.test.ts` fails if `PAID_EVENTS_ENABLED` is true while `CASH_PRIZES_CLEARED` is false.
 
 ## What clearing does not do

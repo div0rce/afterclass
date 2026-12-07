@@ -39,6 +39,12 @@ function realDate(s: string | undefined): boolean {
   return new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 }
 
+/** A plain repo path inside `dir`: no `..`, `.`, empty or backslash segments, so `docs/legal/../adr/x.md` cannot stand in for both documents. */
+function under(p: unknown, dir: string): string | null {
+  if (typeof p !== 'string' || !p.startsWith(dir) || p.includes('\\')) return null;
+  return p.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..') ? p : null;
+}
+
 /**
  * Cash prizes are cleared only when BOTH hold: the manifest names a dated attorney determination
  * under docs/legal/ whose front matter has a real `date`, an `attorney`, a `scope` and
@@ -48,8 +54,8 @@ function realDate(s: string | undefined): boolean {
 export function cashPrizeClearance(manifest: unknown, read: (repoPath: string) => string | null): { cleared: boolean; missing: string[] } {
   const missing: string[] = [];
   const m = (manifest ?? {}) as Partial<Record<keyof LegalManifest, unknown>>;
-  const det = typeof m.attorneyDetermination === 'string' && m.attorneyDetermination.startsWith('docs/legal/') ? m.attorneyDetermination : null;
-  const adr = typeof m.amendingAdr === 'string' && m.amendingAdr.startsWith('docs/adr/') ? m.amendingAdr : null;
+  const det = under(m.attorneyDetermination, 'docs/legal/');
+  const adr = under(m.amendingAdr, 'docs/adr/');
 
   const detText = det ? read(det) : null;
   const fm = detText ? frontMatter(detText) : null;
@@ -65,7 +71,7 @@ export function cashPrizeClearance(manifest: unknown, read: (repoPath: string) =
   if (!adrText) {
     missing.push('amending ADR');
   } else {
-    if (!/ADR-0011/.test(adrText) || !/§\s*2\.7/.test(adrText)) missing.push('ADR amends ADR-0011 §2.7');
+    if (!/\bADR-0011\b/.test(adrText) || !/§\s*2\.7(?!\.?\d)/.test(adrText)) missing.push('ADR amends ADR-0011 §2.7');
     if (!det || !adrText.includes(det)) missing.push('ADR cites the determination path');
   }
   return { cleared: missing.length === 0, missing };

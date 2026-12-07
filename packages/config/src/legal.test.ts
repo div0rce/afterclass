@@ -38,12 +38,23 @@ describe('cash prize legal gate', () => {
     expect(gate(DET_TEXT.replace(/^---\n/, ''))).toBe(false);
     expect(gate(DET_TEXT, ADR_TEXT.replace(DET, 'the attorney letter'))).toBe(false);
     expect(gate(DET_TEXT, ADR_TEXT.replace('§2.7', '§2.3'))).toBe(false);
+    expect(gate(DET_TEXT, ADR_TEXT.replace('§2.7', '§2.71'))).toBe(false);
+    expect(gate(DET_TEXT, ADR_TEXT.replace('§2.7', '§2.7.1'))).toBe(false);
+    expect(gate(DET_TEXT, ADR_TEXT.replace('ADR-0011', 'ADR-00110'))).toBe(false);
     const elsewhere = 'notes/det.md';
     expect(cashPrizeClearance({ attorneyDetermination: elsewhere, amendingAdr: ADR }, files({ [elsewhere]: DET_TEXT, [ADR]: ADR_TEXT.replace(DET, elsewhere) })).cleared).toBe(false);
   });
 
+  it('refuses one file standing in for both through a relative path', () => {
+    const sneaky = 'docs/legal/../adr/0099-cash-prizes.md';
+    const both = `${DET_TEXT}\nAmends ADR-0011 §2.7, see \`${sneaky}\`.\n`;
+    const read = files({ [sneaky]: both, [ADR]: both });
+    expect(cashPrizeClearance({ attorneyDetermination: sneaky, amendingAdr: ADR }, read).cleared).toBe(false);
+  });
+
   it('clears only with a dated permitting determination and an amending ADR that cites it', () => {
     expect(cashPrizeClearance(both, files({ [DET]: DET_TEXT, [ADR]: ADR_TEXT }))).toEqual({ cleared: true, missing: [] });
+    expect(cashPrizeClearance(both, files({ [DET]: DET_TEXT, [ADR]: ADR_TEXT.replace('§2.7 on', '§2.7. On') })).cleared).toBe(true);
   });
 
   it('matches the paperwork committed in this repo', () => {
