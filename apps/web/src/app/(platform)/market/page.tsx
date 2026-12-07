@@ -341,7 +341,7 @@ export default function MarketPage(): ReactElement {
   return (
     <Room
       room="market"
-      lede={`Trade Workshop items drawn at your school, for tickets. The house keeps ${data ? pct(data.rules.feeBps) : 'a share'} of each sale. Tickets cannot be bought or cashed out.`}
+      lede={`Trade Workshop items drawn at your school, for tickets. The house keeps ${data ? pct(data.rules.feeBps) : 'a share'} of each sale. Tickets are not sold on their own and cannot be cashed out.`}
       aside={
         player ? (
           <div className="sh-purse">
