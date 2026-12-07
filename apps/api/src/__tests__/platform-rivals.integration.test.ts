@@ -93,6 +93,20 @@ describe('rival pushes', () => {
     expect(mailTo(ana)).toHaveLength(1);
   });
 
+  it('sends nothing for a day on a campus break, and does not save it for later', async () => {
+    at('2026-11-25T15:00:00Z'); // the Wednesday before Thanksgiving recess
+    await paint(ana, row(0, 10));
+    await paint(ben, row(1, 3));
+    at('2026-11-26T15:00:00Z'); // Thanksgiving: ben paints over all 10 of ana's pixels and passes her
+    await paint(ben, row(0, 10));
+    at('2026-11-27T01:00:00Z'); // an hour after the day closed, during the recess
+    await run();
+    at('2026-11-27T02:00:00Z');
+    await run();
+    expect(await rivalLines(ana)).toHaveLength(0);
+    expect(world.mail.messages).toHaveLength(0);
+  });
+
   it('stays quiet below the threshold, and when the day is no longer fresh', async () => {
     await monday();
     at('2026-12-08T15:00:00Z');
@@ -241,6 +255,16 @@ describe('campus rivalry', () => {
     expect(mine?.text).toContain('2. Other U: 4 points from 1 player');
     expect(mine?.text).toContain('You scored 5 of Rutgers');
     expect(mine?.headers?.['List-Unsubscribe']).toContain('/api/v1/email/unsubscribe?token=');
+  });
+
+  it('skips the weekly email on a campus that is on a break, and still sends it elsewhere', async () => {
+    at('2026-12-21T15:00:00Z'); // finals week
+    await paint(ana, row(0, 5));
+    await elsewhere('ola', 4, '2026-12-21');
+    at('2026-12-28T02:00:00Z'); // the Monday after, in Rutgers' winter break
+    await run();
+    expect(mailTo(ana)).toHaveLength(0);
+    expect(world.mail.messages.map((m) => m.to)).toEqual(['ola@other.example']);
   });
 });
 

@@ -67,8 +67,9 @@ The rules are data (`LIVEOPS_RULES`), and the staff room reads the same rules:
   Every sender of a rival or promotional push calls it before queueing one and drops (not delays) what
   it refuses: a push about a rivalry is stale after a week away. Sign-in mail, receipts, verification
   codes and replies to something the player did are not pushes and never ask. Summer is not quiet:
-  summer-session students are on campus. No rival or promotional sender exists on `main` yet; the
-  first one (rival pushes, roadmap item 19) wires this in with its own test.
+  summer-session students are on campus. The rival pushes and the weekly campus email
+  (`NOTIFICATIONS.md` §12) call it: a campus-day on a break is marked done unsent, and a campus on a
+  break gets no weekly email while other campuses still do.
 - **This term.** `currentAcademicTerm(tenantId, now)` (over `platform.academicTermAt`) is the one
   answer for anything that runs by term, such as a season or an ambassador's term: a fall or spring
   term from local midnight of its first day to local midnight of the next fall or spring term's first
