@@ -100,6 +100,7 @@ model User {
   wallet            Wallet?
   streak            Streak?
   rivalNotices      RivalNotice[]
+  releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
   inventory         InventoryItem[]
@@ -532,6 +533,21 @@ model RivalRun {
 
   @@id([kind, scope, period])
   @@map("rival_runs")
+}
+
+// One release alert per player per game (docs/NOTIFICATIONS.md §13): taken before anything is sent.
+model ReleaseAlert {
+  gameId    String    @map("game_id")
+  userId    String    @map("user_id")
+  releaseAt DateTime  @map("release_at")
+  emailedAt DateTime? @map("emailed_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, userId])
+  @@index([userId])
+  @@map("release_alerts")
 }
 
 // Append-only ticket ledger (DB triggers reject UPDATE/DELETE). Every balance change is one row, and

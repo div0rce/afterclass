@@ -170,11 +170,11 @@ function Messages({ player }: { readonly player: Player }): ReactElement {
           <input
             type="checkbox"
             checked={player.consents.releaseEmail}
-            onChange={(e) => void save({ consents: { releaseEmail: e.target.checked } }, e.target.checked ? 'You will get an email when a game comes out.' : 'No more release emails.')}
+            onChange={(e) => void save({ consents: { releaseEmail: e.target.checked } }, e.target.checked ? 'You will hear when a game comes out.' : 'No more new-game alerts.')}
           />
           <span>
-            Email me when a new game comes out
-            <small>One short email a week, at most. Sign-in links are sent either way.</small>
+            Tell me when a new game comes out
+            <small>One notification and one email per new game, never during a break. Sign-in links are sent either way.</small>
           </span>
         </label>
         {MAIL.map((m) => (
