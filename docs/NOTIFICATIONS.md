@@ -131,8 +131,8 @@ A rival or promotional push (text, email or in-app) is not sent while the campus
 `promoPushesAllowed(tenantId, now)` in `@quad/config` says no during Thanksgiving, winter and spring
 breaks (`LIVEOPS.md` §3). Each such sender asks before queueing and drops what it refuses. Game
 reminders, social texts, verification codes and STOP/START/HELP replies are not promotional and do
-not ask. Nothing sends a promotional text yet (`weeklyRelease` has no caller); the first sender of a
-`release` text or a rival push wires this check in, with a test.
+not ask. Rival pushes and the weekly campus email ask (§12). Nothing sends a promotional text yet
+(`weeklyRelease` has no caller); the first sender of a `release` text wires this check in, with a test.
 
 ### Social texts
 
@@ -373,6 +373,9 @@ points. When fewer than two campuses scored, the standing is empty and **no week
   serverless export has no timer and sends nothing.
 - A day's pushes go out only within 6 hours of the day closing (7 PM to 1 AM in New Brunswick); the
   weekly email only on the first day of the new week. A pass that comes later sends nothing stale.
+- **Not on a break:** a campus-day on a LiveOps break (`promoPushesAllowed`, §Breaks) is marked done
+  without sending, so nothing is saved for after the break; the weekly email skips a campus that is on
+  a break when the week closes and still goes to the others.
 - **Once per period, whatever happens:** a `rival_notices` row (player, `daily` or `weekly`, period)
   is inserted before anything is sent, with the inbox line in the same transaction. A second pass, a
   second server, or a pass that crashed and ran again finds the row and sends nothing. The email is
