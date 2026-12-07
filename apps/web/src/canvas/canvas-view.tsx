@@ -296,16 +296,17 @@ function mergePlacementFeeds(
   return merged;
 }
 
-async function fetchRecentPlacementFeed(paletteKey: string): Promise<readonly PlacementFeedEntry[]> {
+/** The server's newest placements (rollbacks already left out), or null when they could not be read. */
+async function fetchRecentPlacementFeed(paletteKey: string): Promise<readonly PlacementFeedEntry[] | null> {
   try {
     const res = await fetch(apiPath('/api/v1/canvas/current/placements/recent?limit=5'));
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const body = (await res.json()) as unknown;
     return isCanvasRecentPlacementsResponse(body)
       ? body.data.map((entry) => feedEntryFromRecentPlacement(entry, paletteKey))
-      : [];
+      : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -531,13 +532,25 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
     setPlacementFeed((items) => [entry, ...items.filter((item) => item.id !== entry.id)].slice(0, 5));
   }, []);
 
+  // A moderator's rollback can take a listed placement off the canvas. The server's list already leaves
+  // it out (docs/MODERATION.md §9), so take that list as the truth, keeping only live placements newer
+  // than its newest one.
+  const refreshFeedAfterRollback = useCallback((paletteKey: string) => {
+    void fetchRecentPlacementFeed(paletteKey).then((entries) => {
+      if (!entries) return;
+      const newest = entries[0] ? Number(entries[0].id) : Infinity;
+      setPlacementFeed((items) => [...items.filter((item) => Number(item.id) > newest), ...entries].slice(0, 5));
+      if (entries.length === 0) writeStoredPlacementFeed([]);
+    });
+  }, []);
+
   useEffect(() => {
     if (!dims) return undefined;
     let active = true;
     const refresh = (): void => {
       hydrateStoredPlacementFeed();
       void fetchRecentPlacementFeed(dims.palette).then((entries) => {
-        if (active && entries.length > 0) {
+        if (active && entries && entries.length > 0) {
           setPlacementFeed((items) => mergePlacementFeeds(entries, mergePlacementFeeds(items, readStoredPlacementFeed())));
         }
       });
@@ -582,6 +595,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
         setLoadState('ready');
       },
       onPlacement: (message, ctx) => addPlacementToFeed(message, ctx.palette),
+      onRollback: (ctx) => refreshFeedAfterRollback(ctx.palette),
       onGame: onGameMessage,
     });
     clientRef.current = client;
@@ -592,7 +606,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
       client.stop();
       clientRef.current = null;
     };
-  }, [addPlacementToFeed, onGameMessage]);
+  }, [addPlacementToFeed, refreshFeedAfterRollback, onGameMessage]);
 
   // Quick-look: the current cell's owner + time, lighter than the click-to-open history. On desktop it
   // follows the pointer (hover); on every device a selected cell shows the same quick-look line (so touch

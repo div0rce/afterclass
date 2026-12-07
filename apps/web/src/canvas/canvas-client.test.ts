@@ -377,6 +377,31 @@ describe('CanvasClient', () => {
     expect(client.buffer?.colorAt(0, 0)).toBe(-1);
   });
 
+  it('tells the screen when a rollback lands, so its feed can drop the placement (MODERATION.md §9)', async () => {
+    const socket = fakeSocket();
+    const rollbacks: string[] = [];
+    const client = new CanvasClient({
+      fetchMeta: () => Promise.resolve(meta),
+      fetchSnapshot: () => Promise.resolve(emptySnapshot),
+      openSocket: () => socket,
+      onUpdate: () => undefined,
+      onRollback: (ctx) => rollbacks.push(ctx.palette),
+    });
+    const started = client.start();
+    await nextTurn();
+    acknowledge(socket);
+    await started;
+    const send = (message: unknown): void => socket.onmessage?.({ data: JSON.stringify(message) });
+    send({ type: 'PixelPlaced', at: { x: 1, y: 1 }, color: 2, seq: 1 });
+    expect(rollbacks).toEqual([]);
+    send({ type: 'PixelRolledBack', at: { x: 1, y: 1 }, seq: 2 });
+    expect(rollbacks).toEqual(['default']);
+    send({ type: 'PixelRolledBack', at: { x: 1, y: 1 }, seq: 2 }); // a replayed delta is not a new rollback
+    expect(rollbacks).toEqual(['default']);
+    send({ type: 'RegionRolledBack', region: { x1: 0, y1: 0, x2: 1, y2: 1 } });
+    expect(rollbacks).toEqual(['default', 'default']);
+  });
+
   it('hands game messages to the screen without touching the buffer, and drops malformed ones', async () => {
     const socket = fakeSocket();
     const seen: string[] = [];
