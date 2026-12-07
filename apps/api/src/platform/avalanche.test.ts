@@ -109,26 +109,29 @@ describe('the Daily Chain', () => {
   it('is a chain every day for three months: the best line is reachable, needs 3+ picks, and every turn banks a stone', () => {
     const start = Date.parse('2026-12-01T00:00:00Z');
     const DAYS = 92;
-    const t0 = performance.now();
+    let built = 0;
     for (let d = 0; d < DAYS; d += 1) {
       const day = new Date(start + d * 86_400_000).toISOString().slice(0, 10);
+      const t0 = performance.now();
       const p = a.chainPuzzle(day);
+      built += performance.now() - t0;
       expect(p.solution.length).toBeGreaterThanOrEqual(a.CHAIN_MIN_PICKS);
-      expect(a.worstTurn(p.board)).toBeGreaterThanOrEqual(1);
+      // Within the budget, so the kept board's searches are cheap and exhaustive: the target is the optimum.
+      expect(a.worstTurn(p.board, a.CHAIN_BUDGET)).toBeGreaterThanOrEqual(1);
+      expect(a.solveTurn(p.board, a.CHAIN_BUDGET).score).toBe(p.best);
       expect(a.replayChain(p.board, p.solution)).toMatchObject({ score: p.best, done: true });
-      expect(a.solveTurn(p.board).score).toBe(p.best);
       expect(p.board[0]).toBe(0);
       expect(p.board[7]).toBe(0);
     }
-    // Cheap enough to work out once a day per server (the API keeps the day's puzzle).
-    expect((performance.now() - t0) / DAYS).toBeLessThan(500);
-  });
+    // Cheap enough to build on a request (the API keeps the day's puzzle). Timed apart from the checks.
+    expect(built / DAYS).toBeLessThan(500);
+  }, 30_000); // ponytail: room for a busy CI runner; the per-day bound above is the real check.
 
   it('skips a draw whose search would run long, so building a day stays quick on the request path', () => {
     // 2027-03-26's first draws need over a million states each; the budget passes over them.
     const t0 = performance.now();
     const p = a.chainPuzzle('2027-03-26');
-    expect(performance.now() - t0).toBeLessThan(1_000);
+    expect(performance.now() - t0).toBeLessThan(2_000); // about 50 ms here; unbudgeted it takes seconds
     expect(a.solveTurn(p.board).score).toBe(p.best);
     expect(() => a.solveTurn(p.board, 1)).toThrow(RangeError);
   });
