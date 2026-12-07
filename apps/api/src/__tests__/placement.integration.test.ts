@@ -1566,6 +1566,31 @@ describe("a player's Quad numbers (what their Afterclass profile shows)", () => 
   });
 });
 
+describe('feeds honour moderation rollbacks', () => {
+  it('leaves a rolled-back placement out of the canvas feed, friends activity and the profile', async () => {
+    const s = await seed({ tenantId: 'ten_rutgers', handle: 'alice' });
+    const t = { id: 'ten_rutgers' as const, palette: 'default' };
+    const bob = await prisma.user.create({ data: { email: 'bob@example.edu', publicHandle: 'bob', displayName: 'Bob', status: 'active' } });
+    await prisma.membership.create({ data: { tenantId: s.tenantId, userId: bob.id, role: 'participant', status: 'active' } });
+    await prisma.friendship.create({ data: { tenantId: s.tenantId, requesterUserId: s.userId, addresseeUserId: bob.id, status: 'accepted' } });
+    const asBob = { ...principal(s), userId: bob.id as domain.UserId };
+    await placePixel(deps(0), principal(s), t, { x: 0, y: 0, color: 1, idempotencyKey: 'fa1' });
+    await placePixel(deps(0), asBob, t, { x: 0, y: 0, color: 2, idempotencyKey: 'fb1' }); // bob paints over alice
+    await placePixel(deps(0), asBob, t, { x: 1, y: 1, color: 3, idempotencyKey: 'fb2' });
+    await placePixel(deps(0), asBob, t, { x: 2, y: 2, color: 4, idempotencyKey: 'fb3' });
+    const mod = { tenantId: s.tenantId, canvasId: s.canvasId, actorUserId: s.userId, reason: 'vandalism' };
+    expect((await repo.rollbackPixel({ ...mod, x: 0, y: 0, idempotencyKey: 'feed-rb-1' })).kind).toBe('rolledBack');
+    expect((await repo.rollbackRegion({ ...mod, x1: 2, y1: 2, x2: 2, y2: 2, idempotencyKey: 'feed-rb-2' })).kind).toBe('rolledBack');
+
+    const cells = (rows: ReadonlyArray<{ x: number; y: number; color: number }>) => rows.map((r) => `${r.x},${r.y}:${r.color}`);
+    // The canvas shows alice's pixel again at 0,0 and nothing at 2,2; the feeds agree.
+    expect(cells(await repo.listRecentCanvasPlacements(s.canvasId, 10))).toEqual(['1,1:3', '0,0:1']);
+    expect(cells(await repo.friendActivity(s.tenantId, s.userId, 10))).toEqual(['1,1:3']);
+    const profile = await repo.getProfileByUserId(s.tenantId, bob.id);
+    expect(cells(profile?.recentPlacements ?? [])).toEqual(['1,1:3']);
+  });
+});
+
 describe('rate limiting (HTTP)', () => {
   it('blocks placement writes past the budget with 429 RATE_LIMITED', async () => {
     const s = await seed({ tenantId: 'ten_rutgers' });

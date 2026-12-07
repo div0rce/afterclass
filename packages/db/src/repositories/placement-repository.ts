@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import { gameplay } from '@quad/core';
 import type { PrismaClient } from '../client.js';
-import { markGuildWeeks } from '../platform/shared.js';
+import { markGuildWeeks, rolledBackPlacementIds } from '../platform/shared.js';
 import { createGameplayRepository, type GameplayRepository } from './gameplay-repository.js';
 
 /** The tenant's current (active) canvas. */
@@ -638,8 +638,9 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
   };
 
   const recentPlacements = async (tenantId: string, userId: string): Promise<ProfileRecentPlacementRow[]> => {
+    const rolledBack = await rolledBackPlacementIds(prisma, { tenantId });
     const events = await prisma.pixelEvent.findMany({
-      where: { tenantId, actorUserId: userId, type: 'PixelPlaced', x: { not: null }, y: { not: null }, newColor: { not: null } },
+      where: { tenantId, actorUserId: userId, type: 'PixelPlaced', x: { not: null }, y: { not: null }, newColor: { not: null }, id: { notIn: rolledBack } },
       orderBy: { createdAt: 'desc' },
       take: 4,
       select: {
@@ -813,8 +814,9 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
     },
 
     async listRecentCanvasPlacements(canvasId, limit) {
+      const rolledBack = await rolledBackPlacementIds(prisma, { canvasId });
       const rows = await prisma.pixelEvent.findMany({
-        where: { canvasId, type: 'PixelPlaced', x: { not: null }, y: { not: null }, newColor: { not: null } },
+        where: { canvasId, type: 'PixelPlaced', x: { not: null }, y: { not: null }, newColor: { not: null }, id: { notIn: rolledBack } },
         orderBy: { seq: 'desc' },
         take: limit,
         select: {
@@ -1878,8 +1880,9 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
       });
       const friendIds = edges.map((e) => (e.requesterUserId === userId ? e.addresseeUserId : e.requesterUserId));
       if (friendIds.length === 0) return [];
+      const rolledBack = await rolledBackPlacementIds(prisma, { canvasId: canvas.id });
       const events = await prisma.pixelEvent.findMany({
-        where: { canvasId: canvas.id, type: 'PixelPlaced', actorUserId: { in: friendIds }, x: { not: null }, y: { not: null } },
+        where: { canvasId: canvas.id, type: 'PixelPlaced', actorUserId: { in: friendIds }, x: { not: null }, y: { not: null }, id: { notIn: rolledBack } },
         orderBy: { seq: 'desc' },
         take: Math.max(1, Math.min(limit, 50)),
         select: { x: true, y: true, newColor: true, createdAt: true, actor: { select: { publicHandle: true } } },
