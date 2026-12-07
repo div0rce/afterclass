@@ -49,6 +49,7 @@ not your school, and we have no access to your education records.
 | **Quad: your game state** (charges, power-ups held and used, shields you place) | Quad's arcade rules | Shields show on the board to everyone. The rest stays on the server |
 | **Quad: stats from your placements** (pixels placed per day, streaks, pixels still standing, favourite colour) | Profiles and scoreboards | Pixels placed and still standing: on Quad's public scoreboards (everyone). Streaks and favourite colour: as your profile setting allows |
 | **Reports you file** | Moderation | A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it |
+| **Market listings and sales**: each item you list, its price and fee, when it was listed and closed, its status, and who bought it; whether your account and a trading partner look linked (the identity key and invites we already hold, compared at the moment of a buy, never stored as a result) | The market: showing listings, settling sales, the daily limits and the self-trade and linked-account checks (see `WORKSHOP.md` §8) | An open listing: players at your school, with your handle. Your listings and what they earned: you. Who bought from you: not shown to you; staff at your school and the operator see both sides |
 | **Moderation and staff actions about you** (suspensions, bans, removals from scoreboards, ticket changes, item removals) | Keeping Afterclass safe and staff accountable | Staff. A reason for a ticket change also shows in your ticket history |
 | **How you found Afterclass**: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped | Growth measurement (see §2) | The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly |
 | **Visit and invite-link counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter's invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor's or player's account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens and shares; visits are not tied to a school, so only the operator sees them |
@@ -81,7 +82,7 @@ Only to run Afterclass and its games:
 - texting you what you switched on, if you added a mobile number;
 - emailing you, at most once a day, when players pass you on Quad's weekly board or paint over your pixels, and once a week the campus standing, unless you turn these off;
 - showing the games, your profile and player card, and the scoreboards;
-- running tickets, the shop, your locker, achievements and the Workshop;
+- running tickets, the shop, your locker, achievements, the Workshop and the market;
 - running friends, guilds, events and invites, and paying their rewards;
 - running Afterclass+: knowing who subscribes and until when, paying its monthly tickets, and the 18+ check;
 - running the store: delivering a starter pack, season pass or drop once it is paid, keeping a drop's stock true,
@@ -157,6 +158,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **A number that replied STOP:** kept on a stop list until that phone texts START, so the stop is
   honored even if the number is removed from the account.
 - **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
+- **Market listings and sales:** kept with the item, permanently, because they are the record of a trade the ticket history points to.
 - **Your streak:** kept with your account, one record that each play overwrites.
 - **Ambassador applications, including the reason you wrote:** kept with your account, one record per term.
   A staff decision about one is also on the staff record (see below).
@@ -214,14 +216,14 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
     found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador
     applications, and your 18+ confirmation;
-  - remove you from friends and your guild;
+  - remove you from friends and your guild, and take down your open market listings;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
     the staff log: an entry about you keeps the handle you had when the action was taken, because that
     log can't be edited.
 
   Some records stay, tied to that anonymous label instead of you, because they can't be deleted or other
   players depend on them: Quad pixels and the canvas archive (a shared artwork other people built on), your
-  ticket history, guild histories, event results, invite records, your text consent record (including its
+  ticket history, market sales, guild histories, event results, invite records, your text consent record (including its
   IP addresses), the stop list, and the moderation and staff logs. Workshop items you made stay in buyers'
   lockers unless staff hide them everywhere or refund the buyers.
 - **Questions or a copy of your data:** email **hello@afterclass.lol**.

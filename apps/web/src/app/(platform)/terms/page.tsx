@@ -132,11 +132,12 @@ export default function TermsPage(): React.ReactElement {
             <strong>Tickets</strong> are points you earn, for example by playing, setting up your account, finishing
             a game&apos;s tutorial, inviting friends or being invited, unlocking achievements, winning events and
             selling Workshop items, and on the season&apos;s free track (<a href="#store">§6b</a>). You spend them in the
-            shop and to found a guild.
+            shop, on the market (<a href="#market">§7a</a>) and to found a guild.
           </li>
           <li>
             <strong>Tickets have no cash value.</strong> You can&apos;t buy them on their own, sell them, give them to
-            another player or cash them out. Afterclass sells Afterclass+ (<a href="#plus">§6a</a>) and the store&apos;s
+            another player or cash them out. They pass between players only as the price of a market sale
+            (<a href="#market">§7a</a>). Afterclass sells Afterclass+ (<a href="#plus">§6a</a>) and the store&apos;s
             starter pack, season pass and limited drops (<a href="#store">§6b</a>); some of those include tickets. Events
             are free and have no cash prizes.
           </li>
@@ -146,7 +147,8 @@ export default function TermsPage(): React.ReactElement {
           </li>
           <li>We set every price and every reward, and we may change them at any time.</li>
           <li>
-            <strong>Items are tied to your account.</strong> They can&apos;t be traded or resold. Some are limited in
+            <strong>Items are tied to your account.</strong> They can&apos;t be traded or resold, except Workshop items
+            on the market (<a href="#market">§7a</a>). Some are limited in
             number or time. An item we retire from the shop stays yours. An item removed by moderation disappears from
             your locker and your card.
           </li>
@@ -298,6 +300,44 @@ export default function TermsPage(): React.ReactElement {
           <li>Any signed-in player can report a shop item, for example for copying someone else&apos;s work.</li>
         </ul>
 
+        <h2 id="market">7a. The market</h2>
+        <ul>
+          <li>
+            You can list a Workshop item you own, made at your school, for a fixed price in tickets, and buy other
+            players&apos; listings. Nothing on the market is ever priced in or paid out as money. First-party shop
+            items, prizes and rewards can&apos;t be listed.
+          </li>
+          <li>
+            <strong>The house fee.</strong> Each sale pays the seller the price minus a house fee, shown on the listing
+            before you list (10% today, rounded up to a whole ticket). The fee is fixed when you list. The buyer pays the
+            listed price and nothing more. The fee is removed from circulation; nobody receives it.
+          </li>
+          <li>
+            <strong>Escrow.</strong> While an item is listed you can&apos;t wear it or list it twice. You can take a
+            listing down any time before it sells, and the item is yours to wear again. A sale moves the buyer&apos;s
+            tickets, the fee and the item in one step, so it either happens completely or not at all. Sales are final.
+          </li>
+          <li>
+            <strong>Limits.</strong> Prices are from 10 to 5,000 tickets. Each account may start up to 10 listings and
+            make up to 20 buys a day (UTC). An account can trade 7 days after it is created. We may change these numbers.
+          </li>
+          <li>
+            <strong>No self-trades or linked trades.</strong> You can&apos;t buy your own listing. Accounts that look
+            like the same person (two addresses of one student) or that invited one another in the last 30 days
+            can&apos;t trade with each other. Moving tickets between your own accounts or to a friend through the market
+            is farming (§4).
+          </li>
+          <li>Your username is shown on your listings to players at your school. A buyer&apos;s username isn&apos;t shown to the seller.</li>
+          <li>
+            Staff may hold (freeze) a listing while they look at it, release it, or take it down. A held listing
+            can&apos;t be bought or withdrawn. If an item is hidden by moderation its listings end and each seller keeps
+            their copy. When staff take an item down and refund its buyers, that refunds shop purchases only: a copy
+            bought on the market isn&apos;t refunded automatically. Staff may reverse or adjust tickets from a sale that
+            broke these Terms.
+          </li>
+          <li>The original creator earns nothing from a resale today.</li>
+        </ul>
+
         <h2>8. Friends, guilds, events, invites and scoreboards</h2>
         <ul>
           <li>
@@ -353,6 +393,7 @@ export default function TermsPage(): React.ReactElement {
           <li>suspend or ban accounts at a school. A suspension lasts until staff lift it, and it signs you out everywhere;</li>
           <li>remove a player from scoreboards;</li>
           <li>approve, reject, take down or hide Workshop items, and refund buyers;</li>
+          <li>hold, release or take down market listings;</li>
           <li>grant or remove tickets;</li>
           <li>suspend, restore or disband guilds, and forfeit or disqualify event entries;</li>
           <li>turn off Quad&apos;s arcade rules, or freeze a canvas in an emergency. A frozen canvas can&apos;t be reopened.</li>
