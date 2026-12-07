@@ -46,7 +46,7 @@ before API version 2025-03-31, on its items since) and the invoice's subscriptio
   └──── success_url /plus?checkout=done ◀──────── Stripe ──┤
                                                            │ webhook events
         POST /api/v1/plus/webhook ◀────────────────────────┘
-          verify signature → claim event id → GET /v1/subscriptions/{id} → store → pay the month once
+          verify signature → lock the subscription → GET /v1/subscriptions/{id} → store + record event id → pay once
 ```
 
 1. `GET /api/v1/plus` shows the price **read from Stripe** (`GET /v1/prices/{STRIPE_PRICE_PLUS_MONTHLY}`,
@@ -65,9 +65,9 @@ before API version 2025-03-31, on its items since) and the invoice's subscriptio
 
 Refused before Stripe is called: not signed in (401), not configured or no readable price (503), the
 18+ box not ticked (403 for `adult: false`, 422 for no answer), a load-test account (403), already a
-subscriber (409), or a subscription whose renewal failed and is still open (`past_due` or `unpaid`, 409:
+subscriber (409), or a subscription that can still charge them (`past_due`, `unpaid` or `paused`, 409:
 it is fixed or cancelled with Manage subscription, so nobody pays for two subscriptions; the page hides
-Subscribe in that state). A Stripe failure is 502 "Nothing was charged".
+Subscribe in that state, and `me.billing` says so). A Stripe failure is 502 "Nothing was charged".
 
 ## 4. The 18+ gate (milestone 25)
 
@@ -88,15 +88,22 @@ free becomes paid-only for anyone.
    either way. Anything else is 400 and nothing is stored.
 2. **Which events.** `checkout.session.completed`, `customer.subscription.*` and `invoice.*` are
    handled; any other type is acknowledged and ignored.
-3. **Idempotent per event id.** The event id is inserted into `stripe_events`; one already there is
-   acknowledged and skipped. If handling fails, the id is removed again so Stripe's retry is processed.
+3. **Idempotent per event id, one subscription at a time.** Each event is handled in one database
+   transaction that first takes a lock on its subscription id (`pg_advisory_xact_lock`), then skips an
+   event id already in `stripe_events`, reads the subscription from Stripe, stores it and pays any grant,
+   and records the event id last. Two events about one subscription therefore run one after the other, so
+   an older read can never be written over a newer one. A crash or a Stripe outage part-way rolls it all
+   back, the id included, so Stripe's redelivery is handled in full. An event naming no subscription is
+   just recorded.
 4. **The event is a prompt, Stripe is the truth.** The handler finds the subscription id in the event,
    reads the subscription fresh from Stripe (`GET /v1/subscriptions/{id}?expand[]=latest_invoice`) and stores it as Stripe has it
    now. Events that arrive late or out of order therefore cannot roll a subscription back. If Stripe does
    not answer, the webhook answers 503 and Stripe retries.
 5. **Store.** `plus_subscriptions` keeps, per Stripe subscription: the player, the customer id, Stripe's
-   status, the current period's start and end, and whether it ends at the period's close
-   (`cancel_at_period_end`, or `cancel_at` for flexible billing). A subscription naming no account here is
+   status, the current period's start and end, whether it ends at the period's close
+   (`cancel_at_period_end`, or `cancel_at` for flexible billing), and what it renews at (its own item's
+   price, so changing `STRIPE_PRICE_PLUS_MONTHLY` for new subscribers does not change what an existing
+   subscriber is told; the page leaves the amount out if Stripe did not give one). A subscription naming no account here is
    logged and ignored.
 6. **The monthly grant.** When the stored status is `active`, the subscription's latest invoice is `paid`
    and the period has not ended, the player is
@@ -113,6 +120,12 @@ free becomes paid-only for anyone.
 subscriptions has status `active` or `trialing` **and** its current period ends after now. `past_due`,
 `unpaid`, `canceled`, `incomplete` and `paused` are not entitled. A cancelled subscription stays entitled
 to the end of the month paid for, because Stripe keeps it `active` with `cancel_at_period_end` until then.
+
+**A ban ends the billing** (TERMS.md §6). A banned player can no longer sign in to reach the portal, so
+a timed pass (`runPlusSweep`, every minute) finds every subscription that can still charge a player
+banned on any campus and cancels it with Stripe (`DELETE /v1/subscriptions/{id}`: now, no refund, as the
+Terms say), then stores Stripe's view. If Stripe does not answer, it stays on the list and the next pass
+tries again; if Stripe says it already ended, its current view is stored instead.
 
 **Cancel is as easy as subscribe** (ADR-0015 rule 3): the **Manage subscription** button sits on the same
 `/plus` page. `POST /api/v1/plus/portal` creates a Stripe Customer Portal session for the player's own
@@ -174,7 +187,9 @@ portal and webhook routes answer 503. Ticket and frame amounts are in the reward
   and with an unreadable price; the price follows Stripe; the 18+ refusal stores nothing; the attestation
   is stored with its time; signature refusals store nothing; replays of an event id and other events about
   the same period pay once; renewals pay again; a renewal whose invoice is still a draft pays nothing until
-  it is paid; a failed renewal pays nothing, is not entitled and refuses a second checkout; cancel
+  it is paid; a failed renewal pays nothing, is not entitled and refuses a second checkout; two events for one
+  subscription cannot leave the older read on top; a subscriber sees their own renewal price; a ban
+  cancels the subscription and is retried through an outage; cancel
   keeps it to the period end; a late older event cannot revive a cancelled one; a Stripe outage is retried;
   load-test accounts cannot subscribe, are never paid and are never counted; the profile badge; the portal;
   staff counts.

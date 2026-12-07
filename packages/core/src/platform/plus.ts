@@ -16,6 +16,13 @@ export interface PlusResponse {
     /** When the current period ends: the renewal date, or the last day when cancelling. */
     readonly periodEnd?: string;
     readonly cancelAtPeriodEnd: boolean;
+    /**
+     * A subscription of theirs can still charge them (paid up, or a renewal Stripe is retrying, or
+     * paused). Subscribing again is refused meanwhile; they manage that one instead.
+     */
+    readonly billing: boolean;
+    /** What their own subscription renews at, when Stripe said; it can differ from today's `price`. */
+    readonly price?: { readonly amountCents: number; readonly currency: string };
     /** They have a Stripe customer, so "Manage subscription" opens the portal. */
     readonly canManage: boolean;
     /** When they last confirmed they are 18 or older. */

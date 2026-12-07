@@ -6,13 +6,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import { platformOrigin } from '@quad/config';
 import { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
-import { StripeError, subscriptionIdOf, verifySignature, type StripePrice } from './stripe.js';
+import { StripeError, subscriptionIdOf, verifySignature, type StripeClient, type StripePrice, type StripeSubscription } from './stripe.js';
 import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
 
 const NOT_OPEN = 'Afterclass+ is not open yet. Nothing was charged.';
 const PRICE_TTL_MS = 10 * 60_000;
-/** Stripe statuses of a subscription whose renewal failed but which Stripe has not ended. */
-const FAILING = ['past_due', 'unpaid'];
 /** Stripe event payloads (an invoice with its lines) can pass the app's 16 KiB default body limit. */
 const WEBHOOK_BODY_LIMIT = 1024 * 1024;
 
@@ -47,8 +45,9 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const now = platform.now();
-      const [latest, plus, attested, item, shown] = await Promise.all([
+      const [latest, billing, plus, attested, item, shown] = await Promise.all([
         repo.plus.latest(account.userId),
+        repo.plus.billing(account.userId),
         repo.plus.isPlus(account.userId, now),
         repo.plus.attestedAt(account.userId),
         repo.economy.getItem(rewards.plus.itemId),
@@ -63,6 +62,9 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
           status: latest?.status ?? null,
           ...(latest ? { periodEnd: latest.currentPeriodEnd.toISOString() } : {}),
           cancelAtPeriodEnd: latest?.cancelAtPeriodEnd ?? false,
+          billing: !!billing,
+          // Their own renewal price, which a new price for new subscribers does not change.
+          ...(latest?.amountCents != null && latest.currency ? { price: { amountCents: latest.amountCents, currency: latest.currency } } : {}),
           canManage: !!latest && !!payments,
           ...(attested ? { adultAttestedAt: attested.toISOString() } : {}),
         },
@@ -85,8 +87,8 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
       const now = platform.now();
       if (await repo.plus.isPlus(account.userId, now)) return fail(reply, request, 409, 'CONFLICT', 'You already have Afterclass+. Manage it from this page.');
       const latest = await repo.plus.latest(account.userId);
-      // A failed renewal is still a live subscription Stripe keeps retrying: a second one would charge twice.
-      if (latest && FAILING.includes(latest.status)) return fail(reply, request, 409, 'CONFLICT', 'Your renewal did not go through. Fix or cancel it with Manage subscription.');
+      // A renewal Stripe is retrying (or a paused one) can still charge: a second one would bill twice.
+      if (await repo.plus.billing(account.userId)) return fail(reply, request, 409, 'CONFLICT', 'Your subscription is still open with Stripe. Fix or cancel it with Manage subscription.');
       if (!(await price())) return fail(reply, request, 503, 'INTERNAL', NOT_OPEN);
       await repo.plus.attestAdult(account.userId, now);
       const origin = platformOrigin(request.headers.host);
@@ -167,26 +169,64 @@ export function makePlusWebhookRoutes(platform: Platform): FastifyPluginAsync {
       const object = isRecord(event) && isRecord(event['data']) && isRecord(event['data']['object']) ? event['data']['object'] : null;
       if (!id || !type || !object) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Not an event.');
       if (!HANDLED(type)) return reply.send({ received: true });
-      // Stripe delivers at least once: an event id already handled is acknowledged and skipped.
-      if (!(await repo.plus.claimEvent(id, type, now))) return reply.send({ received: true });
+      const subId = subscriptionIdOf({ type, object });
+      if (!subId) {
+        await repo.plus.recordEvent(id, type, now);
+        return reply.send({ received: true });
+      }
+      const fromSession = type === 'checkout.session.completed' && typeof object['client_reference_id'] === 'string' ? object['client_reference_id'] : null;
       try {
-        const subId = subscriptionIdOf({ type, object });
-        const sub = subId ? await payments.stripe.getSubscription(subId) : null;
-        const fromSession = type === 'checkout.session.completed' && typeof object['client_reference_id'] === 'string' ? object['client_reference_id'] : null;
-        const userId = sub?.userId ?? fromSession;
-        if (sub && userId) {
-          const stored = await repo.plus.sync({ ...sub, userId }, rewards.plus, now);
-          if (stored === 'unknown_user') platform.warn(`plus: ${type} names no account here`, null);
-        } else if (subId) {
-          platform.warn(`plus: ${type} could not be matched to a subscription and a player`, null);
-        }
+        // Stripe delivers at least once: the event id is recorded with the change it made, in one
+        // transaction, so a replay is skipped and a crash part-way leaves it to be handled again.
+        const outcome = await repo.plus.refresh(subId, () => readSubscription(payments.stripe, subId, fromSession), rewards.plus, now, { id, type });
+        if (outcome === 'unknown_user') platform.warn(`plus: ${type} names no account here`, null);
+        if (outcome === 'not_found') platform.warn(`plus: ${type} could not be matched to a subscription and a player`, null);
       } catch (err) {
-        await repo.plus.releaseEvent(id);
-        // A Stripe outage: answer 5xx so Stripe retries the event later.
+        // A Stripe outage: answer 5xx so Stripe retries the event later. Nothing was recorded.
         if (err instanceof StripeError) return fail(reply, request, 503, 'INTERNAL', 'Stripe did not answer; retry.');
         throw err;
       }
       return reply.send({ received: true });
     });
   };
+}
+
+/** Stripe's current view of a subscription, with the player it belongs to; null when either is unknown. */
+async function readSubscription(stripe: StripeClient, id: string, fromSession: string | null, read: (id: string) => Promise<StripeSubscription | null> = (s) => stripe.getSubscription(s)) {
+  const sub = await read(id);
+  const userId = sub?.userId ?? fromSession;
+  return sub && userId ? { ...sub, userId } : null;
+}
+
+/**
+ * The timed pass for bans (TERMS.md §6): a banned player's subscription is cancelled with Stripe so
+ * nothing renews, and the row is stored as Stripe then has it. One that fails (Stripe down) is left
+ * as it was and tried again on the next pass, so a ban always ends the billing.
+ */
+export async function runPlusSweep(platform: Platform): Promise<void> {
+  const { repo, rewards, payments } = platform;
+  if (!payments) return;
+  for (const id of await repo.plus.bannedBilling()) {
+    try {
+      const now = platform.now();
+      await repo.plus.refresh(id, () => readSubscription(payments.stripe, id, null, (s) => cancelled(payments.stripe, s)), rewards.plus, now);
+    } catch (err) {
+      platform.warn(`plus: could not cancel a banned player's subscription; will retry`, err);
+    }
+  }
+}
+
+/**
+ * Cancel with Stripe and answer its view after. Stripe refuses to cancel one it already ended (a 4xx):
+ * then its current view is read instead, so the row catches up and the pass stops asking.
+ * ponytail: a subscription Stripe no longer knows at all stays on the list and is retried each pass;
+ * mark such rows ended if that ever shows up in the logs.
+ */
+async function cancelled(stripe: StripeClient, id: string): Promise<StripeSubscription | null> {
+  try {
+    return await stripe.cancelSubscription(id);
+  } catch (err) {
+    if (err instanceof StripeError && err.status >= 400 && err.status < 500) return stripe.getSubscription(id);
+    throw err;
+  }
 }

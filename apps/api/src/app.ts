@@ -59,7 +59,7 @@ import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
-import { makePlusRoutes, makePlusWebhookRoutes } from './platform/plus.js';
+import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { recordPlay } from './platform/play.js';
 import { makeWorkshopRoutes } from './platform/workshop.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
@@ -265,6 +265,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
+    // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms.
+    app.decorate('runPlusSweep', () => runPlusSweep(events));
     await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeTextRoutes(platform));

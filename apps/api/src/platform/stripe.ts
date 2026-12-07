@@ -12,6 +12,9 @@ export interface StripeSubscription {
   readonly currentPeriodStart: Date;
   readonly currentPeriodEnd: Date;
   readonly cancelAtPeriodEnd: boolean;
+  /** What it renews at: its own price, which a new price for new subscribers does not change. */
+  readonly amountCents: number | null;
+  readonly currency: string | null;
   /** `metadata.user_id`, set by our checkout. */
   readonly userId: string | null;
   /**
@@ -33,6 +36,8 @@ export interface StripeClient {
   createCheckout(input: { userId: string; customerId: string | null; priceId: string; successUrl: string; cancelUrl: string }): Promise<{ url: string }>;
   createPortal(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   getSubscription(id: string): Promise<StripeSubscription | null>;
+  /** Cancel now, without a refund (Stripe's default). Null when Stripe has no such subscription. */
+  cancelSubscription(id: string): Promise<StripeSubscription | null>;
   getPrice(id: string): Promise<StripePrice | null>;
 }
 
@@ -68,6 +73,7 @@ export function parseSubscription(raw: unknown): StripeSubscription | null {
   if (!id || !customerId || !status || start === null || end === null) return null;
   const metadata = isRecord(raw['metadata']) ? raw['metadata'] : {};
   const invoice = raw['latest_invoice'];
+  const price = isRecord(item['price']) ? item['price'] : {};
   return {
     id,
     customerId,
@@ -75,6 +81,8 @@ export function parseSubscription(raw: unknown): StripeSubscription | null {
     currentPeriodStart: new Date(start * 1000),
     currentPeriodEnd: new Date(end * 1000),
     cancelAtPeriodEnd: raw['cancel_at_period_end'] === true || num(raw['cancel_at']) !== null,
+    amountCents: num(price['unit_amount']),
+    currency: str(price['currency']),
     userId: str(metadata['user_id']),
     latestInvoicePaid: isRecord(invoice) && invoice['status'] === 'paid',
   };
@@ -143,7 +151,7 @@ export class StripeRest implements StripeClient {
     this.#fetch = options.fetch ?? fetch;
   }
 
-  async #call(method: 'GET' | 'POST', path: string, form?: Record<string, string>): Promise<Json | null> {
+  async #call(method: 'GET' | 'POST' | 'DELETE', path: string, form?: Record<string, string>): Promise<Json | null> {
     let response: Response;
     try {
       response = await this.#fetch(`${API}${path}`, {
@@ -192,6 +200,10 @@ export class StripeRest implements StripeClient {
 
   async getSubscription(id: string): Promise<StripeSubscription | null> {
     return parseSubscription(await this.#call('GET', `/subscriptions/${encodeURIComponent(id)}?expand%5B%5D=latest_invoice`));
+  }
+
+  async cancelSubscription(id: string): Promise<StripeSubscription | null> {
+    return parseSubscription(await this.#call('DELETE', `/subscriptions/${encodeURIComponent(id)}`));
   }
 
   async getPrice(id: string): Promise<StripePrice | null> {

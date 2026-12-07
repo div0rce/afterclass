@@ -43,10 +43,15 @@ describe('parseSubscription', () => {
     const old = parseSubscription({ ...base, current_period_start: 1_800_000_000, current_period_end: 1_802_592_000, items: { data: [] } });
     for (const sub of [now, old]) {
       expect(sub).toEqual({
-        id: 'sub_1', customerId: 'cus_1', status: 'active', userId: 'u1', cancelAtPeriodEnd: false, latestInvoicePaid: false,
+        id: 'sub_1', customerId: 'cus_1', status: 'active', userId: 'u1', cancelAtPeriodEnd: false, latestInvoicePaid: false, amountCents: null, currency: null,
         currentPeriodStart: new Date(1_800_000_000_000), currentPeriodEnd: new Date(1_802_592_000_000),
       });
     }
+  });
+
+  it("reads what it renews at from its own item's price", () => {
+    const sub = parseSubscription({ ...base, items: { data: [{ current_period_start: 1, current_period_end: 2, price: { unit_amount: 399, currency: 'usd' } }] } });
+    expect(sub).toMatchObject({ amountCents: 399, currency: 'usd' });
   });
 
   it('a cancel in either billing mode means it ends with the period', () => {
@@ -115,5 +120,18 @@ describe('StripeRest', () => {
     }) as unknown as typeof fetch;
     await new StripeRest({ secretKey: 'sk_test_fake', fetch: fake }).getSubscription('sub_1');
     expect(new URL(urls[0] ?? '').searchParams.getAll('expand[]')).toEqual(['latest_invoice']);
+  });
+
+  it('cancels with a DELETE on the subscription, asking for no refund', async () => {
+    const seen: Array<{ url: string; init: RequestInit }> = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      seen.push({ url, init });
+      return new Response(JSON.stringify({ object: 'subscription', id: 'sub_1', customer: 'cus_1', status: 'canceled', items: { data: [{ current_period_start: 1, current_period_end: 2 }] } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const out = await new StripeRest({ secretKey: 'sk_test_fake', fetch: fake }).cancelSubscription('sub_1');
+    expect(out?.status).toBe('canceled');
+    expect(seen[0]?.url).toBe('https://api.stripe.com/v1/subscriptions/sub_1');
+    expect(seen[0]?.init.method).toBe('DELETE');
+    expect(seen[0]?.init.body).toBeUndefined();
   });
 });

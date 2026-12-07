@@ -17,8 +17,11 @@ class FakeStripe implements StripeClient {
   readonly subs = new Map<string, StripeSubscription>();
   readonly checkouts: Array<{ userId: string; customerId: string | null; priceId: string }> = [];
   readonly portals: string[] = [];
+  readonly cancels: string[] = [];
   price: StripePrice | null = { amountCents: 499, currency: 'usd', interval: 'month' };
   down = false;
+  /** Set to make the next read take its snapshot, say so on `read`, then wait for `release`. */
+  hold: { read: () => void; release: Promise<void> } | null = null;
 
   async createCheckout(input: { userId: string; customerId: string | null; priceId: string }): Promise<{ url: string }> {
     this.checkouts.push({ userId: input.userId, customerId: input.customerId, priceId: input.priceId });
@@ -30,7 +33,24 @@ class FakeStripe implements StripeClient {
   }
   async getSubscription(id: string): Promise<StripeSubscription | null> {
     if (this.down) throw new StripeError(500);
-    return this.subs.get(id) ?? null;
+    const snapshot = this.subs.get(id) ?? null;
+    const hold = this.hold;
+    if (hold) {
+      this.hold = null;
+      hold.read();
+      await hold.release;
+    }
+    return snapshot;
+  }
+  async cancelSubscription(id: string): Promise<StripeSubscription | null> {
+    if (this.down) throw new StripeError(500);
+    const sub = this.subs.get(id);
+    if (!sub) return null;
+    if (sub.status === 'canceled') throw new StripeError(400);
+    const ended = { ...sub, status: 'canceled' };
+    this.subs.set(id, ended);
+    this.cancels.push(id);
+    return ended;
   }
   async getPrice(): Promise<StripePrice | null> {
     return this.price;
@@ -58,6 +78,8 @@ function subscribe(p: Player, over: Partial<StripeSubscription> = {}): StripeSub
     currentPeriodStart: new Date(world.clock.now),
     currentPeriodEnd: new Date(world.clock.now + 30 * DAY),
     cancelAtPeriodEnd: false,
+    amountCents: 499,
+    currency: 'usd',
     userId: p.userId,
     latestInvoicePaid: true,
     ...over,
@@ -293,6 +315,62 @@ describe('entitlement, managing and counts', () => {
     subscribe(ana, { status: 'canceled' });
     await updated(sub);
     expect(await badge()).toBeUndefined();
+  });
+
+  it('a renewal Stripe is retrying blocks a second checkout until it is settled', async () => {
+    const sub = subscribe(ana);
+    await updated(sub);
+    subscribe(ana, { status: 'past_due' });
+    await updated(sub);
+    expect((await page(ana)).body.me).toMatchObject({ plus: false, status: 'past_due', billing: true });
+    expect((await checkout(ana)).status).toBe(409);
+    expect(stripe.checkouts).toHaveLength(0);
+    subscribe(ana, { status: 'canceled' });
+    await updated(sub);
+    expect((await page(ana)).body.me.billing).toBe(false);
+    expect((await checkout(ana)).status).toBe(200);
+  });
+
+  it('shows a subscriber what they renew at, not the price new subscribers pay', async () => {
+    await updated(subscribe(ana, { amountCents: 399 }));
+    const body = (await page(ana)).body;
+    expect(body.price?.amountCents).toBe(499);
+    expect(body.me.price).toEqual({ amountCents: 399, currency: 'usd' });
+  });
+
+  it('two events for one subscription cannot leave the older read on top', async () => {
+    const sub = subscribe(ana);
+    let read = (): void => undefined;
+    let release = (): void => undefined;
+    const reading = new Promise<void>((r) => (read = r));
+    stripe.hold = { read, release: new Promise<void>((r) => (release = r)) };
+    const first = updated(sub); // reads "active", then stalls
+    await reading;
+    subscribe(ana, { status: 'canceled' });
+    const second = updated(sub); // reads "canceled"
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    expect(await Promise.all([first, second])).toEqual([200, 200]);
+    expect((await prisma.plusSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('canceled');
+    expect((await page(ana)).body.me.plus).toBe(false);
+  });
+
+  it("a ban cancels the player's subscription with Stripe, retried until Stripe answers", async () => {
+    const sweep = (world.app as unknown as { runPlusSweep: () => Promise<void> }).runPlusSweep;
+    const sub = subscribe(ana);
+    await updated(sub);
+    await sweep();
+    expect(stripe.cancels).toEqual([]);
+    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'banned' } });
+    stripe.down = true;
+    await sweep(); // Stripe down: nothing changes, and the next pass tries again
+    expect((await prisma.plusSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('active');
+    stripe.down = false;
+    await sweep();
+    expect(stripe.cancels).toEqual([sub.id]);
+    expect((await prisma.plusSubscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('canceled');
+    await sweep();
+    expect(stripe.cancels).toEqual([sub.id]);
   });
 
   it('Manage subscription opens the portal for their own customer; nothing to manage is a 404', async () => {
