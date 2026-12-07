@@ -58,13 +58,22 @@ function everyTurn(board: readonly number[]): number[] {
 
 describe('the solver is optimal', () => {
   it('equals the brute-force best and worst on small boards', () => {
+    // A small LCG, so the 200 boards are 200 different boards (0 to 4 stones a pit).
+    let seed = 12345;
+    const next = (): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return (seed >>> 16) % 5;
+    };
+    const seen = new Set<string>();
     for (let n = 0; n < 200; n += 1) {
-      const board = Array.from({ length: 14 }, (_, cup) => (cup === 0 || cup === 7 ? 0 : (n * 7 + cup * 13) % 4));
+      const board = Array.from({ length: 14 }, (_, cup) => (cup === 0 || cup === 7 ? 0 : next()));
+      seen.add(board.join(','));
       if (a.legalPits(board, 0).length === 0) continue;
       const all = everyTurn(board);
       expect(a.solveTurn(board).score).toBe(Math.max(...all));
       expect(a.worstTurn(board)).toBe(Math.min(...all));
     }
+    expect(seen.size).toBeGreaterThan(190);
   });
 
   it('scores a line that empties its own side, where the source drops it', () => {

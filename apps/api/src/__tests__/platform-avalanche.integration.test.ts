@@ -3,7 +3,7 @@
 // the streak, and load-test accounts never reach the day's list.
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { avalanche as engine } from '@quad/core';
-import { call, makeWorld, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { TENANT_ID, call, makeWorld, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 vi.mock('../platform/achievements.js', async (original) => ({ ...(await original<object>()), checkAchievements: async () => undefined }));
@@ -163,5 +163,21 @@ describe('the day\'s list', () => {
     // The load-test account's play put nothing on the day tally either.
     expect(await prisma.gameDay.count({ where: { userId: bot.userId } })).toBe(0);
     expect((await chain(bot)).body.you).toBeNull();
+  });
+
+  it('leaves a player staff removed from the board off it, and hides blocked players from each other', async () => {
+    const bo = await signIn(world, 'bob');
+    const cy = await signIn(world, 'cyd');
+    await playLine(ana, puzzle.solution);
+    await playLine(bo, shortLine());
+    await playLine(cy, shortLine());
+    await prisma.leaderboardExclusion.create({ data: { tenantId: TENANT_ID, userId: bo.userId, boardId: 'avalanche.chain', reason: 'test', createdByUserId: ana.userId } });
+    const seen = (await chain(cy)).body;
+    expect(seen.top.map((r) => r.card.handle)).toEqual(['ana', 'cyd']);
+    expect(seen.players).toBe(2);
+    expect((await chain(bo)).body.you).toBeNull();
+    expect((await call(world, cy, 'PUT', '/api/v1/blocks/ana')).status).toBe(200);
+    expect((await chain(cy)).body.top.map((r) => r.card.handle)).toEqual(['cyd']);
+    expect((await chain(ana)).body.top.map((r) => r.card.handle)).toEqual(['ana']);
   });
 });

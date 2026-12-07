@@ -31,7 +31,7 @@ One board per campus day, the same for everyone. The puzzle is the source solver
 - **The day** is the campus-local calendar day (`RETENTION.md` §1). The board is built from a hash of the date (`chainPuzzle`), so every campus on the same date plays the same board, a reload never changes it, and it is replaced at campus midnight.
 - **The board.** Each of the 12 pits gets 1 to 7 stones, stores empty. A draw is kept only when its best line needs at least 3 picks and every complete turn banks at least one stone, so the best line is a real chain and every finished attempt counts as a play. Otherwise the next draw for that day is tried. A draw whose search would pass `CHAIN_BUDGET` (20,000 positions) is passed over the same way, so building a day takes milliseconds on the request path instead of seconds on the rare board that needs over a million.
 - **The target** shown before you start is the most any turn can bank: the solver's optimum (`solveTurn`), found by exhaustive search. Once your own attempt is done the page also shows one line that reaches it.
-- **One attempt.** Your first pick starts it, and picks are sent one at a time, so a reload resumes where you were instead of starting over. The attempt ends when a stone lands in an empty pit (or your side runs out). After that, every pick is refused.
+- **One attempt.** Your first pick starts it, and picks are sent one at a time, so a reload resumes where you were instead of starting over. The attempt ends when a stone lands in an empty pit (or your side runs out). After that, every pick is refused. An attempt left unfinished at campus midnight stays unscored: the new day's board replaces it.
 
 ### 3a. Scoring: the server replays the picks
 
@@ -59,5 +59,5 @@ A finished attempt has a **Share your result** button: the share sheet (or clipb
 
 ## 6. Tests
 
-- `apps/api/src/platform/avalanche.test.ts`: sowing against 132 cases and the solver against 41 boards produced by running the source Java unchanged (`avalanche.source-cases.json`); the solver against brute force on small boards; replay refusals; three months of daily puzzles (reachable target, 3+ picks, every turn banks); the share text; the two-player game and the bot (legal, deterministic, harder beats easier).
-- `apps/api/src/__tests__/platform-avalanche.integration.test.ts`: the server replays picks and ignores a sent score, refuses illegal and out-of-order picks, one attempt a day, the old day's pick after midnight, the day tally and streak, and a load-test account kept off the list and the tally.
+- `apps/api/src/platform/avalanche.test.ts`: sowing against 132 cases and the solver against 41 boards produced by running the source Java unchanged (`avalanche.source-cases.json`); the solver against brute force on 200 random small boards; replay refusals; three months of daily puzzles (reachable target, 3+ picks, every turn banks); the share text; the two-player game and the bot (legal, deterministic, harder beats easier).
+- `apps/api/src/__tests__/platform-avalanche.integration.test.ts`: the server replays picks and ignores a sent score, refuses illegal and out-of-order picks, one attempt a day, the old day's pick after midnight, the day tally and streak, a load-test account kept off the list and the tally, and a staff-removed or blocked player kept off the list.
