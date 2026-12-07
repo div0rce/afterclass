@@ -5,7 +5,7 @@
  * Where a player can share their invite link from: the invite room, the last onboarding step, and
  * the game screen once their battery is spent. A share is counted per day and surface, never per person.
  */
-export const SHARE_SURFACES = ['invite', 'start', 'session'] as const;
+export const SHARE_SURFACES = ['invite', 'start', 'session', 'chain'] as const;
 export type ShareSurface = (typeof SHARE_SURFACES)[number];
 export const isShareSurface = (raw: unknown): raw is ShareSurface => (SHARE_SURFACES as readonly unknown[]).includes(raw);
 

@@ -88,8 +88,8 @@ describe('Landing', () => {
 
   it('links only playable games; upcoming ones show release dates a week apart', () => {
     const html = render(WEEK1 + 3600_000);
-    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
-    expect(html.match(/Out now/g)).toHaveLength(1);
+    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', '/games/avalanche']));
+    expect(html.match(/Out now/g)).toHaveLength(2);
     for (const date of ['Dec 8', 'Dec 15', 'Dec 22', 'Dec 29', 'Jan 5']) expect(html).toContain(`>${date}</time>`);
   });
 
@@ -120,7 +120,7 @@ describe('Landing', () => {
     const html = render(WEEK1 + 7 * DAY + 1, games.map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g)));
     expect(html).toContain('<a href="https://rps.afterclass.lol" class="ac-play">Play now</a>');
     expect(html).not.toContain('<canvas');
-    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
+    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://rps.afterclass.lol', '/games/avalanche']));
   });
 
   it('sets dark type on a featured game whose color is light', () => {

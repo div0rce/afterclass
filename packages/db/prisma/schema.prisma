@@ -127,6 +127,7 @@ model User {
   quadStates        QuadPlayerState[]
   quadShields       QuadShield[]
   quadPowerupUses   QuadPowerupUse[]
+  avalancheChains   AvalancheChain[]
 
   @@index([identityKey])
 }
@@ -395,6 +396,25 @@ model Streak {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("streaks")
+}
+
+// Avalanche's Daily Chain (docs/AVALANCHE.md): one attempt per player per campus day. The picks are
+// the attempt; the score is worked out on the server by replaying them on the day's board, never
+// taken from the player. `score` and `finished_at` are set when the turn ends.
+model AvalancheChain {
+  userId     String    @map("user_id")
+  day        DateTime  @db.Date
+  tenantId   String    @map("tenant_id")
+  picks      Int[]     @default([])
+  score      Int?
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, day])
+  @@index([tenantId, day, score])
+  @@map("avalanche_chains")
 }
 
 // One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is

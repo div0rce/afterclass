@@ -12,6 +12,7 @@ A board is one entry in `BOARDS` (`apps/api/src/platform/scores.ts`): what it co
 | --- | --- | --- | --- | --- | --- |
 | `quad.placed` | Pixels placed in Quad | week, season, all | players | `game_days` (week), `game_participation.score` (season, all) | yes |
 | `quad.standing` | Pixels still on the current canvas | season | players | `pixels`, grouped by owner | yes |
+| `avalanche.chain` | Stones banked in Avalanche's Daily Chain (`AVALANCHE.md`), one attempt a day | week, season, all (one season that never ends) | players | `game_days` (week), `game_participation.score` (season, all) | no |
 | `points` | Achievement points | all | players | `user_achievements` joined to each achievement's worth | no |
 | `invites` | Qualified invites | all | players | `platform_referrals` with status `qualified` | no |
 | `guilds` | This week's guild score in the current game | week | guilds | `game_days` through `guild_members` | no |

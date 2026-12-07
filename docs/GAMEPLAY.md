@@ -202,3 +202,6 @@ Paths are from the repository root.
 | Quad degrades, never fails, when its rules or rate counter cannot be read: the plain cooldown and the database count stand in (§10) | `apps/api/src/services/game-facts.test.ts`: `fails closed when the stored rules cannot be read`<br>`apps/api/src/services/game-facts.test.ts`: `keeps a thrown emergency switch on an invalid row`<br>`apps/api/src/services/placement.test.ts`: `falls back to the database count, with a warning, when the rate counter cannot be read`<br>`apps/api/src/__tests__/quad-gameplay.integration.test.ts`: `keeps placing, reading and using power-ups on the database count when Redis cannot be read` |
 <!-- invariants:end -->
 
+## Other games
+
+This document is Quad's. Avalanche, the always-on mancala with its Daily Chain puzzle and practice bot, has its own rules document: `AVALANCHE.md`. It shares only the platform's play reporting (`recordPlay`): a finished Daily Chain is a play like a Quad placement, scored in stones instead of pixels. It keeps no live connections, so `GET /api/v1/games/live` reports no count for it (§11a).
