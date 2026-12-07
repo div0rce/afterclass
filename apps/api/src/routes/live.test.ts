@@ -55,7 +55,7 @@ describe('liveWindow', () => {
   });
 });
 
-async function appWith(users: Record<string, string[]>, synthetic: ReadonlySet<string>) {
+async function appWith(users: Record<string, string[]>, synthetic: ReadonlySet<string>, now = at('2026-12-07T23:00:00Z')) {
   const app = Fastify();
   await app.register(tenantPlugin);
   const reads: string[][] = [];
@@ -66,7 +66,7 @@ async function appWith(users: Record<string, string[]>, synthetic: ReadonlySet<s
         reads.push([...ids]);
         return ids.filter((id) => !synthetic.has(id)).length;
       },
-      now: () => at('2026-12-07T23:00:00Z'),
+      now: () => now,
     }),
   );
   return { app, reads };
@@ -88,6 +88,20 @@ describe('GET /api/v1/games/live', () => {
     const { app } = await appWith({ ten_rutgers: ['u1', 'u2', 'u3', 'u4', 'bot1'] }, new Set(['bot1']));
     const res = await app.inject({ method: 'GET', url: '/api/v1/games/live', headers: { host: 'rutgers.localhost' } });
     expect((res.json() as platform.LiveGamesResponse).games.find((g) => g.id === 'quad')?.here).toBeNull();
+    await app.close();
+  });
+
+  it('during finals, sends the calendar study break with its reason (docs/LIVEOPS.md)', async () => {
+    // Fri Dec 11 2026, a reading day (no school-night window): 9 pm EST study break.
+    const { app } = await appWith(users, new Set(['bot1']), at('2026-12-11T17:00:00Z'));
+    const res = await app.inject({ method: 'GET', url: '/api/v1/games/live', headers: { host: 'rutgers.localhost' } });
+    expect((res.json() as platform.LiveGamesResponse).games.find((g) => g.id === 'quad')?.window).toEqual({
+      startsAt: '2026-12-12T02:00:00.000Z',
+      endsAt: '2026-12-12T03:00:00.000Z',
+      live: false,
+      reason: 'Finals week study break',
+      reasonShort: 'study break',
+    });
     await app.close();
   });
 

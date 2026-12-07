@@ -16,6 +16,10 @@ export interface LiveWindow {
   readonly endsAt: string;
   /** True while the answer's `now` is inside it. */
   readonly live: boolean;
+  /** Why this window exists, when the LiveOps calendar made it ("Finals week study break"). */
+  readonly reason?: string;
+  /** The reason in a word or two, for the game's LIVE light ("study break"). */
+  readonly reasonShort?: string;
 }
 
 export interface GameLive {
