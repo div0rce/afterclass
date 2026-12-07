@@ -137,7 +137,7 @@ Afterclass is the platform above Quad (ADR-0011). The owner's plan stages its wo
 
 **Growth announcer status (phase 4).** Built: a share button on the invite page, the last onboarding step and Quad's game screen once a battery is spent, counted per day and surface (`ANALYTICS.md` §13); footer and share-card links to the two official accounts, Instagram and TikTok @afterclass.lol (no other networks); a copy lint in CI that holds player-facing wording to ADR-0015 (`scripts/copy-lint.mjs`). **Blocked:** auto-posting and mention tracking need the Instagram Graph API and the TikTok API, which need Meta and TikTok app review the project does not have yet. Nothing scrapes either site in the meantime; this waits on that review.
 
-**Avalanche removed (2026-12-06).** The owner removed Avalanche, the daily puzzle game added in phase 5, and its Daily Chain mode, because it had no purpose. Nothing replaces it. Its page now answers 404, its scoreboard and share surface are gone, and the `avalanche_chains` table is dropped (migration `20261219090000_drop_avalanche_chains`). Tickets, plays, streak days and achievements earned through it are kept.
+**Avalanche removed (2026-12-06).** The owner removed Avalanche, the daily puzzle game added in phase 5, and its Daily Chain mode, because it had no purpose. Nothing replaces it. Its page (`/games/avalanche`, and `/avalanche`) now answers 404, its scoreboard and share surface are gone, and the `avalanche_chains` table is dropped (migration `20261219090000_drop_avalanche_chains`). Tickets, plays, streak days and achievements earned through it are kept.
 
 Course guilds (ADR-0016) follow the campus calendar work. Stretch work waits until the levers above have shown value.
 

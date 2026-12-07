@@ -22,6 +22,7 @@ describe('the proxy and growth measurement', () => {
     expect(res.headers.get('location')).toBe('https://afterclass.lol/?invited=1&utm_source=invite&utm_medium=link');
     expect(res.cookies.get('ac_ref')?.value).toBe('ABC123');
     expect(open('https://afterclass.lol/games/avalanche').headers.get('location')).toBeNull();
+    expect(open('https://afterclass.lol/avalanche').headers.get('location')).toBeNull();
   });
 
   it('lands a platform invite on the invited homepage, tagged so the open is counted', () => {

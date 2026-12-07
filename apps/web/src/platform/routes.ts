@@ -15,10 +15,10 @@ type Env = Record<string, string | undefined>;
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
   '/events', '/invite', '/ambassadors', '/workshop', '/settings', '/admin', '/notifications', '/schools', '/you',
-  '/terms', '/privacy', '/games', '/unsubscribe',
+  '/terms', '/privacy', '/games', '/unsubscribe', '/avalanche',
 ] as const;
-// '/games' has no page since Avalanche (/games/avalanche) was removed. It stays here so an old link
-// gets the platform's 404 instead of a redirect to the homepage.
+// '/games' and '/avalanche' have no page since Avalanche (/games/avalanche) was removed. They stay here
+// so an old link gets the platform's 404 instead of a redirect to the homepage.
 
 /** Pages that live on a game host. */
 export const GAME_PATHS = ['/canvas', '/archives', '/moderation', '/learn'] as const;

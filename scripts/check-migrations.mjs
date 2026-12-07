@@ -14,11 +14,12 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = path.join(here, '..', 'packages', 'db', 'prisma', 'migrations');
 
-// Contract migrations the owner approved, by directory, with the one violation each may contain. Each
-// drops a table that no released app version still needs, so this list never grows silently.
+// Contract migrations the owner approved, by directory, with the one statement each may contain that
+// would otherwise fail. Each drops a table that no released app version still needs. Any other
+// destructive statement in the same directory still fails, so this list never grows silently.
 const APPROVED = new Map([
   // Avalanche was removed (docs/ROADMAP.md); the owner confirmed its chain attempts are deleted with it.
-  ['20261219090000_drop_avalanche_chains', 'DROP TABLE'],
+  ['20261219090000_drop_avalanche_chains', /^\s*DROP\s+TABLE\s+IF\s+EXISTS\s+"avalanche_chains"\s*$/i],
 ]);
 
 // Each predicate runs against ONE statement (semicolon-delimited), so patterns never span statements.
@@ -68,7 +69,8 @@ for (const dir of dirs) {
     .map((line) => line.replace(/--.*$/, ''))
     .join('\n');
   for (const stmt of cleaned.split(';')) {
-    for (const what of statementViolations(stmt)) if (APPROVED.get(dir) !== what) violations.push(`${dir}: ${what}`);
+    if (APPROVED.get(dir)?.test(stmt)) continue;
+    for (const what of statementViolations(stmt)) violations.push(`${dir}: ${what}`);
   }
 }
 
