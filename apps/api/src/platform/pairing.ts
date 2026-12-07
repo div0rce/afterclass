@@ -83,7 +83,7 @@ export function makePairingRoutes(platform: Platform): FastifyPluginAsync {
       const on = body(request)['on'];
       if (typeof on !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say on or off.');
       if (on && (await repo.guilds.membership(account.tenantId, account.userId))) return fail(reply, request, 409, 'CONFLICT', 'You are in a guild already.');
-      await repo.pairing.setSeeking(account.tenantId, account.userId, on);
+      await repo.pairing.setSeeking(account.tenantId, account.userId, on, platform.now());
       noStore(reply);
       return reply.send(await seeking(account));
     });
