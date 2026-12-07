@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
-import { KitFigures, Partners, figureText } from './partners';
+import { KitFigures, MediaKit, Partners, figureText } from './partners';
 
 describe('the media kit block', () => {
   it('shows an exact count, or "under N" for a count below the floor, never a small number', () => {
@@ -38,5 +38,12 @@ describe('the partners page', () => {
     expect(html).toContain('href="mailto:hello@afterclass.lol?subject=Sponsoring%20Afterclass"');
     expect(html.match(/mailto:[^"?]+/g)).toEqual(['mailto:hello@afterclass.lol']);
     expect(html).toContain('href="/partners/media-kit"');
+  });
+});
+
+describe('the printable media kit', () => {
+  it('lists every banned category from the same list the API enforces', () => {
+    const html = renderToStaticMarkup(<MediaKit />);
+    for (const label of Object.values(platform.BANNED_SPONSOR_CATEGORIES)) expect(html).toContain(label.toLowerCase());
   });
 });

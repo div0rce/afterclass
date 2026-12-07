@@ -171,8 +171,8 @@ export function MediaKit(): ReactElement {
         <h2>Monthly sponsorship, billed by invoice</h2>
         <Tiers />
         <p className="pt-fine">
-          Every line is labelled Sponsored and Presented by your name. No tracking, no third-party code, no player data shared. Not accepted: alcohol; gambling,
-          betting and real-money wagering; crypto and NFTs; paid loot boxes.
+          Every line is labelled Sponsored and Presented by your name. No tracking, no third-party code, no player data shared. Not accepted:{' '}
+          {Object.values(platform.BANNED_SPONSOR_CATEGORIES).join('; ').toLowerCase()}.
         </p>
         <p className="pt-sheet-contact">
           <b>{PARTNER_CONTACT}</b> · afterclass.lol/partners

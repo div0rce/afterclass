@@ -179,7 +179,7 @@ export const SPONSOR_TIERS = [
     monthlyUsd: 499,
     includes: [
       'A "Presented by" line on the weekly game card for every visitor, signed in or not, all month',
-      'The same line on every campus event page that month',
+      'The same line on every event page at your campus that month',
       'Your logo on the line, as a file we host',
       'Your true view and click totals every month',
     ],

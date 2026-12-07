@@ -99,5 +99,7 @@ describe('the media kit', () => {
       // A tier buys placements, never a promised number of views or clicks.
       expect(t.includes.join(' ')).not.toMatch(/\d[\d,]* (views|impressions|clicks)|guarantee/i);
     }
+    // An event placement belongs to one campus (§2), so no tier can offer events at every campus.
+    for (const t of p.SPONSOR_TIERS) for (const line of t.includes) if (/event page/.test(line)) expect(line).not.toMatch(/every campus/);
   });
 });

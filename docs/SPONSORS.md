@@ -83,7 +83,7 @@ Per month, billed by invoice. Nothing is sold through Stripe and no card is take
 | --- | --- | --- |
 | Event | $99 | One `event` placement at one campus for the event's run. Name, line, link. Totals when it ends |
 | Campus | $249 | A `game` placement at one campus for the month, plus up to two `event` placements there. Optional image (§3). Totals every month |
-| Founding | $499 | A `game` placement for every campus (the operator's to make, §2) for the month, so signed-out visitors see it too, plus an `event` placement on every event at the sponsor's campus. Optional image. Totals every month |
+| Founding | $499 | A `game` placement for every campus (the operator's to make, and a second operator account's to approve under the two-person rule, §2) for the month, so signed-out visitors see it too, plus an `event` placement on every event at the sponsor's campus. Optional image. Totals every month |
 
 When two placements share a slot, each view picks one at random (§1); the page says so, and a sponsor's totals are its own placement's.
 
