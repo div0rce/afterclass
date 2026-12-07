@@ -86,14 +86,14 @@
   outline-offset: 0;
 }
 
-/* On a phone the name scales with the screen so balance, bell and account all stay on it. */
+/* On a phone the name scales with the screen so balance, streak, bell and account all stay on it. */
 @media (max-width: 559px) {
   .ac-bar {
     column-gap: 10px;
   }
 
   .ac-bar-mark {
-    font-size: clamp(0.95rem, 4.4vw, 1.3rem);
+    font-size: clamp(0.9rem, 3.9vw, 1.3rem);
   }
 }
 

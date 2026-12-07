@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
 import type { Lineup, ScheduledGame } from './games';
-import { Countdown, SignedInStreak } from './landing-client';
+import { Countdown } from './landing-client';
 import { LiveNow } from './live-client';
 import { Rivalry } from './rivalry';
 import { SlotLine } from './sponsor-line';
@@ -99,7 +99,6 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
     // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
     <>
         <p className="ac-motto">New game every week.</p>
-        <SignedInStreak />
 
         <main className="ac-main">
           {hero ? <Hero game={hero} now={now} /> : null}
