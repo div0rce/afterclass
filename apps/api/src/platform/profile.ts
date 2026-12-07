@@ -59,11 +59,15 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       noStore(reply);
       if (!open) return reply.send({ card: toCard(card), relation, limited: true } satisfies contracts.PlayerProfile);
 
-      const [friends, played, unlocked, ambassador, plus] = await Promise.all([
+      const [friends, played, unlocked, ambassador, plus, spent] = await Promise.all([
         repo.social.friendIds(account.tenantId, found.userId), repo.progress.gamesPlayed(found.userId), repo.progress.unlocked(found.userId),
         repo.ambassadors.activeAt(account.tenantId, found.userId, platform.now()),
         repo.plus.isPlus(found.userId, platform.now()),
+        repo.catalogue.ticketsSpent(found.userId),
       ]);
+      // The prestige ladder (docs/ECONOMY.md §9): others see the rank once one is reached; the owner
+      // also sees what they spent and the next rank. The amount is never shown to anyone else.
+      const prestige = contracts.prestigeOf(spent);
       // "Last played" is activity: the owner sees their own, friends see it only when it is shared.
       const showLast = self || (row.activityVisibility === 'friends' && relation === 'friend');
       const games = await Promise.all(
@@ -99,6 +103,7 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
         ...(ambassador ? { ambassador: { term: contracts.termByLabel(ambassador.term)?.name ?? ambassador.term } } : {}),
         // Afterclass+ shows while it is paid up, and on the same terms as the rest of the profile.
         ...(plus ? { plus: true as const } : {}),
+        ...(self ? { prestige } : prestige.rank ? { prestige: { rank: prestige.rank, level: prestige.level } } : {}),
         games,
         achievements: achievementSummary(unlocked),
       };

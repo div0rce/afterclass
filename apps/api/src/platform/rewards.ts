@@ -52,6 +52,28 @@ export interface RewardsConfig {
     /** Granted with the first paid period; kept after the subscription ends. */
     readonly itemId: string;
   };
+  /**
+   * The starter pack (docs/PAYMENTS.md §11), sold once per account for money: these tickets (ledger kind
+   * `catalogue.starter`: bought, not earned) and this shop item. The item must have a ticket price in
+   * the shop: the store shows that price next to the pack, so the comparison is the real one.
+   */
+  readonly starter: {
+    readonly tickets: number;
+    readonly itemId: string;
+  };
+  /**
+   * The season (docs/PAYMENTS.md §11): points every game counts between `startsAt` and `endsAt` unlock
+   * the tiers of each track (`count` points). The free track is for everyone; the paid track needs
+   * that season's pass. Never reorder or remove tiers during a season: claims are kept by position.
+   */
+  readonly season: {
+    readonly id: string;
+    readonly name: string;
+    readonly startsAt: string;
+    readonly endsAt: string;
+    readonly free: readonly Milestone[];
+    readonly paid: readonly Milestone[];
+  };
   readonly creator: {
     /** Creator's share of each community sale, in basis points (7000 = 70%). */
     readonly shareBps: number;
@@ -100,6 +122,27 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   },
   ambassador: { tickets: 100, itemId: 'frm_ambassador', termCap: 50 },
   plus: { tickets: 500, itemId: 'frm_plus' },
+  starter: { tickets: 500, itemId: 'frm_open_late' },
+  season: {
+    id: 'season-1',
+    name: 'Season One',
+    startsAt: '2026-12-21T00:00:00.000Z',
+    endsAt: '2027-03-21T00:00:00.000Z',
+    free: [
+      { count: 25, tickets: 50 },
+      { count: 100, tickets: 75 },
+      { count: 250, tickets: 100 },
+      { count: 500, tickets: 150 },
+      { count: 1000, tickets: 200, itemId: 'ttl_season_one' },
+    ],
+    paid: [
+      { count: 25, tickets: 150 },
+      { count: 100, tickets: 200, itemId: 'frm_season_pass' },
+      { count: 250, tickets: 250 },
+      { count: 500, tickets: 300 },
+      { count: 1000, tickets: 400, itemId: 'bnr_season_pass' },
+    ],
+  },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
   guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200, challengeMembers: 3 },
   retention: {
@@ -133,7 +176,9 @@ function overlay<T>(base: T, patch: unknown): T {
   for (const [key, current] of Object.entries(base)) {
     const next = patch[key];
     if (next === undefined) continue;
-    if (typeof current === 'number') {
+    if (typeof current === 'string') {
+      if (typeof next === 'string' && next.length > 0 && next.length <= 100) out[key] = next;
+    } else if (typeof current === 'number') {
       if (typeof next === 'number' && Number.isInteger(next) && next >= 0 && next <= 1_000_000) out[key] = next;
     } else if (Array.isArray(current)) {
       const ok = Array.isArray(next) && next.every((m) => isRecord(m) && Number.isInteger(m['count']) && Number.isInteger(m['tickets']) && (m['tickets'] as number) >= 0);
@@ -159,6 +204,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
       comebackAfterDays: Math.max(2, merged.retention.comebackAfterDays),
       dailiesPerDay: Math.min(3, merged.retention.dailiesPerDay),
     },
+    // A season's tiers are climbed in order, so they are kept in ascending order of points.
+    season: { ...merged.season, free: [...merged.season.free].sort((a, b) => a.count - b.count), paid: [...merged.season.paid].sort((a, b) => a.count - b.count) },
     // Progress is measured against it, so it is never zero.
     schools: { reviewThreshold: Math.max(1, merged.schools.reviewThreshold) },
   };

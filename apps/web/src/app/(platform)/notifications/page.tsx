@@ -70,6 +70,19 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'ambassador.removed': (d) => ({ room: 'ambassadors', text: `Your ambassadorship for ${termName(d)} was ended by staff`, href: '/ambassadors' }),
   'ambassador.signup': (d) => ({ room: 'ambassadors', icon: 'crown', text: `A student you brought played${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/ambassadors' }),
   'plus.grant': (d) => ({ room: 'plus', icon: 'plus', text: `Your Afterclass+ month is paid${d['item'] ? `. You got ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/plus' }),
+  // The store (docs/PAYMENTS.md §11): what a payment bought, and what a refund or dispute took back.
+  'catalogue.paid': (d) => ({
+    room: 'store',
+    text: `Payment received for ${text(d, 'product', 'your purchase')}${d['item'] ? `. You got ${text(d, 'item')}` : ''}${tickets(d)}`,
+    href: '/store',
+  }),
+  'catalogue.revoked': (d) => ({
+    room: 'store',
+    text: `${d['product'] ? `Your ${text(d, 'product')}` : 'A purchase'} was ${d['reason'] === 'dispute' ? 'disputed' : 'refunded'}, so what it gave was taken back${
+      Number(d['tickets']) > 0 ? ` (−${Number(d['tickets']).toLocaleString('en-US')} tickets)` : ''
+    }`,
+    href: '/store',
+  }),
   'invite.goal': (d) => ({ room: 'invite', text: `Invite goal reached. Your reward is unlocked${tickets(d)}`, href: '/invite' }),
   'event.started': (d) => ({ room: 'events', text: `${eventOf(d)} has started. You are in`, href: eventPage(d) }),
   'event.results': (d) => ({

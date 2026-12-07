@@ -28,7 +28,24 @@ export interface StripeSubscription {
 export interface StripePrice {
   readonly amountCents: number;
   readonly currency: string;
-  readonly interval: string;
+  /** `month` for a recurring price; null for a one-time price (the paid catalogue). */
+  readonly interval: string | null;
+}
+
+/** A Checkout Session in `payment` mode (the paid catalogue), as Stripe has it now. */
+export interface StripeCheckout {
+  readonly id: string;
+  /** open | complete | expired */
+  readonly status: string;
+  /** paid | unpaid | no_payment_required */
+  readonly paymentStatus: string;
+  readonly paymentIntentId: string | null;
+  readonly amountCents: number | null;
+  readonly currency: string | null;
+  /** Our purchase id, `metadata.purchase_id`. */
+  readonly purchaseId: string | null;
+  /** The hosted page, while the session is open. */
+  readonly url: string | null;
 }
 
 /** What the routes need from Stripe. Tests pass a fake; nothing in a test reaches Stripe. */
@@ -39,6 +56,9 @@ export interface StripeClient {
   /** Cancel now, without a refund (Stripe's default). Null when Stripe has no such subscription. */
   cancelSubscription(id: string): Promise<StripeSubscription | null>;
   getPrice(id: string): Promise<StripePrice | null>;
+  /** A one-time Checkout Session (`mode=payment`) for one paid-catalogue purchase, expiring at `expiresAt`. */
+  createPaymentCheckout(input: { userId: string; purchaseId: string; priceId: string; expiresAt: Date; successUrl: string; cancelUrl: string }): Promise<{ id: string; url: string }>;
+  getCheckoutSession(id: string): Promise<StripeCheckout | null>;
 }
 
 export class StripeError extends Error {
@@ -85,6 +105,25 @@ export function parseSubscription(raw: unknown): StripeSubscription | null {
     currency: str(price['currency']),
     userId: str(metadata['user_id']),
     latestInvoicePaid: isRecord(invoice) && invoice['status'] === 'paid',
+  };
+}
+
+/** A Checkout Session object; null when it is not one. */
+export function parseCheckout(raw: unknown): StripeCheckout | null {
+  if (!isRecord(raw) || raw['object'] !== 'checkout.session') return null;
+  const id = str(raw['id']);
+  const status = str(raw['status']);
+  if (!id || !status) return null;
+  const metadata = isRecord(raw['metadata']) ? raw['metadata'] : {};
+  return {
+    id,
+    status,
+    paymentStatus: str(raw['payment_status']) ?? 'unpaid',
+    paymentIntentId: idOf(raw['payment_intent']),
+    amountCents: num(raw['amount_total']),
+    currency: str(raw['currency']),
+    purchaseId: str(metadata['purchase_id']),
+    url: str(raw['url']),
   };
 }
 
@@ -139,6 +178,26 @@ export function signForTest(rawBody: string, secret: string, at: Date): string {
 }
 
 // ---- The REST client -----------------------------------------------------------------------------
+
+/**
+ * The form for a one-time Checkout Session: Managed Payments (Stripe is the merchant of record), our
+ * purchase id in its metadata so every event about it names the purchase, and an expiry that matches
+ * the purchase's hold (Stripe allows 30 minutes to 24 hours).
+ */
+export function paymentCheckoutForm(input: { userId: string; purchaseId: string; priceId: string; expiresAt: Date; successUrl: string; cancelUrl: string }): Record<string, string> {
+  return {
+    mode: 'payment',
+    'line_items[0][price]': input.priceId,
+    'line_items[0][quantity]': '1',
+    'managed_payments[enabled]': 'true',
+    client_reference_id: input.userId,
+    'metadata[user_id]': input.userId,
+    'metadata[purchase_id]': input.purchaseId,
+    expires_at: String(Math.floor(input.expiresAt.getTime() / 1000)),
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+  };
+}
 
 const API = 'https://api.stripe.com/v1';
 
@@ -212,6 +271,18 @@ export class StripeRest implements StripeClient {
     const amountCents = num(price?.['unit_amount']);
     const currency = str(price?.['currency']);
     const interval = str(recurring['interval']);
-    return amountCents !== null && currency && interval && price?.['active'] !== false ? { amountCents, currency, interval } : null;
+    return amountCents !== null && currency && price?.['active'] !== false ? { amountCents, currency, interval } : null;
+  }
+
+  async createPaymentCheckout(input: { userId: string; purchaseId: string; priceId: string; expiresAt: Date; successUrl: string; cancelUrl: string }): Promise<{ id: string; url: string }> {
+    const session = await this.#call('POST', '/checkout/sessions', paymentCheckoutForm(input));
+    const id = str(session?.['id']);
+    const url = str(session?.['url']);
+    if (!id || !url) throw new StripeError(502);
+    return { id, url };
+  }
+
+  async getCheckoutSession(id: string): Promise<StripeCheckout | null> {
+    return parseCheckout(await this.#call('GET', `/checkout/sessions/${encodeURIComponent(id)}`));
   }
 }
