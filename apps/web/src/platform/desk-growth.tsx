@@ -42,7 +42,7 @@ export function Share({ rate }: { readonly rate: Rate | null }): ReactElement {
   );
 }
 
-function Tiles({ tiles }: { readonly tiles: ReadonlyArray<readonly [string, ReactElement | string]> }): ReactElement {
+export function Tiles({ tiles }: { readonly tiles: ReadonlyArray<readonly [string, ReactElement | string]> }): ReactElement {
   return (
     <dl className="ad-counts">
       {tiles.map(([label, value]) => (
@@ -56,7 +56,7 @@ function Tiles({ tiles }: { readonly tiles: ReadonlyArray<readonly [string, Reac
 }
 
 /** Rows of shares in a table that scrolls sideways on a phone rather than squeezing. */
-function Table({ head, rows }: { readonly head: readonly string[]; readonly rows: ReadonlyArray<{ readonly key: string; readonly cells: readonly ReactElement[] }> }): ReactElement {
+export function Table({ head, rows }: { readonly head: readonly string[]; readonly rows: ReadonlyArray<{ readonly key: string; readonly cells: readonly ReactElement[] }> }): ReactElement {
   return (
     <div className="ad-scroll">
       <table className="ad-table">

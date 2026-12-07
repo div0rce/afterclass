@@ -125,6 +125,15 @@ again once the player is eligible.
 - Verification codes and replies to STOP, START and HELP are sent at once at any hour. They are not
   marketing and are not subject to the caps.
 
+### Breaks (LiveOps)
+
+A rival or promotional push (text, email or in-app) is not sent while the campus is on a break:
+`promoPushesAllowed(tenantId, now)` in `@quad/config` says no during Thanksgiving, winter and spring
+breaks (`LIVEOPS.md` §3). Each such sender asks before queueing and drops what it refuses. Game
+reminders, social texts, verification codes and STOP/START/HELP replies are not promotional and do
+not ask. Nothing sends a promotional text yet (`weeklyRelease` has no caller); the first sender of a
+`release` text or a rival push wires this check in, with a test.
+
 ### Social texts
 
 A friend request or guild invitation always creates the in-app notification. It also asks for a
