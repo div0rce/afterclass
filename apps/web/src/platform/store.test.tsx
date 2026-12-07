@@ -12,7 +12,7 @@ vi.mock('./player', () => ({
 }));
 vi.mock('./api', () => ({ useApi: () => ({ data, error: null, reload: () => undefined }), api: () => Promise.resolve({ ok: false }) }));
 
-const { StorePage } = await import('./store');
+const { Offer, StorePage } = await import('./store');
 const { default: NotificationsPage } = await import('@/app/(platform)/notifications/page');
 
 const usd = (amountCents: number): platform.Money => ({ amountCents, currency: 'usd' });
@@ -43,6 +43,16 @@ describe('the store shelf', () => {
     const html = renderToStaticMarkup(<StorePage />);
     expect(html).not.toContain('Your checkout for this is open');
     expect(html.match(/class="sto-offer-head"/g)).toHaveLength(3);
+  });
+
+  // The shelf renders with the 18+ box unticked, so its buttons all read "Tick 18 or older first":
+  // the button's own label is checked on the offer with the box ticked.
+  it('once 18+ is ticked, a pending offer’s button resumes its checkout instead of buying again', () => {
+    const offer = (pending: boolean) => renderToStaticMarkup(<Offer title="Starter pack" price={usd(499)} adult product="starter" pending={pending}>{null}</Offer>);
+    expect(offer(true)).toContain('>Resume checkout</button>');
+    expect(offer(true)).not.toContain('Buy for');
+    expect(offer(false)).toContain('Buy for');
+    expect(offer(false)).not.toContain('Resume checkout');
   });
 });
 

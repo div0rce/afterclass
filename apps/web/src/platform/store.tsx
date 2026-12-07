@@ -129,7 +129,7 @@ function Season({ season, reload }: { readonly season: SeasonView; readonly relo
 }
 
 /** One thing for sale: what it is, what it costs, and the button. */
-function Offer({
+export function Offer({
   title,
   price,
   adult,
