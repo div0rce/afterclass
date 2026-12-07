@@ -141,6 +141,8 @@ flowchart TB
 - Moderation uses **compensating events only** (`PixelRolledBack`, `RegionRolledBack`, `ArtworkRemoved`, `UserSuspended`, `UserBanned`), **no hard delete** (`EVENT_SOURCING.md` §16, `MOD-INV-1`).
 - **The original event remains** in the append-only log; visible state changes via the compensating event applied to the projection.
 - The public/sanitized replay reflects compensations; raw history (incl. the original offense) is retained for audit (`§15`).
+- **Feeds honour rollbacks.** A rolled-back placement is one its cell's fold no longer keeps (`gameplay.cellSurvivors`, the fold the canvas, replay and pixel history use). Every list that shows placements to players leaves it out: the canvas's recent placements (`GET /api/v1/canvas/current/placements/recent`), friends' activity, a profile's recent placements, and the "painted over" count in rival notices (`NOTIFICATIONS.md` §12). One helper, `rolledBackPlacementIds` in `packages/db/src/platform/shared.ts`, computes the set for all of them; integration tests place, roll back and check each feed. The canvas screen's live "just placed" list takes the server's list again when a rollback arrives over the socket, so an open screen drops the placement too.
+- **Play counts are not rewritten.** A rollback removes the placement from the canvas and from feeds; it does not take back the play. Counts of plays (profile totals and streaks, guild credit, archive totals and top placers, scores and their recount, achievements, event participation, the director's activity) still include it, so they stay in step with the points already tallied. Taking a player's numbers back is a leaderboard exclusion (`LEADERBOARDS.md` §4), not a rollback.
 
 ---
 
