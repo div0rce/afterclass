@@ -15,11 +15,13 @@ export const RELEASE_FRESH_MS = 24 * 3600_000;
 /** Players taken per game per pass; the rest come on the next pass a minute later. */
 export const RELEASE_BATCH = 500;
 
-/** The games out now and still fresh: enabled, not archived, released within the last day. */
+/** The games out now and still fresh: enabled, not archived, released within the last day, and not
+ * released inside a break (a release pinned there gets no alerts, even once the break is over). */
 export function freshReleases(games: readonly GameDefinition[], now: number): GameDefinition[] {
   return games.filter((g) => {
     const at = Date.parse(g.releaseAt);
-    return g.enabled && g.status !== 'archived' && at <= now && now - at < RELEASE_FRESH_MS;
+    return g.enabled && g.status !== 'archived' && at <= now && now - at < RELEASE_FRESH_MS
+      && promoPushesAllowed(undefined, at);
   });
 }
 

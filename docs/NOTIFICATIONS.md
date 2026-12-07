@@ -456,7 +456,8 @@ is unticked by default: nobody else gets anything, in the inbox or by email. Loa
   in after that, gets nothing for that game.
 - **Not on a break.** The schedule never puts a release on a break (ADR-0018). A date an operator pins
   inside one in `AFTERCLASS_GAMES_FILE` is released without alerts: the pass checks
-  `promoPushesAllowed` for the launch campus and sends nothing while it says no.
+  `promoPushesAllowed` for the launch campus, both now and at the game's `releaseAt`, and sends
+  nothing when either says no (so a release pinned in a break's last day stays silent after it).
 - The pass (`runReleaseAlerts`) runs every minute in the API process (`apps/api/src/index.ts`) and takes
   at most 500 players per game per pass; the rest come on the next pass. The serverless export has no
   timer and sends nothing.
@@ -483,3 +484,5 @@ is unticked by default: nobody else gets anything, in the inbox or by email. Loa
   release, nothing for a player who did not opt in or a load-test account; nothing stale; the inbox
   line alone when mail fails (no retry) or there is no signing key; nothing for a release pinned
   inside winter break; the one-click unsubscribe withdraws the opt-in.
+- `apps/api/src/platform/releases.test.ts`: a release pinned inside a break is not fresh even when the
+  pass runs after the break ends.
