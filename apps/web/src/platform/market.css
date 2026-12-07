@@ -1,0 +1,30 @@
+/* The market (app/(platform)/market): one item's order book in its dialog. Everything else is the
+   shop's dialog and tiles and the workshop's rows. */
+.mk-asks {
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mk-asks li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--deck-2);
+}
+
+/* The best price is the one a buy takes: it reads first and loudest. */
+.mk-asks li:first-child {
+  box-shadow: inset 0 0 0 2px var(--room);
+}
+
+.mk-asks li[data-mine] {
+  opacity: 0.7;
+}

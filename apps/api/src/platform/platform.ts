@@ -15,6 +15,11 @@ export interface Payments {
   readonly priceId: string;
   /** The webhook endpoint's signing secret, `STRIPE_WEBHOOK_SECRET`. */
   readonly webhookSecret: string;
+  /**
+   * One-time prices of the paid catalogue (docs/PAYMENTS.md §11), `STRIPE_CATALOGUE_PRICES`: keys
+   * `starter`, `season` and `drop:<item id>`. A product with no price here is not on sale.
+   */
+  readonly prices?: Readonly<Record<string, string>>;
 }
 
 export interface Platform {

@@ -1200,6 +1200,45 @@ export const CATALOG: readonly CatalogItem[] = [
     art: { type: 'title', text: 'Curve Breaker' },
   },
 
+  // ---- The season and the store (docs/PAYMENTS.md §11): earned on a season track or sold for money -
+  {
+    id: 'ttl_season_one',
+    kind: 'title',
+    name: 'Season One',
+    description: 'Top of the free track, Season One. Played for every point.',
+    rarity: 'epic',
+    price: null,
+    art: { type: 'title', text: 'Season One', color: YELLOW },
+  },
+  {
+    id: 'frm_season_pass',
+    kind: 'frame',
+    name: 'Season Pass',
+    description: 'From the paid track of Season One.',
+    rarity: 'epic',
+    price: null,
+    art: { type: 'frame', style: 'notched', color: YELLOW, accent: VIOLET },
+  },
+  {
+    id: 'bnr_season_pass',
+    kind: 'banner',
+    name: 'Pass Holder',
+    description: 'Top of the paid track, Season One.',
+    rarity: 'legendary',
+    price: null,
+    art: { type: 'pattern', pattern: 'rays', colors: [VIOLET, YELLOW] },
+  },
+  {
+    id: 'bnr_first_edition',
+    kind: 'banner',
+    name: 'First Edition',
+    description: 'The first limited drop. A hundred were made; none will be made again.',
+    rarity: 'legendary',
+    price: null,
+    maxSupply: 100,
+    art: { type: 'pattern', pattern: 'stars', colors: [GOLD, CREAM, PAPER] },
+  },
+
   // ---- Quad reticles: the cursor around the pixel you are about to place --------------------------
   {
     id: 'ret_standard_issue',
@@ -1262,3 +1301,10 @@ export const CATALOG: readonly CatalogItem[] = [
     art: { type: 'reticle', style: 'ring', color: RED },
   },
 ];
+
+/**
+ * Limited drops sold for money in the store (docs/PAYMENTS.md §11). Each has a `maxSupply`, the true
+ * stock, and no ticket price; they are never listed in the ticket shop. One goes on sale when
+ * `STRIPE_CATALOGUE_PRICES` names a Stripe price for `drop:<id>`.
+ */
+export const DROPS: readonly string[] = ['bnr_first_edition'];

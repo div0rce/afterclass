@@ -50,5 +50,7 @@ No code changes. The marketplace ships behind a server-side flag, with escrow ta
 
 A creator royalty on resales, listing fees as a ticket sink, and the order-book design are decided in the marketplace PR. Cash payouts need their own ADR once a provider supports them.
 
+Decided in the marketplace PR (`WORKSHOP.md` §8): fixed-price asks matched by price, then time, then id, with the matching checked against an independent oracle in CI; a house fee on each sale (10% by default, rounded up) is the ticket sink, not a fee for listing; no creator royalty on resales for now. The linked-account signals are the identity key and recent invites, since no device or network signal is stored.
+
 ## Document Control
 - **Path:** `docs/adr/0014-creator-marketplace.md` · **Acceptance:** ☑ owner decision recorded ☑ scope limited to Workshop cosmetics ☑ ticket transfer narrowed to escrow ☑ self-trade defenses required ☑ cash payouts deferred ☑ crypto and NFTs unchanged ☑ alternatives listed.

@@ -25,7 +25,9 @@ export const ROOMS = {
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
   ambassadors: { href: '/ambassadors', label: 'Ambassadors', icon: 'crown', color: '#3ddc84', ink: INK },
   plus: { href: '/plus', label: 'Afterclass+', icon: 'plus', color: '#a98bff', ink: INK },
+  store: { href: '/store', label: 'Store', icon: 'ticket', color: '#ffb35c', ink: INK },
   workshop: { href: '/workshop', label: 'Workshop', icon: 'pencil', color: '#ff99aa', ink: INK },
+  market: { href: '/market', label: 'Market', icon: 'chest', color: '#ffb36b', ink: INK },
   schools: { href: '/schools', label: 'Schools', icon: 'crown', color: '#8fa8ff', ink: INK },
   notifications: { href: '/notifications', label: 'Notifications', icon: 'bell', color: '#f7f4ea', ink: INK },
   settings: { href: '/settings', label: 'Settings', icon: 'gear', color: '#f7f4ea', ink: INK },
@@ -39,7 +41,7 @@ export const ROOMS = {
 export type RoomKey = keyof typeof ROOMS;
 
 /** Rooms reached from the You hub. On a phone the You tab stays lit in them. */
-export const TAB_YOU: readonly RoomKey[] = ['locker', 'achievements', 'invite', 'plus', 'ambassadors', 'workshop', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
+export const TAB_YOU: readonly RoomKey[] = ['locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
 /** On wide screens Guilds, Events and the bell light themselves, so the avatar leaves them alone. */
 export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'guilds' && k !== 'events' && k !== 'notifications');
 

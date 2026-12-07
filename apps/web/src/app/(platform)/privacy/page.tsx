@@ -45,7 +45,9 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Invites: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played', 'Invite rewards, and growth measurement (see §2)', 'You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard'],
   ['Campus ambassador applications: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided', 'The ambassador program', 'Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school\'s ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school'],
   ['Afterclass+, if you subscribe: your Stripe customer id, each subscription\'s id, its status (active, payment failing, cancelling or ended), the start and end of the month you paid for, and whether it is set to end; the ids of the Stripe messages about it we handled; and when you last confirmed at checkout that you are 18 or older', 'Running the subscription (who has it, until when), paying its monthly tickets once a month, and keeping it to adults (see PAYMENTS.md)', 'You, on the Afterclass+ page. That you subscribe right now: a Plus badge on your profile, seen by whoever can see your profile. Staff see only how many players at your school subscribe. The operator'],
-  ['Tickets: your balance and the full history of every ticket earned or spent, with its note (including a staff reason)', 'Running the ticket economy', 'You, and admins at your school. Never shown on your profile'],
+  ['Store purchases, if you buy: for each starter pack, season pass or limited drop you check out, the product, its status (being paid, paid, lapsed unpaid, or taken back after a refund or chargeback), the Stripe checkout and payment ids, the amount and currency Stripe charged, when it was paid or taken back and why, and how many of its tickets were already spent when it was taken back; the season tiers you claimed and when; and when you last confirmed at checkout that you are 18 or older', 'Selling and delivering what you bought once, one starter pack per account and one pass per season, taking it back after a refund or chargeback, and keeping the store to adults (see PAYMENTS.md §11)', 'You, on the store page and in your ticket history. Staff see only how many store purchases players at your school made and how many were taken back. The operator'],
+  ['Your prestige rank: worked out from the tickets you spent in Afterclass, net of refunds (nothing new is stored)', 'The prestige ladder (see ECONOMY.md §9)', 'The rank\'s name: on your profile, seen by whoever can see your profile. The number of tickets spent: only you'],
+  ['Tickets: your balance and the full history of every ticket earned or spent, with its note (including a staff reason)', 'Running the ticket economy', 'You, and admins at your school. Never shown on your profile; only the prestige rank above, worked out from them, is'],
   ['Your streak: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid', 'Streaks, freezes, daily tasks and the comeback bonus', 'Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history'],
   ['Your locker: the items you own and the ones you wear', 'Cosmetics', 'What you own: only you. What you wear: on your player card'],
   ['Achievements you unlock, and their points', 'Rewards and the achievement points scoreboard', 'A summary (count, points, the 6 most recent) on your profile. The full list: only you'],
@@ -55,6 +57,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Quad: your game state (charges, power-ups held and used, shields you place)', "Quad's arcade rules", 'Shields show on the board to everyone. The rest stays on the server'],
   ['Quad: stats from your placements (pixels placed per day, streaks, pixels still standing, favourite colour)', 'Profiles and scoreboards', "Pixels placed and still standing: on Quad's public scoreboards (everyone). Streaks and favourite colour: as your profile setting allows"],
   ['Reports you file', 'Moderation', "A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it"],
+  ['Market listings and sales: each item you list, its price and fee, when it was listed and closed, its status, and who bought it; whether your account and a trading partner look linked (the identity key and invites we already hold, compared at the moment of a buy, never stored as a result)', 'The market: showing listings, settling sales, the daily limits and the self-trade and linked-account checks', 'An open listing: players at your school, with your handle. Your listings and what they earned: you. Who bought from you: not shown to you; staff at your school and the operator see both sides'],
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
   ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
   ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter\'s invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor\'s or player\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens and shares; visits are not tied to a school, so only the operator sees them'],
@@ -121,9 +124,10 @@ export default function PrivacyPage(): React.ReactElement {
           <li>texting you what you switched on, if you added a mobile number;</li>
           <li>emailing you, at most once a day, when players pass you on Quad&apos;s weekly board or paint over your pixels, and once a week the campus standing, unless you turn these off;</li>
           <li>showing the games, your profile and player card, and the scoreboards;</li>
-          <li>running tickets, the shop, your locker, achievements and the Workshop;</li>
+          <li>running tickets, the shop, your locker, achievements, the Workshop and the market;</li>
           <li>running friends, guilds, events and invites, and paying their rewards;</li>
           <li>running Afterclass+: knowing who subscribes and until when, paying its monthly tickets, and the 18+ check;</li>
+          <li>running the store: delivering a starter pack, season pass or drop once it is paid, keeping a drop&apos;s stock true, the season&apos;s tracks and claims, taking a purchase back after a refund or chargeback, and the 18+ check;</li>
           <li>enforcing each game&apos;s rules (on Quad: the cooldown, charges, power-ups and events) and our rate limits;</li>
           <li>moderating content and reviewing Workshop submissions;</li>
           <li>
@@ -144,7 +148,7 @@ export default function PrivacyPage(): React.ReactElement {
         <ul>
           <li><strong>Email delivery:</strong> <a href="https://resend.com">Resend</a> sends your sign-in links, the confirmation and opening emails for a school request, rival and weekly campus emails unless you turn them off, and, if you ask for them, emails when a new game comes out, so it processes your email address. Every email comes from &quot;Afterclass&quot;.</li>
           <li><strong>Text messages:</strong> <a href="https://telnyx.com">Telnyx</a> delivers our texts, so it processes your mobile number and the words of each text. Only US numbers are accepted.</li>
-          <li><strong>Payments:</strong> <a href="https://stripe.com">Stripe</a> runs Afterclass+ checkout, receipts, renewals and the page where you cancel. It is the merchant of record for the sale, shown to you as Link, so it collects your name, email, billing address and payment details itself, under its own privacy policy. We send it your Afterclass account id (so a payment reaches the right account) and the price; it sends us your subscription&apos;s status and dates. Stripe is the one provider we use that you reach on its own site, and only when you press Subscribe or Manage subscription.</li>
+          <li><strong>Payments:</strong> <a href="https://stripe.com">Stripe</a> runs Afterclass+ and store checkout, receipts, renewals and the page where you cancel. It is the merchant of record for the sale, shown to you as Link, so it collects your name, email, billing address and payment details itself, under its own privacy policy. We send it your Afterclass account id (so a payment reaches the right account) and the price; it sends us your subscription&apos;s status and dates. For a store purchase we also send our id for that purchase, and Stripe sends us whether it was paid, its payment id and amount, and whether it was later refunded or disputed. Stripe is the one provider we use that you reach on its own site, and only when you press Subscribe, Manage subscription or a store Buy button.</li>
           <li><strong>Network:</strong> all traffic reaches us through <a href="https://cloudflare.com">Cloudflare</a>. It decrypts the encrypted connection on the way, so it sees your IP address and your requests.</li>
           <li><strong>Hosting:</strong> the service and its database run on one server the operator runs. Cloudflare&apos;s tunnel is the only way in.</li>
         </ul>
@@ -187,8 +191,9 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Your text choices (the consent record):</strong> kept permanently, including the IP address, so we can show what you agreed to and when. It can&apos;t be edited or deleted.</li>
           <li><strong>A number that replied STOP:</strong> kept on a stop list until that phone texts START, so the stop is honored even if the number is removed from the account.</li>
           <li><strong>Your ticket history:</strong> permanently. It can&apos;t be edited or deleted, so balances always add up.</li>
+          <li><strong>Market listings and sales:</strong> kept with the item, permanently, because they are the record of a trade the ticket history points to.</li>
           <li><strong>Your streak:</strong> kept with your account, one record that each play overwrites.</li>
-          <li><strong>Afterclass+ records and your 18+ confirmation:</strong> kept with your account. Stripe keeps its own record of each sale for as long as tax and payment law require. The ids of Stripe messages we handled hold no personal data and are kept with no set limit.</li>
+          <li><strong>Afterclass+ and store records, season claims and your 18+ confirmation:</strong> kept with your account. Stripe keeps its own record of each sale for as long as tax and payment law require. The ids of Stripe messages we handled hold no personal data and are kept with no set limit.</li>
           <li><strong>Avalanche Daily Chain attempts:</strong> deleted in December 2026, when Avalanche was removed. Like other deleted data, copies can stay in backups for about three weeks.</li>
           <li><strong>Rival and weekly notices sent to you:</strong> kept with your account, one record per day or week sent.</li>
           <li>
@@ -257,7 +262,10 @@ export default function PrivacyPage(): React.ReactElement {
             <ul>
               <li>cancel your Afterclass+ subscription at Stripe, so nothing renews;</li>
               <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador applications, and your 18+ confirmation;</li>
-              <li>remove you from friends and your guild, and delete your &ldquo;looking for a guild&rdquo; flag and any place in the duo queue;</li>
+              <li>
+                remove you from friends and your guild, take down your open market listings, and delete your
+                &ldquo;looking for a guild&rdquo; flag and any place in the duo queue;
+              </li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the
                 staff log: an entry about you keeps the handle you had when the action was taken, because that log
@@ -266,7 +274,7 @@ export default function PrivacyPage(): React.ReactElement {
             </ul>
             Some records stay, tied to that anonymous label instead of you, because they can&apos;t be deleted or
             other players depend on them: Quad pixels and the canvas archive (a shared artwork other people built
-            on), your ticket history, guild histories, event results, invite records, your text consent record
+            on), your ticket history, market sales, guild histories, event results, invite records, your text consent record
             (including its IP addresses), the stop list, and the moderation and staff logs. Workshop items you made
             stay in buyers&apos; lockers unless staff hide them everywhere or refund the buyers.
           </li>
