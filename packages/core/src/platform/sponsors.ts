@@ -90,6 +90,43 @@ export const SLOT_VIEW_METRIC = 'sponsor_view';
 export const SLOT_CLICK_METRIC = 'sponsor_click';
 export const houseKey = (id: string): string => `house.${id}`;
 
+/** Coupons (docs/SPONSORS.md §8): codes claimed and redeemed, per placement per day, at the player's campus. */
+export const COUPON_CLAIM_METRIC = 'coupon_claim';
+export const COUPON_REDEEM_METRIC = 'coupon_redeem';
+/** Every metric the monthly sponsor report adds up. */
+export const SPONSOR_REPORT_METRICS = [SLOT_VIEW_METRIC, SLOT_CLICK_METRIC, COUPON_CLAIM_METRIC, COUPON_REDEEM_METRIC] as const;
+
+/** A claimed code stays redeemable this long after its placement's window closes. */
+export const COUPON_REDEEM_DAYS = 14;
+/** A claimed code is deleted this long after its placement's window closes (PRIVACY.md §5). */
+export const COUPON_KEEP_DAYS = 90;
+export const couponRedeemBy = (endsAt: Date): Date => new Date(endsAt.getTime() + COUPON_REDEEM_DAYS * 86_400_000);
+
+/**
+ * A code's letters: no 0/O, 1/I/L or U, so it reads aloud and types without mix-ups. Ten of them are
+ * about 49 random bits, shown as XXXXX-XXXXX. The database holds the same shape (a CHECK).
+ */
+export const COUPON_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
+const COUPON_SHAPE = /^[A-HJKMNP-TV-Z2-9]{5}-[A-HJKMNP-TV-Z2-9]{5}$/;
+
+/** A fresh code from a uniform random index source (the API passes node:crypto's randomInt). */
+export function couponCode(randomIndex: (n: number) => number): string {
+  let out = '';
+  for (let i = 0; i < 10; i += 1) out += (i === 5 ? '-' : '') + COUPON_ALPHABET.charAt(randomIndex(COUPON_ALPHABET.length));
+  return out;
+}
+
+/** A code as someone typed it (any case, spaces or dashes anywhere), or null when it cannot be one. */
+export function readCouponCode(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 40) return null;
+  const bare = raw.toUpperCase().replace(/[\s-]/g, '');
+  const code = `${bare.slice(0, 5)}-${bare.slice(5)}`;
+  return COUPON_SHAPE.test(code) ? code : null;
+}
+
+/** The offer a placement carries, shown to players: 3 to 80 characters, or none. */
+export const COUPON_OFFER_MAX = 80;
+
 /** A creative image is a path on Afterclass itself, so no third party ever sees who looked. */
 export const isCreativePath = (v: string): boolean => /^\/sponsors\/[a-z0-9][a-z0-9_-]{0,63}\.(png|jpe?g|webp|svg)$/.test(v);
 
@@ -100,7 +137,7 @@ export const isSponsorLink = (v: string): boolean => v.length <= 500 && /^https:
 
 /** POST /api/v1/slots/:slot { event? } — the line to show, already counted as one view. */
 export type SlotLine =
-  | { readonly kind: 'sponsor'; readonly id: string; readonly sponsor: string; readonly text: string; readonly image?: string; readonly href: string }
+  | { readonly kind: 'sponsor'; readonly id: string; readonly sponsor: string; readonly text: string; readonly image?: string; readonly href: string; readonly coupon?: string }
   | { readonly kind: 'house'; readonly id: string; readonly text: string; readonly cta: string; readonly href: string };
 
 export interface SlotResponse {
@@ -131,9 +168,13 @@ export interface StaffPlacement {
   readonly reviewedBy: string | null;
   /** The viewer made it, so someone else must approve it. */
   readonly mine: boolean;
+  /** The coupon offer players can claim a code for, or null. */
+  readonly coupon: string | null;
   /** Counted from `daily_counters`: every campus, whole days. */
   readonly views: number;
   readonly clicks: number;
+  readonly claimed: number;
+  readonly redeemed: number;
 }
 
 /** GET /api/v1/staff/sponsors */
@@ -143,4 +184,55 @@ export interface StaffSponsorsResponse {
   /** House lines, with their counts, so staff can compare. */
   readonly house: ReadonlyArray<{ readonly id: string; readonly text: string; readonly views: number; readonly clicks: number }>;
   readonly operator: boolean;
+}
+
+/** A player's code: POST /api/v1/slots/coupon/:id (claim, or the one already claimed) and GET /api/v1/coupons. */
+export interface PlayerCoupon {
+  readonly code: string;
+  readonly sponsor: string;
+  readonly offer: string;
+  readonly claimedAt: string;
+  /** Show it before this; null once redeemed. */
+  readonly redeemBy: string;
+  readonly redeemedAt: string | null;
+}
+
+export interface CouponsResponse {
+  readonly coupons: readonly PlayerCoupon[];
+}
+
+/** POST /api/v1/staff/coupons/redeem { code } with an Idempotency-Key. */
+export interface RedeemResponse {
+  readonly code: string;
+  readonly sponsor: string;
+  readonly offer: string;
+  readonly redeemedAt: string;
+}
+
+/** One sponsor's month, summed from `daily_counters`. */
+export interface SponsorMonth {
+  /** YYYY-MM: each count's day is the calendar day at the campus it was counted at (UTC with no campus). */
+  readonly month: string;
+  readonly sponsor: { readonly id: string; readonly name: string };
+  readonly views: number;
+  readonly clicks: number;
+  readonly claimed: number;
+  readonly redeemed: number;
+}
+
+/** GET /api/v1/staff/sponsor-report?months=N (`&format=csv` for the CSV). Newest month first, then sponsor name. */
+export interface SponsorReportResponse {
+  readonly since: string;
+  readonly rows: readonly SponsorMonth[];
+}
+
+/** The report as CSV, one row per sponsor per month. A name is quoted, and a leading = + - @ is defused. */
+export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
+  const cell = (v: string): string => {
+    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    return /[",\n\r]/.test(safe) || safe !== v ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const lines = ['month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed'];
+  for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed].join(','));
+  return `${lines.join('\r\n')}\r\n`;
 }

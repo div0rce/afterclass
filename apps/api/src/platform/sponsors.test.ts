@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { platform as p } from '@quad/core';
+import { campusDay, reportSince } from './sponsors.js';
 
 describe('sponsor categories', () => {
   it('refuses every banned category by name, and an unknown or missing one', () => {
@@ -66,5 +67,52 @@ describe('links and images', () => {
   it('takes only an image file of our own under /sponsors/', () => {
     expect(p.isCreativePath('/sponsors/acme.png')).toBe(true);
     for (const bad of ['https://cdn.example.com/a.png', '/sponsors/../x.png', '/other/a.png', '/sponsors/a.gif']) expect(p.isCreativePath(bad)).toBe(false);
+  });
+});
+
+describe('coupon codes', () => {
+  it('draws XXXXX-XXXXX from the readable alphabet, every letter reachable', () => {
+    let i = 0;
+    expect(p.couponCode((n) => i++ % n)).toBe('ABCDE-FGHJK');
+    expect(p.couponCode((n) => n - 1)).toBe('99999-99999');
+    expect(new Set(p.COUPON_ALPHABET).size).toBe(30);
+    expect(p.COUPON_ALPHABET).not.toMatch(/[01ILOU]/);
+  });
+
+  it('reads a code however it was typed, and refuses what cannot be one', () => {
+    expect(p.readCouponCode(' abcde 23456 ')).toBe('ABCDE-23456');
+    expect(p.readCouponCode('ABCDE23456')).toBe('ABCDE-23456');
+    expect(p.readCouponCode('abc-de-234-56')).toBe('ABCDE-23456');
+    for (const bad of ['ABCDE-2345', 'ABCDE-234560', 'OBCDE-23456', 'ABCDE-23451', 7, null, 'x'.repeat(41)]) expect(p.readCouponCode(bad)).toBeNull();
+  });
+
+  it('stays redeemable 14 days past the window', () => {
+    expect(p.couponRedeemBy(new Date('2026-12-31T05:00:00Z')).toISOString()).toBe('2027-01-14T05:00:00.000Z');
+  });
+});
+
+describe('the monthly report', () => {
+  it('writes one CSV row per sponsor per month, quoting names and defusing formulas', () => {
+    const csv = p.sponsorReportCsv([
+      { month: '2027-01', sponsor: { id: 's1', name: 'Hansel, n "Griddle"' }, views: 3, clicks: 1, claimed: 2, redeemed: 1 },
+      { month: '2026-12', sponsor: { id: 's2', name: '=HYPERLINK("x")' }, views: 0, clicks: 0, claimed: 0, redeemed: 0 },
+    ]);
+    expect(csv.split('\r\n')).toEqual([
+      'month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed',
+      '2027-01,s1,"Hansel, n ""Griddle""",3,1,2,1',
+      `2026-12,s2,"'=HYPERLINK(""x"")",0,0,0,0`,
+      '',
+    ]);
+  });
+
+  it('files a count on the campus calendar day, UTC with no campus', () => {
+    const lateNewYearsEve = new Date('2027-01-01T04:30:00Z'); // 23:30 on Dec 31 in New Brunswick
+    expect(campusDay(lateNewYearsEve, 'ten_rutgers')).toBe('2026-12-31');
+    expect(campusDay(lateNewYearsEve, '')).toBe('2027-01-01');
+  });
+
+  it('starts on the first of the month, months - 1 back', () => {
+    expect(reportSince(new Date('2027-01-15T12:00:00Z'), 1)).toBe('2027-01-01');
+    expect(reportSince(new Date('2027-01-15T12:00:00Z'), 12)).toBe('2026-02-01');
   });
 });

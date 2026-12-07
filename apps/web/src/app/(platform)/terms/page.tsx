@@ -378,7 +378,9 @@ export default function TermsPage(): React.ReactElement {
             &quot;Sponsored&quot; (&quot;Presented by …&quot;) while a sponsor has paid for it, or otherwise one labelled
             &quot;From Afterclass&quot;. A sponsor gets no data about you, and a sponsorship changes nothing in any game,
             event, prize or ranking. We never accept alcohol, gambling, crypto or paid loot box sponsors. A
-            sponsor&apos;s site is theirs, not ours: its own terms apply there.
+            sponsor&apos;s site is theirs, not ours: its own terms apply there. A line may carry a sponsor&apos;s offer: you
+            can claim one code for it, which works once, until the date shown. The sponsor, not Afterclass, gives what
+            the offer says.
           </li>
         </ul>
 
