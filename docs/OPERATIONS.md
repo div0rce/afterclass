@@ -120,6 +120,7 @@ Afterclass+ (`PAYMENTS.md`) is on only when the API has all three of `STRIPE_SEC
 - **A subscriber says Afterclass+ is missing.** Check the subscription in the Stripe Dashboard, then `plus_subscriptions` for their account. If Stripe is right and the row is not, use the Dashboard's *Resend* on the latest `customer.subscription.updated` event: the webhook reads the subscription fresh and fixes the row, and the month's tickets are paid once.
 - **Refunds** (`TERMS.md` §6a) are made in the Stripe Dashboard. A refund does not cancel the subscription; cancel it there too when that is the intent. Tickets already paid stay paid (the ledger is append-only); take them back with a staff adjustment only if the refund was for abuse.
 - **Account deletion.** Before the deletion procedure (`PRIVACY.md` §6), cancel the player's subscription in the Stripe Dashboard so nothing renews.
+- **The store** (`PAYMENTS.md` §11) sells only the products named in `STRIPE_CATALOGUE_PRICES`; the startup log lists them. Remove a key and restart to stop selling one. A player says a purchase is missing: find their row in `catalogue_purchases` (`status`, `session_id`) and use *Resend* on the session's `checkout.session.completed` in the Dashboard; it grants once. Refund a store purchase in full from the Dashboard and the webhook takes back what it granted by itself. A log line `paid after its hold ended` names a purchase to refund by hand.
 
 ## 10. Relationship to Deployment / Security / DR
 - **`DEPLOYMENT.md`:** deploy/rollback/migration mechanics the runbooks invoke.

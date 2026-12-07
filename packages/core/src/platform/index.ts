@@ -3,6 +3,7 @@
 // number is never a field of any type in this file. All a player is ever shown about their own
 // phone is whether it is verified and a masked form with its last four numbers.
 import type { ItemArt, ItemKind } from '../art/index.js';
+import type { Prestige } from './catalogue.js';
 import type { Role } from '../domain/identity.js';
 import type { TenantConfig } from '../tenant/index.js';
 import type { Paginated } from '../dto/index.js';
@@ -266,6 +267,11 @@ export interface PlayerProfile {
   readonly ambassador?: { readonly term: string };
   /** An Afterclass+ subscriber right now (docs/PAYMENTS.md): a badge, while it lasts. */
   readonly plus?: true;
+  /**
+   * The prestige rank for tickets spent (docs/ECONOMY.md §9), once one is reached. Others see the rank;
+   * the owner also sees what they spent and the next rank.
+   */
+  readonly prestige?: { readonly rank: string; readonly level: number } | Prestige;
   readonly games?: readonly ProfileGame[];
   /** What they have unlocked: counts, points and the newest few. */
   readonly achievements?: {
@@ -1231,4 +1237,5 @@ export * from './liveops.js';
 export * from './streaks.js';
 export * from './ambassadors.js';
 export * from './plus.js';
+export * from './catalogue.js';
 export * from './sponsors.js';

@@ -8,6 +8,7 @@ import { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
 import { StripeError, subscriptionIdOf, verifySignature, type StripeClient, type StripePrice, type StripeSubscription } from './stripe.js';
 import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
+import { handleStoreEvent, isStoreEvent, runStoreSweep } from './store.js';
 
 const NOT_OPEN = 'Afterclass+ is not open yet. Nothing was charged.';
 const PRICE_TTL_MS = 10 * 60_000;
@@ -25,13 +26,16 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
   const go = { preHandler: platform.limit('plus-go', 10, 600) };
 
   // The price shown is the one Stripe will charge, read from Stripe; kept ten minutes.
-  let cached: { price: StripePrice; at: number } | null = null;
-  async function price(): Promise<StripePrice | null> {
+  type Recurring = StripePrice & { readonly interval: string };
+  let cached: { price: Recurring; at: number } | null = null;
+  async function price(): Promise<Recurring | null> {
     if (!payments) return null;
     const now = platform.now().getTime();
     if (cached && now - cached.at < PRICE_TTL_MS) return cached.price;
     try {
-      const fresh = await payments.stripe.getPrice(payments.priceId);
+      const read = await payments.stripe.getPrice(payments.priceId);
+      // A subscription needs a recurring price; a one-time price here would be a setup mistake.
+      const fresh = read?.interval ? { ...read, interval: read.interval } : null;
       cached = fresh ? { price: fresh, at: now } : null;
       return fresh;
     } catch (err) {
@@ -128,7 +132,8 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
       noStore(reply);
-      return reply.send((await repo.plus.counts(account.tenantId, platform.now())) satisfies contracts.StaffPlusResponse);
+      const [counts, catalogue] = await Promise.all([repo.plus.counts(account.tenantId, platform.now()), repo.catalogue.counts(account.tenantId)]);
+      return reply.send({ ...counts, catalogue } satisfies contracts.StaffPlusResponse);
     });
   };
 }
@@ -137,7 +142,8 @@ type Json = Record<string, unknown>;
 const isRecord = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Events that can change a subscription. Anything else is acknowledged and ignored. */
-const HANDLED = (type: string): boolean => type === 'checkout.session.completed' || type.startsWith('customer.subscription.') || type.startsWith('invoice.');
+const HANDLED = (type: string): boolean =>
+  type.startsWith('checkout.session.') || type.startsWith('customer.subscription.') || type.startsWith('invoice.') || type === 'charge.refunded' || type === 'charge.dispute.created';
 
 /**
  * Stripe's webhook, in a plugin of its own: the signature is over the exact bytes received, so this
@@ -169,6 +175,16 @@ export function makePlusWebhookRoutes(platform: Platform): FastifyPluginAsync {
       const object = isRecord(event) && isRecord(event['data']) && isRecord(event['data']['object']) ? event['data']['object'] : null;
       if (!id || !type || !object) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Not an event.');
       if (!HANDLED(type)) return reply.send({ received: true });
+      // The store's one-time purchases, refunds and disputes (docs/PAYMENTS.md §11): same lock-and-record rules.
+      if (isStoreEvent(type, object)) {
+        try {
+          await handleStoreEvent(platform, { id, type, object }, now);
+        } catch (err) {
+          if (err instanceof StripeError) return fail(reply, request, 503, 'INTERNAL', 'Stripe did not answer; retry.');
+          throw err;
+        }
+        return reply.send({ received: true });
+      }
       const subId = subscriptionIdOf({ type, object });
       if (!subId) {
         await repo.plus.recordEvent(id, type, now);
@@ -201,7 +217,8 @@ async function readSubscription(stripe: StripeClient, id: string, fromSession: s
 /**
  * The timed pass for bans (TERMS.md §6): a banned player's subscription is cancelled with Stripe so
  * nothing renews, and the row is stored as Stripe then has it. One that fails (Stripe down) is left
- * as it was and tried again on the next pass, so a ban always ends the billing.
+ * as it was and tried again on the next pass, so a ban always ends the billing. The same pass then
+ * settles store purchases whose checkout hold has ended.
  */
 export async function runPlusSweep(platform: Platform): Promise<void> {
   const { repo, rewards, payments } = platform;
@@ -214,6 +231,8 @@ export async function runPlusSweep(platform: Platform): Promise<void> {
       platform.warn(`plus: could not cancel a banned player's subscription; will retry`, err);
     }
   }
+  // Store purchases whose checkout hold ended (docs/PAYMENTS.md §11).
+  await runStoreSweep(platform);
 }
 
 /**

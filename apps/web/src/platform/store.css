@@ -1,0 +1,227 @@
+/* apps/web — the store room (store.tsx). Built from the shared tokens; --room is the room's peach.
+   Prices, counts and the one-payment lines are body text at full contrast, never fine print. */
+
+.sto-stack {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.sto-h {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.25rem, 3vw, 1.6rem);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.sto-season {
+  display: grid;
+  gap: 12px;
+  border-color: var(--room);
+}
+
+.sto-season p,
+.sto-offer p {
+  margin: 0;
+}
+
+.sto-season-head {
+  display: grid;
+  gap: 4px;
+}
+
+.sto-points {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sto-points b,
+.sto-price {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--room);
+  font-variant-numeric: tabular-nums;
+}
+
+.sto-points b {
+  font-size: clamp(2.4rem, 11vw, 3.2rem);
+}
+
+.sto-points span {
+  font-weight: 800;
+}
+
+/* The ladder: one row per tier, the free track then the pass track. On a phone the columns stay,
+   squeezed; the rewards wrap inside their cell. */
+.sto-ladder {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sto-ladder li {
+  display: grid;
+  grid-template-columns: 3.6rem 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.sto-ladder-head {
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sto-tier {
+  padding: 8px 10px;
+  border: 2px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 12px;
+  background: var(--night);
+}
+
+.sto-tier--reached {
+  border-color: var(--room);
+}
+
+.sto-count {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sto-cell {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.sto-cell > .ac-sprite,
+.sto-cell > .sto-dot {
+  flex: none;
+  margin-top: 3px;
+}
+
+.sto-cell--paid {
+  padding-left: 8px;
+  border-left: 2px dashed var(--room);
+}
+
+.sto-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--dim);
+  border-radius: 50%;
+}
+
+.sto-dot--ready {
+  border-color: var(--room);
+  background: var(--room);
+}
+
+.sto-reward {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.sto-reward-item {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.sto-thumb {
+  display: inline-block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--deck-2);
+}
+
+.sto-thumb--big {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+}
+
+.sto-adult {
+  border-color: var(--room);
+}
+
+.sto-offer {
+  display: grid;
+  gap: 12px;
+}
+
+.sto-offer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sto-price {
+  font-size: clamp(1.8rem, 8vw, 2.2rem);
+}
+
+.sto-bundle {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.sto-bundle ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+
+.sto-left b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 400;
+  color: var(--room);
+}
+
+.sto-terms {
+  line-height: 1.45;
+}
+
+.sto-cta {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.sto-ladder--free li {
+  grid-template-columns: 3.6rem 1fr;
+}
+
+@media (min-width: 720px) {
+  .sto-ladder li {
+    grid-template-columns: 4.5rem 1fr 1fr;
+    gap: 12px;
+  }
+
+  .sto-ladder--free li {
+    grid-template-columns: 4.5rem 1fr;
+  }
+}

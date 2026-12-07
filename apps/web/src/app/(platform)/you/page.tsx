@@ -19,6 +19,7 @@ const YOURS: ReadonlyArray<readonly [RoomKey, string]> = [
   ['invite', 'Your link and what it earned'],
   ['workshop', 'Make art for the shop'],
   ['plus', 'Monthly tickets, no ads'],
+  ['store', 'The season, the pass and drops'],
 ];
 
 const CAMPUS: ReadonlyArray<readonly [RoomKey, string]> = [

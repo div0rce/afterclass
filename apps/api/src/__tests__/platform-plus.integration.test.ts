@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { CATALOG } from '../platform/catalog.js';
 import type { Payments } from '../platform/platform.js';
-import { signForTest, StripeError, type StripeClient, type StripePrice, type StripeSubscription } from '../platform/stripe.js';
+import { signForTest, StripeError, type StripeCheckout, type StripeClient, type StripePrice, type StripeSubscription } from '../platform/stripe.js';
 import { PLATFORM_HOST, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const SECRET = 'whsec_test_only_not_a_real_secret';
@@ -54,6 +54,12 @@ class FakeStripe implements StripeClient {
   }
   async getPrice(): Promise<StripePrice | null> {
     return this.price;
+  }
+  async createPaymentCheckout(): Promise<{ id: string; url: string }> {
+    throw new Error('the store is not under test here');
+  }
+  async getCheckoutSession(): Promise<StripeCheckout | null> {
+    return null;
   }
 }
 
@@ -384,16 +390,16 @@ describe('entitlement, managing and counts', () => {
 
   it('staff counts are true and leave load-test accounts out', async () => {
     const counts = async () => (await call<platform.StaffPlusResponse>(world, admin, 'GET', '/api/v1/staff/plus')).body;
-    expect(await counts()).toEqual({ active: 0, cancelling: 0, pastDue: 0, ever: 0 });
+    expect(await counts()).toEqual({ active: 0, cancelling: 0, pastDue: 0, ever: 0, catalogue: { starterPacks: 0, seasonPasses: 0, drops: 0, revoked: 0 } });
     const ben = await signIn(world, 'ben');
     const bot = await signIn(world, 'bot');
     await prisma.user.update({ where: { id: bot.userId }, data: { isSynthetic: true } });
     await updated(subscribe(ana));
     await updated(subscribe(ben, { cancelAtPeriodEnd: true }));
     await updated(subscribe(bot));
-    expect(await counts()).toEqual({ active: 2, cancelling: 1, pastDue: 0, ever: 2 });
+    expect(await counts()).toMatchObject({ active: 2, cancelling: 1, pastDue: 0, ever: 2 });
     await updated(subscribe(ben, { status: 'past_due' }));
-    expect(await counts()).toEqual({ active: 1, cancelling: 0, pastDue: 1, ever: 2 });
+    expect(await counts()).toMatchObject({ active: 1, cancelling: 0, pastDue: 1, ever: 2 });
     // The bot turning real counts at once: the count reads the flag when asked.
     await prisma.user.update({ where: { id: bot.userId }, data: { isSynthetic: false } });
     expect((await counts()).active).toBe(2);
