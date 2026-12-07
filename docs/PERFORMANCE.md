@@ -169,6 +169,7 @@ What it measures, per run:
 | Number | Meaning |
 |---|---|
 | `connect.successRate` | Sockets that reached `CanvasSubscribed` within 15 s, out of `--clients` |
+| `acks.p50ms/p95ms/p99ms` | For every accepted placement: the POST's answer time minus its send time (B06e as the client sees it) |
 | `deltas.p50ms/p95ms/p99ms` | For every accepted placement and every subscribed socket: the `PixelPlaced` arrival time minus the time the POST was sent (B09 measured end to end, fan-out included) |
 | `deltas.missing` | Deliveries that never arrived (accepted placements × sockets − arrivals) |
 | `serverErrors` | 5xx answers + network failures + socket `Error` frames + sockets the server closed mid-run |
@@ -187,7 +188,33 @@ Each account keeps one placement in flight and waits out its own cooldown; a ref
 
 The run itself is not a placement storm: at 1,000 sockets every accepted placement is 1,000 sends, so start with a low `--rate` and watch memory between steps.
 
+**On the operator host** (no separate staging machine yet): `deploy/host/staging.sh` (`DEPLOYMENT.md` §6) brings up a loopback-only copy beside production and runs each step as `staging.sh load <clients> [rate] [seconds]`, with production's `/readyz`, load average and memory checked before and after and the report kept in `~/quad-staging/reports/`. The harness then shares the server's CPU and has no real network between it and the API; §21b says what that means for the numbers.
+
 **On production: never.** The harness refuses the host, the API refuses the sign-in, and the live presence count would show the sockets to real players. A production check is the status page and `/readyz`, not load.
+
+## 21b. Socket load results
+**Run of 2026-12-07** (00:31–00:48 US Eastern), the 1,000-socket acceptance test: at 1,000 sockets, p95 placement acknowledgement inside B06e and zero replay divergences, or the pilot gate stays closed.
+
+- **What ran.** API at commit `3d0dc7c` (`main`); the harness and replay check from the commit that added this section (`d343638`, scripts only, no API change). Host: the operator desktop (16 cores, 15 GB RAM, Postgres 17 with its WAL on the same spinning 2 TB disk as production's, `fsync` and `synchronous_commit` on, `commit_delay` 0, WAL archiving on), through `deploy/host/staging.sh`: database `quad_staging` in production's Postgres, a Redis server of its own, the API alone on `127.0.0.1:3021` with `NODE_ENV=production` and `QUAD_DYNAMIC_COOLDOWN=1`, a 256×256 canvas, no web app and no edge.
+- **Method.** `staging.sh load <clients> <rate> 60` on the host with `--local`, steps 100 → 200 → 500 → 1,000 sockets, 5 placements a second, then 1,000 at 10 a second. Production's `/readyz` answered ready before and after every step; the 1-minute load average never passed 1.9 on 16 cores and available memory stayed above 13,000 MB.
+- **Caveats.** The harness ran on the same machine as the API and the database, so its CPU is shared with the server and there is no network between them: these latencies include that contention and exclude real network, so a phone on campus would see more, not less. Each account keeps one placement in flight and has a battery of 3, so the accounts that had already played in earlier steps were refused for cooldown (`429`); that is the rules working. Postgres was shared with production at near-zero traffic. One canvas, one API process.
+
+| Step | Connected | Ack p50 / p95 / p99 (ms) | Delta p50 / p95 / p99 (ms) | Deliveries (missing) | Sent / accepted / refused | Server errors | API RSS before → after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 @ 5/s | 100/100 | 23 / 30 / 51 | 22 / 29 / 50 | 10,000 (0) | 100 / 100 / 0 | 0 | 191 → 186 MB |
+| 200 @ 5/s | 200/200 | 596 / 8,684 / 10,030 | 596 / 8,083 / 9,021 | 40,000 (0) | 231 / 200 / 0 | 31 × 503 | 186 → 218 MB |
+| 200 @ 5/s, again | 200/200 | 26 / 2,079 / 3,074 | 25 / 2,079 / 3,066 | 40,000 (0) | 200 / 200 / 0 | 0 | 218 → 218 MB |
+| 500 @ 5/s | 500/500 | 26 / 1,084 / 1,564 | 23 / 1,081 / 1,563 | 109,000 (0) | 300 / 218 / 82 × 429 | 0 | 218 → 227 MB |
+| **1,000 @ 5/s** | 1,000/1,000 | **31 / 734 / 3,629** | 26 / 733 / 3,616 | 180,000 (0) | 300 / 180 / 120 × 429 | 0 | 187 → 231 MB |
+| 1,000 @ 10/s | 1,000/1,000 | 2,419 / 8,114 / 9,092 | 2,273 / 6,633 / 8,345 | 439,000 (0) | 600 / 439 / 115 × 429 | 46 × 503 | 231 → 242 MB |
+
+The 503s are `P2028`: Prisma could not start a transaction in time because every pool connection was held by a placement queued on the canvas lock (in the first 200 step some also expired while queued). Nothing else logged an error.
+
+**Replay check** (`scripts/replay-db.mjs` on `quad_staging` after the last step): 1,337 events, 1,323 painted cells, **0 divergences** between the replayed log and the stored projection.
+
+**Verdict: the M2 test fails; the pilot gate stays closed.** At 1,000 sockets and 5 placements a second, p95 acknowledgement was 734 ms against B06e's 250 ms target (just under the 750 ms blocking line, with p99 at 3.6 s), and at 10 a second it was 8.1 s with 46 server errors, past blocking. B09 (delta p95 733 ms, then 6.6 s) and B06 (server-side, which on loopback is the ack: past 300 ms blocking) fail with it. The replay half passes.
+
+**The bottleneck is the Postgres commit path, not sockets.** Every placement takes the per-canvas advisory lock and holds it until its commit is flushed to the WAL, so placements on one canvas commit one at a time, each paying a WAL flush on a spinning disk that production's Postgres and its WAL archiving also write to. Sampling `pg_stat_activity` every 0.5 s during the steps found the staging backends waiting on `Lock:advisory` (the queue) and `LWLock:WALWrite` / `IO:WalSync` (the flush) and almost never on CPU. Medians stay at 25–30 ms; the tail is stalls of one to nine seconds when a flush is slow, and at 10 a second the queue never drains. The rest was idle: the API process used 4% of one core over the 1,000 @ 5/s step and 14% at 10/s, host CPU never fell below 64% idle (sampled from the second 200 step on), and fan-out delivered every one of the 818,000 deltas. The delta percentiles track the acknowledgement percentiles, the delta usually arriving first, so the delta tail is the commit tail. The event loop and fan-out are not what to fix. What would move the tail is the commit path: the WAL on faster storage than this disk, or fewer flushes per placement under the lock (group commit, `commit_delay`, or `synchronous_commit = off` for placements, each a durability decision for an ADR); the numbers above are what the current setup does.
 
 ## 22. Performance Invariants (`PERF-INV-*`)
 - **`PERF-INV-1`** Every performance claim has a target, a blocking threshold, and a measurement method.

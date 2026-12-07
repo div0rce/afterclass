@@ -66,6 +66,12 @@ see it. Before removing a key, check that no release you might roll back to stil
 (`grep -rl <KEY> ~/quad/releases/*/api/dist ~/quad/releases/*/web/apps/web/.next/server`) and keep a
 dated copy of the file (`cp -p quad.env quad.env.bak-<date>`): restoring that copy is the way back.
 
+## Staging beside production
+
+`staging.sh` runs a loopback-only staging API on this host (its own database `quad_staging`, its own
+Redis server, transient `qstaging-*` units, nothing under `~/quad` changed) for load runs:
+`up`, `status`, `load <clients> [rate] [seconds]`, `replay`, `down`. See `docs/DEPLOYMENT.md` §6.
+
 ## Point-in-time recovery
 
 Append to `data/pg/postgresql.conf` (replace `$Q` with the absolute `~/quad` path):
