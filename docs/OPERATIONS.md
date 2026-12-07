@@ -122,6 +122,20 @@ Afterclass+ (`PAYMENTS.md`) is on only when the API has all three of `STRIPE_SEC
 - **Account deletion.** Before the deletion procedure (`PRIVACY.md` §6), cancel the player's subscription in the Stripe Dashboard so nothing renews.
 - **The store** (`PAYMENTS.md` §11) sells only the products named in `STRIPE_CATALOGUE_PRICES`; the startup log lists them. Remove a key and restart to stop selling one. A player says a purchase is missing: find their row in `catalogue_purchases` (`status`, `session_id`) and use *Resend* on the session's `checkout.session.completed` in the Dashboard; it grants once. Refund a store purchase in full from the Dashboard and the webhook takes back what it granted by itself. A refund or dispute that arrives before the purchase settles is kept in `catalogue_reversals`; the purchase then settles as `revoked` and grants nothing. A log line `paid after its hold ended` names a purchase to refund by hand.
 
+## 9d. UCompute sidecar
+
+UCompute (`UCOMPUTE.md`) runs on the operator host as `quad-ucompute` (`deploy/host/systemd/quad-ucompute.service`), on `127.0.0.1:8192`, started without `--network` or `--serve-peers` so it takes nothing from off the host and forwards nothing to a paired device.
+
+1. Install the pinned Linux daemon tarball from a UCompute release, put the binary at `~/quad/bin/ucompute`, then `UCOMPUTE_HOME=~/quad/ucompute ~/quad/bin/ucompute setup` and `ucompute doctor`.
+2. Pull the chat and embedding models (`ucompute models pull <id>`), and measure them on this machine with `ucompute bench <id>`: the API gives each call 300 ms, so a model whose p95 is above that will mostly fall back (counted as `timeouts`).
+3. Copy the unit to `~/.config/systemd/user/`, then `systemctl --user daemon-reload && systemctl --user enable --now quad-ucompute`.
+4. Load the chat model once after each start so the first player does not pay for it: `curl -X POST http://127.0.0.1:8192/api/models/<id>/load`.
+5. In `quad.env` set `UCOMPUTE_URL=http://127.0.0.1:8192`, `UCOMPUTE_CHAT_MODEL`, `UCOMPUTE_EMBED_MODEL` (and `UCOMPUTE_API_KEY` if you started it with `--api-key`), then restart `quad-api`. The API logs `UCompute is on (...)` or why it is off.
+
+- **Watch** `ucompute_events_total` on `/metrics`. A rising `timeouts` or `fallbacks` share means names are being decided by the rules alone; that is safe, but the model is too slow or down.
+- **Turn it off** by unsetting `UCOMPUTE_URL` and restarting `quad-api`. Stopping `quad-ucompute` alone also works: every call falls back.
+- **Embeddings** are refreshed by an admin with `POST /api/v1/staff/ucompute/embeddings` after the catalog or the embedding model changes. Changing `UCOMPUTE_EMBED_MODEL` stores a new set alongside the old; vectors from two models are never compared.
+
 ## 10. Relationship to Deployment / Security / DR
 - **`DEPLOYMENT.md`:** deploy/rollback/migration mechanics the runbooks invoke.
 - **`SECURITY.md`:** incident-response levers + audit.

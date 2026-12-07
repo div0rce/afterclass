@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { art, type platform as contracts } from '@quad/core';
 import { rejectName } from '@quad/config';
+import { fileFlag, prescreen } from './prescreen.js';
 import type { WorkshopItemRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, query, requireAccount, requireStaff } from './http.js';
@@ -114,11 +115,14 @@ export function makeWorkshopRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const parsed = parseSubmission(body(request), rewards.creator);
       if ('error' in parsed) return fail(reply, request, 422, 'VALIDATION_ERROR', parsed.error);
+      const screen = await prescreen(platform, 'workshop_title', parsed.ok.name);
+      if (screen.verdict === 'refuse') return fail(reply, request, 422, 'VALIDATION_ERROR', screen.reason);
       const id = `ws_${randomBytes(10).toString('hex')}`;
       const result = await repo.workshop.submit({ id, tenantId: account.tenantId, userId: account.userId, ...parsed.ok, maxPending: rewards.creator.maxPending });
       if (result === 'too_many') {
         return fail(reply, request, 409, 'CONFLICT', `You already have ${rewards.creator.maxPending} waiting for review. Wait for a decision before sending more.`, { reason: 'too_many_pending' });
       }
+      await fileFlag(platform, screen, { tenantId: account.tenantId, userId: account.userId, targetType: 'item', targetId: id });
       return reply.status(201).send({ id, status: 'pending' });
     });
 

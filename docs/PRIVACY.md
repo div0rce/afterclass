@@ -89,7 +89,7 @@ Only to run Afterclass and its games:
 - running the store: delivering a starter pack, season pass or drop once it is paid, keeping a drop's stock true,
   the season's tracks and claims, taking a purchase back after a refund or chargeback, and the 18+ check;
 - enforcing each game's rules (on Quad: the cooldown, charges, power-ups and events) and our rate limits;
-- moderating content and reviewing Workshop submissions;
+- moderating content and reviewing Workshop submissions, including an automatic check of usernames, guild names and Workshop titles when you save them (see §3, *On our own server*);
 - checking whether texts help: about 1 in 10 players, picked at random, are left out of each kind of
   reminder to compare against;
 - measuring, in aggregate and visible only to the operator and staff, whether players sign up, start playing and come back, and whether invites bring players who stay;
@@ -118,6 +118,13 @@ Only to run Afterclass and its games:
   encrypted connection on the way, so it sees your IP address and your requests.
 - **Hosting:** the service and its database run on one server the operator runs. Cloudflare's tunnel is
   the only way in.
+- **On our own server, not a third party:** when you save a username, a guild name or a Workshop title, a
+  text model running on that same server ([UCompute](https://github.com/div0rce/ucompute-dev)) may check
+  it after our own rules. It can refuse the name with a reason you see, or ask a moderator to look; it
+  never changes your name. The text is processed on our server, never sent to an AI company or any other
+  third party, and the model keeps nothing: we record only how many checks ran, timed out or were
+  skipped, never the text. Staff may also use it to draft shop item descriptions, which they edit
+  before anything is published.
 
 **Sponsors** get no data about you. A sponsor's link goes through our counter and opens their site without telling it who you are or which page you came from (once there, their own policy applies). A sponsor's image is served from Afterclass, never from the sponsor.
 
@@ -277,6 +284,8 @@ notice in the app or email you. When a new game opens, this policy will say what
   - `ECONOMY.md`, `WORKSHOP.md` and ADR-0011: tickets, the append-only ledger, shop, locker,
     achievements, Workshop review and earnings; no real money.
   - `GAMEPLAY.md` and `packages/db/prisma/schema.prisma`: Quad's placements, arcade state and stats.
+  - `UCOMPUTE.md`, `apps/api/src/services/ucompute.ts` and `apps/api/src/platform/prescreen.ts`: the
+    on-server name check, its loopback-only rule and its text-free counters.
   - `PAYMENTS.md`, `apps/api/src/platform/plus.ts`, `store.ts`, `stripe.ts` and `packages/db/src/platform/plus.ts`,
     `catalogue.ts`: Afterclass+ and the store, what Stripe receives, the subscription and purchase records,
     season claims, the 18+ confirmation, the profile badge and the prestige rank.

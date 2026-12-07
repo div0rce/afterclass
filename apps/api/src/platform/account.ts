@@ -3,6 +3,8 @@
 // or the phone number: the client only learns WHETHER a phone is verified.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts, type domain } from '@quad/core';
+import type { Screen } from '../services/ucompute.js';
+import { fileFlag, prescreen } from './prescreen.js';
 import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, requireAccount, toCard } from './http.js';
@@ -70,6 +72,12 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
         }
         patch.handle = handle;
       }
+      // UCompute's second opinion on a new username (docs/UCOMPUTE.md): off, slow or unsure, the rule above stands.
+      let screen: Screen = { verdict: 'allow' };
+      if (patch.handle && (await platform.repo.accounts.get(account.userId))?.handle.toLowerCase() !== patch.handle.toLowerCase()) {
+        screen = await prescreen(platform, 'handle', patch.handle);
+        if (screen.verdict === 'refuse') return fail(reply, request, 422, 'VALIDATION_ERROR', screen.reason);
+      }
       if (input['displayName'] !== undefined) {
         const name = cleanText(input['displayName'], 40);
         if (name && rejectName(name)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That display name is not allowed.');
@@ -126,6 +134,7 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
 
       const result = await platform.repo.accounts.update(account.userId, patch, platform.now());
       if (result.kind === 'handle_taken') return fail(reply, request, 409, 'CONFLICT', 'That username is taken.');
+      await fileFlag(platform, screen, { tenantId: account.tenantId, userId: account.userId, targetType: 'player', targetId: account.userId });
       noStore(reply);
       return reply.send(await accountResponse(platform, account));
     });
