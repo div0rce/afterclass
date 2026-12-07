@@ -14,6 +14,13 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = path.join(here, '..', 'packages', 'db', 'prisma', 'migrations');
 
+// Contract migrations the owner approved, by directory, with the one violation each may contain. Each
+// drops a table that no released app version still needs, so this list never grows silently.
+const APPROVED = new Map([
+  // Avalanche was removed (docs/ROADMAP.md); the owner confirmed its chain attempts are deleted with it.
+  ['20261219090000_drop_avalanche_chains', 'DROP TABLE'],
+]);
+
 // Each predicate runs against ONE statement (semicolon-delimited), so patterns never span statements.
 function statementViolations(stmt) {
   const out = [];
@@ -61,7 +68,7 @@ for (const dir of dirs) {
     .map((line) => line.replace(/--.*$/, ''))
     .join('\n');
   for (const stmt of cleaned.split(';')) {
-    for (const what of statementViolations(stmt)) violations.push(`${dir}: ${what}`);
+    for (const what of statementViolations(stmt)) if (APPROVED.get(dir) !== what) violations.push(`${dir}: ${what}`);
   }
 }
 

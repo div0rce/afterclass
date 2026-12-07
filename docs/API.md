@@ -358,20 +358,11 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | POST | `/api/v1/staff/sponsor-placements/{id}/approve` | admin | own university (all-campus placements: the operator) | — | `{state}` (`scheduled` or `live`). The maker approving is `409`; not a draft or window over is `409`; another campus's is `404` | 401,403,404,409,422,429 | `SPONSORS` §2 |
 | POST | `/api/v1/staff/sponsor-placements/{id}/end` | admin | as above | `{reason}` | `{state: 'ended'}`; already ended is `409` | 401,403,404,409,422,429 | `SPONSORS` §2 |
 | GET | `/api/v1/staff/growth` | admin | own university; the operator: every university, or `campus` | `weeks` (1–52, default 12), `campus` (operator only; ignored for an admin) | `StaffGrowthResponse` (totals and shares with n and a 95% Wilson range; no person named; `no-store`) | 401,403,429 | `ANALYTICS` §13 |
-| POST | `/api/v1/shares` | participant | own university | `{surface}`: `invite`, `start`, `session` or `chain` | `204`. Adds one to the day's `share` count for that surface at the player's university; who shared is not stored. 30 an hour per player (`shares`) | 401,403,415,422,429 | `ANALYTICS` §13 |
+| POST | `/api/v1/shares` | participant | own university | `{surface}`: `invite`, `start` or `session` | `204`. Adds one to the day's `share` count for that surface at the player's university; who shared is not stored. 30 an hour per player (`shares`) | 401,403,415,422,429 | `ANALYTICS` §13 |
 | POST | `/api/v1/visits` | public | none | `{source?, medium?, campaign?}` (utm tags; anything outside the tag pattern is dropped) | `204`. Adds one to a day count; nothing about the caller is stored. 60 an hour per IP (`visits`) | 403,415,429 | `ANALYTICS` §13 |
 
 The desk's Guilds room (`/admin/guilds`) looks a guild up by its address through `GET /api/v1/guilds/{slug}`, which answers staff for a suspended guild too, and acts through the guild endpoint above: a guild can be suspended, restored or disbanded whether or not anyone reported it, and a suspended one can be found again to restore it. For admins the desk also opens Quad's game controls (`/moderation/quad` on the game host, `GAMEPLAY.md` §9); moderators do not see that door, and the API refuses them (`403`) anyway.
 
-
-### 12.6 Afterclass: Avalanche's Daily Chain
-
-One puzzle per campus day, one attempt each (`AVALANCHE.md`). Both need a signed-in player at a campus that offers Avalanche (else `404`). Neither ever takes a score from the client: each pick is replayed on the server. `409` bodies carry `error.details.reason`.
-
-| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/avalanche/chain` | participant | own university | — | `avalanche.ChainResponse`: the day, when it ends, the board, the solver's best, your attempt (picks, score, done; null before your first pick), the best line once your attempt is done, the day's list at your school (top 20, synthetic accounts and removed players left off) with your own row and how many finished. `no-store`. 240 a minute (`avalanche`) | 401,404,429 | `AVALANCHE` |
-| POST | `/api/v1/avalanche/chain/picks` | participant | own university | `{day, index, pit}`: today's campus day, the pick's place in the turn (0 first), a pit 1–6. Anything else in the body is ignored | `avalanche.ChainResponse` (201). The pick that ends the turn stores the replayed score and reports one play (`recordPlay`). A retry of a stored pick (same `index`, same `pit`) answers without adding it. 180 a minute (`avalanche-pick`) | 401,404,**409** (`day_over`: the puzzle changed at midnight; `out_of_turn`: `index` is not the next pick; `done`: today's attempt is over),**422** (not a pit, or `illegal`: an empty pit),429 | `AVALANCHE` |
 ---
 
 ## 13. Endpoint Specs by Group (Architecture Level)

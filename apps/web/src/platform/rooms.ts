@@ -15,7 +15,6 @@ const INK = '#0b0d1c';
 
 export const ROOMS = {
   games: { href: '/', label: 'Games', icon: 'pad', color: '#f7f4ea', ink: INK },
-  avalanche: { href: '/games/avalanche', label: 'Avalanche', icon: 'snow', color: '#8fd8ff', ink: INK },
   shop: { href: '/shop', label: 'Shop', icon: 'ticket', color: '#ffd635', ink: INK },
   locker: { href: '/locker', label: 'Locker', icon: 'chest', color: '#51e9f4', ink: INK },
   scores: { href: '/scores', label: 'Scores', icon: 'trophy', color: '#2743ff', ink: '#fff' },

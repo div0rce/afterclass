@@ -169,8 +169,7 @@ describe('ranking and paging', () => {
   it('lists the boards with their periods, scopes and game', async () => {
     const res = await call<contracts.ScoreBoardsResponse>(world, null, 'GET', '/api/v1/scores/boards');
     expect(res.status).toBe(200);
-    expect(res.body.boards.map((b) => b.id)).toEqual(['quad.placed', 'quad.standing', 'avalanche.chain', 'points', 'invites', 'guilds']);
-    expect(res.body.boards.find((b) => b.id === 'avalanche.chain')).toMatchObject({ unit: 'stones', game: { id: 'avalanche', name: 'AVALANCHE' }, public: false });
+    expect(res.body.boards.map((b) => b.id)).toEqual(['quad.placed', 'quad.standing', 'points', 'invites', 'guilds']);
     expect(res.body.boards[0]).toMatchObject({ name: 'Pixels placed', unit: 'pixels', kind: 'players', game: { id: 'quad', name: 'QUAD' }, periods: ['week', 'season', 'all'], scopes: ['university', 'friends', 'guild'], public: true });
     expect(res.body.boards.find((b) => b.id === 'points')).toMatchObject({ periods: ['all'], public: false });
     expect(res.body.boards.find((b) => b.id === 'points')?.game).toBeUndefined();

@@ -3,7 +3,6 @@
 import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
-import { avalanche } from './avalanche.js';
 import { economy } from './economy.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
@@ -25,7 +24,6 @@ export function createPlatformRepository(db: Db) {
   return {
     accounts: accounts(db),
     ambassadors: ambassadors(db),
-    avalanche: avalanche(db),
     economy: economy(db),
     events: events(db),
     growth: growth(db),
@@ -48,7 +46,6 @@ export function createPlatformRepository(db: Db) {
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
-export type { ChainRow, ChainScore, PickResult } from './avalanche.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';

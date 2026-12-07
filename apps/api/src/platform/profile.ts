@@ -67,6 +67,8 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       const showLast = self || (row.activityVisibility === 'friends' && relation === 'friend');
       const games = await Promise.all(
         played
+          // A removed game (Avalanche) keeps its stored plays, but is no longer shown.
+          .filter((g) => getGame(g.gameId))
           .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime())
           .map(async (g): Promise<contracts.ProfileGame> => ({
             gameId: g.gameId,

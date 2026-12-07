@@ -17,6 +17,8 @@ export const PLATFORM_PATHS = [
   '/events', '/invite', '/ambassadors', '/workshop', '/settings', '/admin', '/notifications', '/schools', '/you',
   '/terms', '/privacy', '/games', '/unsubscribe',
 ] as const;
+// '/games' has no page since Avalanche (/games/avalanche) was removed. It stays here so an old link
+// gets the platform's 404 instead of a redirect to the homepage.
 
 /** Pages that live on a game host. */
 export const GAME_PATHS = ['/canvas', '/archives', '/moderation', '/learn'] as const;

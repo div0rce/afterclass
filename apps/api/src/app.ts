@@ -53,7 +53,6 @@ import { makeAchievementRoutes } from './platform/achievements.js';
 import { makeScoreRoutes } from './platform/scores.js';
 import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
-import { makeAvalancheRoutes } from './platform/avalanche.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
@@ -252,7 +251,6 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeScoreRoutes(platform));
     await app.register(makeEconomyRoutes(platform));
     await app.register(makeStreakRoutes(platform));
-    await app.register(makeAvalancheRoutes(platform));
     await app.register(makeEventRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
     // notices), then closing ended guild weeks.

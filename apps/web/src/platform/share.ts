@@ -20,12 +20,8 @@ export async function copyLink(surface: platform.ShareSurface, url: string): Pro
   return 'copied';
 }
 
-/**
- * The share sheet where the browser has one, else (or when the sheet cannot open) the clipboard. The
- * clipboard gets the link alone, or with `copyText` the text and then the link (a result to show off,
- * where the text is the point).
- */
-export async function shareLink(surface: platform.ShareSurface, text: string, url: string, copyText = false): Promise<'shared' | 'cancelled' | 'copied' | 'failed'> {
+/** The share sheet where the browser has one, else (or when the sheet cannot open) the clipboard. */
+export async function shareLink(surface: platform.ShareSurface, text: string, url: string): Promise<'shared' | 'cancelled' | 'copied' | 'failed'> {
   if (typeof navigator.share === 'function') {
     try {
       await navigator.share({ text, url });
@@ -36,5 +32,5 @@ export async function shareLink(surface: platform.ShareSurface, text: string, ur
       if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
     }
   }
-  return copyLink(surface, copyText ? `${text}\n${url}` : url);
+  return copyLink(surface, url);
 }

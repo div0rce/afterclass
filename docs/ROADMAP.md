@@ -129,13 +129,15 @@ Afterclass is the platform above Quad (ADR-0011). The owner's plan stages its wo
 | 2 · Reliability | Survive a campus push | Real-time fan-out with backpressure; synthetic load users kept out of scores; a load test to 1,000 sockets; a weekly automated restore check (backups stay on the host by owner decision, `DISASTER_RECOVERY.md` §5a); a status page that stays up when the host is down. |
 | 3 · Measurement | Know what works | Funnel and cohort retention, referral attribution, a staff growth page with honest intervals, an experiment register, a read-only ops view. |
 | 4 · Growth loop | Players bring players | Share images and invite landing pages, the ambassador program, real players-now counts and live windows, a growth announcer. |
-| 5 · Retention | Reasons to come back | Streaks with earned or bought freezes, expiring dailies, comeback bonuses, rival pushes and campus rivalry, a term-driven LiveOps calendar, a new daily puzzle game. |
+| 5 · Retention | Reasons to come back | Streaks with earned or bought freezes, expiring dailies, comeback bonuses, rival pushes and campus rivalry, a term-driven LiveOps calendar. |
 | 6 · Money | Income without selling power | Afterclass+, cosmetics, starter pack, season pass, limited drops with true counts, personalized offers, 18+ attestation at checkout (ADR-0013). Needs the owner's payments account. |
 | 7 · Ads and sponsorship | Labelled ads and sponsors | "Presented by" sponsor slots (no alcohol or gambling), rewarded ads and labelled interstitials, none for subscribers (ADR-0013). Needs an ad-network account. |
 | 8 · Creator marketplace | Creators earn from their work | Ticket-priced Workshop listings in escrow with self-trade defenses (ADR-0014); cash payouts later, under their own ADR. |
 | 9 · Intelligence sidecars | Assist staff and players | Local model pre-screening and blurbs, a staff policy assistant, secret encryption, duo pairing, replay determinism checks. |
 
 **Growth announcer status (phase 4).** Built: a share button on the invite page, the last onboarding step and Quad's game screen once a battery is spent, counted per day and surface (`ANALYTICS.md` §13); footer and share-card links to the two official accounts, Instagram and TikTok @afterclass.lol (no other networks); a copy lint in CI that holds player-facing wording to ADR-0015 (`scripts/copy-lint.mjs`). **Blocked:** auto-posting and mention tracking need the Instagram Graph API and the TikTok API, which need Meta and TikTok app review the project does not have yet. Nothing scrapes either site in the meantime; this waits on that review.
+
+**Avalanche removed (2026-12-06).** The owner removed Avalanche, the daily puzzle game added in phase 5, and its Daily Chain mode, because it had no purpose. Nothing replaces it. Its page now answers 404, its scoreboard and share surface are gone, and the `avalanche_chains` table is dropped (migration `20261219090000_drop_avalanche_chains`). Tickets, plays, streak days and achievements earned through it are kept.
 
 Course guilds (ADR-0016) follow the campus calendar work. Stretch work waits until the levers above have shown value.
 
