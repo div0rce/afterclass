@@ -129,7 +129,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li>running Afterclass+: knowing who subscribes and until when, paying its monthly tickets, and the 18+ check;</li>
           <li>running the store: delivering a starter pack, season pass or drop once it is paid, keeping a drop&apos;s stock true, the season&apos;s tracks and claims, taking a purchase back after a refund or chargeback, and the 18+ check;</li>
           <li>enforcing each game&apos;s rules (on Quad: the cooldown, charges, power-ups and events) and our rate limits;</li>
-          <li>moderating content and reviewing Workshop submissions;</li>
+          <li>moderating content and reviewing Workshop submissions, including an automatic check of usernames, guild names and Workshop titles when you save them (see §3, <em>On our own server</em>);</li>
           <li>
             checking whether texts help: about 1 in 10 players, picked at random, are left out of each kind of
             reminder to compare against;
@@ -151,6 +151,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Payments:</strong> <a href="https://stripe.com">Stripe</a> runs Afterclass+ and store checkout, receipts, renewals and the page where you cancel. It is the merchant of record for the sale, shown to you as Link, so it collects your name, email, billing address and payment details itself, under its own privacy policy. We send it your Afterclass account id (so a payment reaches the right account) and the price; it sends us your subscription&apos;s status and dates. For a store purchase we also send our id for that purchase, and Stripe sends us whether it was paid, its payment id and amount, and whether it was later refunded or disputed. Stripe is the one provider we use that you reach on its own site, and only when you press Subscribe, Manage subscription or a store Buy button.</li>
           <li><strong>Network:</strong> all traffic reaches us through <a href="https://cloudflare.com">Cloudflare</a>. It decrypts the encrypted connection on the way, so it sees your IP address and your requests.</li>
           <li><strong>Hosting:</strong> the service and its database run on one server the operator runs. Cloudflare&apos;s tunnel is the only way in.</li>
+          <li><strong>On our own server, not a third party:</strong> when you save a username, a guild name or a Workshop title, a text model running on that same server (<a href="https://github.com/div0rce/ucompute-dev">UCompute</a>) may check it after our own rules. It can refuse the name with a reason you see, or ask a moderator to look; it never changes your name. The text is processed on our server, never sent to an AI company or any other third party, and the model keeps nothing: we record only how many checks ran, timed out or were skipped, never the text. Staff may also use it to draft shop item descriptions, which they edit before anything is published.</li>
         </ul>
         <p>
           <strong>Sponsors</strong> get no data about you. A sponsor&apos;s link goes through our counter and opens their site without telling it who you are or which page you came from (once there, their own policy applies). A sponsor&apos;s image is served from Afterclass, never from the sponsor.

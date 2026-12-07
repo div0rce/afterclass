@@ -14,6 +14,7 @@ import securityHeadersPlugin from './plugins/security-headers.js';
 import accessLogPlugin from './plugins/access-log.js';
 import { makeMetricsPlugin } from './plugins/metrics.js';
 import { MetricsRegistry } from './metrics/registry.js';
+import type { UCompute } from './services/ucompute.js';
 import tenantPlugin from './plugins/tenant.js';
 import tenantCorsPlugin from './plugins/tenant-cors.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
@@ -47,6 +48,7 @@ import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
 import { makePairingRoutes, runPairingSweep } from './platform/pairing.js';
 import { makeStaffRoutes } from './platform/staff.js';
+import { makeSidecarRoutes } from './platform/sidecar.js';
 import { makeGrowthRoutes } from './platform/growth.js';
 import { makeSchoolRoutes } from './platform/schools.js';
 import { makeProfileRoutes } from './platform/profile.js';
@@ -113,6 +115,8 @@ export interface BuildAppOptions {
     readonly texts?: Texts;
     /** Afterclass+ through Stripe. Left out, subscriptions are "not open": every money route answers 503. */
     readonly payments?: Payments;
+    /** The local UCompute sidecar. Left out, names are checked by the rules alone (docs/UCOMPUTE.md). */
+    readonly ucompute?: UCompute;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -220,7 +224,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
+      ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
     };
+    const ucompute = opts.platform.ucompute;
+    if (ucompute) metrics.addSection(() => ucompute.metrics());
     // "Is this player here right now" is what keeps a reminder from reaching someone mid-game.
     app.addHook('onRequest', async (request) => {
       if (request.account) texts.seen(request.account.userId);
@@ -252,6 +259,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeGuildRoutes(platform));
     await app.register(makePairingRoutes(platform));
     await app.register(makeStaffRoutes(platform));
+    await app.register(makeSidecarRoutes(platform));
     await app.register(makeGrowthRoutes(platform, { cookieSecure }));
     await app.register(makeSchoolRoutes(platform));
     await app.register(makeProfileRoutes(platform));
