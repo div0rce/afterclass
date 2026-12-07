@@ -84,7 +84,8 @@ function Book({ book, balance, rules, onClose, onChange }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [after, setAfter] = useState(0);
-  const best = book.asks.find((a) => !a.mine);
+  // The best ask you may take: not yours, and not from an account linked to you (the server says which).
+  const best = book.asks.find((a) => !a.mine && !a.linked);
 
   async function confirm(): Promise<void> {
     if (!best) return;
@@ -150,7 +151,7 @@ function Book({ book, balance, rules, onClose, onChange }: {
     action = (
       <div className="sh-step">
         {best.price > balance ? (
-          <Notice tone="bad">You need {n(best.price - balance)} more tickets for the lowest price.</Notice>
+          <Notice tone="bad">You need {n(best.price - balance)} more tickets for the lowest price you can buy at.</Notice>
         ) : (
           <button
             type="button"
@@ -175,13 +176,14 @@ function Book({ book, balance, rules, onClose, onChange }: {
         {book.asks.map((ask) => (
           <li key={ask.id} data-mine={ask.mine ? '' : undefined}>
             <Tickets amount={ask.price} />
-            <span className="ac-dim">{ask.mine ? 'Yours' : `@${ask.seller}`}</span>
+            <span className="ac-dim">{ask.mine ? 'Yours' : ask.linked ? `@${ask.seller}, linked to you` : `@${ask.seller}`}</span>
             <span className="ac-dim ac-small">{timeAgo(ask.at)}</span>
           </li>
         ))}
       </ol>
       <p className="ac-hint">
         You pay the price shown. The seller gets it less the house fee of {pct(rules.feeBps)}.
+        {book.asks.some((a) => a.linked) ? ' Accounts linked to yours cannot trade with you, so their listings are passed over.' : ''}
       </p>
         </>
       )}

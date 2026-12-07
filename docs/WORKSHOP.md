@@ -85,11 +85,11 @@ Code: `packages/core/src/platform/market.ts` (the order book: `compareAsks`, `pi
 
 ### What can be listed
 
-A Workshop (`community`) item of the seller's own university that is `active` or `retired`, and that the seller owns. First-party catalog items, rewards and prizes cannot be listed (`422`). An item staff hide everywhere (`removed`) ends every listing of it; each seller keeps their copy.
+A Workshop (`community`) item of the seller's own university that is `active` or `retired`, and that the seller owns as a copy they bought in the shop (`purchase`), drew (`creator`) or bought on the market (`market`). First-party catalog items cannot be listed (`422`), and neither can a Workshop copy won as an event prize or reward, or given (inventory source `reward` or `grant`): prizes and rewards stay account-bound. An item staff hide everywhere (`removed`) ends every listing of it; each seller keeps their copy.
 
 ### Escrow
 
-A listing is a row in `market_listings`, and that row is the escrow: while it is `open` or `frozen` the seller's copy is held. Listing takes it off every slot; wearing it answers `409 listed`; it cannot be listed twice (`409 listed`). The tickets never sit anywhere: a sale settles both sides in one transaction.
+A listing is a row in `market_listings`, and that row is the escrow: while it is `open` or `frozen` the seller's copy is held. Listing takes it off every slot; wearing it answers `409 listed` (equipping checks and writes under the same item row lock a listing takes, so the two never interleave); it cannot be listed twice (`409 listed`). The tickets never sit anywhere: a sale settles both sides in one transaction.
 
 | Status | Means | Next |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ A staff refund of a shop purchase also ends that player's listing of the item, s
 
 ### The order book
 
-Fixed-price asks. For one item the book is ordered by price, then time listed, then id (`compareAsks`): a total order, so every server agrees on the best ask. A buy names the item and the most it will pay (`maxPrice`). It takes the best ask at or under that price whose seller is neither the buyer nor linked to the buyer (`pickAsk`), at the ask's own price. Asks it had to pass over say why nothing was taken: `self` if the only asks in reach were the buyer's own, else `linked`, else `none`.
+Fixed-price asks. For one item the book is ordered by price, then time listed, then id (`compareAsks`): a total order, so every server agrees on the best ask. A buy names the item and the most it will pay (`maxPrice`). It takes the best ask at or under that price whose seller is neither the buyer nor linked to the buyer (`pickAsk`), at the ask's own price. A listing by a load-test account is never taken, as it is never shown. Asks it had to pass over say why nothing was taken: `self` if the only asks in reach were the buyer's own, else `linked`, else `none`.
 
 `apps/api/src/platform/market-book.test.ts` is the CI check for the matching: 2,000 seeded command streams (list, cancel, buy) run through `pickAsk` and `marketFee` and through an independent oracle written from the rules above, which must agree on every verdict and the final balances, owners and book; tickets must be conserved (held + fees = what was handed out) and no copy made or lost. A failure is shrunk (the deterministic shrinker in `apps/api/src/__tests__/oracle.ts`, shared with the canvas replay check) and printed with its seed. A planted bug (newest first on a price tie) is shown to shrink to two listings and a buy. This is quant-systems-lab's differential-oracle and shrinker pattern (its ADRs 0002, 0004), ported, not its C++ engine: there is no continuous double auction here, only fixed-price asks and buys that take them.
 
@@ -111,7 +111,7 @@ Fixed-price asks. For one item the book is ordered by price, then time listed, t
 `POST /api/v1/market/buy { itemId, maxPrice }` with an `Idempotency-Key` header. One transaction, in this order:
 
 1. Lock the buyer (an advisory lock), so their daily cap holds under parallel requests.
-2. If this key already bought something, answer with that first result (`201`). Nothing is charged again.
+2. If this key already bought something, answer with that first result (`201`). Nothing is charged again. The same key sent for a different item is refused (`409 key_reused`, as every other Idempotency-Key reuse in the API is).
 3. Refuse a load-test account (`403`), an account inside its cooling period (`403 cooling`, with `until`), or one at its daily buy cap (`429 cap`).
 4. Lock the item row: the same lock a shop purchase, a staff take-down, a listing, a cancel and a freeze take, so none of them interleave. Every trade of one item is serialized.
 5. Pick the ask (above). Then refuse a buyer who already owns a copy (`409 owned`).
@@ -139,7 +139,7 @@ So for every sale: tickets in (the price) = tickets out (the seller's share) + t
 
 ### What the page shows
 
-Every number on `/market` comes from the server: the asks of each item (price, fee, seller, when), the item's lowest price and how many real listings it has, the player's own listings with status, fee and what they got, and today's listings and buys against the caps. The seller sees that a listing sold, not who bought it.
+Every number on `/market` comes from the server: the asks of each item (price, fee, seller, when, and `linked` on an ask whose seller is linked to the viewer), the item's lowest price and how many real listings it has, the player's own listings with status, fee and what they got, and today's listings and buys against the caps. The buy button offers the best ask the player may take, skipping their own and linked sellers' asks, and shows its price and seller before they confirm. The player's own listings are every open or frozen one, however old, and the latest 50 closed ones. The seller sees that a listing sold, not who bought it.
 
 ### Known limits
 

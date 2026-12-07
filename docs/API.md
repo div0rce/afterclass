@@ -346,10 +346,10 @@ Workshop items traded between players for tickets, settled in escrow (`WORKSHOP.
 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/market` | participant | own university | — | `MarketResponse` (rules, today's counts, cooling date, every item's asks best first, what the caller could list, the caller's listings) | 401,429 | `WORKSHOP` |
+| GET | `/api/v1/market` | participant | own university | — | `MarketResponse` (rules, today's counts, cooling date, every item's asks best first with `linked` on those the caller cannot take, what the caller could list, the caller's held listings and latest 50 closed ones) | 401,429 | `WORKSHOP` |
 | POST | `/api/v1/market/listings` | participant | own university | `{itemId, price}` | `{id, price, fee}` (201) | 401,403 (`cooling`, test account),404 (not owned),409 (`listed`),422 (price bounds, not a Workshop item),429 (`cap`) | `WORKSHOP` |
 | DELETE | `/api/v1/market/listings/{id}` | participant (the seller) | own listing | — | 204 | 401,404,409 (`frozen`, `closed`) | `WORKSHOP` |
-| POST | `/api/v1/market/buy` | participant | own university | `{itemId, maxPrice}` + `Idempotency-Key` | `MarketBuyResponse` (201; a repeated key answers the first result) | 401,403 (`cooling`, test account),404,409 (`none`, `self`, `linked`, `owned`, `insufficient`),422,429 (`cap`) | `WORKSHOP` |
+| POST | `/api/v1/market/buy` | participant | own university | `{itemId, maxPrice}` + `Idempotency-Key` | `MarketBuyResponse` (201; a repeated key answers the first result) | 401,403 (`cooling`, test account),404,409 (`none`, `self`, `linked`, `owned`, `insufficient`, `key_reused`: the key bought another item),422,429 (`cap`) | `WORKSHOP` |
 | GET | `/api/v1/staff/market` | moderator | own university | — | `{listings: StaffMarketListing[]}` (open, frozen and sold, with seller and buyer) | 401,403 | `WORKSHOP` |
 | POST | `/api/v1/staff/market/{id}/{freeze\|release\|cancel}` | moderator | own university | `{reason}` | `{status}` | 401,403,404,409 (wrong state),422 | `WORKSHOP` |
 

@@ -3,7 +3,7 @@
 //
 // A listing row is the escrow. While it is open or frozen the seller's copy is locked: it is taken off
 // every slot and cannot be worn or listed again. A sale is one transaction:
-//   buyer lock -> replay check -> gates (account age, synthetic, daily cap) -> item row lock ->
+//   buyer lock -> replay check (the key's first buy, or refused if that was another item) -> gates (account age, synthetic, daily cap) -> item row lock ->
 //   pick the best ask (@quad/core; your own and linked accounts' are passed over) -> already owned? -> wallets in id order -> buyer pays the price -> seller is paid the
 //   price less the house fee -> the copy moves seller -> buyer -> the listing closes as sold
 // so tickets in (the price) always equal tickets out (the seller's share) plus the fee, which leaves
@@ -22,6 +22,8 @@ const DAY_MS = 86_400_000;
 const TRADABLE = ['active', 'retired'];
 /** Listing statuses that hold the seller's copy. */
 const HELD = ['open', 'frozen'];
+/** How a copy can have been acquired and still be sold: bought, drawn, or bought here. Rewards, prizes and gifts stay account-bound. */
+const SELLABLE_COPIES = ['purchase', 'creator', 'market'];
 
 export interface MarketLimits {
   readonly feeBps: number;
@@ -38,7 +40,7 @@ export type ListResult = { readonly kind: 'ok'; readonly id: string } | { readon
 
 export type BuyResult =
   | { readonly kind: 'ok'; readonly listingId: string; readonly price: number; readonly balance: number; readonly replayed: boolean }
-  | { readonly kind: 'not_found' | 'none' | 'self' | 'linked' | 'owned' | 'cap' }
+  | { readonly kind: 'not_found' | 'none' | 'self' | 'linked' | 'owned' | 'cap' | 'key_reused' }
   | { readonly kind: 'insufficient'; readonly balance: number; readonly price: number }
   | Gate;
 
@@ -54,6 +56,8 @@ export interface MarketListingRow {
   readonly id: string;
   readonly item: MarketItemRow;
   readonly sellerId: string;
+  /** The seller is tied to the viewer (see `linkedTo`): the viewer cannot buy this ask. Set by `view` only. */
+  readonly linked?: true;
   readonly sellerHandle: string | null;
   readonly buyerHandle: string | null;
   readonly price: number;
@@ -97,7 +101,7 @@ async function gate(tx: Tx, userId: string, limits: MarketLimits, now: Date): Pr
  * (equal `identityKey`, INVITES.md) or an invite between the two in the last `linkDays` days. There is
  * no device or network signal stored, so these are the signals there are.
  */
-async function linkedTo(tx: Tx, buyerId: string, sellerIds: readonly string[], linkDays: number, now: Date): Promise<Set<string>> {
+async function linkedTo(tx: Db | Tx, buyerId: string, sellerIds: readonly string[], linkDays: number, now: Date): Promise<Set<string>> {
   if (sellerIds.length === 0) return new Set();
   const buyer = await tx.user.findUniqueOrThrow({ where: { id: buyerId }, select: { identityKey: true } });
   const [same, invited] = await Promise.all([
@@ -136,10 +140,13 @@ export function market(db: Db) {
       if (listedToday >= input.limits.listsPerDay) return { kind: 'cap' };
       if ((await lockItem(tx, input.itemId)).length === 0) return { kind: 'not_owned' };
       const item = await tx.item.findUniqueOrThrow({ where: { id: input.itemId }, select: { source: true, status: true, tenantId: true } });
-      const owned = await tx.inventoryItem.findUnique({ where: { userId_itemId: { userId: input.userId, itemId: input.itemId } }, select: { id: true } });
+      const owned = await tx.inventoryItem.findUnique({ where: { userId_itemId: { userId: input.userId, itemId: input.itemId } }, select: { source: true } });
       if (!owned) return { kind: 'not_owned' };
-      // Workshop items of this university only: first-party items, prizes and rewards stay account-bound.
-      if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status)) return { kind: 'not_tradable' };
+      // Workshop items of this university only: first-party items stay account-bound, and so does a
+      // Workshop copy won as a prize or reward, or given.
+      if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status) || !SELLABLE_COPIES.includes(owned.source)) {
+        return { kind: 'not_tradable' };
+      }
       if (await isListed(tx, input.userId, input.itemId)) return { kind: 'listed' };
       await tx.equippedItem.deleteMany({ where: { userId: input.userId, itemId: input.itemId } });
       const row = await tx.marketListing.create({
@@ -179,6 +186,8 @@ export function market(db: Db) {
         where: { userId_idempotencyKey: { userId: input.userId, idempotencyKey: buyKey } },
         select: { delta: true, balanceAfter: true, refId: true },
       });
+      // The same key for another item is a different buy: refused, never answered with the first one.
+      if (first && (await tx.marketListing.findUnique({ where: { id: first.refId ?? '' }, select: { itemId: true } }))?.itemId !== input.itemId) return { kind: 'key_reused' };
       if (first) return { kind: 'ok', replayed: true, listingId: first.refId ?? '', price: -first.delta, balance: first.balanceAfter };
 
       const blocked = await gate(tx, input.userId, input.limits, input.now);
@@ -190,7 +199,8 @@ export function market(db: Db) {
       const item = await tx.item.findUniqueOrThrow({ where: { id: input.itemId }, select: { name: true, source: true, status: true, tenantId: true } });
       if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status)) return { kind: 'not_found' };
       const asks = await tx.marketListing.findMany({
-        where: { itemId: input.itemId, tenantId: input.tenantId, status: 'open', price: { lte: input.maxPrice } },
+        // The same asks `view` shows: a load-test account's listing is never bought either.
+        where: { itemId: input.itemId, tenantId: input.tenantId, status: 'open', price: { lte: input.maxPrice }, seller: { isSynthetic: false } },
         select: { id: true, sellerId: true, price: true, feeBps: true, createdAt: true },
       });
       const linked = await linkedTo(tx, input.userId, [...new Set(asks.map((a) => a.sellerId))], input.limits.linkDays, input.now);
@@ -225,11 +235,12 @@ export function market(db: Db) {
 
   /**
    * What the market page shows one player: every open ask of their university by a real player (a
-   * load-test account's listing is never shown or counted), what they could list, their own listings,
-   * and today's counts against the caps.
+   * load-test account's listing is never shown or counted; one by an account linked to this player is
+   * marked `linked`), what they could list, their own listings (every held one, and the latest closed
+   * ones), and today's counts against the caps.
    */
   async function view(tenantId: string, userId: string, limits: MarketLimits, now: Date) {
-    const [open, owned, mine, listed, bought, user] = await Promise.all([
+    const [open, owned, held, closed, listed, bought, user] = await Promise.all([
       db.marketListing.findMany({
         where: { tenantId, status: 'open', item: { status: { in: TRADABLE } }, seller: { isSynthetic: false } },
         orderBy: [{ price: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -237,20 +248,24 @@ export function market(db: Db) {
         select: LISTING,
       }),
       db.inventoryItem.findMany({
-        where: { userId, item: { source: 'community', tenantId, status: { in: TRADABLE } } },
+        where: { userId, source: { in: SELLABLE_COPIES }, item: { source: 'community', tenantId, status: { in: TRADABLE } } },
         orderBy: { acquiredAt: 'desc' },
         select: { item: ITEM },
       }),
-      db.marketListing.findMany({ where: { sellerId: userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50, select: LISTING }),
+      // Held listings are never cut off: each one is a copy in escrow the page must show and let go of.
+      db.marketListing.findMany({ where: { sellerId: userId, status: { in: HELD } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: LISTING }),
+      db.marketListing.findMany({ where: { sellerId: userId, status: { notIn: HELD } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50, select: LISTING }),
       db.marketListing.count({ where: { sellerId: userId, createdAt: { gte: utcDayStart(now) } } }),
       db.marketListing.count({ where: { buyerId: userId, closedAt: { gte: utcDayStart(now) } } }),
       db.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true } }),
     ]);
-    const held = new Set(mine.filter((l) => HELD.includes(l.status)).map((l) => l.item.id));
+    const escrowed = new Set(held.map((l) => l.item.id));
+    const linked = await linkedTo(db, userId, [...new Set(open.map((l) => l.sellerId).filter((id) => id !== userId))], limits.linkDays, now);
+    const mine = [...held, ...closed].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
     const until = new Date(user.createdAt.getTime() + limits.coolingDays * DAY_MS);
     return {
-      open: open.map(toListing),
-      sellable: owned.map((o) => toItem(o.item)).filter((i) => !held.has(i.id)),
+      open: open.map((l) => ({ ...toListing(l), ...(linked.has(l.sellerId) ? { linked: true as const } : {}) })),
+      sellable: owned.map((o) => toItem(o.item)).filter((i) => !escrowed.has(i.id)),
       mine: mine.map(toListing),
       today: { listed, bought },
       coolingUntil: limits.coolingDays > 0 && until > now ? until : null,

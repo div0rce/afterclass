@@ -89,6 +89,7 @@ export function makeMarketRoutes(platform: Platform): FastifyPluginAsync {
           seller: row.sellerHandle ?? '',
           at: row.createdAt.toISOString(),
           ...(row.sellerId === account.userId ? { mine: true as const } : {}),
+          ...(row.linked ? { linked: true as const } : {}),
         });
         books.set(row.item.id, book);
       }
@@ -148,6 +149,8 @@ export function makeMarketRoutes(platform: Platform): FastifyPluginAsync {
           return reply.status(201).send({ listingId: result.listingId, itemId, price: result.price, balance: result.balance } satisfies contracts.MarketBuyResponse);
         case 'not_found':
           return fail(reply, request, 404, 'NOT_FOUND', 'No such item on the market.');
+        case 'key_reused':
+          return fail(reply, request, 409, 'CONFLICT', 'Idempotency-Key was already used for a different action.', { reason: 'key_reused' });
         case 'insufficient':
           return fail(reply, request, 409, 'CONFLICT', `Not enough tickets: you need ${result.price - result.balance} more.`, { reason: 'insufficient', balance: result.balance, price: result.price });
         case 'cooling':

@@ -63,6 +63,8 @@ export interface MarketAsk {
   readonly seller: string;
   readonly at: string;
   readonly mine?: true;
+  /** The seller is linked to you (same person, or a recent invite): you cannot buy this one. */
+  readonly linked?: true;
 }
 
 export interface MarketItemView {
@@ -111,7 +113,7 @@ export interface MarketBuyResponse {
   readonly balance: number;
 }
 
-export type MarketRefusal = 'none' | 'self' | 'linked' | 'owned' | 'insufficient' | 'cooling' | 'cap' | 'listed';
+export type MarketRefusal = 'none' | 'self' | 'linked' | 'owned' | 'insufficient' | 'cooling' | 'cap' | 'listed' | 'key_reused';
 
 export interface StaffMarketListing extends MarketListingView {
   readonly seller: string;

@@ -103,6 +103,18 @@ describe('listing', () => {
     expect(await prisma.marketListing.count()).toBe(0);
   });
 
+  it('keeps a Workshop copy won as a prize or reward, or given, account-bound; a bought or drawn copy sells', async () => {
+    const hat = await workshopItem([ana]);
+    for (const [p, source] of [[ben, 'reward'], [dan, 'grant']] as const) {
+      await prisma.inventoryItem.create({ data: { userId: p.userId, itemId: hat, source, refId: 'evt_spring' } });
+      expect((await list(p, hat, 100)).status, source).toBe(422);
+      expect((await view(p)).sellable, source).toEqual([]);
+    }
+    expect((await list(ana, hat, 100)).status).toBe(201); // purchase
+    expect((await list(cat, hat, 100)).status).toBe(201); // creator
+    expect(await prisma.marketListing.count()).toBe(2);
+  });
+
   it('gives the copy back on cancel, to wear again; a stranger cannot cancel it', async () => {
     const hat = await workshopItem([ana]);
     const listed = await list(ana, hat, 150);
@@ -112,6 +124,39 @@ describe('listing', () => {
     expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat })).status).toBe(200);
     expect((await view(ben)).books).toEqual([]);
     expect((await view(ana)).sellable.map((i) => i.id)).toEqual([hat]);
+  });
+
+  it('always shows every held listing, however many closed ones came after it', async () => {
+    const hat = await workshopItem([ana]);
+    const owl = await workshopItem([ana], 'Night Owl');
+    const listed = await list(ana, hat, 150);
+    const later = Date.now() + 60_000;
+    await prisma.marketListing.createMany({
+      data: Array.from({ length: 55 }, (_, i) => ({
+        tenantId: 'ten_rutgers', itemId: owl, sellerId: ana.userId, price: 100, feeBps: 1000, status: 'cancelled', createdAt: new Date(later + i * 1000), closedAt: new Date(later + i * 1000),
+      })),
+    });
+    const seen = await view(ana);
+    expect(seen.listings.filter((l) => l.status === 'open').map((l) => l.id)).toEqual([listed.body.id]);
+    expect(seen.listings.filter((l) => l.status === 'cancelled')).toHaveLength(50);
+    expect(seen.sellable.map((i) => i.id)).toEqual([owl]); // the hat is in escrow
+  });
+
+  it('never leaves a listed copy worn when equipping races a listing', async () => {
+    const hat = await workshopItem([ana]);
+    let pending: Promise<{ status: number; body: Err }> | undefined;
+    // The listing's own steps under the item lock (packages/db market.ts list), with an equip sent mid-way.
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${hat} FOR UPDATE`;
+      await tx.equippedItem.deleteMany({ where: { userId: ana.userId, itemId: hat } });
+      await tx.marketListing.create({ data: { tenantId: 'ten_rutgers', itemId: hat, sellerId: ana.userId, price: 100, feeBps: 1000 } });
+      pending = call<Err>(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat });
+      await new Promise((r) => setTimeout(r, 500)); // the equip waits on the item lock until this commits
+    });
+    const worn = await pending;
+    if (!worn) throw new Error('the equip was never sent');
+    expect([worn.status, worn.body.error?.details?.reason]).toEqual([409, 'listed']);
+    expect(await prisma.equippedItem.count({ where: { userId: ana.userId, itemId: hat } })).toBe(0);
   });
 });
 
@@ -141,6 +186,13 @@ describe('buying', () => {
     expect([again.status, again.body]).toEqual([201, bought.body]);
     expect(await balance(ben)).toBe(before.ben - 150);
     expect(await flows()).toEqual({ paidIn: 150, paidOut: 135, fees: 15 });
+    // The same key for another item is a different buy: refused, nothing charged, nothing answered from the first.
+    const owl = await workshopItem([dan], 'Night Owl');
+    const owlListing = await list(dan, owl, 100);
+    const reused = await buy(ben, owl, 100, key);
+    expect([reused.status, reused.body.error?.details?.reason]).toEqual([409, 'key_reused']);
+    expect(await balance(ben)).toBe(before.ben - 150);
+    expect(await prisma.marketListing.findUniqueOrThrow({ where: { id: owlListing.body.id }, select: { status: true } })).toEqual({ status: 'open' });
     // The buyer can wear it, and list it again.
     expect((await call(world, ben, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat })).status).toBe(200);
     expect((await list(ben, hat, 200)).status).toBe(201);
@@ -224,6 +276,21 @@ describe('defenses', () => {
     expect((await buy(dan, hat, 100)).status).toBe(201);
   });
 
+  it('tells the buyer which asks are linked to them, so the page offers the best one they can take', async () => {
+    const hat = await workshopItem([ana, dan]);
+    await prisma.platformReferral.create({ data: { referrerUserId: dan.userId, referredUserId: ben.userId } });
+    await list(dan, hat, 80);
+    const open = await list(ana, hat, 100);
+    const book = (await view(ben)).books[0];
+    expect(book?.asks.map((a) => [a.seller, a.linked ?? false])).toEqual([['dan', true], ['ana', false]]);
+    expect((await view(mod)).books[0]?.asks.some((a) => a.linked)).toBe(false);
+    // What the page sends: the first ask that is neither yours nor linked.
+    const best = book?.asks.find((a) => !a.mine && !a.linked);
+    await give(ben, 500);
+    const bought = await buy(ben, hat, best?.price ?? 0);
+    expect([bought.status, bought.body.listingId, bought.body.price]).toEqual([201, open.body.id, 100]);
+  });
+
   it('caps listings and buys per account per day', async () => {
     await start({ coolingDays: 0, listsPerDay: 1, buysPerDay: 1 });
     const hat = await workshopItem([ana, dan]);
@@ -285,11 +352,16 @@ describe('defenses', () => {
     await prisma.user.update({ where: { id: dan.userId }, data: { isSynthetic: true } });
     expect((await list(dan, hat, 100)).status).toBe(403);
     await give(dan, 500);
-    await list(ana, hat, 100);
+    const anaListing = await list(ana, hat, 100);
     expect((await buy(dan, hat, 100)).status).toBe(403);
     // A listing that slipped in before the account was marked is neither shown nor counted.
     await prisma.marketListing.create({ data: { tenantId: 'ten_rutgers', itemId: hat, sellerId: dan.userId, price: 20, feeBps: 1000 } });
     expect((await view(ben)).books[0]?.asks.map((a) => a.seller)).toEqual(['ana']);
+    // Nor bought: a real buyer reaching past it gets the real listing.
+    await give(ben, 500);
+    const bought = await buy(ben, hat, 100);
+    expect([bought.status, bought.body.listingId]).toEqual([201, anaListing.body.id]);
+    expect(await owner(hat, dan)).not.toBeNull();
   });
 
   it('ends listings of an item staff hide everywhere, and of a copy refunded', async () => {
