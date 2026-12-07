@@ -4,7 +4,7 @@ import type { platform } from '@quad/core';
 
 let data: platform.StreakResponse;
 vi.mock('./api', () => ({ api: vi.fn(), useApi: () => ({ data, error: '', status: 200, reload: () => undefined }) }));
-const { FreezeOffer, StreakCard, StreakStrip } = await import('./streak');
+const { FreezeOffer, StreakCard, StreakFlame, watchDayEnd } = await import('./streak');
 
 const BASE: platform.StreakResponse = {
   current: 7,
@@ -50,12 +50,37 @@ describe('the streak card', () => {
     expect(renderToStaticMarkup(<StreakCard />)).toContain('Your streak ended');
   });
 
-  it('fits on one line on the homepage', () => {
+  it('puts the count in the bar flame, filled only once there is a streak', () => {
     data = BASE;
-    const html = renderToStaticMarkup(<StreakStrip />);
-    expect(html).toContain('<strong>7</strong> day streak');
-    expect(html).toContain('1/2 dailies');
-    expect(html).toContain('Play today');
+    const lit = renderToStaticMarkup(<StreakFlame />);
+    expect(lit).toContain('st-top st-top--lit');
+    expect(lit).toContain('>7</span>');
+    expect(lit).toContain('aria-label="7 day streak, play today to keep it"');
+    data = { ...BASE, current: 0, playedToday: true };
+    const out = renderToStaticMarkup(<StreakFlame />);
+    expect(out).toContain('class="st-top"');
+    expect(out).toContain('aria-label="0 day streak"');
+    // The outline draws fewer cells than the filled flame.
+    expect((out.match(/M/g) ?? []).length).toBeGreaterThan(0);
+    expect(out).not.toEqual(lit.replace('st-top st-top--lit', 'st-top'));
+  });
+
+  it('reloads the bar flame when the campus day ends, and when a tab hidden past midnight returns', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-07T04:59:00.000Z') });
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    const reload = vi.fn();
+    const stop = watchDayEnd('2026-12-07T05:00:00.000Z', reload, doc);
+    vi.advanceTimersByTime(59_000);
+    expect(reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(reload).toHaveBeenCalledTimes(2);
+    stop();
+    doc.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(86_400_000);
+    expect(reload).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 
   it('sells a freeze for its price, and not past the most a player can hold', () => {

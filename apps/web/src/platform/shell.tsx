@@ -10,6 +10,7 @@ import { Avatar, Sprite } from './pixels';
 import { PlayerProvider, usePlayer, type Player } from './player';
 import { AVATAR_YOU, ROOMS, TAB_YOU, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
+import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
 const BAR: readonly RoomKey[] = ['games', 'shop', 'scores', 'friends', 'guilds', 'events'];
@@ -28,7 +29,7 @@ function youCurrent(pathname: string, player: Player | null | undefined, rooms: 
   return own || (here !== null && rooms.includes(here)) ? { 'aria-current': 'true' } : {};
 }
 
-/** Your tickets, your notifications and you (or a way to sign in). */
+/** Your tickets, your streak, your notifications and you (or a way to sign in). */
 export function BarEnd(): ReactElement | null {
   const pathname = usePathname();
   const { player } = usePlayer();
@@ -39,6 +40,7 @@ export function BarEnd(): ReactElement | null {
       <Link className="ac-bar-tix" href="/shop" aria-label={`${player.tickets.toLocaleString('en-US')} tickets. Open the shop`}>
         <Tickets amount={player.tickets} />
       </Link>
+      <StreakFlame />
       <Link
         className="ac-bell"
         href="/notifications"

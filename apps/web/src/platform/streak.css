@@ -1,4 +1,4 @@
-/* apps/web — the streak card (You), its one-line strip (home) and the freeze counter (shop). Colors
+/* apps/web — the streak card (You), its flame in the top bar and the freeze counter (shop). Colors
    are the tokens in platform.css: the flame burns in ticket gold, a held freeze is ice blue, and a
    finished daily turns the good green. */
 
@@ -158,43 +158,39 @@
   font-size: 0.9rem;
 }
 
-/* ---- Home: one line under the motto ------------------------------------------------------------- */
+/* ---- Top bar: the flame, with the day count inside --------------------------------------------- */
 
-.st-strip {
+.st-top {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 2px 12px;
-  max-width: var(--w);
-  margin: 0 auto clamp(14px, 2.2vw, 24px);
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: var(--deck);
-  color: var(--paper);
-  text-decoration: none;
-  box-shadow: inset 0 -4px 0 var(--ticket);
-}
-
-.st-strip .st-flame {
-  grid-row: span 2;
-  width: 44px;
-  height: 44px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
-}
-
-.st-strip-count strong {
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 1.4rem;
-  font-weight: 400;
-}
-
-.st-strip-more {
+  background: var(--deck);
   color: var(--dim);
-  font-size: 0.9rem;
+  text-decoration: none;
 }
 
-.st-strip-more .st-clock {
-  color: var(--dim);
+.st-top--lit {
+  color: var(--ticket);
+}
+
+.st-top-n {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9px;
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+}
+
+.st-top--lit .st-top-n {
+  color: var(--ink);
 }
 
 /* ---- Shop: the freeze counter -------------------------------------------------------------------- */
@@ -245,18 +241,6 @@
     grid-column: auto;
     flex-direction: column;
     align-items: flex-end;
-  }
-
-  .st-strip {
-    grid-template-columns: auto auto minmax(0, 1fr);
-  }
-
-  .st-strip .st-flame {
-    grid-row: auto;
-  }
-
-  .st-strip-more {
-    justify-self: end;
   }
 
   .st-offer {

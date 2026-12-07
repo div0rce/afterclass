@@ -42,7 +42,7 @@ const SPRITES = {
 export type SpriteName = keyof typeof SPRITES;
 
 /** One SVG path covering every cell `keep` accepts, merged into horizontal runs. */
-function runs(rows: readonly string[], keep: (ch: string) => boolean): string {
+export function runs(rows: readonly string[], keep: (ch: string) => boolean): string {
   let d = '';
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
