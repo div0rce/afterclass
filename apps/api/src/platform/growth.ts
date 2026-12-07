@@ -7,14 +7,17 @@
 //   POST /api/v1/shares        a signed-in player shared their invite link (share sheet, text or copy).
 //                              One more on the day's count for that surface, at their campus. The
 //                              count says where shares happen, never who shared.
-//   GET  /api/v1/staff/growth  the staff Growth report: funnel, weekly cohorts, sources and invites.
+//   GET  /api/v1/staff/growth  the staff Growth report: funnel, weekly cohorts, sources, invites,
+//                              active players, return across release weeks and MRR (§13.5-§13.7).
 //                              Admins see their own campus; the operator sees every campus or picks one.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
+import { releaseSchedule } from '@quad/config';
 import { REFERRAL_COOKIE, VISIT_COOKIE, setVisitCookie } from '../auth/cookies.js';
 import type { Platform } from './platform.js';
 import { parseRef } from './invites.js';
 import { body, fail, intParam, noStore, query, requireAccount, requireStaff } from './http.js';
+import { campusZone } from './streaks.js';
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
@@ -75,7 +78,19 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
       const tenantId = campus?.id ?? (operator ? null : account.tenantId);
       const now = platform.now();
       const since = contracts.windowStart(now, weeks);
-      const [rows, counters] = await Promise.all([repo.growth.signups(since, tenantId), repo.growth.counters(since, tenantId)]);
+      // Active players follow the campus clock: the last day that has ended on every campus shown.
+      const day = contracts.lastEndedDay(now, (tenantId ? [tenantId] : all.map((c) => c.id)).map(campusZone));
+      const mauFrom = contracts.addDays(day, -(contracts.MAU_DAYS - 1));
+      // Release weeks that start inside the window; their days are read from a day earlier, so a
+      // campus clock behind UTC still has the week's first evening.
+      const weekList = contracts.releaseWeeks(releaseSchedule(process.env['AFTERCLASS_WEEK1_AT'])).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
+      const from = contracts.addDays(mauFrom < since ? mauFrom : since, -1);
+      const [rows, counters, active, subscriptions] = await Promise.all([
+        repo.growth.signups(since, tenantId),
+        repo.growth.counters(since, tenantId),
+        repo.growth.activeDays(from, tenantId),
+        repo.plus.recurring(tenantId, now),
+      ]);
       noStore(reply);
       return reply.send({
         campus: campus ?? (tenantId ? { id: tenantId, title: tenantId } : null),
@@ -83,6 +98,9 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
         weeks,
         since,
         ...contracts.growthReport({ rows, counters, withVisits: tenantId === null, now }),
+        activity: contracts.activeCounts(active, day),
+        releaseReturns: contracts.releaseReturns(active, weekList, now).reverse(),
+        revenue: contracts.mrr(subscriptions.map((sub) => ({ kind: 'subscription' as const, ...sub })), now),
       } satisfies contracts.StaffGrowthResponse);
     });
   };

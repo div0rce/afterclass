@@ -204,7 +204,7 @@ describe('who appears', () => {
   it("never shows another university's players", async () => {
     const other = await outsider('visitor');
     const theirCanvas = await prisma.canvas.create({ data: { tenantId: 'ten_other', termLabel: 'F26', status: 'active', width: 20, height: 20 } });
-    await platformRepo.progress.played({ tenantId: 'ten_other', userId: other, gameId: 'quad', instanceId: theirCanvas.id, score: 50, now: new Date(world.clock.now) });
+    await platformRepo.progress.played({ tenantId: 'ten_other', userId: other, gameId: 'quad', instanceId: theirCanvas.id, score: 50, now: new Date(world.clock.now), localDay: new Date(world.clock.now).toISOString().slice(0, 10) });
     await prisma.userAchievement.create({ data: { userId: other, achievementId: 'quad.thousand' } });
     await prisma.platformReferral.create({ data: { referrerUserId: other, referredUserId: dan.userId, status: 'qualified' } });
     for (const period of ['week', 'season', 'all']) {

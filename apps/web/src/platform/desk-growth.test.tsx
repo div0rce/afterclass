@@ -1,0 +1,37 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { platform } from '@quad/core';
+
+const rate = (k: number, n: number): platform.Rate => ({ k, n, rate: n ? k / n : null, low: n ? 0.1 : null, high: n ? 0.9 : null, small: n < 30 });
+const returns = { d1: rate(0, 0), d7: rate(0, 0), d30: rate(0, 0) };
+const REPORT: platform.StaffGrowthResponse = {
+  campus: null,
+  campuses: [],
+  weeks: 12,
+  since: '2026-09-21',
+  funnel: { visits: 40, signedUp: rate(12, 40), signups: 12, played: rate(9, 12), ...returns },
+  cohorts: [],
+  sources: [],
+  invites: { opens: 0, shares: {}, signups: 0, played: rate(0, 0), referred: returns, organic: returns },
+  activity: { day: '2026-12-15', dau: 7, wau: 9, mau: 11, stickiness: rate(7, 11) },
+  releaseReturns: [
+    { week: 2, start: '2026-12-08T22:00:00.000Z', active: 8, back: null },
+    { week: 1, start: '2026-12-01T22:00:00.000Z', active: 9, back: rate(6, 9) },
+  ],
+  revenue: { cents: { usd: 998 }, subscriptions: 2, unpriced: 0 },
+};
+vi.mock('./api', () => ({ useApi: () => ({ data: REPORT, error: '' }) }));
+const { GrowthDesk } = await import('./desk-growth');
+
+describe('the Growth room', () => {
+  it('shows active players, release-week return and MRR, each number with its evidence grade', () => {
+    const html = renderToStaticMarkup(<GrowthDesk />);
+    expect(html).toContain('Active players · 2026-12-15');
+    expect(html).toMatch(/Daily \(DAU\)<\/dt><dd><span class="ad-graded">7<abbr class="ad-grade" title="Grade A/);
+    expect(html).toMatch(/Monthly \(MAU, 28 days\)<\/dt><dd><span class="ad-graded">11<abbr class="ad-grade" title="Grade A/);
+    expect(html).toMatch(/DAU of MAU<\/dt><dd><span class="ad-graded">.*?<abbr class="ad-grade" title="Grade B/);
+    expect(html).toContain('Week 1');
+    expect(html).toContain('none due yet'); // week 2's return waits for week 3 to end
+    expect(html).toMatch(/MRR \(Afterclass\+\)<\/dt><dd><span class="ad-graded">\$9\.98<abbr class="ad-grade" title="Grade B/);
+  });
+});

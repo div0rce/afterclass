@@ -80,9 +80,10 @@ export function progress(db: Db) {
 
   /**
    * A game reports that a player played: `score` points today, in this season (`instanceId`) of the
-   * game. Two single statements, each atomic, so reports that land together add up and never collide.
+   * game, on the campus day `localDay` (YYYY-MM-DD, the campus clock). Single statements, each
+   * atomic, so reports that land together add up and never collide.
    */
-  async function played(input: { tenantId: string; userId: string; gameId: string; instanceId: string; score: number; now: Date }): Promise<void> {
+  async function played(input: { tenantId: string; userId: string; gameId: string; instanceId: string; score: number; now: Date; localDay: string }): Promise<void> {
     await db.$transaction([
       db.$executeRaw`
         INSERT INTO game_participation (user_id, game_id, instance_id, tenant_id, first_at, last_at, score)
@@ -92,6 +93,11 @@ export function progress(db: Db) {
         INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
         VALUES (${input.userId}, ${input.gameId}, ${utcDay(input.now)}::date, ${input.tenantId}, ${input.score})
         ON CONFLICT (user_id, game_id, day) DO UPDATE SET score = game_days.score + EXCLUDED.score`,
+      db.$executeRaw`
+        INSERT INTO active_days (tenant_id, day, user_id, first_at, last_at)
+        VALUES (${input.tenantId}, ${input.localDay}::date, ${input.userId}, ${input.now}, ${input.now})
+        ON CONFLICT (tenant_id, day, user_id) DO UPDATE
+        SET first_at = LEAST(active_days.first_at, EXCLUDED.first_at), last_at = GREATEST(active_days.last_at, EXCLUDED.last_at)`,
     ]);
   }
 

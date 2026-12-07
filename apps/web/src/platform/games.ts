@@ -6,7 +6,7 @@
 // The schedule is read at request time from the server environment, so launching a week is a config
 // change (AFTERCLASS_WEEK1_AT / AFTERCLASS_GAMES_FILE) and a web restart, never a rebuild.
 import { readFileSync } from 'node:fs';
-import { GAMES, listTenants } from '@quad/config';
+import { DEFAULT_WEEK1_AT, GAMES, listTenants } from '@quad/config';
 
 export type GameStatus = 'upcoming' | 'live' | 'ended' | 'archived';
 
@@ -35,8 +35,8 @@ export interface ScheduledGame extends GameDefinition {
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Fallback Week 01 start when AFTERCLASS_WEEK1_AT is unset (5 pm ET: after class). */
-export const DEFAULT_WEEK1_AT = '2026-12-01T22:00:00.000Z';
+/** Fallback Week 01 start when AFTERCLASS_WEEK1_AT is unset (shared with the API's release weeks). */
+export { DEFAULT_WEEK1_AT };
 
 // The lineup itself lives in @quad/config (the API reads it too). Dates are derived here (Week 01 +
 // 7 days per week) unless the games file pins them. Each id also keys the game's cover art (`covers.tsx`).

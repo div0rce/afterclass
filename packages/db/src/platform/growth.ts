@@ -1,7 +1,8 @@
 // @quad/db — growth measurement (docs/ANALYTICS.md §13): counts that name nobody, the campaign tags
 // an account arrived with, and the per-account facts the staff Growth report is computed from. Every
-// read goes through the ops_* views, the same ones the read-only Ops MCP's login role can see.
-import type { Db } from './shared.js';
+// funnel read goes through the ops_* views, the same ones the read-only Ops MCP's login role can see.
+// Active days read their table: counting distinct players needs a player key, which no view carries.
+import { realPlayer, type Db } from './shared.js';
 
 /** One account in a growth report: when it signed up, how it arrived, and whether it played. */
 export interface SignupRow {
@@ -90,9 +91,22 @@ export function growth(db: Db) {
       WHERE created_at >= ${since}::date AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId})`;
   }
 
+  /**
+   * Days with a play from `since` (a campus day), for one campus or (null) every campus, load-test
+   * accounts left out (docs/ANALYTICS.md §13.5). `player` is an account id: it stays in the API, which
+   * only counts distinct ones, and never reaches the report.
+   * ponytail: one row per player-day in the window, fine to ~100k; count in SQL past that.
+   */
+  async function activeDays(since: string, tenantId: string | null): Promise<Array<{ player: string; day: string; firstAt: Date; lastAt: Date }>> {
+    return db.$queryRaw`
+      SELECT user_id AS player, to_char(day, 'YYYY-MM-DD') AS day, first_at AS "firstAt", last_at AS "lastAt"
+      FROM active_days
+      WHERE day >= ${since}::date AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId}) AND ${realPlayer('user_id')}`;
+  }
+
   async function campuses(): Promise<Array<{ id: string; title: string }>> {
     return db.$queryRaw<Array<{ id: string; title: string }>>`SELECT id, title FROM ops_campuses ORDER BY title`;
   }
 
-  return { count, countShare, campusOfCode, setSource, counters, daily, signups, campuses };
+  return { count, countShare, campusOfCode, setSource, counters, daily, signups, activeDays, campuses };
 }
