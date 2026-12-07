@@ -6,6 +6,7 @@
 // is the ordinary purchase in economy.ts, which also pays the creator's share.
 import type { Db } from './shared.js';
 import { grantItem, refundPurchase } from './economy.js';
+import { cancelListings } from './market.js';
 import { notify } from './progress.js';
 import { audit } from './staff.js';
 
@@ -117,6 +118,8 @@ export function workshop(db: Db) {
       if (again && refunded === 0) return { kind: 'ok', creatorUserId: item.creatorUserId, name: item.name, refunded };
       if (!again) {
         await tx.item.update({ where: { id: input.itemId }, data: { status: input.to, reviewedByUserId: input.actorId, reviewedAt: input.now, reviewNote: input.note } });
+        // Hidden everywhere means off the marketplace too: each seller keeps their copy (WORKSHOP.md §8).
+        if (input.to === 'removed') await cancelListings(tx, input.itemId, input.now);
         if (item.creatorUserId) {
           // A creator owns a copy of what they made the moment it is published.
           if (input.to === 'active') await grantItem(tx, item.creatorUserId, input.itemId, 'creator');

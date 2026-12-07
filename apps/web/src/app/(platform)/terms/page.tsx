@@ -48,7 +48,7 @@ export default function TermsPage(): React.ReactElement {
           <li>
             You must be at least 13 years old. If you&apos;re under 18, you need a parent&apos;s or guardian&apos;s
             permission. We don&apos;t check your age; by signing in, you confirm this. Afterclass+, the paid
-            subscription, is for 18 or older only (<a href="#plus">§6a</a>).
+            subscription, and the store are for 18 or older only (<a href="#plus">§6a</a>, <a href="#store">§6b</a>).
           </li>
           <li>
             One person, one account. Two addresses for the same mailbox are still one person. Where we offer texts,
@@ -131,13 +131,15 @@ export default function TermsPage(): React.ReactElement {
           <li>
             <strong>Tickets</strong> are points you earn, for example by playing, setting up your account, finishing
             a game&apos;s tutorial, inviting friends or being invited, unlocking achievements, winning events and
-            selling Workshop items. You spend them in the shop and to found
-            a guild.
+            selling Workshop items, and on the season&apos;s free track (<a href="#store">§6b</a>). You spend them in the
+            shop, on the market (<a href="#market">§7a</a>) and to found a guild.
           </li>
           <li>
             <strong>Tickets have no cash value.</strong> You can&apos;t buy them on their own, sell them, give them to
-            another player or cash them out. The only thing Afterclass sells is Afterclass+ (<a href="#plus">§6a</a>),
-            which includes tickets each month. Events are free and have no cash prizes.
+            another player or cash them out. They pass between players only as the price of a market sale
+            (<a href="#market">§7a</a>). Afterclass sells Afterclass+ (<a href="#plus">§6a</a>) and the store&apos;s
+            starter pack, season pass and limited drops (<a href="#store">§6b</a>); some of those include tickets. Events
+            are free and have no cash prizes.
           </li>
           <li>
             Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
@@ -145,13 +147,20 @@ export default function TermsPage(): React.ReactElement {
           </li>
           <li>We set every price and every reward, and we may change them at any time.</li>
           <li>
-            <strong>Items are tied to your account.</strong> They can&apos;t be traded or resold. Some are limited in
+            <strong>Items are tied to your account.</strong> They can&apos;t be traded or resold, except Workshop items
+            on the market (<a href="#market">§7a</a>). Some are limited in
             number or time. An item we retire from the shop stays yours. An item removed by moderation disappears from
             your locker and your card.
           </li>
           <li>
             Staff may grant or remove tickets, or refund a purchase (which takes the item back), with a reason you can
             see in your ticket history. A balance never goes below zero.
+          </li>
+          <li>
+            <strong>Prestige.</strong> Spending tickets in Afterclass (net of refunds) earns a prestige rank shown on
+            your profile. It is a name only: it changes nothing in any game, and no rank is sold. Tickets that came
+            with a purchase count once you spend them, like any others. Other players see the rank; only you see how
+            many tickets you spent.
           </li>
         </ul>
 
@@ -205,6 +214,67 @@ export default function TermsPage(): React.ReactElement {
           </li>
         </ul>
 
+        <h2 id="store">6b. The store: starter pack, season pass and limited drops</h2>
+        <ul>
+          <li>
+            <strong>What is sold.</strong> On the <a href="/store">store page</a>, for one payment each, with nothing
+            that renews:
+            <ul>
+              <li>
+                <strong>The starter pack</strong>: the tickets and the cosmetic the store page lists (500 tickets and the
+                Open Late frame today). The page shows what that cosmetic costs in the ticket shop, so you can compare.
+                One per account, ever; it isn&apos;t offered if you already own its cosmetic.
+              </li>
+              <li>
+                <strong>A season pass</strong>: the second (pass) track of one season, whose tiers unlock with the same
+                season points as the free track. Points are what our games count for you between the season&apos;s start
+                and end dates (on Quad, one per pixel placed). Tiers you reached before buying count. One per season,
+                sold only while the season runs. You claim each reached tier on the store page, until one week after the
+                season ends.
+              </li>
+              <li>
+                <strong>Limited drops</strong>: cosmetics made in a fixed number. The number left on the page is the real
+                count; a unit someone is paying for is held for up to 31 minutes and comes back if they don&apos;t pay.
+                Sold out means sold out. One of each per account.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <strong>Nothing random, nothing that plays.</strong> Every reward is listed before you pay. Nothing in the
+            store changes how a game plays (no cooldown, charge, power-up, placement, event benefit or ranking). Tickets
+            that come with a purchase or the pass track are recorded as bought, and can never open a random reward.
+          </li>
+          <li>
+            <strong>The free track</strong> of each season is open to every player, free, and needs no purchase.
+          </li>
+          <li>
+            <strong>18 or older.</strong> You must be 18 or older to buy. Checkout asks you to confirm it every time and
+            records when you did.
+          </li>
+          <li>
+            <strong>Price.</strong> Each price is shown on the store page and again at checkout before you pay, in US
+            dollars, plus any sales tax shown at checkout. Stripe, shown as Link, is the merchant of record as in{' '}
+            <a href="#plus">§6a</a>.
+          </li>
+          <li>
+            <strong>Refunds.</strong> You can&apos;t return a purchase once its contents are in your account, except as
+            the law gives you that right. If you were charged by mistake, or something you paid for didn&apos;t arrive,
+            email {mail} within 30 days and we refund it through Stripe.
+          </li>
+          <li>
+            <strong>What a refund or a chargeback takes back.</strong> If a store payment is refunded in full, or
+            disputed with your bank, we take back what it gave: its cosmetics leave your locker, a drop goes back on
+            sale, and its tickets (including tickets claimed on a pass track) leave your balance, as far as your balance
+            allows. A balance never goes below zero; tickets you already spent stay spent, and what they bought stays
+            yours. A refunded or disputed pass claims nothing more, and a refunded starter pack can&apos;t be bought
+            again. A partial refund takes nothing back.
+          </li>
+          <li>
+            <strong>If it ends on our side.</strong> If we stop a season early or close Afterclass, we refund passes for
+            that season through Stripe.
+          </li>
+        </ul>
+
         <h2>7. The Workshop</h2>
         <ul>
           <li>
@@ -228,6 +298,44 @@ export default function TermsPage(): React.ReactElement {
             remove tickets earned by breaking the rules (see §6).
           </li>
           <li>Any signed-in player can report a shop item, for example for copying someone else&apos;s work.</li>
+        </ul>
+
+        <h2 id="market">7a. The market</h2>
+        <ul>
+          <li>
+            You can list a Workshop item you own, made at your school, for a fixed price in tickets, and buy other
+            players&apos; listings. Nothing on the market is ever priced in or paid out as money. First-party shop
+            items, prizes and rewards can&apos;t be listed.
+          </li>
+          <li>
+            <strong>The house fee.</strong> Each sale pays the seller the price minus a house fee, shown on the listing
+            before you list (10% today, rounded up to a whole ticket). The fee is fixed when you list. The buyer pays the
+            listed price and nothing more. The fee is removed from circulation; nobody receives it.
+          </li>
+          <li>
+            <strong>Escrow.</strong> While an item is listed you can&apos;t wear it or list it twice. You can take a
+            listing down any time before it sells, and the item is yours to wear again. A sale moves the buyer&apos;s
+            tickets, the fee and the item in one step, so it either happens completely or not at all. Sales are final.
+          </li>
+          <li>
+            <strong>Limits.</strong> Prices are from 10 to 5,000 tickets. Each account may start up to 10 listings and
+            make up to 20 buys a day (UTC). An account can trade 7 days after it is created. We may change these numbers.
+          </li>
+          <li>
+            <strong>No self-trades or linked trades.</strong> You can&apos;t buy your own listing. Accounts that look
+            like the same person (two addresses of one student) or that invited one another in the last 30 days
+            can&apos;t trade with each other. Moving tickets between your own accounts or to a friend through the market
+            is farming (§4).
+          </li>
+          <li>Your username is shown on your listings to players at your school. A buyer&apos;s username isn&apos;t shown to the seller.</li>
+          <li>
+            Staff may hold (freeze) a listing while they look at it, release it, or take it down. A held listing
+            can&apos;t be bought or withdrawn. If an item is hidden by moderation its listings end and each seller keeps
+            their copy. When staff take an item down and refund its buyers, that refunds shop purchases only: a copy
+            bought on the market isn&apos;t refunded automatically. Staff may reverse or adjust tickets from a sale that
+            broke these Terms.
+          </li>
+          <li>The original creator earns nothing from a resale today.</li>
         </ul>
 
         <h2>8. Friends, guilds, events, invites and scoreboards</h2>
@@ -285,6 +393,7 @@ export default function TermsPage(): React.ReactElement {
           <li>suspend or ban accounts at a school. A suspension lasts until staff lift it, and it signs you out everywhere;</li>
           <li>remove a player from scoreboards;</li>
           <li>approve, reject, take down or hide Workshop items, and refund buyers;</li>
+          <li>hold, release or take down market listings;</li>
           <li>grant or remove tickets;</li>
           <li>suspend, restore or disband guilds, and forfeit or disqualify event entries;</li>
           <li>turn off Quad&apos;s arcade rules, or freeze a canvas in an emergency. A frozen canvas can&apos;t be reopened.</li>

@@ -9,6 +9,7 @@
 // Unit tests run REPLAY_RUNS (default 300) seeds from REPLAY_SEED (default 1); `pnpm check:replay`, which CI runs, does 20000.
 import { describe, expect, it } from 'vitest';
 import { gameplay } from '@quad/core';
+import { rng, shrink as shrinkWith } from '../__tests__/oracle.js';
 
 // ---- The setting: a small canvas, so placements collide, overwrite and meet shields -------------
 
@@ -296,17 +297,6 @@ function runOracle(cmds: readonly Cmd[]): Outcome {
 
 // ---- The generator: seeded, so a seed is a reproduction ----------------------------------------
 
-function rng(seed: number): () => number {
-  let a = seed >>> 0; // mulberry32
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function generate(seed: number): Cmd[] {
   const r = rng(seed);
   const int = (n: number): number => Math.floor(r() * n);
@@ -351,41 +341,8 @@ function check(cmds: readonly Cmd[], opts: EngineOptions = {}): string | null {
   return null;
 }
 
-/**
- * Greedy and deterministic, to a fixed point: drop chunks (halves down to single commands), then
- * pull each field toward its simplest value. Every step keeps the failure, so the result still fails
- * and no single command can be removed from it.
- */
 function shrink(cmds: readonly Cmd[], fails: (c: readonly Cmd[]) => boolean): Cmd[] {
-  let best = [...cmds];
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (let size = Math.max(1, Math.floor(best.length / 2)); size >= 1; size = size === 1 ? 0 : Math.max(1, Math.floor(size / 2))) {
-      for (let i = 0; i + size <= best.length; ) {
-        const next = [...best.slice(0, i), ...best.slice(i + size)];
-        if (fails(next)) {
-          best = next;
-          changed = true;
-        } else i += 1;
-      }
-    }
-    for (let i = 0; i < best.length; i += 1) {
-      const simpler: Array<Partial<Record<string, number>>> = [{ dt: 0 }, { p: 0 }, { x: 0 }, { y: 0 }, { color: 0 }, { cd: COOLDOWNS[0] }, { roll: 0 }];
-      for (const patch of simpler) {
-        const cur = best[i] as unknown as Record<string, unknown>;
-        const [field, value] = Object.entries(patch)[0] as [string, number];
-        if (!(field in cur) || cur[field] === value) continue;
-        const next = [...best];
-        next[i] = { ...cur, [field]: value } as unknown as Cmd;
-        if (fails(next)) {
-          best = next;
-          changed = true;
-        }
-      }
-    }
-  }
-  return best;
+  return shrinkWith(cmds, fails, [{ dt: 0 }, { p: 0 }, { x: 0 }, { y: 0 }, { color: 0 }, { cd: COOLDOWNS[0] }, { roll: 0 }]);
 }
 
 function report(seed: number, original: readonly Cmd[], minimal: readonly Cmd[], why: string): string {

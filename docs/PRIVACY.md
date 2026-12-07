@@ -37,7 +37,9 @@ not your school, and we have no access to your education records.
 | **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards, and growth measurement (see §2) | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
 | **Campus ambassador applications**: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided | The ambassador program (see `AMBASSADORS.md`) | Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school's ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school |
 | **Afterclass+, if you subscribe**: your Stripe customer id, each subscription's id, its status (active, payment failing, cancelling or ended), the start and end of the month you paid for, and whether it is set to end; the ids of the Stripe messages about it we handled; and when you last confirmed at checkout that you are 18 or older | Running the subscription (who has it, until when), paying its monthly tickets once a month, and keeping it to adults (see `PAYMENTS.md`) | You, on the Afterclass+ page. That you subscribe right now: a Plus badge on your profile, seen by whoever can see your profile. Staff see only how many players at your school subscribe and what those subscriptions add up to each month. The operator |
-| **Tickets**: your balance and the full history of every ticket earned or spent, with its note (including a staff reason) | Running the ticket economy | You, and admins at your school. Never shown on your profile |
+| **Store purchases, if you buy**: for each starter pack, season pass or limited drop you check out, the product, its status (being paid, paid, lapsed unpaid, or taken back after a refund or chargeback), the Stripe checkout and payment ids, the amount and currency Stripe charged, when it was paid or taken back and why, and how many of its tickets were already spent when it was taken back; the season tiers you claimed and when; and when you last confirmed at checkout that you are 18 or older | Selling and delivering what you bought once, one starter pack per account and one pass per season, taking it back after a refund or chargeback, and keeping the store to adults (see `PAYMENTS.md` §11) | You, on the store page and in your ticket history. Staff see only how many store purchases players at your school made and how many were taken back. The operator |
+| **Your prestige rank**: worked out from the tickets you spent in Afterclass, net of refunds (nothing new is stored) | The prestige ladder (see `ECONOMY.md` §9) | The rank's name: on your profile, seen by whoever can see your profile. The number of tickets spent: only you |
+| **Tickets**: your balance and the full history of every ticket earned or spent, with its note (including a staff reason) | Running the ticket economy | You, and admins at your school. Never shown on your profile; only the prestige rank above, worked out from them, is |
 | **Your streak**: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid | Streaks, freezes, daily tasks and the comeback bonus (see `RETENTION.md`) | Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history |
 | **Your locker**: the items you own and the ones you wear | Cosmetics | What you own: only you. What you wear: on your player card |
 | **Achievements** you unlock, and their points | Rewards and the achievement points scoreboard | A summary (count, points, the 6 most recent) on your profile. The full list: only you |
@@ -47,6 +49,7 @@ not your school, and we have no access to your education records.
 | **Quad: your game state** (charges, power-ups held and used, shields you place) | Quad's arcade rules | Shields show on the board to everyone. The rest stays on the server |
 | **Quad: stats from your placements** (pixels placed per day, streaks, pixels still standing, favourite colour) | Profiles and scoreboards | Pixels placed and still standing: on Quad's public scoreboards (everyone). Streaks and favourite colour: as your profile setting allows |
 | **Reports you file** | Moderation | A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it |
+| **Market listings and sales**: each item you list, its price and fee, when it was listed and closed, its status, and who bought it; whether your account and a trading partner look linked (the identity key and invites we already hold, compared at the moment of a buy, never stored as a result) | The market: showing listings, settling sales, the daily limits and the self-trade and linked-account checks (see `WORKSHOP.md` §8) | An open listing: players at your school, with your handle. Your listings and what they earned: you. Who bought from you: not shown to you; staff at your school and the operator see both sides |
 | **Moderation and staff actions about you** (suspensions, bans, removals from scoreboards, ticket changes, item removals) | Keeping Afterclass safe and staff accountable | Staff. A reason for a ticket change also shows in your ticket history |
 | **How you found Afterclass**: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped | Growth measurement (see §2) | The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly |
 | **Visit and invite-link counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter's invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor's or player's account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens and shares; visits are not tied to a school, so only the operator sees them |
@@ -79,9 +82,11 @@ Only to run Afterclass and its games:
 - texting you what you switched on, if you added a mobile number;
 - emailing you, at most once a day, when players pass you on Quad's weekly board or paint over your pixels, and once a week the campus standing, unless you turn these off;
 - showing the games, your profile and player card, and the scoreboards;
-- running tickets, the shop, your locker, achievements and the Workshop;
+- running tickets, the shop, your locker, achievements, the Workshop and the market;
 - running friends, guilds, events and invites, and paying their rewards;
 - running Afterclass+: knowing who subscribes and until when, paying its monthly tickets, and the 18+ check;
+- running the store: delivering a starter pack, season pass or drop once it is paid, keeping a drop's stock true,
+  the season's tracks and claims, taking a purchase back after a refund or chargeback, and the 18+ check;
 - enforcing each game's rules (on Quad: the cooldown, charges, power-ups and events) and our rate limits;
 - moderating content and reviewing Workshop submissions;
 - checking whether texts help: about 1 in 10 players, picked at random, are left out of each kind of
@@ -100,12 +105,14 @@ Only to run Afterclass and its games:
   "Afterclass".
 - **Text messages:** [Telnyx](https://telnyx.com) delivers our texts, so it processes your mobile
   number and the words of each text. Only US numbers are accepted.
-- **Payments:** [Stripe](https://stripe.com) runs Afterclass+ checkout, receipts, renewals and the page
-  where you cancel. It is the merchant of record for the sale, shown to you as Link, so it collects your
+- **Payments:** [Stripe](https://stripe.com) runs Afterclass+ and store checkout, receipts, renewals and the
+  page where you cancel. It is the merchant of record for the sale, shown to you as Link, so it collects your
   name, email, billing address and payment details itself, under its own privacy policy. We send it your
   Afterclass account id (so a payment reaches the right account) and the price; it sends us your
-  subscription's status and dates. Stripe is the one provider we use that you reach on its own site, and
-  only when you press Subscribe or Manage subscription.
+  subscription's status and dates. For a store purchase we also send our id for that purchase, and Stripe
+  sends us whether it was paid, its payment id and amount, and whether it was later refunded or disputed.
+  Stripe is the one provider we use that you reach on its own site, and only when you press Subscribe, Manage
+  subscription or a store Buy button.
 - **Network:** all traffic reaches us through [Cloudflare](https://cloudflare.com). It decrypts the
   encrypted connection on the way, so it sees your IP address and your requests.
 - **Hosting:** the service and its database run on one server the operator runs. Cloudflare's tunnel is
@@ -151,10 +158,11 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **A number that replied STOP:** kept on a stop list until that phone texts START, so the stop is
   honored even if the number is removed from the account.
 - **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
+- **Market listings and sales:** kept with the item, permanently, because they are the record of a trade the ticket history points to.
 - **Your streak:** kept with your account, one record that each play overwrites.
 - **Ambassador applications, including the reason you wrote:** kept with your account, one record per term.
   A staff decision about one is also on the staff record (see below).
-- **Afterclass+ records and your 18+ confirmation:** kept with your account. Stripe keeps its own record
+- **Afterclass+ and store records, season claims and your 18+ confirmation:** kept with your account. Stripe keeps its own record
   of each sale for as long as tax and payment law require. The ids of Stripe messages we handled hold no
   personal data and are kept with no set limit.
 - **Avalanche Daily Chain attempts:** deleted in December 2026, when Avalanche was removed. Like
@@ -208,14 +216,14 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
     found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador
     applications, and your 18+ confirmation;
-  - remove you from friends and your guild;
+  - remove you from friends and your guild, and take down your open market listings;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
     the staff log: an entry about you keeps the handle you had when the action was taken, because that
     log can't be edited.
 
   Some records stay, tied to that anonymous label instead of you, because they can't be deleted or other
   players depend on them: Quad pixels and the canvas archive (a shared artwork other people built on), your
-  ticket history, guild histories, event results, invite records, your text consent record (including its
+  ticket history, market sales, guild histories, event results, invite records, your text consent record (including its
   IP addresses), the stop list, and the moderation and staff logs. Workshop items you made stay in buyers'
   lockers unless staff hide them everywhere or refund the buyers.
 - **Questions or a copy of your data:** email **hello@afterclass.lol**.
@@ -266,8 +274,9 @@ notice in the app or email you. When a new game opens, this policy will say what
   - `ECONOMY.md`, `WORKSHOP.md` and ADR-0011: tickets, the append-only ledger, shop, locker,
     achievements, Workshop review and earnings; no real money.
   - `GAMEPLAY.md` and `packages/db/prisma/schema.prisma`: Quad's placements, arcade state and stats.
-  - `PAYMENTS.md`, `apps/api/src/platform/plus.ts`, `stripe.ts` and `packages/db/src/platform/plus.ts`:
-    Afterclass+, what Stripe receives, the subscription copy, the 18+ confirmation and the profile badge.
+  - `PAYMENTS.md`, `apps/api/src/platform/plus.ts`, `store.ts`, `stripe.ts` and `packages/db/src/platform/plus.ts`,
+    `catalogue.ts`: Afterclass+ and the store, what Stripe receives, the subscription and purchase records,
+    season claims, the 18+ confirmation, the profile badge and the prestige rank.
   - `RETENTION.md` and `apps/api/src/platform/streaks.ts`: the streak record, freezes, dailies and the
     comeback bonus.
   - `OBSERVABILITY.md` and `apps/api/src/plugins/access-log.ts`: DC-safe access log; `auth/mail.ts`:

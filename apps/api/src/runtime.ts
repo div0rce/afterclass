@@ -155,7 +155,24 @@ export function loadPayments(env: Record<string, string | undefined>): { payment
   const priceId = env['STRIPE_PRICE_PLUS_MONTHLY']?.trim();
   if (!secretKey || !webhookSecret || !priceId) return { note: 'Afterclass+ is off: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PLUS_MONTHLY are not all set.' };
   const mode = secretKey.startsWith('sk_live_') || secretKey.startsWith('rk_live_') ? 'live' : 'test';
-  return { payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret }, note: `Afterclass+ is on (Stripe ${mode} mode).` };
+  const prices = cataloguePrices(env['STRIPE_CATALOGUE_PRICES']);
+  const store = Object.keys(prices).length > 0 ? ` Store prices: ${Object.keys(prices).sort().join(', ')}.` : ' The store sells nothing (STRIPE_CATALOGUE_PRICES is not set).';
+  return { payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret, prices }, note: `Afterclass+ is on (Stripe ${mode} mode).${store}` };
+}
+
+/**
+ * `STRIPE_CATALOGUE_PRICES`: a JSON object of product key to Stripe price id, such as
+ * {"starter":"price_…","season":"price_…","drop:bnr_first_edition":"price_…"}. Anything that is not
+ * a `price_` id is left out, and an unreadable value sells nothing.
+ */
+export function cataloguePrices(raw: string | undefined): Readonly<Record<string, string>> {
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string' && /^price_[A-Za-z0-9_]+$/.test(e[1])));
+  } catch {
+    return {};
+  }
 }
 
 export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<RuntimeApp> {
