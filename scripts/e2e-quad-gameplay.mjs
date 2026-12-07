@@ -142,10 +142,13 @@ try {
   await sql(`UPDATE "Canvas" SET status = 'archived', "archivedAt" = now(), "updatedAt" = now() WHERE "tenantId" = $1 AND status = 'active'`, [TENANT]);
   const canvasId = `cv_e2e_${run}`;
   await sql(`INSERT INTO "Canvas"(id, "tenantId", "termLabel", status, width, height, "updatedAt") VALUES ($1, $2, $3, 'active', 64, 64, now())`, [canvasId, TENANT, `E2E-${run}`]);
-  // Default rules, but no director: it starts a Frenzy or Supply Drop on a quiet, watched canvas
-  // outside night hours, which would race the events this suite starts on its own.
+  // Default rules, but nothing starts an event on its own: the director starts a Frenzy or Supply Drop
+  // on a quiet, watched canvas outside night hours, and Power Hour (9 PM campus time) and the term's
+  // Finale come on by the clock. Any of them would race the events this suite starts, so a run at
+  // 9 PM Eastern would see a banner it never asked for.
   await sql(
-    `INSERT INTO quad_rules(tenant_id, overrides, updated_at) VALUES ($1, '{"director":{"enabled":false}}', now())
+    `INSERT INTO quad_rules(tenant_id, overrides, updated_at)
+     VALUES ($1, '{"director":{"enabled":false},"events":{"powerHour":{"enabled":false},"finale":{"enabled":false}}}', now())
      ON CONFLICT (tenant_id) DO UPDATE SET overrides = EXCLUDED.overrides, updated_by = NULL, updated_at = now()`,
     [TENANT],
   );
