@@ -82,6 +82,23 @@ export interface RewardsConfig {
     /** Most submissions one creator may have waiting for review. */
     readonly maxPending: number;
   };
+  /** The Workshop marketplace (docs/WORKSHOP.md §8). Tickets only; no money anywhere. */
+  readonly market: {
+    /** 1: open. 0: closed, every market route answers 404 (the server-side switch ADR-0014 asks for). */
+    readonly open: number;
+    /** House fee on each sale in basis points (1000 = 10%), rounded up: a sink. */
+    readonly feeBps: number;
+    /** Price bounds of a listing, in tickets. */
+    readonly minPrice: number;
+    readonly maxPrice: number;
+    /** Most listings one account may start, and buys it may make, per UTC day. */
+    readonly listsPerDay: number;
+    readonly buysPerDay: number;
+    /** Days an account must exist before it can list or buy. */
+    readonly coolingDays: number;
+    /** An invite between two accounts within this many days means they cannot trade with each other. */
+    readonly linkDays: number;
+  };
   readonly guild: {
     /** Tickets to found a guild (a sink, and a brake on throwaway guilds). */
     readonly createCost: number;
@@ -144,6 +161,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     ],
   },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
+  market: { open: 1, feeBps: 1000, minPrice: 10, maxPrice: 5000, listsPerDay: 10, buysPerDay: 20, coolingDays: 7, linkDays: 30 },
   guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200, challengeMembers: 3 },
   retention: {
     maxFreezes: 2,
@@ -196,6 +214,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     ...merged,
     // A creator can never be paid more than the buyer spent.
     creator: { ...merged.creator, shareBps: Math.min(merged.creator.shareBps, 10_000) },
+    // A fee can never take more than the price, and a listing is never free.
+    market: { ...merged.market, feeBps: Math.min(merged.market.feeBps, 10_000), minPrice: Math.max(1, merged.market.minPrice) },
     // A streak needs at least one day per freeze earned, and at most three dailies show (STREAK_RULES).
     retention: {
       ...merged.retention,

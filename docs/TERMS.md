@@ -89,14 +89,16 @@ no single pixel does.
 
 - **Tickets** are points you earn, for example by playing, setting up your account, finishing a game's
   tutorial, inviting friends or being invited, unlocking achievements, winning events and selling Workshop
-  items, and on the season's free track (§6b). You spend them in the shop and to found a guild.
+  items, and on the season's free track (§6b). You spend them in the shop, on the market (§7a) and to found a guild.
 - **Tickets have no cash value.** You can't buy them on their own, sell them, give them to another player or
-  cash them out. Afterclass sells Afterclass+ (§6a) and the store's starter pack, season pass and limited
-  drops (§6b); some of those include tickets. Events are free and have no cash prizes.
+  cash them out. They pass between players only as the price of a market sale (§7a). Afterclass sells
+  Afterclass+ (§6a) and the store's starter pack, season pass and limited drops (§6b); some of those include
+  tickets. Events are free and have no cash prizes.
 - Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
   never buy an advantage in a game.
 - We set every price and every reward, and we may change them at any time.
-- **Items are tied to your account.** They can't be traded or resold. Some are limited in number or time.
+- **Items are tied to your account.** They can't be traded or resold, except Workshop items on the market
+  (§7a). Some are limited in number or time.
   An item we retire from the shop stays yours. An item removed by moderation disappears from your locker
   and your card.
 - Staff may grant or remove tickets, or refund a purchase (which takes the item back), with a reason you can
@@ -187,6 +189,31 @@ no single pixel does.
   remove tickets earned by breaking the rules (see §6).
 - Any signed-in player can report a shop item, for example for copying someone else's work.
 
+## 7a. The market
+
+- You can list a Workshop item you own, made at your school, for a fixed price in tickets, and buy other
+  players' listings. Nothing on the market is ever priced in or paid out as money. First-party shop items,
+  prizes and rewards can't be listed.
+- **The house fee.** Each sale pays the seller the price minus a house fee, shown on the listing before you
+  list (10% today, rounded up to a whole ticket). The fee is fixed when you list. The buyer pays the listed
+  price and nothing more. The fee is removed from circulation; nobody receives it.
+- **Escrow.** While an item is listed you can't wear it or list it twice. You can take a listing down any
+  time before it sells, and the item is yours to wear again. A sale moves the buyer's tickets, the fee and
+  the item in one step, so it either happens completely or not at all. Sales are final.
+- **Limits.** Prices are from 10 to 5,000 tickets. Each account may start up to 10 listings and make up to
+  20 buys a day (UTC). An account can trade 7 days after it is created. We may change these numbers.
+- **No self-trades or linked trades.** You can't buy your own listing. Accounts that look like the same
+  person (two addresses of one student) or that invited one another in the last 30 days can't trade with
+  each other. Moving tickets between your own accounts or to a friend through the market is farming (§4).
+- Your username is shown on your listings to players at your school. A buyer's username isn't shown to the
+  seller.
+- Staff may hold (freeze) a listing while they look at it, release it, or take it down. A held listing can't
+  be bought or withdrawn. If an item is hidden by moderation its listings end and each seller keeps their
+  copy. When staff take an item down and refund its buyers, that refunds shop purchases only: a copy bought
+  on the market isn't refunded automatically. Staff may reverse or adjust tickets from a sale that broke these
+  Terms.
+- The original creator earns nothing from a resale today.
+
 ## 8. Friends, guilds, events, invites and scoreboards
 
 - **Friends and blocks:** up to 500 friends and 50 friend requests waiting at once. Blocking a player ends
@@ -226,6 +253,7 @@ Actions they can take:
   everywhere;
 - remove a player from scoreboards;
 - approve, reject, take down or hide Workshop items, and refund buyers;
+- hold, release or take down market listings;
 - grant or remove tickets;
 - suspend, restore or disband guilds, and forfeit or disqualify event entries;
 - turn off Quad's arcade rules, or freeze a canvas in an emergency. A frozen canvas can't be reopened.
