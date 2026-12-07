@@ -93,6 +93,7 @@ export function EventCard({ event, now, href }: { readonly event: Summary; reado
         <span className="ev-kicker">
           {event.state === 'live' ? <span className="ev-live">Live</span> : null}
           {event.game?.name ?? 'Afterclass'} · {event.entryKind === 'guild' ? 'Guilds' : 'Solo'}
+          {event.inviteOnly ? ' · Invite only' : ''}
         </span>
         <strong className="ev-card-title">{event.title}</strong>
         <span className="ev-when">{whenLine(event, now)}</span>
@@ -256,6 +257,7 @@ function rulesOf(event: Detail): string[] {
   }
   if (event.eligibility.minAccountAgeDays) lines.push(`Your account must be at least ${event.eligibility.minAccountAgeDays} ${event.eligibility.minAccountAgeDays === 1 ? 'day' : 'days'} old.`);
   if (event.eligibility.mustHavePlayed) lines.push(`You must have played ${game} before you enter.`);
+  if (event.inviteOnly) lines.push('Invite only: enter with the access code staff gave you. Each code lets in as many as staff set, until it expires.');
   if (event.capacity) lines.push(`Room for ${event.capacity.toLocaleString('en-US')} ${event.entryKind === 'guild' ? 'guilds' : 'players'}. First come, first in.`);
   return lines;
 }
@@ -429,6 +431,8 @@ function Stage({ event, reload, staff }: { readonly event: Detail; readonly relo
   const { viewer } = event;
   const team = event.entryKind === 'guild' ? (viewer.guild?.name ?? 'your guild') : null;
   const refusal = refusalOf(event);
+  const needsCode = viewer.refusal?.startsWith('code_') === true;
+  const [code, setCode] = useState('');
   const mine = event.entrants.find((entrant) => entrant.id === viewer.entryId);
   const ranked = event.entrants.some((entrant) => entrant.rank !== undefined);
 
@@ -489,6 +493,35 @@ function Stage({ event, reload, staff }: { readonly event: Detail; readonly relo
               </button>
               <span className="ac-hint">Free. You can withdraw until entries close.</span>
             </>
+          ) : needsCode ? (
+            <form
+              className="ev-code"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void act('enter', 'POST', at, { code } satisfies platform.EnterEventCommand, team ? `${team} is in. Good luck.` : 'You are in. Good luck.');
+              }}
+            >
+              <label className="ac-field">
+                <span className="ev-code-label">
+                  <Sprite name="lock" size={14} /> Invite only. Your access code
+                </span>
+                <input
+                  className="ac-input ev-code-input"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="ABCD-EFGH-JKMN"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  maxLength={20}
+                  required
+                />
+              </label>
+              <button type="submit" className="ac-btn ac-btn--wide ev-enter" disabled={busy !== null || code.trim() === ''}>
+                {busy === 'enter' ? 'Checking…' : team ? `Enter ${team}` : 'Enter'}
+              </button>
+              <span className="ac-hint">Free. You can withdraw until entries close and come back without a new code.</span>
+            </form>
           ) : refusal ? (
             <p className="ev-refusal">{refusal}</p>
           ) : null}

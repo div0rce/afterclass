@@ -249,6 +249,20 @@ A phone number is `DC3`, exactly like an email address.
 - **Security-relevant events** (auth failures, authz denials, rate-limit/abuse triggers, tenant-mismatch) are logged for detection.
 - **Audit (`DC4`) vs telemetry (`DC5`) separation**: audit is a durable, append-only, authoritative record; telemetry is operational and scrubbed of `DC3`.
 
+### 16a. Redaction in the API's logs
+
+The access log already writes only the route template, status, duration and tenant (`apps/api/src/plugins/access-log.ts`). Every other line the API's logger writes is scrubbed as well, so a stray `log.error({ err })` cannot leak what a developer did not think about (`apps/api/src/security/redact.ts`, ported from continuitykit's redaction):
+
+- **Every argument of every log call** goes through `scrub` (a pino `logMethod` hook) before it is written: the message, every nested value, and an error's message, stack, cause and own fields.
+- **Keys dropped whatever they hold:** `authorization`, `cookie`, `set-cookie`, `password`, `secret`, `token`, `email`, `phone`, `phoneE164`, `to`, `from`, `ref`, `code`, `session`, and any key ending in `token`, `secret`, `password`, `apiKey`, `cookie`, `email`, `phone`, `inviteCode`, `referralCode`, `accessCode` or `verificationCode`. An error's own `code` (`P2002`, `ECONNREFUSED`) stays: it names the failure, not a person.
+- **Patterns replaced in any string:** email addresses; phone numbers (E.164, and 3-3-4 North American forms, so dates are left alone); `Bearer`/`Basic` credentials; `Cookie:`/`Authorization:` lines; `token=`, `code=`, `key=`, `secret=`, `session=`, `ref=` parameters; invite links (`/r/<code>`); event access codes (`ABCD-EFGH-JKMN`); JWTs; any unbroken run of 32 or more letters, digits, `_` or `-` (session ids, API keys, hashes).
+- **Requests** in a server-error line are written as method, route template and request id. Never the URL, query, headers or body.
+- Everything is replaced with `[REDACTED]`. Ids (`userId`, cuid, request id) stay, so a line can still be traced.
+
+`createRuntimeApp` turns this on for the real API (`logger: true`); tests that pass their own logger opt out. Tests: `apps/api/src/security/redact.test.ts` feeds known emails, phones, tokens, cookies, auth headers and codes through the real Fastify logger and asserts none of them is in the output.
+
+Not covered: the development-only sign-in link printer (`LogMailTransport`, `[auth]` lines on stdout, never on in production unless `QUAD_LOG_MAIL_TOKEN=1`) writes the link on purpose, with the address masked, outside the logger.
+
 ---
 
 ## 17. Secrets & Configuration Posture
@@ -257,6 +271,20 @@ A phone number is `DC3`, exactly like an email address.
 - **Rotation posture**: secrets/credentials are rotatable; session-signing/secret rotation supported without data loss.
 - **Environment separation**: distinct secrets/config per local/staging/prod; no prod secrets in dev.
 - Concrete secrets manager/provider → `DEPLOYMENT.md`.
+
+### 17a. Third-party secrets at rest
+
+A token or key Afterclass holds for someone else (a social account's OAuth token, a partner API key) is never stored as plain text. `apps/api/src/security/secrets.ts` (ported from continuitykit, with key ids added) encrypts it:
+
+- **AES-256-GCM** through `node:crypto`, a fresh 12-byte IV for every value, a 16-byte tag.
+- **Stored form:** `v1.<keyId>.<iv>.<ciphertext>.<tag>`, each part base64url. The key id is also the GCM additional data, so a value cannot be relabelled to another key.
+- **Any change** to the IV, the ciphertext, the tag or the key id makes `decryptSecret` throw. A value whose key id is not in the ring throws too; nothing falls back to another key.
+- **Keyring from the environment:** `SECRETS_KEYRING` lists every key that may still decrypt, `SECRETS_ACTIVE_KEY_ID` names the one new values use (`DEPLOYMENT.md` §10). A malformed ring stops the API at boot.
+- **Rotation:** add the new key to the ring and make it active; old values still decrypt. Re-encrypt each stored value with `rotate(ring, stored)`, which returns the new value or `null` when it already uses the active key. Once nothing carries the old id, remove that key from the ring.
+
+**Where it is used today:** nowhere yet. No third-party secret or token is stored in the database as of this change (the mail provider key and the other secrets are environment variables, and sign-in, verification and access codes are stored as one-way hashes, not as secrets to read back). The first feature that stores one (social-account tokens are planned next) must store it through `encryptSecret` and read it through `decryptSecret`.
+
+Tests: `apps/api/src/security/secrets.test.ts` (round trip, wrong key id, tampering with each part and with the key id, rotation, strict keyring parsing).
 
 ---
 

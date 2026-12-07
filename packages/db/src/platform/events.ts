@@ -15,7 +15,7 @@ import { audit, type StaffActionInput } from './staff.js';
 const EVENT_SELECT = {
   id: true, tenantId: true, slug: true, gameId: true, title: true, description: true, format: true, entryKind: true, status: true,
   registrationOpensAt: true, registrationClosesAt: true, startsAt: true, endsAt: true, capacity: true, eligibility: true, prizes: true,
-  major: true, finalizedAt: true, seededAt: true, remindedAt: true, startedAt: true, rosteredAt: true, publishedAt: true, createdAt: true,
+  major: true, inviteOnly: true, finalizedAt: true, seededAt: true, remindedAt: true, startedAt: true, rosteredAt: true, publishedAt: true, createdAt: true,
 } as const;
 
 export interface EventRow {
@@ -37,6 +37,8 @@ export interface EventRow {
   readonly eligibility: unknown;
   readonly prizes: unknown;
   readonly major: boolean;
+  /** Entering takes an access code. */
+  readonly inviteOnly: boolean;
   readonly finalizedAt: Date | null;
   readonly seededAt: Date | null;
   readonly remindedAt: Date | null;
@@ -62,6 +64,7 @@ export interface EventDefinition {
   readonly scoring: Record<string, unknown>;
   readonly prizes: ReadonlyArray<Record<string, unknown>>;
   readonly major: boolean;
+  readonly inviteOnly: boolean;
 }
 
 export interface EventEntryRow {
@@ -74,6 +77,18 @@ export interface EventEntryRow {
   readonly score: number | null;
   readonly rank: number | null;
   readonly note: string | null;
+  /** The access code it came in with, in an invite-only event. */
+  readonly accessCodeId: string | null;
+  readonly createdAt: Date;
+}
+
+/** An invite-only event's access code. The code itself is never stored, only its hash. */
+export interface EventAccessCodeRow {
+  readonly id: string;
+  readonly maxUses: number;
+  readonly uses: number;
+  readonly expiresAt: Date;
+  readonly revokedAt: Date | null;
   readonly createdAt: Date;
 }
 
@@ -90,7 +105,8 @@ export interface EventMatchRow {
   readonly reportedAt: Date | null;
 }
 
-const ENTRY_SELECT = { id: true, userId: true, guildId: true, registeredByUserId: true, status: true, seed: true, score: true, rank: true, note: true, createdAt: true } as const;
+const ENTRY_SELECT = { id: true, userId: true, guildId: true, registeredByUserId: true, status: true, seed: true, score: true, rank: true, note: true, accessCodeId: true, createdAt: true } as const;
+const CODE_SELECT = { id: true, maxUses: true, uses: true, expiresAt: true, revokedAt: true, createdAt: true } as const;
 const MATCH_SELECT = { round: true, slot: true, entryAId: true, entryBId: true, winnerEntryId: true, scoreA: true, scoreB: true, status: true, reportedByUserId: true, reportedAt: true } as const;
 
 const json = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
@@ -106,8 +122,16 @@ export interface EventSession {
   readonly conn: Tx;
   entries(): Promise<EventEntryRow[]>;
   matches(): Promise<EventMatchRow[]>;
-  /** A new entry, or a withdrawn one entered again. */
-  putEntry(who: { userId: string } | { guildId: string }, registeredByUserId: string): Promise<string>;
+  /** A new entry, or a withdrawn one entered again (keeping the access code it first came in with). */
+  putEntry(who: { userId: string } | { guildId: string }, registeredByUserId: string, accessCodeId?: string): Promise<string>;
+  /** The event's access codes, newest first. */
+  codes(): Promise<EventAccessCodeRow[]>;
+  /** The code with this hash, if the event has one. */
+  codeByHash(codeHash: string): Promise<EventAccessCodeRow | null>;
+  addCode(data: { codeHash: string; maxUses: number; expiresAt: Date; createdByUserId: string }): Promise<EventAccessCodeRow>;
+  /** Count one use. False when it is used up, expired or revoked: nothing changes then. */
+  useCode(id: string, now: Date): Promise<boolean>;
+  revokeCode(id: string, now: Date): Promise<boolean>;
   setEntry(id: string, data: { status?: string; seed?: number | null; score?: number | null; rank?: number | null; note?: string | null }): Promise<void>;
   /** Replace the whole bracket. */
   saveMatches(matches: readonly EventMatchRow[]): Promise<void>;
@@ -141,11 +165,25 @@ function session(tx: Tx, event: EventRow): EventSession {
     conn: tx,
     entries: () => tx.eventEntry.findMany({ where: { eventId: event.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: ENTRY_SELECT }),
     matches: () => tx.eventMatch.findMany({ where: { eventId: event.id }, orderBy: [{ round: 'asc' }, { slot: 'asc' }], select: MATCH_SELECT }),
-    async putEntry(who, registeredByUserId) {
+    async putEntry(who, registeredByUserId, accessCodeId) {
       const where = 'userId' in who ? { eventId_userId: { eventId: event.id, userId: who.userId } } : { eventId_guildId: { eventId: event.id, guildId: who.guildId } };
-      const fresh = { status: 'registered', registeredByUserId, note: null, seed: null, score: null, rank: null };
+      const fresh = { status: 'registered', registeredByUserId, note: null, seed: null, score: null, rank: null, ...(accessCodeId ? { accessCodeId } : {}) };
       const row = await tx.eventEntry.upsert({ where, create: { eventId: event.id, ...who, ...fresh }, update: fresh, select: { id: true } });
       return row.id;
+    },
+    codes: () => tx.eventAccessCode.findMany({ where: { eventId: event.id }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: CODE_SELECT }),
+    codeByHash: (codeHash) => tx.eventAccessCode.findUnique({ where: { eventId_codeHash: { eventId: event.id, codeHash } }, select: CODE_SELECT }),
+    addCode: (data) => tx.eventAccessCode.create({ data: { eventId: event.id, ...data }, select: CODE_SELECT }),
+    async useCode(id, now) {
+      // Under the event's lock already; the conditions (and the table's CHECK) hold even without it.
+      const done = await tx.$executeRaw`
+        UPDATE event_access_codes SET uses = uses + 1
+        WHERE id = ${id} AND event_id = ${event.id} AND revoked_at IS NULL AND expires_at > ${now} AND uses < max_uses`;
+      return done === 1;
+    },
+    async revokeCode(id, now) {
+      const done = await tx.eventAccessCode.updateMany({ where: { id, eventId: event.id, revokedAt: null }, data: { revokedAt: now } });
+      return done.count === 1;
     },
     async setEntry(id, data) {
       await tx.eventEntry.updateMany({ where: { id, eventId: event.id }, data });
