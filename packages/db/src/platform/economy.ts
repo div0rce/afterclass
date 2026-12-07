@@ -439,16 +439,23 @@ export function economy(db: Db) {
     return owned && owned.item.status !== 'removed' ? owned.item.kind : null;
   }
 
-  /** Put an owned item into its slot (replacing whatever was there). A copy listed on the marketplace is held there. */
-  async function equip(userId: string, itemId: string, slot: string): Promise<'ok' | 'not_owned' | 'listed'> {
-    const owned = await db.inventoryItem.findUnique({
-      where: { userId_itemId: { userId, itemId } },
-      select: { item: { select: { status: true } } },
+  /**
+   * Put an owned item into its slot (replacing whatever was there). A copy listed on the marketplace is
+   * held there. The item row is share-locked first, so a listing or a sale of this copy (which lock it
+   * for update) cannot interleave between the check and the write.
+   */
+  function equip(userId: string, itemId: string, slot: string): Promise<'ok' | 'not_owned' | 'listed'> {
+    return db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${itemId} FOR SHARE`;
+      const owned = await tx.inventoryItem.findUnique({
+        where: { userId_itemId: { userId, itemId } },
+        select: { item: { select: { status: true } } },
+      });
+      if (!owned || owned.item.status === 'removed') return 'not_owned';
+      if ((await tx.marketListing.count({ where: { sellerId: userId, itemId, status: { in: ['open', 'frozen'] } } })) > 0) return 'listed';
+      await tx.equippedItem.upsert({ where: { userId_slot: { userId, slot } }, create: { userId, slot, itemId }, update: { itemId } });
+      return 'ok';
     });
-    if (!owned || owned.item.status === 'removed') return 'not_owned';
-    if ((await db.marketListing.count({ where: { sellerId: userId, itemId, status: { in: ['open', 'frozen'] } } })) > 0) return 'listed';
-    await db.equippedItem.upsert({ where: { userId_slot: { userId, slot } }, create: { userId, slot, itemId }, update: { itemId } });
-    return 'ok';
   }
 
   async function unequip(userId: string, slot: string): Promise<void> {

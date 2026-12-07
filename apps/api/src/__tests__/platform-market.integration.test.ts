@@ -84,6 +84,7 @@ describe('listing', () => {
     const seen = await view(ben);
     expect(seen.books).toEqual([{
       item: { id: hat, kind: 'avatar', name: 'Sun Hat', art: DRAWING, creator: 'cat' },
+      listed: 1,
       asks: [{ id: listed.body.id, price: 150, fee: 15, seller: 'ana', at: expect.any(String) as string }],
     }]);
     expect(seen.rules).toEqual({ feeBps: 1000, minPrice: 10, maxPrice: 5000, listsPerDay: 10, buysPerDay: 20, coolingDays: 0 });
@@ -289,7 +290,12 @@ describe('defenses', () => {
     expect((await buy(dan, hat, 100)).status).toBe(403);
     // A listing that slipped in before the account was marked is neither shown nor counted.
     await prisma.marketListing.create({ data: { tenantId: 'ten_rutgers', itemId: hat, sellerId: dan.userId, price: 20, feeBps: 1000 } });
-    expect((await view(ben)).books[0]?.asks.map((a) => a.seller)).toEqual(['ana']);
+    const seen = (await view(ben)).books[0];
+    expect([seen?.listed, seen?.asks.map((a) => a.seller)]).toEqual([1, ['ana']]);
+    // Nor is it ever taken: the cheaper load-test ask is passed over for the real one.
+    await give(ben, 500);
+    const bought = await buy(ben, hat, 100);
+    expect([bought.status, bought.body.price]).toEqual([201, 100]);
   });
 
   it('ends listings of an item staff hide everywhere, and of a copy refunded', async () => {

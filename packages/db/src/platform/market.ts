@@ -190,7 +190,8 @@ export function market(db: Db) {
       const item = await tx.item.findUniqueOrThrow({ where: { id: input.itemId }, select: { name: true, source: true, status: true, tenantId: true } });
       if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status)) return { kind: 'not_found' };
       const asks = await tx.marketListing.findMany({
-        where: { itemId: input.itemId, tenantId: input.tenantId, status: 'open', price: { lte: input.maxPrice } },
+        // A load-test account's listing is never taken, as it is never shown.
+        where: { itemId: input.itemId, tenantId: input.tenantId, status: 'open', price: { lte: input.maxPrice }, seller: { isSynthetic: false } },
         select: { id: true, sellerId: true, price: true, feeBps: true, createdAt: true },
       });
       const linked = await linkedTo(tx, input.userId, [...new Set(asks.map((a) => a.sellerId))], input.limits.linkDays, input.now);
@@ -229,13 +230,16 @@ export function market(db: Db) {
    * and today's counts against the caps.
    */
   async function view(tenantId: string, userId: string, limits: MarketLimits, now: Date) {
-    const [open, owned, mine, listed, bought, user] = await Promise.all([
+    const shown = { tenantId, status: 'open', item: { status: { in: TRADABLE } }, seller: { isSynthetic: false } } as const;
+    const [open, counts, owned, mine, listed, bought, user] = await Promise.all([
       db.marketListing.findMany({
-        where: { tenantId, status: 'open', item: { status: { in: TRADABLE } }, seller: { isSynthetic: false } },
+        where: shown,
         orderBy: [{ price: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
         take: 500,
         select: LISTING,
       }),
+      // The page says how many listings each item has: counted in full, not from the capped rows above.
+      db.marketListing.groupBy({ by: ['itemId'], where: shown, _count: { _all: true } }),
       db.inventoryItem.findMany({
         where: { userId, item: { source: 'community', tenantId, status: { in: TRADABLE } } },
         orderBy: { acquiredAt: 'desc' },
@@ -250,6 +254,8 @@ export function market(db: Db) {
     const until = new Date(user.createdAt.getTime() + limits.coolingDays * DAY_MS);
     return {
       open: open.map(toListing),
+      /** Real open listings per item, in full. */
+      counts: new Map(counts.map((c) => [c.itemId, c._count._all])),
       sellable: owned.map((o) => toItem(o.item)).filter((i) => !held.has(i.id)),
       mine: mine.map(toListing),
       today: { listed, bought },

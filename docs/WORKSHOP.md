@@ -147,3 +147,5 @@ Every number on `/market` comes from the server: the asks of each item (price, f
 - No creator royalty on resales, and no partial fills or bids: a buy takes one whole fixed-price ask.
 - Every trade of one item waits on that item's row lock; per-listing locks if one item ever gets busy.
 - Reversing a settled sale is a staff ticket adjustment on each side, not an automatic undo.
+- A take-down with `refund: true` refunds shop purchases (`source: purchase`) only. A copy bought on the market (`source: market`) is not refunded: its tickets went to another player, not the house. Staff can adjust tickets by hand.
+- The page shows at most the 500 cheapest open listings of a university; each item's "N listed" is counted in full.

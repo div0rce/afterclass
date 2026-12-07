@@ -171,7 +171,9 @@ no single pixel does.
   seller.
 - Staff may hold (freeze) a listing while they look at it, release it, or take it down. A held listing can't
   be bought or withdrawn. If an item is hidden by moderation its listings end and each seller keeps their
-  copy. Staff may reverse or adjust tickets from a sale that broke these Terms.
+  copy. When staff take an item down and refund its buyers, that refunds shop purchases only: a copy bought
+  on the market isn't refunded automatically. Staff may reverse or adjust tickets from a sale that broke these
+  Terms.
 - The original creator earns nothing from a resale today.
 
 ## 8. Friends, guilds, events, invites and scoreboards
