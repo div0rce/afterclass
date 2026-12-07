@@ -77,6 +77,8 @@ export interface MarketItemView {
 
 export interface MarketBook {
   readonly item: MarketItemView;
+  /** Open listings of this item by real players, all of them (`asks` may be cut short on a busy market). */
+  readonly listed: number;
   /** Best first. */
   readonly asks: readonly MarketAsk[];
 }

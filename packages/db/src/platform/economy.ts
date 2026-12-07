@@ -441,12 +441,12 @@ export function economy(db: Db) {
 
   /**
    * Put an owned item into its slot (replacing whatever was there). A copy listed on the marketplace is
-   * held there. The check and the write run under the item row lock every listing change takes first
-   * (market.ts), so a listing cannot land between them and leave an escrowed copy worn.
+   * held there. The item row is share-locked first, so a listing or a sale of this copy (which lock it
+   * for update) cannot interleave between the check and the write.
    */
   function equip(userId: string, itemId: string, slot: string): Promise<'ok' | 'not_owned' | 'listed'> {
     return db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM items WHERE id = ${itemId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${itemId} FOR SHARE`;
       const owned = await tx.inventoryItem.findUnique({
         where: { userId_itemId: { userId, itemId } },
         select: { item: { select: { status: true } } },

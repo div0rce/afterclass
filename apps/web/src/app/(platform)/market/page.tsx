@@ -323,7 +323,9 @@ export default function MarketPage(): ReactElement {
   const { player, refresh } = usePlayer();
   const market = useApi<platform.MarketResponse>(player ? '/api/v1/market' : null);
   const wallet = useApi<platform.WalletResponse>(player ? '/api/v1/wallet' : null);
-  const [open, setOpen] = useState<{ readonly kind: 'buy' | 'sell'; readonly id: string } | null>(null);
+  // The dialog keeps what it opened on: a buy that takes an item's last listing, or a listing that takes
+  // it off "Sell yours", removes it from the reloaded page, and the dialog must stay to say it worked.
+  const [open, setOpen] = useState<{ readonly kind: 'buy'; readonly book: platform.MarketBook } | { readonly kind: 'sell'; readonly item: platform.MarketItemView } | null>(null);
   const data = market.data;
   const balance = wallet.data?.balance ?? player?.tickets ?? 0;
 
@@ -333,8 +335,8 @@ export default function MarketPage(): ReactElement {
     void refresh();
   }
 
-  const book = open?.kind === 'buy' ? data?.books.find((b) => b.item.id === open.id) : undefined;
-  const selling = open?.kind === 'sell' ? data?.sellable.find((i) => i.id === open.id) : undefined;
+  const book = open?.kind === 'buy' ? (data?.books.find((b) => b.item.id === open.book.item.id) ?? open.book) : undefined;
+  const selling = open?.kind === 'sell' ? open.item : undefined;
 
   return (
     <Room
@@ -367,9 +369,9 @@ export default function MarketPage(): ReactElement {
                 <ul className="wr-grid">
                   {data.books.map((b) => (
                     <li key={b.item.id}>
-                      <Tile item={{ ...b.item, rarity: 'common' }} onClick={() => setOpen({ kind: 'buy', id: b.item.id })}>
+                      <Tile item={{ ...b.item, rarity: 'common' }} onClick={() => setOpen({ kind: 'buy', book: b })}>
                         <Tickets amount={b.asks[0]?.price ?? 0} />
-                        <span className="sh-note">{b.asks.length} listed</span>
+                        <span className="sh-note">{n(b.listed)} listed</span>
                       </Tile>
                     </li>
                   ))}
@@ -385,7 +387,7 @@ export default function MarketPage(): ReactElement {
                 <ul className="wr-grid">
                   {data.sellable.map((item) => (
                     <li key={item.id}>
-                      <Tile item={{ ...item, rarity: 'common' }} onClick={() => setOpen({ kind: 'sell', id: item.id })}>
+                      <Tile item={{ ...item, rarity: 'common' }} onClick={() => setOpen({ kind: 'sell', item })}>
                         <span className="ac-dim">Set a price</span>
                       </Tile>
                     </li>

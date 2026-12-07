@@ -79,9 +79,9 @@ export function makeMarketRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const now = platform.now();
       const view = await repo.market.view(account.tenantId, account.userId, limits, now);
-      const books = new Map<string, { item: contracts.MarketItemView; asks: contracts.MarketAsk[] }>();
+      const books = new Map<string, { item: contracts.MarketItemView; listed: number; asks: contracts.MarketAsk[] }>();
       for (const row of view.open) {
-        const book = books.get(row.item.id) ?? { item: toItem(row.item), asks: [] };
+        const book = books.get(row.item.id) ?? { item: toItem(row.item), listed: view.counts.get(row.item.id) ?? 0, asks: [] };
         book.asks.push({
           id: row.id,
           price: row.price,
