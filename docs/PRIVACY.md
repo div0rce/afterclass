@@ -178,7 +178,8 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **Delete your account:** email **hello@afterclass.lol** from the university address you sign in
   with. The operator does this by hand. We will:
   - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
-    found Afterclass, and the open counts of your invite link;
+    found Afterclass, the open counts of your invite link, and the reasons you wrote in ambassador
+    applications;
   - remove you from friends and your guild;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
     the staff log: an entry about you keeps the handle you had when the action was taken, because that

@@ -42,12 +42,19 @@ export function makeAmbassadorRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const now = platform.now();
       const term = currentTerm(account.tenantId, now);
-      const [rows, board, me, item] = await Promise.all([
+      const [rows, ranked, me, item, hidden] = await Promise.all([
         repo.ambassadors.mine(account.tenantId, account.userId),
         repo.ambassadors.board(account.tenantId, term.label, BOARD_MAX),
         repo.accounts.get(account.userId),
         repo.economy.getItem(rewards.ambassador.itemId),
+        repo.social.blockedWith(account.userId),
       ]);
+      // The same gate as every other board: an active member with a username, not removed from the
+      // invites board (or all boards), and not blocked either way.
+      // ponytail: filtered after the top 50 are read, so a removed player can shorten the list; filter
+      // in the SQL if a campus ever has more ambassadors than that.
+      const shown = await repo.scores.eligible(account.tenantId, 'invites', ranked.map((b) => b.userId));
+      const board = ranked.filter((b) => shown.has(b.userId) && !hidden.has(b.userId));
       const current = rows.find((r) => r.term === term.label) ?? null;
       const approved = rows.filter((r) => r.approvedAt !== null);
       const numbers = new Map(await Promise.all(approved.map(async (r) => [r.id, await repo.ambassadors.counts(r)] as const)));

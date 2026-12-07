@@ -212,7 +212,7 @@ export default function PrivacyPage(): React.ReactElement {
             <strong>Delete your account:</strong> email {mail} from the university address you sign in with. The
             operator does this by hand. We will:
             <ul>
-              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, and the open counts of your invite link;</li>
+              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, and the reasons you wrote in ambassador applications;</li>
               <li>remove you from friends and your guild;</li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the

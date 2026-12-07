@@ -92,7 +92,7 @@ With no season open a game link records nothing for that game (a new account sti
 | `game_referrals` | game, season, inviter, invited (unique per game and season), status, when. |
 | `game_buffs` | The unlocked reward: player, game, season, kind, value, source key (unique per player). Its expiry is far in the future: the season in the row is what bounds it. |
 | `ledger_entries`, `notifications`, `inventory_items` | The payments, messages and items above. |
-| `daily_counters` (`invite_open`) | How many times each code's link was opened, per day, at the inviter's university. No visitor is recorded. Staff see only the total (`ANALYTICS.md` §13). |
+| `daily_counters` (`invite_open`) | How many times each code's link was opened, per day, at the inviter's university. No visitor is recorded. Staff see only the total (`ANALYTICS.md` §13), except a campus ambassador's own count during their term, which their school's admins see on the desk (`AMBASSADORS.md` §4). |
 
 Migration `20261208090000_invites` adds `User.identityKey` (nullable, indexed) and fills it. It is additive.
 

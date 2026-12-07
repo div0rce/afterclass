@@ -3,7 +3,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { CATALOG } from '../platform/catalog.js';
-import { call, makeWorld, outsider, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { TENANT_ID, call, makeWorld, outsider, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -154,6 +154,14 @@ describe('real sign-ups and their reward', () => {
     expect((await page(ana)).body.me?.numbers?.played).toBe(1);
     await prisma.user.update({ where: { id: dan.userId }, data: { isSynthetic: true } });
     expect((await page(ana)).body.me?.numbers?.played).toBe(0);
+
+    // An ambassador later found to be a load-test account is paid nothing more.
+    const eve = await recruit('eve', code);
+    expect(await paid(ana)).toBe(100); // dan's, paid while he still looked real
+    await prisma.user.update({ where: { id: ana.userId }, data: { isSynthetic: true } });
+    await play(eve);
+    expect(await prisma.platformReferral.count({ where: { referredUserId: eve.userId, status: 'qualified' } })).toBe(1);
+    expect(await paid(ana)).toBe(100);
   });
 
   it('stops paying at the term cap but keeps counting', async () => {
@@ -197,6 +205,8 @@ describe('real sign-ups and their reward', () => {
     await play(ben);
     expect(await prisma.platformReferral.count({ where: { referrerUserId: ana.userId, status: 'qualified' } })).toBe(1);
     expect(await paid(ana)).toBe(0);
+    // Nor does it count: the sign-up played after the term was over.
+    expect((await page(ana)).body.past).toEqual([{ term: 'F26', name: 'Fall 2026', played: 0, certificate: false }]);
   });
 });
 
@@ -234,6 +244,13 @@ describe('the campus board', () => {
     await appoint(synthetic);
     await prisma.user.update({ where: { id: synthetic.userId }, data: { isSynthetic: true } });
     expect((await page(ana)).body.board.map((b) => b.card.handle)).toEqual(['bob', 'ana']);
+
+    // The same gate as every board: taken off the boards, suspended, or blocked, and they are not on it.
+    await prisma.leaderboardExclusion.create({ data: { tenantId: TENANT_ID, userId: bo.userId, reason: 'Paid for sign-ups.', createdByUserId: admin.userId } });
+    expect((await page(ana)).body.board.map((b) => b.card.handle)).toEqual(['ana']);
+    await prisma.leaderboardExclusion.deleteMany({});
+    await prisma.membership.updateMany({ where: { userId: bo.userId }, data: { status: 'suspended' } });
+    expect((await page(ana)).body.board.map((b) => b.card.handle)).toEqual(['ana']);
   });
 });
 

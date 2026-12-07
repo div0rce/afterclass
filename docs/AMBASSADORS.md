@@ -100,7 +100,9 @@ invite. The ambassador is notified (`ambassador.signup`).
   staff remove it. It is not an item: nothing to equip, nothing kept.
 - **Campus board.** `/ambassadors` ranks the campus's active ambassadors for the current term by real
   sign-ups (ties: the earlier approval), up to 50. Pending, declined, removed and load-test ambassadors
-  are never on it, nor anyone from another campus (tested).
+  are never on it, nor anyone from another campus (tested). It passes the same gate as every scoreboard
+  (`LEADERBOARDS.md`): an active member with a username, not taken off the Invites board or all boards
+  by staff, and not blocked by or blocking the viewer (tested).
 - **Certificate.** Issued only for an **ended** term, to an ambassador **still active** at its end, with
   **at least one** real sign-up. `GET /api/v1/ambassadors/certificate/{term}` answers only the caller's own;
   anything else is `404`. `/ambassadors/certificate/{term}` shows it, printable (the print stylesheet keeps

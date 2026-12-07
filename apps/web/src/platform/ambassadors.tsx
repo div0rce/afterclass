@@ -171,7 +171,7 @@ function Past({ data }: { readonly data: Page }): ReactElement | null {
                 Certificate
               </Link>
             ) : (
-              <span className="ac-dim ac-small">{p.played === 0 ? 'No certificate' : 'After the term'}</span>
+              <span className="ac-dim ac-small">No certificate</span>
             )}
           </li>
         ))}
@@ -206,7 +206,7 @@ export function Ambassadors(): ReactElement {
   const loaded = useApi<Page>(player ? '/api/v1/ambassadors' : null);
   const data = loaded.data;
   return (
-    <Room room="ambassadors" title="Campus ambassadors" lede="Bring your campus to Afterclass. Tickets and a frame for every student who plays.">
+    <Room room="ambassadors" title="Campus ambassadors" lede="Bring your campus to Afterclass. Tickets for students you bring who play, and a frame with the first.">
       <Gate loading={player === undefined || (player !== null && data === undefined)} signedOut={player === null} error={loaded.error}>
         {data ? (
           <>
