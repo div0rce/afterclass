@@ -187,7 +187,7 @@ describe('earning by playing', () => {
     expect((await send()).status).toBe(201);
     expect(await balance(ana)).toBe(25);
 
-    const platformLike = { repo: platformRepo, quad, rewards: mergeRewards({}), now: () => new Date(world.clock.now), warn: () => undefined, limit: () => () => Promise.resolve() };
+    const platformLike = { repo: platformRepo, quad, rewards: mergeRewards({ retention: { dailiesPerDay: 0 } }), now: () => new Date(world.clock.now), warn: () => undefined, limit: () => () => Promise.resolve() };
     const play = { tenantId: TENANT_ID, userId: ben.userId, gameId: 'quad', instanceId: canvasId, key: `quad:${canvasId}:77`, score: 1, at: new Date(world.clock.now) };
     await recordPlay(platformLike, play);
     await recordPlay(platformLike, play);
