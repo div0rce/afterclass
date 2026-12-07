@@ -276,7 +276,7 @@ These run on the Afterclass account, not on one game. "Own university" means the
 | GET | `/api/v1/shop` | public | own university, else the host's | — | `ShopResponse` | 429 | `ECONOMY` |
 | POST | `/api/v1/shop/{itemId}/buy` ⁴ | participant | own university | `BuyItemCommand` | `BuyItemResponse` (201) | 401,404,**409** (`owned`, `sold_out`, `earned_only`, `refunded`, `price_changed`, `insufficient`),410,422,429 | `ECONOMY` |
 | GET | `/api/v1/locker` | participant | own university | — | `LockerResponse` | 401,404 | `ECONOMY` |
-| PUT | `/api/v1/locker/equipped/{slot}` | participant | own university | `EquipItemCommand` | `LockerResponse` | 401,404,422,429 | `ECONOMY` |
+| PUT | `/api/v1/locker/equipped/{slot}` | participant | own university | `EquipItemCommand` | `LockerResponse` | 401,404,409 (`listed`: on the market),422,429 | `ECONOMY` |
 | DELETE | `/api/v1/locker/equipped/{slot}` | participant | own university | — | `LockerResponse` | 401,404,429 | `ECONOMY` |
 | POST | `/api/v1/staff/tickets` ⁴ | admin | own university | `AdjustTicketsCommand` | `AdjustTicketsResponse` | 401,403,404,409,422,429 | `ECONOMY` |
 | POST | `/api/v1/staff/refunds` | admin | own university | `RefundItemCommand` | `RefundItemResponse` | 401,403,404,**409** (`not_bought`, `nothing_paid`),422,429 | `ECONOMY` |
@@ -339,6 +339,19 @@ Player-made cosmetics. A submission is JSON pixel data only; there is no upload 
 | POST | `/api/v1/staff/workshop/{id}/approve` | moderator | own university | `{note?}` | `{status: "active"}` | 401,403 (own submission),404,409 (already decided) | `WORKSHOP` |
 | POST | `/api/v1/staff/workshop/{id}/reject` | moderator | own university | `{note}` | `{status: "rejected"}` | 401,403,404,409,422 | `WORKSHOP` |
 | POST | `/api/v1/staff/workshop/{id}/remove` | moderator; `refund: true` needs admin | own university | `{note, hide?, refund?}` | `{status: "retired" \| "removed", refunded?}`; with `refund`, repeating it is not an error and refunds only purchases still standing (`refunded: 0` on a retry) | 401,403,404,409 (not in the shop),422 | `WORKSHOP` |
+
+#### Market
+
+Workshop items traded between players for tickets, settled in escrow (`WORKSHOP.md` §8). With `market.open` 0 none of these routes exist (`404`). Refusals carry `details.reason`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/market` | participant | own university | — | `MarketResponse` (rules, today's counts, cooling date, every item's asks best first, what the caller could list, the caller's listings) | 401,429 | `WORKSHOP` |
+| POST | `/api/v1/market/listings` | participant | own university | `{itemId, price}` | `{id, price, fee}` (201) | 401,403 (`cooling`, test account),404 (not owned),409 (`listed`),422 (price bounds, not a Workshop item),429 (`cap`) | `WORKSHOP` |
+| DELETE | `/api/v1/market/listings/{id}` | participant (the seller) | own listing | — | 204 | 401,404,409 (`frozen`, `closed`) | `WORKSHOP` |
+| POST | `/api/v1/market/buy` | participant | own university | `{itemId, maxPrice}` + `Idempotency-Key` | `MarketBuyResponse` (201; a repeated key answers the first result) | 401,403 (`cooling`, test account),404,409 (`none`, `self`, `linked`, `owned`, `insufficient`),422,429 (`cap`) | `WORKSHOP` |
+| GET | `/api/v1/staff/market` | moderator | own university | — | `{listings: StaffMarketListing[]}` (open, frozen and sold, with seller and buyer) | 401,403 | `WORKSHOP` |
+| POST | `/api/v1/staff/market/{id}/{freeze\|release\|cancel}` | moderator | own university | `{reason}` | `{status}` | 401,403,404,409 (wrong state),422 | `WORKSHOP` |
 
 ### 12.5 Afterclass: staff desk
 

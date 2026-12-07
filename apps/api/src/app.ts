@@ -62,6 +62,7 @@ import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { recordPlay } from './platform/play.js';
 import { makeWorkshopRoutes } from './platform/workshop.js';
+import { makeMarketRoutes } from './platform/market.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
@@ -269,6 +270,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('runPlusSweep', () => runPlusSweep(events));
     await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
+    await app.register(makeMarketRoutes(platform));
     await app.register(makeTextRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));
     await app.register(makePlusRoutes(platform));

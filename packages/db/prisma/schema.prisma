@@ -132,6 +132,8 @@ model User {
   quadPowerupUses   QuadPowerupUse[]
   ambassadorTerms   Ambassador[]
   plusSubscriptions PlusSubscription[]
+  marketListings    MarketListing[]      @relation("marketSeller")
+  marketBuys        MarketListing[]      @relation("marketBuyer")
 
   @@index([identityKey])
 }
@@ -583,8 +585,9 @@ model Item {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  creator User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
-  owners  InventoryItem[]
+  creator  User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
+  owners   InventoryItem[]
+  listings MarketListing[]
 
   @@index([status, kind])
   @@index([creatorUserId])
@@ -606,6 +609,32 @@ model InventoryItem {
 
   @@unique([userId, itemId])
   @@map("inventory_items")
+}
+
+// A Workshop cosmetic offered on the marketplace for tickets (docs/WORKSHOP.md §8). The row is the
+// escrow: while it is open or frozen the seller's copy is locked (not worn, not listed twice); a sale
+// settles buyer, seller and the house fee through the ledger in one transaction and closes it.
+model MarketListing {
+  id        String    @id @default(cuid())
+  tenantId  String    @map("tenant_id")
+  itemId    String    @map("item_id")
+  sellerId  String    @map("seller_id")
+  price     Int // tickets the buyer pays
+  feeBps    Int       @map("fee_bps") // the house fee stated on the listing when it was made
+  status    String    @default("open") // open | frozen | sold | cancelled
+  buyerId   String?   @map("buyer_id")
+  fee       Int? // tickets the house took on the sale
+  createdAt DateTime  @default(now()) @map("created_at")
+  closedAt  DateTime? @map("closed_at")
+
+  item   Item  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  seller User  @relation("marketSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  buyer  User? @relation("marketBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status, itemId, price, createdAt])
+  @@index([sellerId, createdAt])
+  @@index([buyerId, closedAt])
+  @@map("market_listings")
 }
 
 // One item per slot. The composite foreign key means a player can only ever equip what they own.

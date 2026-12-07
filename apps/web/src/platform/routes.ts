@@ -14,7 +14,7 @@ type Env = Record<string, string | undefined>;
 /** Pages that live on the platform root. */
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
-  '/events', '/invite', '/ambassadors', '/plus', '/workshop', '/settings', '/admin', '/notifications', '/schools', '/you',
+  '/events', '/invite', '/ambassadors', '/plus', '/workshop', '/market', '/settings', '/admin', '/notifications', '/schools', '/you',
   '/terms', '/privacy', '/games', '/unsubscribe', '/avalanche',
 ] as const;
 // '/games' and '/avalanche' have no page since Avalanche (/games/avalanche) was removed. They stay here

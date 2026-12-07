@@ -7,8 +7,8 @@ staff can do. Endpoints are listed in `API.md` §12.1.
 ## 1. What tickets are, and are not
 
 - **Tickets have no cash value.** They cannot be bought, sold, or cashed out, and they move between
-  players only as creator-marketplace escrow settlement (ADR-0014; not built yet, so today they do
-  not move between players at all).
+  players only as market settlement (ADR-0014, `WORKSHOP.md` §8): a buyer pays a listing's price and
+  its seller gets it less the house fee, in one transaction. No gift, tip or direct transfer exists.
 - **No payment code path exists.** There is no price in money anywhere in the schema, no payment
   provider, no checkout route. `402` is never returned. An integration test posts to the obvious
   guesses (deposit, top-up, withdraw, transfer, checkout) and expects `404` and unchanged balances.
@@ -31,9 +31,6 @@ rules above describe the running system.
   PR, not before.
 - **Rewarded ads (ADR-0013).** Watching an ad by choice may pay tickets, through the ledger, as an
   earned source with its own kind and cap.
-- **Marketplace (ADR-0014).** Workshop cosmetics listed and bought for tickets, settled in escrow
-  through `applyLedger` with the guarantees of §3. Self-trade and alt-account defenses ship with it.
-  No cash payouts; tickets are never converted to money.
 - Every price, count and deadline these show follows ADR-0015.
 
 ## 2. Sources and sinks
@@ -51,6 +48,7 @@ override and restart the API. A file that cannot be read falls back to the defau
 | Daily cap on the two rows above together | (limit, not an entry) | 150 | `quad.dailyCap` |
 | An achievement unlocked | `achievement` | 25 to 500, set on each achievement; paid once, keyed `ach:<id>` | — (`apps/api/src/platform/achievements.ts`, `ACHIEVEMENTS.md`) |
 | A community item of yours is bought | `creator.sale` | 70% of the price, rounded down | `creator.shareBps` (7000) |
+| Your market listing is bought (another player's tickets, not new ones) | `market.sale` | the price less the house fee | — (`market.feeBps`, `WORKSHOP.md` §8) |
 | Finishing or skipping first run, once | `onboarding` | 150 | `onboarding` |
 | Finishing a game's tutorial, once per version | `tutorial` | 50 | `tutorial` |
 | A friend you invited plays for the first time | `referral.platform` | 200 | `referral.referrer` |
@@ -88,6 +86,8 @@ against the play cap. Their rules, days and timings are in `RETENTION.md`.
 | --- | --- | --- |
 | Buying an item in the shop | `shop.purchase` | the item's price |
 | Founding a guild | `guild.create` | `guild.createCost` (100) |
+| Buying a listing on the market (`POST /api/v1/market/buy`) | `market.buy` | the listing's price; all but the house fee goes to the seller as `market.sale` |
+| The market's house fee | (no entry: the difference between `market.buy` and `market.sale`, recorded on the listing as `fee`) | `market.feeBps` of the price, rounded up (1000 = 10%), fixed when the listing is made |
 | Buying a streak freeze (`POST /api/v1/streak/freezes`) | `streak.freeze` | `retention.freezePrice` (200); refused before any charge when the player holds `retention.maxFreezes` (2) |
 | Staff removal | `adjustment` | any, never below a zero balance |
 
@@ -109,7 +109,7 @@ current balance and lifetime earnings and is always equal to the sum of that pla
 | Entries are never edited or removed | A database trigger rejects `UPDATE` and `DELETE` on `ledger_entries`. A mistake is corrected by a new entry. |
 | No negative balance | `applyLedger` refuses a spend larger than the balance, and `wallets` has a `CHECK (balance >= 0)` behind it. |
 | Nothing is applied twice | Each entry carries an idempotency key, unique per player. A second call with the same key returns the first result and writes nothing. |
-| No race between two requests | The wallet row is locked for the length of the transaction. A purchase locks the item row first, then the wallets in id order, so two purchases cannot deadlock or oversell. |
+| No race between two requests | The wallet row is locked for the length of the transaction. A purchase, and a market buy, lock the item row first, then the wallets in id order, so two purchases cannot deadlock or oversell and two buyers cannot both take one listing. |
 | A total order per wallet | Each entry is stamped strictly after the wallet's previous one, and records the balance after it. History pages by `(createdAt, id)`. |
 
 Each entry holds: the player, the signed amount, the balance after it, a kind, the idempotency key,
@@ -131,6 +131,8 @@ what it refers to (`refType`, `refId`) and a short memo shown in the player's hi
 | Streak freeze | `freeze:<Idempotency-Key header>` | A retried purchase charges once and answers with the first balance. |
 | Afterclass+ month | `plus:grant:<Stripe subscription id>:<period start, ISO>` | One grant per paid billing period, however many Stripe events mention it or retry. |
 | Ambassador bonus | `ambassador:signup:<invited user id>` | One bonus per student brought in, however their first plays race. |
+| Market buy | `market:buy:<Idempotency-Key header>` | A retried buy charges once and answers with the first result. |
+| Market sale | `market:sale:<listing>` | A listing pays its seller once. |
 | Event prize | `event:<event>:<entry>` | One prize per player per entry, however often results are made final. A guild entry pays each member of its roster under the same key. |
 
 ## 5. Buying

@@ -136,6 +136,8 @@ export async function refundPurchase(tx: Tx, input: RefundInput): Promise<Refund
     memo: `${locked[0].name}: ${input.reason}`,
   }, undefined, input.now);
   await tx.inventoryItem.delete({ where: { id: owned.id } }); // equipped rows go with it (cascade)
+  // A copy on the marketplace leaves it with the copy (WORKSHOP.md §8).
+  await tx.marketListing.updateMany({ where: { sellerId: input.userId, itemId: input.itemId, status: { in: ['open', 'frozen'] } }, data: { status: 'cancelled', closedAt: input.now } });
   await tx.item.update({ where: { id: input.itemId }, data: { sold: { decrement: 1 } } });
   return { kind: 'ok', balance: back.balance, refunded: -paid.delta };
 }
@@ -437,13 +439,14 @@ export function economy(db: Db) {
     return owned && owned.item.status !== 'removed' ? owned.item.kind : null;
   }
 
-  /** Put an owned item into its slot (replacing whatever was there). */
-  async function equip(userId: string, itemId: string, slot: string): Promise<'ok' | 'not_owned'> {
+  /** Put an owned item into its slot (replacing whatever was there). A copy listed on the marketplace is held there. */
+  async function equip(userId: string, itemId: string, slot: string): Promise<'ok' | 'not_owned' | 'listed'> {
     const owned = await db.inventoryItem.findUnique({
       where: { userId_itemId: { userId, itemId } },
       select: { item: { select: { status: true } } },
     });
     if (!owned || owned.item.status === 'removed') return 'not_owned';
+    if ((await db.marketListing.count({ where: { sellerId: userId, itemId, status: { in: ['open', 'frozen'] } } })) > 0) return 'listed';
     await db.equippedItem.upsert({ where: { userId_slot: { userId, slot } }, create: { userId, slot, itemId }, update: { itemId } });
     return 'ok';
   }

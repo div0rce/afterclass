@@ -83,6 +83,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'workshop.approve': (d) => ({ room: 'workshop', icon: 'check', text: `${text(d, 'name', 'Your drawing')} was approved. It is in the shop`, href: '/workshop' }),
   'workshop.reject': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was not approved${note(d)}`, href: '/workshop' }),
   'workshop.remove': (d) => ({ room: 'workshop', text: `${text(d, 'name', 'Your drawing')} was taken out of the shop${note(d)}`, href: '/workshop' }),
+  'market.sold': (d) => ({ room: 'market', icon: 'ticket', text: `${text(d, 'name', 'Your item')} sold on the market for ${text(d, 'price')}. You got ${text(d, 'earned')} after the ${text(d, 'fee')} ticket fee`, href: '/market' }),
   'streak.freeze': (d) => ({
     room: 'you',
     icon: 'snow',

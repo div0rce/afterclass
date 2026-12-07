@@ -260,7 +260,9 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
       const kind = await repo.economy.ownedKind(account.userId, itemId);
       if (!kind) return fail(reply, request, 404, 'NOT_FOUND', 'You do not own that item.');
       if (art.SLOT_FOR_KIND[kind as art.ItemKind] !== slot) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That item does not go in that slot.');
-      if ((await repo.economy.equip(account.userId, itemId, slot)) !== 'ok') return fail(reply, request, 404, 'NOT_FOUND', 'You do not own that item.');
+      const worn = await repo.economy.equip(account.userId, itemId, slot);
+      if (worn === 'listed') return fail(reply, request, 409, 'CONFLICT', 'That item is listed on the market. Take the listing down to wear it.', { reason: 'listed' });
+      if (worn !== 'ok') return fail(reply, request, 404, 'NOT_FOUND', 'You do not own that item.');
       const response = await locker(account);
       noStore(reply);
       return response ? reply.send(response) : fail(reply, request, 404, 'NOT_FOUND', 'No locker yet.');
