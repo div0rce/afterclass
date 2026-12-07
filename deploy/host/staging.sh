@@ -8,7 +8,7 @@
 #   staging.sh load <clients> [rate] [s]   one socket load step (rate 5 by default, at most 20; 60 s),
 #                                          production checked before and after; report kept in reports/
 #   staging.sh replay                      the replay check on quad_staging; report kept in reports/
-#   staging.sh down                        stop both units, flush the staging Redis, drop quad_staging,
+#   staging.sh down                        stop both units (the staging Redis keeps nothing on disk), drop quad_staging,
 #                                          delete the secret. reports/ stays
 # The source tree comes first, from a checkout (REVISION names the commit in the reports):
 #   git archive <ref> | ssh <host> "rm -rf quad-staging/app && mkdir -p quad-staging/app &&
@@ -26,6 +26,10 @@ B="$Q/env/bin"
 RESERVED=" 3000 3001 3002 3011 3012 5432 6379 8088 8090 "
 
 fail() { echo "staging: $*" >&2; exit 1; }
+# Checked for every command: down and load talk to these ports too.
+for p in "$API_PORT" "$REDIS_PORT"; do
+  case "$RESERVED" in *" $p "*) fail "port $p is production's";; esac
+done
 
 # Production's database URL with another database name. Read in a subshell and never printed.
 # shellcheck source=/dev/null
@@ -53,9 +57,6 @@ port_free() { [ -z "$(ss -ltnH "sport = :$1")" ]; }
 
 up() {
   [ -f "$APP/package.json" ] || fail "no source tree at $APP; send one with git archive first"
-  for p in "$API_PORT" "$REDIS_PORT"; do
-    case "$RESERVED" in *" $p "*) fail "port $p is production's";; esac
-  done
   systemctl --user is-active -q qstaging-api && fail "staging is already up; run staging.sh down first"
   for p in "$API_PORT" "$REDIS_PORT"; do port_free "$p" || fail "port $p is in use"; done
   health "before staging up"
@@ -119,21 +120,22 @@ load() { # clients [rate] [duration]
 }
 
 replay() {
-  local out
+  local out code=0
   out="$REPORTS/$(date -u +%Y%m%dT%H%M%SZ)-replay.json"
   mkdir -p "$REPORTS"
-  DATABASE_URL="$(db_url "$DB")" node "$APP/scripts/replay-db.mjs" > "$out" || true
-  echo "staging: report $out" >&2
+  DATABASE_URL="$(db_url "$DB")" node "$APP/scripts/replay-db.mjs" > "$out" || code=$?
+  echo "staging: report $out (replay exit $code: 1 is a divergence)" >&2
   cat "$out"
+  return "$code"
 }
 
 down() {
   systemctl --user stop qstaging-api 2>/dev/null || true
-  "$B/redis-cli" -p "$REDIS_PORT" FLUSHALL >/dev/null 2>&1 || true
+  rm -f "$ENVF" # the secret goes first, whatever fails after
+  # The staging Redis keeps nothing on disk, so stopping it empties it.
   systemctl --user stop qstaging-redis 2>/dev/null || true
   rm -rf "$S/redis"
   psql_admin -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)"
-  rm -f "$ENVF"
   echo "staging: down; reports kept in $REPORTS" >&2
   health "after staging down"
 }
