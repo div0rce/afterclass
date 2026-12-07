@@ -424,6 +424,49 @@ model Ambassador {
   @@map("ambassadors")
 }
 
+// Sponsors and their "Presented by" placements (docs/SPONSORS.md). A business, never a person: no
+// contact details are kept here. A sponsor's category is required and a banned one is refused by a
+// CHECK. Staff ids are plain text, like the staff record.
+model Sponsor {
+  id              String   @id @default(cuid())
+  name            String
+  category        String
+  notes           String   @default("")
+  createdAt       DateTime @default(now()) @map("created_at")
+  createdByUserId String   @map("created_by_user_id")
+
+  placements SponsorPlacement[]
+
+  @@map("sponsors")
+}
+
+// One labelled line in one slot for one window. Stored status: draft -> approved (by a second staff
+// member, a CHECK holds that) -> ended (pulled early). Live is approved and inside [starts_at, ends_at).
+model SponsorPlacement {
+  id               String    @id @default(cuid())
+  sponsorId        String    @map("sponsor_id")
+  tenantId         String?   @map("tenant_id") // null: every campus
+  slot             String // game | event
+  eventSlug        String?   @map("event_slug")
+  text             String
+  imageUrl         String?   @map("image_url")
+  link             String
+  startsAt         DateTime  @map("starts_at")
+  endsAt           DateTime  @map("ends_at")
+  status           String    @default("draft") // draft | approved | ended
+  createdAt        DateTime  @default(now()) @map("created_at")
+  createdByUserId  String    @map("created_by_user_id")
+  reviewedAt       DateTime? @map("reviewed_at")
+  reviewedByUserId String?   @map("reviewed_by_user_id")
+  endedAt          DateTime? @map("ended_at")
+  endedByUserId    String?   @map("ended_by_user_id")
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+
+  @@index([slot, status, endsAt])
+  @@map("sponsor_placements")
+}
+
 // Avalanche's Daily Chain (docs/AVALANCHE.md): one attempt per player per campus day. The picks are
 // the attempt; the score is worked out on the server by replaying them on the day's board, never
 // taken from the player. `score` and `finished_at` are set when the turn ends.
@@ -1298,7 +1341,9 @@ model QuadDirectorDecision {
 
 // Growth counts with nobody in them (docs/ANALYTICS.md §13): one row per UTC day, campus, metric and
 // key, holding how many times it happened. `visit` (campus '', key: campaign tags or `direct`) and
-// `invite_open` (the inviter's campus, key: their invite code). No user id, IP or device id, ever.
+// `invite_open` (the inviter's campus, key: their invite code). `sponsor_view` and `sponsor_click`
+// (the viewer's campus or '', key: a placement id or `house.<id>`, docs/SPONSORS.md). No user id, IP or
+// device id, ever.
 model DailyCounter {
   day      DateTime @db.Date
   tenantId String   @default("") @map("tenant_id")

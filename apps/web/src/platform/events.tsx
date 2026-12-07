@@ -13,6 +13,7 @@ import { countdownParts } from './countdown';
 import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Toast, ordinal, seg, timeAgo, useAct, useConfirm } from './social';
+import { SlotLine } from './sponsor-line';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, Tickets } from './ui';
 
 type Summary = platform.EventSummary;
@@ -613,6 +614,8 @@ export function EventRoom(): ReactElement {
               <Link href="/events">All events</Link>
               <span>{kind}</span>
             </p>
+            {/* The event's slot: a labelled "Presented by" line, or one of ours (docs/SPONSORS.md). */}
+            <SlotLine slot="event" event={slug} />
             <Stage event={data} reload={event.reload} staff={player !== null && player !== undefined && player.role !== 'participant'} />
           </>
         ) : (

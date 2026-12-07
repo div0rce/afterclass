@@ -1228,3 +1228,4 @@ export * from './live.js';
 export * from './liveops.js';
 export * from './streaks.js';
 export * from './ambassadors.js';
+export * from './sponsors.js';

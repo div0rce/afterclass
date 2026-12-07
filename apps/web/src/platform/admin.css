@@ -159,6 +159,14 @@ a.ad-door:active {
   border-left-color: var(--ticket);
 }
 
+.ad-report[data-state='draft'] {
+  border-left-color: var(--ticket);
+}
+
+.ad-report[data-state='live'] {
+  border-left-color: var(--good);
+}
+
 .ad-report-head {
   display: flex;
   flex-wrap: wrap;
