@@ -54,17 +54,22 @@ export function liveLine(game: platform.GameLive, now: number, timeZone: string)
   const lit = !!w && Date.parse(w.startsAt) <= now && now < Date.parse(w.endsAt);
   if (game.here !== null) {
     const n = game.here;
-    return { text: `${n} here now`, short: `${n} here`, label: `${n} signed-in ${n === 1 ? 'player' : 'players'} here now`, lit };
+    // During a calendar window the count says why people are here.
+    const why = lit && w?.reason ? ` · ${w.reason}` : '';
+    return { text: `${n} here now${why}`, short: `${n} here`, label: `${n} signed-in ${n === 1 ? 'player' : 'players'} here now${why}`, lit };
   }
   if (!w || Date.parse(w.endsAt) <= now) return null;
   if (lit) {
     const until = tidy(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: 'numeric' }).format(new Date(w.endsAt))).replace(':00', '');
+    if (w.reason) return { text: `${w.reason} now, till ${until}`, short: w.reasonShort ?? 'live hour', label: `${w.reason} on now, until ${until}`, lit };
     return { text: `Live hour now, till ${until}`, short: 'live hour', label: `Live hour on now, until ${until}`, lit };
   }
   const day = dayWord(Date.parse(w.startsAt), now, timeZone);
   const when = `${day} ${hourRange(Date.parse(w.startsAt), Date.parse(w.endsAt), timeZone)}`;
   const startClock = tidy(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: 'numeric' }).format(new Date(w.startsAt))).replace(':00', '');
   const shortDay = day === 'tonight' || day === 'today' ? '' : day === 'tomorrow' ? 'tmrw ' : `${day} `;
+  // A calendar window says why it is there: "Finals week study break, tonight 9–10 PM EST".
+  if (w.reason) return { text: `${w.reason}, ${when}`, short: `next ${shortDay}${startClock}`, label: `Next live hour, ${w.reason.toLowerCase()}: ${when}`, lit };
   return { text: `Live ${when}`, short: `next ${shortDay}${startClock}`, label: `Next live hour: ${when}`, lit };
 }
 

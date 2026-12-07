@@ -36,6 +36,20 @@ describe('liveLine', () => {
     expect(liveLine(game(7), during, NY)).toMatchObject({ text: '7 here now', lit: true });
   });
 
+  it('gives a calendar window its reason, before and during it', () => {
+    const finals = { ...WINDOW, reason: 'Finals week study break', reasonShort: 'study break' };
+    expect(liveLine(game(null, finals), at('2026-12-07T23:00:00Z'), NY)).toEqual({
+      text: 'Finals week study break, tonight 9–10 PM EST',
+      short: 'next 9 PM',
+      label: 'Next live hour, finals week study break: tonight 9–10 PM EST',
+      lit: false,
+    });
+    const during = at('2026-12-08T02:20:00Z');
+    expect(liveLine(game(null, finals), during, NY)).toEqual({ text: 'Finals week study break now, till 10 PM', short: 'study break', label: 'Finals week study break on now, until 10 PM', lit: true });
+    expect(liveLine(game(7, finals), during, NY)?.text).toBe('7 here now · Finals week study break');
+    expect(liveLine(game(7, finals), at('2026-12-07T23:00:00Z'), NY)?.text).toBe('7 here now');
+  });
+
   it('says nothing with no count and no window, or a window already over', () => {
     expect(liveLine(game(null, null), at('2026-12-07T23:00:00Z'), NY)).toBeNull();
     expect(liveLine(game(null), at('2026-12-08T03:00:00Z'), NY)).toBeNull();
