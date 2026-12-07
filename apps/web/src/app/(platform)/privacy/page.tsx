@@ -13,6 +13,8 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Texts we send you: the words, the kind, the cost, whether it arrived, whether its link was opened, whether you played in the day after, a hash of the number, and the handles or guild names of the people the text is about', 'Delivery, limits on how often we text, and checking whether texts are worth sending', 'Only the operator. Staff see counts only'],
   ["Tutorials you finished (which game's tutorial, its version, and when)", 'To pay the tutorial reward once', 'Only the operator'],
   ['Your choice to get an email when a new game comes out, and when you made it', 'To send those emails only if you asked', 'Only you and the operator'],
+  ['Your email switches for rival and weekly emails (on unless you turn one off), and when you turned one off', 'To stop those emails, and the matching notifications, when you ask', 'Only you and the operator'],
+  ['Rival and weekly notices we sent you: for each day or week, the numbers in it (how many players passed you, your rank before and after, how many of your pixels were painted over and by how many players, or your campus\'s place and your points) and whether the email went out', 'To send each at most once, with true numbers', 'Only you (in your notifications and inbox) and the operator'],
   ['When you last used Afterclass, if you have text settings', "So we don't text a reminder while you're playing", 'Only the operator'],
   ['Handle and display name (you choose them)', 'Your identity across Afterclass', "Anyone who sees you in a game, list or scoreboard, including signed-out visitors on Quad's canvas and Quad's public scoreboards"],
   ['Your player card: the avatar, frame, banner and title you wear, and your guild tag', 'How you appear to other players', 'The same people who see your handle'],
@@ -92,6 +94,7 @@ export default function PrivacyPage(): React.ReactElement {
         <ul>
           <li>signing you in, and keeping to one account per player;</li>
           <li>texting you what you switched on, if you added a mobile number;</li>
+          <li>emailing you, at most once a day, when players pass you on Quad&apos;s weekly board or paint over your pixels, and once a week the campus standing, unless you turn these off;</li>
           <li>showing the games, your profile and player card, and the scoreboards;</li>
           <li>running tickets, the shop, your locker, achievements and the Workshop;</li>
           <li>running friends, guilds, events and invites, and paying their rewards;</li>
@@ -112,7 +115,7 @@ export default function PrivacyPage(): React.ReactElement {
 
         <h2>3. Who else handles it</h2>
         <ul>
-          <li><strong>Email delivery:</strong> <a href="https://resend.com">Resend</a> sends your sign-in links, the confirmation and opening emails for a school request, and, if you ask for them, emails when a new game comes out, so it processes your email address. Every email comes from &quot;Afterclass&quot;.</li>
+          <li><strong>Email delivery:</strong> <a href="https://resend.com">Resend</a> sends your sign-in links, the confirmation and opening emails for a school request, rival and weekly campus emails unless you turn them off, and, if you ask for them, emails when a new game comes out, so it processes your email address. Every email comes from &quot;Afterclass&quot;.</li>
           <li><strong>Text messages:</strong> <a href="https://telnyx.com">Telnyx</a> delivers our texts, so it processes your mobile number and the words of each text. Only US numbers are accepted.</li>
           <li><strong>Network:</strong> all traffic reaches us through <a href="https://cloudflare.com">Cloudflare</a>. It decrypts the encrypted connection on the way, so it sees your IP address and your requests.</li>
           <li><strong>Hosting:</strong> the service and its database run on one server the operator runs. Cloudflare&apos;s tunnel is the only way in.</li>
@@ -154,6 +157,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>A number that replied STOP:</strong> kept on a stop list until that phone texts START, so the stop is honored even if the number is removed from the account.</li>
           <li><strong>Your ticket history:</strong> permanently. It can&apos;t be edited or deleted, so balances always add up.</li>
           <li><strong>Your streak:</strong> kept with your account, one record that each play overwrites.</li>
+          <li><strong>Rival and weekly notices sent to you:</strong> kept with your account, one record per day or week sent.</li>
           <li>
             <strong>Items you own, achievements, scores, invite records, event entries and notifications:</strong> kept
             with your account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
@@ -192,6 +196,11 @@ export default function PrivacyPage(): React.ReactElement {
             can change them there. You also choose who sees your profile (everyone at your school, friends, or
             nobody), who can send you friend requests (everyone or nobody), whether friends see what you last
             played, and whether we email you when a new game comes out (off unless you turn it on).
+          </li>
+          <li>
+            <strong>Rival and weekly emails:</strong> on unless you turn them off, each on its own switch in
+            Settings, with a separate switch for the rival notifications in the app. Every one of these emails has an
+            Unsubscribe link that works in one press without signing in, and takes effect at once.
           </li>
           <li><strong>Sign out:</strong> sign out on one browser, or sign out everywhere to end every session at once.</li>
           <li>

@@ -200,6 +200,9 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁵ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
 | POST | `/api/v1/schools/interest/confirm` | public | none | `{ token }` | `SchoolResponse` | 409 | `MULTI_TENANCY` §14a |
 | POST | `/api/v1/schools/interest/unsubscribe` | public | none | `{ token }` | `{ status: 'unsubscribed' }` | 422 | `PRIVACY` |
+| GET | `/api/v1/rivalry` | public | none (every campus) | — | `RivalryResponse` (empty `campuses` unless two or more campuses scored this week) | 429 | `LEADERBOARDS` §14 |
+| POST | `/api/v1/email/unsubscribe?token=` | public | none | the signed token in the query or `{ token }`; also accepts the RFC 8058 one-click form post (`List-Unsubscribe=One-Click`), which needs no JSON and no origin | `{ status: 'unsubscribed', kind: 'rival' \| 'weekly' }` | 422 (not a token this server signed), 429 (30 per 10 minutes per token) | `NOTIFICATIONS` §12 |
+| GET | `/api/v1/email/unsubscribe?token=` | public | none | — | 302 to `/unsubscribe?token=` (a mail app that opened the one-click address) | — | `NOTIFICATIONS` §12 |
 | GET | `/api/v1/staff/schools` | admin | cross-tenant | — | `StaffSchoolsResponse` | 401,403 | `MULTI_TENANCY` §14a |
 | PATCH | `/api/v1/staff/schools/{slug}` | admin | cross-tenant | `UpdateSchoolCommand` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
 | POST | `/api/v1/staff/schools/{slug}/merge` | admin | cross-tenant | `{ into }` | `{ school: StaffSchool }` | 401,403,404,409,422 | `MULTI_TENANCY` §14a |
@@ -213,8 +216,8 @@ These belong to the Afterclass account, not to a game: they answer on the platfo
 
 | Method | Path | Request | Response | Main errors |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/account` | — | `AccountResponse` (own card, tickets, unread count, privacy, consents, guild) | 401 |
-| PATCH | `/api/v1/account` | `UpdateAccountCommand` | `AccountResponse` | 409 (username taken), 422 |
+| GET | `/api/v1/account` | — | `AccountResponse` (own card, tickets, unread count, privacy, consents, mail switches, guild) | 401 |
+| PATCH | `/api/v1/account` | `UpdateAccountCommand` (`mail: { rivalEmail?, rivalInbox?, weeklyEmail? }` turns rival and weekly mail off or on, `NOTIFICATIONS` §12) | `AccountResponse` | 409 (username taken), 422 (also an unknown mail switch) |
 | POST | `/api/v1/auth/signout-all` | — | — | 401 |
 | GET | `/api/v1/players?q=` | 2 to 24 characters of a username | `PlayerSearchResponse` (cards and how you stand with each) | 422, 429 |
 | GET | `/api/v1/players/{username}` | — | `PlayerProfile` (limited to the card when the owner's privacy says so) | 404 |

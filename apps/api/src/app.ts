@@ -54,6 +54,7 @@ import { makeScoreRoutes } from './platform/scores.js';
 import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
+import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { recordPlay } from './platform/play.js';
@@ -254,6 +255,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await runEvents(events);
       await closeGuildWeeks(events);
     });
+    // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
+    app.decorate('runRivals', () => runRivals(events));
+    await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeTextRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));

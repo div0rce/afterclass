@@ -24,6 +24,8 @@ not your school, and we have no access to your education records.
 | **Texts we send you**: the words, the kind, the cost, whether it arrived, whether its link was opened, whether you played in the day after, a hash of the number, and the handles or guild names of the people the text is about | Delivery, limits on how often we text, and checking whether texts are worth sending | Only the operator. Staff see counts only |
 | **Tutorials you finished** (which game's tutorial, its version, and when) | To pay the tutorial reward once | Only the operator |
 | **Your choice to get an email when a new game comes out**, and when you made it | To send those emails only if you asked | Only you and the operator |
+| **Your email switches for rival and weekly emails** (on unless you turn one off), and when you turned one off | To stop those emails, and the matching notifications, when you ask | Only you and the operator |
+| **Rival and weekly notices we sent you**: for each day or week, the numbers in it (how many players passed you, your rank before and after, how many of your pixels were painted over and by how many players, or your campus's place and your points) and whether the email went out | To send each at most once, with true numbers | Only you (in your notifications and inbox) and the operator |
 | **When you last used Afterclass**, if you have text settings | So we don't text a reminder while you're playing | Only the operator |
 | **Handle and display name** (you choose them) | Your identity across Afterclass | Anyone who sees you in a game, list or scoreboard, including signed-out visitors on Quad's canvas and Quad's public scoreboards |
 | **Your player card**: the avatar, frame, banner and title you wear, and your guild tag | How you appear to other players | The same people who see your handle |
@@ -69,6 +71,7 @@ Only to run Afterclass and its games:
 
 - signing you in, and keeping to one account per player;
 - texting you what you switched on, if you added a mobile number;
+- emailing you, at most once a day, when players pass you on Quad's weekly board or paint over your pixels, and once a week the campus standing, unless you turn these off;
 - showing the games, your profile and player card, and the scoreboards;
 - running tickets, the shop, your locker, achievements and the Workshop;
 - running friends, guilds, events and invites, and paying their rewards;
@@ -84,7 +87,7 @@ Only to run Afterclass and its games:
 ## 3. Who else handles it
 
 - **Email delivery:** [Resend](https://resend.com) sends your sign-in links, the confirmation and
-  opening emails for a school request, and, if you ask for them, emails when a new game comes out, so it
+  opening emails for a school request, rival and weekly campus emails unless you turn them off, and, if you ask for them, emails when a new game comes out, so it
   processes your email address. Every email comes from
   "Afterclass".
 - **Text messages:** [Telnyx](https://telnyx.com) delivers our texts, so it processes your mobile
@@ -133,6 +136,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   honored even if the number is removed from the account.
 - **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
 - **Your streak:** kept with your account, one record that each play overwrites.
+- **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent.
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
   account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
@@ -166,6 +170,9 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   change them there. You also choose who sees your profile (everyone at your school, friends, or nobody),
   who can send you friend requests (everyone or nobody), whether friends see what you last played, and
   whether we email you when a new game comes out (off unless you turn it on).
+- **Rival and weekly emails:** on unless you turn them off, each on its own switch in Settings, with a
+  separate switch for the rival notifications in the app. Every one of these emails has an Unsubscribe
+  link that works in one press without signing in, and takes effect at once.
 - **Sign out:** sign out on one browser, or sign out everywhere to end every session at once.
 - **Block a player:** this ends any friendship, request or guild invite between you, and hides each of you
   from the other in search, on profiles, on scoreboards and in invite lists.
@@ -238,6 +245,8 @@ notice in the app or email you. When a new game opens, this policy will say what
   - `MULTI_TENANCY.md` §14a and `DATABASE.md` §7: school requests (keyed hash, consent-only address).
   - `NOTIFICATIONS.md`: texts, the phone step, consent records, the stop list, the holdout and their
     retention.
+  - `NOTIFICATIONS.md` §12 and `apps/api/src/platform/rivals.ts`: rival and weekly campus emails, their
+    switches, the signed one-click unsubscribe, and the notice records.
   - `deploy/host/` (README, `backup.sh`, `basebackup.sh`, the Redis and tunnel units) and `deploy/Caddyfile`:
     Cloudflare Tunnel, IP handling, backups.
   - `apps/web/src/proxy.ts` and `apps/web/package.json`: the referral and campaign cookies; no third-party scripts.
