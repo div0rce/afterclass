@@ -97,6 +97,8 @@ async function record(tx: Tx, g: Pick<Opened, 'id' | 'tenantId'>, type: string, 
 /** Put a player on the roster and settle everything they had waiting. */
 async function admit(tx: Tx, g: Opened, userId: string, actorUserId: string, type: string, now: Date): Promise<void> {
   await tx.guildMember.create({ data: { tenantId: g.tenantId, guildId: g.id, userId } });
+  // In a guild now, so no longer looking for one (docs/PAIRING.md). Leaving later does not turn it back on.
+  await tx.guildSeeker.deleteMany({ where: { userId } });
   await tx.guildRequest.updateMany({ where: { guildId: g.id, userId, status: 'pending' }, data: { status: 'accepted', decidedAt: now } });
   // Requests to join other guilds are moot now; invitations from them stay, in case the player moves.
   await tx.guildRequest.updateMany({ where: { userId, kind: 'request', status: 'pending' }, data: { status: 'cancelled', decidedAt: now } });
@@ -335,6 +337,7 @@ export function guilds(db: Db) {
           },
         });
         await tx.guildMember.create({ data: { tenantId: input.tenantId, guildId: id, userId: input.userId, role: 'owner' } });
+        await tx.guildSeeker.deleteMany({ where: { userId: input.userId } }); // found one: no longer looking
         await tx.guildRequest.updateMany({ where: { userId: input.userId, kind: 'request', status: 'pending' }, data: { status: 'cancelled', decidedAt: new Date() } });
         await record(tx, { id, tenantId: input.tenantId }, 'created', input.userId);
         return { kind: 'ok' as const, slug: input.slug };
@@ -424,8 +427,9 @@ export function guilds(db: Db) {
   }
 
   /**
-   * Invite a player. Only a friend can be invited: an invitation is something a player asked for by
-   * being your friend, never a way to reach strangers. A block between the two always wins.
+   * Invite a player. Only a friend, or a player who turned on "looking for a guild" at this university,
+   * can be invited: an invitation is something a player asked for, by being your friend or by saying
+   * they are looking, never a way to reach strangers. A block between the two always wins.
    */
   async function invite(input: { tenantId: string; actorId: string; actorHandle: string; slug: string; targetId: string; allow: GuildAllow; now: Date }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
@@ -433,7 +437,8 @@ export function guilds(db: Db) {
       if (!g || g.status !== 'active') return 'not_found';
       if (!input.allow(g.role, g.permissions)) return 'forbidden';
       if (await blockedEither(tx, input.actorId, input.targetId)) return 'not_friends';
-      if (!(await areFriends(tx, input.tenantId, input.actorId, input.targetId))) return 'not_friends';
+      const looking = (await tx.guildSeeker.count({ where: { userId: input.targetId, tenantId: input.tenantId } })) > 0;
+      if (!looking && !(await areFriends(tx, input.tenantId, input.actorId, input.targetId))) return 'not_friends';
       if (await inAnyGuild(tx, input.tenantId, input.targetId)) return 'in_guild';
       if ((await tx.guildRequest.count({ where: { guildId: g.id, kind: 'invite', status: 'pending' } })) >= GUILD_PENDING_INVITES) return 'too_many';
       if (!(await openRequest(tx, g, input.targetId, 'invite', input.actorId, input.now))) return 'already';

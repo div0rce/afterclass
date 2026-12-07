@@ -22,6 +22,21 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Friends, friend requests and blocks', 'Social features', 'Only you. Others see only your friend count'],
   ["Your guild: membership, role, join date, weekly score, and the guild's history of who did what", 'Guilds', 'Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers'],
   [
+    '"Looking for a guild": whether you turned it on (off unless you do), at which school, and when. Turning it off, joining a guild or founding one deletes it',
+    'Guild recruiting: guilds with an open seat can find and invite you, and you see guilds you could join',
+    "While it is on: your card is shown to the owner, and officers allowed to invite, of each guild at your school with an open seat, unless a block stands between you and that member or the guild's owner. They also see how many play days and games you share with their guild. Never your list of days. Load-test accounts are never shown",
+  ],
+  [
+    'What pairing reads: which days you played and which games, over the last 28 days, from your scores in every game (below). Nothing else: no profile field, no age, no gender, nothing about who you are',
+    'Ordering guild suggestions and, if a duo mode is ever turned on, choosing partners',
+    'Only counts reach anyone: "N shared play days", "N shared games"',
+  ],
+  [
+    'The duo queue (off on every school today): that you are waiting, for which game, and since when; and, for each pair made, the two players, the game and when',
+    'Pairing two players for a duo mode, with no repeat of a pair for a day',
+    'The player you are paired with sees your card. A place in the queue is deleted when you are paired, leave, or wait longer than the wait time; a pair record is deleted once the no-repeat window (24 hours) has passed',
+  ],
+  [
     'Event entries: your entry, seed, score, rank and bracket results, any staff note on your entry, and, for an invite-only event, which access code you entered with (a record of the code, never the code itself)',
     'Events and brackets. The access code record is how a code counts its uses and lets you back in after withdrawing',
     'Signed-in players at your school. A staff note: only you and staff. Which code you used: only the operator; staff see only how many times each code was used',
@@ -185,6 +200,8 @@ export default function PrivacyPage(): React.ReactElement {
             with your account. An event&apos;s access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
             everywhere or refund the buyers.
           </li>
+          <li><strong>&ldquo;Looking for a guild&rdquo;:</strong> only while it is on. Turning it off deletes it at once.</li>
+          <li><strong>The duo queue:</strong> a place in it until you are paired, leave or time out; a pair for the 24-hour no-repeat window, then deleted.</li>
           <li><strong>Your guild&apos;s history:</strong> permanently. It can&apos;t be edited or deleted. A guild&apos;s roster for an event is fixed when registration closes.</li>
           <li><strong>Quad pixel placements and the canvas archive:</strong> permanently. The archive is the record of the shared artwork.</li>
           <li><strong>Moderation and staff audit logs, and reports:</strong> kept permanently, so moderation stays accountable. A removal from a scoreboard stays on record after it is lifted.</li>
@@ -240,7 +257,7 @@ export default function PrivacyPage(): React.ReactElement {
             <ul>
               <li>cancel your Afterclass+ subscription at Stripe, so nothing renews;</li>
               <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador applications, and your 18+ confirmation;</li>
-              <li>remove you from friends and your guild;</li>
+              <li>remove you from friends and your guild, and delete your &ldquo;looking for a guild&rdquo; flag and any place in the duo queue;</li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the
                 staff log: an entry about you keeps the handle you had when the action was taken, because that log

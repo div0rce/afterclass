@@ -79,6 +79,17 @@ export interface RewardsConfig {
      */
     readonly reviewThreshold: number;
   };
+  /** Guild recruiting and the duo queue (docs/PAIRING.md). No tickets: numbers only, like the rest. */
+  readonly pairing: {
+    /** Most suggestions one list shows. */
+    readonly suggestions: number;
+    /** The duo queue: 0 is off (the default, since no game uses it yet), 1 is on. */
+    readonly duo: number;
+    /** Seconds a player waits for a partner before their place lapses; also how long a new pair shows. */
+    readonly duoWaitSeconds: number;
+    /** Hours before the same two players can be paired again. */
+    readonly duoRepeatHours: number;
+  };
 }
 
 export const DEFAULT_REWARDS: RewardsConfig = {
@@ -120,6 +131,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     ],
   },
   schools: { reviewThreshold: 100 },
+  pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -161,6 +173,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     },
     // Progress is measured against it, so it is never zero.
     schools: { reviewThreshold: Math.max(1, merged.schools.reviewThreshold) },
+    // A wait of zero would time everyone out at once; more than 50 suggestions is a directory, not a suggestion.
+    pairing: { ...merged.pairing, suggestions: Math.min(50, merged.pairing.suggestions), duoWaitSeconds: Math.max(10, merged.pairing.duoWaitSeconds) },
   };
 }
 

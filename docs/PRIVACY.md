@@ -32,6 +32,9 @@ not your school, and we have no access to your education records.
 | **Your profile**: bio, school, join date, friend count, guild and role, games you've played (first played, seasons, days played, game stats), achievements summary, and when you last played | Your profile page | Signed-in players at your school, as your profile setting allows (public, friends or private; public unless you change it). Anyone else sees only your card. Staff always see the full profile. When you last played is shown only to you, or to friends if you turn that on |
 | **Friends, friend requests and blocks** | Social features | Only you. Others see only your friend count |
 | **Your guild**: membership, role, join date, weekly score, and the guild's history of who did what | Guilds | Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers |
+| **"Looking for a guild"**: whether you turned it on (off unless you do), at which school, and when. Turning it off, joining a guild or founding one deletes it | Guild recruiting (see `PAIRING.md`): guilds with an open seat can find and invite you, and you see guilds you could join | While it is on: your card is shown to the owner, and officers allowed to invite, of each guild at your school with an open seat, unless a block stands between you and that member or the guild's owner. They also see how many play days and games you share with their guild. Never your list of days. Load-test accounts are never shown |
+| **What pairing reads**: which days you played and which games, over the last 28 days, from your scores in every game (below). Nothing else: no profile field, no age, no gender, nothing about who you are | Ordering guild suggestions and, if a duo mode is ever turned on, choosing partners | Only counts reach anyone: "N shared play days", "N shared games" |
+| **The duo queue** (off on every school today): that you are waiting, for which game, and since when; and, for each pair made, the two players, the game and when | Pairing two players for a duo mode, with no repeat of a pair for a day | The player you are paired with sees your card. A place in the queue is deleted when you are paired, leave, or wait longer than the wait time; a pair record is deleted once the no-repeat window (24 hours) has passed |
 | **Event entries**: your entry, seed, score, rank and bracket results, any staff note on your entry, and, for an invite-only event, which access code you entered with (a record of the code, never the code itself) | Events and brackets. The access code record is how a code counts its uses and lets you back in after withdrawing | Signed-in players at your school. A staff note: only you and staff. Which code you used: only the operator; staff see only how many times each code was used |
 | **Your scores in every game** (points per day and per season, first and last played) and your ranks | Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2) | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
 | **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards, and growth measurement (see §2) | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
@@ -163,6 +166,9 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
   account. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
+- **"Looking for a guild":** only while it is on. Turning it off deletes it at once.
+- **The duo queue:** a place in it until you are paired, leave or time out; a pair for the 24-hour
+  no-repeat window, then deleted.
 - **Your guild's history:** permanently. It can't be edited or deleted. A guild's roster for an event is
   fixed when registration closes.
 - **Quad pixel placements and the canvas archive:** permanently. The archive is the record of the
@@ -208,7 +214,8 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
     found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador
     applications, and your 18+ confirmation;
-  - remove you from friends and your guild;
+  - remove you from friends and your guild, and delete your "looking for a guild" flag and any place in
+    the duo queue;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
     the staff log: an entry about you keeps the handle you had when the action was taken, because that
     log can't be edited.
@@ -259,6 +266,9 @@ notice in the app or email you. When a new game opens, this policy will say what
     card, profile visibility, friend-request and activity settings.
   - `apps/api/src/platform/social.ts`, `guilds.ts`, `events.ts`, `scores.ts` and `invites.ts`: friends,
     blocks, search, guilds and their history log, events, scoreboards and exclusions, invites.
+  - `PAIRING.md`, `apps/api/src/platform/pairing.ts` and `packages/db/src/platform/pairing.ts`: the
+    "looking for a guild" flag, who sees it, the play signals read (days and games from `game_days`) and
+    the duo queue.
   - `SPONSORS.md` and `apps/api/src/platform/sponsors.ts`: sponsor and house lines, their aggregate view and
     click counts, and the click redirect.
   - `AMBASSADORS.md` and `apps/api/src/platform/ambassadors.ts`: ambassador applications, the reason, the

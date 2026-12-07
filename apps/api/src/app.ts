@@ -45,6 +45,7 @@ import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
+import { makePairingRoutes } from './platform/pairing.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeGrowthRoutes } from './platform/growth.js';
 import { makeSchoolRoutes } from './platform/schools.js';
@@ -247,6 +248,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeAccountRoutes(platform));
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
+    await app.register(makePairingRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeGrowthRoutes(platform, { cookieSecure }));
     await app.register(makeSchoolRoutes(platform));

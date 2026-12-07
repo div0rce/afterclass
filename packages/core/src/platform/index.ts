@@ -1232,3 +1232,4 @@ export * from './streaks.js';
 export * from './ambassadors.js';
 export * from './plus.js';
 export * from './sponsors.js';
+export * from './pairing.js';
