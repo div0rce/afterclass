@@ -3,7 +3,8 @@
 // records a second kind of invite. What an ambassadorship adds is read off `platform_referrals`:
 //
 //   a sign-up   an account created through their link between approval and the end of the term
-//   a real one  a sign-up that is not a load-test account and played before the term ended
+//               (or staff removing them, if that came first)
+//   a real one  a sign-up that is not a load-test account and played before that end
 //               (its invite qualified, INVITES.md §3)
 //
 // The bonus for a real one is paid inside the invite's own qualifying transaction (invites.ts), on a
@@ -62,6 +63,13 @@ const SELECT = {
 
 const asRow = (r: Omit<AmbassadorRow, 'status'> & { status: string }): AmbassadorRow => ({ ...r, status: r.status as AmbassadorStatus });
 
+/** Where an ambassadorship stops counting: the end of its term, or its removal if that came first. */
+const ENDS = Prisma.sql`CASE WHEN a.status = 'removed' AND a.decided_at < a.term_ends_at THEN a.decided_at ELSE a.term_ends_at END`;
+
+/** The same end, for one row read in TypeScript. */
+export const countsUntil = (row: Pick<AmbassadorRow, 'status' | 'decidedAt' | 'termEndsAt'>): Date =>
+  row.status === 'removed' && row.decidedAt && row.decidedAt < row.termEndsAt ? row.decidedAt : row.termEndsAt;
+
 /**
  * How many real sign-ups an ambassadorship has so far: referred while it was active, not a load-test
  * account, and played before the term ended. The one definition the dashboard, the board, the
@@ -73,7 +81,7 @@ function playedSql(where: Prisma.Sql): Prisma.Sql {
     FROM ambassadors a
     LEFT JOIN platform_referrals r
       ON r.referrer_user_id = a.user_id AND r.status = 'qualified'
-     AND r.created_at >= a.approved_at AND r.created_at < a.term_ends_at AND r.qualified_at < a.term_ends_at
+     AND r.created_at >= a.approved_at AND r.created_at < ${ENDS} AND r.qualified_at < ${ENDS}
      AND ${realPlayer('r.referred_user_id')}
     WHERE ${where}
     GROUP BY a.id`;
@@ -94,9 +102,11 @@ export async function payAmbassador(
   if (!amb || now >= amb.termEndsAt) return;
   // Never for a load-test account on either side (docs/TESTING.md "Synthetic accounts").
   if ((await tx.user.count({ where: { id: { in: [input.inviterId, input.invitedId] }, isSynthetic: true } })) > 0) return;
-  const [count] = await tx.$queryRaw<BoardRow[]>(playedSql(Prisma.sql`a.id = ${amb.id}`));
-  // The wallet lock serialises everything about this inviter, so this count includes this sign-up exactly once.
-  if ((count?.played ?? 0) > reward.termCap) return;
+  // The cap counts bonuses already paid on this ambassadorship, not today's real sign-ups: a paid
+  // account later marked as a load-test one drops out of the count but keeps its payment, so it must
+  // not free a slot. The inviter's wallet lock serialises this with every other payment to them.
+  const paidSoFar = await tx.ledgerEntry.count({ where: { userId: input.inviterId, kind: 'ambassador.signup', refType: 'ambassador', refId: amb.id } });
+  if (paidSoFar >= reward.termCap) return; // a replay of a paid sign-up pays nothing either way
   const paid = reward.tickets > 0 && (await applyLedger(tx, {
     userId: input.inviterId, delta: reward.tickets, kind: 'ambassador.signup', idempotencyKey: `ambassador:signup:${input.invitedId}`,
     refType: 'ambassador', refId: amb.id, memo: 'Ambassador: a student you brought played',
@@ -130,7 +140,8 @@ export function ambassadors(db: Db) {
   /** The true numbers of one approved ambassadorship. */
   async function counts(row: AmbassadorRow): Promise<AmbassadorCounts> {
     if (!row.approvedAt) return { opens: 0, signups: 0, played: 0 };
-    const window = { gte: row.approvedAt, lt: row.termEndsAt };
+    const ends = countsUntil(row);
+    const window = { gte: row.approvedAt, lt: ends };
     const day = (at: Date): Date => new Date(at.toISOString().slice(0, 10));
     const [owner, signups, played] = await Promise.all([
       db.user.findUnique({ where: { id: row.userId }, select: { referralCode: true } }),
@@ -139,7 +150,7 @@ export function ambassadors(db: Db) {
     ]);
     const opens = owner?.referralCode
       ? (await db.dailyCounter.aggregate({
-          where: { metric: 'invite_open', tenantId: row.tenantId, key: owner.referralCode, day: { gte: day(row.approvedAt), lt: day(row.termEndsAt) } },
+          where: { metric: 'invite_open', tenantId: row.tenantId, key: owner.referralCode, day: { gte: day(row.approvedAt), lt: day(ends) } },
           _sum: { n: true },
         }))._sum.n ?? 0
       : 0;
@@ -158,9 +169,15 @@ export function ambassadors(db: Db) {
     return rows.map((r) => ({ userId: r.userId, played: r.played }));
   }
 
-  /** Staff: one campus's applications and ambassadors in one state, oldest application first. */
-  async function list(tenantId: string, status: AmbassadorStatus, limit: number): Promise<AmbassadorRow[]> {
-    return (await db.ambassador.findMany({ where: { tenantId, status }, select: SELECT, orderBy: [{ appliedAt: 'asc' }, { id: 'asc' }], take: limit })).map(asRow);
+  /** Staff: one campus's applications and ambassadors for one term in one state, oldest application first. */
+  async function list(tenantId: string, term: string, status: AmbassadorStatus, limit: number): Promise<AmbassadorRow[]> {
+    return (await db.ambassador.findMany({ where: { tenantId, term, status }, select: SELECT, orderBy: [{ appliedAt: 'asc' }, { id: 'asc' }], take: limit })).map(asRow);
+  }
+
+  /** Staff: every term a campus has any application for, newest first. */
+  async function terms(tenantId: string): Promise<string[]> {
+    const rows = await db.ambassador.findMany({ where: { tenantId }, distinct: ['term'], select: { term: true, termStartsAt: true }, orderBy: { termStartsAt: 'desc' } });
+    return rows.map((r) => r.term);
   }
 
   /**
@@ -188,6 +205,6 @@ export function ambassadors(db: Db) {
     });
   }
 
-  return { apply, mine, activeAt, counts, board, list, decide };
+  return { apply, mine, activeAt, counts, board, list, terms, decide };
 }
 

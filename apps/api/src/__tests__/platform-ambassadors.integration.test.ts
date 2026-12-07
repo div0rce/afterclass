@@ -165,6 +165,31 @@ describe('real sign-ups and their reward', () => {
     expect((await page(ana)).body.me?.numbers?.played).toBe(2);
   });
 
+  it('keeps the cap on bonuses paid: a paid account later marked as a load-test one frees no slot', async () => {
+    await fresh({ ambassador: { termCap: 1 } });
+    await appoint(ana);
+    const code = await codeOf(ana);
+    const ben = await recruit('ben', code);
+    await play(ben);
+    expect(await paid(ana)).toBe(100);
+    await prisma.user.update({ where: { id: ben.userId }, data: { isSynthetic: true } });
+    await play(await recruit('cal', code));
+    expect(await paid(ana)).toBe(100);
+    expect((await page(ana)).body.me?.numbers?.played).toBe(1); // cal counts; ben, now a load-test account, does not
+  });
+
+  it('stops counting for the program when staff remove the ambassador', async () => {
+    const id = await appoint(ana);
+    const code = await codeOf(ana);
+    await play(await recruit('ben', code));
+    world.clock.now += 60_000;
+    expect((await decide(admin, id, 'remove', 'Asked to step down.')).status).toBe(200);
+    world.clock.now += 60_000;
+    await play(await recruit('cal', code)); // after removal: an ordinary invite now
+    const [row] = (await staffList(admin, 'removed')).body.ambassadors;
+    expect(row?.numbers).toMatchObject({ signups: 1, played: 1 });
+  });
+
   it('pays nothing once the term is over', async () => {
     await appoint(ana);
     const ben = await recruit('ben', await codeOf(ana));
@@ -172,6 +197,22 @@ describe('real sign-ups and their reward', () => {
     await play(ben);
     expect(await prisma.platformReferral.count({ where: { referrerUserId: ana.userId, status: 'qualified' } })).toBe(1);
     expect(await paid(ana)).toBe(0);
+  });
+});
+
+describe('the staff list', () => {
+  it('lists one term at a time, the current one by default, and names every term with applications', async () => {
+    await appoint(ana);
+    const old = await signIn(world, 'olga');
+    await prisma.ambassador.create({
+      data: { tenantId: (await prisma.ambassador.findFirstOrThrow({ where: { userId: ana.userId } })).tenantId, userId: old.userId, term: 'S26', termStartsAt: new Date('2026-01-01T05:00:00Z'), termEndsAt: new Date('2026-06-01T04:00:00Z'), status: 'active', reason: 'Spring.', appliedAt: new Date('2026-02-01T00:00:00Z'), approvedAt: new Date('2026-02-02T00:00:00Z') },
+    });
+    const now = (await staffList(admin, 'active')).body;
+    expect(now.term).toBe('F26');
+    expect(now.terms).toEqual(['F26', 'S26']);
+    expect(now.ambassadors.map((a) => a.term)).toEqual(['F26']);
+    const spring = (await call<platform.StaffAmbassadorsResponse>(world, admin, 'GET', '/api/v1/staff/ambassadors?status=active&term=S26')).body;
+    expect(spring.ambassadors.map((a) => a.term)).toEqual(['S26']);
   });
 });
 

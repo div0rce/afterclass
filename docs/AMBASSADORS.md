@@ -40,13 +40,16 @@ applies, so a later change to the calendar never moves a term already applied fo
    account cannot apply (`403`). Five applications an hour per player at most.
 2. An **admin** of that university (or the operator) opens the desk's Ambassadors room
    (`/admin/ambassadors`), reads the reason and approves or declines. Moderators cannot (`403`), and an
-   admin cannot reach another university's application (`404`).
+   admin cannot reach another university's application (`404`). The room lists one term at a time, the current one
+   first, with a picker for every term that has an application, so past terms never push this term's
+   ambassadors out of the list.
 3. **Approve** sets `active` and stamps `approved_at`: counting starts at that instant. An application for a
    term that is over can only be declined.
 4. **Decline** (`pending` to `declined`) and **remove** (`active` to `removed`) need a reason, kept on the
    staff record (`staff_actions`, `ambassador.decline` / `ambassador.remove`) and never shown to the player.
-   A removed ambassador loses the badge, the board, further bonuses and the certificate for that term. The
-   tickets and item they already earned stay theirs.
+   A removed ambassador loses the badge, the board, further bonuses and the certificate for that term, and
+   their numbers stop at the instant of removal: a student who signs up through the link afterwards is an
+   ordinary invite, not counted for the program. The tickets and item they already earned stay theirs.
 
 Every decision commits in one transaction with its staff record and a notification to the player
 (`ambassador.approved`, `ambassador.declined`, `ambassador.removed`; each has a line in the inbox, and none is
@@ -83,7 +86,9 @@ inviter's wallet is locked, on top of the ordinary invite payment (`referral.ref
 
 Each is paid at most once per invited account: the referral row flips from `pending` exactly once, and the
 ledger key is unique per player, so a replay, a retry or five first plays racing pay once (tested). The
-cap is counted under the wallet lock, so it is exact. The bonus is never paid for a load-test account on
+cap counts bonuses already paid on the ambassadorship (its `ambassador.signup` ledger rows), under the wallet
+lock, so it is exact: a paid account later marked as a load-test account leaves the shown count but frees no
+payment slot (tested). The bonus is never paid for a load-test account on
 either side, for a sign-up from before approval, for one that plays after the term ended, or to a removed
 ambassador. The daily invite ceiling (`INVITES_PER_DAY`, 30 a day per inviter) applies first, as for every
 invite. The ambassador is notified (`ambassador.signup`).

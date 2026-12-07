@@ -1137,7 +1137,8 @@ const AMB_STATES = [
 
 function AmbassadorsDesk(): ReactElement {
   const [status, setStatus] = useState<platform.AmbassadorState>('pending');
-  const path = `/api/v1/staff/ambassadors?status=${status}`;
+  const [term, setTerm] = useState(''); // '' is the current term, the server's default
+  const path = `/api/v1/staff/ambassadors?status=${status}${term ? `&term=${encodeURIComponent(term)}` : ''}`;
   const list = useApi<platform.StaffAmbassadorsResponse>(path);
   const { busy, said, act } = useAct(list.reload);
   const { ask, dialog } = useAsk();
@@ -1147,6 +1148,18 @@ function AmbassadorsDesk(): ReactElement {
   return (
     <>
       <Pills label="Which ambassadors" value={status} onChange={setStatus} options={AMB_STATES} />
+      {list.data && list.data.terms.length > 1 ? (
+        <label className="ac-field">
+          <span>Term</span>
+          <select className="ac-input" value={term || list.data.term} onChange={(event) => setTerm(event.target.value)}>
+            {list.data.terms.map((t) => (
+              <option key={t} value={t}>
+                {platformTerm(t)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <Gate loading={list.data === undefined} error={list.error}>
         {rows.length === 0 ? (
           <Empty icon="crown" title={status === 'pending' ? 'No applications waiting' : 'Nobody here'}>

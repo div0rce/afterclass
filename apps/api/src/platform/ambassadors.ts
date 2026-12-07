@@ -134,12 +134,17 @@ export function makeAmbassadorRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const raw = query(request)['status'];
       const status = STATES.find((s) => s === raw) ?? 'pending';
-      const rows = await repo.ambassadors.list(account.tenantId, status, 200);
+      // One term at a time (default: the current one), so past terms never crowd out this one.
+      const asked = query(request)['term'];
+      const term = typeof asked === 'string' && contracts.termByLabel(asked) ? asked : currentTerm(account.tenantId, platform.now()).label;
+      const [rows, terms] = await Promise.all([repo.ambassadors.list(account.tenantId, term, status, 200), repo.ambassadors.terms(account.tenantId)]);
       const [cards, numbers] = await Promise.all([
         repo.accounts.cards(rows.map((r) => r.userId)),
         Promise.all(rows.map((r) => (r.approvedAt ? repo.ambassadors.counts(r) : null))),
       ]);
       const response: contracts.StaffAmbassadorsResponse = {
+        term,
+        terms: terms.includes(term) ? terms : [term, ...terms],
         ambassadors: rows.flatMap((r, i) => {
           const card = cards.get(r.userId);
           const n = numbers[i];

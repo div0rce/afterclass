@@ -109,8 +109,12 @@ export interface AmbassadorCertificate {
   readonly to: string;
 }
 
-/** GET /api/v1/staff/ambassadors — one campus's applications or ambassadors. */
+/** GET /api/v1/staff/ambassadors — one campus's applications or ambassadors for one term. */
 export interface StaffAmbassadorsResponse {
+  /** The term listed: `?term=` when it names one, else the current term. */
+  readonly term: string;
+  /** Every term this campus has an application for, newest first (the listed one included). */
+  readonly terms: readonly string[];
   readonly ambassadors: ReadonlyArray<{
     readonly id: string;
     readonly card: PlayerCard;
