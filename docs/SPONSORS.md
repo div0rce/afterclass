@@ -67,6 +67,15 @@ The owner can change that in one place: `SPONSOR_LINES_FOR_SUBSCRIBERS` in `pack
 - **`SPONSOR-INV-4`** Every view and click count is read from `daily_counters` and moves when a view or click happens; none names a person, and a load-test account adds nothing. Tested.
 - **`SPONSOR-INV-5`** A sponsorship changes no rule of play, prize, ranking or event benefit (`NG-PURCHASE-POWER`). Game code never reads placements.
 
-## 7. Terms and privacy
+## 7. The money gate (M6, ADR-0020)
+
+Sponsor placements go live only while the `sponsors` money gate is approved (`ECONOMY.md` §10). With it
+closed, every slot shows its house line, a sponsor placement's click link answers `404` (as a draft's
+does), and nothing is counted for a sponsor. Staff can still write and approve placements; none serves until
+the gate opens, and each still needs its own second-admin approval (`SPONSOR-INV-2`). The M6 migration
+records the gate as approved (`pre-gate launch`, `live before M6`), so deploying it changes nothing; an
+admin can revoke it from the staff desk (Money gates) at once.
+
+## 8. Terms and privacy
 
 `TERMS.md` §8 (Sponsored lines) and `PRIVACY.md` §1, §2, §3 and §5 (aggregate counts, sponsors get no data, images served by us) describe this, and change with it.

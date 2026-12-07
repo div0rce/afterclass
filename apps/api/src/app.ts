@@ -66,6 +66,7 @@ import { makeStoreRoutes } from './platform/store.js';
 import { recordPlay } from './platform/play.js';
 import { makeWorkshopRoutes } from './platform/workshop.js';
 import { makeMarketRoutes } from './platform/market.js';
+import { makeMoneyGateRoutes } from './platform/money-gates.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
@@ -257,6 +258,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makeStaffRoutes(platform));
+    await app.register(makeMoneyGateRoutes(platform));
     await app.register(makeSidecarRoutes(platform));
     await app.register(makeGrowthRoutes(platform, { cookieSecure }));
     await app.register(makeSchoolRoutes(platform));

@@ -11,6 +11,7 @@ import { readIdempotencyKey } from '../routes/idempotency.js';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, requireAccount, requireStaff } from './http.js';
 import type { RewardsConfig } from './rewards.js';
+import { moneyOpen } from './money-gates.js';
 
 const toItem = (row: MarketItemRow): contracts.MarketItemView => ({
   id: row.id,
@@ -73,6 +74,12 @@ export function makeMarketRoutes(platform: Platform): FastifyPluginAsync {
   return async (app) => {
     // The switch: closed, no market route exists (404).
     if (rewards.market.open !== 1) return;
+    // The money gate (ADR-0020): without an approved gate every player route answers 404 too, as if
+    // closed. Listings stay as they are and come back when it reopens. Staff routes stay, to clear up.
+    app.addHook('onRequest', async (request, reply) => {
+      if (request.url.startsWith('/api/v1/staff/')) return;
+      if (!(await moneyOpen(platform, 'market'))) return fail(reply, request, 404, 'NOT_FOUND', 'The market is not open.');
+    });
 
     app.get('/api/v1/market', read, async (request, reply) => {
       const account = requireAccount(request, reply);
