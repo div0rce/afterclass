@@ -353,7 +353,7 @@ Judged once per closed **UTC day** (the day `game_days` counts), per campus, on 
 | Trigger | Rule |
 | --- | --- |
 | Passed | You were on Quad's weekly board (`quad.placed`, week) at the start of the day, and at least one player who ranked at or below you then (or was not on it) ranks above you at the end of it. Ranks are the board's own (`LEADERBOARDS.md` §3, §4): exclusions, unnamed and inactive accounts left out. Monday starts a new board, so nobody is passed on a Monday |
-| Painted over | At least `PAINT_MIN` (10) of your pixels were painted over that day by other players. A cell counts when the event just before the placement on it was a placement by someone else; a moderator rollback in between breaks the chain |
+| Painted over | At least `PAINT_MIN` (10) of your pixels were painted over that day by other players. A cell counts when the event just before the placement on it was a placement by someone else; a moderator rollback in between breaks the chain, and a placement a rollback later took off counts for no one (`MODERATION.md` §9) |
 
 The notice carries the true numbers: how many passed you, your rank before and after, how many
 pixels were painted over and by how many players. The rank line says down, up or

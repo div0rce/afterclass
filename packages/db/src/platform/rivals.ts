@@ -3,7 +3,7 @@
 // Load-test accounts are left out of every count and never receive anything.
 import type { Db } from './shared.js';
 import { notify } from './progress.js';
-import { realPlayer } from './shared.js';
+import { realPlayer, rolledBackPlacementIds } from './shared.js';
 
 /** One player whose pixels other players painted over in a window. */
 export interface PaintedOver {
@@ -53,9 +53,10 @@ export function rivals(db: Db) {
   /**
    * Per player, their Quad pixels that another real player painted over in [from, to). A cell counts
    * when the event just before the placement on it was a placement by someone else; a moderator's
-   * rollback in between breaks the chain.
+   * rollback in between breaks the chain, and a placement a rollback later took off paints over no one.
    */
   async function paintedOver(tenantId: string, from: Date, to: Date): Promise<PaintedOver[]> {
+    const rolledBack = await rolledBackPlacementIds(db, { tenantId });
     return db.$queryRaw<PaintedOver[]>`
       SELECT prev.user_id AS "userId", count(*)::int AS painted, count(DISTINCT t.user_id)::int AS painters
       FROM pixel_events t
@@ -65,7 +66,7 @@ export function rivals(db: Db) {
         ORDER BY p.seq DESC LIMIT 1) prev
       WHERE t.canvas_id IN (SELECT c.id FROM "Canvas" c WHERE c."tenantId" = ${tenantId})
         AND t.type = 'PixelPlaced' AND t.created_at >= ${from} AND t.created_at < ${to}
-        AND prev.type = 'PixelPlaced' AND prev.user_id <> t.user_id
+        AND prev.type = 'PixelPlaced' AND prev.user_id <> t.user_id AND NOT (t.id = ANY(${rolledBack}::text[]))
         AND ${realPlayer('t.user_id')} AND ${realPlayer('prev.user_id')}
       GROUP BY prev.user_id`;
   }
