@@ -6,7 +6,7 @@
 // give the same bytes. A failing sequence is shrunk to a minimal one and printed with its seed.
 // The pattern is quant-systems-lab's differential oracle and deterministic shrinker (its ADRs 0002, 0004).
 //
-// CI runs REPLAY_RUNS (default 300) seeds from REPLAY_SEED (default 1). `pnpm check:replay` runs more.
+// Unit tests run REPLAY_RUNS (default 300) seeds from REPLAY_SEED (default 1); `pnpm check:replay`, which CI runs, does 20000.
 import { describe, expect, it } from 'vitest';
 import { gameplay } from '@quad/core';
 
@@ -19,7 +19,8 @@ const MIN = 60_000;
 const COOLDOWNS = [5 * MIN, 10 * MIN, 20 * MIN] as const;
 const PLAYERS = 3;
 const patched = gameplay.applyRulesPatch(gameplay.DEFAULT_RULES, {
-  powerups: { every: 5, shield: { size: 4, durationSec: 60, relockSec: 600, maxAreaPct: 10 } },
+  // 6.25% of 16x16 is exactly one 4x4 shield, so the area limit is met exactly and then passed.
+  powerups: { every: 5, shield: { size: 4, durationSec: 60, relockSec: 600, maxAreaPct: 6.25 } },
 });
 if (!patched.ok) throw new Error(patched.errors.join('; '));
 const RULES = patched.rules;
@@ -159,7 +160,7 @@ function runOracle(cmds: readonly Cmd[]): Outcome {
   const shieldSize = 4;
   const shieldMs = 60_000;
   const relockMs = 600_000;
-  const maxShielded = (W * H * 10) / 100;
+  const maxShielded = (W * H * 6.25) / 100;
   const players = Array.from({ length: PLAYERS }, () => ({ returns: [] as number[], counted: 0, held: [] as string[], plays: 0 }));
   const shields: Array<{ x: number; y: number; w: number; h: number; from: number; to: number }> = [];
   const cells = new Map<string, Array<{ seq: number; color: number; actor: number }>>();
@@ -309,9 +310,14 @@ function rng(seed: number): () => number {
 function generate(seed: number): Cmd[] {
   const r = rng(seed);
   const int = (n: number): number => Math.floor(r() * n);
-  // Most commands land in one 6x6 corner, so cells are fought over; the rest anywhere, edges included.
+  // Most commands land in one 6x6 patch mid-canvas, so cells are fought over; the rest anywhere, edges included.
   const coord = (): [number, number] => (r() < 0.7 ? [5 + int(6), 5 + int(6)] : [int(W), int(H)]);
-  const dt = (): number => (r() < 0.4 ? 0 : int(20 * MIN));
+  // Some gaps are exactly a cooldown, a shield's life or its relock, so the rules meet their edges to the ms.
+  const EDGES = [...COOLDOWNS, 60_000, 600_000, 660_000, 1] as const;
+  const dt = (): number => {
+    const k = r();
+    return k < 0.35 ? 0 : k < 0.55 ? (EDGES[int(EDGES.length)] as number) : int(20 * MIN);
+  };
   const cd = (): number => COOLDOWNS[int(COOLDOWNS.length)] as number;
   return Array.from({ length: 10 + int(140) }, (): Cmd => {
     const kind = r();
