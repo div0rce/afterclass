@@ -79,6 +79,13 @@ jobs:
           pnpm exec eslint scripts eslint.config.mjs
           pnpm exec turbo run lint typecheck test
 
+      # Canvas replay determinism (docs/TESTING.md §5.1): 2000 seeded command sequences through the
+      # real rules and replay fold against the reference model, failures shrunk and printed with a seed.
+      - name: Replay check
+        run: pnpm check:replay
+        env:
+          REPLAY_RUNS: "2000"
+
       - name: Build
         run: pnpm build
 

@@ -25,6 +25,7 @@
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:invariants": "node scripts/check-invariants.mjs",
     "check:copy": "node scripts/copy-lint.mjs",
+    "check:replay": "turbo run build --filter=@quad/core --output-logs=errors-only && REPLAY_RUNS=${REPLAY_RUNS:-20000} pnpm --filter api exec vitest run --config vitest.unit.config.ts src/services/replay-check.test.ts",
     "check:legacy-migration": "bash scripts/check-legacy-migration.sh"
   },
   "devDependencies": {
