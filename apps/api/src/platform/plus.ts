@@ -11,6 +11,8 @@ import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
 
 const NOT_OPEN = 'Afterclass+ is not open yet. Nothing was charged.';
 const PRICE_TTL_MS = 10 * 60_000;
+/** Stripe statuses of a subscription whose renewal failed but which Stripe has not ended. */
+const FAILING = ['past_due', 'unpaid'];
 /** Stripe event payloads (an invoice with its lines) can pass the app's 16 KiB default body limit. */
 const WEBHOOK_BODY_LIMIT = 1024 * 1024;
 
@@ -82,13 +84,16 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
       if (await repo.accounts.isSynthetic(account.userId)) return fail(reply, request, 403, 'FORBIDDEN', 'This account cannot subscribe.');
       const now = platform.now();
       if (await repo.plus.isPlus(account.userId, now)) return fail(reply, request, 409, 'CONFLICT', 'You already have Afterclass+. Manage it from this page.');
+      const latest = await repo.plus.latest(account.userId);
+      // A failed renewal is still a live subscription Stripe keeps retrying: a second one would charge twice.
+      if (latest && FAILING.includes(latest.status)) return fail(reply, request, 409, 'CONFLICT', 'Your renewal did not go through. Fix or cancel it with Manage subscription.');
       if (!(await price())) return fail(reply, request, 503, 'INTERNAL', NOT_OPEN);
       await repo.plus.attestAdult(account.userId, now);
       const origin = platformOrigin(request.headers.host);
       try {
         const session = await payments.stripe.createCheckout({
           userId: account.userId,
-          customerId: (await repo.plus.latest(account.userId))?.customerId ?? null,
+          customerId: latest?.customerId ?? null,
           priceId: payments.priceId,
           successUrl: `${origin}/plus?checkout=done`,
           cancelUrl: `${origin}/plus`,

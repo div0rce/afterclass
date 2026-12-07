@@ -103,6 +103,7 @@ function Mine({ data }: { readonly data: Page }): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { me } = data;
+  const failing = me.status === 'past_due' || me.status === 'unpaid';
   const end = me.periodEnd ? dateOf(me.periodEnd) : '';
   const manage = (
     <button
@@ -126,7 +127,7 @@ function Mine({ data }: { readonly data: Page }): ReactElement {
         <span className="plus-badge">
           <Sprite name="plus" size={16} /> Plus
         </span>
-        <h2 className="plus-h">{me.plus ? 'You have Afterclass+' : me.status === 'past_due' ? 'Your renewal did not go through' : 'Your Afterclass+ ended'}</h2>
+        <h2 className="plus-h">{me.plus ? 'You have Afterclass+' : failing ? 'Your renewal did not go through' : 'Your Afterclass+ ended'}</h2>
       </div>
       {me.plus && !me.cancelAtPeriodEnd ? (
         <p>
@@ -139,8 +140,8 @@ function Mine({ data }: { readonly data: Page }): ReactElement {
           Cancelled. It will not renew. You keep Plus until <b>{end}</b>.
         </p>
       ) : null}
-      {me.status === 'past_due' ? <p>Stripe will try your card again. Update it in Manage subscription, or cancel there.</p> : null}
-      {!me.plus && me.status !== 'past_due' && end ? <p className="ac-dim">It ended on {end}. Your frame and every ticket you got are still yours.</p> : null}
+      {failing ? <p>{me.status === 'past_due' ? 'Stripe will try your card again. ' : ''}Update your card in Manage subscription, or cancel there.</p> : null}
+      {!me.plus && !failing && end ? <p className="ac-dim">It ended on {end}. Your frame and every ticket you got are still yours.</p> : null}
       {me.canManage ? manage : null}
       <p className="ac-hint">Manage subscription opens Stripe: cancel in two clicks, change your card or see your receipts.</p>
       {error ? <Notice tone="bad">{error}</Notice> : null}
@@ -170,7 +171,8 @@ export function Plus(): ReactElement {
                 </Notice>
               ) : null}
               {data.me.status ? <Mine data={data} /> : null}
-              {data.me.plus ? null : data.open ? (
+              {/* A failed renewal is fixed or cancelled in Manage subscription, never paid for twice. */}
+              {data.me.plus || data.me.status === 'past_due' || data.me.status === 'unpaid' ? null : data.open ? (
                 <Subscribe data={data} />
               ) : (
                 <Notice>Subscriptions are not open yet. Nothing on this page can charge you.</Notice>

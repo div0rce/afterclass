@@ -14,6 +14,12 @@ export interface StripeSubscription {
   readonly cancelAtPeriodEnd: boolean;
   /** `metadata.user_id`, set by our checkout. */
   readonly userId: string | null;
+  /**
+   * The subscription's latest invoice is paid. At a renewal Stripe moves the period on and keeps the
+   * status `active` for about an hour while the new invoice is still a draft, so `active` alone does
+   * not mean the new period was paid. Needs `latest_invoice` expanded; unexpanded reads as false.
+   */
+  readonly latestInvoicePaid: boolean;
 }
 
 export interface StripePrice {
@@ -61,6 +67,7 @@ export function parseSubscription(raw: unknown): StripeSubscription | null {
   const status = str(raw['status']);
   if (!id || !customerId || !status || start === null || end === null) return null;
   const metadata = isRecord(raw['metadata']) ? raw['metadata'] : {};
+  const invoice = raw['latest_invoice'];
   return {
     id,
     customerId,
@@ -69,6 +76,7 @@ export function parseSubscription(raw: unknown): StripeSubscription | null {
     currentPeriodEnd: new Date(end * 1000),
     cancelAtPeriodEnd: raw['cancel_at_period_end'] === true || num(raw['cancel_at']) !== null,
     userId: str(metadata['user_id']),
+    latestInvoicePaid: isRecord(invoice) && invoice['status'] === 'paid',
   };
 }
 
@@ -183,7 +191,7 @@ export class StripeRest implements StripeClient {
   }
 
   async getSubscription(id: string): Promise<StripeSubscription | null> {
-    return parseSubscription(await this.#call('GET', `/subscriptions/${encodeURIComponent(id)}`));
+    return parseSubscription(await this.#call('GET', `/subscriptions/${encodeURIComponent(id)}?expand%5B%5D=latest_invoice`));
   }
 
   async getPrice(id: string): Promise<StripePrice | null> {

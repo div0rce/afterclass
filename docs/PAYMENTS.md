@@ -65,7 +65,9 @@ before API version 2025-03-31, on its items since) and the invoice's subscriptio
 
 Refused before Stripe is called: not signed in (401), not configured or no readable price (503), the
 18+ box not ticked (403 for `adult: false`, 422 for no answer), a load-test account (403), already a
-subscriber (409). A Stripe failure is 502 "Nothing was charged".
+subscriber (409), or a subscription whose renewal failed and is still open (`past_due` or `unpaid`, 409:
+it is fixed or cancelled with Manage subscription, so nobody pays for two subscriptions; the page hides
+Subscribe in that state). A Stripe failure is 502 "Nothing was charged".
 
 ## 4. The 18+ gate (milestone 25)
 
@@ -89,18 +91,21 @@ free becomes paid-only for anyone.
 3. **Idempotent per event id.** The event id is inserted into `stripe_events`; one already there is
    acknowledged and skipped. If handling fails, the id is removed again so Stripe's retry is processed.
 4. **The event is a prompt, Stripe is the truth.** The handler finds the subscription id in the event,
-   reads the subscription fresh from Stripe (`GET /v1/subscriptions/{id}`) and stores it as Stripe has it
+   reads the subscription fresh from Stripe (`GET /v1/subscriptions/{id}?expand[]=latest_invoice`) and stores it as Stripe has it
    now. Events that arrive late or out of order therefore cannot roll a subscription back. If Stripe does
    not answer, the webhook answers 503 and Stripe retries.
 5. **Store.** `plus_subscriptions` keeps, per Stripe subscription: the player, the customer id, Stripe's
    status, the current period's start and end, and whether it ends at the period's close
    (`cancel_at_period_end`, or `cancel_at` for flexible billing). A subscription naming no account here is
    logged and ignored.
-6. **The monthly grant.** When the stored status is `active` and the period has not ended, the player is
+6. **The monthly grant.** When the stored status is `active`, the subscription's latest invoice is `paid`
+   and the period has not ended, the player is
    paid `rewards.plus.tickets` on ledger key `plus:grant:<subscription id>:<period start>` and, once ever,
    the Plus frame, with a `plus.grant` notification. The key makes it one grant per paid period however
-   many events mention it. A renewal is a new period start, so it pays again; a renewal that fails
-   (`past_due`) pays nothing until Stripe's retry succeeds. A load-test account is stored but never paid.
+   many events mention it. A renewal is a new period start, so it pays again once its invoice is paid:
+   Stripe moves the period on and keeps the status `active` for about an hour while the renewal invoice
+   is a draft, so `active` alone is not proof of payment. A renewal that fails (`past_due`) pays nothing
+   until Stripe's retry succeeds. A load-test account is stored but never paid.
 
 ## 6. Entitlement and cancelling
 
@@ -135,7 +140,7 @@ Do it first in a **sandbox** (test mode), with test keys, then repeat in live mo
 3. **Webhook endpoint** (Developers > Webhooks > Add endpoint): URL
    `https://afterclass.lol/api/v1/plus/webhook`, events `checkout.session.completed`,
    `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
-   `invoice.paid` and `invoice.payment_failed`. Copy its signing secret (`whsec_…`) into
+   `invoice.paid` and `invoice.payment_failed` (`invoice.paid` is what pays a renewal's tickets). Copy its signing secret (`whsec_…`) into
    `STRIPE_WEBHOOK_SECRET`. If Cloudflare's bot protection challenges the request, add a rule that skips
    it for that path: Stripe cannot answer a challenge.
 4. **API key.** A secret key, or better a restricted key with write access to Checkout Sessions and
@@ -163,12 +168,13 @@ portal and webhook routes answer 503. Ticket and frame amounts are in the reward
 ## 10. Tests
 
 - `apps/api/src/platform/stripe.test.ts`: the signature (good, several `v1`, `v0` ignored, wrong secret,
-  changed body, stale and future timestamps, garbage), both subscription shapes, cancel in either billing
+  changed body, stale and future timestamps, garbage), both subscription shapes, the paid latest invoice, cancel in either billing
   mode, the subscription id of each event kind, and the exact Checkout Session parameters.
 - `apps/api/src/__tests__/platform-plus.integration.test.ts` (a fake Stripe): 503 everywhere without keys
   and with an unreadable price; the price follows Stripe; the 18+ refusal stores nothing; the attestation
   is stored with its time; signature refusals store nothing; replays of an event id and other events about
-  the same period pay once; renewals pay again; a failed renewal pays nothing and is not entitled; cancel
+  the same period pay once; renewals pay again; a renewal whose invoice is still a draft pays nothing until
+  it is paid; a failed renewal pays nothing, is not entitled and refuses a second checkout; cancel
   keeps it to the period end; a late older event cannot revive a cancelled one; a Stripe outage is retried;
   load-test accounts cannot subscribe, are never paid and are never counted; the profile badge; the portal;
   staff counts.

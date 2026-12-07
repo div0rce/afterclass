@@ -43,7 +43,7 @@ describe('parseSubscription', () => {
     const old = parseSubscription({ ...base, current_period_start: 1_800_000_000, current_period_end: 1_802_592_000, items: { data: [] } });
     for (const sub of [now, old]) {
       expect(sub).toEqual({
-        id: 'sub_1', customerId: 'cus_1', status: 'active', userId: 'u1', cancelAtPeriodEnd: false,
+        id: 'sub_1', customerId: 'cus_1', status: 'active', userId: 'u1', cancelAtPeriodEnd: false, latestInvoicePaid: false,
         currentPeriodStart: new Date(1_800_000_000_000), currentPeriodEnd: new Date(1_802_592_000_000),
       });
     }
@@ -54,6 +54,15 @@ describe('parseSubscription', () => {
     expect(parseSubscription({ ...base, ...item, cancel_at_period_end: true })?.cancelAtPeriodEnd).toBe(true);
     expect(parseSubscription({ ...base, ...item, cancel_at: 2 })?.cancelAtPeriodEnd).toBe(true);
     expect(parseSubscription({ ...base, ...item, customer: { id: 'cus_x' } })?.customerId).toBe('cus_x');
+  });
+
+  it('the period counts as paid only when the expanded latest invoice is paid', () => {
+    const item = { items: { data: [{ current_period_start: 1, current_period_end: 2 }] } };
+    expect(parseSubscription({ ...base, ...item, latest_invoice: { id: 'in_1', status: 'paid' } })?.latestInvoicePaid).toBe(true);
+    // A renewal's invoice is a draft for about an hour while the period has already moved on.
+    expect(parseSubscription({ ...base, ...item, latest_invoice: { id: 'in_2', status: 'draft' } })?.latestInvoicePaid).toBe(false);
+    expect(parseSubscription({ ...base, ...item, latest_invoice: { id: 'in_3', status: 'open' } })?.latestInvoicePaid).toBe(false);
+    expect(parseSubscription({ ...base, ...item, latest_invoice: 'in_4' })?.latestInvoicePaid).toBe(false);
   });
 
   it('is null for anything that is not a whole subscription', () => {
@@ -96,5 +105,15 @@ describe('StripeRest', () => {
     const answer = (status: number) => (async () => new Response('{}', { status })) as unknown as typeof fetch;
     await expect(new StripeRest({ secretKey: 'sk_test_fake', fetch: answer(500) }).getPrice('price_1')).rejects.toThrow('stripe request failed (500)');
     expect(await new StripeRest({ secretKey: 'sk_test_fake', fetch: answer(404) }).getSubscription('sub_1')).toBeNull();
+  });
+
+  it('reads a subscription with its latest invoice expanded', async () => {
+    const urls: string[] = [];
+    const fake = (async (url: string) => {
+      urls.push(url);
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+    await new StripeRest({ secretKey: 'sk_test_fake', fetch: fake }).getSubscription('sub_1');
+    expect(new URL(urls[0] ?? '').searchParams.getAll('expand[]')).toEqual(['latest_invoice']);
   });
 });

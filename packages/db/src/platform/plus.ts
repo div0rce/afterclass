@@ -76,12 +76,13 @@ export function plus(db: Db) {
   }
 
   /**
-   * Store Stripe's current view of a subscription and, when it is `active` (the period is paid),
-   * pay that period's perks. The ledger key names the subscription and the period's start, so each
+   * Store Stripe's current view of a subscription and, when it is `active` and its latest invoice is
+   * paid (the period is paid: at a renewal Stripe moves the period on an hour before it charges), pay
+   * that period's perks. The ledger key names the subscription and the period's start, so each
    * paid period pays once however many events mention it. A load-test account is paid nothing.
    * Returns 'unknown_user' when the subscription names no account here (nothing is stored).
    */
-  async function sync(sub: PlusSubscriptionRow, perks: PlusPerks, now: Date): Promise<'stored' | 'unknown_user'> {
+  async function sync(sub: PlusSubscriptionRow & { readonly latestInvoicePaid: boolean }, perks: PlusPerks, now: Date): Promise<'stored' | 'unknown_user'> {
     const user = await db.user.findUnique({ where: { id: sub.userId }, select: { isSynthetic: true } });
     if (!user) return 'unknown_user';
     await db.$transaction(async (tx) => {
@@ -90,7 +91,7 @@ export function plus(db: Db) {
         currentPeriodEnd: sub.currentPeriodEnd, cancelAtPeriodEnd: sub.cancelAtPeriodEnd, updatedAt: now,
       };
       await tx.plusSubscription.upsert({ where: { id: sub.id }, create: { id: sub.id, ...data }, update: data });
-      if (sub.status !== 'active' || !entitled(sub, now) || user.isSynthetic) return;
+      if (sub.status !== 'active' || !sub.latestInvoicePaid || !entitled(sub, now) || user.isSynthetic) return;
       const paid = perks.tickets > 0 && (await applyLedger(tx, {
         userId: sub.userId, delta: perks.tickets, kind: 'plus.grant', idempotencyKey: `plus:grant:${sub.id}:${sub.currentPeriodStart.toISOString()}`,
         refType: 'plus', refId: sub.id, memo: 'Afterclass+ monthly tickets',

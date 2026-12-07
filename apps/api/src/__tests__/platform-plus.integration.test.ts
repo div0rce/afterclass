@@ -59,6 +59,7 @@ function subscribe(p: Player, over: Partial<StripeSubscription> = {}): StripeSub
     currentPeriodEnd: new Date(world.clock.now + 30 * DAY),
     cancelAtPeriodEnd: false,
     userId: p.userId,
+    latestInvoicePaid: true,
     ...over,
   };
   stripe.subs.set(sub.id, sub);
@@ -203,6 +204,36 @@ describe('the webhook', () => {
     expect(await prisma.inventoryItem.count({ where: { userId: ana.userId, itemId: 'frm_plus' } })).toBe(1);
     const notes = await prisma.notification.findMany({ where: { userId: ana.userId, type: 'plus.grant' } });
     expect(notes).toHaveLength(2);
+  });
+
+  it('a renewal whose invoice is still a draft pays nothing until the invoice is paid', async () => {
+    const sub = subscribe(ana);
+    await updated(sub);
+    world.clock.now = sub.currentPeriodEnd.getTime() + 60_000;
+    // Stripe has moved the period on and kept it active, but the new invoice is an unpaid draft.
+    const next = { currentPeriodStart: sub.currentPeriodEnd, currentPeriodEnd: new Date(sub.currentPeriodEnd.getTime() + 30 * DAY) };
+    subscribe(ana, { ...next, latestInvoicePaid: false });
+    await deliver('invoice.created', { object: 'invoice', parent: { subscription_details: { subscription: sub.id } } });
+    await updated(sub);
+    expect(await granted(ana)).toBe(1);
+    subscribe(ana, next);
+    await deliver('invoice.paid', { object: 'invoice', parent: { subscription_details: { subscription: sub.id } } });
+    expect(await granted(ana)).toBe(2);
+  });
+
+  it('a failed renewal cannot be paid for twice: checkout is refused until it is fixed or cancelled', async () => {
+    const sub = subscribe(ana);
+    await updated(sub);
+    subscribe(ana, { status: 'past_due' });
+    await updated(sub);
+    expect((await checkout(ana)).status).toBe(409);
+    subscribe(ana, { status: 'unpaid' });
+    await updated(sub);
+    expect((await checkout(ana)).status).toBe(409);
+    expect(stripe.checkouts).toHaveLength(0);
+    subscribe(ana, { status: 'canceled' });
+    await updated(sub);
+    expect((await checkout(ana)).status).toBe(200);
   });
 
   it('cancelling keeps it to the end of the paid period, then it ends; a late, older event cannot bring it back', async () => {
