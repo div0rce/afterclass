@@ -10,7 +10,7 @@ import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { countdownParts } from './countdown';
-import { Sprite } from './pixels';
+import { Sprite, runs } from './pixels';
 import { Notice, Tickets } from './ui';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -139,23 +139,41 @@ export function StreakCard(): ReactElement | null {
   );
 }
 
-/** One line for the homepage: the count, the dailies done, and the time left today. */
-export function StreakStrip(): ReactElement | null {
+// The bar's flame: 11x13 cells, so the count fits inside its body.
+const FLAME = [
+  '.....#.....',
+  '.....##....',
+  '....###....',
+  '....####.#.',
+  '...#####.##',
+  '..#########',
+  '.##########',
+  '###########',
+  '###########',
+  '###########',
+  '###########',
+  '.#########.',
+  '..#######..',
+];
+const lit = (x: number, y: number): boolean => FLAME[y]?.[x] === '#';
+/** The flame's edge: its cells with a side open to the outside. */
+const FLAME_EDGE = FLAME.map((row, y) =>
+  [...row].map((ch, x) => (ch === '#' && !(lit(x - 1, y) && lit(x + 1, y) && lit(x, y - 1) && lit(x, y + 1)) ? '#' : '.')).join(''),
+);
+
+/** The streak in the top bar: a flame with the day count inside, filled once there is a streak. */
+export function StreakFlame(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
   if (!s) return null;
-  const done = s.dailies.filter((d) => d.done).length;
+  const on = s.current > 0;
   return (
-    <Link className="st-strip" href="/you">
-      <span className={s.current > 0 ? 'st-flame st-flame--lit' : 'st-flame'} aria-hidden="true">
-        <Sprite name="flame" size={26} />
-      </span>
-      <span className="st-strip-count">
-        <strong>{s.current}</strong> day streak
-      </span>
-      <span className="st-strip-more">
-        {s.playedToday ? '' : 'Play today · '}
-        {done}/{s.dailies.length} dailies · <UntilMidnight endsAt={s.endsAt} onEnd={streak.reload} seconds={false} /> left
+    <Link className={on ? 'st-top st-top--lit' : 'st-top'} href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
+      <svg width="28" height="33" viewBox="0 0 11 13" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+        <path d={runs(on ? FLAME : FLAME_EDGE, (ch) => ch === '#')} fill="currentColor" />
+      </svg>
+      <span className="st-top-n" aria-hidden="true">
+        {s.current}
       </span>
     </Link>
   );
