@@ -296,6 +296,16 @@
   transform: rotate(2deg);
 }
 
+/* The prestige rank (docs/ECONOMY.md §9): bought with tickets spent, never with money. */
+.ac-prestige-badge {
+  background: #ffd635;
+  transform: rotate(-1deg);
+}
+
+.ac-prestige-line {
+  margin: 4px 0 0;
+}
+
 .ac-crest-actions {
   display: flex;
   flex-wrap: wrap;

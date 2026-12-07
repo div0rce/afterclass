@@ -3,12 +3,14 @@
 import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
+import { catalogue } from './catalogue.js';
 import { economy } from './economy.js';
 import { embeddings } from './embeddings.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
 import { guilds } from './guilds.js';
 import { invites } from './invites.js';
+import { market } from './market.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
 import { rivals } from './rivals.js';
@@ -26,12 +28,14 @@ export function createPlatformRepository(db: Db) {
   return {
     accounts: accounts(db),
     ambassadors: ambassadors(db),
+    catalogue: catalogue(db),
     economy: economy(db),
     embeddings: embeddings(db),
     events: events(db),
     growth: growth(db),
     guilds: guilds(db),
     invites: invites(db),
+    market: market(db),
     plus: plus(db),
     progress: progress(db),
     rivals: rivals(db),
@@ -57,7 +61,10 @@ export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow,
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
+export type { BuyResult, ListResult, MarketItemRow, MarketLimits, MarketListingRow } from './market.js';
 export { entitled } from './plus.js';
+export { SPEND_KINDS } from './catalogue.js';
+export type { CheckoutState, PurchaseGrant, PurchaseRow, ReserveResult, SeasonTrackTier, SettleResult } from './catalogue.js';
 export type { PlusCounts, PlusPerks, PlusSubscriptionRow } from './plus.js';
 export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';

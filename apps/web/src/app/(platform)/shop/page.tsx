@@ -381,7 +381,7 @@ export default function ShopPage(): ReactElement {
   return (
     <Room
       room="shop"
-      lede="Things to wear and streak freezes, bought with the tickets you earn by playing. Tickets cannot be bought."
+      lede="Things to wear and streak freezes, bought with the tickets you earn by playing. Tickets are not sold on their own."
       aside={player ? <Purse balance={wallet.data?.balance ?? player.tickets} wallet={wallet.data ?? null} /> : player === null ? <SignInLink /> : null}
     >
       <Gate loading={shop.data === undefined} error={shop.error}>
@@ -419,7 +419,16 @@ export default function ShopPage(): ReactElement {
                 <FreezeOffer onBought={changed} />
               </Section>
             ) : null}
-            <Section title="Shelves">
+            <Section
+              title="Shelves"
+              action={
+                player ? (
+                  <Link className="ac-btn ac-btn--small ac-btn--quiet" href="/market">
+                    Player market
+                  </Link>
+                ) : null
+              }
+            >
               <Pills label="Shelves" options={offered.map((value) => ({ value, label: SHELF_LABEL[value] }))} value={active} onChange={setShelf} />
               {/* Everything is a lot: it reads by kind. A named shelf is short enough to be one grid. */}
               {(active === 'all' ? KINDS : [null]).map((group) => {

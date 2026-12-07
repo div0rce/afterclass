@@ -1,7 +1,12 @@
 {
-  "name": "quad",
+  "name": "afterclass",
   "private": true,
-  "description": "Quad — multi-tenant collaborative pixel-canvas platform.",
+  "description": "Afterclass: weekly college games platform (first game: Quad).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/div0rce/afterclass.git"
+  },
+  "license": "UNLICENSED",
   "packageManager": "pnpm@10.0.0",
   "engines": {
     "node": ">=22.12.0"
@@ -26,7 +31,8 @@
     "check:invariants": "node scripts/check-invariants.mjs",
     "check:copy": "node scripts/copy-lint.mjs",
     "check:replay": "turbo run build --filter=@quad/core --output-logs=errors-only && REPLAY_RUNS=${REPLAY_RUNS:-20000} pnpm --filter api exec vitest run --config vitest.unit.config.ts src/services/replay-check.test.ts",
-    "check:legacy-migration": "bash scripts/check-legacy-migration.sh"
+    "check:legacy-migration": "bash scripts/check-legacy-migration.sh",
+    "check:docs-index": "node scripts/check-docs-index.mjs"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

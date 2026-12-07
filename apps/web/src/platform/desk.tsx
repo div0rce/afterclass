@@ -175,6 +175,9 @@ const DID: Readonly<Record<string, string>> = {
   'workshop.approve': 'Approved',
   'workshop.reject': 'Rejected',
   'workshop.remove': 'Took down',
+  'market.freeze': 'Held the listing of',
+  'market.release': 'Released the listing of',
+  'market.cancel': 'Ended the listing of',
   'event.create': 'Created event',
   'event.update': 'Edited event',
   'event.publish': 'Published event',
@@ -196,7 +199,7 @@ const DID: Readonly<Record<string, string>> = {
   'school.verify': 'Verified school',
 };
 
-const ACTION_ROOM: Readonly<Record<string, RoomKey>> = { report: 'friends', guild: 'guilds', workshop: 'workshop', event: 'events', tickets: 'shop', scores: 'scores', school: 'schools' };
+const ACTION_ROOM: Readonly<Record<string, RoomKey>> = { report: 'friends', guild: 'guilds', workshop: 'workshop', market: 'market', event: 'events', tickets: 'shop', scores: 'scores', school: 'schools' };
 
 /** A list read a page at a time: the first page, then older pages on asking, until there are none. */
 function useMore<R extends { readonly nextCursor: string | null }, L>(path: string, loaded: Loaded<R>, rows: (page: R) => readonly L[]) {
@@ -1143,11 +1146,15 @@ function PlusDesk(): ReactElement {
         ['Of those, cancelling', data.cancelling],
         ['Payment failing', data.pastDue],
         ['Ever subscribed', data.ever],
+        ['Starter packs sold', data.catalogue.starterPacks],
+        ['Season passes sold', data.catalogue.seasonPasses],
+        ['Drops sold', data.catalogue.drops],
+        ['Refunded or disputed', data.catalogue.revoked],
       ]
     : [];
   return (
     <>
-      <Notice>Counts of players at your school, kept in step with Stripe. Load-test accounts are never counted. No name or payment detail reaches this page.</Notice>
+      <Notice>Counts of players at your school, kept in step with Stripe: subscriptions, then store purchases paid and kept. Load-test accounts are never counted. No name or payment detail reaches this page.</Notice>
       <Gate loading={data === undefined} error={loaded.error}>
         <dl className="ad-counts">
           {tiles.map(([label, n]) => (

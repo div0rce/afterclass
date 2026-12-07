@@ -1,0 +1,108 @@
+# Afterclass docs
+
+Every doc in `docs/`, by area. `node scripts/check-docs-index.mjs` (run in CI) fails if a doc is missing from this list or a link here points nowhere. Screenshots that back PRs live in `evidence/`.
+
+## Product
+
+What Afterclass is, what it will not do, and the plan.
+
+- [PRODUCT.md](PRODUCT.md): Product Specification
+- [PRINCIPLES.md](PRINCIPLES.md): Product Principles
+- [NON_GOALS.md](NON_GOALS.md): Non-Goals
+- [ROADMAP.md](ROADMAP.md): Product Roadmap
+- [MILESTONES.md](MILESTONES.md): Milestones (Implementation Plan)
+- [LAUNCH_PLAN.md](LAUNCH_PLAN.md): Launch Plan
+- [CHECKPOINTS.md](CHECKPOINTS.md): Checkpoints
+- [ACCEPTANCE_TRACEABILITY.md](ACCEPTANCE_TRACEABILITY.md): MVP Acceptance Traceability (`LG-1`)
+- [PLATFORM_MANIFEST.md](PLATFORM_MANIFEST.md): Afterclass Platform: Task Manifest
+- [EXPERIMENTS.md](EXPERIMENTS.md): Experiments
+- [PAYMENTS.md](PAYMENTS.md): Payments: Afterclass+
+- [SPONSORS.md](SPONSORS.md): Sponsor and House Slots
+- [AMBASSADORS.md](AMBASSADORS.md): Campus ambassadors
+
+## Gameplay
+
+The games and the player-facing systems around them.
+
+- [GAMEPLAY.md](GAMEPLAY.md): Arcade Rules
+- [COOLDOWN.md](COOLDOWN.md): Dynamic Global Cooldown
+- [ARCHIVES.md](ARCHIVES.md): Archives
+- [REPLAY.md](REPLAY.md): Replay
+- [HEATMAPS.md](HEATMAPS.md): Heatmaps
+- [LEADERBOARDS.md](LEADERBOARDS.md): Scoreboards
+- [ACHIEVEMENTS.md](ACHIEVEMENTS.md): Achievements
+- [RETENTION.md](RETENTION.md): Streaks, Freezes, Dailies and the Comeback Bonus
+- [ECONOMY.md](ECONOMY.md): The Ticket Economy
+- [EVENTS.md](EVENTS.md): Events
+- [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
+- [WORKSHOP.md](WORKSHOP.md): Workshop
+- [PROFILES.md](PROFILES.md): Profiles
+- [INVITES.md](INVITES.md): Invites
+- [NOTIFICATIONS.md](NOTIFICATIONS.md): Text Messages
+
+## Platform
+
+Architecture, contracts and engineering process.
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): System Architecture (Umbrella)
+- [SYSTEM_CONTEXT.md](SYSTEM_CONTEXT.md): System Context (C4 Level 1)
+- [PLATFORM.md](PLATFORM.md): the platform interface for games
+- [BACKEND.md](BACKEND.md): Backend Architecture (`apps/api`)
+- [FRONTEND.md](FRONTEND.md): Frontend Architecture (`apps/web`)
+- [API.md](API.md): REST API Contract
+- [WEBSOCKETS.md](WEBSOCKETS.md): WebSocket Protocol & Realtime Contract
+- [DATABASE.md](DATABASE.md): Database & Persistence Architecture
+- [EVENT_SOURCING.md](EVENT_SOURCING.md): Event Sourcing Semantics
+- [RENDERING.md](RENDERING.md): Canvas Rendering Engine (`@quad/render`)
+- [MULTI_TENANCY.md](MULTI_TENANCY.md): Multi-Tenancy: Model, Routing & Isolation
+- [AUTHENTICATION.md](AUTHENTICATION.md): Authentication, Membership, Sessions & Roles
+- [ANALYTICS.md](ANALYTICS.md): Analytics
+- [UCOMPUTE.md](UCOMPUTE.md): UCompute sidecar
+- [TECH_BASELINE.md](TECH_BASELINE.md): Technology Baseline
+- [PERFORMANCE.md](PERFORMANCE.md): Performance Budgets & Scalability
+- [CODE_QUALITY.md](CODE_QUALITY.md): Code Quality & Architecture Fitness
+- [TESTING.md](TESTING.md): Testing Strategy
+- [ENGINEERING_WORKFLOW.md](ENGINEERING_WORKFLOW.md): engineering Development Workflow
+- [REVIEW_PROCESS.md](REVIEW_PROCESS.md): PR Review Process
+- [CONSISTENCY_AUDIT.md](CONSISTENCY_AUDIT.md): Corpus Consistency Audit
+
+## Operations
+
+Running production.
+
+- [OPERATIONS.md](OPERATIONS.md): Operations & Runbooks
+- [DEPLOYMENT.md](DEPLOYMENT.md): Deployment & Infrastructure
+- [OBSERVABILITY.md](OBSERVABILITY.md): Observability
+- [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md): Disaster Recovery
+
+## Security and privacy
+
+Threats, player data, and the rules players agree to.
+
+- [SECURITY.md](SECURITY.md): Security, Threat Model & Mitigations
+- [PRIVACY.md](PRIVACY.md): Privacy Policy
+- [TERMS.md](TERMS.md): Terms of Service
+- [CONTENT_POLICY.md](CONTENT_POLICY.md): Content Policy
+- [MODERATION.md](MODERATION.md): Moderation, Audit & Safety
+
+## ADRs
+
+Architecture decision records, in order. ADR-0001 explains the format.
+
+- [0001-record-architecture-decisions.md](adr/0001-record-architecture-decisions.md): ADR-0001: Record Architecture Decisions
+- [0002-repository-strategy.md](adr/0002-repository-strategy.md): ADR-0002: Repository Strategy
+- [0003-event-sourcing.md](adr/0003-event-sourcing.md): ADR-0003: Event Sourcing
+- [0004-websocket-strategy.md](adr/0004-websocket-strategy.md): ADR-0004: WebSocket Strategy
+- [0005-rendering-strategy.md](adr/0005-rendering-strategy.md): ADR-0005: Rendering Strategy
+- [0006-authentication-strategy.md](adr/0006-authentication-strategy.md): ADR-0006: Authentication Strategy
+- [0007-multi-tenancy.md](adr/0007-multi-tenancy.md): ADR-0007: Multi-Tenancy
+- [0008-dynamic-cooldown.md](adr/0008-dynamic-cooldown.md): ADR-0008: Dynamic Cooldown
+- [0009-moderation-and-auditability.md](adr/0009-moderation-and-auditability.md): ADR-0009: Moderation & Auditability
+- [0010-deployment-target.md](adr/0010-deployment-target.md): ADR-0010: Deployment Target
+- [0011-afterclass-platform-layer.md](adr/0011-afterclass-platform-layer.md): ADR-0011: Afterclass Platform Layer (accounts, social, cosmetic economy)
+- [0012-quad-arcade-rules.md](adr/0012-quad-arcade-rules.md): ADR-0012: Quad Arcade Rules (battery, power-ups, events, Rally)
+- [0013-paid-features-and-labelled-ads.md](adr/0013-paid-features-and-labelled-ads.md): ADR-0013: Paid Features, Sponsorship and Labelled Ads
+- [0014-creator-marketplace.md](adr/0014-creator-marketplace.md): ADR-0014: Creator Marketplace for Workshop Cosmetics
+- [0015-engagement-and-monetization-standard.md](adr/0015-engagement-and-monetization-standard.md): ADR-0015: The Engagement and Monetization Standard
+- [0016-course-guilds.md](adr/0016-course-guilds.md): ADR-0016: Opt-in Course Guilds
+- [0017-repository-structure.md](adr/0017-repository-structure.md): ADR-0017: Repository Structure (public platform, private ops)

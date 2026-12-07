@@ -226,7 +226,7 @@ try {
   check('first run paid tickets', before > 0, String(before));
   await go(page, `${WEB}/shop`);
   const shopText = await page.locator('main').innerText();
-  check('the shop says tickets cannot be bought', shopText.includes('Tickets cannot be bought'));
+  check('the shop says tickets are not sold on their own', shopText.includes('Tickets are not sold on their own'));
   check('no price in money and no checkout anywhere in the shop', !/\$\s?\d|USD|checkout|credit card|buy tickets/i.test(shopText));
   await shots(page, 'shop');
   const shelf = (await json(playerContext, '/api/v1/shop')).items;
