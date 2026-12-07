@@ -112,6 +112,15 @@ Running the script again is safe: it resets the role's settings and grants and l
 
 Tests: `apps/ops-mcp/src/server.test.ts` (the protocol, argument checks, hidden errors, the register parser, the health probe) and `apps/ops-mcp/src/ops.integration.test.ts` (each tool's numbers against a real database, connected as a role made by the script above; load-test accounts left out; no id, email, handle or code in any output; the role reads the views and no table and cannot write).
 
+## 9c. Afterclass+ and Stripe
+
+Afterclass+ (`PAYMENTS.md`) is on only when the API has all three of `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_PLUS_MONTHLY`; the API logs which (`Afterclass+ is on (Stripe live mode).` or why it is off). Unset any one and restart to close subscriptions at once: the page says they are not open and every money route answers 503. Existing subscribers keep renewing at Stripe; cancel them in the Stripe Dashboard if that is the intent.
+
+- **Webhook failures.** Stripe retries a failed delivery for up to three days. A 503 from the webhook means Stripe's API did not answer when we read the subscription; nothing to do unless the Dashboard shows the endpoint failing for hours. A 400 means the signing secret is wrong: copy it again from the endpoint's page.
+- **A subscriber says Afterclass+ is missing.** Check the subscription in the Stripe Dashboard, then `plus_subscriptions` for their account. If Stripe is right and the row is not, use the Dashboard's *Resend* on the latest `customer.subscription.updated` event: the webhook reads the subscription fresh and fixes the row, and the month's tickets are paid once.
+- **Refunds** (`TERMS.md` §6a) are made in the Stripe Dashboard. A refund does not cancel the subscription; cancel it there too when that is the intent. Tickets already paid stay paid (the ledger is append-only); take them back with a staff adjustment only if the refund was for abuse.
+- **Account deletion.** Before the deletion procedure (`PRIVACY.md` §6), cancel the player's subscription in the Stripe Dashboard so nothing renews.
+
 ## 10. Relationship to Deployment / Security / DR
 - **`DEPLOYMENT.md`:** deploy/rollback/migration mechanics the runbooks invoke.
 - **`SECURITY.md`:** incident-response levers + audit.

@@ -45,6 +45,13 @@ export interface RewardsConfig {
     /** Most sign-ups paid per ambassador per term. */
     readonly termCap: number;
   };
+  /** Afterclass+ (docs/PAYMENTS.md): what each paid month brings. Tickets only buy cosmetics. */
+  readonly plus: {
+    /** Tickets per paid billing period (ledger kind `plus.grant`: bought, not earned). */
+    readonly tickets: number;
+    /** Granted with the first paid period; kept after the subscription ends. */
+    readonly itemId: string;
+  };
   readonly creator: {
     /** Creator's share of each community sale, in basis points (7000 = 70%). */
     readonly shareBps: number;
@@ -92,6 +99,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     gameTickets: 150,
   },
   ambassador: { tickets: 100, itemId: 'frm_ambassador', termCap: 50 },
+  plus: { tickets: 500, itemId: 'frm_plus' },
   creator: { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 },
   guild: { createCost: 100, maxMembers: 50, scoreTop: 10, scoreMemberCap: 200, challengeMembers: 3 },
   retention: {

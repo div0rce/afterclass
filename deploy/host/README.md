@@ -55,6 +55,9 @@ key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`
 `TEXTS_MONTHLY_BUDGET_CENTS`, `TEXTS_COST_PER_SEGMENT_MICROS`, `TEXTS_VERIFY_DAILY_CAP`,
 `TEXTS_HOLDOUT_PERCENT` (defaults apply when unset).
 
+Afterclass+, once the Stripe steps in `docs/PAYMENTS.md` §8 are done (without all three, subscriptions stay
+closed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_MONTHLY`.
+
 Who reads what: the api and web units and the edge load the whole file; `backup.sh`, `basebackup.sh`
 (`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) and `restore-check.sh`
 (`DATABASE_URL`) source it.

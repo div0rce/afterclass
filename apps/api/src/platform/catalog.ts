@@ -1097,6 +1097,15 @@ export const CATALOG: readonly CatalogItem[] = [
     art: { type: 'frame', style: 'notched', color: LIME, accent: YELLOW },
   },
   {
+    id: 'frm_plus',
+    kind: 'frame',
+    name: 'Plus',
+    description: 'Came with Afterclass+. Yours to keep.',
+    rarity: 'epic',
+    price: null,
+    art: { type: 'frame', style: 'glow', color: VIOLET, accent: CREAM },
+  },
+  {
     id: 'frm_screen_glow',
     kind: 'frame',
     name: 'Screen Glow',
