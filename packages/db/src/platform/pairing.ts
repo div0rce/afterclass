@@ -42,6 +42,14 @@ export type DuoRow =
   | { state: 'waiting'; mode: string; since: Date }
   | { state: 'paired'; mode: string; at: Date; partnerId: string };
 
+/**
+ * A pair is kept for the no-repeat window, and never less than the wait it shows as `paired` for:
+ * deleting it sooner would let one of the two pair again while the other still holds it.
+ */
+function pairsKeptSince(input: { now: Date; waitMs: number; repeatMs: number }): Date {
+  return new Date(input.now.getTime() - Math.max(input.repeatMs, input.waitMs));
+}
+
 export function pairing(db: Db) {
   // ---- Guild recruiting ------------------------------------------------------------------------------
 
@@ -73,20 +81,31 @@ export function pairing(db: Db) {
     return rows.map((r) => r.userId);
   }
 
-  /** Listed guilds with an open seat whose owner and the viewer have no block between them, with their rosters. */
+  /**
+   * Listed guilds with an open seat whose owner and the viewer have no block between them, with their
+   * rosters: the oldest `limit` of them. Read a page at a time until `limit` have a seat, so a run of
+   * older full guilds never hides newer open ones. ponytail: full guilds are read and dropped in memory;
+   * keep a member count on the guild row if a campus ever has thousands of full ones.
+   */
   async function openGuilds(tenantId: string, viewerId: string, maxMembers: number, limit = 200): Promise<Array<{ id: string; members: string[] }>> {
-    const rows = await db.guild.findMany({
-      where: {
-        tenantId,
-        status: 'active',
-        visibility: { in: ['public', 'request'] },
-        roster: { none: { role: 'owner', user: { OR: [{ blocksMade: { some: { blockedUserId: viewerId } } }, { blocksReceived: { some: { blockerUserId: viewerId } } }] } } },
-      },
-      orderBy: { createdAt: 'asc' },
-      take: limit,
-      select: { id: true, roster: { select: { userId: true } } },
-    });
-    return rows.filter((g) => g.roster.length < maxMembers).map((g) => ({ id: g.id, members: g.roster.map((m) => m.userId) }));
+    const out: Array<{ id: string; members: string[] }> = [];
+    for (let skip = 0; out.length < limit; skip += limit) {
+      const rows = await db.guild.findMany({
+        where: {
+          tenantId,
+          status: 'active',
+          visibility: { in: ['public', 'request'] },
+          roster: { none: { role: 'owner', user: { OR: [{ blocksMade: { some: { blockedUserId: viewerId } } }, { blocksReceived: { some: { blockerUserId: viewerId } } }] } } },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip,
+        take: limit,
+        select: { id: true, roster: { select: { userId: true } } },
+      });
+      for (const g of rows) if (g.roster.length < maxMembers && out.length < limit) out.push({ id: g.id, members: g.roster.map((m) => m.userId) });
+      if (rows.length < limit) break;
+    }
+    return out;
   }
 
   // ---- Duo queue --------------------------------------------------------------------------------------
@@ -122,9 +141,10 @@ export function pairing(db: Db) {
       if (current.state === 'paired') return current;
       await tx.duoEntry.upsert({ where: { userId: input.userId }, create: { userId: input.userId, tenantId, mode, joinedAt: now }, update: { tenantId, mode, joinedAt: now } });
       const repeatSince = new Date(now.getTime() - input.repeatMs);
-      await tx.duoPair.deleteMany({ where: { tenantId, createdAt: { lt: repeatSince } } });
+      await tx.duoPair.deleteMany({ where: { tenantId, createdAt: { lt: pairsKeptSince(input) } } });
+      // Only players still active here: a suspension or ban after joining takes them out of the running.
       const waiting = await tx.duoEntry.findMany({
-        where: { tenantId, mode, joinedAt: { gt: new Date(now.getTime() - input.waitMs) } },
+        where: { tenantId, mode, joinedAt: { gt: new Date(now.getTime() - input.waitMs) }, user: { memberships: { some: { tenantId, status: 'active' } } } },
         select: { userId: true, user: { select: { isSynthetic: true } } },
       });
       const ids = waiting.map((w) => w.userId);
@@ -150,12 +170,21 @@ export function pairing(db: Db) {
     });
   }
 
+  /**
+   * The timed pass: deletes every place in the queue past the wait and every pair past its keep, at
+   * every university, so a player who never comes back leaves nothing behind.
+   */
+  async function duoSweep(input: { now: Date; waitMs: number; repeatMs: number }): Promise<void> {
+    await db.duoEntry.deleteMany({ where: { joinedAt: { lte: new Date(input.now.getTime() - input.waitMs) } } });
+    await db.duoPair.deleteMany({ where: { createdAt: { lt: pairsKeptSince(input) } } });
+  }
+
   async function duoLeave(userId: string): Promise<boolean> {
     return (await db.duoEntry.deleteMany({ where: { userId } })).count > 0;
   }
 
   return {
-    seeking, setSeeking, seekers, openGuilds, duoJoin, duoLeave,
+    seeking, setSeeking, seekers, openGuilds, duoJoin, duoLeave, duoSweep,
     signals: (tenantId: string, userIds: readonly string[], since: Date) => signalsOf(db, tenantId, userIds, since),
     duoStatus: (userId: string, now: Date, waitMs: number) => statusIn(db, userId, now, waitMs),
   };

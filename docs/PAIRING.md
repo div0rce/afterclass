@@ -19,7 +19,7 @@ Never an input: anything from a profile, age, gender, or any other trait. **Same
 
 - **Opting in.** `PUT /api/v1/pairing/guild {on: true}` on `/guilds` ("Let guilds find me"). Off by default. One row in `guild_seekers` per player, at the university they turned it on from. Refused (409) while the player is in a guild.
 - **Opting out** deletes the row, and the player is off every list on the next read. Joining a guild (any way in) or founding one deletes it too. Leaving a guild later does not turn it back on.
-- **What the player sees** (`GET /api/v1/pairing/guild`): up to `pairing.suggestions` (10) guilds at their university that are active, listed (public or ask-to-join; invite-only guilds stay unlisted) and have an open seat, whose owner has no block with them, best schedule match first.
+- **What the player sees** (`GET /api/v1/pairing/guild`): up to `pairing.suggestions` (10) guilds at their university that are active, listed (public or ask-to-join; invite-only guilds stay unlisted) and have an open seat (guilds are read a page at a time until enough with a seat are found, so older full guilds never hide newer open ones), whose owner has no block with them, best schedule match first.
 - **What a guild sees** (`GET /api/v1/guilds/{slug}/recruits`): for the owner and officers allowed to invite, while the guild has an open seat, up to 10 players at the university who are looking, are real active players with a username, are not in a guild, have no block with that officer or the guild's owner, and have no invitation from this guild waiting.
 - **Inviting** goes through the guild's own invite flow (`POST /api/v1/guilds/{slug}/invites`), with its permission check, limits, notification and log line. That flow used to accept only friends; it now also accepts a player at this university who is looking, because they asked to be found. A block still wins, and turning the flag off closes that door again at once.
 - **Load-test accounts** (`User.isSynthetic`) are never listed.
@@ -36,12 +36,12 @@ A primitive for a future duo mode. **No game uses it, and it is off**: `pairing.
 | `pairing.suggestions` | 10 (at most 50) | Longest guild suggestion list |
 
 - `POST /api/v1/pairing/duo {mode}` (`mode` is a game id) puts the player in the queue, replacing any earlier place, then pairs everyone waiting for that mode who can be paired. The answer is the player's state: `waiting` (with `expiresAt`) or `paired` (with the partner's card).
-- `GET` reads the state. A place older than the wait time answers `idle` with `timedOut: true` once, and is deleted. A pair shows as `paired` for one wait time after it is made: that is when a duo game would pick it up.
+- `GET` reads the state. A place older than the wait time answers `idle` with `timedOut: true` once, and is deleted (or `idle` alone if the timed pass below deleted it first). A pair shows as `paired` for one wait time after it is made: that is when a duo game would pick it up.
 - `DELETE` leaves the queue.
 - **One player, one pair.** Every join runs in a transaction under one Postgres advisory lock per university. A player already paired gets that pair back instead of a new place (a double tap or a second tab cannot put them in two pairs), and a pair is written in the same transaction that deletes both places. The integration test joins eight players twice each at the same instant and checks four pairs, each player in exactly one.
-- **Who may meet.** Never two players with a block between them, never the same two within `duoRepeatHours`, and a load-test account only with another load-test account.
+- **Who may meet.** Only players whose membership at the university is active (one suspended or banned after joining is never paired, and moderation deletes their place at once), never two players with a block between them, never the same two within `duoRepeatHours`, and a load-test account only with another load-test account.
 - **How pairs are chosen** (`pairUp`): the person with the fewest possible partners is settled first and gets their best-scoring available partner; ties go to the partner with fewer options, then by id. This keeps a hard-to-place player from being stranded by a flexible one taking their only match.
-- **Retention.** Pair records older than the repeat window are deleted on the next join at that university.
+- **Retention.** A timed pass in the listener (`runPairingSweep`, every minute) deletes every place older than the wait time and every pair record older than the larger of `duoRepeatHours` and the wait time, at every university, so a player who never comes back leaves nothing behind. Each join also deletes that university's old pair records. A pair is never deleted while it still shows as `paired`, even with `duoRepeatHours` at 0.
 
 ## 4. Credit
 

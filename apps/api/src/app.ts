@@ -45,7 +45,7 @@ import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
-import { makePairingRoutes } from './platform/pairing.js';
+import { makePairingRoutes, runPairingSweep } from './platform/pairing.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeGrowthRoutes } from './platform/growth.js';
 import { makeSchoolRoutes } from './platform/schools.js';
@@ -269,6 +269,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('runRivals', () => runRivals(events));
     // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms.
     app.decorate('runPlusSweep', () => runPlusSweep(events));
+    // Places in the duo queue that lapsed and pairs past their keep, for players who never come back.
+    app.decorate('runPairingSweep', () => runPairingSweep(events));
     await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeTextRoutes(platform));

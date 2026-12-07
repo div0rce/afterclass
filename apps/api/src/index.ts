@@ -45,6 +45,8 @@ async function main(): Promise<void> {
   if (runRivals) every(60_000, 'rivals', runRivals);
   const runPlusSweep = app.runPlusSweep;
   if (runPlusSweep) every(60_000, 'plus-bans', runPlusSweep);
+  const runPairingSweep = app.runPairingSweep;
+  if (runPairingSweep) every(60_000, 'duo-queue', runPairingSweep);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

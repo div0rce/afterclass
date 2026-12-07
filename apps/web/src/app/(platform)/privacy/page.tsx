@@ -34,7 +34,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   [
     'The duo queue (off on every school today): that you are waiting, for which game, and since when; and, for each pair made, the two players, the game and when',
     'Pairing two players for a duo mode, with no repeat of a pair for a day',
-    'The player you are paired with sees your card. A place in the queue is deleted when you are paired, leave, or wait longer than the wait time; a pair record is deleted once the no-repeat window (24 hours) has passed',
+    'The player you are paired with sees your card. A place in the queue is deleted when you are paired, leave, are suspended or banned, or within a minute after the wait time ends; a pair record is deleted within a minute after the no-repeat window (24 hours) has passed',
   ],
   [
     'Event entries: your entry, seed, score, rank and bracket results, any staff note on your entry, and, for an invite-only event, which access code you entered with (a record of the code, never the code itself)',
@@ -201,7 +201,7 @@ export default function PrivacyPage(): React.ReactElement {
             everywhere or refund the buyers.
           </li>
           <li><strong>&ldquo;Looking for a guild&rdquo;:</strong> only while it is on. Turning it off deletes it at once.</li>
-          <li><strong>The duo queue:</strong> a place in it until you are paired, leave or time out; a pair for the 24-hour no-repeat window, then deleted.</li>
+          <li><strong>The duo queue:</strong> a place in it until you are paired, leave or time out (deleted within a minute of timing out, whether or not you come back); a pair for the 24-hour no-repeat window, then deleted.</li>
           <li><strong>Your guild&apos;s history:</strong> permanently. It can&apos;t be edited or deleted. A guild&apos;s roster for an event is fixed when registration closes.</li>
           <li><strong>Quad pixel placements and the canvas archive:</strong> permanently. The archive is the record of the shared artwork.</li>
           <li><strong>Moderation and staff audit logs, and reports:</strong> kept permanently, so moderation stays accountable. A removal from a scoreboard stays on record after it is lifted.</li>

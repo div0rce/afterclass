@@ -2,7 +2,7 @@
 // stored rows: play days from game_days, the flag from guild_seekers. Nobody from another university,
 // no load-test account and nobody behind a block is ever suggested.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { TENANT_ID, befriend, call, give, makeWorld, outsider, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { TENANT_ID, befriend, call, give, makeWorld, outsider, platformRepo, prisma, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -83,6 +83,17 @@ describe('looking for a guild', () => {
     expect((await call<{ guilds: Array<{ guild: { slug: string } }> }>(world, ben, 'GET', '/api/v1/pairing/guild')).body.guilds.map((g) => g.guild.slug)).toEqual(['eve-club']);
     await call(world, eve, 'PUT', '/api/v1/blocks/ben');
     expect((await call<{ guilds: unknown[] }>(world, ben, 'GET', '/api/v1/pairing/guild')).body.guilds).toEqual([]);
+  });
+
+  it('finds a newer guild with a seat behind a full page of older full guilds', async () => {
+    await start({ guild: { maxMembers: 2 } });
+    await found(ana, 'Night Owls', 'OWL');
+    await call(world, dan, 'POST', '/api/v1/guilds/night-owls/join');
+    await found(cat, 'Day Larks', 'LARK');
+    await prisma.guild.updateMany({ where: { slug: 'night-owls' }, data: { createdAt: new Date('2026-12-01T00:00:00Z') } });
+    // A page of one: the only guild on the first page is full.
+    const open = await platformRepo.pairing.openGuilds(TENANT_ID, ben.userId, 2, 1);
+    expect(open.map((g) => g.members)).toEqual([[cat.userId]]);
   });
 });
 
@@ -204,6 +215,49 @@ describe('the duo queue', () => {
     const eve = await signIn(world, 'eve');
     await prisma.user.update({ where: { id: eve.userId }, data: { isSynthetic: true } });
     expect((await duo(eve, 'POST')).body).toMatchObject({ state: 'paired', partner: { handle: 'cat' } });
+  });
+
+  it('never pairs a player suspended after joining, and a ban takes them out of the queue', async () => {
+    await start(on);
+    await duo(ana, 'POST');
+    // Suspended behind the queue's back: the place is still there, but nobody is paired with it.
+    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'suspended' } });
+    expect((await duo(ben, 'POST')).body.state).toBe('waiting');
+    expect(await prisma.duoPair.count()).toBe(0);
+    // Through moderation, the place goes too.
+    const applied = await quad.applyMemberModeration({ tenantId: TENANT_ID, actorUserId: dan.userId, targetUserId: ben.userId, actionType: 'ban_member', status: 'banned', reason: 'test', idempotencyKey: 'duo-ban' });
+    expect(applied.kind).toBe('applied');
+    expect(await prisma.duoEntry.count({ where: { userId: ben.userId } })).toBe(0);
+  });
+
+  it('a timed pass deletes lapsed places and old pairs of players who never come back', async () => {
+    await start(on);
+    const sweep = (world.app as unknown as { runPairingSweep: () => Promise<void> }).runPairingSweep;
+    await duo(ana, 'POST');
+    await duo(ben, 'POST');
+    await duo(cat, 'POST');
+    await sweep();
+    expect(await prisma.duoEntry.count()).toBe(1);
+    expect(await prisma.duoPair.count()).toBe(1);
+    world.clock.now += 61_000;
+    await sweep();
+    expect(await prisma.duoEntry.count()).toBe(0);
+    expect(await prisma.duoPair.count()).toBe(1); // inside the 24-hour no-repeat window
+    world.clock.now += 86_400_000;
+    await sweep();
+    expect(await prisma.duoPair.count()).toBe(0);
+  });
+
+  it('with no repeat window, a pair still stands for the whole wait', async () => {
+    await start({ pairing: { duo: 1, duoWaitSeconds: 60, duoRepeatHours: 0 } });
+    await duo(ana, 'POST');
+    expect((await duo(ben, 'POST')).body).toMatchObject({ state: 'paired', partner: { handle: 'ana' } });
+    world.clock.now += 10_000;
+    expect((await duo(cat, 'POST')).body.state).toBe('waiting');
+    // Ana still holds her pair with Ben, so she is not paired with Cat as well.
+    expect((await duo(ana, 'POST')).body).toMatchObject({ state: 'paired', partner: { handle: 'ben' } });
+    expect((await duo(ben, 'GET')).body).toMatchObject({ state: 'paired', partner: { handle: 'ana' } });
+    expect(await prisma.duoPair.count()).toBe(1);
   });
 
   it('players joining at the same instant each end up in exactly one pair', async () => {

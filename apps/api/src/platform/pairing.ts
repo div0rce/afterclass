@@ -17,6 +17,12 @@ function lookbackStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (contracts.PAIRING_LOOKBACK_DAYS - 1) * DAY_MS);
 }
 
+/** The timed pass (docs/PAIRING.md §3): lapsed places in the duo queue and old pairs are deleted. */
+export async function runPairingSweep(platform: Platform): Promise<void> {
+  const { duoWaitSeconds, duoRepeatHours } = platform.rewards.pairing;
+  await platform.repo.pairing.duoSweep({ now: platform.now(), waitMs: duoWaitSeconds * 1000, repeatMs: duoRepeatHours * 3_600_000 });
+}
+
 export function makePairingRoutes(platform: Platform): FastifyPluginAsync {
   const { repo, rewards } = platform;
   const read = { preHandler: platform.limit('pairing-read', 60, 60) };
