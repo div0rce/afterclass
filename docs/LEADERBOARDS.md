@@ -182,3 +182,15 @@ A guild has a level that grows from its real weekly results. Nothing here is est
 **What it never affects.** Level, experience, streak, the challenge and unlocks change no score, rank, event entry, prize, ticket amount or game rule. The board itself is unchanged: it still ranks by this week's capped score. Progression reads only guild-level totals; no member's name, address or personal number is in it.
 
 **Known limits.** A week written late (a missed close, the first close after a deploy that lands mid-week, or a recount) is computed with guild rosters and guild status at the time it is written: a member who left since is not counted, and a late close leaves out a guild suspended since. Its challenge target uses the roster at that time too. A correction older than the last 8 closed weeks is not applied to stored weeks. The guild page reads every stored week of the guild on each view; aggregate in SQL once guilds have years of weeks. Rows record the current game's board (`currentGame()`); they do not name a game.
+
+## 14. Campus rivalry
+
+A weekly standing of campuses against each other, read from the same stored play as the boards.
+
+- **What it counts.** For the current UTC week (Monday 00:00 UTC on), each active campus's points from every game (`game_days.score` summed) and the number of distinct players who scored them. Load-test accounts are left out of both (`realPlayer`). Ranked by points, ties sharing a rank as in §3.
+- **Two or more, or nothing.** When fewer than two campuses scored this week, `campuses` is empty and the homepage card is not drawn. No rival is ever made up, and a campus whose only scorers are load-test accounts does not count.
+- **Where it shows.** The homepage card under the season's games (`apps/web/src/platform/rivalry.tsx`), and the weekly email after the week closes (`NOTIFICATIONS.md` §12).
+- **API.** `GET /api/v1/rivalry`, public, no account: `RivalryResponse { weekStart, weekEnd, campuses: [{ slug, name, rank, points, players }] }`. One database read serves a minute of requests (`Cache-Control: public, max-age=60`); 120 requests a minute per IP.
+- **Cost.** One grouped query over this week's `game_days` (`game_days(tenant_id, game_id, day)` does not lead with the day, so this reads the week's rows of every campus; fine while that is thousands of rows, add an index on `day` past that).
+
+Rival pushes (passed on Quad's weekly board, pixels painted over) are notifications, not a board: `NOTIFICATIONS.md` §12.

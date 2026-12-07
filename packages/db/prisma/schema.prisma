@@ -63,6 +63,11 @@ model User {
   // Consent is its own fact: verifying a phone never sets either of these.
   smsMarketingConsentAt DateTime?
   releaseEmailOptInAt   DateTime?
+  // Rival pushes and the weekly campus email are on unless the player turns them off: null is on,
+  // a time is when they were turned off (docs/NOTIFICATIONS.md §12).
+  rivalEmailOffAt       DateTime?
+  rivalInboxOffAt       DateTime?
+  weeklyEmailOffAt      DateTime?
   onboardedAt           DateTime?
   profileVisibility     String    @default("public") // public | friends | private
   friendRequestPolicy   String    @default("everyone") // everyone | nobody
@@ -91,6 +96,7 @@ model User {
 
   wallet            Wallet?
   streak            Streak?
+  rivalNotices      RivalNotice[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
   inventory         InventoryItem[]
@@ -409,6 +415,34 @@ model AvalancheChain {
   @@id([userId, day])
   @@index([tenantId, day, score])
   @@map("avalanche_chains")
+}
+
+// One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is
+// written before anything is sent, so a pass that runs twice, or on two servers, sends once.
+model RivalNotice {
+  userId    String    @map("user_id")
+  kind      String // daily | weekly
+  period    DateTime  @db.Date
+  tenantId  String    @map("tenant_id")
+  data      Json
+  emailedAt DateTime? @map("emailed_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, kind, period])
+  @@map("rival_notices")
+}
+
+// A rival pass that finished: one row per kind, campus ('*' for all) and period.
+model RivalRun {
+  kind     String
+  scope    String
+  period   DateTime @db.Date
+  finished DateTime @default(now())
+
+  @@id([kind, scope, period])
+  @@map("rival_runs")
 }
 
 // Append-only ticket ledger (DB triggers reject UPDATE/DELETE). Every balance change is one row, and
@@ -1102,16 +1136,16 @@ model QuadRules {
 // `refills` holds one [spentAtMs, backAtMs] pair per spent charge that is not back yet. Each pair is
 // written when its charge is spent and never rewritten: charges come back independently.
 model QuadPlayerState {
-  canvasId        String    @map("canvas_id")
-  userId          String    @map("user_id")
-  tenantId        String    @map("tenant_id")
-  refills         Json      @default("[]")
-  spentAt         DateTime? @map("spent_at")
-  placements      Int       @default(0)
-  powerups        String[]
-  freeAt          DateTime? @map("free_at")
-  supplyEventId   String?   @map("supply_event_id")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  canvasId      String    @map("canvas_id")
+  userId        String    @map("user_id")
+  tenantId      String    @map("tenant_id")
+  refills       Json      @default("[]")
+  spentAt       DateTime? @map("spent_at")
+  placements    Int       @default(0)
+  powerups      String[]
+  freeAt        DateTime? @map("free_at")
+  supplyEventId String?   @map("supply_event_id")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1123,16 +1157,16 @@ model QuadPlayerState {
 
 // A block closed to painting for a while. Rows are kept after they end: the relock rule reads them.
 model QuadShield {
-  id        String   @id @default(cuid())
-  tenantId  String   @map("tenant_id")
-  canvasId  String   @map("canvas_id")
-  userId    String   @map("user_id")
-  x         Int
-  y         Int
-  w         Int
-  h         Int
-  startsAt  DateTime @map("starts_at")
-  endsAt    DateTime @map("ends_at")
+  id       String   @id @default(cuid())
+  tenantId String   @map("tenant_id")
+  canvasId String   @map("canvas_id")
+  userId   String   @map("user_id")
+  x        Int
+  y        Int
+  w        Int
+  h        Int
+  startsAt DateTime @map("starts_at")
+  endsAt   DateTime @map("ends_at")
 
   canvas Canvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)

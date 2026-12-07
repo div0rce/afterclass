@@ -2,7 +2,7 @@
 // This is the private view (tickets, consents, invite code). It never includes the email address
 // or the phone number: the client only learns WHETHER a phone is verified.
 import type { FastifyPluginAsync } from 'fastify';
-import type { domain, platform as contracts } from '@quad/core';
+import { platform as contracts, type domain } from '@quad/core';
 import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, requireAccount, toCard } from './http.js';
@@ -32,6 +32,7 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
     onboarded: row.onboarded,
     phoneVerified: row.phoneVerified,
     consents: { smsMarketing: row.smsMarketing, releaseEmail: row.releaseEmail },
+    mail: row.mail,
     privacy: {
       profileVisibility: row.profileVisibility as contracts.ProfileVisibility,
       friendRequestPolicy: row.friendRequestPolicy as contracts.FriendRequestPolicy,
@@ -59,6 +60,7 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
       const patch: {
         handle?: string; displayName?: string | null; bio?: string | null; profileVisibility?: string;
         friendRequestPolicy?: string; activityVisibility?: string; releaseEmail?: boolean;
+        mail?: Partial<contracts.MailSwitches>;
       } = {};
 
       if (input['handle'] !== undefined) {
@@ -107,6 +109,19 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
           if (typeof c['releaseEmail'] !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Consent must be true or false.');
           patch.releaseEmail = c['releaseEmail'];
         }
+      }
+
+      // Rival and weekly mail are on by default; each switch turns one off or back on.
+      const mail = input['mail'];
+      if (mail !== undefined) {
+        const m = (mail && typeof mail === 'object' && !Array.isArray(mail) ? mail : null) as Record<string, unknown> | null;
+        const changes: Partial<Record<(typeof contracts.MAIL_SWITCHES)[number], boolean>> = {};
+        for (const [key, value] of Object.entries(m ?? { bad: true })) {
+          const known = contracts.MAIL_SWITCHES.find((k) => k === key);
+          if (!known || typeof value !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Unknown email setting.');
+          changes[known] = value;
+        }
+        patch.mail = changes;
       }
 
       const result = await platform.repo.accounts.update(account.userId, patch, platform.now());

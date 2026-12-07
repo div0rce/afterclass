@@ -11,6 +11,7 @@ declare module 'fastify' {
     quad?: Game;
     /** Take every timed step that is due (event steps, closing ended guild weeks). Present when the platform layer is. */
     runEvents?: () => Promise<void>;
+    runRivals?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */
