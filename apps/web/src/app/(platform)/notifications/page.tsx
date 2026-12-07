@@ -69,6 +69,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'ambassador.declined': (d) => ({ room: 'ambassadors', text: `Your ambassador application for ${termName(d)} was not accepted`, href: '/ambassadors' }),
   'ambassador.removed': (d) => ({ room: 'ambassadors', text: `Your ambassadorship for ${termName(d)} was ended by staff`, href: '/ambassadors' }),
   'ambassador.signup': (d) => ({ room: 'ambassadors', icon: 'crown', text: `A student you brought played${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/ambassadors' }),
+  'plus.grant': (d) => ({ room: 'plus', icon: 'plus', text: `Your Afterclass+ month is paid${d['item'] ? `. You got ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/plus' }),
   'invite.goal': (d) => ({ room: 'invite', text: `Invite goal reached. Your reward is unlocked${tickets(d)}`, href: '/invite' }),
   'event.started': (d) => ({ room: 'events', text: `${eventOf(d)} has started. You are in`, href: eventPage(d) }),
   'event.results': (d) => ({

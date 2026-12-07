@@ -47,7 +47,8 @@ export default function TermsPage(): React.ReactElement {
           <li>Profiles, friends, guilds and events are seen only by signed-in players at your own school.</li>
           <li>
             You must be at least 13 years old. If you&apos;re under 18, you need a parent&apos;s or guardian&apos;s
-            permission. We don&apos;t check your age; by signing in, you confirm this.
+            permission. We don&apos;t check your age; by signing in, you confirm this. Afterclass+, the paid
+            subscription, is for 18 or older only (<a href="#plus">§6a</a>).
           </li>
           <li>
             One person, one account. Two addresses for the same mailbox are still one person. Where we offer texts,
@@ -134,8 +135,9 @@ export default function TermsPage(): React.ReactElement {
             a guild.
           </li>
           <li>
-            <strong>Tickets have no cash value.</strong> You can&apos;t buy them, sell them, give them to another player
-            or cash them out. Afterclass takes no money at all: events are free and have no cash prizes.
+            <strong>Tickets have no cash value.</strong> You can&apos;t buy them on their own, sell them, give them to
+            another player or cash them out. The only thing Afterclass sells is Afterclass+ (<a href="#plus">§6a</a>),
+            which includes tickets each month. Events are free and have no cash prizes.
           </li>
           <li>
             Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
@@ -150,6 +152,56 @@ export default function TermsPage(): React.ReactElement {
           <li>
             Staff may grant or remove tickets, or refund a purchase (which takes the item back), with a reason you can
             see in your ticket history. A balance never goes below zero.
+          </li>
+        </ul>
+
+        <h2 id="plus">6a. Afterclass+, the paid subscription</h2>
+        <ul>
+          <li>
+            <strong>What it is.</strong> Afterclass+ is an optional monthly subscription. Each month you pay for brings
+            the tickets shown on the <a href="/plus">Afterclass+ page</a> (500 today), added on the day the payment goes
+            through; the Plus frame with your first paid month, yours to keep; a Plus badge on your profile while you
+            subscribe; and no ads, once Afterclass shows any. It never buys an advantage in a game: no cooldown, charge,
+            power-up, placement, event benefit or ranking changes. Tickets that come with it are recorded as bought,
+            and can never open a random reward.
+          </li>
+          <li>
+            <strong>18 or older.</strong> You must be 18 or older to subscribe. Checkout asks you to confirm it every
+            time and records when you did. Everything free on Afterclass stays free at any age.
+          </li>
+          <li>
+            <strong>Price and renewal.</strong> The price is shown on the Afterclass+ page and again at checkout before
+            you pay: $4.99 a month today, in US dollars, plus any sales tax shown at checkout.{' '}
+            <strong>It renews automatically</strong> every month, on the day of the month you subscribed, at the same
+            price and on the same payment method, until you cancel. A new price applies only to new subscriptions,
+            unless we email you at least 30 days before it applies to yours; you can cancel before then.
+          </li>
+          <li>
+            <strong>Who sells it.</strong> Payment is taken by Stripe, shown at checkout and on receipts as Link, which
+            is the merchant of record (the reseller) for the sale: it charges you, collects any sales tax and sends your
+            receipts. Its terms for buyers also apply. Afterclass never sees your card.
+          </li>
+          <li>
+            <strong>Cancelling.</strong> Cancel any time from the Afterclass+ page: <strong>Manage subscription</strong>{' '}
+            opens Stripe&apos;s page, where cancelling takes two clicks. No email, call or chat is needed. Cancelling
+            stops the next renewal; you keep Afterclass+ until the end of the month you paid for, and you keep the frame
+            and every ticket you received. You can also manage it from your Stripe receipt or at link.com.
+          </li>
+          <li>
+            <strong>Refunds.</strong> A month that has started isn&apos;t refunded when you cancel; you keep it to the
+            end. If you were charged by mistake (twice, after cancelling, or for a month Afterclass+ didn&apos;t work),
+            email {mail} within 30 days and we refund it through Stripe. Nothing here limits refund rights the law gives
+            you.
+          </li>
+          <li>
+            <strong>Failed payments.</strong> If a renewal payment fails, Stripe tries again over the following days.
+            Afterclass+ is paused until a payment goes through, and ends if none does. Nothing extra is charged for a
+            retry.
+          </li>
+          <li>
+            <strong>If it ends on our side.</strong> If we stop offering Afterclass+, or close Afterclass, we cancel every
+            subscription so nothing renews and refund the unused part of the current month. If we ban your account for
+            breaking these Terms, we cancel your subscription so nothing renews; the current month isn&apos;t refunded.
           </li>
         </ul>
 
@@ -252,12 +304,13 @@ export default function TermsPage(): React.ReactElement {
           You can stop using Afterclass at any time and ask us to delete your account (see the{' '}
           <a href="/privacy">Privacy Policy</a>). We may suspend or end access for anyone who breaks these Terms.
           Pixels already placed stay part of the canvas and its archive, and Workshop items you sold stay with their
-          buyers. After deletion they are no longer linked to your handle.
+          buyers. After deletion they are no longer linked to your handle. Deleting an account with Afterclass+ cancels
+          the subscription first, so nothing renews.
         </p>
 
         <h2>12. No warranty</h2>
         <p>
-          Afterclass is a free, best-effort student project provided <strong>&quot;as is&quot;</strong>. We don&apos;t
+          Afterclass is a best-effort student project, free to play, provided <strong>&quot;as is&quot;</strong>. We don&apos;t
           promise it will always be available, error-free, or that canvases, tickets, items or other data will never
           be lost, though we take backups and try hard. Games may open, end or change.
         </p>
@@ -266,7 +319,7 @@ export default function TermsPage(): React.ReactElement {
         <p>
           To the fullest extent the law allows, the operator is not liable for any indirect, incidental, or
           consequential damages arising from your use of Afterclass. The operator&apos;s total liability for any claim
-          is limited to $0, since the service is free. Tickets and items have no monetary value, so losing them
+          is limited to what you paid for Afterclass+ in the 12 months before it ($0 if you never subscribed). Tickets and items have no monetary value, so losing them
           (through moderation, a mistake, a rollback or the service ending) is not compensated. Some places don&apos;t
           allow these limits, so they may not apply to you.
         </p>

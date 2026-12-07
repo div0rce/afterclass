@@ -1,0 +1,183 @@
+# Payments: Afterclass+
+
+> Owner: Afterclass. Decisions: ADR-0013 (what may be sold), ADR-0015 (the line every paid surface is
+> built to). Code: `apps/api/src/platform/plus.ts` (routes), `apps/api/src/platform/stripe.ts` (the only
+> file that talks to Stripe), `packages/db/src/platform/plus.ts` (storage, the monthly grant, counts),
+> `apps/web/src/platform/plus.tsx` (the `/plus` page). Terms: `TERMS.md` §6a. Privacy: `PRIVACY.md`.
+
+## 1. What it is
+
+Afterclass+ is a monthly subscription, auto-renewing, priced by one Stripe Price (US$4.99 a month at
+launch). Each paid month brings:
+
+| Perk | How | Where |
+| --- | --- | --- |
+| Tickets | 500 per paid billing period, through the ledger (kind `plus.grant`) | `rewards.plus.tickets` |
+| The Plus frame | granted with the first paid period; kept after the subscription ends | `rewards.plus.itemId` (`frm_plus`) |
+| A Plus badge on the profile | `PlayerProfile.plus` while `isPlus` is true | `apps/api/src/platform/profile.ts` |
+| No ads | `seesAds(isPlus)` in `@quad/core`; there are no ads yet, and every future ad surface calls it first | `packages/core/src/platform/plus.ts` |
+
+Nothing here changes a rule of play (ADR-0013 §2 item 7): game code never reads `isPlus`. Tickets from
+`plus.grant` are bought, not earned; when random rewards exist they refuse them (ADR-0013 §2 item 8).
+
+## 2. Stripe, as merchant of record
+
+Afterclass uses **Stripe Managed Payments**: Stripe (shown to buyers as Link) is the merchant of
+record. It charges the buyer, collects and files sales tax, sends receipts and handles disputes.
+Managed Payments works **only** with Stripe-hosted Checkout and Payment Links, so:
+
+- every purchase is a Checkout Session in `subscription` mode with `managed_payments[enabled]=true`;
+- there is no card form, Elements or Payment Intent anywhere in Afterclass, and Afterclass never sees a
+  card, a billing address or the buyer's name;
+- Adaptive Pricing is always on, so Checkout may show the price in the buyer's currency.
+
+The API calls Stripe's REST API with `fetch` (form-encoded, `Authorization: Bearer <key>`); there is no
+Stripe SDK. Nothing pins `Stripe-Version`: the account's default API version answers, and
+`parseSubscription` reads the billing period from either place Stripe has kept it (on the subscription
+before API version 2025-03-31, on its items since) and the invoice's subscription from either place
+(`parent.subscription_details.subscription` since that version, `subscription` before).
+
+## 3. The flow
+
+```
+/plus  ── POST /api/v1/plus/checkout {adult:true} ──▶ Stripe Checkout (hosted)
+  ▲                                                        │ pays
+  │                                                        ▼
+  └──── success_url /plus?checkout=done ◀──────── Stripe ──┤
+                                                           │ webhook events
+        POST /api/v1/plus/webhook ◀────────────────────────┘
+          verify signature → claim event id → GET /v1/subscriptions/{id} → store → pay the month once
+```
+
+1. `GET /api/v1/plus` shows the price **read from Stripe** (`GET /v1/prices/{STRIPE_PRICE_PLUS_MONTHLY}`,
+   kept ten minutes), the perks and the player's subscription. If Stripe is not configured, or the
+   price cannot be read, `open` is false and the page says subscriptions are not open yet.
+2. The player ticks **I am 18 or older** (§4) and presses Subscribe. Next to the button, before paying,
+   the page states the price, that it renews automatically every month at that price until cancelled,
+   that tax shown at checkout may be added, and that cancelling is the Manage subscription button on the
+   same page and keeps Plus to the end of the paid month (ADR-0015 rules 2 and 3).
+3. `POST /api/v1/plus/checkout` creates the session with `client_reference_id` and
+   `metadata.user_id` = the account id, `subscription_data.metadata.user_id` = the account id (so every
+   later event about the subscription names the player), and `customer` = the player's Stripe customer
+   if they had one before. It answers `{url}`; the page sends the browser there.
+4. Stripe sends events to the webhook (§5). The page, back on `/plus?checkout=done`, says the payment
+   can take a minute to show and offers to check again.
+
+Refused before Stripe is called: not signed in (401), not configured or no readable price (503), the
+18+ box not ticked (403 for `adult: false`, 422 for no answer), a load-test account (403), already a
+subscriber (409). A Stripe failure is 502 "Nothing was charged".
+
+## 4. The 18+ gate (milestone 25)
+
+Paid features are 18+ (ADR-0013 §2 item 10). The checkout form has a required checkbox; the API
+refuses any request without `adult: true`. A yes is stored as `User.adultAttestedAt` (the time of the
+latest confirmation) before the session is created, and is asked again on every checkout. A "no" is
+refused and **not stored**: Afterclass does not keep a record that a player is a minor. Nothing that is
+free becomes paid-only for anyone.
+
+## 5. The webhook
+
+`POST /api/v1/plus/webhook`, in a plugin of its own so its body arrives as the exact bytes Stripe signed
+(up to 1 MiB; the rest of the API caps bodies at 16 KiB).
+
+1. **Signature.** `Stripe-Signature` is `t=<unix seconds>,v1=<hex>[,v1=…][,v0=…]`. The expected
+   signature is HMAC-SHA256 of `"<t>.<raw body>"` keyed by `STRIPE_WEBHOOK_SECRET`; any `v1` entry
+   matching (constant-time) passes, `v0` (sandbox) is ignored, and `t` must be within 300 seconds of now,
+   either way. Anything else is 400 and nothing is stored.
+2. **Which events.** `checkout.session.completed`, `customer.subscription.*` and `invoice.*` are
+   handled; any other type is acknowledged and ignored.
+3. **Idempotent per event id.** The event id is inserted into `stripe_events`; one already there is
+   acknowledged and skipped. If handling fails, the id is removed again so Stripe's retry is processed.
+4. **The event is a prompt, Stripe is the truth.** The handler finds the subscription id in the event,
+   reads the subscription fresh from Stripe (`GET /v1/subscriptions/{id}`) and stores it as Stripe has it
+   now. Events that arrive late or out of order therefore cannot roll a subscription back. If Stripe does
+   not answer, the webhook answers 503 and Stripe retries.
+5. **Store.** `plus_subscriptions` keeps, per Stripe subscription: the player, the customer id, Stripe's
+   status, the current period's start and end, and whether it ends at the period's close
+   (`cancel_at_period_end`, or `cancel_at` for flexible billing). A subscription naming no account here is
+   logged and ignored.
+6. **The monthly grant.** When the stored status is `active` and the period has not ended, the player is
+   paid `rewards.plus.tickets` on ledger key `plus:grant:<subscription id>:<period start>` and, once ever,
+   the Plus frame, with a `plus.grant` notification. The key makes it one grant per paid period however
+   many events mention it. A renewal is a new period start, so it pays again; a renewal that fails
+   (`past_due`) pays nothing until Stripe's retry succeeds. A load-test account is stored but never paid.
+
+## 6. Entitlement and cancelling
+
+`isPlus(user)` (`apps/api/src/platform/plus.ts`, `repo.plus.isPlus`) is true when any of the player's
+subscriptions has status `active` or `trialing` **and** its current period ends after now. `past_due`,
+`unpaid`, `canceled`, `incomplete` and `paused` are not entitled. A cancelled subscription stays entitled
+to the end of the month paid for, because Stripe keeps it `active` with `cancel_at_period_end` until then.
+
+**Cancel is as easy as subscribe** (ADR-0015 rule 3): the **Manage subscription** button sits on the same
+`/plus` page. `POST /api/v1/plus/portal` creates a Stripe Customer Portal session for the player's own
+customer and the browser goes there: cancel is two clicks, with no call, chat or email. The portal also
+changes the card and lists receipts. Buyers can also manage the subscription from Link.
+
+## 7. Counts on the staff desk
+
+`GET /api/v1/staff/plus` (admins, their own university; the desk room `/admin/plus`) shows: subscribed
+now, of those cancelling, payment failing (`past_due`), and ever subscribed. Each player counts once, by
+their latest subscription; members of the university only; **load-test accounts are never counted**
+(`realPlayer`). No name or payment detail is shown.
+
+## 8. Setup the owner does in Stripe
+
+Do it first in a **sandbox** (test mode), with test keys, then repeat in live mode.
+
+1. **Product and price.** Product "Afterclass+", one recurring Price: US$4.99, monthly. Copy the price id
+   (`price_…`) into `STRIPE_PRICE_PLUS_MONTHLY`. Managed Payments must be enabled for the account (done
+   2026-12-06, ADR-0013 §3).
+2. **Customer Portal** (Settings > Billing > Customer portal): turn on *Cancel subscriptions*, set it to
+   cancel **at the end of the billing period**, and leave any cancellation-deflection offers **off** (one
+   truthful screen at most, ADR-0015 rule 3). Turn on updating the payment method and invoice history.
+   Set the default return link to `https://afterclass.lol/plus`.
+3. **Webhook endpoint** (Developers > Webhooks > Add endpoint): URL
+   `https://afterclass.lol/api/v1/plus/webhook`, events `checkout.session.completed`,
+   `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
+   `invoice.paid` and `invoice.payment_failed`. Copy its signing secret (`whsec_…`) into
+   `STRIPE_WEBHOOK_SECRET`. If Cloudflare's bot protection challenges the request, add a rule that skips
+   it for that path: Stripe cannot answer a challenge.
+4. **API key.** A secret key, or better a restricted key with write access to Checkout Sessions and
+   Customer Portal sessions and read access to Subscriptions and Prices, into `STRIPE_SECRET_KEY`.
+5. Restart the API. Its log says `Afterclass+ is on (Stripe test mode).` (or `live mode`).
+
+**Test mode end to end:** with sandbox keys, subscribe on `/plus` with Stripe's test card
+`4242 4242 4242 4242`, any future date and any CVC; the page shows the subscription within seconds and
+the ledger has one `plus.grant`. Cancel from Manage subscription and check the page says it ends at the
+period's close. `stripe trigger` and the Dashboard's *Send test event* also reach the webhook. Locally,
+`stripe listen --forward-to localhost:3001/api/v1/plus/webhook` prints a `whsec_…` to use as the secret.
+
+## 9. Environment
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `STRIPE_SECRET_KEY` | unset | Secret. `sk_test_…`/`rk_test_…` in a sandbox, `sk_live_…`/`rk_live_…` live. API only; the web app never sees it |
+| `STRIPE_WEBHOOK_SECRET` | unset | Secret. The webhook endpoint's signing secret |
+| `STRIPE_PRICE_PLUS_MONTHLY` | unset | The monthly Price id. The amount shown comes from Stripe, never from config |
+
+All three must be set, or Afterclass+ is off: the page says subscriptions are not open and the checkout,
+portal and webhook routes answer 503. Ticket and frame amounts are in the rewards table
+(`AFTERCLASS_REWARDS_FILE`, `plus.tickets`, `plus.itemId`).
+
+## 10. Tests
+
+- `apps/api/src/platform/stripe.test.ts`: the signature (good, several `v1`, `v0` ignored, wrong secret,
+  changed body, stale and future timestamps, garbage), both subscription shapes, cancel in either billing
+  mode, the subscription id of each event kind, and the exact Checkout Session parameters.
+- `apps/api/src/__tests__/platform-plus.integration.test.ts` (a fake Stripe): 503 everywhere without keys
+  and with an unreadable price; the price follows Stripe; the 18+ refusal stores nothing; the attestation
+  is stored with its time; signature refusals store nothing; replays of an event id and other events about
+  the same period pay once; renewals pay again; a failed renewal pays nothing and is not entitled; cancel
+  keeps it to the period end; a late older event cannot revive a cancelled one; a Stripe outage is retried;
+  load-test accounts cannot subscribe, are never paid and are never counted; the profile badge; the portal;
+  staff counts.
+- `platform-economy.integration.test.ts` "payments do not exist" still holds: tickets cannot be bought on
+  their own, cashed out or sent (ADR-0013 §2 item 9).
+
+## Document control
+
+- **Grounded in:** ADR-0013, ADR-0015; Stripe's documentation for Managed Payments, Checkout Sessions,
+  the Customer Portal and manual webhook signature verification (read 2026-12-06).
+- **Changes with:** `TERMS.md` §6a and `/terms`; `PRIVACY.md` and `/privacy`; `API.md`; `ECONOMY.md`;
+  `OPERATIONS.md` §9c.

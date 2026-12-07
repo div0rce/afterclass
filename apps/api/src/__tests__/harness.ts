@@ -10,6 +10,7 @@ import { InMemoryVerificationStore } from '../auth/verification-store.js';
 import type { MailMessage } from '../auth/mail.js';
 import { inviteSignIn } from '../platform/invites.js';
 import { mergeRewards } from '../platform/rewards.js';
+import type { Payments } from '../platform/platform.js';
 import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.js';
 import { createTexts, type Texts } from '../platform/texts/service.js';
 import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
@@ -35,8 +36,8 @@ export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   try {
-    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list, the growth counters and the rival pass markers stand alone.
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters","rival_runs" CASCADE');
+    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list, the growth counters, the rival pass markers and handled Stripe events stand alone.
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters","rival_runs","stripe_events" CASCADE');
   } finally {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
@@ -106,7 +107,7 @@ export const SITE_URL = `http://${PLATFORM_HOST}`;
  * `cooldownMs`, `dynamicCooldown` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -148,6 +149,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
       mail,
       siteUrl: SITE_URL,
       ...(over.hashSecret === null ? {} : { hashSecret: 'test-only-key-for-hashing-school-request-addresses' }),
+      ...(over.payments ? { payments: over.payments } : {}),
     },
     authRateLimit: { limit: 10_000, windowSec: 60 },
   });

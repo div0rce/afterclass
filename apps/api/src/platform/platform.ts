@@ -3,9 +3,19 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { PlacementRepository, PlatformRepository } from '@quad/db';
 import type { MailTransport } from '../auth/mail.js';
 import type { RewardsConfig } from './rewards.js';
+import type { StripeClient } from './stripe.js';
 import type { Texts } from './texts/service.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+
+/** Afterclass+ through Stripe (docs/PAYMENTS.md). Absent: subscriptions are not open (503). */
+export interface Payments {
+  readonly stripe: StripeClient;
+  /** The monthly price, `STRIPE_PRICE_PLUS_MONTHLY`. */
+  readonly priceId: string;
+  /** The webhook endpoint's signing secret, `STRIPE_WEBHOOK_SECRET`. */
+  readonly webhookSecret: string;
+}
 
 export interface Platform {
   readonly repo: PlatformRepository;
@@ -29,4 +39,5 @@ export interface Platform {
   readonly siteUrl: string;
   /** Keys the hashes of school-request addresses. Absent: school requests are refused. */
   readonly hashSecret?: string;
+  readonly payments?: Payments;
 }

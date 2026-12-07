@@ -40,7 +40,7 @@ import csrfPlugin from './plugins/csrf.js';
 import type { PlatformRepository } from '@quad/db';
 import { DEV_PLATFORM_HOST } from '@quad/config';
 import { NullMailTransport, type MailTransport } from './auth/mail.js';
-import type { Platform } from './platform/platform.js';
+import type { Payments, Platform } from './platform/platform.js';
 import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
@@ -59,6 +59,7 @@ import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
+import { makePlusRoutes, makePlusWebhookRoutes } from './platform/plus.js';
 import { recordPlay } from './platform/play.js';
 import { makeWorkshopRoutes } from './platform/workshop.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
@@ -107,6 +108,8 @@ export interface BuildAppOptions {
     readonly hashSecret?: string;
     /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
     readonly texts?: Texts;
+    /** Afterclass+ through Stripe. Left out, subscriptions are "not open": every money route answers 503. */
+    readonly payments?: Payments;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -213,6 +216,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       mail: opts.platform.mail ?? new NullMailTransport(),
       siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
+      ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
     };
     // "Is this player here right now" is what keeps a reminder from reaching someone mid-game.
     app.addHook('onRequest', async (request) => {
@@ -265,6 +269,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeTextRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));
+    await app.register(makePlusRoutes(platform));
+    await app.register(makePlusWebhookRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {

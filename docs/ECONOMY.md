@@ -61,6 +61,7 @@ override and restart the API. A file that cannot be read falls back to the defau
 | A prize in a free event | `event.prize` | set per finishing place on each event by an admin, up to 100,000 a player | — (`EVENTS.md` §6) |
 | A daily task reached, once per task per campus day | `streak.daily` | 15 to 60 by task; three drawn a day from a pool of six | `retention.dailies`, `retention.dailiesPerDay` |
 | First play 7 or more campus days after the last one, once per absence, at most every 30 days | `streak.comeback` | 150 | `retention.comeback`, `retention.comebackAfterDays`, `retention.comebackCooldownDays` |
+| A paid month of Afterclass+, once per billing period (bought, not earned: it can never open a random reward, ADR-0013 §2 item 8) | `plus.grant` | 500 | `plus.tickets` (`PAYMENTS.md` §5) |
 | Staff grant | `adjustment` | any, up to 100,000 a time | — |
 | Refund of a purchase | `shop.refund` | what was paid | — |
 
@@ -128,6 +129,7 @@ what it refers to (`refType`, `refId`) and a short memo shown in the player's hi
 | Daily task | `daily:<campus day>:<goal>` | One payment per task per campus day, however often the plays that reach it are reported or race. |
 | Comeback bonus | `comeback:<last day played before the absence>` | One bonus per absence. The streak row also records the day it was paid, which enforces the 30-day spacing. |
 | Streak freeze | `freeze:<Idempotency-Key header>` | A retried purchase charges once and answers with the first balance. |
+| Afterclass+ month | `plus:grant:<Stripe subscription id>:<period start, ISO>` | One grant per paid billing period, however many Stripe events mention it or retry. |
 | Ambassador bonus | `ambassador:signup:<invited user id>` | One bonus per student brought in, however their first plays race. |
 | Event prize | `event:<event>:<entry>` | One prize per player per entry, however often results are made final. A guild entry pays each member of its roster under the same key. |
 

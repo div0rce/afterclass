@@ -16,6 +16,8 @@ import { loadRewards } from './platform/rewards.js';
 import { DEFAULT_TEXTS_CONFIG, loadTextsConfig } from './platform/texts/rules.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
 import { LogTextTransport, TelnyxTransport, type TextTransport } from './platform/texts/transport.js';
+import { StripeRest } from './platform/stripe.js';
+import type { Payments } from './platform/platform.js';
 import { RedisRateLimiter } from './rate-limit/rate-limiter.js';
 import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
@@ -139,6 +141,19 @@ function buildRuntimeMailTransport(config: MailRuntimeConfig): MailRuntimeSelect
     delivers: false,
     warning: `No mail provider is configured: email verification links are NOT delivered.${unsupportedProvider}${missingConfig}`,
   };
+}
+
+/**
+ * Afterclass+ (docs/PAYMENTS.md) opens only when the secret key, the webhook signing secret and the
+ * monthly price are all set. Otherwise every money route answers 503 and the page says it is not open.
+ */
+export function loadPayments(env: Record<string, string | undefined>): { payments?: Payments; note: string } {
+  const secretKey = env['STRIPE_SECRET_KEY']?.trim();
+  const webhookSecret = env['STRIPE_WEBHOOK_SECRET']?.trim();
+  const priceId = env['STRIPE_PRICE_PLUS_MONTHLY']?.trim();
+  if (!secretKey || !webhookSecret || !priceId) return { note: 'Afterclass+ is off: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PLUS_MONTHLY are not all set.' };
+  const mode = secretKey.startsWith('sk_live_') || secretKey.startsWith('rk_live_') ? 'live' : 'test';
+  return { payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret }, note: `Afterclass+ is on (Stripe ${mode} mode).` };
 }
 
 export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<RuntimeApp> {
@@ -281,6 +296,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     });
   }
 
+  const payments = loadPayments(process.env);
   const app = await buildApp({
     logger: opts.logger ?? true,
     trustProxy: TRUST_PROXY,
@@ -295,6 +311,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
             ...(platformMail ? { mail: platformMail } : {}),
             ...(SIGN_IN_BASE_URL ? { siteUrl: SIGN_IN_BASE_URL } : {}),
             ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
+            ...(payments.payments ? { payments: payments.payments } : {}),
           },
         }
       : {}),
@@ -337,6 +354,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   }
   textsWarn = (message, err) => app.log.warn({ err }, message);
   if (textsNote) app.log.info(textsNote);
+  if (platformRepo) app.log.info(payments.note);
 
   const quad = app.quad;
   const dispatcher = texts?.available ? texts : undefined;
