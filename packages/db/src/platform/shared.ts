@@ -37,7 +37,10 @@ export const realPlayer = (column: string): Prisma.Sql =>
  * ponytail: folds those cells on every read; record the popped id on the rollback event if they grow large.
  */
 export async function rolledBackPlacementIds(conn: Conn, scope: { canvasId: string } | { tenantId: string }): Promise<string[]> {
-  const inScope = 'canvasId' in scope ? Prisma.sql`r.canvas_id = ${scope.canvasId}` : Prisma.sql`r.tenant_id = ${scope.tenantId}`;
+  // By canvas either way, so the (canvas_id, type, created_at) index finds the rollbacks; tenant_id alone would scan the campus's whole log.
+  const inScope = 'canvasId' in scope
+    ? Prisma.sql`r.canvas_id = ${scope.canvasId}`
+    : Prisma.sql`r.canvas_id IN (SELECT c.id FROM "Canvas" c WHERE c."tenantId" = ${scope.tenantId})`;
   const events = await conn.$queryRaw<Array<{ id: string; cell: string; type: string; newColor: number | null }>>`
     SELECT e.id, e.canvas_id || ':' || e.x || ',' || e.y AS cell, e.type, e.new_color AS "newColor"
     FROM pixel_events e

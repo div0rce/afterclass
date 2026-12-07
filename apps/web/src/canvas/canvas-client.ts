@@ -32,6 +32,8 @@ export interface CanvasClientOptions {
   readonly onUpdate: (buffer: CanvasBuffer, context: CanvasUpdateContext) => void;
   /** Called after a placement delta is actually reflected in the buffer. */
   readonly onPlacement?: (message: ws.PixelPlaced, context: CanvasUpdateContext) => void;
+  /** A moderator rolled back a pixel or a region: placements shown elsewhere may be gone (docs/MODERATION.md §9). */
+  readonly onRollback?: (context: CanvasUpdateContext) => void;
   /** An event was announced or called off, a shield went up, or the rules changed (docs/WEBSOCKETS.md). */
   readonly onGame?: (message: GameMessage) => void;
   /** Backoff before a reconnect attempt (ms). Default 1000. */
@@ -293,6 +295,7 @@ export class CanvasClient {
       return;
     }
     if (message.type === 'RegionRolledBack') {
+      this.#opts.onRollback?.({ palette: this.#palette });
       // A region changed at once — resync the snapshot. Queue deltas during the refetch (clear the
       // loaded flag) so none are lost or applied to the stale buffer; the watermark dedupes the rest.
       if (this.#snapshotLoaded && !this.#stopped) {
@@ -340,6 +343,7 @@ export class CanvasClient {
     if (applied && message.type === 'PixelPlaced') {
       this.#opts.onPlacement?.(message, { palette: this.#palette });
     }
+    if (applied && message.type === 'PixelRolledBack') this.#opts.onRollback?.({ palette: this.#palette });
     return applied;
   }
 
