@@ -1,0 +1,11 @@
+[Unit]
+Description=UCompute local inference for the Quad API (docs/UCOMPUTE.md)
+[Service]
+Environment=UCOMPUTE_HOME=%h/quad/ucompute
+# Loopback only, and no --network / --serve-peers: nothing reaches it from off the host and it never
+# forwards a request to a paired device.
+ExecStart=%h/quad/bin/ucompute serve --host 127.0.0.1 --port 8192 --max-concurrent 2
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target
