@@ -176,12 +176,19 @@ export interface Turn {
  * Among equal scores it keeps the first found, picking pits from 1 up, as the source does. A board
  * seen twice is solved once (the same stones reached by two orders of picks).
  */
-export function solveTurn(board: Board): Turn {
+const OVER_BUDGET = new RangeError('The search went past its budget.');
+
+/**
+ * As above; `budget` caps the positions searched and throws a RangeError past it, so a caller on a
+ * request path can pass over a board that would take seconds.
+ */
+export function solveTurn(board: Board, budget = Infinity): Turn {
   const memo = new Map<string, Turn>();
   const go = (b: Board): Turn => {
     const key = b.join(',');
     const hit = memo.get(key);
     if (hit) return hit;
+    if (memo.size >= budget) throw OVER_BUDGET;
     let best: Turn | null = null;
     for (const pit of legalPits(b, 0)) {
       const s = sow(b, 0, pit);
@@ -196,12 +203,13 @@ export function solveTurn(board: Board): Turn {
 }
 
 /** The fewest stones any complete turn from this board can bank. */
-export function worstTurn(board: Board): number {
+export function worstTurn(board: Board, budget = Infinity): number {
   const memo = new Map<string, number>();
   const go = (b: Board): number => {
     const key = b.join(',');
     const hit = memo.get(key);
     if (hit !== undefined) return hit;
+    if (memo.size >= budget) throw OVER_BUDGET;
     let worst = Infinity;
     for (const pit of legalPits(b, 0)) {
       const s = sow(b, 0, pit);
@@ -249,23 +257,34 @@ export interface ChainPuzzle {
 /** A puzzle must need at least this many picks to solve, so the best line is a chain. */
 export const CHAIN_MIN_PICKS = 3;
 const CHAIN_TRIES = 64;
+/** Positions one draw may search before it is passed over: the slowest kept draw stays in milliseconds. */
+export const CHAIN_BUDGET = 20_000;
 
 /**
  * The Daily Chain for a day: the same board for everyone, from a hash of the date. Each pit gets 1 to
  * 7 stones; a draw is kept when its best line takes at least `CHAIN_MIN_PICKS` picks and every
- * complete turn banks at least one stone (so every finished attempt counts as a play).
+ * complete turn banks at least one stone (so every finished attempt counts as a play). A draw whose
+ * search passes `CHAIN_BUDGET` is passed over too: the API builds the day on a request.
  */
 export function chainPuzzle(day: string): ChainPuzzle {
   let last: ChainPuzzle | null = null;
   for (let k = 0; k < CHAIN_TRIES; k += 1) {
     const rnd = seeded(hash(`avalanche:${day}:${k}`));
     const board = Array.from({ length: CUPS }, (_, cup) => (cup === STORE[0] || cup === STORE[1] ? 0 : 1 + Math.floor(rnd() * 7)));
-    const turn = solveTurn(board);
-    last = { day, board, best: turn.score, solution: turn.picks };
-    if (turn.picks.length >= CHAIN_MIN_PICKS && worstTurn(board) >= 1) return last;
+    let turn: Turn;
+    try {
+      turn = solveTurn(board, CHAIN_BUDGET);
+      last = { day, board, best: turn.score, solution: turn.picks };
+      if (turn.picks.length >= CHAIN_MIN_PICKS && worstTurn(board, CHAIN_BUDGET) >= 1) return last;
+    } catch (err) {
+      if (err !== OVER_BUDGET) throw err;
+    }
   }
   // ponytail: never reached for any day the tests sweep; kept so a freak date still has a puzzle.
-  return last as ChainPuzzle;
+  if (last) return last;
+  const board = openingBoard();
+  const turn = solveTurn(board);
+  return { day, board, best: turn.score, solution: turn.picks };
 }
 
 export interface ChainReplay {

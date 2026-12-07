@@ -107,11 +107,21 @@ describe('the Daily Chain', () => {
       expect(p.solution.length).toBeGreaterThanOrEqual(a.CHAIN_MIN_PICKS);
       expect(a.worstTurn(p.board)).toBeGreaterThanOrEqual(1);
       expect(a.replayChain(p.board, p.solution)).toMatchObject({ score: p.best, done: true });
+      expect(a.solveTurn(p.board).score).toBe(p.best);
       expect(p.board[0]).toBe(0);
       expect(p.board[7]).toBe(0);
     }
     // Cheap enough to work out once a day per server (the API keeps the day's puzzle).
     expect((performance.now() - t0) / DAYS).toBeLessThan(500);
+  });
+
+  it('skips a draw whose search would run long, so building a day stays quick on the request path', () => {
+    // 2027-03-26's first draws need over a million states each; the budget passes over them.
+    const t0 = performance.now();
+    const p = a.chainPuzzle('2027-03-26');
+    expect(performance.now() - t0).toBeLessThan(1_000);
+    expect(a.solveTurn(p.board).score).toBe(p.best);
+    expect(() => a.solveTurn(p.board, 1)).toThrow(RangeError);
   });
 
   it('shares a result without giving the board away', () => {

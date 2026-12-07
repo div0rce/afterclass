@@ -29,7 +29,7 @@ There are no captures. A turn always ends: sowing only moves forward, and every 
 One board per campus day, the same for everyone. The puzzle is the source solver's question: **one turn, bank as many stones as you can.**
 
 - **The day** is the campus-local calendar day (`RETENTION.md` §1). The board is built from a hash of the date (`chainPuzzle`), so every campus on the same date plays the same board, a reload never changes it, and it is replaced at campus midnight.
-- **The board.** Each of the 12 pits gets 1 to 7 stones, stores empty. A draw is kept only when its best line needs at least 3 picks and every complete turn banks at least one stone, so the best line is a real chain and every finished attempt counts as a play. Otherwise the next draw for that day is tried.
+- **The board.** Each of the 12 pits gets 1 to 7 stones, stores empty. A draw is kept only when its best line needs at least 3 picks and every complete turn banks at least one stone, so the best line is a real chain and every finished attempt counts as a play. Otherwise the next draw for that day is tried. A draw whose search would pass `CHAIN_BUDGET` (20,000 positions) is passed over the same way, so building a day takes milliseconds on the request path instead of seconds on the rare board that needs over a million.
 - **The target** shown before you start is the most any turn can bank: the solver's optimum (`solveTurn`), found by exhaustive search. Once your own attempt is done the page also shows one line that reaches it.
 - **One attempt.** Your first pick starts it, and picks are sent one at a time, so a reload resumes where you were instead of starting over. The attempt ends when a stone lands in an empty pit (or your side runs out). After that, every pick is refused.
 

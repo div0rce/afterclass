@@ -128,7 +128,7 @@ function ShareResult({ view }: { readonly view: engine.ChainResponse }): ReactEl
   const link = invites.data ? `${invites.data.links.platform}/avalanche` : null;
   async function share(): Promise<void> {
     if (!link || !attempt) return;
-    const r = await shareLink('chain', engine.chainShareText(view.day, attempt.score, view.best, attempt.picks.length), link);
+    const r = await shareLink('chain', engine.chainShareText(view.day, attempt.score, view.best, attempt.picks.length), link, true);
     setSaid(r === 'copied' ? 'Copied. Paste it anywhere.' : r === 'failed' ? `Copy this link: ${link}` : '');
   }
   return (
@@ -141,7 +141,13 @@ function ShareResult({ view }: { readonly view: engine.ChainResponse }): ReactEl
   );
 }
 
+/** One account's Daily Chain: a different account (signed in from another tab) starts it afresh. */
 function DailyChain(): ReactElement {
+  const { player } = usePlayer();
+  return <AccountChain key={player ? `${player.university.slug}:${player.card.handle}` : String(player)} />;
+}
+
+function AccountChain(): ReactElement {
   const { player } = usePlayer();
   const loaded = useApi<engine.ChainResponse>(player ? '/api/v1/avalanche/chain' : null);
   // The latest answer to a pick (or the pick itself, until the answer comes). A load for a new day wins.
