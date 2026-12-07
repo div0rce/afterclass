@@ -136,6 +136,31 @@ function Privacy({ player }: { readonly player: Player }): ReactElement {
   );
 }
 
+/** Mail that is on until turned off (docs/NOTIFICATIONS.md §12). Each email also carries its own unsubscribe link. */
+const MAIL: ReadonlyArray<{ readonly key: keyof platform.MailSwitches; readonly label: string; readonly detail: string; readonly on: string; readonly off: string }> = [
+  {
+    key: 'rivalEmail',
+    label: 'Email me when someone passes me or paints over my pixels',
+    detail: 'One email a day at most, only on a day it happened, with the real numbers.',
+    on: 'Rival emails are on.',
+    off: 'No more rival emails.',
+  },
+  {
+    key: 'rivalInbox',
+    label: 'Show the same in my notifications',
+    detail: 'One line in your notifications on a day it happened.',
+    on: 'Rival notifications are on.',
+    off: 'No more rival notifications.',
+  },
+  {
+    key: 'weeklyEmail',
+    label: 'Email me the weekly campus standing',
+    detail: 'Sent after a week you played, only when two or more campuses played.',
+    on: 'The weekly email is on.',
+    off: 'No more weekly emails.',
+  },
+];
+
 function Messages({ player }: { readonly player: Player }): ReactElement {
   const { saved, save } = useSave();
   return (
@@ -152,6 +177,19 @@ function Messages({ player }: { readonly player: Player }): ReactElement {
             <small>One short email a week, at most. Sign-in links are sent either way.</small>
           </span>
         </label>
+        {MAIL.map((m) => (
+          <label key={m.key} className="ac-check">
+            <input
+              type="checkbox"
+              checked={player.mail[m.key]}
+              onChange={(e) => void save({ mail: { [m.key]: e.target.checked } }, e.target.checked ? m.on : m.off)}
+            />
+            <span>
+              {m.label}
+              <small>{m.detail}</small>
+            </span>
+          </label>
+        ))}
         {saved ? <Notice tone={saved.tone}>{saved.text}</Notice> : null}
       </div>
     </Section>

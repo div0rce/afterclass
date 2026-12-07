@@ -31,6 +31,10 @@ export function originAllowed(origin: string | undefined, fetchSite: string | un
 const csrfPlugin: FastifyPluginAsync = async (app) => {
   app.addHook('onRequest', async (request, reply) => {
     if (SAFE_METHODS.has(request.method)) return;
+    // The one-click unsubscribe (RFC 8058) is posted by mail apps as a form, with no origin. It needs
+    // no cookie and does one thing, turn an email off for the player its signed token names, so a
+    // forged request can do nothing a link in the email could not.
+    if (request.method === 'POST' && request.url.split('?')[0] === '/api/v1/email/unsubscribe') return;
     const header = (name: string): string | undefined => {
       const value = request.headers[name];
       return typeof value === 'string' ? value : undefined;

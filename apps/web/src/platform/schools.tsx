@@ -308,7 +308,7 @@ export function SchoolPage({ slug, name }: { readonly slug: string; readonly nam
 }
 
 /** Keep the token from a mailed link and take it out of the address bar (and so out of history). */
-function useMailedToken(): { readonly current: string | null | undefined } {
+export function useMailedToken(): { readonly current: string | null | undefined } {
   const token = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     token.current = retainSignInToken(token.current, window.location.search);

@@ -15,6 +15,8 @@ export interface AccountRow {
   readonly phoneVerified: boolean;
   readonly smsMarketing: boolean;
   readonly releaseEmail: boolean;
+  /** Rival pushes and the weekly campus email: on unless turned off. */
+  readonly mail: MailSwitches;
   readonly profileVisibility: string;
   readonly friendRequestPolicy: string;
   readonly activityVisibility: string;
@@ -29,7 +31,18 @@ export interface AccountPatch {
   readonly friendRequestPolicy?: string;
   readonly activityVisibility?: string;
   readonly releaseEmail?: boolean;
+  readonly mail?: Partial<MailSwitches>;
 }
+
+/** The switches for mail that is on by default (docs/NOTIFICATIONS.md §12). */
+export interface MailSwitches {
+  readonly rivalEmail: boolean;
+  readonly rivalInbox: boolean;
+  readonly weeklyEmail: boolean;
+}
+
+/** Each switch and the "User" column that stores when it was turned off. */
+export const MAIL_COLUMNS = { rivalEmail: 'rivalEmailOffAt', rivalInbox: 'rivalInboxOffAt', weeklyEmail: 'weeklyEmailOffAt' } as const;
 
 /** A player as shown anywhere: name, equipped cosmetics, guild tag. Art is opaque JSON here. */
 export interface CardRow {
@@ -76,6 +89,7 @@ export function accounts(db: Db) {
       select: {
         id: true, publicHandle: true, displayName: true, bio: true, createdAt: true, onboardedAt: true,
         phoneVerifiedAt: true, smsMarketingConsentAt: true, releaseEmailOptInAt: true,
+        rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
       },
     });
@@ -90,6 +104,7 @@ export function accounts(db: Db) {
       phoneVerified: u.phoneVerifiedAt !== null,
       smsMarketing: u.smsMarketingConsentAt !== null,
       releaseEmail: u.releaseEmailOptInAt !== null,
+      mail: { rivalEmail: u.rivalEmailOffAt === null, rivalInbox: u.rivalInboxOffAt === null, weeklyEmail: u.weeklyEmailOffAt === null },
       profileVisibility: u.profileVisibility,
       friendRequestPolicy: u.friendRequestPolicy,
       activityVisibility: u.activityVisibility,
@@ -111,6 +126,11 @@ export function accounts(db: Db) {
     if (patch.activityVisibility !== undefined) data['activityVisibility'] = patch.activityVisibility;
     // Consent is a timestamp so there is a record of when it was given; withdrawing clears it.
     if (patch.releaseEmail !== undefined) data['releaseEmailOptInAt'] = patch.releaseEmail ? now : null;
+    // These are on by default, so the timestamp records when one was turned off.
+    for (const [key, column] of Object.entries(MAIL_COLUMNS)) {
+      const on = patch.mail?.[key as keyof MailSwitches];
+      if (on !== undefined) data[column] = on ? null : now;
+    }
     if (Object.keys(data).length === 0) return { kind: 'ok' };
     try {
       await db.user.update({ where: { id: userId }, data });

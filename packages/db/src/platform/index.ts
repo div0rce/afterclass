@@ -9,6 +9,7 @@ import { growth } from './growth.js';
 import { guilds } from './guilds.js';
 import { invites } from './invites.js';
 import { progress } from './progress.js';
+import { rivals } from './rivals.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
 import { social } from './social.js';
@@ -28,6 +29,7 @@ export function createPlatformRepository(db: Db) {
     guilds: guilds(db),
     invites: invites(db),
     progress: progress(db),
+    rivals: rivals(db),
     schools: schools(db),
     scores: scores(db),
     social: social(db),
@@ -40,8 +42,9 @@ export function createPlatformRepository(db: Db) {
 }
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
-export type { AccountRow, AccountPatch, CardRow } from './accounts.js';
+export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
+export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
