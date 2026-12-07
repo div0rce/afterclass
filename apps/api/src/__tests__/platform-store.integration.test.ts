@@ -497,3 +497,23 @@ describe('prestige and staff counts', () => {
     expect(counts).toEqual({ starterPacks: 1, seasonPasses: 0, drops: 0, revoked: 0 });
   });
 });
+
+describe('the store money gate (ADR-0020, PAYMENTS.md §12)', () => {
+  it('closed, the store shows no price and refuses checkout; what was bought stays', async () => {
+    await bought(ana, 'starter');
+    const open = (await store(ana)).body;
+    expect(open.drops).toHaveLength(1);
+    expect(open.season?.pass.price).not.toBeNull();
+
+    await prisma.moneyGate.deleteMany({ where: { surface: 'store' } });
+    const made = stripe.created.length;
+    const closed = (await store(ana)).body;
+    expect(closed.starter).toMatchObject({ bought: true, price: null });
+    expect(closed.drops).toEqual([]);
+    expect(closed.season?.pass).toEqual({ price: null, owned: false, pending: false });
+    expect(closed.season?.free).toHaveLength(5);
+    expect((await buy(ana, 'season')).status).toBe(503);
+    expect((await buy(ana, 'drop', { itemId: 'bnr_first_edition' })).status).toBe(503);
+    expect(stripe.created).toHaveLength(made);
+  });
+});

@@ -118,7 +118,7 @@ function GateCard({ g, busy, act, ask }: { readonly g: platform.StaffMoneyGate; 
               type="button"
               className="ac-btn ac-btn--small"
               disabled={busy}
-              onClick={() => ask({ title: `Open ${g.label}?`, body: 'Players can pay or sell here as soon as you approve.', action: 'Approve', run: () => act(g.surface, 'POST', path('approve'), {}, 'Approved. It is open.') })}
+              onClick={() => ask({ title: `Open ${g.label}?`, body: 'Players can pay or sell here as soon as you approve.', action: 'Approve', run: () => act(g.surface, 'POST', path('approve'), { proposedAt: g.proposedAt }, 'Approved. It is open.') })}
             >
               Approve
             </button>

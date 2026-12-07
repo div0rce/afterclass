@@ -3,7 +3,7 @@
 //
 //   GET  /api/v1/staff/money-gates                    every surface, its decision and the record
 //   POST /api/v1/staff/money-gates/:surface/propose   { evidence, reason }
-//   POST /api/v1/staff/money-gates/:surface/approve   a different admin than the one who proposed
+//   POST /api/v1/staff/money-gates/:surface/approve   { proposedAt }: a different admin than the one who proposed
 //   POST /api/v1/staff/money-gates/:surface/revoke    { reason }
 //
 // A gate never touches Stripe's webhook, the subscription portal, perks already paid for, or claims of
@@ -55,6 +55,7 @@ export function makeMoneyGateRoutes(platform: Platform): FastifyPluginAsync {
         return {
           ...base, state: r.state, open: r.state === 'approved', evidence: evidenceOf(r), reason: r.reason,
           ...Object.fromEntries(Object.entries(by).filter(([, v]) => v !== undefined)),
+          ...(r.proposedByUserId ? { proposedAt: r.proposedAt.toISOString() } : {}),
           ...(r.approvedAt ? { approvedAt: r.approvedAt.toISOString() } : {}),
           ...(r.revokedAt ? { revokedAt: r.revokedAt.toISOString() } : {}),
           mine: r.proposedByUserId === account.userId,
@@ -93,8 +94,12 @@ export function makeMoneyGateRoutes(platform: Platform): FastifyPluginAsync {
         return reply.send({ state: 'proposed' });
       }
       if (action === 'approve') {
-        const result = await repo.moneyGates.approve({ surface, byUserId: account.userId, now });
+        // The proposal the admin read: a newer one made meanwhile is refused, not approved unseen.
+        const seen = typeof input['proposedAt'] === 'string' ? new Date(input['proposedAt']) : null;
+        if (!seen || Number.isNaN(seen.getTime())) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say which proposal: { proposedAt } from the list.');
+        const result = await repo.moneyGates.approve({ surface, proposedAt: seen, byUserId: account.userId, now });
         if (result === 'own') return fail(reply, request, 409, 'CONFLICT', 'Someone else has to approve what you proposed.');
+        if (result === 'stale') return fail(reply, request, 409, 'CONFLICT', 'The proposal changed since you looked. Reload and read it again.');
         if (!result) return fail(reply, request, 409, 'CONFLICT', 'Only a proposed gate can be approved.');
         return reply.send({ state: 'approved' });
       }

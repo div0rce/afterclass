@@ -105,20 +105,31 @@ describe('a money surface needs an approved gate with evidence', () => {
     expect((await call(world, dean, 'GET', '/api/v1/staff/market')).status).toBe(200);
   });
 
-  it('a proposal alone opens nothing; a second admin approves; both are on the staff record', async () => {
+  it('a proposal alone opens nothing; a second admin approves what they saw; both are on the staff record', async () => {
     await prisma.moneyGate.deleteMany({});
+    const mona = await signIn(world, 'mona');
+    await promote(mona, 'admin');
     expect((await gate(dean, 'plus', 'propose', { evidence: { kind: 'active-users', value: 0, source: 'x' }, reason: 'go' })).status).toBe(422);
+    expect((await gate(dean, 'plus', 'propose', { evidence: { kind: 'active-users', value: 2 ** 31, source: 'x' }, reason: 'go' })).status).toBe(422);
     expect((await gate(dean, 'plus', 'propose', { evidence, reason: 'Past 1k weekly players.' })).status).toBe(200);
     expect((await plusCheckout(ana)).status).toBe(503);
-    expect((await gate(dean, 'plus', 'approve')).status).toBe(409);
-    expect((await gate(ana, 'plus', 'approve')).status).toBe(403);
-    expect((await gate(rosa, 'plus', 'approve')).body).toEqual({ state: 'approved' });
+    const seen = { proposedAt: (await gates(rosa)).body.gates.find((g) => g.surface === 'plus')?.proposedAt };
+    expect(seen.proposedAt).toBe(NOW);
+    expect((await gate(dean, 'plus', 'approve', seen)).status).toBe(409);
+    expect((await gate(ana, 'plus', 'approve', seen)).status).toBe(403);
+    expect((await gate(rosa, 'plus', 'approve')).status).toBe(422);
+    // A newer proposal made after rosa looked is not approved unseen.
+    world.clock.now += 1000;
+    expect((await gate(mona, 'plus', 'propose', { evidence: { kind: 'experiment', experimentId: 'exp-1', grade: 'C' }, reason: 'Swap.' })).status).toBe(200);
+    expect((await gate(rosa, 'plus', 'approve', seen)).status).toBe(409);
+    const fresh = { proposedAt: (await gates(rosa)).body.gates.find((g) => g.surface === 'plus')?.proposedAt };
+    expect((await gate(rosa, 'plus', 'approve', fresh)).body).toEqual({ state: 'approved' });
     expect((await plusCheckout(ana)).status).toBe(200);
-    expect(await recorded('money_gate.propose', 'plus')).toBe(1);
+    expect(await recorded('money_gate.propose', 'plus')).toBe(2);
     expect(await recorded('money_gate.approve', 'plus')).toBe(1);
     const row = (await gates(dean)).body;
-    expect(row.gates.find((g) => g.surface === 'plus')).toMatchObject({ open: true, proposedBy: 'dean', approvedBy: 'rosa', evidence });
-    expect(row.record.map((r) => r.action)).toEqual(['money_gate.approve', 'money_gate.propose']);
+    expect(row.gates.find((g) => g.surface === 'plus')).toMatchObject({ open: true, proposedBy: 'mona', approvedBy: 'rosa', evidence: { kind: 'experiment', experimentId: 'exp-1', grade: 'C' } });
+    expect(row.record.map((r) => r.action)).toEqual(['money_gate.approve', 'money_gate.propose', 'money_gate.propose']);
     // Open: new evidence needs a revoke first.
     expect((await gate(dean, 'plus', 'propose', { evidence, reason: 'again' })).status).toBe(409);
   });

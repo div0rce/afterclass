@@ -35,6 +35,8 @@ export interface StaffMoneyGate {
   readonly evidence?: MoneyGateEvidence;
   readonly reason?: string;
   readonly proposedBy?: string;
+  /** When the current proposal was made: an approval names it, so it approves only what its admin saw. */
+  readonly proposedAt?: string;
   readonly approvedBy?: string;
   readonly approvedAt?: string;
   readonly revokedBy?: string;
@@ -56,7 +58,8 @@ export function moneyEvidenceRefusal(raw: unknown): string | null {
   const e = raw as Record<string, unknown>;
   const text = (v: unknown): boolean => typeof v === 'string' && v.trim().length > 0 && v.length <= 200;
   if (e['kind'] === 'active-users') {
-    if (typeof e['value'] !== 'number' || !Number.isInteger(e['value']) || e['value'] < 1) return 'The active-user count is a whole number above zero.';
+    // The column is a Postgres INTEGER: a larger count would be a 500, not a refusal.
+    if (typeof e['value'] !== 'number' || !Number.isInteger(e['value']) || e['value'] < 1 || e['value'] > 2_147_483_647) return 'The active-user count is a whole number above zero.';
     if (!text(e['source'])) return 'Say where the count comes from (up to 200 characters).';
     return null;
   }

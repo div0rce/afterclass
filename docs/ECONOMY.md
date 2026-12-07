@@ -237,13 +237,17 @@ proposer, an approved row without an approver, and a revoked row without who and
 
 **Who decides.** Admins (and the operator), in the staff desk's Money gates room or through
 `/api/v1/staff/money-gates` (`API.md`). One admin proposes with evidence and a reason; a different admin
-approves (the two-person rule of sponsor placements). Any admin revokes, with a reason, at once. An open gate
+approves (the two-person rule of sponsor placements), naming the proposal they read by its `proposedAt`, so a
+newer proposal made meanwhile is refused rather than approved unseen. Any admin revokes, with a reason, at once. An open gate
 is revoked before new evidence is recorded. Each step writes `money_gate.propose`, `money_gate.approve` or
 `money_gate.revoke` to `staff_actions` in the same transaction, platform-wide, with the evidence and reason;
 the room shows the latest 50.
 
 **Never gated.** Stripe's webhook, refunds and disputes, the timed sweep, the subscription portal, perks
-already paid for, and things already bought or owned. A gate stops new sales only.
+already paid for, and things already bought or owned. A gate stops new sales only. A Stripe Checkout page
+opened before a revoke can still be paid (a store checkout lapses after 31 minutes, an Afterclass+ one after
+Stripe's default 24 hours), and the webhook grants it as usual: revoking stops new checkouts, not ones already
+open.
 
 **Already live (`pre-gate launch`).** The M6 migration (`20261223164200_money_gates`) records `plus`,
 `store`, `market` and `sponsors` as approved, with evidence kind `pre-gate launch` and reason

@@ -69,13 +69,17 @@ export function moneyGates(db: Db) {
     });
   }
 
-  /** A second admin opens a proposed surface. Null when it is not proposed or they proposed it. */
-  async function approve(input: { surface: string; byUserId: string; now: Date }): Promise<MoneyGateRow | 'own' | null> {
+  /**
+   * A second admin opens a proposed surface: the proposal they saw (`proposedAt`), so a newer proposal made
+   * meanwhile is never approved unseen ('stale'). Null when it is not proposed; 'own' when they proposed it.
+   */
+  async function approve(input: { surface: string; proposedAt: Date; byUserId: string; now: Date }): Promise<MoneyGateRow | 'own' | 'stale' | null> {
     return db.$transaction(async (tx) => {
       const current = await tx.moneyGate.findUnique({ where: { surface: input.surface } });
       if (current?.state === 'proposed' && current.proposedByUserId === input.byUserId) return 'own';
+      if (current?.state === 'proposed' && current.proposedAt.getTime() !== input.proposedAt.getTime()) return 'stale';
       const changed = await tx.moneyGate.updateMany({
-        where: { surface: input.surface, state: 'proposed', proposedByUserId: { not: input.byUserId } },
+        where: { surface: input.surface, state: 'proposed', proposedAt: input.proposedAt, proposedByUserId: { not: input.byUserId } },
         data: { state: 'approved', approvedByUserId: input.byUserId, approvedAt: input.now },
       });
       if (changed.count === 0) return null;

@@ -328,6 +328,9 @@ readable are still needed, so a gate never opens what Stripe setup keeps closed.
   pass tiers already paid for, and what was bought are unchanged.
 - **Never gated:** the webhook (purchases, renewals, refunds and disputes keep settling), the timed sweep
   (held purchases settle; banned players' billing is cancelled) and the portal.
+- **Checkouts already open:** a revoke refuses new checkouts only. A Checkout page opened before it can
+  still be paid (store: until its 31-minute hold ends; Afterclass+: Stripe's default 24-hour expiry), and the
+  webhook grants it. To stop one sooner, expire that Checkout Session in Stripe.
 - **On deploy:** the migration records both as approved with evidence `pre-gate launch` and reason
   `live before M6`, so nothing changes. An admin can revoke either from the staff desk (Money gates) and
   reopen it with an active-user count or an experiment grade, approved by a second admin.
