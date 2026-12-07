@@ -18,9 +18,12 @@ const STRING_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   // Cookies and authorization headers that ended up in a message.
   [/\b(cookie|set-cookie|authorization)\s*[:=]\s*[^\r\n]+/gi, `$1: ${REDACTED}`],
   [/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]+/g, `$1 ${REDACTED}`],
-  // key=value in a query string, a form body or prose.
+  // A URL's query string, whole: Fastify's own "Route GET:/x?email=... not found" line carries the raw URL.
+  [/(\/[^\s?"'<>]*)\?[^\s"'<>]+/g, `$1?${REDACTED}`],
+  // key=value in a form body or prose.
   [/\b([A-Za-z_]*(token|secret|password|code|key|session|ref))=[^&\s"',;]+/gi, `$1=${REDACTED}`],
-  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, REDACTED],
+  // An email address, also URL-encoded (%40) in a path.
+  [/[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gi, REDACTED],
   // E.164, then North American numbers written the usual ways (3-3-4, so dates like 2026-12-06 are left).
   [/\+\d{8,15}\b/g, REDACTED],
   [/(?<!\d)\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)/g, REDACTED],
@@ -56,6 +59,8 @@ export function scrub(value: unknown, depth = 0, seen: WeakSet<object> = new Wea
     // Same prototype, own scrubbed fields: pino's error serializer still names its type.
     return Object.setPrototypeOf(out, Object.getPrototypeOf(value) as object) as unknown;
   }
+  // A date is not personal and is worth keeping readable.
+  if (value instanceof Date) return value;
   // Class instances other than plain data (a request, a socket) are not walked: name them only.
   const proto = Object.getPrototypeOf(value) as object | null;
   if (proto !== Object.prototype && proto !== null) return `[${(value as object).constructor?.name ?? 'Object'}]`;

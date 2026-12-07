@@ -255,13 +255,13 @@ The access log already writes only the route template, status, duration and tena
 
 - **Every argument of every log call** goes through `scrub` (a pino `logMethod` hook) before it is written: the message, every nested value, and an error's message, stack, cause and own fields.
 - **Keys dropped whatever they hold:** `authorization`, `cookie`, `set-cookie`, `password`, `secret`, `token`, `email`, `phone`, `phoneE164`, `to`, `from`, `ref`, `code`, `session`, and any key ending in `token`, `secret`, `password`, `apiKey`, `cookie`, `email`, `phone`, `inviteCode`, `referralCode`, `accessCode` or `verificationCode`. An error's own `code` (`P2002`, `ECONNREFUSED`) stays: it names the failure, not a person.
-- **Patterns replaced in any string:** email addresses; phone numbers (E.164, and 3-3-4 North American forms, so dates are left alone); `Bearer`/`Basic` credentials; `Cookie:`/`Authorization:` lines; `token=`, `code=`, `key=`, `secret=`, `session=`, `ref=` parameters; invite links (`/r/<code>`); event access codes (`ABCD-EFGH-JKMN`); JWTs; any unbroken run of 32 or more letters, digits, `_` or `-` (session ids, API keys, hashes).
+- **Patterns replaced in any string:** the whole query string of any URL (Fastify's own `Route GET:/x?... not found` line carries the raw URL); email addresses, also URL-encoded (`%40`); phone numbers (E.164, and 3-3-4 North American forms, so dates are left alone); `Bearer`/`Basic` credentials; `Cookie:`/`Authorization:` lines; `token=`, `code=`, `key=`, `secret=`, `session=`, `ref=` parameters; invite links (`/r/<code>`); event access codes (`ABCD-EFGH-JKMN`); JWTs; any unbroken run of 32 or more letters, digits, `_` or `-` (session ids, API keys, hashes).
 - **Requests** in a server-error line are written as method, route template and request id. Never the URL, query, headers or body.
 - Everything is replaced with `[REDACTED]`. Ids (`userId`, cuid, request id) stay, so a line can still be traced.
 
 `createRuntimeApp` turns this on for the real API (`logger: true`); tests that pass their own logger opt out. Tests: `apps/api/src/security/redact.test.ts` feeds known emails, phones, tokens, cookies, auth headers and codes through the real Fastify logger and asserts none of them is in the output.
 
-Not covered: the development-only sign-in link printer (`LogMailTransport`, `[auth]` lines on stdout, never on in production unless `QUAD_LOG_MAIL_TOKEN=1`) writes the link on purpose, with the address masked, outside the logger.
+Not covered: the mail transport's `[auth]` lines go to stdout outside the logger. In production they carry only the masked address (`*@rutgers.edu`) and the delivery id; the development-only sign-in link printer (`LogMailTransport`, never on in production unless `QUAD_LOG_MAIL_TOKEN=1`) writes the link on purpose. Dates in a log line stay readable; other class instances (a URL, a buffer) are written as their type name only.
 
 ---
 

@@ -143,6 +143,8 @@ describe('invite-only events', () => {
     for (let i = 0; i < 11; i++) tries.push((await enter(players[0]!, slug, `AAAA-AAAA-AA${String(i).padStart(2, '0')}`)).status);
     expect(tries.slice(0, 10).every((s) => s === 403)).toBe(true);
     expect(tries[10]).toBe(429);
+    // Counted per player, not per address: a campus shares a few IPs, so the next player still gets to try.
+    expect((await enter(players[1]!, slug, 'AAAA-AAAA-AAAA')).status).toBe(403);
   });
 
   it('only staff make codes, only for invite-only events, within limits', async () => {

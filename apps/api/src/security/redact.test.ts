@@ -98,4 +98,18 @@ describe('log redaction', () => {
     for (const secret of PII) expect(out).not.toContain(secret);
     expect(out).not.toContain('scarletmail');
   });
+
+  it("Fastify's own not-found line (the raw URL) loses its query and any encoded address; dates stay readable", async () => {
+    const { app, lines } = capture();
+    await app.ready();
+    app.log.info({ at: new Date('2026-12-06T10:00:00.000Z') }, 'when');
+    await app.inject({ url: `/nope?email=${encodeURIComponent(PII[0]!)}&phone=${encodeURIComponent(PII[1]!)}` });
+    await app.inject({ url: `/u/${encodeURIComponent(PII[0]!)}` });
+    await app.close();
+    const out = lines();
+    expect(out).toContain('Route GET:/nope?[REDACTED] not found');
+    expect(out).toContain('"at":"2026-12-06T10:00:00.000Z"');
+    expect(out).not.toContain('scarletmail');
+    expect(out).not.toContain('5550199');
+  });
 });
