@@ -22,7 +22,8 @@ staff can do. Endpoints are listed in `API.md` §12.1.
 These are approved and will change this document in the PR that ships each one. Until then the
 rules above describe the running system.
 
-- **Money (ADR-0013).** Afterclass+, cosmetics, streak freezes, a starter pack and a season pass may
+- **Money (ADR-0013).** Afterclass+ (`PAYMENTS.md` §1 to §10) and the store's starter pack, season
+  pass and limited drops (`PAYMENTS.md` §11) are built. Cosmetics, streak freezes, a starter pack and a season pass may
   be sold for money; Afterclass+, the starter pack and the season pass may include tickets. No
   standalone ticket pack. Tickets that came with a paid product are recorded as bought and can never
   open a random reward; random rewards open with earned tickets only. Selling a streak freeze for money
@@ -60,6 +61,9 @@ override and restart the API. A file that cannot be read falls back to the defau
 | A daily task reached, once per task per campus day | `streak.daily` | 15 to 60 by task; three drawn a day from a pool of six | `retention.dailies`, `retention.dailiesPerDay` |
 | First play 7 or more campus days after the last one, once per absence, at most every 30 days | `streak.comeback` | 150 | `retention.comeback`, `retention.comebackAfterDays`, `retention.comebackCooldownDays` |
 | A paid month of Afterclass+, once per billing period (bought, not earned: it can never open a random reward, ADR-0013 §2 item 8) | `plus.grant` | 500 | `plus.tickets` (`PAYMENTS.md` §5) |
+| A season tier on the free track, claimed once (earned) | `season.free` | set per tier | `season.free` (`PAYMENTS.md` §11) |
+| A season tier on the pass track, claimed once with a paid pass (bought: refers to the pass purchase) | `season.paid` | set per tier | `season.paid` |
+| The starter pack, once per account (bought) | `catalogue.starter` | 500 | `starter.tickets` |
 | Staff grant | `adjustment` | any, up to 100,000 a time | — |
 | Refund of a purchase | `shop.refund` | what was paid | — |
 
@@ -89,6 +93,7 @@ against the play cap. Their rules, days and timings are in `RETENTION.md`.
 | Buying a listing on the market (`POST /api/v1/market/buy`) | `market.buy` | the listing's price; all but the house fee goes to the seller as `market.sale` |
 | The market's house fee | (no entry: the difference between `market.buy` and `market.sale`, recorded on the listing as `fee`) | `market.feeBps` of the price, rounded up (1000 = 10%), fixed when the listing is made |
 | Buying a streak freeze (`POST /api/v1/streak/freezes`) | `streak.freeze` | `retention.freezePrice` (200); refused before any charge when the player holds `retention.maxFreezes` (2) |
+| A store purchase refunded in full or disputed: what it granted, as far as the balance goes | `catalogue.revoke` | up to the tickets the purchase granted; the rest is recorded as `unrecovered` on the purchase (`PAYMENTS.md` §11) |
 | Staff removal | `adjustment` | any, never below a zero balance |
 
 ### The catalog
@@ -133,6 +138,9 @@ what it refers to (`refType`, `refId`) and a short memo shown in the player's hi
 | Ambassador bonus | `ambassador:signup:<invited user id>` | One bonus per student brought in, however their first plays race. |
 | Market buy | `market:buy:<Idempotency-Key header>` | A retried buy charges once and answers with the first result. |
 | Market sale | `market:sale:<listing>` | A listing pays its seller once. |
+| Starter pack tickets | `catalogue:<purchase id>` | One grant per paid purchase, however many Stripe events mention it or race. |
+| Store take-back | `catalogue:<purchase id>:revoke` | One take-back per purchase, whatever refund and dispute events arrive. |
+| Season tier | `season:<season>:<free or paid>:<tier>` | One payment per tier and track; a `season_claims` row makes the item once too. |
 | Event prize | `event:<event>:<entry>` | One prize per player per entry, however often results are made final. A guild entry pays each member of its roster under the same key. |
 
 ## 5. Buying
@@ -187,6 +195,26 @@ units sold and tickets earned straight from the `creator.sale` lines of this led
   a line in `staff_actions` (`tickets.adjust`, `tickets.refund`) for the staff desk's activity list,
   in the same transaction as the ledger entry. A replayed adjustment or a refused refund writes none.
 - Lifetime earnings count every credit, including refunds and staff grants.
+
+## 9. The prestige ladder
+
+A cosmetic rank for tickets spent in Afterclass: every `shop.purchase`, `streak.freeze` and `guild.create`
+entry, less every `shop.refund` (`SPEND_KINDS`, `packages/db/src/platform/catalogue.ts`). Nothing is
+stored: the rank is worked out from the ledger when a profile is read. Ranks (`PRESTIGE_RANKS`,
+`packages/core/src/platform/catalogue.ts`):
+
+| Rank | Tickets spent |
+| --- | --- |
+| Regular | 1,000 |
+| Patron | 5,000 |
+| Benefactor | 15,000 |
+| Headliner | 40,000 |
+| Legend | 100,000 |
+
+It is shown on the profile (`PlayerProfile.prestige`): others see the rank's name once one is reached, on
+the same terms as the rest of the profile; the owner also sees the amount spent and the next rank. Money
+never buys a rank directly: only tickets spent count, and a rank changes nothing in any game. Tickets that
+came with a paid product spend like any other, so they count once spent.
 
 ## Document Control
 

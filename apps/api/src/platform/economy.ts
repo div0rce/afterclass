@@ -11,10 +11,12 @@ import type { domain, platform as contracts } from '@quad/core';
 import type { ItemRow, LedgerCursor, LedgerRow, ShopItemRow } from '@quad/db';
 import { readIdempotencyKey } from '../routes/idempotency.js';
 import { checkAchievements } from './achievements.js';
+import { DROPS } from './catalog.js';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff, toCard } from './http.js';
 import { earnByPlaying } from './play.js';
 import type { RewardsConfig } from './rewards.js';
+import { grantFor } from './store.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long an item counts as new on the shelves. */
@@ -58,9 +60,12 @@ export function readCursor(raw: string): LedgerCursor | null {
 
 /** How each earned-only item is earned, for the ones the reward table knows about. */
 function earnedBy(rewards: RewardsConfig): ReadonlyMap<string, string> {
-  return new Map(
-    rewards.referral.milestones.flatMap((m) => (m.itemId ? [[m.itemId, `Invite ${m.count} ${m.count === 1 ? 'friend' : 'friends'} who play`] as const] : [])),
-  );
+  const { season } = rewards;
+  return new Map([
+    ...rewards.referral.milestones.flatMap((m) => (m.itemId ? [[m.itemId, `Invite ${m.count} ${m.count === 1 ? 'friend' : 'friends'} who play`] as const] : [])),
+    ...season.free.flatMap((t) => (t.itemId ? [[t.itemId, `Reach ${t.count} points on the ${season.name} free track`] as const] : [])),
+    ...season.paid.flatMap((t) => (t.itemId ? [[t.itemId, `Reach ${t.count} points on the ${season.name} pass track`] as const] : [])),
+  ]);
 }
 
 /** Where an item of this kind is worn, as a field to spread into a response. */
@@ -191,7 +196,9 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
       const rows = await repo.economy.listShop(account?.tenantId ?? request.tenant?.id ?? null, account?.userId ?? null, now);
       const how = earnedBy(platform.rewards);
       noStore(reply);
-      return reply.send({ items: rows.map((row) => toShopItem(row, now, account !== null, how.get(row.id))) } satisfies contracts.ShopResponse);
+      // A store drop is sold for money in the store, never for tickets: it is not on these shelves.
+      const items = rows.filter((row) => !DROPS.includes(row.id)).map((row) => toShopItem(row, now, account !== null, how.get(row.id)));
+      return reply.send({ items } satisfies contracts.ShopResponse);
     });
 
     // The body carries no price: the charge is the price on the item when the purchase runs.
@@ -206,6 +213,17 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
         return fail(reply, request, 422, 'VALIDATION_ERROR', 'expectedPrice must be a whole number of tickets.');
       }
       const itemId = param(request, 'itemId');
+      // A store checkout of theirs that brings this item is still open: buying it here first would
+      // leave that payment granting less than it said (docs/PAYMENTS.md §11).
+      // ponytail: checked before the purchase transaction, not inside it; the starter route's own
+      // owned-check covers the other order, leaving only two requests in the same instant.
+      for (const row of (await repo.catalogue.mine(account.userId)).values()) {
+        if (row.status === 'pending' && grantFor(platform.rewards, row)?.itemId === itemId) {
+          return fail(reply, request, 409, 'CONFLICT', 'You have a store checkout open that includes this item. Finish it on the store page, or buy it here once that checkout lapses (31 minutes after it opened).', {
+            reason: 'checkout_open' satisfies contracts.BuyRefusal,
+          });
+        }
+      }
       const result = await repo.economy.purchase({
         userId: account.userId,
         tenantId: account.tenantId,

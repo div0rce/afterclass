@@ -1,4 +1,5 @@
 // @quad/core — Afterclass+ contracts (docs/PAYMENTS.md). Pure: no clock, no money moves here.
+import type { StaffCatalogueCounts } from './catalogue.js';
 
 /** GET /api/v1/plus. The price is read from Stripe, never typed into the app. */
 export interface PlusResponse {
@@ -43,6 +44,8 @@ export interface StaffPlusResponse {
   readonly cancelling: number;
   readonly pastDue: number;
   readonly ever: number;
+  /** The paid catalogue (docs/PAYMENTS.md §11), on the same terms. */
+  readonly catalogue: StaffCatalogueCounts;
 }
 
 /**

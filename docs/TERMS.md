@@ -26,8 +26,8 @@ don't agree, don't use Afterclass.
   subdomains). Asking for your school ("Add your school") doesn't let you sign in; a school is added by us.
 - Profiles, friends, guilds and events are seen only by signed-in players at your own school.
 - You must be at least 13 years old. If you're under 18, you need a parent's or guardian's permission. We
-  don't check your age; by signing in, you confirm this. Afterclass+, the paid subscription, is for 18 or
-  older only (§6a).
+  don't check your age; by signing in, you confirm this. Afterclass+, the paid subscription, and the store
+  are for 18 or older only (§6a, §6b).
 - One person, one account. Two addresses for the same mailbox are still one person. Where we offer texts,
   finishing account setup needs a verified mobile number, to keep to one account per player. Don't share
   your sign-in link or let someone else use your account.
@@ -89,10 +89,11 @@ no single pixel does.
 
 - **Tickets** are points you earn, for example by playing, setting up your account, finishing a game's
   tutorial, inviting friends or being invited, unlocking achievements, winning events and selling Workshop
-  items. You spend them in the shop, on the market (§7a) and to found a guild.
+  items, and on the season's free track (§6b). You spend them in the shop, on the market (§7a) and to found a guild.
 - **Tickets have no cash value.** You can't buy them on their own, sell them, give them to another player or
-  cash them out. They pass between players only as the price of a market sale (§7a). The only thing Afterclass sells is Afterclass+ (§6a), which includes tickets each month.
-  Events are free and have no cash prizes.
+  cash them out. They pass between players only as the price of a market sale (§7a). Afterclass sells
+  Afterclass+ (§6a) and the store's starter pack, season pass and limited drops (§6b); some of those include
+  tickets. Events are free and have no cash prizes.
 - Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
   never buy an advantage in a game.
 - We set every price and every reward, and we may change them at any time.
@@ -102,6 +103,10 @@ no single pixel does.
   and your card.
 - Staff may grant or remove tickets, or refund a purchase (which takes the item back), with a reason you can
   see in your ticket history. A balance never goes below zero.
+- **Prestige.** Spending tickets in Afterclass (net of refunds) earns a prestige rank shown on your profile.
+  It is a name only: it changes nothing in any game, and no rank is sold. Tickets that came with a purchase
+  count once you spend them, like any others. Other players see the rank; only you see how many tickets you
+  spent.
 
 ## 6a. Afterclass+, the paid subscription
 
@@ -134,6 +139,39 @@ no single pixel does.
 - **If it ends on our side.** If we stop offering Afterclass+, or close Afterclass, we cancel every
   subscription so nothing renews and refund the unused part of the current month. If we ban your account
   for breaking these Terms, we cancel your subscription so nothing renews; the current month isn't refunded.
+
+## 6b. The store: starter pack, season pass and limited drops
+
+- **What is sold.** On the [store page](/store), for one payment each, with nothing that renews:
+  - **The starter pack**: the tickets and the cosmetic the store page lists (500 tickets and the Open Late
+    frame today). The page shows what that cosmetic costs in the ticket shop, so you can compare. One per
+    account, ever; it isn't offered if you already own its cosmetic.
+  - **A season pass**: the second (pass) track of one season, whose tiers unlock with the same season points
+    as the free track. Points are what our games count for you between the season's start and end dates
+    (on Quad, one per pixel placed). Tiers you reached before buying count. One per season, sold only while
+    the season runs. You claim each reached tier on the store page, until one week after the season ends.
+  - **Limited drops**: cosmetics made in a fixed number. The number left on the page is the real count; a
+    unit someone is paying for is held for up to 31 minutes and comes back if they don't pay. Sold out means
+    sold out. One of each per account.
+- **Nothing random, nothing that plays.** Every reward is listed before you pay. Nothing in the store
+  changes how a game plays (no cooldown, charge, power-up, placement, event benefit or ranking). Tickets that
+  come with a purchase or the pass track are recorded as bought, and can never open a random reward.
+- **The free track** of each season is open to every player, free, and needs no purchase.
+- **18 or older.** You must be 18 or older to buy. Checkout asks you to confirm it every time and records when
+  you did.
+- **Price.** Each price is shown on the store page and again at checkout before you pay, in US dollars, plus
+  any sales tax shown at checkout. Stripe, shown as Link, is the merchant of record as in §6a.
+- **Refunds.** You can't return a purchase once its contents are in your account, except as the law gives
+  you that right. If you were charged by mistake, or something you paid for didn't arrive, email
+  **hello@afterclass.lol** within 30 days and we refund it through Stripe.
+- **What a refund or a chargeback takes back.** If a store payment is refunded in full, or disputed with
+  your bank, we take back what it gave: its cosmetics leave your locker, a drop goes back on sale, and its
+  tickets (including tickets claimed on a pass track) leave your balance, as far as your balance allows. A
+  balance never goes below zero; tickets you already spent stay spent, and what they bought stays yours. A
+  refunded or disputed pass claims nothing more, and a refunded starter pack can't be bought again. A
+  partial refund takes nothing back.
+- **If it ends on our side.** If we stop a season early or close Afterclass, we refund passes for that
+  season through Stripe.
 
 ## 7. The Workshop
 
@@ -277,8 +315,8 @@ Questions, appeals, or reports that can't go through the app: **hello@afterclass
 - **Related:** `PRIVACY.md` (data handling), `CONTENT_POLICY.md` (what's allowed), `PROFILES.md`
   (handle and visibility), `ECONOMY.md` and ADR-0011 (tickets, shop, no real money), `WORKSHOP.md`
   (submissions, review, earnings), `GAMEPLAY.md` and ADR-0012 (Quad's arcade rules), `NOTIFICATIONS.md`
-  (texts and the phone step), `PAYMENTS.md` and ADR-0013 (Afterclass+, its checkout, renewal, cancelling
-  and refunds), `packages/config/src/tenants.ts` and `names.ts` (who can sign in, handle
+  (texts and the phone step), `PAYMENTS.md` and ADR-0013 (Afterclass+ and the store, their checkout,
+  renewal, cancelling, refunds and what a refund takes back), `packages/config/src/tenants.ts` and `names.ts` (who can sign in, handle
   rules), `LAUNCH_PLAN.md` §2.8 (`LG-9`).
 - **Not legal advice.** This is a plain-language draft for a free student project; have it reviewed if
   the project grows, takes money, or partners with a university.

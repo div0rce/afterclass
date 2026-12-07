@@ -1,9 +1,11 @@
-# Payments: Afterclass+
+# Payments: Afterclass+ and the store
 
 > Owner: Afterclass. Decisions: ADR-0013 (what may be sold), ADR-0015 (the line every paid surface is
 > built to). Code: `apps/api/src/platform/plus.ts` (routes), `apps/api/src/platform/stripe.ts` (the only
 > file that talks to Stripe), `packages/db/src/platform/plus.ts` (storage, the monthly grant, counts),
-> `apps/web/src/platform/plus.tsx` (the `/plus` page). Terms: `TERMS.md` §6a. Privacy: `PRIVACY.md`.
+> `apps/web/src/platform/plus.tsx` (the `/plus` page). The store (§11): `apps/api/src/platform/store.ts`,
+> `packages/db/src/platform/catalogue.ts`, `apps/web/src/platform/store.tsx` (the `/store` page). Terms:
+> `TERMS.md` §6a and §6b. Privacy: `PRIVACY.md`.
 
 ## 1. What it is
 
@@ -26,7 +28,8 @@ Afterclass uses **Stripe Managed Payments**: Stripe (shown to buyers as Link) is
 record. It charges the buyer, collects and files sales tax, sends receipts and handles disputes.
 Managed Payments works **only** with Stripe-hosted Checkout and Payment Links, so:
 
-- every purchase is a Checkout Session in `subscription` mode with `managed_payments[enabled]=true`;
+- every purchase is a Checkout Session with `managed_payments[enabled]=true`: `subscription` mode for
+  Afterclass+, `payment` mode (one payment) for the store (§11);
 - there is no card form, Elements or Payment Intent anywhere in Afterclass, and Afterclass never sees a
   card, a billing address or the buyer's name;
 - Adaptive Pricing is always on, so Checkout may show the price in the buyer's currency.
@@ -86,8 +89,9 @@ free becomes paid-only for anyone.
    signature is HMAC-SHA256 of `"<t>.<raw body>"` keyed by `STRIPE_WEBHOOK_SECRET`; any `v1` entry
    matching (constant-time) passes, `v0` (sandbox) is ignored, and `t` must be within 300 seconds of now,
    either way. Anything else is 400 and nothing is stored.
-2. **Which events.** `checkout.session.completed`, `customer.subscription.*` and `invoice.*` are
-   handled; any other type is acknowledged and ignored.
+2. **Which events.** `checkout.session.*`, `customer.subscription.*`, `invoice.*`, `charge.refunded` and
+   `charge.dispute.created` are handled; any other type is acknowledged and ignored. A Checkout Session in
+   `payment` mode, a refund and a dispute go to the store (§11); the rest is Afterclass+.
 3. **Idempotent per event id, one subscription at a time.** Each event is handled in one database
    transaction that first takes a lock on its subscription id (`pg_advisory_xact_lock`), then skips an
    event id already in `stripe_events`, reads the subscription from Stripe, stores it and pays any grant,
@@ -153,7 +157,9 @@ Do it first in a **sandbox** (test mode), with test keys, then repeat in live mo
 3. **Webhook endpoint** (Developers > Webhooks > Add endpoint): URL
    `https://afterclass.lol/api/v1/plus/webhook`, events `checkout.session.completed`,
    `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
-   `invoice.paid` and `invoice.payment_failed` (`invoice.paid` is what pays a renewal's tickets). Copy its signing secret (`whsec_…`) into
+   `invoice.paid` and `invoice.payment_failed` (`invoice.paid` is what pays a renewal's tickets), and for the
+   store `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+   `checkout.session.expired`, `charge.refunded` and `charge.dispute.created`. Copy its signing secret (`whsec_…`) into
    `STRIPE_WEBHOOK_SECRET`. If Cloudflare's bot protection challenges the request, add a rule that skips
    it for that path: Stripe cannot answer a challenge.
 4. **API key.** A secret key, or better a restricted key with write access to Checkout Sessions and
@@ -173,8 +179,9 @@ period's close. `stripe trigger` and the Dashboard's *Send test event* also reac
 | `STRIPE_SECRET_KEY` | unset | Secret. `sk_test_…`/`rk_test_…` in a sandbox, `sk_live_…`/`rk_live_…` live. API only; the web app never sees it |
 | `STRIPE_WEBHOOK_SECRET` | unset | Secret. The webhook endpoint's signing secret |
 | `STRIPE_PRICE_PLUS_MONTHLY` | unset | The monthly Price id. The amount shown comes from Stripe, never from config |
+| `STRIPE_CATALOGUE_PRICES` | unset | The store's one-time Price ids, as JSON: `{"starter":"price_…","season":"price_…","drop:bnr_first_edition":"price_…"}`. A product with no entry is not on sale; anything that is not a `price_` id is ignored (§11) |
 
-All three must be set, or Afterclass+ is off: the page says subscriptions are not open and the checkout,
+The first three must be set, or Afterclass+ and the store are off: the page says subscriptions are not open and the checkout,
 portal and webhook routes answer 503. Ticket and frame amounts are in the rewards table
 (`AFTERCLASS_REWARDS_FILE`, `plus.tickets`, `plus.itemId`).
 
@@ -193,12 +200,122 @@ portal and webhook routes answer 503. Ticket and frame amounts are in the reward
   keeps it to the period end; a late older event cannot revive a cancelled one; a Stripe outage is retried;
   load-test accounts cannot subscribe, are never paid and are never counted; the profile badge; the portal;
   staff counts.
+- `apps/api/src/platform/store.test.ts`: season tier math, the prestige ladder, the season's dates and
+  claim week, what each purchase grants, the exact one-time Checkout parameters, reading a session, which
+  events go to the store, and `STRIPE_CATALOGUE_PRICES`.
+- `apps/api/src/__tests__/platform-store.integration.test.ts` (a fake Stripe): nothing for sale without a
+  price (or with a recurring one); the starter pack's compared price is the shop's, read live; the 18+
+  gate and load-test accounts; a paid checkout grants once across a replayed event, a second event and
+  three concurrent webhooks; one starter pack per account, even after a refund; two concurrent checkouts
+  open one purchase and an open one is resumed; an abandoned or failed checkout holds nothing; a Stripe
+  outage is retried; a full refund takes back what it can and records the rest, a partial one nothing; a
+  dispute returns a drop's unit; six buyers at once never oversell a stock of three, and an expired hold
+  puts the unit back; the timed pass settles a silent hold; season points count inside the season only,
+  each tier is claimed once, the pass opens tiers already reached and a refund stops it; the pass is sold
+  only during its season and claims close a week after; the prestige rank and who sees the amount; staff
+  counts leave load-test accounts out.
 - `platform-economy.integration.test.ts` "payments do not exist" still holds: tickets cannot be bought on
   their own, cashed out or sent (ADR-0013 §2 item 9).
+
+## 11. The store (milestone 23)
+
+`/store` sells three things, each for **one payment** (Checkout in `payment` mode, nothing renews), on the
+same Stripe account, the same webhook, the same 18+ box and the same rules as Afterclass+. Nothing is random
+and nothing changes how a game plays (ADR-0013 §2 items 7 and 8). Prices come from Stripe
+(`GET /v1/prices/{id}`, kept ten minutes, one-time prices only: a recurring price is treated as unset);
+counts and stock come from Postgres. A product whose price is not configured is neither shown for sale nor
+sold (`503`).
+
+| Product | Key in `STRIPE_CATALOGUE_PRICES` | What it grants | Limit |
+| --- | --- | --- | --- |
+| Starter pack | `starter` | `rewards.starter.tickets` (500) on ledger kind `catalogue.starter` and the item `rewards.starter.itemId` (`frm_open_late`) | One per account, ever. Not offered to a player who already owns the item |
+| Season pass | `season` | The season's pass track, claimed tier by tier (below) | One per account per season; sold only between the season's start and end |
+| Limited drop | `drop:<item id>` | The item (one listed in `DROPS`, `apps/api/src/platform/catalog.ts`) | One per account; the item's `max_supply` |
+
+**The starter pack's comparison is the real one.** The page states the bundle plainly: the tickets, the
+item, and what that item costs in the ticket shop right now (read from `items.price`), and adds them up
+("1,300 tickets' worth"). Tickets are not sold on their own, so no money discount is claimed; the item must
+be a shop item with a ticket price or the pack is not offered.
+
+**The season** (`rewards.season`: id, name, start, end, a free track and a pass track, each a list of
+`{count, tickets, itemId?}` tiers). Season points are the points every game counted for the player on UTC
+days from the start up to the end (`game_days.score`; on Quad one pixel is one point), so a tier is reached
+by real play. The free track is for everyone and needs no Stripe. `POST /api/v1/store/claim` grants every
+reached, unclaimed tier: one `season_claims` row per player, season, track and tier is inserted first, so a
+tier pays once however often it is sent. Free-track tickets are earned (`season.free`); pass-track tickets
+are bought (`season.paid`) and name the pass purchase, so a refund finds them. A pass bought late still
+opens the tiers already reached. Claims stay open for a week after the end (`claimBy`). Tiers are kept by
+position: never reorder or remove a tier while a season runs.
+
+**Limited drops.** The stock is `items.max_supply` and `items.sold`, the same columns as the ticket shop,
+behind the existing `items_supply_not_oversold` check. Opening a checkout takes the item's row lock,
+refuses when `sold >= max_supply` (`409 sold_out`) and adds one to `sold` in the same transaction: a unit is
+held while its buyer pays. The count on the page is `max_supply - sold`, held units included, so it never
+shows a unit that cannot be bought. A drop is never listed in the ticket shop.
+
+**Flow.**
+
+1. `POST /api/v1/store/checkout {product, itemId?, adult: true}` checks the 18+ answer (stored as on
+   `/plus`), refuses a load-test account, then **reserves** a `catalogue_purchases` row: `live_key`
+   (`<user>:<product>`, unique, null once expired) makes one live purchase per player and product, and a
+   drop's unit is taken. It then creates the Checkout Session with `metadata.purchase_id`, and
+   `expires_at` 31 minutes on (Stripe's minimum is 30), which is also the hold's end. If Stripe fails, the
+   reservation is let go and nothing is charged (`502`). Pressing Buy again while a checkout is open sends
+   the player back to that same Checkout page. Until it is paid the purchase is **pending**, not bought:
+   `GET /store` says so (`pending` on the starter pack, the pass and each drop), and the store page shows
+   the offer with a note and a **Resume checkout** button that goes through this same path. While a
+   checkout that brings an item is pending, that item cannot be bought in the ticket shop (`409
+   checkout_open`), so the payment always gets the item it advertised.
+2. The webhook settles a purchase from **Stripe's current view of its session**
+   (`GET /v1/checkout/sessions/{id}`), under `pg_advisory_xact_lock` on the purchase and with the event id
+   recorded in `stripe_events` in the same transaction, exactly as §5: a replay is skipped, two events at
+   once run one after the other, a crash or a Stripe outage rolls back (`503`, Stripe retries). Paid
+   (`status=complete`, `payment_status=paid`, including a delayed method's `async_payment_succeeded`):
+   grant once, keyed `catalogue:<purchase id>` in the ledger and by the purchase on the inventory row.
+   Expired, or `async_payment_failed`: let the hold go (a drop's unit is back on sale). Completed but not
+   yet paid: wait. A paid purchase notifies the player (`catalogue.paid`: what was bought).
+3. A timed pass (with the ban pass, every minute) settles any purchase still pending ten minutes after its
+   hold ended by asking Stripe, so a hold never outlives its session if an event is lost. It takes up to 50
+   a run, oldest first; one still waiting (a delayed payment) gets `check_after` ten minutes on and is
+   skipped until then, so a page of waiting purchases never hides the ones behind it.
+4. A session paid after its hold was let go cannot happen while Stripe honours `expires_at`; if it ever
+   does, it is logged (`paid after its hold ended`) for a person to refund in Stripe.
+
+**Refunds and disputes.** `charge.refunded` with `refunded: true` (a full refund) or any
+`charge.dispute.created` finds the purchase by its PaymentIntent and, once, under the same lock:
+
+- takes back the tickets the purchase granted (the starter pack's, and pass-track tickets claimed), as many
+  as the balance holds (`catalogue.revoke`, keyed `catalogue:<purchase id>:revoke`); the rest is recorded
+  as `unrecovered` on the purchase, because a balance never goes negative;
+- removes the items it granted from the inventory and every slot; a drop's unit goes back on sale;
+- marks the purchase `revoked` with the reason: a revoked pass claims nothing more, and the starter pack
+  cannot be bought again;
+- notifies the player (`catalogue.revoked`: refund or dispute, and the tickets removed).
+
+**A reversal before settling.** Stripe can deliver the refund or dispute before the purchase is settled
+(no purchase has that PaymentIntent yet). The reversal is then kept in `catalogue_reversals` (the
+PaymentIntent, the reason, when), under an advisory lock on the PaymentIntent that settling also takes
+before it grants. When the completion event or the timed pass later finds the session paid, it grants
+nothing: the purchase is marked `revoked` with the payment recorded, a drop's unit goes back on sale, and
+the player is told (`catalogue.revoked`, 0 tickets).
+
+**What cannot be revoked:** tickets already spent (their count is recorded; what they bought stays), and
+nothing is taken back on a **partial** refund. A refund or dispute that names no store purchase (an
+Afterclass+ invoice) is recorded (its reversal row is never matched) and otherwise ignored: a refunded subscription follows Stripe's subscription status
+(§5). Disputes are revoked when opened; a dispute later won by the seller is not regranted automatically.
+A session event that arrives after a take-back changes nothing.
+
+**Counts.** `GET /api/v1/staff/plus` also answers `catalogue`: starter packs, season passes and drops
+paid and kept, and purchases revoked, by members of the admin's university; load-test accounts never count
+(`realPlayer`).
+
+**Setup.** Create one-time Prices (Product "Starter pack", "Season One pass", "First Edition"), put their
+ids in `STRIPE_CATALOGUE_PRICES`, add the store's events to the webhook endpoint (§8) and restart: the log
+lists the store prices it read.
 
 ## Document control
 
 - **Grounded in:** ADR-0013, ADR-0015; Stripe's documentation for Managed Payments, Checkout Sessions,
   the Customer Portal and manual webhook signature verification (read 2026-12-06).
-- **Changes with:** `TERMS.md` §6a and `/terms`; `PRIVACY.md` and `/privacy`; `API.md`; `ECONOMY.md`;
+- **Changes with:** `TERMS.md` §6a, §6b and `/terms`; `PRIVACY.md` and `/privacy`; `API.md`; `ECONOMY.md`;
   `OPERATIONS.md` §9c.

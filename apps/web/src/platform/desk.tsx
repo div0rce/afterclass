@@ -1146,11 +1146,15 @@ function PlusDesk(): ReactElement {
         ['Of those, cancelling', data.cancelling],
         ['Payment failing', data.pastDue],
         ['Ever subscribed', data.ever],
+        ['Starter packs sold', data.catalogue.starterPacks],
+        ['Season passes sold', data.catalogue.seasonPasses],
+        ['Drops sold', data.catalogue.drops],
+        ['Refunded or disputed', data.catalogue.revoked],
       ]
     : [];
   return (
     <>
-      <Notice>Counts of players at your school, kept in step with Stripe. Load-test accounts are never counted. No name or payment detail reaches this page.</Notice>
+      <Notice>Counts of players at your school, kept in step with Stripe: subscriptions, then store purchases paid and kept. Load-test accounts are never counted. No name or payment detail reaches this page.</Notice>
       <Gate loading={data === undefined} error={loaded.error}>
         <dl className="ad-counts">
           {tiles.map(([label, n]) => (

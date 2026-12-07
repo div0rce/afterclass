@@ -232,7 +232,18 @@ export default function ProfilePage(): ReactElement {
                         <Sprite name="plus" size={14} /> Plus
                       </Link>
                     ) : null}
+                    {profile.prestige?.rank ? (
+                      <span className="ac-amb-badge ac-prestige-badge" title={`Prestige rank ${profile.prestige.level}: earned by spending tickets`}>
+                        <Sprite name="trophy" size={14} /> {profile.prestige.rank}
+                      </span>
+                    ) : null}
                   </p>
+                  {profile.prestige && 'spent' in profile.prestige ? (
+                    <p className="ac-small ac-dim ac-prestige-line">
+                      Prestige: {profile.prestige.spent.toLocaleString('en-US')} tickets spent.
+                      {profile.prestige.next ? ` ${profile.prestige.next.name} at ${profile.prestige.next.spent.toLocaleString('en-US')}.` : ' The top rank.'} Only you see the amount.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="ac-crest-actions">
                   {profile.relation === 'self' ? (

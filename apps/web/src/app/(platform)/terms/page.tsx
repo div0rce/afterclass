@@ -48,7 +48,7 @@ export default function TermsPage(): React.ReactElement {
           <li>
             You must be at least 13 years old. If you&apos;re under 18, you need a parent&apos;s or guardian&apos;s
             permission. We don&apos;t check your age; by signing in, you confirm this. Afterclass+, the paid
-            subscription, is for 18 or older only (<a href="#plus">§6a</a>).
+            subscription, and the store are for 18 or older only (<a href="#plus">§6a</a>, <a href="#store">§6b</a>).
           </li>
           <li>
             One person, one account. Two addresses for the same mailbox are still one person. Where we offer texts,
@@ -131,14 +131,15 @@ export default function TermsPage(): React.ReactElement {
           <li>
             <strong>Tickets</strong> are points you earn, for example by playing, setting up your account, finishing
             a game&apos;s tutorial, inviting friends or being invited, unlocking achievements, winning events and
-            selling Workshop items. You spend them in the shop, on the market (<a href="#market">§7a</a>) and to
-            found a guild.
+            selling Workshop items, and on the season&apos;s free track (<a href="#store">§6b</a>). You spend them in the
+            shop, on the market (<a href="#market">§7a</a>) and to found a guild.
           </li>
           <li>
             <strong>Tickets have no cash value.</strong> You can&apos;t buy them on their own, sell them, give them to
             another player or cash them out. They pass between players only as the price of a market sale
-            (<a href="#market">§7a</a>). The only thing Afterclass sells is Afterclass+ (<a href="#plus">§6a</a>),
-            which includes tickets each month. Events are free and have no cash prizes.
+            (<a href="#market">§7a</a>). Afterclass sells Afterclass+ (<a href="#plus">§6a</a>) and the store&apos;s
+            starter pack, season pass and limited drops (<a href="#store">§6b</a>); some of those include tickets. Events
+            are free and have no cash prizes.
           </li>
           <li>
             Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
@@ -154,6 +155,12 @@ export default function TermsPage(): React.ReactElement {
           <li>
             Staff may grant or remove tickets, or refund a purchase (which takes the item back), with a reason you can
             see in your ticket history. A balance never goes below zero.
+          </li>
+          <li>
+            <strong>Prestige.</strong> Spending tickets in Afterclass (net of refunds) earns a prestige rank shown on
+            your profile. It is a name only: it changes nothing in any game, and no rank is sold. Tickets that came
+            with a purchase count once you spend them, like any others. Other players see the rank; only you see how
+            many tickets you spent.
           </li>
         </ul>
 
@@ -204,6 +211,67 @@ export default function TermsPage(): React.ReactElement {
             <strong>If it ends on our side.</strong> If we stop offering Afterclass+, or close Afterclass, we cancel every
             subscription so nothing renews and refund the unused part of the current month. If we ban your account for
             breaking these Terms, we cancel your subscription so nothing renews; the current month isn&apos;t refunded.
+          </li>
+        </ul>
+
+        <h2 id="store">6b. The store: starter pack, season pass and limited drops</h2>
+        <ul>
+          <li>
+            <strong>What is sold.</strong> On the <a href="/store">store page</a>, for one payment each, with nothing
+            that renews:
+            <ul>
+              <li>
+                <strong>The starter pack</strong>: the tickets and the cosmetic the store page lists (500 tickets and the
+                Open Late frame today). The page shows what that cosmetic costs in the ticket shop, so you can compare.
+                One per account, ever; it isn&apos;t offered if you already own its cosmetic.
+              </li>
+              <li>
+                <strong>A season pass</strong>: the second (pass) track of one season, whose tiers unlock with the same
+                season points as the free track. Points are what our games count for you between the season&apos;s start
+                and end dates (on Quad, one per pixel placed). Tiers you reached before buying count. One per season,
+                sold only while the season runs. You claim each reached tier on the store page, until one week after the
+                season ends.
+              </li>
+              <li>
+                <strong>Limited drops</strong>: cosmetics made in a fixed number. The number left on the page is the real
+                count; a unit someone is paying for is held for up to 31 minutes and comes back if they don&apos;t pay.
+                Sold out means sold out. One of each per account.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <strong>Nothing random, nothing that plays.</strong> Every reward is listed before you pay. Nothing in the
+            store changes how a game plays (no cooldown, charge, power-up, placement, event benefit or ranking). Tickets
+            that come with a purchase or the pass track are recorded as bought, and can never open a random reward.
+          </li>
+          <li>
+            <strong>The free track</strong> of each season is open to every player, free, and needs no purchase.
+          </li>
+          <li>
+            <strong>18 or older.</strong> You must be 18 or older to buy. Checkout asks you to confirm it every time and
+            records when you did.
+          </li>
+          <li>
+            <strong>Price.</strong> Each price is shown on the store page and again at checkout before you pay, in US
+            dollars, plus any sales tax shown at checkout. Stripe, shown as Link, is the merchant of record as in{' '}
+            <a href="#plus">§6a</a>.
+          </li>
+          <li>
+            <strong>Refunds.</strong> You can&apos;t return a purchase once its contents are in your account, except as
+            the law gives you that right. If you were charged by mistake, or something you paid for didn&apos;t arrive,
+            email {mail} within 30 days and we refund it through Stripe.
+          </li>
+          <li>
+            <strong>What a refund or a chargeback takes back.</strong> If a store payment is refunded in full, or
+            disputed with your bank, we take back what it gave: its cosmetics leave your locker, a drop goes back on
+            sale, and its tickets (including tickets claimed on a pass track) leave your balance, as far as your balance
+            allows. A balance never goes below zero; tickets you already spent stay spent, and what they bought stays
+            yours. A refunded or disputed pass claims nothing more, and a refunded starter pack can&apos;t be bought
+            again. A partial refund takes nothing back.
+          </li>
+          <li>
+            <strong>If it ends on our side.</strong> If we stop a season early or close Afterclass, we refund passes for
+            that season through Stripe.
           </li>
         </ul>
 
