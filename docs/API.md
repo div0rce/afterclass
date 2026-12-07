@@ -339,6 +339,8 @@ Player-made cosmetics. A submission is JSON pixel data only; there is no upload 
 | POST | `/api/v1/staff/workshop/{id}/approve` | moderator | own university | `{note?}` | `{status: "active"}` | 401,403 (own submission),404,409 (already decided) | `WORKSHOP` |
 | POST | `/api/v1/staff/workshop/{id}/reject` | moderator | own university | `{note}` | `{status: "rejected"}` | 401,403,404,409,422 | `WORKSHOP` |
 | POST | `/api/v1/staff/workshop/{id}/remove` | moderator; `refund: true` needs admin | own university | `{note, hide?, refund?}` | `{status: "retired" \| "removed", refunded?}`; with `refund`, repeating it is not an error and refunds only purchases still standing (`refunded: 0` on a retry) | 401,403,404,409 (not in the shop),422 | `WORKSHOP` |
+| POST | `/api/v1/staff/ucompute/blurb` | admin | own university or catalog item | `{itemId}` | `{draft, saved: false}`: a draft only, nothing is saved | 401,403,404,429,503 (UCompute off or no answer in 300 ms) | `UCOMPUTE` §3 |
+| POST | `/api/v1/staff/ucompute/embeddings` | admin | platform catalog | — | `{stored, skipped, model?}` | 401,403,429,503 (UCompute off) | `UCOMPUTE` §4 |
 
 ### 12.5 Afterclass: staff desk
 

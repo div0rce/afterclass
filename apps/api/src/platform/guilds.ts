@@ -11,6 +11,8 @@ import type { Platform } from './platform.js';
 import { body, cardsOf, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildInvite } from './texts/messages.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
+import { fileFlag, prescreen } from './prescreen.js';
+import type { Screen } from '../services/ucompute.js';
 
 const {
   DEFAULT_GUILD_EMBLEM, DEFAULT_GUILD_PERMISSIONS, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES, GUILD_UNLOCK_COLORS,
@@ -182,6 +184,13 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   const invite = { preHandler: platform.limit('guild-invite', 30, 3600) };
   const ask = { preHandler: platform.limit('guild-request', 10, 3600) };
 
+  /** A name UCompute flagged goes to the staff report queue (prescreen.ts). */
+  async function flagGuild(account: domain.Account, slug: string, screen: Screen): Promise<void> {
+    if (screen.verdict !== 'flag') return;
+    const g = await repo.guilds.bySlug(account.tenantId, slug);
+    if (g) await fileFlag(platform, screen, { tenantId: account.tenantId, userId: account.userId, targetType: 'guild', targetId: g.id });
+  }
+
   function answer(reply: FastifyReply, request: FastifyRequest, result: GuildResult, ok: Record<string, unknown> = { ok: true }, status = 200): FastifyReply {
     if (result === 'ok') return reply.status(status).send(ok);
     const [code, error, message] = REFUSALS[result];
@@ -211,12 +220,15 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   /** Validate the editable fields of a create or update. Returns the patch, or a message to refuse with. */
-  async function fields(input: Record<string, unknown>, ownerId: string, creating: boolean, level = 1): Promise<{ patch: Record<string, unknown> } | { error: string }> {
+  async function fields(input: Record<string, unknown>, ownerId: string, creating: boolean, level = 1): Promise<{ patch: Record<string, unknown>; screen: Screen } | { error: string }> {
     const patch: Record<string, unknown> = {};
+    let screen: Screen = { verdict: 'allow' };
     if (input['name'] !== undefined || creating) {
       const name = cleanText(input['name'], 32)?.replace(/\s+/g, ' ') ?? '';
       if (!NAME.test(name)) return { error: 'Guild names are 3-32 letters, numbers and spaces.' };
       if (rejectName(name) || RESERVED_SLUGS.has(slugOf(name)) || slugOf(name).length < 3) return { error: 'That guild name is not allowed.' };
+      screen = await prescreen(platform, 'guild_name', name);
+      if (screen.verdict === 'refuse') return { error: screen.reason };
       patch['name'] = name;
     }
     if (input['tag'] !== undefined || creating) {
@@ -246,7 +258,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       patch['emblem'] = emblem;
     }
     if (input['permissions'] !== undefined) patch['permissions'] = permissionsOf(input['permissions']);
-    return { patch };
+    return { patch, screen };
   }
 
   return async (app) => {
@@ -293,6 +305,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       });
       if (result.kind === 'insufficient') return fail(reply, request, 409, 'CONFLICT', `Founding a guild costs ${rewards.guild.createCost} tickets.`);
       if (result.kind !== 'ok') return answer(reply, request, result.kind);
+      await flagGuild(account, result.slug, checked.screen);
       await checkAchievements(platform, account.tenantId, account.userId);
       return reply.status(201).send({ slug: result.slug });
     });
@@ -400,7 +413,9 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       // Officers with the edit permission change how the guild looks and reads. Its name, tag, who
       // can join and what officers may do are the owner's alone.
       const ownerOnly = ['name', 'tag', 'visibility', 'permissions'].some((key) => key in checked.patch);
-      return answer(reply, request, await repo.guilds.update({ tenantId: account.tenantId, actorId: account.userId, slug, patch: checked.patch, allow: may(ownerOnly ? 'manage' : 'edit') }));
+      const result = await repo.guilds.update({ tenantId: account.tenantId, actorId: account.userId, slug, patch: checked.patch, allow: may(ownerOnly ? 'manage' : 'edit') });
+      if (result === 'ok') await flagGuild(account, slug, checked.screen);
+      return answer(reply, request, result);
     });
 
     app.delete('/api/v1/guilds/:slug', write, async (request, reply) => {

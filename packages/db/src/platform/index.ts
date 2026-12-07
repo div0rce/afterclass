@@ -4,6 +4,7 @@ import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
 import { economy } from './economy.js';
+import { embeddings } from './embeddings.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
 import { guilds } from './guilds.js';
@@ -26,6 +27,7 @@ export function createPlatformRepository(db: Db) {
     accounts: accounts(db),
     ambassadors: ambassadors(db),
     economy: economy(db),
+    embeddings: embeddings(db),
     events: events(db),
     growth: growth(db),
     guilds: guilds(db),
@@ -50,6 +52,7 @@ export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
+export type { EmbeddingRow } from './embeddings.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';

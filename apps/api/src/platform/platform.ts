@@ -5,6 +5,7 @@ import type { MailTransport } from '../auth/mail.js';
 import type { RewardsConfig } from './rewards.js';
 import type { StripeClient } from './stripe.js';
 import type { Texts } from './texts/service.js';
+import type { UCompute } from '../services/ucompute.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 
@@ -40,4 +41,6 @@ export interface Platform {
   /** Keys the hashes of school-request addresses. Absent: school requests are refused. */
   readonly hashSecret?: string;
   readonly payments?: Payments;
+  /** The local UCompute sidecar (docs/UCOMPUTE.md). Absent: names are checked by the rules alone. */
+  readonly ucompute?: UCompute;
 }
