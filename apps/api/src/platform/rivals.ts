@@ -7,7 +7,7 @@
 // first (`rival_notices`), so a pass that runs twice or on two servers sends once.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import { getTenantBySlug, listTenants, universityName } from '@quad/config';
+import { getTenantBySlug, listTenants, promoPushesAllowed, universityName } from '@quad/config';
 import type { platform as contracts } from '@quad/core';
 import type { CampusWeek } from '@quad/db';
 import type { MailMessage } from '../auth/mail.js';
@@ -216,7 +216,8 @@ async function weeklyFor(platform: Platform, week: Date): Promise<void> {
   const lines = table.map((c) => `${c.rank}. ${c.name}: ${n(c.points)} points from ${plural(c.players, 'player', 'players')}`);
   for (const w of weeks) {
     const mine = table.find((c) => c.slug === w.slug);
-    if (!mine) continue;
+    // A campus on a break gets no weekly email: dropped, not delayed (LIVEOPS.md §3).
+    if (!mine || !promoPushesAllowed(w.tenantId, platform.now().getTime())) continue;
     const players = await repo.rivals.weekPlayers(w.tenantId, week, last);
     const points = new Map(players.map((p) => [p.userId, p.points]));
     for (const r of await repo.rivals.recipients(w.tenantId, players.map((p) => p.userId))) {
@@ -250,7 +251,8 @@ export async function runRivals(platform: Platform): Promise<void> {
     const day = new Date(today.getTime() - DAY_MS);
     for (const tenantId of await repo.rivals.campusesOn(day)) {
       if (await repo.rivals.finished('daily', tenantId, day)) continue;
-      await dailyFor(platform, tenantId, day);
+      // On a break the day's pushes are dropped, not delayed: the day is marked done unsent.
+      if (promoPushesAllowed(tenantId, now.getTime())) await dailyFor(platform, tenantId, day);
       await repo.rivals.finish('daily', tenantId, day);
     }
   }

@@ -110,6 +110,8 @@ flowchart TB
 
 **`SYNTHETIC_SIGNIN_SECRET`** (API only, **staging only**; 32 characters or more) turns on load-test sign-in for the socket load harness (`TESTING.md` §8b, `PERFORMANCE.md` §21a). Never set it on production: production hosts refuse load-test sign-in whatever it says, but an unset secret is the first line. Set it for a load run and unset it afterwards; the API logs a warning while it is on.
 
+**`SECRETS_KEYRING`** and **`SECRETS_ACTIVE_KEY_ID`** (API only) encrypt third-party secrets stored in the database (`SECURITY.md` §17a). The ring is a comma-separated list of `<keyId>:<key>`, each key 32 random bytes in base64 (`openssl rand -base64 32`), each id 1 to 32 of `A-Z a-z 0-9 _ -`. The active id must be in the ring. Unset, nothing can be encrypted (nothing needs it yet); set but malformed, the API refuses to start. To rotate: generate a key, put it first in the ring with the old ones after it, make it active, deploy, re-encrypt stored values (`rotate`), then drop the old key in a later deploy. Never remove a key while a stored value still names it: that value can no longer be read. Back the keys up with the other secrets; a lost key loses every value written with it.
+
 **Rotation posture:** every other secret is rotatable without data loss (session-signing rotation supported); **per-env separation** (no prod secrets in dev). Secrets injected at runtime via a secrets manager (provider deferred).
 
 ## 11. Database Deployment

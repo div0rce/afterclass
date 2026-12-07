@@ -265,6 +265,13 @@ export default function TermsPage(): React.ReactElement {
             boards are public; other boards are seen by signed-in players at your school. There is no opt-out from
             rankings, even with a private profile. Staff may remove a player from a board, with a reason.
           </li>
+          <li>
+            <strong>Sponsored lines:</strong> the weekly game card and some event pages show one line labelled
+            &quot;Sponsored&quot; (&quot;Presented by …&quot;) while a sponsor has paid for it, or otherwise one labelled
+            &quot;From Afterclass&quot;. A sponsor gets no data about you, and a sponsorship changes nothing in any game,
+            event, prize or ranking. We never accept alcohol, gambling, crypto or paid loot box sponsors. A
+            sponsor&apos;s site is theirs, not ours: its own terms apply there.
+          </li>
         </ul>
 
         <h2>9. Moderation</h2>

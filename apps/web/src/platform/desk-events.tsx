@@ -39,6 +39,7 @@ interface Fields {
   readonly minAge: string;
   readonly mustHavePlayed: boolean;
   readonly major: boolean;
+  readonly inviteOnly: boolean;
   readonly prizes: readonly PrizeField[];
 }
 
@@ -52,7 +53,7 @@ const toIso = (field: string): string => (field && !Number.isNaN(Date.parse(fiel
 
 function fieldsOf(event: Detail | null, firstGame: string): Fields {
   if (!event) {
-    return { title: '', description: '', format: 'leaderboard', entryKind: 'solo', gameId: firstGame, opens: '', closes: '', starts: '', ends: '', capacity: '', minAge: '', mustHavePlayed: false, major: false, prizes: [{ rank: '1', tickets: '500', itemId: '' }] };
+    return { title: '', description: '', format: 'leaderboard', entryKind: 'solo', gameId: firstGame, opens: '', closes: '', starts: '', ends: '', capacity: '', minAge: '', mustHavePlayed: false, major: false, inviteOnly: false, prizes: [{ rank: '1', tickets: '500', itemId: '' }] };
   }
   return {
     title: event.title,
@@ -68,6 +69,7 @@ function fieldsOf(event: Detail | null, firstGame: string): Fields {
     minAge: event.eligibility.minAccountAgeDays?.toString() ?? '',
     mustHavePlayed: event.eligibility.mustHavePlayed ?? false,
     major: event.major,
+    inviteOnly: event.inviteOnly,
     prizes: event.prizes.map((p) => ({ rank: String(p.rank), tickets: String(p.tickets), itemId: p.item?.id ?? '' })),
   };
 }
@@ -87,6 +89,7 @@ function commandOf(f: Fields): platform.StaffEventCommand {
     eligibility: { ...(f.minAge.trim() === '' ? {} : { minAccountAgeDays: Number(f.minAge) }), ...(f.mustHavePlayed ? { mustHavePlayed: true } : {}) },
     prizes: f.prizes.map((p) => ({ rank: Number(p.rank), tickets: Number(p.tickets || 0), ...(p.itemId ? { itemId: p.itemId } : {}) })),
     major: f.major,
+    inviteOnly: f.inviteOnly,
   };
 }
 
@@ -190,6 +193,13 @@ function EventForm({
           <span>
             A major event
             <small>Entrants who turned on event texts may get one text shortly before it starts.</small>
+          </span>
+        </label>
+        <label className="ac-check">
+          <input type="checkbox" checked={f.inviteOnly} onChange={(e) => set({ inviteOnly: e.target.checked })} />
+          <span>
+            Invite only
+            <small>Players need an access code to enter. Make the codes once it is published or before.</small>
           </span>
         </label>
       </div>
@@ -464,6 +474,8 @@ function Run({ event, games, reload }: { readonly event: Detail; readonly games:
         </Section>
       ) : null}
 
+      {event.inviteOnly && !over ? <AccessCodes event={event} /> : null}
+
       {event.state === 'draft' ? null : (
         <Section title={`Entrants (${event.entrants.length.toLocaleString('en-US')})`}>
           {event.entrants.length === 0 ? (
@@ -503,6 +515,102 @@ function Run({ event, games, reload }: { readonly event: Detail; readonly games:
       <Toast said={said} />
       {dialog}
     </>
+  );
+}
+
+/** An invite-only event's codes: make one (shown once), see how far each has gone, revoke one. */
+function AccessCodes({ event }: { readonly event: Detail }): ReactElement {
+  const at = `/api/v1/staff/events/${seg(event.slug)}/codes`;
+  const codes = useApi<platform.StaffEventCodesResponse>(at);
+  const { busy, said, act } = useAct(codes.reload);
+  const [uses, setUses] = useState('1');
+  const [expires, setExpires] = useState(() => toField(event.registrationClosesAt));
+  const [made, setMade] = useState<platform.StaffEventCodeCreated | null>(null);
+  const [copied, setCopied] = useState<boolean | null>(null);
+  // The server's clock when the page was read, like the rest of the desk.
+  const now = Date.parse(event.now);
+
+  return (
+    <Section title="Access codes">
+      <div className="ac-card ad-codes">
+        <form
+          className="ac-form ad-code-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setCopied(null);
+            void act<platform.StaffEventCodeCreated>('make', 'POST', at, { maxUses: Number(uses), expiresAt: toIso(expires) } satisfies platform.StaffEventCodeCommand, (data) => {
+              setMade(data);
+              return 'Code made. Copy it now: it is not shown again.';
+            });
+          }}
+        >
+          <label className="ac-field">
+            <span>Lets in (people or guilds)</span>
+            <input className="ac-input" type="number" inputMode="numeric" min={1} max={5000} value={uses} onChange={(e) => setUses(e.target.value)} required />
+          </label>
+          <label className="ac-field">
+            <span>Stops working</span>
+            <input className="ac-input" type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} required />
+          </label>
+          <button type="submit" className="ac-btn" disabled={busy !== null}>
+            {busy === 'make' ? 'Making…' : 'Make a code'}
+          </button>
+        </form>
+        {made ? (
+          <div className="ad-code-made">
+            <code className="ad-code">{made.code}</code>
+            <button
+              type="button"
+              className="ac-btn ac-btn--small"
+              onClick={() =>
+                void navigator.clipboard.writeText(made.code).then(
+                  () => setCopied(true),
+                  () => setCopied(false),
+                )
+              }
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <span className="ac-hint">
+              Lets in {made.maxUses.toLocaleString('en-US')} · only a fingerprint of it is kept, so this is the one time you can see it.
+            </span>
+            {copied === false ? <Notice tone="bad">Could not copy. Select the code and copy it yourself.</Notice> : null}
+          </div>
+        ) : null}
+        <Gate loading={codes.data === undefined} error={codes.error}>
+          {codes.data && codes.data.codes.length > 0 ? (
+            <ul className="ac-rows">
+              {codes.data.codes.map((c) => {
+                const state = c.revokedAt ? 'Revoked' : Date.parse(c.expiresAt) <= now ? 'Expired' : c.uses >= c.maxUses ? 'Used up' : 'Working';
+                return (
+                  <li key={c.id} className="ac-row">
+                    <span className="ad-grow">
+                      <strong>
+                        {c.uses.toLocaleString('en-US')} of {c.maxUses.toLocaleString('en-US')} used
+                      </strong>
+                      <span className="ac-dim ac-small"> · until {new Date(c.expiresAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                    </span>
+                    <span className="ac-row-end">
+                      <span className={state === 'Working' ? 'ev-in' : 'ev-out'}>{state}</span>
+                      {state === 'Working' ? (
+                        <button type="button" className="ac-btn ac-btn--small ac-btn--quiet" disabled={busy !== null} onClick={() => void act(c.id, 'POST', `${at}/${seg(c.id)}/revoke`, undefined, 'Revoked. Anyone already in stays in.')}>
+                          Revoke
+                        </button>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <Empty icon="lock" title="No codes yet">
+              Nobody can enter until you make one.
+            </Empty>
+          )}
+        </Gate>
+      </div>
+      <Toast said={said} />
+    </Section>
   );
 }
 

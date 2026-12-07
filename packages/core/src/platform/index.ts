@@ -982,6 +982,8 @@ export interface EventSummary {
   readonly state: EventState;
   /** Staff marked it major: players who turned on event texts may get one before it starts. */
   readonly major: boolean;
+  /** Entering takes an access code from staff. */
+  readonly inviteOnly: boolean;
   readonly game?: { readonly id: string; readonly name: string };
   readonly registrationOpensAt: string;
   readonly registrationClosesAt: string;
@@ -1030,7 +1032,15 @@ export interface EventMatch {
 }
 
 /** Why the viewer cannot enter right now, in the order the server checks. */
-export type EventEntryRefusal = 'not_open' | 'entered' | 'no_guild' | 'not_officer' | 'too_new' | 'not_played' | 'full';
+export type EventEntryRefusal =
+  | 'not_open' | 'entered' | 'no_guild' | 'not_officer' | 'too_new' | 'not_played' | 'full'
+  // Invite-only events: no code given yet, or the code given does not open it.
+  | 'code_required' | 'code_invalid' | 'code_expired' | 'code_used_up';
+
+/** POST /api/v1/events/:slug/enter. `code` only for an invite-only event; dashes and case are ignored. */
+export interface EnterEventCommand {
+  readonly code?: string;
+}
 
 /** GET /api/v1/events/:slug */
 export interface EventDetail extends EventSummary {
@@ -1084,6 +1094,7 @@ export interface StaffEventCommand {
   readonly eligibility?: EventEligibility;
   readonly prizes: readonly EventPrizeInput[];
   readonly major?: boolean;
+  readonly inviteOnly?: boolean;
   readonly entryFeeCents?: number;
   readonly cashPrizeCents?: number;
 }
@@ -1094,6 +1105,33 @@ export interface StaffEventsResponse {
   readonly paidEventsEnabled: boolean;
   readonly events: readonly EventSummary[];
   readonly games: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}
+
+/** One access code of an invite-only event, as staff see it. The code itself is shown once, when made. */
+export interface StaffEventCode {
+  readonly id: string;
+  readonly maxUses: number;
+  readonly uses: number;
+  readonly expiresAt: string;
+  readonly revokedAt?: string;
+  readonly createdAt: string;
+}
+
+/** GET /api/v1/staff/events/:slug/codes */
+export interface StaffEventCodesResponse {
+  readonly codes: readonly StaffEventCode[];
+}
+
+/** POST /api/v1/staff/events/:slug/codes */
+export interface StaffEventCodeCommand {
+  /** 1 for one person, more to hand one code to a group. */
+  readonly maxUses: number;
+  readonly expiresAt: string;
+}
+
+/** The answer to making a code: the only time the code itself is sent anywhere. */
+export interface StaffEventCodeCreated extends StaffEventCode {
+  readonly code: string;
 }
 
 // ---- Workshop --------------------------------------------------------------------------------------
@@ -1193,3 +1231,4 @@ export * from './liveops.js';
 export * from './streaks.js';
 export * from './ambassadors.js';
 export * from './plus.js';
+export * from './sponsors.js';

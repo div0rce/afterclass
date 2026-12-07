@@ -3,3 +3,4 @@ export * from './rules.js';
 export * from './play.js';
 export * from './time.js';
 export * from './views.js';
+export * from './replay.js';

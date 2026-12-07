@@ -36,8 +36,8 @@ export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   try {
-    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list, the growth counters, the rival pass markers and handled Stripe events stand alone.
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters","rival_runs","stripe_events" CASCADE');
+    // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list, the growth counters, the rival pass markers, sponsors and handled Stripe events stand alone.
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters","rival_runs","sponsors","stripe_events" CASCADE');
   } finally {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');

@@ -21,7 +21,11 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ["Your profile: bio, school, join date, friend count, guild and role, games you've played (first played, seasons, days played, game stats), achievements summary, and when you last played", 'Your profile page', 'Signed-in players at your school, as your profile setting allows (public, friends or private; public unless you change it). Anyone else sees only your card. Staff always see the full profile. When you last played is shown only to you, or to friends if you turn that on'],
   ['Friends, friend requests and blocks', 'Social features', 'Only you. Others see only your friend count'],
   ["Your guild: membership, role, join date, weekly score, and the guild's history of who did what", 'Guilds', 'Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers'],
-  ['Event entries: your entry, seed, score, rank and bracket results, and any staff note on your entry', 'Events and brackets', 'Signed-in players at your school. A staff note: only you and staff'],
+  [
+    'Event entries: your entry, seed, score, rank and bracket results, any staff note on your entry, and, for an invite-only event, which access code you entered with (a record of the code, never the code itself)',
+    'Events and brackets. The access code record is how a code counts its uses and lets you back in after withdrawing',
+    'Signed-in players at your school. A staff note: only you and staff. Which code you used: only the operator; staff see only how many times each code was used',
+  ],
   ['Your scores in every game (points per day and per season, first and last played) and your ranks', 'Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2)', "Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked"],
   ['Invites: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played', 'Invite rewards, and growth measurement (see §2)', 'You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard'],
   ['Campus ambassador applications: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided', 'The ambassador program', 'Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school\'s ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school'],
@@ -40,6 +44,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
   ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
   ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter\'s invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor\'s or player\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens and shares; visits are not tied to a school, so only the operator sees them'],
+  ['Sponsor and house line counts: how many times each labelled sponsor or house line was shown and clicked each day, per school (or no school, when signed out). No count holds the viewer\'s account, IP address or device identifier, and a click is counted before you leave, so the sponsor\'s site learns nothing from us', 'Sponsorship (see §2)', 'The operator and admins, only as totals per line. Sponsors may be told those totals, never anything about a player'],
   ['Cookies (see §4)', 'Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once', 'Only your browser and our server'],
   ['Your IP address', 'Rate limiting and abuse prevention. Also saved with each text switch you turn on (above)', 'Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours)'],
   ['A keyed hash of your university email, if you ask for Afterclass at your school ("Add your school")', "So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it", 'Nobody. Only the number of confirmed students per school is public'],
@@ -90,7 +95,9 @@ export default function PrivacyPage(): React.ReactElement {
           Our server logs record each request&apos;s id, method, route pattern, status, timing and school. They
           don&apos;t record your email, IP address, cookies, or what you typed. When we send a sign-in email, the log
           notes only the address&apos;s domain (like <code>*@rutgers.edu</code>) and the delivery id. For any other
-          email, it notes the subject line (which can name a school) and the delivery id.
+          email, it notes the subject line (which can name a school) and the delivery id. Before any line is written,
+          email addresses, phone numbers, tokens, cookies, sign-in headers, and invite and access codes are replaced
+          with <code>[REDACTED]</code>, wherever in the line they turn up.
         </p>
 
         <h2>2. How we use it</h2>
@@ -110,6 +117,7 @@ export default function PrivacyPage(): React.ReactElement {
             reminder to compare against;
           </li>
           <li>measuring, in aggregate and visible only to the operator and staff, whether players sign up, start playing and come back, and whether invites bring players who stay;</li>
+          <li>showing labelled &quot;Presented by&quot; sponsor lines and our own house lines, and counting, as day totals that name nobody, how often each was shown and clicked. Which line you see never depends on anything about you except your school;</li>
           <li>keeping the service secure and working.</li>
         </ul>
         <p>
@@ -126,6 +134,9 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Network:</strong> all traffic reaches us through <a href="https://cloudflare.com">Cloudflare</a>. It decrypts the encrypted connection on the way, so it sees your IP address and your requests.</li>
           <li><strong>Hosting:</strong> the service and its database run on one server the operator runs. Cloudflare&apos;s tunnel is the only way in.</li>
         </ul>
+        <p>
+          <strong>Sponsors</strong> get no data about you. A sponsor&apos;s link goes through our counter and opens their site without telling it who you are or which page you came from (once there, their own policy applies). A sponsor&apos;s image is served from Afterclass, never from the sponsor.
+        </p>
         <p>
           These providers process data only to provide their service to us; how long they keep it is set by their
           own policies. We may disclose data if the law requires it, or to protect people&apos;s safety.
@@ -172,7 +183,7 @@ export default function PrivacyPage(): React.ReactElement {
           </li>
           <li>
             <strong>Items you own, achievements, scores, invite records, event entries and notifications:</strong> kept
-            with your account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
+            with your account. An event&apos;s access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
             everywhere or refund the buyers.
           </li>
           <li><strong>Your guild&apos;s history:</strong> permanently. It can&apos;t be edited or deleted. A guild&apos;s roster for an event is fixed when registration closes.</li>
@@ -180,7 +191,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Moderation and staff audit logs, and reports:</strong> kept permanently, so moderation stays accountable. A removal from a scoreboard stays on record after it is lifted.</li>
           <li><strong>Sign-in links:</strong> single-use, and they expire after 15 minutes. <strong>Sessions:</strong> 30 days from sign-in.</li>
           <li><strong>Rate-limit counters:</strong> only for their window, from 1 minute to 24 hours.</li>
-          <li><strong>Visit counts:</strong> with no set limit; they name nobody. <strong>Invite-link open counts</strong> and <strong>how you found Afterclass:</strong> kept with your account, and deleted with it.</li>
+          <li><strong>Visit counts</strong> and <strong>sponsor and house line counts:</strong> with no set limit; they name nobody. <strong>Invite-link open counts</strong> and <strong>how you found Afterclass:</strong> kept with your account, and deleted with it.</li>
           <li><strong>Server logs:</strong> [LOG RETENTION].</li>
           <li>
             <strong>School requests:</strong> asking for a school needs no account. We email a link to the address you

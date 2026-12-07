@@ -279,6 +279,7 @@ const DOORS: readonly Door[] = [
   { key: 'scores', href: '/admin/scores', label: 'Scores', what: 'Who is off the boards, and why.', icon: 'trophy', room: 'scores' },
   { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'shield', room: 'schools' },
   { key: 'ambassadors', href: '/admin/ambassadors', label: 'Ambassadors', what: 'Applications to be a campus ambassador, and who is one.', icon: 'crown', room: 'ambassadors', admin: true },
+  { key: 'sponsors', href: '/admin/sponsors', label: 'Sponsors', what: 'Presented-by lines: write one, approve another admin’s, see the counts.', icon: 'star', room: 'shop', admin: true },
   { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },
   { key: 'liveops', href: '/admin/liveops', label: 'LiveOps', what: 'The term calendar and what happens on each date.', icon: 'clock', room: 'events' },
   { key: 'plus', href: '/admin/plus', label: 'Afterclass+', what: 'Subscribers at your school, counted from Stripe’s records.', icon: 'plus', room: 'plus', admin: true },
@@ -291,6 +292,7 @@ function Doors({ admin }: { readonly admin: boolean }): ReactElement {
   const reports = useApi<platform.StaffReportsResponse>('/api/v1/staff/reports');
   const applications = useApi<platform.StaffAmbassadorsResponse>(admin ? '/api/v1/staff/ambassadors?status=pending' : null);
   const queue = useApi<platform.StaffWorkshopResponse>('/api/v1/staff/workshop');
+  const sponsors = useApi<platform.StaffSponsorsResponse>(admin ? '/api/v1/staff/sponsors' : null);
   const events = useApi<platform.StaffEventsResponse>('/api/v1/staff/events');
   // What is waiting behind a door, when the door has a queue.
   const waiting: Readonly<Record<string, readonly [number, string] | undefined>> = {
@@ -298,6 +300,7 @@ function Doors({ admin }: { readonly admin: boolean }): ReactElement {
     workshop: queue.data ? [queue.data.items.length, 'to review'] : undefined,
     events: events.data ? [events.data.events.filter((e) => e.state === 'ended').length, 'need results'] : undefined,
     ambassadors: applications.data ? [applications.data.ambassadors.length, 'to review'] : undefined,
+    sponsors: sponsors.data ? [sponsors.data.placements.filter((p) => p.state === 'draft' && !p.mine && (sponsors.data?.operator || p.campus !== null)).length, 'to approve'] : undefined,
   };
   return (
     <>

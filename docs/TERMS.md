@@ -172,6 +172,11 @@ no single pixel does.
 - **Scoreboards:** every game ranks its players. Quad's pixels-placed and still-standing boards are public;
   other boards are seen by signed-in players at your school. There is no opt-out from rankings, even with a
   private profile. Staff may remove a player from a board, with a reason.
+- **Sponsored lines:** the weekly game card and some event pages show one line labelled "Sponsored"
+  ("Presented by …") while a sponsor has paid for it, or otherwise one labelled "From Afterclass". A
+  sponsor gets no data about you, and a sponsorship changes nothing in any game, event, prize or ranking.
+  We never accept alcohol, gambling, crypto or paid loot box sponsors. A sponsor's site is theirs, not
+  ours: its own terms apply there.
 
 ## 9. Moderation
 

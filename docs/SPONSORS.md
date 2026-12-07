@@ -1,0 +1,72 @@
+# Sponsor and House Slots
+
+Labelled "Presented by" sponsorship on Afterclass (ADR-0013 §2 item 5, ADR-0015). A slot is one line on a page. While a sponsor's approved placement is in its window the line says **Sponsored · Presented by &lt;sponsor&gt;**. Otherwise it is a **From Afterclass** house line that points at one of our own pages. A slot is never empty and never unlabelled.
+
+Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned list, window states, house lines, contracts), `packages/db/src/platform/sponsors.ts` (storage and counts), `apps/api/src/platform/sponsors.ts` (routes), `apps/web/src/platform/sponsor-line.tsx` + `sponsor.css` (the line), `apps/web/src/platform/desk-sponsors.tsx` (the staff room at `/admin/sponsors`). Tests: `apps/api/src/platform/sponsors.test.ts`, `apps/api/src/__tests__/platform-sponsors.integration.test.ts`, `apps/web/src/platform/sponsor-line.test.tsx`.
+
+## 1. Slots
+
+| Slot | Where | Who can see a sponsor in it |
+| --- | --- | --- |
+| `game` | The weekly game card (the homepage hero), under PLAY NOW | Signed out: placements for every campus. Signed in: those plus their own campus's |
+| `event` | One event's page, under its crumbs. A placement names the event by its address (`/events/<slug>`) | Signed-in players at that event's campus (events are campus-only) |
+
+The page asks for its line in the browser (`POST /api/v1/slots/{slot}`, `{event}` for an event). The server picks a live placement for that slot and viewer, or the day's house line. Two placements live in the same slot at once share it, one picked at random per view. Nothing about the viewer other than their campus decides which line they get.
+
+## 2. The pipeline
+
+Clean-room, after the owner's ops pattern: nothing is published until a review status says approved, set by someone other than its author.
+
+| Stored status | Shown as | Meaning |
+| --- | --- | --- |
+| `draft` | Draft | Written by one admin. Shows nowhere. |
+| `approved` | Scheduled / Live / Ended | A **second** admin approved it. Live while `starts_at <= now < ends_at`; scheduled before, ended after. No job flips it: the window is read at every request. |
+| `ended` | Ended | Pulled early by an admin, with a reason, or a draft thrown away. Cannot come back; its counts are kept. |
+
+- **Two-person rule.** Whoever made a placement can never approve it: the API answers `409`, and the database refuses it (`sponsor_placements_reviewer_check`). Approval is an admin of the placement's campus; a placement for every campus is the operator's to make and approve.
+- Admins only (`requireStaff(…, 'admin')`); moderators get `403`. An admin places on their own campus; the operator may name a campus or leave it empty for every campus. An event placement needs a campus, and the event must exist there.
+- A placement cannot be edited. To change one, end it and write a new draft, which needs its own approval.
+- Every create, approve and end is on the staff record (`sponsor.create`, `sponsor.placement.create`, `sponsor.placement.approve`, `sponsor.placement.end`).
+
+## 3. What we accept
+
+- **A required category** from a fixed list (`SPONSOR_CATEGORIES`): food and drink (no alcohol), retail, tech, education, campus clubs, local services, entertainment, fitness, jobs, other.
+- **Never:** alcohol; gambling, betting and real-money wagering; crypto and NFTs; paid loot boxes and paid random rewards. A banned category is refused by name, by the API (`422`) and by the database (`sponsors_category_check`, which lists only the allowed ones). The sponsor's name, notes, the line and the link are also checked for words that point at a banned category ("brewery", "casino", "sportsbook", "bitcoin", …), at creation and again at approval.
+- **The line:** 3 to 140 characters, after "Presented by &lt;name&gt;".
+- **The link:** an `https` address on a named host, no credentials in it.
+- **An image (optional):** only a file of ours under `/sponsors/` (`apps/web/public/sponsors/<name>.png|jpg|webp|svg`, added by a PR). A third-party image URL is refused, so a sponsor's server never sees who looked.
+- No contact details are stored for a sponsor: a business name, its category and staff notes only.
+
+## 4. Counts
+
+True counts, aggregate only, in the growth day counters (`daily_counters`, `ANALYTICS.md` §13):
+
+| Metric | When | Row |
+| --- | --- | --- |
+| `sponsor_view` | The server returned a line to a page (`POST /slots/{slot}`), one per request | The viewer's campus (`''` signed out), key = the placement id, or `house.<id>` for a house line |
+| `sponsor_click` | `GET /api/v1/slots/go/{id}`, counted, then `302` to the sponsor's link (or the house line's page) | The same |
+
+- Who saw or clicked is never stored: no account, IP or device id. A signed-in load-test account (`isSynthetic`) is shown the line but adds nothing.
+- A click outside the placement's window (a page left open) goes home, uncounted. A draft's link is `404`.
+- The redirect sends `Referrer-Policy: no-referrer`; the link carries `rel="sponsored noopener noreferrer"`. The sponsor learns nothing about the player or the page.
+- 300 views and 60 clicks an hour per address (`slot-views`, `slot-clicks`); past that, it is a script.
+- Staff see each placement's total views and clicks, and each house line's, in the Sponsors room. A sponsor may be told its totals.
+- A view is the line arriving in the browser, not a guarantee it was looked at; a blocked script is none.
+
+## 5. Sponsorships are not ads
+
+Afterclass+ subscribers will see **no ads** (ADR-0013). A "Presented by" line is a **sponsorship**, not an ad: one labelled line naming who pays for the game card or event, with no tracking, no third-party code and no data about the player. So the default is that subscribers still see it.
+
+The owner can change that in one place: `SPONSOR_LINES_FOR_SUBSCRIBERS` in `packages/core/src/platform/sponsors.ts` (`'show'` today; `'hide'` hides sponsor lines from subscribers, who then get the house line). The API passes `subscriber: false` for everyone until Afterclass+ exists; the route marks where the entitlement is read when it ships. Rewarded ads and interstitials are milestone 27, not this.
+
+## 6. Rules every change keeps (ADR-0015)
+
+- **`SPONSOR-INV-1`** Every sponsor line says "Sponsored" and "Presented by &lt;name&gt;" where it appears; every house line says "From Afterclass". Neither is styled as game content (its own dashed strip and tag). Tested by rendering.
+- **`SPONSOR-INV-2`** Nothing reaches players without approval by a second staff member, inside its window. Tested.
+- **`SPONSOR-INV-3`** No banned category, at either layer. Tested.
+- **`SPONSOR-INV-4`** Every view and click count is read from `daily_counters` and moves when a view or click happens; none names a person, and a load-test account adds nothing. Tested.
+- **`SPONSOR-INV-5`** A sponsorship changes no rule of play, prize, ranking or event benefit (`NG-PURCHASE-POWER`). Game code never reads placements.
+
+## 7. Terms and privacy
+
+`TERMS.md` §8 (Sponsored lines) and `PRIVACY.md` §1, §2, §3 and §5 (aggregate counts, sponsors get no data, images served by us) describe this, and change with it.

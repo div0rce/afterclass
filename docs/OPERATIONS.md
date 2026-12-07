@@ -31,7 +31,8 @@ All elevated actions are audited (`OPS-INV-2`); cross-tenant is operator-only (`
 ## 6. Emergency Controls
 - **Freeze canvas / tenant-wide placement restrict** (audited), primary incident lever (`MODERATION.md` §19, `COOLDOWN.md` §16); never an individual advantage.
 - **Revoke sessions** (targeted/tenant-wide), on compromise/abuse (`AUTHENTICATION.md`).
-- **Secret rotation**: on suspected compromise (`DEPLOYMENT.md` §10).
+- **Secret rotation**: on suspected compromise (`DEPLOYMENT.md` §10). The keyring for third-party secrets at rest (`SECRETS_KEYRING`, `SECRETS_ACTIVE_KEY_ID`) rotates by adding a key and making it active, re-encrypting, then dropping the old key (`SECURITY.md` §17a).
+- **A leaked event access code**: a moderator revokes it on the event's desk page (`EVENTS.md` §3a). Players already in stay in; nobody new gets in with it.
 - **Escalate incident**: route to operator + preserve evidence (`SECURITY.md` §19).
 
 ## 7. Scheduled-Job Operations
