@@ -84,6 +84,7 @@ Threats, player data, and the rules players agree to.
 - [TERMS.md](TERMS.md): Terms of Service
 - [CONTENT_POLICY.md](CONTENT_POLICY.md): Content Policy
 - [MODERATION.md](MODERATION.md): Moderation, Audit & Safety
+- [legal/README.md](legal/README.md): The cash prize legal gate
 
 ## ADRs
 

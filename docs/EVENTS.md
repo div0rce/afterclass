@@ -15,6 +15,8 @@ Code: `apps/api/src/platform/events.ts` (rules, routes, timed steps), `apps/api/
 
 Turning any of this on is a legal and compliance decision first (`PLATFORM_MANIFEST.md`, known blockers, K3) and would need new code, a migration that drops the constraint, and review. It cannot happen by configuration.
 
+For cash prizes the legal decision is a checked gate: `CASH_PRIZES_CLEARED` in `packages/config/src/legal.ts` stays `false` until the repo holds a dated attorney determination and an ADR amending ADR-0011 §2.7 that cites it, and `PAID_EVENTS_ENABLED` cannot be `true` while it is `false` (`docs/legal/README.md`). Clearing the gate is necessary, not sufficient.
+
 ## 2. Where an event stands
 
 The stored `status` is one of `draft`, `published`, `cancelled`, `completed`. Everything between "published" and "completed" is a matter of time, and is worked out on the server from the stored times and the server's clock (`eventState`). A client never says what state an event is in.
