@@ -23,7 +23,7 @@ Usernames (`PATCH /api/v1/account`, only when the handle changes), guild names (
 | UCompute says | What happens |
 | --- | --- |
 | `allow`, or nothing within 300 ms, or anything unreadable | Saved on the rules alone. |
-| `flag` | Saved unchanged, and a report goes into the existing staff queue (`GET /api/v1/staff/reports`): filed under the player who chose the name, reason `other`, note `Automatic pre-screen (UCompute) flagged this name: <category>. No player reported it.` Staff act on it like any report. |
+| `flag` | Saved unchanged, and a report goes into the existing staff queue (`GET /api/v1/staff/reports`): filed under the player who chose the name, reason `other`, note `Automatic pre-screen (UCompute) flagged this name: <category>. No player reported it.` Staff act on it like any report. If staff already closed that report and a later name (a new handle, a guild renamed) is flagged too, the same report opens again with the new note; the earlier decision stays in the audit log. |
 | `refuse` | 422 with a fixed reason (for example *That name targets someone.*). Nothing is saved. |
 
 UCompute never renames anything. The prompt asks for `{"verdict","category"}` JSON; an unknown verdict is treated as no answer, an unknown category as `other`.

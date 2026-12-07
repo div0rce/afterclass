@@ -17,10 +17,11 @@ export async function fileFlag(
   target: { tenantId: string; userId: string; targetType: 'player' | 'guild' | 'item'; targetId: string },
 ): Promise<void> {
   if (screen.verdict !== 'flag') return;
+  // A name staff already cleared and then changed again is flagged anew: the report reopens.
   await platform.repo.staff
-    .report({
+    .flagAutomatic({
       tenantId: target.tenantId, reporterUserId: target.userId, targetType: target.targetType, targetId: target.targetId,
-      reason: 'other', note: `Automatic pre-screen (UCompute) flagged this name: ${screen.category}. No player reported it.`,
+      reason: 'other', note: `Automatic pre-screen (UCompute) flagged this name: ${screen.category}. No player reported it.`, now: platform.now(),
     })
     .catch((err: unknown) => platform.warn('pre-screen flag not filed', err));
 }

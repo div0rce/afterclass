@@ -65,6 +65,17 @@ describe('pre-screen with UCompute on', () => {
     expect(reports[0]?.note).not.toContain('zzflag');
   });
 
+  it('opens the automatic report again when staff closed it and a new name is flagged', async () => {
+    expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'zzflag_one' })).status).toBe(200);
+    const where = { targetType: 'player', targetId: ana.userId };
+    await prisma.contentReport.updateMany({ where, data: { status: 'dismissed', resolvedAt: new Date() } });
+    expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'zzflag_two' })).status).toBe(200);
+    const reports = await prisma.contentReport.findMany({ where });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.status).toBe('open');
+    expect(reports[0]?.resolvedAt).toBeNull();
+  });
+
   it('lets the rules decide alone when UCompute does not answer within 300 ms', async () => {
     const started = Date.now();
     const res = await call<{ status: string }>(world, ana, 'POST', '/api/v1/workshop', { kind: 'avatar', name: 'zzslow Hat', price: 120, art: DRAWING });

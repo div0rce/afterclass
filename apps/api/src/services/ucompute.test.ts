@@ -103,6 +103,23 @@ describe('blurb and embed', () => {
     const short = new UCompute({ url: 'http://127.0.0.1:1', embedModel: 'e5', fetch: fake(() => json({ data: [{ index: 1, embedding: [0, 1] }] })).fetchFn });
     expect(await short.embed(['a', 'b'])).toBeNull();
   });
+
+  it('treats an unreadable batch as no answer instead of throwing', async () => {
+    const bad = [
+      { data: [null] },
+      { data: [{ index: 0, embedding: [] }] },
+      { data: [{ index: 0.5, embedding: [1] }] },
+      { data: [{ index: 0, embedding: [1, Number.NaN] }] },
+      { data: [{ index: 0, embedding: [1] }, { index: 0, embedding: [1] }] },
+      { data: [{ index: 0, embedding: [1, 0] }, { index: 1, embedding: [1] }] },
+      { data: 'nope' },
+    ];
+    for (const body of bad) {
+      const u = new UCompute({ url: 'http://127.0.0.1:1', embedModel: 'e5', fetch: fake(() => json(body)).fetchFn });
+      const texts = body.data && Array.isArray(body.data) && body.data.length === 2 ? ['a', 'b'] : ['a'];
+      await expect(u.embed(texts)).resolves.toBeNull();
+    }
+  });
 });
 
 describe('cosine and nearest', () => {

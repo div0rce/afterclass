@@ -51,6 +51,20 @@ export function staff(db: Db) {
     }
   }
 
+  /**
+   * File the automatic pre-screen's report. Unlike a player's report, a new flag on a name staff
+   * already handled opens it again with the new note: the name changed, so it needs a fresh look.
+   * The earlier decision stays in the audit log.
+   */
+  async function flagAutomatic(input: { tenantId: string; reporterUserId: string; targetType: string; targetId: string; reason: string; note: string; now: Date }): Promise<void> {
+    const { now, ...data } = input;
+    await db.contentReport.upsert({
+      where: { reporterUserId_targetType_targetId: { reporterUserId: input.reporterUserId, targetType: input.targetType, targetId: input.targetId } },
+      create: { ...data, createdAt: now },
+      update: { reason: input.reason, note: input.note, status: 'open', resolvedByUserId: null, resolvedAt: null, createdAt: now },
+    });
+  }
+
   async function reports(tenantId: string, status: string, limit: number): Promise<ContentReportRow[]> {
     return db.contentReport.findMany({
       where: { tenantId, status },
@@ -105,5 +119,5 @@ export function staff(db: Db) {
     return new Map(rows.map((r) => [r.targetId, r._count._all]));
   }
 
-  return { report, reports, resolveReport, resolveReportsAbout, activity, openReportCounts, audit: (entry: StaffActionInput) => audit(db, entry) };
+  return { report, flagAutomatic, reports, resolveReport, resolveReportsAbout, activity, openReportCounts, audit: (entry: StaffActionInput) => audit(db, entry) };
 }

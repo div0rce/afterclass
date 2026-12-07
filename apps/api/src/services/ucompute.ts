@@ -138,13 +138,9 @@ export class UCompute {
     const model = this.#opts.embedModel;
     if (!model || texts.length === 0) return null;
     // No `target`: UCompute runs embeddings on this device only.
-    const out = (await this.#post('embed', '/v1/embeddings', { model, input: texts })) as { data?: Array<{ index?: number; embedding?: unknown }> } | null;
-    const data = out?.data;
-    const vectors: number[][] = [];
-    for (const row of Array.isArray(data) ? data : []) {
-      if (typeof row.index === 'number' && Array.isArray(row.embedding) && row.embedding.every((x) => typeof x === 'number')) vectors[row.index] = row.embedding as number[];
-    }
-    if (vectors.length !== texts.length || vectors.includes(undefined as never)) {
+    const out = (await this.#post('embed', '/v1/embeddings', { model, input: texts })) as { data?: unknown } | null;
+    const vectors = readVectors(out?.data, texts.length);
+    if (!vectors) {
       if (out) this.#count('fallbacks', 'embed');
       return null;
     }
@@ -160,6 +156,24 @@ export class UCompute {
     }
     return lines.join('\n');
   }
+}
+
+/**
+ * One non-empty, finite, same-length vector per input, each row an object with its own whole index
+ * in range and no index twice. Anything else is not an answer, so the caller falls back.
+ */
+export function readVectors(data: unknown, count: number): number[][] | null {
+  if (!Array.isArray(data) || data.length !== count) return null;
+  const vectors: Array<number[] | undefined> = new Array<number[] | undefined>(count).fill(undefined);
+  for (const row of data as unknown[]) {
+    if (typeof row !== 'object' || row === null) return null;
+    const { index, embedding } = row as { index?: unknown; embedding?: unknown };
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= count || vectors[index]) return null;
+    if (!Array.isArray(embedding) || embedding.length === 0 || !embedding.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+    vectors[index] = embedding as number[];
+  }
+  const dims = vectors[0]?.length;
+  return vectors.every((v) => v !== undefined && v.length === dims) ? (vectors as number[][]) : null;
 }
 
 /** Read the model's JSON. Unknown verdicts or categories are not an answer. */
