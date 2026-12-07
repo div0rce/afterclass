@@ -28,15 +28,20 @@ function frontMatter(text: string): Record<string, string> | null {
   if (!m) return null;
   const out: Record<string, string> = {};
   for (const line of m[1]!.split(/\r?\n/)) {
-    const kv = /^([a-z]+):\s*(.*?)\s*$/.exec(line);
-    if (kv) out[kv[1]!] = kv[2]!.replace(/^["']|["']$/g, '');
+    const kv = /^([a-z]+):\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const raw = kv[2]!.trim();
+    // A quoted value keeps everything inside the quotes; an unquoted one ends at a ` #` comment.
+    const quoted = /^(["'])(.*)\1\s*(?:#.*)?$/.exec(raw);
+    out[kv[1]!] = quoted ? quoted[2]!.trim() : raw.replace(/(^|\s)#.*$/, '').trim();
   }
   return out;
 }
 
 function realDate(s: string | undefined): boolean {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  return new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(s);
 }
 
 /**
