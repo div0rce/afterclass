@@ -67,9 +67,6 @@ export const BOARDS: readonly Board[] = [
       return canvasId ? platform.quad.countStanding(tenantId, canvasId) : [];
     },
   },
-  // Avalanche's Daily Chain: stones banked, one attempt a day (avalanche.ts). Its season never ends.
-  // Signed-in players only, like the day's list on the game's page.
-  playsBoard('avalanche', 'avalanche.chain', 'Daily Chain', 'stones', () => Promise.resolve('chain'), false),
   {
     id: 'points', name: 'Achievement points', unit: 'points', kind: 'players', periods: ['all'], scopes: PLAYER_SCOPES, public: false,
     scores: (platform, tenantId) => platform.repo.scores.points(tenantId, ACHIEVEMENT_POINTS),

@@ -17,11 +17,12 @@ describe('the proxy and growth measurement', () => {
     expect(res.cookies.get('ac_ref')?.value).toBe('ABC123.quad');
   });
 
-  it('lands an Avalanche invite on its page on the platform root, which serves it', () => {
+  it('lands an invite to the removed Avalanche on the homepage, and leaves its old page to the 404', () => {
     const res = open('https://afterclass.lol/r/ABC123/avalanche');
-    expect(res.headers.get('location')).toBe('https://afterclass.lol/games/avalanche?utm_source=invite&utm_medium=link');
-    expect(res.cookies.get('ac_ref')?.value).toBe('ABC123.avalanche');
+    expect(res.headers.get('location')).toBe('https://afterclass.lol/?invited=1&utm_source=invite&utm_medium=link');
+    expect(res.cookies.get('ac_ref')?.value).toBe('ABC123');
     expect(open('https://afterclass.lol/games/avalanche').headers.get('location')).toBeNull();
+    expect(open('https://afterclass.lol/avalanche').headers.get('location')).toBeNull();
   });
 
   it('lands a platform invite on the invited homepage, tagged so the open is counted', () => {

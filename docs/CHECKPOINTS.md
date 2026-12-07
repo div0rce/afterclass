@@ -104,7 +104,7 @@ Each link is built and verified per layer; integration is Docker-backed against 
 | `LG-6` tenant isolation | cross-tenant → 404 (integration, CI) |
 | `LG-7` archive/replay dry run | snapshot + point-in-time reconstruction (integration, CI) |
 | `LG-8` backup/restore | `pnpm dr:drill` (dump → restore → row-count + marker match) |
-| `LG-10` rollback safety | `pnpm check:migrations` blocks any non-additive forward migration |
+| `LG-10` rollback safety | `pnpm check:migrations` blocks any non-additive forward migration, except a contract migration the owner approved by name in the script (one: `20261219090000_drop_avalanche_chains`, the table of the removed Avalanche) |
 
 **Deploy, verified end-to-end:** `docker-compose.prod.yml` runs Postgres + Redis + a one-shot migrate + the API + the web (Next standalone) + a Caddy edge proxy (one origin: `/api/*` and the WebSocket → api by tenant Host, else → web). Built the images, brought the stack up, and confirmed migrate exit 0 → API `/readyz` 200 → web `/` 200 → through the edge, tenant Host resolves and an unknown Host → 404.
 

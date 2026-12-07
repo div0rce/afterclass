@@ -24,7 +24,6 @@ const NOBODY: Readonly<Record<platform.ScorePeriod, string>> = {
 const HOW: Readonly<Record<string, string>> = {
   'quad.placed': 'Place a pixel',
   'quad.standing': 'Place a pixel and keep it standing',
-  'avalanche.chain': 'Play the Daily Chain in Avalanche',
   points: 'Unlock an achievement',
   invites: 'Invite a friend',
   guilds: 'Play with your guild',

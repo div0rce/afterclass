@@ -39,7 +39,6 @@ not your school, and we have no access to your education records.
 | **Afterclass+, if you subscribe**: your Stripe customer id, each subscription's id, its status (active, payment failing, cancelling or ended), the start and end of the month you paid for, and whether it is set to end; the ids of the Stripe messages about it we handled; and when you last confirmed at checkout that you are 18 or older | Running the subscription (who has it, until when), paying its monthly tickets once a month, and keeping it to adults (see `PAYMENTS.md`) | You, on the Afterclass+ page. That you subscribe right now: a Plus badge on your profile, seen by whoever can see your profile. Staff see only how many players at your school subscribe. The operator |
 | **Tickets**: your balance and the full history of every ticket earned or spent, with its note (including a staff reason) | Running the ticket economy | You, and admins at your school. Never shown on your profile |
 | **Your streak**: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid | Streaks, freezes, daily tasks and the comeback bonus (see `RETENTION.md`) | Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history |
-| **Avalanche Daily Chain attempts**: for each day you play, the pits you picked in order, the stones they banked, and when you started and finished | Scoring the puzzle on the server, one attempt a day, and the day's list (see `AVALANCHE.md`) | Your score, number of picks and player card: signed-in players at your school, on that day's list and the Daily Chain scoreboard. The picks themselves: only you |
 | **Your locker**: the items you own and the ones you wear | Cosmetics | What you own: only you. What you wear: on your player card |
 | **Achievements** you unlock, and their points | Rewards and the achievement points scoreboard | A summary (count, points, the 6 most recent) on your profile. The full list: only you |
 | **Workshop submissions**: the drawing, name, description, price, status and review notes, and your sales and earnings | The Workshop | While waiting for review: you and staff. Once approved: everyone browsing your school's shop, with your handle. Sales and earnings: only you |
@@ -158,7 +157,8 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **Afterclass+ records and your 18+ confirmation:** kept with your account. Stripe keeps its own record
   of each sale for as long as tax and payment law require. The ids of Stripe messages we handled hold no
   personal data and are kept with no set limit.
-- **Your Avalanche Daily Chain attempts:** kept with your account, one record per day you played.
+- **Avalanche Daily Chain attempts:** deleted in December 2026, when Avalanche was removed. Like
+  other deleted data, copies can stay in backups for about three weeks.
 - **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent.
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
   account. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it

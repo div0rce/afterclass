@@ -14,6 +14,14 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = path.join(here, '..', 'packages', 'db', 'prisma', 'migrations');
 
+// Contract migrations the owner approved, by directory, with the one statement each may contain that
+// would otherwise fail. Each drops a table that no released app version still needs. Any other
+// destructive statement in the same directory still fails, so this list never grows silently.
+const APPROVED = new Map([
+  // Avalanche was removed (docs/ROADMAP.md); the owner confirmed its chain attempts are deleted with it.
+  ['20261219090000_drop_avalanche_chains', /^\s*DROP\s+TABLE\s+IF\s+EXISTS\s+"avalanche_chains"\s*$/i],
+]);
+
 // Each predicate runs against ONE statement (semicolon-delimited), so patterns never span statements.
 function statementViolations(stmt) {
   const out = [];
@@ -61,6 +69,7 @@ for (const dir of dirs) {
     .map((line) => line.replace(/--.*$/, ''))
     .join('\n');
   for (const stmt of cleaned.split(';')) {
+    if (APPROVED.get(dir)?.test(stmt)) continue;
     for (const what of statementViolations(stmt)) violations.push(`${dir}: ${what}`);
   }
 }
@@ -73,4 +82,9 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log(`Checked ${dirs.length} migration(s): all additive (rollback-safe).`);
+const approved = dirs.filter((d) => APPROVED.has(d)).length;
+console.log(
+  approved
+    ? `Checked ${dirs.length} migration(s): additive, except ${approved} owner-approved drop(s) listed in APPROVED (not rollback-safe past them).`
+    : `Checked ${dirs.length} migration(s): all additive (rollback-safe).`,
+);
