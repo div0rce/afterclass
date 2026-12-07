@@ -2,6 +2,7 @@
 // run as the server's timer runs it, the inbox and the captured mail, and the one-click unsubscribe.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
+import { createPlacementRepository } from '@quad/db';
 import { TENANT_ID, call, makeWorld, outsider, place, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -91,6 +92,22 @@ describe('rival pushes', () => {
     await run();
     expect(await rivalLines(ana)).toHaveLength(1);
     expect(mailTo(ana)).toHaveLength(1);
+  });
+
+  it('does not count a pixel painted over by a placement a moderator rolled back', async () => {
+    at('2026-12-07T15:00:00Z');
+    await paint(ana, row(0, 11));
+    await paint(ben, row(1, 3));
+    at('2026-12-08T15:00:00Z');
+    await paint(ben, row(0, 11)); // 11 of ana's pixels painted over...
+    const canvas = await prisma.canvas.findFirstOrThrow({ where: { tenantId: TENANT_ID } });
+    const rolled = await createPlacementRepository(prisma).rollbackPixel({
+      tenantId: TENANT_ID, canvasId: canvas.id, actorUserId: cy.userId, x: 0, y: 0, reason: 'vandalism', idempotencyKey: 'rival-rollback',
+    });
+    expect(rolled.kind).toBe('rolledBack'); // ...and one of them taken back off
+    at('2026-12-09T01:00:00Z');
+    await run();
+    expect((await rivalLines(ana))[0]?.data).toMatchObject({ painted: 10, painters: 1 });
   });
 
   it('sends nothing for a day on a campus break, and does not save it for later', async () => {

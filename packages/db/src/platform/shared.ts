@@ -1,5 +1,6 @@
 // @quad/db — shared plumbing for the Afterclass platform repositories.
 import { randomBytes } from 'node:crypto';
+import { gameplay } from '@quad/core';
 import type { PrismaClient } from '../client.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -27,6 +28,34 @@ export const ROSTERS = Prisma.sql`(
  */
 export const realPlayer = (column: string): Prisma.Sql =>
   Prisma.sql`NOT EXISTS (SELECT 1 FROM "User" syn WHERE syn.id = ${Prisma.raw(column)} AND syn."isSynthetic")`;
+
+/**
+ * Ids of the placements a moderator's rollback has taken off the canvas, in one canvas or across a
+ * university. It is the canvas's own fold (`gameplay.cellSurvivors`, docs/REPLAY.md): a placement is
+ * rolled back when it is not among its cell's survivors. Every feed and notice that shows placements
+ * to players leaves these out (docs/MODERATION.md §9). Only cells that ever saw a rollback are read.
+ * ponytail: folds those cells on every read; record the popped id on the rollback event if they grow large.
+ */
+export async function rolledBackPlacementIds(conn: Conn, scope: { canvasId: string } | { tenantId: string }): Promise<string[]> {
+  const inScope = 'canvasId' in scope ? Prisma.sql`r.canvas_id = ${scope.canvasId}` : Prisma.sql`r.tenant_id = ${scope.tenantId}`;
+  const events = await conn.$queryRaw<Array<{ id: string; cell: string; type: string; newColor: number | null }>>`
+    SELECT e.id, e.canvas_id || ':' || e.x || ',' || e.y AS cell, e.type, e.new_color AS "newColor"
+    FROM pixel_events e
+    WHERE (e.canvas_id, e.x, e.y) IN (SELECT r.canvas_id, r.x, r.y FROM pixel_events r WHERE r.type = 'PixelRolledBack' AND ${inScope})
+    ORDER BY e.canvas_id, e.x, e.y, e.seq`;
+  const byCell = new Map<string, typeof events>();
+  for (const e of events) {
+    const group = byCell.get(e.cell);
+    if (group) group.push(e);
+    else byCell.set(e.cell, [e]);
+  }
+  const out: string[] = [];
+  for (const cell of byCell.values()) {
+    const kept = new Set(gameplay.cellSurvivors(cell).map((e) => e.id));
+    for (const e of cell) if (e.type === 'PixelPlaced' && !kept.has(e.id)) out.push(e.id);
+  }
+  return out;
+}
 
 export function isUniqueViolation(e: unknown): boolean {
   return !!e && typeof e === 'object' && (e as { code?: string }).code === 'P2002';
