@@ -60,6 +60,10 @@ jobs:
           node --test scripts/copy-lint.test.mjs
           pnpm check:copy
 
+      # docs/README.md lists every doc and links nowhere broken (ADR-0017).
+      - name: Docs index
+        run: pnpm check:docs-index
+
       # The status page Worker (deploy/status) answers up, slow or down correctly.
       - name: Status page
         run: node --test deploy/status/worker.test.mjs

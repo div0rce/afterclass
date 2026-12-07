@@ -133,6 +133,8 @@ model User {
   quadPowerupUses   QuadPowerupUse[]
   ambassadorTerms   Ambassador[]
   plusSubscriptions PlusSubscription[]
+  cataloguePurchases CataloguePurchase[]
+  seasonClaims      SeasonClaim[]
 
   @@index([identityKey])
 }
@@ -451,6 +453,64 @@ model PlusSubscription {
   @@index([userId, updatedAt])
   @@index([customerId])
   @@map("plus_subscriptions")
+}
+
+// One paid-catalogue purchase (docs/PAYMENTS.md §11): a starter pack, a season pass or a limited
+// drop, bought through Stripe Checkout in payment mode. The row is made before Checkout opens (a drop's
+// unit is reserved with it) and the webhook settles it. `live_key` is "<user>:<product>" while the row
+// is pending, paid or revoked and null once expired, so one player holds at most one live purchase of a
+// product: one starter pack ever, one pass a season, one of each drop.
+model CataloguePurchase {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  product         String // starter | season:<season id> | drop:<item id>
+  status          String    @default("pending") // pending | paid | expired | revoked
+  liveKey         String?   @unique @map("live_key")
+  sessionId       String?   @unique @map("session_id") // Stripe's Checkout Session, "cs_..."
+  paymentIntentId String?   @unique @map("payment_intent_id") // "pi_...": refunds and disputes name it
+  amountCents     Int?      @map("amount_cents")
+  currency        String?
+  // A pending purchase's hold (a drop's unit) lasts until its Checkout Session expires.
+  holdUntil       DateTime  @map("hold_until")
+  paidAt          DateTime? @map("paid_at")
+  revokedAt       DateTime? @map("revoked_at")
+  revokeReason    String?   @map("revoke_reason") // refund | dispute
+  // Tickets the purchase granted that could not be taken back because they were already spent.
+  unrecovered     Int       @default(0)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  // The timed pass leaves a purchase still waiting on Stripe alone until here, so it reaches newer ones.
+  checkAfter      DateTime? @map("check_after")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, product])
+  @@index([status, holdUntil])
+  @@map("catalogue_purchases")
+}
+
+// A full refund or a dispute that arrived before its purchase was settled (docs/PAYMENTS.md §11):
+// kept by PaymentIntent so settling that purchase later grants nothing.
+model CatalogueReversal {
+  paymentIntentId String   @id @map("payment_intent_id")
+  reason          String // refund | dispute
+  receivedAt      DateTime @map("received_at")
+
+  @@map("catalogue_reversals")
+}
+
+// A season tier claimed (docs/PAYMENTS.md §11): one row per player, season, track and tier, so a
+// reward is granted once however often the claim is sent.
+model SeasonClaim {
+  userId    String   @map("user_id")
+  seasonId  String   @map("season_id")
+  track     String // free | paid
+  tier      Int
+  claimedAt DateTime @default(now()) @map("claimed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, seasonId, track, tier])
+  @@map("season_claims")
 }
 
 // Stripe webhook events already handled, by Stripe's event id: Stripe delivers at least once, so a

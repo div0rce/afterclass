@@ -61,6 +61,7 @@ import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes } from './platform/sponsors.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
+import { makeStoreRoutes } from './platform/store.js';
 import { recordPlay } from './platform/play.js';
 import { makeWorkshopRoutes } from './platform/workshop.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
@@ -266,7 +267,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
-    // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms.
+    // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms; and
+    // store purchases whose checkout hold ended are settled with Stripe.
     app.decorate('runPlusSweep', () => runPlusSweep(events));
     // One alert per player per new game, to those who asked (docs/NOTIFICATIONS.md §13).
     app.decorate('runReleaseAlerts', () => runReleaseAlerts(events));
@@ -276,6 +278,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeTextWebhookRoutes(platform));
     await app.register(makePlusRoutes(platform));
     await app.register(makePlusWebhookRoutes(platform));
+    await app.register(makeStoreRoutes(platform));
   }
 
   if (opts.auth && opts.placement) {

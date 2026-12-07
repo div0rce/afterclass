@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { art } from '@quad/core';
 import type { platform } from '@quad/core';
 import type { CatalogItem } from '@quad/db';
-import { CATALOG } from '../platform/catalog.js';
+import { CATALOG, DROPS } from '../platform/catalog.js';
 import { recordPlay } from '../platform/play.js';
 import { mergeRewards } from '../platform/rewards.js';
 import {
@@ -732,7 +732,7 @@ describe('the catalog', () => {
 
     await platformRepo.economy.syncCatalog(CATALOG);
     await platformRepo.economy.syncCatalog(CATALOG);
-    const onSale = CATALOG.filter((i) => !i.availableUntil || Date.parse(i.availableUntil) > world.clock.now);
+    const onSale = CATALOG.filter((i) => !DROPS.includes(i.id) && (!i.availableUntil || Date.parse(i.availableUntil) > world.clock.now));
     expect((await shop(null)).map((i) => i.id).sort()).toEqual(onSale.map((i) => i.id).sort());
     expect((await locker(ana)).equipped).toEqual({ avatar: 'hat' });
   });
