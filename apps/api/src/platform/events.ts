@@ -12,7 +12,7 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { art, domain, dto, platform as contracts } from '@quad/core';
 import { GAMES, campusOffers, getGame, rejectName } from '@quad/config';
-import type { EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from '@quad/db';
+import type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, isStaff, noStore, param, requireAccount, requireStaff, toCard } from './http.js';
 import { checkAchievements } from './achievements.js';
@@ -20,6 +20,7 @@ import { MAX_BRACKET, bracketDone, bracketRanks, buildBracket, drawOrder, report
 import { rank } from './ranking.js';
 import { BOARDS } from './scores.js';
 import { eventStarting } from './texts/messages.js';
+import { hashAccessCode, newAccessCode, normalizeAccessCode } from '../security/access-codes.js';
 
 /**
  * Paid entry and cash prizes are disabled pending legal review (ADR-0011 §2.7). This is a constant
@@ -39,6 +40,19 @@ const MAX_PRIZE_TICKETS = 100_000;
 // ponytail: an event's entries are read and ranked in memory on every view, like a scoreboard;
 // past a few thousand entries, keep standings in a table that the play follow-up updates.
 const MAX_CAPACITY = 5000;
+/** Access codes one invite-only event may have, and the most uses one code may allow. */
+const MAX_CODES = 200;
+const MAX_CODE_USES = MAX_CAPACITY;
+
+/** What the code a player gave says, or `redeemed` when their entry already came in with one. */
+export type CodeCheck = 'none' | 'redeemed' | 'ok' | 'invalid' | 'expired' | 'used_up';
+
+export function codeCheck(code: Pick<EventAccessCodeRow, 'uses' | 'maxUses' | 'expiresAt' | 'revokedAt'> | null, now: Date): Exclude<CodeCheck, 'none' | 'redeemed'> {
+  // A revoked code reads as one that never existed.
+  if (!code || code.revokedAt) return 'invalid';
+  if (code.expiresAt <= now) return 'expired';
+  return code.uses >= code.maxUses ? 'used_up' : 'ok';
+}
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
@@ -70,6 +84,8 @@ export function entryRefusal(input: {
   readonly guildRole: string | null;
   readonly accountAgeDays: number;
   readonly played: boolean;
+  readonly inviteOnly?: boolean;
+  readonly code?: CodeCheck;
 }): contracts.EventEntryRefusal | null {
   if (input.state !== 'registration') return 'not_open';
   // A withdrawn entry may come back; one staff removed may not.
@@ -81,6 +97,12 @@ export function entryRefusal(input: {
   if (input.accountAgeDays < (input.eligibility.minAccountAgeDays ?? 0)) return 'too_new';
   if (input.eligibility.mustHavePlayed && !input.played) return 'not_played';
   if (input.capacity !== null && input.registered >= input.capacity) return 'full';
+  // Last, so a code is only ever spent on an entry that is otherwise allowed.
+  if (input.inviteOnly) {
+    const code = input.code ?? 'none';
+    if (code === 'none') return 'code_required';
+    if (code !== 'ok' && code !== 'redeemed') return `code_${code}`;
+  }
   return null;
 }
 
@@ -94,6 +116,10 @@ const REFUSALS: Readonly<Record<contracts.EventEntryRefusal, readonly [number, d
   too_new: [403, 'FORBIDDEN', 'Your account is too new for this event.'],
   not_played: [403, 'FORBIDDEN', 'Play the game once before you enter.'],
   full: [409, 'CONFLICT', 'This event is full.'],
+  code_required: [403, 'FORBIDDEN', 'This event is invite-only. Enter the access code you were given.'],
+  code_invalid: [403, 'FORBIDDEN', 'That access code does not open this event.'],
+  code_expired: [403, 'FORBIDDEN', 'That access code has expired.'],
+  code_used_up: [409, 'CONFLICT', 'That access code has been used as many times as it allows.'],
 };
 
 interface StoredPrize {
@@ -248,6 +274,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       entryKind: event.entryKind as contracts.EventEntryKind,
       state: eventState(event, now),
       major: event.major,
+      inviteOnly: event.inviteOnly,
       ...(game ? { game: { id: game.id, name: game.name } } : {}),
       registrationOpensAt: event.registrationOpensAt.toISOString(),
       registrationClosesAt: event.registrationClosesAt.toISOString(),
@@ -351,6 +378,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
         scoring: { source: format === 'leaderboard' ? 'game_days' : 'staff_reported' },
         prizes: prizes.map((p) => ({ ...p })),
         major: input['major'] === true,
+        inviteOnly: input['inviteOnly'] === true,
       },
     };
   }
@@ -453,6 +481,7 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       const refusal = entryRefusal({
         state, entryKind: event.entryKind, capacity: event.capacity, eligibility: eligibilityOf(event.eligibility), registered,
         mine: mine?.status ?? null, guildRole: role, ...facts,
+        inviteOnly: event.inviteOnly, code: mine?.accessCodeId ? 'redeemed' : 'none',
       });
       const officer = event.entryKind === 'solo' || role === 'owner' || role === 'officer';
       const window = event.format === 'leaderboard' ? windowOf(event) : null;
@@ -490,9 +519,17 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send(response);
     });
 
-    app.post('/api/v1/events/:slug/enter', write, async (request, reply) => {
+    // Guessing codes is held to a few tries per account, on top of the entry budget.
+    const codeTries = platform.limit('event-code', 10, 600, (request) => (typeof body(request)['code'] === 'string' ? (request.account?.userId ?? request.ip) : null));
+    app.post('/api/v1/events/:slug/enter', { preHandler: [write.preHandler, codeTries] }, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
+      const typed = body(request)['code'];
+      if (typed !== undefined && typeof typed !== 'string') return fail(reply, request, 422, 'VALIDATION_ERROR', 'code is a string.');
+      const codeHash = typed ? (() => {
+        const normalized = normalizeAccessCode(typed.slice(0, 40));
+        return normalized ? hashAccessCode(normalized) : '';
+      })() : null;
       const event = await visible(request, account);
       if (!event || hidden(event)) return fail(reply, request, 404, 'NOT_FOUND', 'No such event.');
       const now = platform.now();
@@ -504,12 +541,17 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
         if (s.event.seededAt || s.event.rosteredAt) return 'not_open' as const;
         const [entries, guild] = await Promise.all([s.entries(), s.event.entryKind === 'guild' ? s.guildOf(account.userId) : Promise.resolve(null)]);
         const mine = entries.find((e) => (guild ? e.guildId === guild.guildId : e.userId === account.userId));
+        // An entry that came in with a code once comes back without one; otherwise the code given decides.
+        const code = s.event.inviteOnly && !mine?.accessCodeId && codeHash !== null ? (codeHash ? await s.codeByHash(codeHash) : null) : undefined;
         const no = entryRefusal({
           state: eventState(s.event, now), entryKind: s.event.entryKind, capacity: s.event.capacity, eligibility: eligibilityOf(s.event.eligibility),
           registered: entries.filter(standing).length, mine: mine?.status ?? null, guildRole: guild?.active ? guild.role : null, ...facts,
+          inviteOnly: s.event.inviteOnly, code: mine?.accessCodeId ? 'redeemed' : code === undefined ? 'none' : codeCheck(code, now),
         });
         if (no) return no;
-        const entryId = await s.putEntry(guild ? { guildId: guild.guildId } : { userId: account.userId }, account.userId);
+        // Checked a moment ago under this same lock, so this cannot fail; if it ever did, nothing is written.
+        if (code && !(await s.useCode(code.id, now))) return 'code_used_up' as const;
+        const entryId = await s.putEntry(guild ? { guildId: guild.guildId } : { userId: account.userId }, account.userId, code?.id);
         // A guild's entry puts its whole roster in the event, so each member's entry counts.
         return guild ? await s.members(entryId) : [account.userId];
       });
@@ -666,6 +708,50 @@ export function makeEventRoutes(platform: Platform): FastifyPluginAsync {
         return { reported: true, done: bracketDone(next) };
       });
     });
+
+    // ---- Staff: access codes of an invite-only event ----
+
+    const toCode = (c: EventAccessCodeRow): contracts.StaffEventCode => ({
+      id: c.id, maxUses: c.maxUses, uses: c.uses, expiresAt: c.expiresAt.toISOString(), createdAt: c.createdAt.toISOString(),
+      ...(c.revokedAt ? { revokedAt: c.revokedAt.toISOString() } : {}),
+    });
+
+    app.get('/api/v1/staff/events/:slug/codes', staff, (request, reply) => {
+      noStore(reply);
+      return staffChange(request, reply, 'moderator', async (s) => ({ codes: (await s.codes()).map(toCode) }) satisfies contracts.StaffEventCodesResponse);
+    });
+
+    app.post('/api/v1/staff/events/:slug/codes', staff, async (request, reply) => {
+      if (!requireStaff(request, reply)) return reply;
+      const input = body(request);
+      const maxUses = input['maxUses'];
+      const expiresAt = typeof input['expiresAt'] === 'string' ? new Date(input['expiresAt']) : null;
+      if (!(typeof maxUses === 'number' && Number.isInteger(maxUses) && maxUses >= 1 && maxUses <= MAX_CODE_USES)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', `maxUses is a whole number from 1 to ${MAX_CODE_USES}.`);
+      }
+      if (!expiresAt || Number.isNaN(expiresAt.getTime()) || expiresAt <= platform.now()) return fail(reply, request, 422, 'VALIDATION_ERROR', 'expiresAt is a time in the future.');
+      noStore(reply);
+      return staffChange(request, reply, 'moderator', async (s, account) => {
+        if (!s.event.inviteOnly) return [409, 'CONFLICT', 'This event is open to everyone. Codes are for invite-only events.'] as const;
+        if (s.event.status === 'completed' || s.event.status === 'cancelled') return [409, 'CONFLICT', 'This event is over.'] as const;
+        if ((await s.codes()).length >= MAX_CODES) return [409, 'CONFLICT', `An event has at most ${MAX_CODES} codes. Give one code more uses instead.`] as const;
+        const code = newAccessCode();
+        const row = await s.addCode({ codeHash: hashAccessCode(normalizeAccessCode(code) as string), maxUses, expiresAt, createdByUserId: account.userId });
+        // The record names the code by id: the code itself is never written down.
+        await s.audit({ actorId: account.userId, action: 'event.code.create', targetType: 'event', targetId: s.event.id, details: { label: s.event.title, code: row.id, maxUses } });
+        reply.status(201);
+        return { ...toCode(row), code } satisfies contracts.StaffEventCodeCreated;
+      });
+    });
+
+    app.post('/api/v1/staff/events/:slug/codes/:id/revoke', staff, (request, reply) =>
+      staffChange(request, reply, 'moderator', async (s, account, now) => {
+        const id = param(request, 'id');
+        if (!(await s.codes()).some((c) => c.id === id)) return [404, 'NOT_FOUND', 'No such code.'] as const;
+        // Players already in stay in: revoking stops new entries only.
+        if (await s.revokeCode(id, now)) await s.audit({ actorId: account.userId, action: 'event.code.revoke', targetType: 'event', targetId: s.event.id, details: { label: s.event.title, code: id } });
+        return { revoked: true };
+      }));
 
     // Freezes ranks and pays prizes. Safe to send twice: the second finds the event completed.
     app.post('/api/v1/staff/events/:slug/finalize', staff, async (request, reply) => {

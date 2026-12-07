@@ -307,7 +307,7 @@ Free competitions inside the caller's university. Where an event stands (`state`
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/events` | participant | own university | — | `EventsResponse` (upcoming, live, past) | 401,429 | `EVENTS` |
 | GET | `/api/v1/events/{slug}` | participant | own university | — | `EventDetail` (rules, entrants, standings or bracket, results, what the caller may do) | 401,404,429 | `EVENTS` |
-| POST | `/api/v1/events/{slug}/enter` | participant | own university | — (a guild event enters the caller's guild) | `{entered: true}` (201) | 401,**403** (`not_officer`, `too_new`, `not_played`),404,**409** (`not_open`, including a bracket already drawn; `entered`, `no_guild`, `full`),429 | `EVENTS` |
+| POST | `/api/v1/events/{slug}/enter` | participant | own university | `EnterEventCommand`: `{code?}`, an access code for an invite-only event (a guild event enters the caller's guild) | `{entered: true}` (201) | 401,**403** (`not_officer`, `too_new`, `not_played`, `code_required`, `code_invalid`, `code_expired`),404,**409** (`not_open`, including a bracket already drawn; `entered`, `no_guild`, `full`, `code_used_up`),422,429 (also: more than 10 code tries in 10 minutes) | `EVENTS` §3a |
 | DELETE | `/api/v1/events/{slug}/enter` | participant | own university | — | `{entered: false}` | 401,403,404,409 (registration closed or bracket drawn),429 | `EVENTS` |
 | GET | `/api/v1/staff/events` | moderator | own university | — | `StaffEventsResponse` (drafts included; `paidEventsEnabled` is always `false`) | 401,403 | `EVENTS` |
 | POST | `/api/v1/staff/events` | admin | own university | `StaffEventCommand` | `{slug}` (201) | 401,403,409,**422** (`paid_events_disabled` for any entry fee or cash prize other than 0; a removed prize item; a bracket prize for a place a bracket cannot decide) | `EVENTS` |
@@ -317,6 +317,9 @@ Free competitions inside the caller's university. Where an event stands (`state`
 | POST | `/api/v1/staff/events/{slug}/entries/{entryId}` | moderator | own university | `{status: "disqualified" \| "forfeit" \| "registered", note}` | `{status}` | 401,403 (also: the caller is in the event),404,409 (also: putting back into a full event),422 | `EVENTS` |
 | POST | `/api/v1/staff/events/{slug}/matches/{round}/{slot}` | moderator | own university | `{winner, scoreA?, scoreB?}` (`winner` is an entry id) | `{reported, done}` | 401,403 (also: the caller is in the event),404,409 (not ready; too late to correct),422 | `EVENTS` |
 | POST | `/api/v1/staff/events/{slug}/finalize` | moderator | own university | — | `{status: "completed", already}`; safe to repeat | 401,403 (also: the caller is in the event),404,409 (not over; bracket not started or unfinished; cancelled) | `EVENTS` |
+| GET | `/api/v1/staff/events/{slug}/codes` | moderator | own university | — | `StaffEventCodesResponse` (uses, cap, expiry, revoked; never the codes) | 401,403,404 | `EVENTS` §3a |
+| POST | `/api/v1/staff/events/{slug}/codes` | moderator | own university | `StaffEventCodeCommand`: `{maxUses, expiresAt}` | `StaffEventCodeCreated` (201): the only response that carries the code | 401,403,404,409 (not invite-only; over; 200 codes already),422 | `EVENTS` §3a |
+| POST | `/api/v1/staff/events/{slug}/codes/{id}/revoke` | moderator | own university | — | `{revoked: true}`; safe to repeat | 401,403,404 | `EVENTS` §3a |
 
 No endpoint takes an entry fee or pays a cash prize, and none exists to withdraw anything: prizes are tickets and catalog items.
 

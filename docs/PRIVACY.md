@@ -32,7 +32,7 @@ not your school, and we have no access to your education records.
 | **Your profile**: bio, school, join date, friend count, guild and role, games you've played (first played, seasons, days played, game stats), achievements summary, and when you last played | Your profile page | Signed-in players at your school, as your profile setting allows (public, friends or private; public unless you change it). Anyone else sees only your card. Staff always see the full profile. When you last played is shown only to you, or to friends if you turn that on |
 | **Friends, friend requests and blocks** | Social features | Only you. Others see only your friend count |
 | **Your guild**: membership, role, join date, weekly score, and the guild's history of who did what | Guilds | Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers |
-| **Event entries**: your entry, seed, score, rank and bracket results, and any staff note on your entry | Events and brackets | Signed-in players at your school. A staff note: only you and staff |
+| **Event entries**: your entry, seed, score, rank and bracket results, any staff note on your entry, and, for an invite-only event, which access code you entered with (a record of the code, never the code itself) | Events and brackets. The access code record is how a code counts its uses and lets you back in after withdrawing | Signed-in players at your school. A staff note: only you and staff. Which code you used: only the operator; staff see only how many times each code was used |
 | **Your scores in every game** (points per day and per season, first and last played) and your ranks | Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2) | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
 | **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards, and growth measurement (see §2) | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
 | **Campus ambassador applications**: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided | The ambassador program (see `AMBASSADORS.md`) | Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school's ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school |
@@ -66,7 +66,9 @@ network loads on Afterclass, and they learn of you only if you follow one.
 Our server logs record each request's id, method, route pattern, status, timing and school. They don't
 record your email, IP address, cookies, or what you typed. When we send a sign-in email, the log notes only
 the address's domain (like `*@rutgers.edu`) and the delivery id. For any other email, it notes the subject
-line (which can name a school) and the delivery id.
+line (which can name a school) and the delivery id. Before any line is written, email addresses, phone
+numbers, tokens, cookies, sign-in headers, and invite and access codes are replaced with `[REDACTED]`, wherever
+in the line they turn up.
 
 ## 2. How we use it
 
@@ -147,7 +149,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **Your Avalanche Daily Chain attempts:** kept with your account, one record per day you played.
 - **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent.
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
-  account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
+  account. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
 - **Your guild's history:** permanently. It can't be edited or deleted. A guild's roster for an event is
   fixed when registration closes.

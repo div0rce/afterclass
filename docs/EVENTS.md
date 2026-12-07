@@ -2,7 +2,7 @@
 
 Free competitions inside one university: staff define them, players or guilds enter, scores come from real play, and prizes are tickets and catalog items. Nothing is charged and nothing is paid in money.
 
-Code: `apps/api/src/platform/events.ts` (rules, routes, timed steps), `apps/api/src/platform/bracket.ts` (single-elimination math, pure), `packages/db/src/platform/events.ts` (storage; every change runs under the event's row lock), `apps/web/src/platform/events.tsx` (the `/events` room), `apps/web/src/platform/desk-events.tsx` (the staff screens). Tests: `apps/api/src/__tests__/platform-events.integration.test.ts`, `apps/api/src/platform/events.test.ts`, `apps/api/src/platform/bracket.test.ts`.
+Code: `apps/api/src/platform/events.ts` (rules, routes, timed steps), `apps/api/src/security/access-codes.ts` (invite-only access codes), `apps/api/src/platform/bracket.ts` (single-elimination math, pure), `packages/db/src/platform/events.ts` (storage; every change runs under the event's row lock), `apps/web/src/platform/events.tsx` (the `/events` room), `apps/web/src/platform/desk-events.tsx` (the staff screens). Tests: `apps/api/src/__tests__/platform-events.integration.test.ts`, `apps/api/src/__tests__/platform-event-codes.integration.test.ts`, `apps/api/src/platform/events.test.ts`, `apps/api/src/platform/bracket.test.ts`.
 
 ## 1. Events are free
 
@@ -51,6 +51,8 @@ Rules, checked in this order, first refusal wins (`entryRefusal`; the reason is 
 | `too_new` | The account is younger than `eligibility.minAccountAgeDays`. |
 | `not_played` | `eligibility.mustHavePlayed` and the player has never played the event's game. |
 | `full` | Entries that stand have reached `capacity`. An event with no capacity given holds the most it can: 5,000 for a leaderboard, 256 for a bracket. |
+| `code_required` | Invite-only events only: no access code was given (§3a). |
+| `code_invalid`, `code_expired`, `code_used_up` | The code given does not open this event (wrong, or revoked), has expired, or has been used as many times as it allows. |
 
 Everything that can change between two requests (state, the player's entry, their guild role, how many are in) is read again inside one transaction that first locks the event's row. Capacity cannot be oversold however many requests arrive together, and a player cannot hold two entries. Account age and "has played" are read just before the lock; neither can go backwards.
 
@@ -61,6 +63,26 @@ A player may withdraw until registration closes, and may enter again while it is
 A solo entry counts toward the entrant's `event.enter` achievement; a guild entry counts for every member on the guild's roster by registration close (`ACHIEVEMENTS.md` §3).
 
 **A guild entry's roster** is stored when registration closes (`event_entry_members`): the first timed pass after the close writes, under the event's lock and in one transaction with a bracket's draw, every member who joined by then, and marks the event `rostered_at`. Score, prizes, notices and achievements read that stored roster from then on, so a member who leaves, is removed, or leaves and joins again after the close stays in the event, and anyone who joins later is not. Until it is stored, the guild's members who joined by the close stand in for it. Once it is stored the event takes no new entry, whatever the entering server's clock says. Finalizing or cancelling after the close stores it too, in case no pass has run since; before the close nothing is stored, so a refused early finalize leaves registration open.
+
+### 3a. Invite-only events
+
+Staff tick **Invite only** when they define an event (`inviteOnly`, a draft only, like the rest of the definition). Everyone at the school still sees the event; entering takes an access code. The page shows a code box instead of the Enter button.
+
+**Codes.** A moderator or admin makes them on the event's desk page: `POST /api/v1/staff/events/{slug}/codes` with `maxUses` (1 for one person, up to 5,000 to hand one code to a group; in a guild event one use lets one guild in) and `expiresAt` (in the future). An event has at most 200 codes. Codes can be made for a draft, and not once an event is completed or cancelled.
+
+- A code is 12 characters of `0-9 A-Z` without `I L O U` (60 random bits), shown as `ABCD-EFGH-JKMN`. Players may type it in any case, with or without dashes or spaces, and an `O` is read as `0`, an `I` or `L` as `1`.
+- **Only the SHA-256 of the code is stored** (`event_access_codes.code_hash`). The code itself is in one response only, the one that made it; the desk says so and offers to copy it. The list (`GET .../codes`) and the staff record (`event.code.create`, `event.code.revoke`) name a code by its id.
+- `POST .../codes/{id}/revoke` stops a code at once. A revoked code answers `code_invalid`, the same as a code that never existed. Players already in stay in.
+
+**Redeeming.** `POST /api/v1/events/{slug}/enter` with `{ "code": "ABCD-EFGH-JKMN" }`. Under the event's row lock, with everything else in §3:
+
+1. The code is checked last, after every other rule, so a code is never spent on an entry another rule refuses.
+2. Entering counts one use (`uses + 1`, only while `uses < max_uses`, not expired, not revoked; the table's `CHECK` refuses more uses than allowed whatever the code does), and the entry keeps which code it came in with (`event_entries.access_code_id`).
+3. A player (or guild) who withdraws and enters again while registration is open needs no code and uses nothing: their entry already came in with one. A use is never given back.
+
+Because every redemption runs under the same lock, many players racing for the last use of a code get exactly as many entries as it allows.
+
+**Guessing.** On top of the entry budget (30 a minute), a request that carries a code counts against `event-code`: 10 a player per 10 minutes, then `429`. With 2^60 possible codes, guessing one is out of reach. Codes are random and long, so a fast hash is enough; a slow one (as continuitykit used for codes people choose) would add nothing.
 
 ## 4. Leaderboard events
 
@@ -117,6 +139,7 @@ Prizes are at most 8 places, each tickets (up to 100,000 per player), a catalog 
 | Cancel, with a reason (any time before results are final) | admin | `event.cancel` |
 | Disqualify or forfeit an entry, with a note; put one back (before a bracket is drawn) | moderator | `event.disqualify`, `event.forfeit`, `event.reinstate` |
 | Report a bracket match | moderator | `event.report` |
+| Make or revoke an access code of an invite-only event | moderator | `event.code.create`, `event.code.revoke` |
 | Make results final | moderator | `event.finalize` |
 
 A staff member who is in an event, themselves, through their guild, or on a guild roster it stored (leaving the guild afterwards does not change that), cannot disqualify, forfeit or put back its entries, report its matches or make its results final (`403`). Another staff member does it. Putting an entry back is refused (`409`) when the event is full.

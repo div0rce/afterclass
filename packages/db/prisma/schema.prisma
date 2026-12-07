@@ -881,12 +881,15 @@ model Event {
   rosteredAt           DateTime? @map("rostered_at")
   // Set when it is published: a draft cancelled before then stays hidden from players.
   publishedAt          DateTime? @map("published_at")
+  // Entering takes an access code staff hand out (event_access_codes).
+  inviteOnly           Boolean   @default(false) @map("invite_only")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
-  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  entries EventEntry[]
-  matches EventMatch[]
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entries     EventEntry[]
+  matches     EventMatch[]
+  accessCodes EventAccessCode[]
 
   @@unique([tenantId, slug])
   @@index([tenantId, startsAt])
@@ -904,17 +907,42 @@ model EventEntry {
   score              Int?
   rank               Int?
   note               String?
+  // The access code this entry came in with (an invite-only event). Entering again after a
+  // withdrawal needs no second code.
+  accessCodeId       String?  @map("access_code_id")
   createdAt          DateTime @default(now()) @map("created_at")
 
-  event   Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user    User?              @relation(fields: [userId], references: [id], onDelete: Restrict)
-  guild   Guild?             @relation(fields: [guildId], references: [id], onDelete: Restrict)
-  members EventEntryMember[]
+  event      Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user       User?              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guild      Guild?             @relation(fields: [guildId], references: [id], onDelete: Restrict)
+  accessCode EventAccessCode?   @relation(fields: [accessCodeId], references: [id], onDelete: SetNull)
+  members    EventEntryMember[]
 
   @@unique([eventId, userId])
   @@unique([eventId, guildId])
   @@index([eventId, status])
   @@map("event_entries")
+}
+
+// A code that lets players into an invite-only event. Only the SHA-256 of the code is kept; the code
+// itself is shown once, to the staff member who made it. `uses` counts redemptions, never more than
+// `max_uses`, under the event's row lock (docs/EVENTS.md §3a).
+model EventAccessCode {
+  id              String    @id @default(cuid())
+  eventId         String    @map("event_id")
+  codeHash        String    @map("code_hash")
+  maxUses         Int       @map("max_uses")
+  uses            Int       @default(0)
+  expiresAt       DateTime  @map("expires_at")
+  revokedAt       DateTime? @map("revoked_at")
+  createdByUserId String    @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  event   Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  entries EventEntry[]
+
+  @@unique([eventId, codeHash])
+  @@map("event_access_codes")
 }
 
 // A guild entry's roster when registration closed: written once, never changed. Results, prizes,

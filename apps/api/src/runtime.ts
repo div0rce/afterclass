@@ -21,6 +21,8 @@ import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
 import type { PlacementDeps } from './services/placement.js';
 import { RedisRateCounter, type RateCounter } from './services/rate-counter.js';
+import { redactingLogger } from './security/redact.js';
+import { keyringFromEnv } from './security/secrets.js';
 
 const VERIFICATION_TTL_SECONDS = 15 * 60;
 // How long a sign-in lasts (absolute, not extended by use). One session covers every game.
@@ -142,6 +144,9 @@ function buildRuntimeMailTransport(config: MailRuntimeConfig): MailRuntimeSelect
 }
 
 export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<RuntimeApp> {
+  // The keyring for third-party secrets at rest (docs/SECURITY.md §17a). Nothing stores one yet; it is
+  // read here so a malformed SECRETS_KEYRING stops the API at boot, not at the first token it writes.
+  keyringFromEnv(process.env);
   let placement: PlacementDeps | undefined;
   let bus: RealtimeBus | undefined;
   let sessionStore: SessionStore | undefined;
@@ -282,7 +287,8 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   }
 
   const app = await buildApp({
-    logger: opts.logger ?? true,
+    // `true` means the API's own logger: every line scrubbed of personal data and secrets (security/redact.ts).
+    logger: opts.logger === undefined || opts.logger === true ? redactingLogger() : opts.logger,
     trustProxy: TRUST_PROXY,
     ...(readinessChecks.length ? { readinessChecks } : {}),
     ...(placement ? { placement, ...(ARCADE ? { gameplay: {} } : {}) } : {}),

@@ -642,3 +642,34 @@
     display: grid;
   }
 }
+
+/* Entering an invite-only event: the code, then the same big button. */
+.ev-code {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 10px;
+}
+
+.ev-code-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ev-code-input {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@media (min-width: 720px) {
+  .ev-code {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .ev-code .ac-hint {
+    grid-column: 1 / -1;
+  }
+}

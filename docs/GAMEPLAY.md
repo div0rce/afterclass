@@ -167,6 +167,7 @@ A game is better with people in it, so the homepage and the game say how many ar
 ## 13. Tests
 
 - `apps/api/src/services/gameplay-rules.test.ts`: the rules as pure functions, including the battery, every event and the bounds.
+- `apps/api/src/services/replay-check.test.ts`: the replay check (`TESTING.md` §5.1). Seeded random placements, Bursts, Shields, Second Winds and rollbacks through the rules and the replay fold, against a reference model of §2 and §4; failures are shrunk and printed with their seed. `pnpm check:replay` runs it longer.
 - `apps/api/src/__tests__/quad-gameplay.integration.test.ts`: the same rules against Postgres under races, replays and refused roles; the battery under the load-based cooldown; Land Rush on every occupancy, past 180 placements, and at expiry; persistence across a new server instance.
 - `apps/web/src/canvas/game.test.ts`, `quad-tutorial.test.tsx`: what the screen says.
 - `scripts/e2e-quad-gameplay.mjs`: the screens in a real browser at four sizes.
@@ -200,6 +201,7 @@ Paths are from the repository root.
 | A Land Rush cannot farm power-ups, and tickets stop at the daily cap (§6, §12) | `apps/api/src/__tests__/quad-gameplay.integration.test.ts`: `has no placement limit: over 180 in one event, and the ordinary rules are back the moment it ends`<br>`apps/api/src/__tests__/platform-economy.integration.test.ts`: `stops at the daily cap, exactly, and starts over the next day` |
 | A Burst counts as one play everywhere: profile, guild, progress, director, archive and the cooldown's load, whichever build wrote it (§4) | `apps/api/src/__tests__/quad-gameplay.integration.test.ts`: `counts a Burst as one play everywhere: profile, guild, progress, director, load and archive`<br>`apps/api/src/__tests__/quad-gameplay.integration.test.ts`: `counts a Burst as one play on the rate counter too` |
 | Quad degrades, never fails, when its rules or rate counter cannot be read: the plain cooldown and the database count stand in (§10) | `apps/api/src/services/game-facts.test.ts`: `fails closed when the stored rules cannot be read`<br>`apps/api/src/services/game-facts.test.ts`: `keeps a thrown emergency switch on an invalid row`<br>`apps/api/src/services/placement.test.ts`: `falls back to the database count, with a warning, when the rate counter cannot be read`<br>`apps/api/src/__tests__/quad-gameplay.integration.test.ts`: `keeps placing, reading and using power-ups on the database count when Redis cannot be read` |
+| Replay is deterministic: the stored log replays to what was placed live, to what an independent model of these rules says, and to the same bytes every time; a rolled-back placement never shows in public replay (§2, §4, `REPLAY.md` §14) | `apps/api/src/services/replay-check.test.ts`: `replays every generated command sequence exactly as the reference model plays it, byte for byte`<br>`apps/api/src/services/replay-check.test.ts`: `shrinks a planted replay bug to a minimal reproduction and names its seed` |
 <!-- invariants:end -->
 
 ## Other games
