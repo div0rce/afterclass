@@ -419,7 +419,16 @@ export default function ShopPage(): ReactElement {
                 <FreezeOffer onBought={changed} />
               </Section>
             ) : null}
-            <Section title="Shelves">
+            <Section
+              title="Shelves"
+              action={
+                player ? (
+                  <Link className="ac-btn ac-btn--small ac-btn--quiet" href="/market">
+                    Player market
+                  </Link>
+                ) : null
+              }
+            >
               <Pills label="Shelves" options={offered.map((value) => ({ value, label: SHELF_LABEL[value] }))} value={active} onChange={setShelf} />
               {/* Everything is a lot: it reads by kind. A named shelf is short enough to be one grid. */}
               {(active === 'all' ? KINDS : [null]).map((group) => {

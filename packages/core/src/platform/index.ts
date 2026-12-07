@@ -1239,3 +1239,4 @@ export * from './ambassadors.js';
 export * from './plus.js';
 export * from './catalogue.js';
 export * from './sponsors.js';
+export * from './market.js';

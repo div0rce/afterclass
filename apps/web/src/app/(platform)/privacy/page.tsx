@@ -43,6 +43,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Quad: your game state (charges, power-ups held and used, shields you place)', "Quad's arcade rules", 'Shields show on the board to everyone. The rest stays on the server'],
   ['Quad: stats from your placements (pixels placed per day, streaks, pixels still standing, favourite colour)', 'Profiles and scoreboards', "Pixels placed and still standing: on Quad's public scoreboards (everyone). Streaks and favourite colour: as your profile setting allows"],
   ['Reports you file', 'Moderation', "A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it"],
+  ['Market listings and sales: each item you list, its price and fee, when it was listed and closed, its status, and who bought it; whether your account and a trading partner look linked (the identity key and invites we already hold, compared at the moment of a buy, never stored as a result)', 'The market: showing listings, settling sales, the daily limits and the self-trade and linked-account checks', 'An open listing: players at your school, with your handle. Your listings and what they earned: you. Who bought from you: not shown to you; staff at your school and the operator see both sides'],
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
   ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
   ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter\'s invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor\'s or player\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens and shares; visits are not tied to a school, so only the operator sees them'],
@@ -109,7 +110,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li>texting you what you switched on, if you added a mobile number;</li>
           <li>emailing you, at most once a day, when players pass you on Quad&apos;s weekly board or paint over your pixels, and once a week the campus standing, unless you turn these off;</li>
           <li>showing the games, your profile and player card, and the scoreboards;</li>
-          <li>running tickets, the shop, your locker, achievements and the Workshop;</li>
+          <li>running tickets, the shop, your locker, achievements, the Workshop and the market;</li>
           <li>running friends, guilds, events and invites, and paying their rewards;</li>
           <li>running Afterclass+: knowing who subscribes and until when, paying its monthly tickets, and the 18+ check;</li>
           <li>running the store: delivering a starter pack, season pass or drop once it is paid, keeping a drop&apos;s stock true, the season&apos;s tracks and claims, taking a purchase back after a refund or chargeback, and the 18+ check;</li>
@@ -176,6 +177,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Your text choices (the consent record):</strong> kept permanently, including the IP address, so we can show what you agreed to and when. It can&apos;t be edited or deleted.</li>
           <li><strong>A number that replied STOP:</strong> kept on a stop list until that phone texts START, so the stop is honored even if the number is removed from the account.</li>
           <li><strong>Your ticket history:</strong> permanently. It can&apos;t be edited or deleted, so balances always add up.</li>
+          <li><strong>Market listings and sales:</strong> kept with the item, permanently, because they are the record of a trade the ticket history points to.</li>
           <li><strong>Your streak:</strong> kept with your account, one record that each play overwrites.</li>
           <li><strong>Afterclass+ and store records, season claims and your 18+ confirmation:</strong> kept with your account. Stripe keeps its own record of each sale for as long as tax and payment law require. The ids of Stripe messages we handled hold no personal data and are kept with no set limit.</li>
           <li><strong>Avalanche Daily Chain attempts:</strong> deleted in December 2026, when Avalanche was removed. Like other deleted data, copies can stay in backups for about three weeks.</li>
@@ -246,7 +248,7 @@ export default function PrivacyPage(): React.ReactElement {
             <ul>
               <li>cancel your Afterclass+ subscription at Stripe, so nothing renews;</li>
               <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador applications, and your 18+ confirmation;</li>
-              <li>remove you from friends and your guild;</li>
+              <li>remove you from friends and your guild, and take down your open market listings;</li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the
                 staff log: an entry about you keeps the handle you had when the action was taken, because that log
@@ -255,7 +257,7 @@ export default function PrivacyPage(): React.ReactElement {
             </ul>
             Some records stay, tied to that anonymous label instead of you, because they can&apos;t be deleted or
             other players depend on them: Quad pixels and the canvas archive (a shared artwork other people built
-            on), your ticket history, guild histories, event results, invite records, your text consent record
+            on), your ticket history, market sales, guild histories, event results, invite records, your text consent record
             (including its IP addresses), the stop list, and the moderation and staff logs. Workshop items you made
             stay in buyers&apos; lockers unless staff hide them everywhere or refund the buyers.
           </li>
