@@ -34,6 +34,7 @@ export const ROOMS = {
   you: { href: '/you', label: 'You', icon: 'person', color: '#ffd635', ink: INK },
   terms: { href: '/terms', label: 'Terms', icon: 'check', color: '#f7f4ea', ink: INK },
   privacy: { href: '/privacy', label: 'Privacy', icon: 'lock', color: '#f7f4ea', ink: INK },
+  partners: { href: '/partners', label: 'Partners', icon: 'flag', color: '#ffb7a1', ink: INK },
   admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
   account: { href: '/signin', label: 'Sign in', icon: 'person', color: '#ffd635', ink: INK },
 } as const satisfies Record<string, RoomDef>;

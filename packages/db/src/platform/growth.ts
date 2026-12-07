@@ -1,7 +1,7 @@
 // @quad/db — growth measurement (docs/ANALYTICS.md §13): counts that name nobody, the campaign tags
 // an account arrived with, and the per-account facts the staff Growth report is computed from. Every
 // read goes through the ops_* views, the same ones the read-only Ops MCP's login role can see.
-import type { Db } from './shared.js';
+import { realPlayer, type Db } from './shared.js';
 
 /** One account in a growth report: when it signed up, how it arrived, and whether it played. */
 export interface SignupRow {
@@ -28,6 +28,15 @@ export interface DailyCounterRow extends CounterRow {
   readonly day: string;
   readonly tenantId: string;
   readonly links: number;
+}
+
+/** The media kit's raw counts (`platform.MediaKitCounts` in @quad/core), before the small-number floor. */
+export interface MediaKitCounts {
+  readonly players: number;
+  readonly weeklyActives: number;
+  readonly playDays: number;
+  readonly slotViews: number;
+  readonly slotClicks: number;
 }
 
 export function growth(db: Db) {
@@ -94,5 +103,20 @@ export function growth(db: Db) {
     return db.$queryRaw<Array<{ id: string; title: string }>>`SELECT id, title FROM ops_campuses ORDER BY title`;
   }
 
-  return { count, countShare, campusOfCode, setSource, counters, daily, signups, campuses };
+  /**
+   * The public media kit's raw counts (docs/SPONSORS.md §8), every campus together, load-test
+   * accounts left out. `weekSince` and `since` are UTC days. The caller applies the small-number floor.
+   */
+  async function mediaKit(weekSince: string, since: string): Promise<MediaKitCounts> {
+    const [row] = await db.$queryRaw<MediaKitCounts[]>`
+      SELECT
+        (SELECT count(DISTINCT gp.user_id)::int FROM game_participation gp WHERE ${realPlayer('gp.user_id')}) AS players,
+        (SELECT count(DISTINCT gd.user_id)::int FROM game_days gd WHERE gd.day >= ${weekSince}::date AND ${realPlayer('gd.user_id')}) AS "weeklyActives",
+        (SELECT count(*)::int FROM game_days gd WHERE gd.day >= ${since}::date AND ${realPlayer('gd.user_id')}) AS "playDays",
+        (SELECT coalesce(sum(n), 0)::int FROM ops_daily_counters WHERE day >= ${since}::date AND metric = 'sponsor_view') AS "slotViews",
+        (SELECT coalesce(sum(n), 0)::int FROM ops_daily_counters WHERE day >= ${since}::date AND metric = 'sponsor_click') AS "slotClicks"`;
+    return row!;
+  }
+
+  return { count, countShare, campusOfCode, setSource, counters, daily, signups, campuses, mediaKit };
 }
