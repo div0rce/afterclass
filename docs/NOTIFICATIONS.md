@@ -347,7 +347,9 @@ Judged once per closed **UTC day** (the day `game_days` counts), per campus, on 
 | Painted over | At least `PAINT_MIN` (10) of your pixels were painted over that day by other players. A cell counts when the event just before the placement on it was a placement by someone else; a moderator rollback in between breaks the chain |
 
 The notice carries the true numbers: how many passed you, your rank before and after, how many
-pixels were painted over and by how many players. No names. It goes out as **at most one inbox line
+pixels were painted over and by how many players. The rank line says down, up or
+still: a player who was passed can also have passed others and climbed. No names. The rival email's button
+opens Quad (`/canvas`), the inbox line the weekly board (or Quad when only paint was lost). It goes out as **at most one inbox line
 (`rival.push`) and at most one email per player per day**, together, both saying the same.
 
 ### The weekly campus email
@@ -385,7 +387,10 @@ points. When fewer than two campuses scored, the standing is empty and **no week
   sign-in, takes effect at once (the page takes a press rather than acting on load, because mail
   filters open the links they scan). It also has `List-Unsubscribe` and
   `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers (RFC 8058), so mail apps show their own
-  button, which posts to `POST /api/v1/email/unsubscribe?token=…` directly.
+  button, which posts to `POST /api/v1/email/unsubscribe?token=…` directly (form-urlencoded or
+  multipart; the body is ignored). A mail app that opens that address with `GET` is redirected to the
+  `/unsubscribe` page with the token. The rate limit (30 per 10 minutes) is per token, not per IP
+  address: mail providers post these from a few shared addresses.
 - The token is `<user id>.<kind>.<HMAC-SHA256(AFTERCLASS_HASH_SECRET, "mail-unsubscribe:<user id>:<kind>")>`,
   the same signed-token scheme as the school-request unsubscribe. It stops only that kind for that
   player. Without `AFTERCLASS_HASH_SECRET` no unsubscribe link can be signed, so **no rival or weekly
@@ -401,8 +406,9 @@ points. When fewer than two campuses scored, the standing is empty and **no week
 - Integration (`apps/api/src/__tests__/platform-rivals.integration.test.ts`): real placements pass and
   paint over a player; one inbox line and one email, and none on a second pass or after the finished
   marker is lost; below the threshold and a stale day send nothing; load-test painters, painted and
-  passers are left out; the one-click form post with no cookie turns the email off at once while the
-  inbox line still comes, then the inbox switch stops that too; no email without a signing key; the
+  passers are left out; the one-click form post (urlencoded or multipart) with no cookie turns the
+  email off at once (and a GET of that address goes to the page) while the inbox line still comes,
+  then the inbox switch stops that too; no email without a signing key; the
   campus standing from real play, empty with one campus or when the other campus is load-test only;
   the weekly email once, to real players who scored, not to one who turned it off.
 - Web (`apps/web/src/platform/rivalry.test.tsx`): the card draws nothing for fewer than two campuses

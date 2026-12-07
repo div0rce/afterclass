@@ -143,6 +143,17 @@ describe('rival pushes', () => {
     expect(res.json()).toEqual({ status: 'unsubscribed', kind: 'rival' });
     const account = await call<Extract<platform.AccountResponse, { authenticated: true }>>(world, ana, 'GET', '/api/v1/account');
     expect(account.body.mail).toEqual({ rivalEmail: false, rivalInbox: true, weeklyEmail: true });
+    // The same post sent as multipart (RFC 8058 allows it), and a mail app that opens the address instead.
+    const multipart = await world.app.inject({
+      method: 'POST', url: `${url.pathname}${url.search}`,
+      headers: { host: 'afterclass.localhost', 'content-type': 'multipart/form-data; boundary=x' },
+      payload: '--x\r\nContent-Disposition: form-data; name="List-Unsubscribe"\r\n\r\nOne-Click\r\n--x--\r\n',
+    });
+    expect(multipart.statusCode).toBe(200);
+    const opened = await world.app.inject({ method: 'GET', url: `${url.pathname}${url.search}`, headers: { host: 'afterclass.localhost' } });
+    expect(opened.statusCode).toBe(302);
+    expect(new URL(opened.headers.location ?? '').pathname).toBe('/unsubscribe');
+    expect(new URL(opened.headers.location ?? '').searchParams.get('token')).toBe(url.searchParams.get('token'));
     // A forged or altered token changes nothing.
     expect((await call(world, null, 'POST', '/api/v1/email/unsubscribe', { token: url.searchParams.get('token')?.replace('rival', 'weekly') })).status).toBe(422);
 

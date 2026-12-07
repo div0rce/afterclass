@@ -46,7 +46,8 @@ type Chosen = { readonly school: SchoolRow } | { readonly refuse: readonly [stat
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 const hmac = (secret: string, value: string): string => createHmac('sha256', secret).update(value).digest('hex');
-const sameText = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Compare bytes, not characters: a multi-byte character would make timingSafeEqual throw.
+const sameText = (a: string, b: string): boolean => Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 function listed(): Listed[] {
   const campuses = listTenants().filter((t) => t.status === 'active');

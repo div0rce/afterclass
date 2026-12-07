@@ -89,5 +89,7 @@ describe('unsubscribe tokens', () => {
     expect(readUnsubscribeToken('y'.repeat(32), token)).toBeNull();
     expect(readUnsubscribeToken(secret, 'junk')).toBeNull();
     expect(readUnsubscribeToken(secret, 42)).toBeNull();
+    // Same character count as a real signature, more bytes: refused, not thrown.
+    expect(readUnsubscribeToken(secret, `${token.slice(0, -1)}é`)).toBeNull();
   });
 });

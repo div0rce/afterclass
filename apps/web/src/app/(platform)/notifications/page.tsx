@@ -89,7 +89,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
       Number(d['passed']) > 0 ? `${text(d, 'passed')} ${Number(d['passed']) === 1 ? 'player' : 'players'} passed you on Quad's weekly board. ${rankLine(Number(d['rank']), Number(d['was']))}` : '',
       Number(d['painted']) > 0 ? `${text(d, 'painted')} of your pixels ${Number(d['painted']) === 1 ? 'was' : 'were'} painted over` : '',
     ].filter(Boolean);
-    return { room: 'scores', icon: 'trophy', text: parts.join('. ') || 'Your Quad standing changed', href: Number(d['passed']) > 0 ? '/scores?board=quad.placed&period=week' : '/', action: 'Play' };
+    return { room: 'scores', icon: 'trophy', text: parts.join('. ') || 'Your Quad standing changed', href: Number(d['passed']) > 0 ? '/scores?board=quad.placed&period=week' : '/canvas', action: 'Play' };
   },
   'streak.comeback': (d) => ({ room: 'you', icon: 'flame', text: `Welcome back${tickets(d)}`, href: '/you' }),
   achievement: (d) => ({

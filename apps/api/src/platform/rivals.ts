@@ -125,7 +125,9 @@ export function readUnsubscribeToken(secret: string, token: unknown): { userId: 
   const known = KINDS.find((k) => k === kind);
   if (!userId || !known) return null;
   const expected = sign(secret, userId, known);
-  return signature.length === expected.length && timingSafeEqual(Buffer.from(signature), Buffer.from(expected)) ? { userId, kind: known } : null;
+  // Compare bytes, not characters: a multi-byte character would make timingSafeEqual throw.
+  const given = Buffer.from(signature);
+  return given.length === expected.length && timingSafeEqual(given, Buffer.from(expected)) ? { userId, kind: known } : null;
 }
 
 const SWITCH: Readonly<Record<contracts.MailKind, keyof contracts.MailSwitches>> = { rival: 'rivalEmail', weekly: 'weeklyEmail' };
@@ -135,7 +137,7 @@ const SWITCH: Readonly<Record<contracts.MailKind, keyof contracts.MailSwitches>>
 const utcDay = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
 
 function email(platform: Platform, secret: string, to: { userId: string; email: string }, kind: contracts.MailKind, content: {
-  subject: string; preheader: string; heading: string; lead: string[]; reason: string;
+  subject: string; preheader: string; heading: string; lead: string[]; reason: string; button: { label: string; href: string };
 }): MailMessage {
   const token = unsubscribeToken(secret, to.userId, kind);
   const page = new URL('/unsubscribe', platform.siteUrl);
@@ -148,7 +150,6 @@ function email(platform: Platform, secret: string, to: { userId: string; email: 
     ...renderEmail({
       siteUrl: platform.siteUrl,
       ...content,
-      button: { label: 'Play Quad', href: platform.siteUrl },
       footerLinks: [{ label: 'Unsubscribe', href: page.toString() }, { label: 'All email settings', href: new URL('/settings', platform.siteUrl).toString() }],
     }),
     // RFC 8058: mail apps show their own unsubscribe button and POST here.
@@ -198,6 +199,8 @@ async function dailyFor(platform: Platform, tenantId: string, day: Date): Promis
       heading: copy.subject,
       lead: copy.lines,
       reason: 'You got this because you play Quad. At most one of these a day, and only when something happened.',
+      // The platform host sends /canvas on to Quad's own host.
+      button: { label: 'Play Quad', href: new URL('/canvas', platform.siteUrl).toString() },
     }), () => repo.rivals.emailed(r.userId, 'daily', day, platform.now()));
   }
 }
@@ -228,6 +231,7 @@ async function weeklyFor(platform: Platform, week: Date): Promise<void> {
         heading,
         lead: ['Last week, by points scored in every Afterclass game:', ...lines, `You scored ${n(own)} of ${mine.name}'s points. The new week started Monday at 00:00 UTC.`],
         reason: 'You got this because you played Afterclass last week. One a week at most.',
+      button: { label: 'Play this week', href: platform.siteUrl },
       }), () => repo.rivals.emailed(r.userId, 'weekly', week, platform.now()));
     }
   }
@@ -268,12 +272,15 @@ const STANDING_CACHE_MS = 60_000;
 export function makeRivalRoutes(platform: Platform): FastifyPluginAsync {
   let cached: { at: number; week: number; answer: Promise<contracts.RivalryResponse> } | null = null;
   const read = { preHandler: platform.limit('rivalry', 120, 60, 'ip') };
-  const stop = { preHandler: platform.limit('unsubscribe', 30, 600, 'ip') };
+  // Keyed by the token, not the address: mail apps post one-click unsubscribes from a few shared
+  // addresses, and a per-address budget would refuse real players' requests after a weekly send.
+  const stop = { preHandler: platform.limit('unsubscribe', 30, 600, (request) => String(query(request)['token'] ?? body(request)['token'] ?? '').slice(0, 300)) };
 
   return async (app) => {
     // Mail apps send the one-click unsubscribe as a form post (RFC 8058). The token is in the address,
     // so the body is not needed; this lets it through instead of answering 415.
-    app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, _body, done) => done(null, {}));
+    // RFC 8058 allows either form encoding.
+    app.addContentTypeParser(['application/x-www-form-urlencoded', 'multipart/form-data'], { parseAs: 'string' }, (_request, _body, done) => done(null, {}));
 
     app.get('/api/v1/rivalry', read, async (_request, reply) => {
       const now = platform.now();
@@ -290,6 +297,15 @@ export function makeRivalRoutes(platform: Platform): FastifyPluginAsync {
         });
       }
       return reply.header('Cache-Control', 'public, max-age=60').send(await cached.answer);
+    });
+
+    // A mail app that opens the List-Unsubscribe address instead of posting to it: show the page.
+    app.get('/api/v1/email/unsubscribe', async (request, reply) => {
+      const page = new URL('/unsubscribe', platform.siteUrl);
+      const token = query(request)['token'];
+      if (typeof token === 'string') page.searchParams.set('token', token.slice(0, 300));
+      noStore(reply);
+      return reply.redirect(page.toString(), 302);
     });
 
     // One press on the emailed link, or the mail app's own button. Works without signing in and takes
