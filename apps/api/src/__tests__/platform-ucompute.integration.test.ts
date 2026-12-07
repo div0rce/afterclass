@@ -76,6 +76,15 @@ describe('pre-screen with UCompute on', () => {
     expect(reports[0]?.resolvedAt).toBeNull();
   });
 
+  it('does not screen a guild name again when it is saved unchanged', async () => {
+    await give(ana, 500);
+    const { body } = await call<{ slug: string }>(world, ana, 'POST', '/api/v1/guilds', { name: 'zzflag Crew', tag: 'ZZF' });
+    const report = await prisma.contentReport.findFirstOrThrow({ where: { targetType: 'guild' } });
+    await prisma.contentReport.update({ where: { id: report.id }, data: { status: 'dismissed' } });
+    expect((await call(world, ana, 'PATCH', `/api/v1/guilds/${body.slug}`, { name: 'zzflag Crew', description: 'Hello' })).status).toBe(200);
+    expect((await prisma.contentReport.findUniqueOrThrow({ where: { id: report.id } })).status).toBe('dismissed');
+  });
+
   it('lets the rules decide alone when UCompute does not answer within 300 ms', async () => {
     const started = Date.now();
     const res = await call<{ status: string }>(world, ana, 'POST', '/api/v1/workshop', { kind: 'avatar', name: 'zzslow Hat', price: 120, art: DRAWING });

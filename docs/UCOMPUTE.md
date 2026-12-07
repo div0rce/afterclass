@@ -18,7 +18,7 @@
 
 ## 2. Pre-screening names
 
-Usernames (`PATCH /api/v1/account`, only when the handle changes), guild names (`POST /api/v1/guilds`, `PATCH /api/v1/guilds/:slug`) and Workshop titles (`POST /api/v1/workshop`) are screened **after** the existing rules (`isValidHandle`, `rejectName`, reserved slugs). The rules still decide alone whether a name is allowed; UCompute can only add to that:
+Usernames (`PATCH /api/v1/account`, only when the handle changes), guild names (`POST /api/v1/guilds`, `PATCH /api/v1/guilds/:slug`, only when the name changes, so re-saving a guild never reopens a report staff closed) and Workshop titles (`POST /api/v1/workshop`) are screened **after** the existing rules (`isValidHandle`, `rejectName`, reserved slugs). The rules still decide alone whether a name is allowed; UCompute can only add to that:
 
 | UCompute says | What happens |
 | --- | --- |

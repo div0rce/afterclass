@@ -220,15 +220,18 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   /** Validate the editable fields of a create or update. Returns the patch, or a message to refuse with. */
-  async function fields(input: Record<string, unknown>, ownerId: string, creating: boolean, level = 1): Promise<{ patch: Record<string, unknown>; screen: Screen } | { error: string }> {
+  async function fields(input: Record<string, unknown>, ownerId: string, creating: boolean, level = 1, currentName?: string): Promise<{ patch: Record<string, unknown>; screen: Screen } | { error: string }> {
     const patch: Record<string, unknown> = {};
     let screen: Screen = { verdict: 'allow' };
     if (input['name'] !== undefined || creating) {
       const name = cleanText(input['name'], 32)?.replace(/\s+/g, ' ') ?? '';
       if (!NAME.test(name)) return { error: 'Guild names are 3-32 letters, numbers and spaces.' };
       if (rejectName(name) || RESERVED_SLUGS.has(slugOf(name)) || slugOf(name).length < 3) return { error: 'That guild name is not allowed.' };
-      screen = await prescreen(platform, 'guild_name', name);
-      if (screen.verdict === 'refuse') return { error: screen.reason };
+      // Only a new name is screened: re-saving the same one must not reopen a flag staff already closed.
+      if (name.toLowerCase() !== currentName?.toLowerCase()) {
+        screen = await prescreen(platform, 'guild_name', name);
+        if (screen.verdict === 'refuse') return { error: screen.reason };
+      }
       patch['name'] = name;
     }
     if (input['tag'] !== undefined || creating) {
@@ -406,9 +409,9 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       const input = body(request);
       const slug = param(request, 'slug');
       // The level that unlocks emblem colors. ponytail: read outside the guild's lock; a level never goes down.
-      const guild = input['emblem'] !== undefined ? await repo.guilds.bySlug(account.tenantId, slug) : null;
-      const level = guild ? guildLevel((await repo.guilds.weeks(guild.id)).reduce((sum, w) => sum + w.score, 0)) : 1;
-      const checked = await fields(input, account.userId, false, level);
+      const guild = input['emblem'] !== undefined || input['name'] !== undefined ? await repo.guilds.bySlug(account.tenantId, slug) : null;
+      const level = guild && input['emblem'] !== undefined ? guildLevel((await repo.guilds.weeks(guild.id)).reduce((sum, w) => sum + w.score, 0)) : 1;
+      const checked = await fields(input, account.userId, false, level, guild?.name);
       if ('error' in checked) return fail(reply, request, 422, 'VALIDATION_ERROR', checked.error);
       // Officers with the edit permission change how the guild looks and reads. Its name, tag, who
       // can join and what officers may do are the owner's alone.
