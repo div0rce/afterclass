@@ -1483,3 +1483,16 @@ model DailyCounter {
   @@index([metric, day])
   @@map("daily_counters")
 }
+
+// A vector from the local UCompute sidecar (docs/UCOMPUTE.md §4). Plain REAL[]; cosine is computed in
+// code. `model` is the embedding model's id: vectors from different models are never compared.
+model Embedding {
+  subjectType String   @map("subject_type") // item
+  subjectId   String   @map("subject_id")
+  model       String
+  vector      Float[]  @db.Real
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@id([subjectType, subjectId, model])
+  @@map("embeddings")
+}
