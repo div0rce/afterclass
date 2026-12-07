@@ -8,7 +8,7 @@
 // A block in either direction makes the profile not exist for the other player.
 // Tickets, inventory, the email address and the phone number are not on a profile at all.
 import type { FastifyPluginAsync } from 'fastify';
-import type { art, platform as contracts } from '@quad/core';
+import { platform as contracts, type art } from '@quad/core';
 import { colorHexForValue, colorNameForValue, getGame, listTenants, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, intParam, isStaff, noStore, param, query, requireAccount, toCard } from './http.js';
@@ -59,8 +59,9 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       noStore(reply);
       if (!open) return reply.send({ card: toCard(card), relation, limited: true } satisfies contracts.PlayerProfile);
 
-      const [friends, played, unlocked] = await Promise.all([
+      const [friends, played, unlocked, ambassador] = await Promise.all([
         repo.social.friendIds(account.tenantId, found.userId), repo.progress.gamesPlayed(found.userId), repo.progress.unlocked(found.userId),
+        repo.ambassadors.activeAt(account.tenantId, found.userId, platform.now()),
       ]);
       // "Last played" is activity: the owner sees their own, friends see it only when it is shared.
       const showLast = self || (row.activityVisibility === 'friends' && relation === 'friend');
@@ -91,6 +92,8 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
           ? { guild: { slug: card.guild.slug, name: card.guild.name, role: card.guild.role as contracts.GuildRole, ...(card.guild.tag ? { tag: card.guild.tag } : {}) } }
           : {}),
         friends: friends.length,
+        // The badge lasts as long as the ambassadorship: an ended or removed one shows nothing.
+        ...(ambassador ? { ambassador: { term: contracts.termByLabel(ambassador.term)?.name ?? ambassador.term } } : {}),
         games,
         achievements: achievementSummary(unlocked),
       };

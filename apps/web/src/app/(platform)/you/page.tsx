@@ -23,6 +23,7 @@ const YOURS: ReadonlyArray<readonly [RoomKey, string]> = [
 const CAMPUS: ReadonlyArray<readonly [RoomKey, string]> = [
   ['guilds', 'Your crew'],
   ['events', 'This week'],
+  ['ambassadors', 'Bring your campus here'],
   ['schools', 'Add your campus'],
 ];
 

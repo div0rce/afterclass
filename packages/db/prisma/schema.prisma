@@ -127,6 +127,7 @@ model User {
   quadStates        QuadPlayerState[]
   quadShields       QuadShield[]
   quadPowerupUses   QuadPowerupUse[]
+  ambassadorTerms   Ambassador[]
   avalancheChains   AvalancheChain[]
 
   @@index([identityKey])
@@ -396,6 +397,31 @@ model Streak {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("streaks")
+}
+
+// A campus ambassador application and, once approved, the ambassadorship (docs/AMBASSADORS.md). One
+// row per player per campus per term: applying again for the same term is refused. Counting starts
+// at `approved_at` and stops at `term_ends_at`; only `active` rows count, show a badge or pay.
+model Ambassador {
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  userId          String    @map("user_id")
+  term            String // "F26": the term's label (packages/core platform/ambassadors.ts)
+  termStartsAt    DateTime  @map("term_starts_at")
+  termEndsAt      DateTime  @map("term_ends_at")
+  status          String    @default("pending") // pending | active | declined | removed
+  // What the player wrote when they applied. Read by staff of their university only.
+  reason          String
+  appliedAt       DateTime  @default(now()) @map("applied_at")
+  approvedAt      DateTime? @map("approved_at")
+  decidedAt       DateTime? @map("decided_at")
+  decidedByUserId String?   @map("decided_by_user_id")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, userId, term])
+  @@index([tenantId, term, status])
+  @@map("ambassadors")
 }
 
 // Avalanche's Daily Chain (docs/AVALANCHE.md): one attempt per player per campus day. The picks are

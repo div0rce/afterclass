@@ -1,0 +1,264 @@
+/* apps/web — the campus ambassador room and its certificate. Loaded with ambassadors.tsx after
+   invite.css (for the share row), built from the same tokens; --room is the room's green. */
+
+.amb-h {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.25rem, 3vw, 1.6rem);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.amb-apply,
+.amb-live {
+  display: grid;
+  gap: 14px;
+}
+
+.amb-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.amb-state > .ac-sprite {
+  flex: none;
+  color: var(--room);
+}
+
+.amb-live-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.amb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 5px;
+  border-radius: 999px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-weight: 800;
+  transform: rotate(-2deg);
+}
+
+/* ---- The three numbers ------------------------------------------------------------------------------ */
+
+.amb-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.amb-number {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 10px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+}
+
+.amb-number--lead {
+  border-color: var(--room);
+}
+
+.amb-number dt {
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.amb-number dd {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.6rem, 6vw, 2.2rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.amb-number--lead dd:not(.amb-number-what) {
+  color: var(--room);
+}
+
+.amb-number dd.amb-number-what {
+  font-family: inherit;
+  color: var(--dim);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* ---- How it works ---------------------------------------------------------------------------------- */
+
+.amb-reward {
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+
+.amb-reward .ac-tix {
+  display: inline-flex;
+  vertical-align: -2px;
+}
+
+.amb-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.amb-rules {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.amb-rules li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.amb-rules .ac-sprite {
+  flex: none;
+  margin-top: 3px;
+  color: var(--room);
+}
+
+/* ---- The campus board ------------------------------------------------------------------------------ */
+
+.amb-row {
+  gap: 10px;
+}
+
+.amb-rank {
+  flex: none;
+  width: 2ch;
+  color: var(--dim);
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.amb-row--me {
+  outline: 2px solid var(--room);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+
+.amb-played {
+  white-space: nowrap;
+  color: var(--dim);
+  font-weight: 700;
+}
+
+.amb-played b {
+  color: var(--paper);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The certificate: paper on the night deck, and on paper when printed ---------------------------- */
+
+.amb-cert {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 8px 0 20px;
+  padding: clamp(22px, 5vw, 56px) clamp(16px, 4vw, 48px);
+  border: 6px solid #0b0d1c;
+  border-radius: 24px;
+  background: #f7f4ea;
+  color: #0b0d1c;
+  text-align: center;
+  box-shadow: 8px 10px 0 #04050f;
+}
+
+.amb-cert p,
+.amb-cert h2 {
+  margin: 0;
+}
+
+.amb-cert-mark,
+.amb-cert-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-weight: 400;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.amb-cert-mark {
+  font-size: clamp(1.1rem, 4vw, 1.6rem);
+  letter-spacing: -0.02em;
+}
+
+.amb-cert-name {
+  font-size: clamp(1.8rem, 8vw, 3.4rem);
+}
+
+.amb-cert-role {
+  padding: 4px 18px 6px;
+  border: 3px solid #0b0d1c;
+  border-radius: 999px;
+  background: #3ddc84;
+  font-weight: 800;
+  font-size: clamp(1rem, 3.5vw, 1.3rem);
+  transform: rotate(-2deg);
+}
+
+.amb-cert-where,
+.amb-cert-small {
+  font-weight: 700;
+}
+
+.amb-cert-small {
+  color: #4a4f80;
+}
+
+.amb-cert-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 12px;
+  font-weight: 800;
+  font-size: clamp(1rem, 3.5vw, 1.4rem);
+}
+
+.amb-cert-big b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-weight: 400;
+  font-size: clamp(3rem, 14vw, 5.5rem);
+  line-height: 1;
+  color: #cc0033;
+}
+
+.amb-resume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.amb-resume .ac-notice {
+  grid-column: 1 / -1;
+}
+
+@media print {
+  .amb-noprint,
+  .ac-marquee,
+  .ac-section-head {
+    display: none !important;
+  }
+
+  .amb-cert {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}

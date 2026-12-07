@@ -236,3 +236,48 @@ export async function schoolCard({ name }: { readonly name: string }): Promise<R
     </div>
   );
 }
+
+/** A finished ambassador term as a printable image (US Letter, landscape). Every number is the API's. */
+export const CERTIFICATE = { width: 1650, height: 1275 } as const;
+
+const CORNERS: readonly (readonly [x: number, y: number, color: string])[] = [
+  [40, 40, '#ff4d8f'], [74, 40, '#2743ff'], [40, 74, TICKET], [1424, 40, '#3ddc84'], [1458, 40, '#51e9f4'], [1458, 74, '#ff4500'],
+];
+
+export function certificateCard(c: {
+  readonly name: string;
+  readonly termName: string;
+  readonly university: string;
+  readonly from: string;
+  readonly to: string;
+  readonly numbers: { readonly opens: number; readonly signups: number; readonly played: number };
+}): ReactElement {
+  const n = (x: number): string => x.toLocaleString('en-US');
+  const day = (d: string): string => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const nameSize = c.name.length <= 16 ? 112 : c.name.length <= 26 ? 84 : 64;
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: NIGHT, padding: 48 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: PAPER, border: `10px solid ${INK}`, borderRadius: 36, padding: '64px 80px', position: 'relative' }}>
+        {CORNERS.map(([x, y, color]) => (
+          <div key={`${x}-${y}`} style={{ position: 'absolute', left: x, top: y, width: 26, height: 26, background: color }} />
+        ))}
+        <div style={{ ...display, fontSize: 64, color: INK, letterSpacing: -2 }}>AFTERCLASS</div>
+        <div style={{ ...text, fontSize: 40, color: INK, marginTop: 28 }}>This certifies that</div>
+        <div style={{ ...display, display: 'flex', fontSize: nameSize, color: INK, marginTop: 12, lineHeight: 1.05, textAlign: 'center' }}>{c.name}</div>
+        <div style={{ display: 'flex', marginTop: 30 }}>
+          <Sticker color="#3ddc84" size={50}>
+            Campus Ambassador
+          </Sticker>
+        </div>
+        <div style={{ ...text, fontSize: 38, color: INK, marginTop: 34, textAlign: 'center' }}>{`${c.university} · ${c.termName} · ${day(c.from)} to ${day(c.to)}`}</div>
+        <div style={{ display: 'flex', alignItems: 'flex-end', marginTop: 44 }}>
+          <div style={{ ...display, fontSize: 150, color: QUAD_RED, lineHeight: 1 }}>{n(c.numbers.played)}</div>
+          <div style={{ ...text, fontSize: 52, color: INK, marginLeft: 24, marginBottom: 18 }}>{c.numbers.played === 1 ? 'student brought in who played' : 'students brought in who played'}</div>
+        </div>
+        <div style={{ ...text, fontSize: 34, color: '#4a4f80', marginTop: 22 }}>
+          {`${n(c.numbers.signups)} signed up through their link · opened ${n(c.numbers.opens)} ${c.numbers.opens === 1 ? 'time' : 'times'}`}
+        </div>
+      </div>
+    </div>
+  );
+}

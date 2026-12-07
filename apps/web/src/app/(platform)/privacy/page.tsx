@@ -24,6 +24,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Event entries: your entry, seed, score, rank and bracket results, and any staff note on your entry', 'Events and brackets', 'Signed-in players at your school. A staff note: only you and staff'],
   ['Your scores in every game (points per day and per season, first and last played) and your ranks', 'Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2)', "Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked"],
   ['Invites: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played', 'Invite rewards, and growth measurement (see §2)', 'You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard'],
+  ['Campus ambassador applications: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided', 'The ambassador program', 'Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school\'s ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school'],
   ['Tickets: your balance and the full history of every ticket earned or spent, with its note (including a staff reason)', 'Running the ticket economy', 'You, and admins at your school. Never shown on your profile'],
   ['Your streak: how many campus days in a row you have played, your best streak, the last day you played and your points that day, the streak freezes you hold, and the day a comeback bonus was last paid', 'Streaks, freezes, daily tasks and the comeback bonus', 'Only you. Never shown on your profile or to other players. Tickets it pays or a freeze you buy appear in your ticket history'],
   ['Avalanche Daily Chain attempts: for each day you play, the pits you picked in order, the stones they banked, and when you started and finished', 'Scoring the puzzle on the server, one attempt a day, and the day\'s list', "Your score, number of picks and player card: signed-in players at your school, on that day's list and the Daily Chain scoreboard. The picks themselves: only you"],
@@ -161,6 +162,10 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Your Avalanche Daily Chain attempts:</strong> kept with your account, one record per day you played.</li>
           <li><strong>Rival and weekly notices sent to you:</strong> kept with your account, one record per day or week sent.</li>
           <li>
+            <strong>Ambassador applications, including the reason you wrote:</strong> kept with your account, one
+            record per term. A staff decision about one is also on the staff record.
+          </li>
+          <li>
             <strong>Items you own, achievements, scores, invite records, event entries and notifications:</strong> kept
             with your account. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
             everywhere or refund the buyers.
@@ -218,7 +223,7 @@ export default function PrivacyPage(): React.ReactElement {
             <strong>Delete your account:</strong> email {mail} from the university address you sign in with. The
             operator does this by hand. We will:
             <ul>
-              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, and the open counts of your invite link;</li>
+              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, and the reasons you wrote in ambassador applications;</li>
               <li>remove you from friends and your guild;</li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the
