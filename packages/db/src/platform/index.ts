@@ -9,6 +9,7 @@ import { events } from './events.js';
 import { growth } from './growth.js';
 import { guilds } from './guilds.js';
 import { invites } from './invites.js';
+import { plus } from './plus.js';
 import { progress } from './progress.js';
 import { rivals } from './rivals.js';
 import { schools } from './schools.js';
@@ -31,6 +32,7 @@ export function createPlatformRepository(db: Db) {
     growth: growth(db),
     guilds: guilds(db),
     invites: invites(db),
+    plus: plus(db),
     progress: progress(db),
     rivals: rivals(db),
     schools: schools(db),
@@ -55,6 +57,8 @@ export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow,
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
+export { entitled } from './plus.js';
+export type { PlusCounts, PlusPerks, PlusSubscriptionRow } from './plus.js';
 export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';

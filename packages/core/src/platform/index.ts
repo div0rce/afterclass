@@ -264,6 +264,8 @@ export interface PlayerProfile {
   readonly friends?: number;
   /** A campus ambassador this term (docs/AMBASSADORS.md): the term's name, while it lasts. */
   readonly ambassador?: { readonly term: string };
+  /** An Afterclass+ subscriber right now (docs/PAYMENTS.md): a badge, while it lasts. */
+  readonly plus?: true;
   readonly games?: readonly ProfileGame[];
   /** What they have unlocked: counts, points and the newest few. */
   readonly achievements?: {
@@ -1228,4 +1230,5 @@ export * from './live.js';
 export * from './liveops.js';
 export * from './streaks.js';
 export * from './ambassadors.js';
+export * from './plus.js';
 export * from './sponsors.js';

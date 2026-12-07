@@ -282,6 +282,7 @@ const DOORS: readonly Door[] = [
   { key: 'sponsors', href: '/admin/sponsors', label: 'Sponsors', what: 'Presented-by lines: write one, approve another admin’s, see the counts.', icon: 'star', room: 'shop', admin: true },
   { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },
   { key: 'liveops', href: '/admin/liveops', label: 'LiveOps', what: 'The term calendar and what happens on each date.', icon: 'clock', room: 'events' },
+  { key: 'plus', href: '/admin/plus', label: 'Afterclass+', what: 'Subscribers at your school, counted from Stripe’s records.', icon: 'plus', room: 'plus', admin: true },
   { key: 'texts', href: '/admin/texts', label: 'Texts', what: 'What was sent and what it cost. Estimates.', icon: 'mail', room: 'invite', admin: true },
   { key: 'quad', href: '/moderation/quad', label: 'Quad rules', what: 'The emergency switch, events, abilities and their numbers.', icon: 'gear', room: 'games', admin: true, game: true },
   { key: 'activity', href: '/admin/activity', label: 'Activity', what: 'Everything staff did here, newest first.', icon: 'clock', room: 'admin' },
@@ -1131,6 +1132,36 @@ function TextsDesk(): ReactElement {
   );
 }
 
+// ---- Afterclass+ ---------------------------------------------------------------------------------------
+
+function PlusDesk(): ReactElement {
+  const loaded = useApi<platform.StaffPlusResponse>('/api/v1/staff/plus');
+  const data = loaded.data;
+  const tiles: ReadonlyArray<readonly [string, number]> = data
+    ? [
+        ['Subscribed now', data.active],
+        ['Of those, cancelling', data.cancelling],
+        ['Payment failing', data.pastDue],
+        ['Ever subscribed', data.ever],
+      ]
+    : [];
+  return (
+    <>
+      <Notice>Counts of players at your school, kept in step with Stripe. Load-test accounts are never counted. No name or payment detail reaches this page.</Notice>
+      <Gate loading={data === undefined} error={loaded.error}>
+        <dl className="ad-counts">
+          {tiles.map(([label, n]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{count(n)}</dd>
+            </div>
+          ))}
+        </dl>
+      </Gate>
+    </>
+  );
+}
+
 // ---- Ambassadors ---------------------------------------------------------------------------------------
 
 const AMB_STATES = [
@@ -1269,6 +1300,7 @@ const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly 
   ambassadors: { title: 'Ambassadors', lede: 'Approve or decline applications. Every number is counted from invite records.', icon: 'crown', adminOnly: true, body: AmbassadorsDesk },
   growth: { title: 'Growth', lede: 'Sign-ups, first plays and returns, by week, source and invite.', icon: 'star', adminOnly: true, body: GrowthDesk },
   liveops: { title: 'LiveOps', lede: 'Finals study breaks, quiet breaks and term dates, from the campus calendar.', icon: 'clock', body: LiveOpsDesk },
+  plus: { title: 'Afterclass+', lede: 'How many players subscribe, cancel or have a failing payment.', icon: 'plus', adminOnly: true, body: PlusDesk },
   texts: { title: 'Texts', lede: 'What was sent, what it cost and whether it seemed to help.', icon: 'mail', adminOnly: true, body: TextsDesk },
   activity: { title: 'Activity', lede: 'Who did what, to what, and why. Newest first.', icon: 'clock', body: () => <ActivityList limit={100} paged /> },
 };

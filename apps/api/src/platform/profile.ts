@@ -59,9 +59,10 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       noStore(reply);
       if (!open) return reply.send({ card: toCard(card), relation, limited: true } satisfies contracts.PlayerProfile);
 
-      const [friends, played, unlocked, ambassador] = await Promise.all([
+      const [friends, played, unlocked, ambassador, plus] = await Promise.all([
         repo.social.friendIds(account.tenantId, found.userId), repo.progress.gamesPlayed(found.userId), repo.progress.unlocked(found.userId),
         repo.ambassadors.activeAt(account.tenantId, found.userId, platform.now()),
+        repo.plus.isPlus(found.userId, platform.now()),
       ]);
       // "Last played" is activity: the owner sees their own, friends see it only when it is shared.
       const showLast = self || (row.activityVisibility === 'friends' && relation === 'friend');
@@ -94,6 +95,8 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
         friends: friends.length,
         // The badge lasts as long as the ambassadorship: an ended or removed one shows nothing.
         ...(ambassador ? { ambassador: { term: contracts.termByLabel(ambassador.term)?.name ?? ambassador.term } } : {}),
+        // Afterclass+ shows while it is paid up, and on the same terms as the rest of the profile.
+        ...(plus ? { plus: true as const } : {}),
         games,
         achievements: achievementSummary(unlocked),
       };
