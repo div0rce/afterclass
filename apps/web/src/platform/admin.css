@@ -723,3 +723,47 @@ a.ad-door:active {
   background: var(--ticket);
   color: var(--ink);
 }
+
+/* Access codes: the two fields side by side from tablet up, the fresh code big enough to read out. */
+.ad-codes {
+  display: grid;
+  gap: 14px;
+}
+
+.ad-code-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+}
+
+.ad-code-form .ac-input {
+  min-width: 0;
+  width: 100%;
+}
+
+.ad-code-form button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.ad-code-made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--good);
+  border-radius: 0 12px 12px 0;
+  background: var(--night);
+}
+
+.ad-code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: clamp(1.2rem, 5vw, 1.6rem);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  user-select: all;
+}
+
+.ad-code-made .ac-hint {
+  flex-basis: 100%;
+}
