@@ -82,4 +82,9 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log(`Checked ${dirs.length} migration(s): all additive (rollback-safe).`);
+const approved = dirs.filter((d) => APPROVED.has(d)).length;
+console.log(
+  approved
+    ? `Checked ${dirs.length} migration(s): additive, except ${approved} owner-approved drop(s) listed in APPROVED (not rollback-safe past them).`
+    : `Checked ${dirs.length} migration(s): all additive (rollback-safe).`,
+);
