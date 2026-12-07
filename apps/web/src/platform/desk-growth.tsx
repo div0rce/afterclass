@@ -180,7 +180,8 @@ export function GrowthDesk(): ReactElement {
                         num(w.active),
                         <td key="b">
                           <Graded grade={platform.EVIDENCE.releaseReturn}>
-                            <Share rate={w.back} />
+                            {/* Not due yet comes as null; Share reads null as "not counted". */}
+                            <Share rate={w.back ?? platform.wilson(0, 0)} />
                           </Graded>
                         </td>,
                       ],

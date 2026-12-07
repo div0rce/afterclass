@@ -31,7 +31,9 @@ describe('the Growth room', () => {
     expect(html).toMatch(/Monthly \(MAU, 28 days\)<\/dt><dd><span class="ad-graded">11<abbr class="ad-grade" title="Grade A/);
     expect(html).toMatch(/DAU of MAU<\/dt><dd><span class="ad-graded">.*?<abbr class="ad-grade" title="Grade B/);
     expect(html).toContain('Week 1');
-    expect(html).toContain('none due yet'); // week 2's return waits for week 3 to end
+    // Week 2's return waits for week 3 to end: "none due yet", never "not counted".
+    expect(html).toMatch(/Week 2<\/th>.*?<td><span class="ad-graded"><span class="ad-rate"><b>–<\/b><small>none due yet<\/small>/);
+    expect(html).not.toContain('not counted');
     expect(html).toMatch(/MRR \(Afterclass\+\)<\/dt><dd><span class="ad-graded">\$9\.98<abbr class="ad-grade" title="Grade B/);
   });
 });
