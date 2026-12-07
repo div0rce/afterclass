@@ -2,11 +2,13 @@
 // comes out, each player who asked to hear about new games ("Tell me when a new game comes out",
 // `consents.releaseEmail`) gets one inbox line and, where mail can go, one email. Every alert is
 // claimed in the database first (`release_alerts`, one row per game and player), so a pass that runs
-// twice or on two servers sends once.
+// twice or on two servers sends once. Players who turned on the "Weekly release" text switch also get
+// one text (`weeklyRelease`), keyed per game by the text service.
 import { promoPushesAllowed } from '@quad/config';
 import { loadGames, type GameDefinition } from '@quad/config/games';
 import type { Platform } from './platform.js';
 import { email, send } from './rivals.js';
+import { weeklyRelease } from './texts/messages.js';
 
 /** Alerts go out only this soon after a release; a pass that comes later (or a late opt-in) sends nothing stale. */
 export const RELEASE_FRESH_MS = 24 * 3600_000;
@@ -45,6 +47,15 @@ export async function runReleaseAlerts(platform: Platform, games: readonly GameD
         reason: 'You got this because you asked to hear when a new game comes out. One email per game.',
         button: { label: `Play ${game.name}`, href: platform.siteUrl },
       }), () => repo.releases.emailed(game.id, r.userId, platform.now()));
+    }
+    // Texts go to the players who turned on the "Weekly release" text switch, a separate opt-in. The
+    // text service keys each one by `dedupeKey`, so this too sends once however many passes run.
+    if (!platform.texts.available) continue;
+    const dedupeKey = `release:${game.id}`;
+    const expiresAt = new Date(Date.parse(game.releaseAt) + RELEASE_FRESH_MS);
+    for (const userId of await repo.releases.textRecipients(dedupeKey, RELEASE_BATCH)) {
+      const asked = await platform.texts.request({ userId, ...weeklyRelease(game.name, game.tagline), dedupeKey, expiresAt });
+      if (asked.reason === 'error') throw new Error('a release text could not be recorded');
     }
   }
 }

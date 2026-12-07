@@ -132,8 +132,7 @@ A rival or promotional push (text, email or in-app) is not sent while the campus
 breaks (`LIVEOPS.md` §3). Each such sender asks before queueing and drops what it refuses. Game
 reminders, social texts, verification codes and STOP/START/HELP replies are not promotional and do
 not ask. Rival pushes, the weekly campus email (§12) and release alerts (§13) ask. Nothing sends a
-promotional text yet (`weeklyRelease` has no caller); the first sender of a `release` text wires this
-check in, with a test.
+promotional text but the release text (§13), and that pass makes the check before queueing anything.
 
 ### Social texts
 
@@ -429,7 +428,7 @@ points. When fewer than two campuses scored, the standing is empty and **no week
 
 ## 13. Release alerts
 
-Inbox and email, not texts. Code: `apps/api/src/platform/releases.ts` (the pass),
+Inbox and email for the release-alert box; a text for the `release` text switch. Code: `apps/api/src/platform/releases.ts` (the pass),
 `packages/db/src/platform/releases.ts` (storage), the schedule in `packages/config/src/games.ts`.
 Decision: ADR-0018.
 
@@ -461,10 +460,15 @@ is unticked by default: nobody else gets anything, in the inbox or by email. Loa
 - The pass (`runReleaseAlerts`) runs every minute in the API process (`apps/api/src/index.ts`) and takes
   at most 500 players per game per pass; the rest come on the next pass. The serverless export has no
   timer and sends nothing.
+- **A text, on its own opt-in.** A player with the `release` text switch on ("Weekly release", §1), a
+  verified number and no STOP gets one `weekly_release` text per game (`weeklyRelease`), whether or
+  not they ticked the box. It goes through the text service like any other (caps, quiet hours,
+  budget, holdout), keyed `release:<game id>` so it is sent once; it expires 24 hours after the
+  release. Without a text provider nothing is queued.
 
 ### Stopping them
 
-- Untick the box in settings: no more lines or emails.
+- Untick the box in settings: no more lines or emails. Turn the text switch off, or reply STOP, for texts.
 - Every release email has an **Unsubscribe** link and `List-Unsubscribe` headers (§12, token kind
   `release`). It withdraws the same opt-in, so it stops the inbox lines too.
 
@@ -472,7 +476,9 @@ is unticked by default: nobody else gets anything, in the inbox or by email. Loa
 
 - `apps/web/src/platform/games.test.ts`: the default schedule skips winter break; for every Week 01
   from November to January no release falls between the last fall final and the first spring class day.
-- `apps/api/src/__tests__/platform-releases.integration.test.ts`: exactly one inbox line and one email
+- `apps/api/src/__tests__/platform-releases.integration.test.ts`: exactly one text for a player with
+  the text switch on, and none for one with it off or a load-test account, over concurrent passes;
+  exactly one inbox line and one email
   for an opted-in player when the pass runs three times at once and again later; nothing before the
   release, nothing for a player who did not opt in or a load-test account; nothing stale; the inbox
   line alone when mail fails (no retry) or there is no signing key; nothing for a release pinned

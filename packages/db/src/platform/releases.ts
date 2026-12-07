@@ -48,5 +48,23 @@ export function releases(db: Db) {
     await db.releaseAlert.update({ where: { gameId_userId: { gameId, userId } }, data: { emailedAt: at } });
   }
 
-  return { recipients, claim, emailed };
+  /**
+   * Up to `limit` real, active players with the "Weekly release" text switch on, a verified number that
+   * has not sent STOP, and no text yet under `dedupeKey`. The text service makes the rest of the
+   * decision and keys the text, so the next pass skips them. Players it would refuse without keying
+   * (no number, STOP) are left out here, so they never hold the batch.
+   */
+  async function textRecipients(dedupeKey: string, limit: number): Promise<string[]> {
+    const rows = await db.$queryRaw<Array<{ id: string }>>`
+      SELECT u.id FROM "User" u
+      JOIN text_preferences p ON p.user_id = u.id AND p.release
+      WHERE NOT u."isSynthetic" AND u."phoneE164" IS NOT NULL AND u."phoneVerifiedAt" IS NOT NULL
+        AND EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = u.id AND m.status = 'active')
+        AND NOT EXISTS (SELECT 1 FROM text_stops s WHERE s.phone_e164 = u."phoneE164")
+        AND NOT EXISTS (SELECT 1 FROM text_messages t WHERE t.user_id = u.id AND t.dedupe_key = ${dedupeKey})
+      ORDER BY u.id LIMIT ${limit}`;
+    return rows.map((r) => r.id);
+  }
+
+  return { recipients, claim, emailed, textRecipients };
 }

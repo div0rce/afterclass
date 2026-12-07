@@ -6,7 +6,7 @@
 
 The Afterclass lineup releases one game a week from Week 01 (`AFTERCLASS_WEEK1_AT`, default Tue Dec 1 2026, 5 pm New York). Counted straight, Weeks 05 and 06 landed on Dec 29 and Jan 5: Rutgers winter break, when students are away and every rival or promotional push is already held (`LIVEOPS.md` §3, `promoPushesAllowed`). A release nobody is told about, to a campus that is not there, wastes a game's one launch. The only way round it was an operator pinning dates in `AFTERCLASS_GAMES_FILE`, and nothing recorded the decision.
 
-Players can also ask to hear when a new game comes out (`consents.releaseEmail`, unticked by default, in first run and settings). Nothing sent anything on a release.
+Players can also ask to hear when a new game comes out (`consents.releaseEmail`, unticked by default, in first run and settings), or turn on the "Weekly release" text switch. Nothing sent anything on a release.
 
 ## 2. Decision
 
@@ -15,6 +15,7 @@ Players can also ask to hear when a new game comes out (`consents.releaseEmail`,
 3. **One schedule for web and API.** The schedule moves from `apps/web` to `@quad/config/games` (a server-only subpath: it reads the games file), so the landing page and the API's release alerts read the same dates.
 4. **An operator's pinned date wins.** A `releaseAt` set in `AFTERCLASS_GAMES_FILE` is used as given, even inside a break. Release alerts are promotional, so a release pinned inside a break goes out without any alert.
 5. **One alert per release per player, only to those who asked.** When an enabled game comes out, each real, active player with `consents.releaseEmail` on gets one inbox line (`release.out`) and, where mail can go, one email with a one-click unsubscribe. The opt-in stays off by default. Players who did not opt in, and load-test accounts (`User.isSynthetic`), get nothing. A `release_alerts` row (game, player) is inserted with the inbox line in one transaction before the email is sent, so a second pass or a second server sends nothing twice. The email is sent at most once: a failed send is logged and the inbox line stands. Without a signing key (`AFTERCLASS_HASH_SECRET`) no email goes, because it could not carry an unsubscribe link. Alerts go out only in the 24 hours after a release.
+6. **The release text has its own opt-in.** Players with the existing `release` text switch ("Weekly release") get one `weeklyRelease` text per game through the text service, keyed `release:<game id>`, whether or not they ticked the release-alert box. The two opt-ins stay separate because text consent is recorded on its own terms (`NOTIFICATIONS.md` §1).
 
 ## 3. Consequences
 

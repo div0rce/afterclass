@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { platform as contracts } from '@quad/core';
 import { call, makeWorld, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -28,6 +29,18 @@ const mailTo = (who: Player) => world.mail.messages.filter((m) => m.to === who.e
 const optIn = async (who: Player): Promise<void> => {
   expect((await call(world, who, 'PATCH', '/api/v1/account', { consents: { releaseEmail: true } })).status).toBe(200);
 };
+
+/** A player with a verified number (from the reserved 555-01xx range) and the "Weekly release" text switch as given. */
+let numbers = 0;
+async function texter(name: string, release: boolean): Promise<Player> {
+  const p = await signIn(world, name);
+  expect((await call(world, p, 'POST', '/api/v1/account/phone', { phone: `+1201555${String(100 + (numbers += 1)).padStart(4, '0')}` })).status).toBe(200);
+  const code = /code: (\d{6})/.exec(world.sms.sent.at(-1)?.body ?? '')?.[1] ?? '';
+  expect((await call(world, p, 'POST', '/api/v1/account/phone/verify', { code })).status).toBe(200);
+  const texts = { game: false, event: false, social: false, release };
+  expect((await call(world, p, 'PUT', '/api/v1/notifications/preferences', { texts, consent: true, disclosure: contracts.TEXT_DISCLOSURE.version })).status).toBe(200);
+  return p;
+}
 
 async function open(over: { hashSecret?: null } = {}): Promise<void> {
   await world?.app.close();
@@ -117,10 +130,31 @@ describe('release alerts', () => {
     writeFileSync(file, JSON.stringify({ quad: { releaseAt: '2026-12-29T22:00:00Z' } }));
     env['AFTERCLASS_GAMES_FILE'] = file;
     await optIn(ana);
+    await texter('cyrus', true);
     at('2026-12-29T22:05:00Z');
     await run();
     expect(await lines(ana)).toHaveLength(0);
     expect(world.mail.messages).toHaveLength(0);
+    expect(await prisma.textMessage.count({ where: { category: 'release' } })).toBe(0);
+  });
+
+  it('texts each player with the "Weekly release" text switch on exactly once, and nobody else', async () => {
+    const cy = await texter('cyrus', true);
+    const dee = await texter('deena', false);
+    const syn = await texter('synth', true);
+    await prisma.user.update({ where: { id: syn.userId }, data: { isSynthetic: true } });
+
+    at('2026-12-01T22:05:00Z');
+    await Promise.all([run(), run(), run()]);
+    at('2026-12-01T22:06:00Z');
+    await run();
+
+    const texts = await prisma.textMessage.findMany({ where: { dedupeKey: 'release:quad' } });
+    expect(texts.map((t) => [t.userId, t.kind])).toEqual([[cy.userId, 'weekly_release']]);
+    expect(texts[0]?.body).toContain('QUAD');
+    // The text switch is its own opt-in: no inbox line or email without the release-alert box.
+    expect(await lines(cy)).toHaveLength(0);
+    expect(await prisma.textMessage.count({ where: { userId: { in: [dee.userId, syn.userId] }, category: 'release' } })).toBe(0);
   });
 
   it('stops with the one-click unsubscribe, which withdraws the opt-in', async () => {
