@@ -16,6 +16,7 @@ import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff, toCard } from './http.js';
 import { earnByPlaying } from './play.js';
 import type { RewardsConfig } from './rewards.js';
+import { grantFor } from './store.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long an item counts as new on the shelves. */
@@ -212,6 +213,17 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
         return fail(reply, request, 422, 'VALIDATION_ERROR', 'expectedPrice must be a whole number of tickets.');
       }
       const itemId = param(request, 'itemId');
+      // A store checkout of theirs that brings this item is still open: buying it here first would
+      // leave that payment granting less than it said (docs/PAYMENTS.md §11).
+      // ponytail: checked before the purchase transaction, not inside it; the starter route's own
+      // owned-check covers the other order, leaving only two requests in the same instant.
+      for (const row of (await repo.catalogue.mine(account.userId)).values()) {
+        if (row.status === 'pending' && grantFor(platform.rewards, row)?.itemId === itemId) {
+          return fail(reply, request, 409, 'CONFLICT', 'You have a store checkout open that includes this item. Finish it on the store page, or buy it here once that checkout lapses (31 minutes after it opened).', {
+            reason: 'checkout_open' satisfies contracts.BuyRefusal,
+          });
+        }
+      }
       const result = await repo.economy.purchase({
         userId: account.userId,
         tenantId: account.tenantId,

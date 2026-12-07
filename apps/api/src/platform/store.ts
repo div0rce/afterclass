@@ -84,7 +84,8 @@ export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
     if (!window || now >= window.claimBy) return null;
     const pass = mine.get(seasonProduct(season));
     const owned = pass?.status === 'paid';
-    const onSale = now >= window.start && now < window.end && !pass ? await priceOf('season') : null;
+    const pending = pass?.status === 'pending';
+    const onSale = now >= window.start && now < window.end && (!pass || pending) ? await priceOf('season') : null;
     const [points, claimed, items] = await Promise.all([
       repo.catalogue.seasonPoints(userId, window.start, window.end),
       repo.catalogue.claimed(userId, season.id),
@@ -105,7 +106,7 @@ export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
       points,
       free: tiers('free', season.free),
       ...(owned || onSale ? { paid: tiers('paid', season.paid) } : {}),
-      pass: { price: onSale, owned },
+      pass: { price: onSale, owned, pending },
     };
   }
 
@@ -114,7 +115,9 @@ export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const mine = await repo.catalogue.mine(account.userId);
-      const bought = mine.has('starter');
+      // A pending purchase is not bought: the player can still resume (or let lapse) its checkout.
+      const bought = mine.has('starter') && mine.get('starter')?.status !== 'pending';
+      const starterPending = mine.get('starter')?.status === 'pending';
       const [season, starterPrice, item, owned] = await Promise.all([
         seasonView(account.userId, mine),
         bought ? null : priceOf('starter'),
@@ -126,12 +129,14 @@ export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
       for (const id of DROPS) {
         const [row, price] = await Promise.all([repo.economy.getItem(id), priceOf(`drop:${id}`)]);
         if (!row || !price || row.status !== 'active' || row.maxSupply === null) continue;
-        drops.push({ item: storeItem(row), price, left: Math.max(0, row.maxSupply - row.sold), of: row.maxSupply, owned: has.has(id) });
+        drops.push({
+          item: storeItem(row), price, left: Math.max(0, row.maxSupply - row.sold), of: row.maxSupply, owned: has.has(id), pending: mine.get(`drop:${id}`)?.status === 'pending',
+        });
       }
       const response: contracts.StoreResponse = {
         season,
         starter: item && (starterPrice || bought)
-          ? { price: starterPrice, tickets: rewards.starter.tickets, item: storeItem(item), shopPrice: item.price ?? 0, worth: rewards.starter.tickets + (item.price ?? 0), bought }
+          ? { price: starterPrice, tickets: rewards.starter.tickets, item: storeItem(item), shopPrice: item.price ?? 0, worth: rewards.starter.tickets + (item.price ?? 0), bought, pending: starterPending }
           : null,
         drops,
       };

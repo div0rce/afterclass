@@ -137,6 +137,7 @@ function Offer({
   itemId,
   children,
   label,
+  pending = false,
 }: {
   readonly title: string;
   readonly price: platform.Money;
@@ -145,6 +146,8 @@ function Offer({
   readonly itemId?: string;
   readonly children: ReactNode;
   readonly label?: string | undefined;
+  /** A checkout of theirs for this is open and unpaid: the button takes them back to it. */
+  readonly pending?: boolean;
 }): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -155,6 +158,7 @@ function Offer({
         <b className="sto-price">{money(price)}</b>
       </div>
       {children}
+      {pending ? <p className="sto-pending">Your checkout for this is open and not paid yet. Nothing is yours, and nothing was charged, until Stripe confirms it.</p> : null}
       <button
         type="button"
         className="ac-btn ac-btn--wide sto-cta"
@@ -170,7 +174,7 @@ function Offer({
           }
         }}
       >
-        {busy ? 'Opening Stripe…' : !adult ? 'Tick 18 or older first' : (label ?? `Buy for ${money(price)}`)}
+        {busy ? 'Opening Stripe…' : !adult ? 'Tick 18 or older first' : (label ?? (pending ? 'Resume checkout' : `Buy for ${money(price)}`))}
       </button>
       {error ? <Notice tone="bad">{error}</Notice> : null}
     </div>
@@ -195,7 +199,7 @@ function Shelf({ data }: { readonly data: Store }): ReactElement | null {
         </label>
       </div>
       {pass && season ? (
-        <Offer title={`${season.name} pass`} price={pass} adult={adult} product="season">
+        <Offer title={`${season.name} pass`} price={pass} adult={adult} product="season" pending={season.pass.pending}>
           <p>
             Opens the pass track for {season.name}: {n(season.paid?.reduce((sum, t) => sum + t.tickets, 0) ?? 0)} tickets and {season.paid?.filter((t) => t.item).length ?? 0} items across{' '}
             {season.paid?.length ?? 0} tiers, unlocked by the same points as the free track. Tiers you already reached count.
@@ -206,7 +210,7 @@ function Shelf({ data }: { readonly data: Store }): ReactElement | null {
         </Offer>
       ) : null}
       {starter && starter.price && !starter.bought ? (
-        <Offer title="Starter pack" price={starter.price} adult={adult} product="starter">
+        <Offer title="Starter pack" price={starter.price} adult={adult} product="starter" pending={starter.pending}>
           <div className="sto-bundle">
             <span className="sto-thumb sto-thumb--big">
               <ItemArt art={starter.item.art} label={starter.item.name} />
@@ -233,10 +237,12 @@ function Shelf({ data }: { readonly data: Store }): ReactElement | null {
           key={drop.item.id}
           title={`Drop: ${drop.item.name}`}
           price={drop.price}
-          adult={adult && !drop.owned && drop.left > 0}
+          // A unit held by their own open checkout counts as sold, so a pending drop stays resumable at zero left.
+          adult={adult && !drop.owned && (drop.pending || drop.left > 0)}
           product="drop"
           itemId={drop.item.id}
-          label={drop.owned ? 'You have this one' : drop.left === 0 ? 'Sold out' : undefined}
+          pending={drop.pending}
+          label={drop.owned ? 'You have this one' : drop.pending ? undefined : drop.left === 0 ? 'Sold out' : undefined}
         >
           <div className="sto-bundle">
             <span className="sto-thumb sto-thumb--big">

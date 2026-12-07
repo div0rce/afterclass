@@ -261,7 +261,11 @@ shows a unit that cannot be bought. A drop is never listed in the ticket shop.
    drop's unit is taken. It then creates the Checkout Session with `metadata.purchase_id`, and
    `expires_at` 31 minutes on (Stripe's minimum is 30), which is also the hold's end. If Stripe fails, the
    reservation is let go and nothing is charged (`502`). Pressing Buy again while a checkout is open sends
-   the player back to that same Checkout page.
+   the player back to that same Checkout page. Until it is paid the purchase is **pending**, not bought:
+   `GET /store` says so (`pending` on the starter pack, the pass and each drop), and the store page shows
+   the offer with a note and a **Resume checkout** button that goes through this same path. While a
+   checkout that brings an item is pending, that item cannot be bought in the ticket shop (`409
+   checkout_open`), so the payment always gets the item it advertised.
 2. The webhook settles a purchase from **Stripe's current view of its session**
    (`GET /v1/checkout/sessions/{id}`), under `pg_advisory_xact_lock` on the purchase and with the event id
    recorded in `stripe_events` in the same transaction, exactly as §5: a replay is skipped, two events at
@@ -269,9 +273,11 @@ shows a unit that cannot be bought. A drop is never listed in the ticket shop.
    (`status=complete`, `payment_status=paid`, including a delayed method's `async_payment_succeeded`):
    grant once, keyed `catalogue:<purchase id>` in the ledger and by the purchase on the inventory row.
    Expired, or `async_payment_failed`: let the hold go (a drop's unit is back on sale). Completed but not
-   yet paid: wait.
+   yet paid: wait. A paid purchase notifies the player (`catalogue.paid`: what was bought).
 3. A timed pass (with the ban pass, every minute) settles any purchase still pending ten minutes after its
-   hold ended by asking Stripe, so a hold never outlives its session if an event is lost.
+   hold ended by asking Stripe, so a hold never outlives its session if an event is lost. It takes up to 50
+   a run, oldest first; one still waiting (a delayed payment) gets `check_after` ten minutes on and is
+   skipped until then, so a page of waiting purchases never hides the ones behind it.
 4. A session paid after its hold was let go cannot happen while Stripe honours `expires_at`; if it ever
    does, it is logged (`paid after its hold ended`) for a person to refund in Stripe.
 
@@ -283,11 +289,19 @@ shows a unit that cannot be bought. A drop is never listed in the ticket shop.
   as `unrecovered` on the purchase, because a balance never goes negative;
 - removes the items it granted from the inventory and every slot; a drop's unit goes back on sale;
 - marks the purchase `revoked` with the reason: a revoked pass claims nothing more, and the starter pack
-  cannot be bought again.
+  cannot be bought again;
+- notifies the player (`catalogue.revoked`: refund or dispute, and the tickets removed).
+
+**A reversal before settling.** Stripe can deliver the refund or dispute before the purchase is settled
+(no purchase has that PaymentIntent yet). The reversal is then kept in `catalogue_reversals` (the
+PaymentIntent, the reason, when), under an advisory lock on the PaymentIntent that settling also takes
+before it grants. When the completion event or the timed pass later finds the session paid, it grants
+nothing: the purchase is marked `revoked` with the payment recorded, a drop's unit goes back on sale, and
+the player is told (`catalogue.revoked`, 0 tickets).
 
 **What cannot be revoked:** tickets already spent (their count is recorded; what they bought stays), and
 nothing is taken back on a **partial** refund. A refund or dispute that names no store purchase (an
-Afterclass+ invoice) is recorded and ignored: a refunded subscription follows Stripe's subscription status
+Afterclass+ invoice) is recorded (its reversal row is never matched) and otherwise ignored: a refunded subscription follows Stripe's subscription status
 (§5). Disputes are revoked when opened; a dispute later won by the seller is not regranted automatically.
 
 **Counts.** `GET /api/v1/staff/plus` also answers `catalogue`: starter packs, season passes and drops

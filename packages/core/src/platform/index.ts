@@ -873,7 +873,7 @@ export interface BuyItemResponse {
 }
 
 /** Why a purchase was refused with 409: `error.details.reason`. */
-export type BuyRefusal = 'owned' | 'sold_out' | 'price_changed' | 'insufficient' | 'earned_only' | 'refunded';
+export type BuyRefusal = 'owned' | 'sold_out' | 'price_changed' | 'insufficient' | 'earned_only' | 'refunded' | 'checkout_open';
 
 export interface LockerItem {
   readonly id: string;

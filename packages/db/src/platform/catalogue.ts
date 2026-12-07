@@ -47,7 +47,11 @@ export type ReserveResult =
   /** `taken`: a live purchase of this product already exists (one starter ever, one pass a season). */
   | { readonly kind: 'taken' | 'sold_out' | 'not_found' | 'owned' };
 
-export type SettleResult = 'paid' | 'expired' | 'waiting' | 'late' | 'unchanged' | 'duplicate' | 'not_found';
+/** `reversed`: paid, but a full refund or a dispute for it came first, so it granted nothing. */
+export type SettleResult = 'paid' | 'reversed' | 'expired' | 'waiting' | 'late' | 'unchanged' | 'duplicate' | 'not_found';
+
+/** A purchase still waiting on Stripe is asked again by the timed pass no sooner than this. */
+const RECHECK_MS = 10 * 60_000;
 
 export interface SeasonTrackTier {
   readonly count: number;
@@ -61,6 +65,9 @@ export const SPEND_KINDS = ['shop.purchase', 'shop.refund', 'streak.freeze', 'gu
 const dropItem = (product: string): string | null => (product.startsWith('drop:') ? product.slice('drop:'.length) : null);
 const lock = (tx: Tx, id: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`catalogue:${id}`}))`;
 const lockItem = (tx: Tx, itemId: string) => tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM items WHERE id = ${itemId} FOR UPDATE`;
+
+/** Serialises a PaymentIntent's settling with its refund or dispute, so a reversal is never missed. */
+const lockPayment = (tx: Tx, paymentIntentId: string) => lock(tx, `pi:${paymentIntentId}`);
 
 const SELECT = { id: true, userId: true, product: true, status: true, sessionId: true, holdUntil: true } as const;
 
@@ -88,6 +95,23 @@ async function fulfil(tx: Tx, row: PurchaseRow, session: CheckoutState, grant: P
   const item = grant.itemId ? await tx.item.findUnique({ where: { id: grant.itemId }, select: { id: true, name: true } }) : null;
   const granted = item && (await grantItem(tx, row.userId, item.id, 'catalogue', row.id)) ? item.name : null;
   await notify(tx, row.userId, 'catalogue.paid', { product: grant.label, tickets: grant.tickets, ...(granted ? { item: granted } : {}) });
+}
+
+/** Paid, but reversed before it was settled: record the payment, grant nothing, let a drop's unit go. */
+async function refuse(tx: Tx, row: PurchaseRow, session: CheckoutState, grant: PurchaseGrant, reason: string, now: Date): Promise<void> {
+  const item = dropItem(row.product);
+  if (item) {
+    await lockItem(tx, item);
+    await tx.item.update({ where: { id: item }, data: { sold: { decrement: 1 } } });
+  }
+  await tx.cataloguePurchase.update({
+    where: { id: row.id },
+    data: {
+      status: 'revoked', paidAt: now, revokedAt: now, revokeReason: reason,
+      sessionId: session.id, paymentIntentId: session.paymentIntentId, amountCents: session.amountCents, currency: session.currency,
+    },
+  });
+  await notify(tx, row.userId, 'catalogue.revoked', { reason, tickets: 0, product: grant.label });
 }
 
 export function catalogue(db: Db) {
@@ -159,8 +183,18 @@ export function catalogue(db: Db) {
         const paid = session?.status === 'complete' && session.paymentStatus === 'paid';
         const what = grant(row);
         if (paid && row.status === 'pending' && what) {
-          await fulfil(tx, row, session, what, now);
-          outcome = 'paid';
+          // A refund or dispute that came first was kept by its PaymentIntent (see `revoke`).
+          if (session.paymentIntentId) await lockPayment(tx, session.paymentIntentId);
+          const reversal = session.paymentIntentId
+            ? await tx.catalogueReversal.findUnique({ where: { paymentIntentId: session.paymentIntentId }, select: { reason: true } })
+            : null;
+          if (reversal) {
+            await refuse(tx, row, session, what, reversal.reason, now);
+            outcome = 'reversed';
+          } else {
+            await fulfil(tx, row, session, what, now);
+            outcome = 'paid';
+          }
         } else if (paid && row.status === 'expired') {
           // Paid after its hold was let go: needs a person (refund in Stripe). Logged by the caller.
           outcome = 'late';
@@ -168,7 +202,12 @@ export function catalogue(db: Db) {
           await expire(tx, row);
           outcome = 'expired';
         } else {
-          if (session && !row.sessionId) await tx.cataloguePurchase.update({ where: { id }, data: { sessionId: session.id } });
+          if (row.status === 'pending') {
+            // Still waiting (a delayed payment): the timed pass moves on to others until `checkAfter`.
+            await tx.cataloguePurchase.update({
+              where: { id }, data: { checkAfter: new Date(now.getTime() + RECHECK_MS), ...(session && !row.sessionId ? { sessionId: session.id } : {}) },
+            });
+          }
           outcome = row.status === 'pending' ? 'waiting' : 'unchanged';
         }
       }
@@ -182,17 +221,32 @@ export function catalogue(db: Db) {
    * Tickets come back up to the player's balance (a wallet never goes negative); what was already
    * spent is recorded as `unrecovered`. Items it granted leave the inventory (and every slot); a drop's
    * unit goes back on sale. A revoked season pass claims no more of its track. Once per purchase.
+   *
+   * No purchase has this PaymentIntent yet (the refund came before its checkout was settled, or it
+   * is not a store payment): the reversal is kept, under the PaymentIntent's lock, and settling
+   * the purchase later grants nothing (`held`). Settling takes the same lock before it grants.
    */
-  async function revoke(paymentIntentId: string, reason: 'refund' | 'dispute', now: Date, event: { readonly id: string; readonly type: string }): Promise<'revoked' | 'unchanged' | 'duplicate' | 'not_found'> {
-    const found = await db.cataloguePurchase.findUnique({ where: { paymentIntentId }, select: { id: true } });
+  async function revoke(
+    paymentIntentId: string, reason: 'refund' | 'dispute', now: Date, event: { readonly id: string; readonly type: string },
+  ): Promise<'revoked' | 'unchanged' | 'duplicate' | 'held'> {
+    let found = await db.cataloguePurchase.findUnique({ where: { paymentIntentId }, select: { id: true } });
     if (!found) {
-      await db.stripeEvent.createMany({ data: [{ id: event.id, type: event.type, receivedAt: now }], skipDuplicates: true });
-      return 'not_found';
+      found = await db.$transaction(async (tx) => {
+        await lockPayment(tx, paymentIntentId);
+        // Settled while this waited for the lock: revoke it below, in its own transaction (purchase lock first).
+        const settled = await tx.cataloguePurchase.findUnique({ where: { paymentIntentId }, select: { id: true } });
+        if (settled) return settled;
+        await tx.catalogueReversal.createMany({ data: [{ paymentIntentId, reason, receivedAt: now }], skipDuplicates: true });
+        await tx.stripeEvent.createMany({ data: [{ id: event.id, type: event.type, receivedAt: now }], skipDuplicates: true });
+        return null;
+      });
+      if (!found) return 'held';
     }
+    const target = found;
     return db.$transaction(async (tx) => {
-      await lock(tx, found.id);
+      await lock(tx, target.id);
       if ((await tx.stripeEvent.count({ where: { id: event.id } })) > 0) return 'duplicate';
-      const row = (await tx.cataloguePurchase.findUniqueOrThrow({ where: { id: found.id }, select: SELECT })) as PurchaseRow;
+      const row = (await tx.cataloguePurchase.findUniqueOrThrow({ where: { id: target.id }, select: SELECT })) as PurchaseRow;
       let outcome: 'revoked' | 'unchanged' = 'unchanged';
       if (row.status === 'paid') {
         const item = dropItem(row.product);
@@ -219,10 +273,15 @@ export function catalogue(db: Db) {
     });
   }
 
-  /** Pending purchases whose hold ended at least `graceMs` ago: the timed pass settles them with Stripe. */
+  /**
+   * Pending purchases whose hold ended at least `graceMs` ago and that are due a check: the timed pass
+   * settles them with Stripe. One still waiting is skipped until its `checkAfter`, so a page of
+   * delayed payments never hides the purchases behind it.
+   */
   async function stale(now: Date, graceMs: number, limit = 50): Promise<PurchaseRow[]> {
     return (await db.cataloguePurchase.findMany({
-      where: { status: 'pending', holdUntil: { lt: new Date(now.getTime() - graceMs) } }, select: SELECT, orderBy: { holdUntil: 'asc' }, take: limit,
+      where: { status: 'pending', holdUntil: { lt: new Date(now.getTime() - graceMs) }, OR: [{ checkAfter: null }, { checkAfter: { lte: now } }] },
+      select: SELECT, orderBy: { holdUntil: 'asc' }, take: limit,
     })) as PurchaseRow[];
   }
 

@@ -477,12 +477,24 @@ model CataloguePurchase {
   // Tickets the purchase granted that could not be taken back because they were already spent.
   unrecovered     Int       @default(0)
   createdAt       DateTime  @default(now()) @map("created_at")
+  // The timed pass leaves a purchase still waiting on Stripe alone until here, so it reaches newer ones.
+  checkAfter      DateTime? @map("check_after")
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId, product])
   @@index([status, holdUntil])
   @@map("catalogue_purchases")
+}
+
+// A full refund or a dispute that arrived before its purchase was settled (docs/PAYMENTS.md §11):
+// kept by PaymentIntent so settling that purchase later grants nothing.
+model CatalogueReversal {
+  paymentIntentId String   @id @map("payment_intent_id")
+  reason          String // refund | dispute
+  receivedAt      DateTime @map("received_at")
+
+  @@map("catalogue_reversals")
 }
 
 // A season tier claimed (docs/PAYMENTS.md §11): one row per player, season, track and tier, so a

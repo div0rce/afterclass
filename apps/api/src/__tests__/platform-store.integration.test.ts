@@ -137,7 +137,7 @@ describe('without prices', () => {
     expect(body.drops).toEqual([]);
     expect(body.season?.free).toHaveLength(5);
     expect(body.season?.paid).toBeUndefined();
-    expect(body.season?.pass).toEqual({ price: null, owned: false });
+    expect(body.season?.pass).toEqual({ price: null, owned: false, pending: false });
     expect((await buy(ana, 'starter')).status).toBe(503);
   });
 
@@ -168,6 +168,7 @@ describe('the starter pack', () => {
       shopPrice: shop.price,
       worth: 500 + (shop.price ?? 0),
       bought: false,
+      pending: false,
     });
     // The compared price is the shop's, read each time: change it and the page follows.
     await prisma.item.update({ where: { id: 'frm_open_late' }, data: { price: 700 } });
@@ -235,6 +236,33 @@ describe('the starter pack', () => {
     expect(stripe.created).toHaveLength(1);
   });
 
+  it('while its checkout is open, the starter item cannot be bought in the ticket shop; once it lapses it can', async () => {
+    await give(ana, 5000);
+    const id = sessionOf((await buy(ana, 'starter')).body.url);
+    const shopBuy = (key: string) => call<{ error: { details: { reason: string } } }>(world, ana, 'POST', '/api/v1/shop/frm_open_late/buy', undefined, { 'idempotency-key': key });
+    const refused = await shopBuy('open-late-1');
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.details.reason).toBe('checkout_open');
+    expect(await owns(ana, 'frm_open_late')).toBe(false);
+    stripe.expire(id);
+    expect(await sessionEvent('checkout.session.expired', id)).toBe(200);
+    expect((await shopBuy('open-late-2')).status).toBe(201);
+  });
+
+  it('an open, unpaid checkout is pending, not bought: the store offers to resume it, starter, pass and drop alike', async () => {
+    const starter = await buy(ana, 'starter');
+    await buy(ana, 'season');
+    await buy(ana, 'drop', { itemId: 'bnr_first_edition' });
+    const body = (await store(ana)).body;
+    expect(body.starter).toMatchObject({ bought: false, pending: true, price: { amountCents: 499, currency: 'usd' } });
+    expect(body.season?.pass).toEqual({ price: { amountCents: 999, currency: 'usd' }, owned: false, pending: true });
+    expect(body.drops[0]).toMatchObject({ owned: false, pending: true, left: 99 });
+    // Resuming sends them back to the same session, never a second one.
+    const again = await buy(ana, 'starter');
+    expect(again.body.url).toBe(starter.body.url);
+    expect(stripe.created).toHaveLength(3);
+  });
+
   it('is off for a player who already owns its item', async () => {
     await prisma.inventoryItem.create({ data: { userId: ana.userId, itemId: 'frm_open_late', source: 'purchase', refId: 'k' } });
     expect((await buy(ana, 'starter')).status).toBe(409);
@@ -287,6 +315,32 @@ describe('refunds and disputes', () => {
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'catalogue.revoke' } })).toBe(1);
   });
 
+  it('a full refund that arrives before the checkout is settled is kept: the completion then grants nothing', async () => {
+    const before = await balance(ana);
+    const id = sessionOf((await buy(ana, 'starter')).body.url);
+    stripe.pay(id);
+    // Stripe delivers the refund first; no purchase has this PaymentIntent yet.
+    expect(await deliver('charge.refunded', { object: 'charge', payment_intent: `pi_${id}`, refunded: true }, 'evt_early_refund')).toBe(200);
+    expect(await sessionEvent('checkout.session.completed', id)).toBe(200);
+    expect(await balance(ana)).toBe(before);
+    expect(await owns(ana, 'frm_open_late')).toBe(false);
+    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'catalogue.starter' } })).toBe(0);
+    expect(await prisma.cataloguePurchase.findFirstOrThrow({ where: { userId: ana.userId } })).toMatchObject({ status: 'revoked', revokeReason: 'refund', paymentIntentId: `pi_${id}` });
+    expect((await prisma.notification.findMany({ where: { userId: ana.userId } })).map((n) => n.type)).toEqual(['catalogue.revoked']);
+    expect((await store(ana)).body.starter).toMatchObject({ bought: true, pending: false, price: null });
+  });
+
+  it('a dispute before settling, found by the timed pass instead, grants nothing and puts the drop’s unit back', async () => {
+    const id = sessionOf((await buy(ana, 'drop', { itemId: 'bnr_first_edition' })).body.url);
+    stripe.pay(id);
+    expect(await deliver('charge.dispute.created', { object: 'dispute', payment_intent: `pi_${id}` })).toBe(200);
+    world.clock.now += 45 * MIN;
+    await (world.app as unknown as { runPlusSweep: () => Promise<void> }).runPlusSweep();
+    expect(await owns(ana, 'bnr_first_edition')).toBe(false);
+    expect(await sold('bnr_first_edition')).toBe(0);
+    expect(await prisma.cataloguePurchase.findFirstOrThrow()).toMatchObject({ status: 'revoked', revokeReason: 'dispute' });
+  });
+
   it('a refund naming a payment the store does not know is recorded and ignored', async () => {
     expect(await deliver('charge.refunded', { object: 'charge', payment_intent: 'pi_plus_invoice', refunded: true }, 'evt_plus')).toBe(200);
     expect(await prisma.stripeEvent.count({ where: { id: 'evt_plus' } })).toBe(1);
@@ -295,7 +349,7 @@ describe('refunds and disputes', () => {
 
 describe('limited drops', () => {
   it('shows the true stock, is not in the ticket shop, and a dispute puts the unit back', async () => {
-    expect((await store(ana)).body.drops).toEqual([expect.objectContaining({ item: expect.objectContaining({ id: 'bnr_first_edition' }), left: 100, of: 100, owned: false, price: { amountCents: 1499, currency: 'usd' } })]);
+    expect((await store(ana)).body.drops).toEqual([expect.objectContaining({ item: expect.objectContaining({ id: 'bnr_first_edition' }), left: 100, of: 100, owned: false, pending: false, price: { amountCents: 1499, currency: 'usd' } })]);
     const shop = await call<platform.ShopResponse>(world, ana, 'GET', '/api/v1/shop');
     expect(shop.body.items.some((i) => i.id === 'bnr_first_edition')).toBe(false);
     const id = await bought(ana, 'drop', { itemId: 'bnr_first_edition' });
@@ -338,6 +392,28 @@ describe('limited drops', () => {
   });
 });
 
+describe('the timed pass', () => {
+  it('moves past a full page of delayed payments still waiting, to a newer purchase that needs settling', async () => {
+    const sweep = (world.app as unknown as { runPlusSweep: () => Promise<void> }).runPlusSweep;
+    const long = START - 3 * 3600_000;
+    for (let i = 0; i < 51; i++) {
+      const sessionId = `cs_wait_${i}`;
+      const row = await prisma.cataloguePurchase.create({
+        data: { userId: ana.userId, product: 'starter', liveKey: `wait:${i}`, sessionId, holdUntil: new Date(long + i * 1000), createdAt: new Date(long) },
+      });
+      stripe.sessions.set(sessionId, { id: sessionId, status: 'complete', paymentStatus: 'unpaid', paymentIntentId: `pi_wait_${i}`, amountCents: 499, currency: 'usd', purchaseId: row.id, url: null });
+    }
+    const id = sessionOf((await buy(ana, 'starter')).body.url);
+    stripe.pay(id);
+    world.clock.now += 45 * MIN;
+    await sweep();
+    await sweep();
+    expect((await prisma.cataloguePurchase.findUniqueOrThrow({ where: { sessionId: id } })).status).toBe('paid');
+    expect(await owns(ana, 'frm_open_late')).toBe(true);
+    expect(await prisma.cataloguePurchase.count({ where: { status: 'pending' } })).toBe(51);
+  });
+});
+
 describe('the season', () => {
   it('counts points from every game inside the season only, and claims each reached tier once', async () => {
     await points(ana, '2026-12-20', 500); // the day before it starts
@@ -356,10 +432,10 @@ describe('the season', () => {
 
   it('the pass opens the paid track, including tiers already reached; a refund takes it back and stops it', async () => {
     await points(ana, '2027-01-05', 120);
-    expect((await store(ana)).body.season?.pass).toEqual({ price: { amountCents: 999, currency: 'usd' }, owned: false });
+    expect((await store(ana)).body.season?.pass).toEqual({ price: { amountCents: 999, currency: 'usd' }, owned: false, pending: false });
     const id = await bought(ana, 'season');
     const season = (await store(ana)).body.season;
-    expect(season?.pass).toEqual({ price: null, owned: true });
+    expect(season?.pass).toEqual({ price: null, owned: true, pending: false });
     expect(season?.paid?.filter((t) => t.reached)).toHaveLength(2);
     const got = (await claim(ana)).body;
     expect(got).toEqual({ tickets: 50 + 75 + 150 + 200, items: ['Season Pass'] });

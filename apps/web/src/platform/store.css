@@ -206,6 +206,13 @@
   line-height: 1.45;
 }
 
+.sto-pending {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--room);
+  line-height: 1.45;
+}
+
 .sto-cta {
   background: var(--room);
   color: var(--room-ink);

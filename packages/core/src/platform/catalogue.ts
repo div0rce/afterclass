@@ -77,8 +77,11 @@ export interface SeasonView {
   readonly free: readonly SeasonTierView[];
   /** Present while the pass is on sale or when the player holds one. */
   readonly paid?: readonly SeasonTierView[];
-  /** The pass: its price when it is on sale (null when not), and whether this player holds it. */
-  readonly pass: { readonly price: Money | null; readonly owned: boolean };
+  /**
+   * The pass: its price when it is on sale (null when not), whether this player holds it (paid), and
+   * whether a checkout of theirs for it is open and unpaid (`pending`: resume it, it is not theirs yet).
+   */
+  readonly pass: { readonly price: Money | null; readonly owned: boolean; readonly pending: boolean };
 }
 
 /** GET /api/v1/store. Prices are read from Stripe; counts and stock from Postgres. */
@@ -94,7 +97,10 @@ export interface StoreResponse {
     readonly shopPrice: number;
     /** `tickets + shopPrice`: what the pack is worth in tickets. */
     readonly worth: number;
+    /** Paid (or paid and later refunded): never offered again. */
     readonly bought: boolean;
+    /** A checkout of theirs is open and unpaid: offer to resume it, not a second one. */
+    readonly pending: boolean;
   } | null;
   readonly drops: ReadonlyArray<{
     readonly item: StoreItem;
@@ -103,6 +109,8 @@ export interface StoreResponse {
     readonly left: number;
     readonly of: number;
     readonly owned: boolean;
+    /** A checkout of theirs for this drop is open and unpaid (its unit is held for them). */
+    readonly pending: boolean;
   }>;
 }
 
