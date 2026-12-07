@@ -290,6 +290,12 @@
   transform: rotate(-2deg);
 }
 
+/* Afterclass+: the same chip in the Plus room's violet, tilted the other way so two never merge. */
+.ac-plus-badge {
+  background: #a98bff;
+  transform: rotate(2deg);
+}
+
 .ac-crest-actions {
   display: flex;
   flex-wrap: wrap;

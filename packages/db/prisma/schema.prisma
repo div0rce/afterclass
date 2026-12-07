@@ -83,6 +83,9 @@ model User {
   signupSource          String?
   signupMedium          String?
   signupCampaign        String?
+  // When the player last confirmed they are 18 or older, at Afterclass+ checkout (docs/PAYMENTS.md
+  // §4). Null: never. Checkout is refused without it; an under-18 answer is not stored.
+  adultAttestedAt       DateTime?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -128,6 +131,7 @@ model User {
   quadShields       QuadShield[]
   quadPowerupUses   QuadPowerupUse[]
   ambassadorTerms   Ambassador[]
+  plusSubscriptions PlusSubscription[]
 
   @@index([identityKey])
 }
@@ -421,6 +425,42 @@ model Ambassador {
   @@unique([tenantId, userId, term])
   @@index([tenantId, term, status])
   @@map("ambassadors")
+}
+
+// An Afterclass+ subscription (docs/PAYMENTS.md), a copy of Stripe's subscription object kept in step
+// by its webhook. Stripe is the record; this row is what the API reads to decide `isPlus`. One row per
+// Stripe subscription: subscribing again after one ends makes a new row on the same customer.
+model PlusSubscription {
+  id                 String   @id // Stripe's subscription id, "sub_..."
+  userId             String   @map("user_id")
+  customerId         String   @map("customer_id") // Stripe's customer id, "cus_..."
+  status             String // Stripe's status: active | trialing | past_due | canceled | unpaid | incomplete | incomplete_expired | paused
+  currentPeriodStart DateTime @map("current_period_start")
+  currentPeriodEnd   DateTime @map("current_period_end")
+  // Cancelled by the subscriber: it stays on until `current_period_end` and does not renew.
+  cancelAtPeriodEnd  Boolean  @default(false) @map("cancel_at_period_end")
+  // What this subscription renews at, as Stripe has it (a price change for new subscribers leaves it alone).
+  amountCents        Int?     @map("amount_cents")
+  currency           String?
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @default(now()) @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, updatedAt])
+  @@index([customerId])
+  @@map("plus_subscriptions")
+}
+
+// Stripe webhook events already handled, by Stripe's event id: Stripe delivers at least once, so a
+// replay is acknowledged and skipped.
+model StripeEvent {
+  id         String   @id // "evt_..."
+  type       String
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  @@index([receivedAt])
+  @@map("stripe_events")
 }
 
 // Sponsors and their "Presented by" placements (docs/SPONSORS.md). A business, never a person: no

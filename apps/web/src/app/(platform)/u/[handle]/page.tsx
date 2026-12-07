@@ -227,6 +227,11 @@ export default function ProfilePage(): ReactElement {
                         <Sprite name="crown" size={14} /> Ambassador
                       </Link>
                     ) : null}
+                    {profile.plus ? (
+                      <Link className="ac-amb-badge ac-plus-badge" href="/plus" title="Afterclass+ subscriber">
+                        <Sprite name="plus" size={14} /> Plus
+                      </Link>
+                    ) : null}
                   </p>
                 </div>
                 <div className="ac-crest-actions">

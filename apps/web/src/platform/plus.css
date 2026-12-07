@@ -1,0 +1,105 @@
+/* apps/web — the Afterclass+ room (plus.tsx). Built from the shared tokens; --room is the room's violet.
+   The price, the renewal line and the cancel line are body text at full contrast, never fine print. */
+
+.plus-stack {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.plus-h {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.25rem, 3vw, 1.6rem);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.plus-buy,
+.plus-mine {
+  display: grid;
+  gap: 14px;
+}
+
+.plus-buy {
+  border-color: var(--room);
+}
+
+.plus-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.plus-price b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2.6rem, 12vw, 3.4rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--room);
+  font-variant-numeric: tabular-nums;
+}
+
+.plus-price span {
+  font-weight: 800;
+}
+
+.plus-disclosure {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.plus-cta {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.plus-mine-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.plus-mine p {
+  margin: 0;
+}
+
+.plus-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 5px;
+  border-radius: 999px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-weight: 800;
+  transform: rotate(-2deg);
+}
+
+.plus-perks {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plus-perks li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 700;
+}
+
+.plus-perks .ac-sprite,
+.plus-perks .ac-tix {
+  flex: none;
+  margin-top: 2px;
+  color: var(--room);
+}
+
+.plus-perks .plus-perk-dim {
+  color: var(--dim);
+  font-weight: 600;
+}
