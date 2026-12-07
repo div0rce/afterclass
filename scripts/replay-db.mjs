@@ -3,7 +3,8 @@
 // canvas's stored event log from DATABASE_URL, replays it through the same fold every public read
 // uses (@quad/core `gameplay.foldLog`), and compares the result cell by cell with the live
 // projection (`pixels`). A divergence is a cell whose replayed top placement and stored projection
-// disagree on whether it is painted, its color or its owner. Read-only: two SELECTs per canvas.
+// disagree on whether it is painted, its color or its owner. Read-only: two SELECTs per canvas, all in
+// one repeatable-read snapshot, so a placement committed mid-check cannot look like a divergence.
 //
 //   DATABASE_URL=postgresql://… node scripts/replay-db.mjs [--canvas <id>]
 //
@@ -36,6 +37,7 @@ export async function replayCheck({ databaseUrl, canvasId }) {
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const ids = canvasId ? [canvasId] : (await client.query('SELECT id FROM "Canvas" ORDER BY "createdAt"')).rows.map((r) => r.id);
     const canvases = [];
     for (const id of ids) {
@@ -43,6 +45,7 @@ export async function replayCheck({ databaseUrl, canvasId }) {
       const pixels = (await client.query('SELECT x, y, color, owner_user_id AS owner FROM pixels WHERE canvas_id = $1', [id])).rows;
       canvases.push({ canvasId: id, ...checkCanvas(events, pixels) });
     }
+    await client.query('COMMIT');
     return {
       canvases: canvases.map((c) => ({ ...c, divergences: c.divergences.length, examples: c.divergences.slice(0, 10) })),
       events: canvases.reduce((n, c) => n + c.events, 0),

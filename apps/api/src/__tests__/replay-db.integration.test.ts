@@ -2,12 +2,18 @@
 // and a moderator's rollback made through the real app replay to exactly the stored projection, and
 // one planted divergence of each kind (log only, projection only, wrong color, wrong owner) is
 // reported once each.
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { replayCheck } from '../../../../scripts/replay-db.mjs';
 import { TENANT_ID, makeWorld, place, prisma, quad, reset, seedWorld, signIn, useGameHost, type World } from './harness.js';
 import { DATABASE_URL } from './test-database.js';
 
 useGameHost();
+
+// The same pg module the script loads, so a spy on its Client sees the script's queries.
+const pg = createRequire(new URL('../../../../packages/db/package.json', import.meta.url))('pg') as {
+  Client: { prototype: { query: (sql: string, ...rest: unknown[]) => Promise<unknown> } };
+};
 
 let world: World;
 let canvasId: string;
@@ -57,5 +63,27 @@ describe('replay check on a database', () => {
       { cell: '3,3', replay: { color: 7, owner: ben.userId, seq: last.seq + 1 }, projection: null },
       { cell: '4,4', replay: null, projection: { color: 9, owner: ana.userId } },
     ]);
+  });
+
+  it('reads the log and the projection in one snapshot, so a placement committed between them is no divergence', async () => {
+    const ana = await signIn(world, 'ana');
+    expect(await place(world, ana, 1, 1, 2)).toBe(201);
+    const query = pg.Client.prototype.query;
+    let placed = false;
+    const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(async function (this: unknown, sql: string, ...rest: unknown[]) {
+      const result = await query.call(this, sql, ...rest);
+      if (!placed && typeof sql === 'string' && sql.includes('FROM pixel_events')) {
+        placed = true; // the log is read; a placement commits before the projection is read
+        expect(await place(world, ana, 5, 5, 3)).toBe(201);
+      }
+      return result;
+    });
+    try {
+      const report = await replayCheck({ databaseUrl: DATABASE_URL, canvasId });
+      expect(placed).toBe(true);
+      expect(report).toMatchObject({ events: 1, divergences: 0 });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
