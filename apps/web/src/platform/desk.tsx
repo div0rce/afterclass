@@ -299,7 +299,7 @@ function Doors({ admin }: { readonly admin: boolean }): ReactElement {
     workshop: queue.data ? [queue.data.items.length, 'to review'] : undefined,
     events: events.data ? [events.data.events.filter((e) => e.state === 'ended').length, 'need results'] : undefined,
     ambassadors: applications.data ? [applications.data.ambassadors.length, 'to review'] : undefined,
-    sponsors: sponsors.data ? [sponsors.data.placements.filter((p) => p.state === 'draft' && !p.mine).length, 'to approve'] : undefined,
+    sponsors: sponsors.data ? [sponsors.data.placements.filter((p) => p.state === 'draft' && !p.mine && (sponsors.data?.operator || p.campus !== null)).length, 'to approve'] : undefined,
   };
   return (
     <>

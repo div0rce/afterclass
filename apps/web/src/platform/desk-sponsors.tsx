@@ -187,8 +187,9 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
   );
 }
 
-function Placement({ p, busy, approve, end }: { readonly p: platform.StaffPlacement; readonly busy: boolean; readonly approve: () => void; readonly end: () => void }): ReactElement {
-  const open = p.state !== 'ended';
+function Placement({ p, operator, busy, approve, end }: { readonly p: platform.StaffPlacement; readonly operator: boolean; readonly busy: boolean; readonly approve: () => void; readonly end: () => void }): ReactElement {
+  // A placement for every campus is the operator's: an admin sees it but the API refuses their buttons.
+  const open = p.state !== 'ended' && (operator || p.campus !== null);
   return (
     <li className="ac-card ad-report" data-state={p.state}>
       <p className="ad-report-head">
@@ -249,6 +250,7 @@ function SponsorsDesk(): ReactElement {
                     <Placement
                       key={p.id}
                       p={p}
+                      operator={data.operator}
                       busy={busy !== null}
                       approve={() =>
                         ask({
@@ -284,7 +286,7 @@ function SponsorsDesk(): ReactElement {
               <p className="ac-hint">Shown wherever no sponsor is live, one a day in turn. Counted the same way, so you can compare.</p>
               <Table
                 head={['Line', 'Views', 'Clicks']}
-                rows={data.house.map((h) => ({ key: h.id, cells: [<span key="t">{h.text}</span>, <span key="v">{count(h.views)}</span>, <span key="c">{count(h.clicks)}</span>] }))}
+                rows={data.house.map((h) => ({ key: h.id, cells: [<th key="t" scope="row" className="ad-wrap">{h.text}</th>, <td key="v" className="ad-num">{count(h.views)}</td>, <td key="c" className="ad-num">{count(h.clicks)}</td>] }))}
               />
             </Section>
           </>

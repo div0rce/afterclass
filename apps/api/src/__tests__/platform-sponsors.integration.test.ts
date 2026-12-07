@@ -142,6 +142,16 @@ describe('banned categories', () => {
     expect(await prisma.sponsor.count()).toBe(1);
   });
 
+  it('checks again at approval: a draft that became a banned business is never approved', async () => {
+    const id = await draft(dean);
+    const row = await prisma.sponsorPlacement.findUniqueOrThrow({ where: { id } });
+    await prisma.sponsor.update({ where: { id: row.sponsorId }, data: { name: 'Scarlet Brewery' } });
+    const res = await approve(rosa, id);
+    expect(res.status).toBe(422);
+    expect(res.raw).toMatch(/Brewery/);
+    expect((await prisma.sponsorPlacement.findUniqueOrThrow({ where: { id } })).status).toBe('draft');
+  });
+
   it('checks the creative: https link, own-host image, a window that is not over', async () => {
     const id = await sponsor(dean);
     const base = { sponsorId: id, slot: 'game', text: 'Pancakes', link: 'https://griddle.example.com', startsAt: at(0), endsAt: at(5) };
