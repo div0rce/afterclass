@@ -29,6 +29,7 @@ Requires lingering (`loginctl enable-linger`), so services run without a login a
 | `quad-api` | `127.0.0.1:3001` |
 | `quad-web` | `127.0.0.1:3002` |
 | `quad-edge` | Caddy on `:8088` with `deploy/Caddyfile` (`QUAD_API_UPSTREAM`, `QUAD_WEB_UPSTREAM`) |
+| `quad-ucompute` | `127.0.0.1:8192`, optional: UCompute for name pre-screening, staff blurbs and embeddings (`docs/UCOMPUTE.md`, set up by hand: `docs/OPERATIONS.md` §9d) |
 | `quad-tunnel` | cloudflared; the tunnel's public hostname routes to `http://127.0.0.1:8088` |
 | `quad-health.timer` | every minute: `healthcheck.sh` restarts a service after 3 failed checks and emails `QUAD_ALERT_TO` through Resend |
 | `quad-backup.timer` | 03:30 daily: `backup.sh`, `pg_dump`, 14-day retention |
@@ -57,6 +58,9 @@ key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`
 
 Afterclass+, once the Stripe steps in `docs/PAYMENTS.md` §8 are done (without all three, subscriptions stay
 closed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_MONTHLY`.
+
+UCompute, optional (`docs/UCOMPUTE.md`; unset, the API never calls it): `UCOMPUTE_URL` (loopback only,
+`http://127.0.0.1:8192`), `UCOMPUTE_CHAT_MODEL`, `UCOMPUTE_EMBED_MODEL`, optionally `UCOMPUTE_API_KEY`.
 
 Who reads what: the api and web units and the edge load the whole file; `backup.sh`, `basebackup.sh`
 (`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) and `restore-check.sh`

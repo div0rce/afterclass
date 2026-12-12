@@ -23,6 +23,7 @@ import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
 import type { PlacementDeps } from './services/placement.js';
 import { RedisRateCounter, type RateCounter } from './services/rate-counter.js';
+import { ucomputeFromEnv } from './services/ucompute.js';
 import { redactingLogger } from './security/redact.js';
 import { keyringFromEnv } from './security/secrets.js';
 
@@ -319,6 +320,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   }
 
   const payments = loadPayments(process.env);
+  const sidecar = ucomputeFromEnv(process.env);
   const app = await buildApp({
     // `true` means the API's own logger: every line scrubbed of personal data and secrets (security/redact.ts).
     logger: opts.logger === undefined || opts.logger === true ? redactingLogger() : opts.logger,
@@ -335,6 +337,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
             ...(SIGN_IN_BASE_URL ? { siteUrl: SIGN_IN_BASE_URL } : {}),
             ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
             ...(payments.payments ? { payments: payments.payments } : {}),
+            ...(sidecar.ucompute ? { ucompute: sidecar.ucompute } : {}),
           },
         }
       : {}),
@@ -378,6 +381,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   textsWarn = (message, err) => app.log.warn({ err }, message);
   if (textsNote) app.log.info(textsNote);
   if (platformRepo) app.log.info(payments.note);
+  if (platformRepo) app.log.info(sidecar.note);
 
   const quad = app.quad;
   const dispatcher = texts?.available ? texts : undefined;
