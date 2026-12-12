@@ -45,6 +45,8 @@ async function main(): Promise<void> {
   if (runRivals) every(60_000, 'rivals', runRivals);
   const runPlusSweep = app.runPlusSweep;
   if (runPlusSweep) every(60_000, 'plus-bans', runPlusSweep);
+  const runPairingSweep = app.runPairingSweep;
+  if (runPairingSweep) every(60_000, 'duo-queue', runPairingSweep);
   // Release alerts when a game in the weekly lineup comes out (docs/NOTIFICATIONS.md §13).
   const runReleaseAlerts = app.runReleaseAlerts;
   if (runReleaseAlerts) every(60_000, 'releases', runReleaseAlerts);

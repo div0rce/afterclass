@@ -11,6 +11,7 @@ import { growth } from './growth.js';
 import { guilds } from './guilds.js';
 import { invites } from './invites.js';
 import { market } from './market.js';
+import { pairing } from './pairing.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
 import { releases } from './releases.js';
@@ -37,6 +38,7 @@ export function createPlatformRepository(db: Db) {
     guilds: guilds(db),
     invites: invites(db),
     market: market(db),
+    pairing: pairing(db),
     plus: plus(db),
     progress: progress(db),
     releases: releases(db),
@@ -65,6 +67,7 @@ export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
 export type { BuyResult, ListResult, MarketItemRow, MarketLimits, MarketListingRow } from './market.js';
+export type { DuoRow, PlaySignals } from './pairing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';
 export type { CheckoutState, PurchaseGrant, PurchaseRow, ReserveResult, SeasonTrackTier, SettleResult } from './catalogue.js';

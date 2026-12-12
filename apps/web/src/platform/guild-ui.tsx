@@ -214,7 +214,20 @@ export function GuildFields({ draft, onChange, full, level = 1 }: { readonly dra
 }
 
 /** A guild in a list: its colors, its name, how big and how well it is doing this week. */
-export function GuildRow({ guild }: { readonly guild: platform.GuildSummary }): ReactElement {
+/**
+ * Why a pairing suggestion is on the list, in the counts the server stored (docs/PAIRING.md): days
+ * both sides played in the look-back window, and games both played.
+ */
+export function overlapLine(o: { readonly sharedDays: number; readonly sharedGames: number }): string {
+  if (o.sharedDays === 0) return 'No shared play days yet';
+  const days = `${o.sharedDays} shared play ${o.sharedDays === 1 ? 'day' : 'days'}`;
+  return o.sharedGames > 1 ? `${days} · ${o.sharedGames} shared games` : days;
+}
+
+/** The line under a suggestion list that says how it is ordered. */
+export const overlapHint = (lookbackDays: number): string => `Ordered by days you both played in the last ${lookbackDays} days, then by games you both play.`;
+
+export function GuildRow({ guild, note }: { readonly guild: platform.GuildSummary; readonly note?: string }): ReactElement {
   const open = VISIBILITY.find((v) => v.value === guild.visibility);
   return (
     <Link className="ac-row ac-guild-row" href={`/guilds/${seg(guild.slug)}`} style={{ '--guild': guild.emblem.bg } as CSSProperties}>
@@ -227,6 +240,7 @@ export function GuildRow({ guild }: { readonly guild: platform.GuildSummary }): 
         <span className="ac-player-sub">
           {guild.members}/{guild.capacity} members · {guild.members >= guild.capacity ? 'Full' : (open?.short ?? '')}
         </span>
+        {note ? <span className="ac-player-sub">{note}</span> : null}
       </span>
       <span className="ac-row-end ac-guild-score">
         <span className="ac-score">{guild.weekScore.toLocaleString('en-US')}</span>
