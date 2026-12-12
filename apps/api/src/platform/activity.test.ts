@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
-import { releaseSchedule } from '@quad/config';
+import { loadGames } from '@quad/config/games';
 import { playDay } from './play.js';
 
 // Active players, return across release weeks and MRR (docs/ANALYTICS.md §13.5-§13.7). The
@@ -47,7 +47,9 @@ describe('DAU, WAU and MAU', () => {
 });
 
 describe('return across release weeks', () => {
-  const weeks = releaseWeeks(releaseSchedule('2026-12-01T22:00:00Z'));
+  // The schedule the homepage shows and the Growth route reads (@quad/config/games).
+  const schedule = (week1At: string) => loadGames({ AFTERCLASS_WEEK1_AT: week1At }).map((g) => ({ week: g.week, releaseAt: new Date(g.releaseAt) }));
+  const weeks = releaseWeeks(schedule('2026-12-01T22:00:00Z'));
   const AFTER_WEEK_2 = new Date('2026-12-15T22:00:00Z');
 
   it('follows the registry: week N starts at its release, 7 days apart', () => {
@@ -80,6 +82,19 @@ describe('return across release weeks', () => {
   it('puts a day that spans a release in both weeks only when it has plays on both sides', () => {
     const spans: Row = { player: 'y', day: '2026-12-08', firstAt: new Date('2026-12-08T15:00:00Z'), lastAt: new Date('2026-12-09T01:00:00Z') };
     expect(releaseReturns([spans], weeks, AFTER_WEEK_2)[0]?.back?.k).toBe(1);
+  });
+
+  it('follows the break-aware schedule: week 4 runs over winter break to week 5 on Jan 19', () => {
+    // Counted straight, weeks 5 and 6 would start Dec 29 and Jan 5, inside winter break (ADR-0018).
+    expect(weeks.slice(3).map((w) => [w.week, w.start.toISOString(), w.end.toISOString()])).toEqual([
+      [4, '2026-12-22T22:00:00.000Z', '2027-01-19T22:00:00.000Z'],
+      [5, '2027-01-19T22:00:00.000Z', '2027-01-26T22:00:00.000Z'],
+      [6, '2027-01-26T22:00:00.000Z', '2027-02-02T22:00:00.000Z'],
+    ]);
+    // A player who plays before the break and again after week 5's release came back.
+    const rows = [play('z', '2026-12-23T01:00:00Z'), play('z', '2027-01-20T15:00:00Z')];
+    const w4 = releaseReturns(rows, weeks, new Date('2027-01-27T00:00:00Z')).find((w) => w.week === 4);
+    expect([w4?.active, w4?.back?.k]).toEqual([1, 1]);
   });
 
   it('shows no week that has not started', () => {
