@@ -1241,4 +1241,5 @@ export * from './plus.js';
 export * from './catalogue.js';
 export * from './sponsors.js';
 export * from './market.js';
+export * from './money-gates.js';
 export * from './pairing.js';

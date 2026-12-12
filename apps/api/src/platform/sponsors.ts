@@ -14,6 +14,7 @@ import { platform as contracts } from '@quad/core';
 import type { PlacementRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, requireStaff } from './http.js';
+import { moneyOpen } from './money-gates.js';
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 const LIST_MAX = 200;
@@ -53,7 +54,8 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const now = platform.now();
       // ponytail: Afterclass+ does not exist yet, so nobody is a subscriber. When it ships, read the
       // viewer's entitlement here; the policy itself is SPONSOR_LINES_FOR_SUBSCRIBERS in @quad/core.
-      const sponsored = contracts.showsSponsorLines({ subscriber: false })
+      // A closed money gate (ADR-0020) shows house lines only.
+      const sponsored = contracts.showsSponsorLines({ subscriber: false }) && (await moneyOpen(platform, 'sponsors'))
         ? await repo.sponsors.live({ slot, eventSlug, tenantId: account?.tenantId ?? null, now })
         : [];
       // Two sponsors booked into one slot at once share it, one view at a time.
@@ -86,7 +88,8 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
         return reply.redirect(house.href, 302);
       }
       const row = await repo.sponsors.getPlacement(id);
-      if (!row || row.status === 'draft') return fail(reply, request, 404, 'NOT_FOUND', 'No such link.');
+      // A closed money gate (ADR-0020) serves no sponsor link: 404, as for a draft.
+      if (!row || row.status === 'draft' || !(await moneyOpen(platform, 'sponsors'))) return fail(reply, request, 404, 'NOT_FOUND', 'No such link.');
       // Outside its window (or pulled) a stale page's link goes home, uncounted.
       if (contracts.placementState(row, platform.now()) !== 'live') return reply.redirect('/', 302);
       await count(contracts.SLOT_CLICK_METRIC, row.id, account);

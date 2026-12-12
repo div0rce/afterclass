@@ -9,6 +9,7 @@ import type { Platform } from './platform.js';
 import { StripeError, subscriptionIdOf, verifySignature, type StripeClient, type StripePrice, type StripeSubscription } from './stripe.js';
 import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
 import { handleStoreEvent, isStoreEvent, runStoreSweep } from './store.js';
+import { moneyOpen } from './money-gates.js';
 
 const NOT_OPEN = 'Afterclass+ is not open yet. Nothing was charged.';
 const PRICE_TTL_MS = 10 * 60_000;
@@ -49,13 +50,14 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const now = platform.now();
+      // A closed money gate (ADR-0020) hides the price and the Subscribe button; members keep everything.
       const [latest, billing, plus, attested, item, shown] = await Promise.all([
         repo.plus.latest(account.userId),
         repo.plus.billing(account.userId),
         repo.plus.isPlus(account.userId, now),
         repo.plus.attestedAt(account.userId),
         repo.economy.getItem(rewards.plus.itemId),
-        price(),
+        moneyOpen(platform, 'plus').then((open) => (open ? price() : null)),
       ]);
       const response: contracts.PlusResponse = {
         open: !!shown,
@@ -81,7 +83,7 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/plus/checkout', go, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      if (!payments) return fail(reply, request, 503, 'INTERNAL', NOT_OPEN);
+      if (!payments || !(await moneyOpen(platform, 'plus'))) return fail(reply, request, 503, 'INTERNAL', NOT_OPEN);
       // The 18+ attestation (ADR-0013 §2 item 10): a required box, answered on every checkout.
       const adult = body(request)['adult'];
       if (adult === false) return fail(reply, request, 403, 'FORBIDDEN', 'Afterclass+ is for players 18 or older. Everything free on Afterclass stays free.');

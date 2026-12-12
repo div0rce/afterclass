@@ -315,9 +315,31 @@ paid and kept, and purchases revoked, by members of the admin's university; load
 ids in `STRIPE_CATALOGUE_PRICES`, add the store's events to the webhook endpoint (§8) and restart: the log
 lists the store prices it read.
 
+## 12. Money gates (M6, ADR-0020)
+
+Afterclass+ checkout (surface `plus`) and store checkout (surface `store`) sell only while their money gate
+is approved (`docs/ECONOMY.md` §10). A gate is an AND with everything above: Stripe configured and a price
+readable are still needed, so a gate never opens what Stripe setup keeps closed.
+
+- **Closed `plus`:** `POST /plus/checkout` answers `503` ("not open"; nothing is charged). `GET /plus`
+  answers `open: false` and `price: null`, so the page shows "Subscriptions are not open yet" and no
+  Subscribe button. A subscriber keeps Plus, its tickets each paid month, the Manage subscription portal and
+  their renewals: the gate stops new subscriptions only.
+- **Closed `store`:** `POST /store/checkout` answers `503`. `GET /store` gives no price to the starter pack,
+  the season pass or any drop, so the page shows "Nothing is on sale right now". The free track, claims of
+  pass tiers already paid for, and what was bought are unchanged.
+- **Never gated:** the webhook (purchases, renewals, refunds and disputes keep settling), the timed sweep
+  (held purchases settle; banned players' billing is cancelled) and the portal.
+- **Checkouts already open:** a revoke refuses new checkouts only. A Checkout page opened before it can
+  still be paid (store: until its 31-minute hold ends; Afterclass+: Stripe's default 24-hour expiry), and the
+  webhook grants it. To stop one sooner, expire that Checkout Session in Stripe.
+- **On deploy:** the migration records both as approved with evidence `pre-gate launch` and reason
+  `live before M6`, so nothing changes. An admin can revoke either from the staff desk (Money gates) and
+  reopen it with an active-user count or an experiment grade, approved by a second admin.
+
 ## Document control
 
 - **Grounded in:** ADR-0013, ADR-0015; Stripe's documentation for Managed Payments, Checkout Sessions,
   the Customer Portal and manual webhook signature verification (read 2026-12-06).
-- **Changes with:** `TERMS.md` §6a, §6b and `/terms`; `PRIVACY.md` and `/privacy`; `API.md`; `ECONOMY.md`;
+- **Changes with:** ADR-0020 (money gates); `TERMS.md` §6a, §6b and `/terms`; `PRIVACY.md` and `/privacy`; `API.md`; `ECONOMY.md`;
   `OPERATIONS.md` §9c.
