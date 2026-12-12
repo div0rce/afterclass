@@ -74,6 +74,8 @@ The rules are data (`LIVEOPS_RULES`), and the staff room reads the same rules:
   falls on a quiet phase of the launch campus; the lineup waits for the next weekly slot after the
   break (ADR-0018). Release alerts (`NOTIFICATIONS.md` §13) also ask `promoPushesAllowed`, for a date an
   operator pinned inside a break.
+- **No schedule before launch.** Until `AFTERCLASS_WEEK1_AT` is set to a real time, the lineup has no
+  dates at all and nothing is released or announced (ADR-0018 §2.7). Quad stays playable as early access.
 - **This term.** `currentAcademicTerm(tenantId, now)` (over `platform.academicTermAt`) is the one
   answer for anything that runs by term, such as a season or an ambassador's term: a fall or spring
   term from local midnight of its first day to local midnight of the next fall or spring term's first

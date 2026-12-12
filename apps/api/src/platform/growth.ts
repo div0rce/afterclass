@@ -103,9 +103,9 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
       const day = contracts.lastEndedDay(now, (tenantId ? [tenantId] : all.map((c) => c.id)).map(campusZone));
       const mauFrom = contracts.addDays(day, -(contracts.MAU_DAYS - 1));
       // Release weeks that start inside the window, on the homepage's schedule (breaks skipped, ADR-0018,
-      // and any pinned date); their days are read from a day earlier, so a
+      // and any pinned date; none before launch is set); their days are read from a day earlier, so a
       // campus clock behind UTC still has the week's first evening.
-      const weekList = contracts.releaseWeeks(loadGames().map((g) => ({ week: g.week, releaseAt: new Date(g.releaseAt) }))).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
+      const weekList = contracts.releaseWeeks(loadGames().flatMap((g) => (g.releaseAt === null ? [] : [{ week: g.week, releaseAt: new Date(g.releaseAt) }]))).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
       const from = contracts.addDays(mauFrom < since ? mauFrom : since, -1);
       const [rows, counters, active, subscriptions] = await Promise.all([
         repo.growth.signups(since, tenantId),
