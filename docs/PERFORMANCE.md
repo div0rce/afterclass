@@ -386,10 +386,10 @@ submit(canvasId, item): Promise<BatchOutcome>
 
 **When a batch closes:**
 - Only if `!inFlight`, it takes up to `maxBatch` items.
-- Items older than `queueTimeoutMs` are rejected first as `PLACE_QUEUE_TIMEOUT`, never attempted.
+- Items older than `queueTimeoutMs` are rejected first as `PLACE_QUEUE_TIMEOUT`, never attempted. Each queued item also has its own `queueTimeoutMs` timer, so it is shed on time even while the batch ahead of it is stuck; the check at batch start is the backstop for a late timer.
 - It sets `inFlight` and calls `placeBatch`.
 
-**When a batch settles:**
+**When a batch's transaction settles** (commits or fails; the fan-out below does not hold the canvas):
 - It clears `inFlight`.
 - If items are waiting, the next batch starts **immediately**, with no window. This is smart batching: under load, batches form while the previous one is committing, so the window only adds latency when the canvas is idle.
 - An idle canvas entry is deleted.
@@ -398,11 +398,11 @@ submit(canvasId, item): Promise<BatchOutcome>
 - `{kind:'error'}` rejects that item only.
 - If `placeBatch` throws (DB error, timeout, lost connection), every item in the batch is rejected with that error.
 
-**Per process, per canvas:** at most one transaction in flight. Different canvases (tenants) run in parallel, so pool use is bounded by active canvases, not by queued requests.
+**Per process, per canvas:** at most one transaction in flight. The fan-out and answers of committed batches run on a separate per-canvas chain, so they never hold up the next transaction. Different canvases (tenants) run in parallel, so pool use is bounded by active canvases, not by queued requests.
 
 **Shutdown** (`onClose`):
 - Stop accepting new items (503).
-- Close the open window, drain the queue in batches, then await the batch in flight.
+- Close the open window, drain the queue in batches, then await the batch in flight and every committed batch's answers.
 - If the process is killed, queued items are lost but none was acked. Clients retry with the same key.
 
 #### Changes in `placePixel`
@@ -411,7 +411,7 @@ submit(canvasId, item): Promise<BatchOutcome>
 - With the flag on, it calls `batcher.submit(canvas.id, { input, decide })` instead of `repo.game.place`. With the flag off, the code path is exactly today's.
 
 #### Fan-out and post-commit effects
-After the batch commits and **before** any item's promise resolves, the batcher calls one batch-level hook that the placement service provides:
+After the batch commits and **before** any item's promise resolves, the batcher calls one batch-level hook that the placement service provides. The canvas is already free for the next batch: the hooks of successive batches run one after another on a per-canvas chain, in commit order, and each is bounded by `FANOUT_TIMEOUT_MS` (1 s, `placement-batcher.ts`) from its own commit. Past that bound its answers go out and the chain moves on, so a connected but unresponsive Redis (the publisher has no command timeout) delays answers by at most 1 s and never blocks a later transaction. A publish still pending then stays queued on the one publisher connection, ahead of later ones, so order holds; only a hook still in its identity lookup at the bound can publish after the next batch, which the client's gap refetch covers.
 1. `getPublicIdentity` for each distinct accepted actor, run concurrently and best effort.
 2. `rateCounter.record` per accepted command (one unit each, as today; a Burst counts as one), best effort.
 3. `bus.publish` for every painted cell of every accepted item, **in ascending seq**. The publishes go out back to back on the single publisher connection, which keeps their order, and failures are swallowed as today.
@@ -567,7 +567,7 @@ The M2 1,000-socket step reruns with the batcher on:
 ### 21c.10 Status of this change (2026-12-12)
 **Built:** everything in §21c.3, behind `QUAD_PLACE_BATCH=off`: `foldBatch` and `game.placeBatch` (`packages/db/src/repositories/gameplay-repository.ts`), the batcher with window, size cap, bounded queue, queue timeout, shutdown drain and metrics (`apps/api/src/services/placement-batcher.ts`), the batch path and the seq-ordered fan-out in `services/placement.ts`, the config (`packages/config/src/placement-batch.ts`), the 503 mapping (`plugins/errors.ts`), and the `/metrics` section. `deploy/host/staging.sh up` now passes any `QUAD_PLACE_*` variable in the caller's environment to the staging API, so the rerun is `QUAD_PLACE_BATCH=on staging.sh up`.
 
-**Tests:** every item of §21c.4 has a test, named with its number. Test 15 runs 50 seeded streams of 200 placements by default (`PLACE_BATCH_DB_RUNS`, `PLACE_BATCH_DB_LENGTH`). The pure property test (8) runs 5,000 seeds. CI runs the placement, auth, WebSocket, gameplay, replay and synthetic integration suites a second time with `QUAD_PLACE_BATCH=on` (32). The two catalogue rows are in `GAMEPLAY.md` §14. The key tests were mutation-checked: dropping the in-batch state carry fails 1 and 8; letting a refused item take its key fails 4 and 8; dropping the previous-colour chain fails 2 and 8; dropping the canvas lock fails 16; writing one projection row per event instead of per cell fails 10; publishing in reverse seq fails 28; skipping the fan-out fails 21; resolving an item of a failed batch fails 22.
+**Tests:** every item of §21c.4 has a test, named with its number. Test 15 runs 50 seeded streams of 200 placements by default (`PLACE_BATCH_DB_RUNS`, `PLACE_BATCH_DB_LENGTH`). The pure property test (8) runs 5,000 seeds. CI runs the placement, auth, WebSocket, gameplay, replay and synthetic integration suites a second time with `QUAD_PLACE_BATCH=on` (32). The two catalogue rows are in `GAMEPLAY.md` §14. The key tests were mutation-checked: dropping the in-batch state carry fails 1 and 8; letting a refused item take its key fails 4 and 8; dropping the previous-colour chain fails 2 and 8; dropping the canvas lock fails 16; writing one projection row per event instead of per cell fails 10; publishing in reverse seq fails 28; skipping the fan-out fails 21; resolving an item of a failed batch fails 22. A hung publish is covered too (review fix): holding the canvas through the fan-out fails `frees the canvas for the next batch while a publish hangs` and its API twin `keeps committing later placements while a publish hangs`; dropping the fan-out bound fails the first; dropping the per-item queue timer fails `sheds a queued placement on its own timer`; dropping the commit-order chain fails `publishes batches in commit order even when an earlier publish is slow`.
 
 **Not yet measured on the host.** The M2 rerun (§21c.7 step 2, acceptance §21c.9) could not be run for this change: the operator host was unreachable from the machine that built it. Until it runs, §21b's numbers are the only host numbers, the flag stays off, and the acceptance in §21c.9 is open. The rerun is: build this revision into `~/quad-staging/app` as `staging.sh` documents, `QUAD_PLACE_BATCH=on staging.sh up`, `staging.sh load 1000 5 60` (the verification run's settings: a fresh `quad_staging`, every send accepted), `staging.sh load 1000 10 60`, `staging.sh replay`, a scrape of `/metrics` on port 3021 for the batch histograms, then the same steps with the flag off on the same day, and `staging.sh down`.
 

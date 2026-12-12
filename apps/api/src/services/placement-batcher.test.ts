@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BatchItem, BatchOutcome, PlaceInput } from '@quad/db';
 import { DEFAULT_PLACEMENT_BATCH, type PlacementBatchConfig } from '@quad/config';
-import { PlacementBatcher, PlaceQueueError } from './placement-batcher.js';
+import { FANOUT_TIMEOUT_MS, PlacementBatcher, PlaceQueueError } from './placement-batcher.js';
 
 type Refusal = { readonly ok: false };
 type Item = BatchItem<Refusal>;
@@ -16,7 +16,7 @@ const placed = (key: string): BatchOutcome<Refusal> => ({ kind: 'placed', placem
 
 interface Call { readonly keys: string[]; readonly release: (outcomes?: Array<BatchOutcome<Refusal>>) => void; readonly fail: (e: unknown) => void }
 
-function harness(config: Partial<PlacementBatchConfig> = {}) {
+function harness(config: Partial<PlacementBatchConfig> = {}, publish?: (keys: string[]) => Promise<void>) {
   const calls: Call[] = [];
   const events: string[] = [];
   const batcher = new PlacementBatcher<Refusal>({
@@ -35,8 +35,9 @@ function harness(config: Partial<PlacementBatchConfig> = {}) {
         });
       }),
     afterCommit: (items) => {
-      events.push(`publish ${items.map((i) => i.input.idempotencyKey).join(',')}`);
-      return Promise.resolve();
+      const keys = items.map((i) => i.input.idempotencyKey);
+      events.push(`publish ${keys.join(',')}`);
+      return publish ? publish(keys) : Promise.resolve();
     },
   });
   const submit = (key: string, canvasId = 'c1') => {
@@ -176,6 +177,51 @@ describe('placement batcher', () => {
     expect(text).toContain('quad_place_rejected_total{reason="queue_full"} 0');
     expect(text).toContain('quad_place_batch_failures_total 0');
     expect(text).not.toContain('c1'); // no canvas label
+  });
+
+  it('frees the canvas for the next batch while a publish hangs, and answers within the fan-out bound', async () => {
+    const h = harness({ maxBatch: 1 }, () => new Promise<void>(() => undefined)); // a Redis that never answers
+    const a = h.submit('a');
+    const b = h.submit('b');
+    h.calls[0]?.release();
+    await flush();
+    expect(h.calls.map((c) => c.keys)).toEqual([['a'], ['b']]); // b committed though a's publish hangs
+    h.calls[1]?.release();
+    await vi.advanceTimersByTimeAsync(FANOUT_TIMEOUT_MS - 1);
+    expect(h.events.some((e) => e.startsWith('resolve'))).toBe(false); // answers still wait for the fan-out...
+    await vi.advanceTimersByTimeAsync(1); // ...but no longer than the bound
+    await expect(a).resolves.toMatchObject({ kind: 'placed' });
+    await expect(b).resolves.toMatchObject({ kind: 'placed' });
+    expect(h.events).toEqual(['execute a', 'publish a', 'execute b', 'publish b', 'resolve a', 'resolve b']);
+  });
+
+  it('publishes batches in commit order even when an earlier publish is slow', async () => {
+    let finishA: (() => void) | undefined;
+    const h = harness({ maxBatch: 1 }, (keys) => (keys[0] === 'a' ? new Promise<void>((r) => (finishA = r)) : Promise.resolve()));
+    void h.submit('a');
+    void h.submit('b');
+    h.calls[0]?.release();
+    await flush();
+    h.calls[1]?.release();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(h.events.filter((e) => e.startsWith('publish'))).toEqual(['publish a']); // b waits its turn
+    finishA?.();
+    await flush();
+    expect(h.events.filter((e) => !e.startsWith('execute'))).toEqual(['publish a', 'publish b', 'resolve a', 'resolve b']);
+  });
+
+  it('sheds a queued placement on its own timer while the batch ahead of it hangs', async () => {
+    const h = harness({ maxBatch: 1, queueTimeoutMs: 100 });
+    void h.submit('a'); // its transaction never settles
+    const b = h.submit('b');
+    let shed: unknown;
+    b.catch((e: unknown) => (shed = e));
+    await vi.advanceTimersByTimeAsync(101);
+    expect(shed).toMatchObject({ code: 'PLACE_QUEUE_TIMEOUT' });
+    expect(h.batcher.depth).toBe(0);
+    h.calls[0]?.release();
+    await flush();
+    expect(h.calls.map((c) => c.keys)).toEqual([['a']]); // b was never attempted
   });
 
   it('drains what is queued on close and refuses anything new (26)', async () => {

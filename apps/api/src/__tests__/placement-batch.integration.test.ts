@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { DEFAULT_PLACEMENT_BATCH, type PlacementBatchConfig } from '@quad/config';
 import type { gameplay } from '@quad/core';
 import { NOW_ONLY } from '../services/game-facts.js';
-import { PlacementBatcher } from '../services/placement-batcher.js';
+import { FANOUT_TIMEOUT_MS, PlacementBatcher } from '../services/placement-batcher.js';
 import { announceBatch, placementBatcher, type PlacementDeps } from '../services/placement.js';
 import { GAME_HOST, call, makeWorld, prisma, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
@@ -116,6 +116,23 @@ describe('group commit through the app', () => {
     expect(await prisma.pixelEvent.count({ where: { idempotencyKey: 'qc' } })).toBe(0);
     expect((await post(w, ana, 3, 3, 'qc')).status).toBe(201);
     expect(batcher?.metrics()).toContain('quad_place_rejected_total{reason="queue_full"} 1');
+  });
+
+  it('keeps committing later placements while a publish hangs, and answers them within the fan-out bound', async () => {
+    // A connected Redis that never answers PUBLISH (the production publisher has no command timeout).
+    const hung: PlacementDeps['bus'] = { ready: () => Promise.resolve(), subscribe: () => () => undefined, close: () => Promise.resolve(), publish: () => new Promise<void>(() => undefined) };
+    world = await makeWorld({ batch: (d) => ({ ...d, batch: placementBatcher({ ...d, bus: hung }, { ...ON, maxBatch: 1 }) }) });
+    const w = world;
+    const [ana, ben] = [await signIn(w, 'ana'), await signIn(w, 'ben')];
+    let answeredA = false;
+    const a = post(w, ana, 1, 1, 'ha').then((r) => ((answeredA = true), r));
+    await vi.waitFor(() => prisma.pixelEvent.count({ where: { idempotencyKey: 'ha' } }).then((n) => expect(n).toBe(1)));
+    const b = post(w, ben, 2, 2, 'hb');
+    // b reaches Postgres while a's fan-out is still stuck: the canvas lane is not held by it.
+    await vi.waitFor(() => prisma.pixelEvent.count({ where: { idempotencyKey: 'hb' } }).then((n) => expect(n).toBe(1)), { timeout: FANOUT_TIMEOUT_MS / 2 });
+    expect(answeredA).toBe(false);
+    const [ra, rb] = await Promise.all([a, b]);
+    expect([ra.status, rb.status]).toEqual([201, 201]);
   });
 
   it('sends Retry-After: 1 with the 503', async () => {

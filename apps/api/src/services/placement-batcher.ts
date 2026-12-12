@@ -7,6 +7,11 @@
 // `windowMs` for company; a busy one starts its next batch the moment the last one settles, so the
 // window costs latency only when nothing else is waiting. Different canvases run in parallel.
 // Across processes, batches serialize on the canvas lock the transaction takes.
+//
+// The canvas is free for its next batch the moment a batch commits. The fan-out and the answers
+// follow on a per-canvas chain, so this process still publishes in seq order, and each step is
+// bounded by FANOUT_TIMEOUT_MS from its own commit: a hung Redis delays answers by at most that,
+// never a later transaction. A queued placement times out on its own timer.
 import type { PlacementBatchConfig } from '@quad/config';
 import type { BatchItem, BatchOutcome, BatchTiming, PlaceResult } from '@quad/db';
 
@@ -37,13 +42,20 @@ interface Queued<R> {
   readonly at: number;
   readonly resolve: (r: PlaceResult<R>) => void;
   readonly reject: (e: unknown) => void;
+  readonly expiry: NodeJS.Timeout;
 }
 
 interface Lane<R> {
   readonly queue: Array<Queued<R>>;
   timer: NodeJS.Timeout | null;
   flight: Promise<void> | null;
+  /** Tail of the fan-out chain: committed batches announce and answer one after another, in commit order. */
+  fanout: Promise<void>;
+  announcing: number;
 }
+
+/** Longest a committed batch's fan-out may hold its answers (and the next batch's fan-out) after its commit. */
+export const FANOUT_TIMEOUT_MS = 1000;
 
 const SECONDS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 const SIZES = [1, 2, 4, 8, 16, 32, 64, 128, 256];
@@ -83,6 +95,7 @@ export class PlacementBatcher<R> {
   readonly #lanes = new Map<string, Lane<R>>();
   readonly #now: () => number;
   #closed = false;
+  readonly #answering = new Set<Promise<void>>();
   readonly size = new Histogram('quad_place_batch_size', 'Placements per group-commit batch.', SIZES);
   readonly queueWait = new Histogram('quad_place_queue_wait_seconds', 'Time a placement waited in its canvas queue before its batch started.', SECONDS);
   readonly lockWait = new Histogram('quad_place_batch_lock_wait_seconds', 'Time from asking for a connection to holding the canvas lock, per batch.', SECONDS);
@@ -99,17 +112,21 @@ export class PlacementBatcher<R> {
   /** Queue a placement on its canvas. Settles after its batch committed (or failed), never before. */
   submit(canvasId: string, item: BatchItem<R>): Promise<PlaceResult<R>> {
     if (this.#closed) return Promise.reject(new PlaceQueueError('PLACE_QUEUE_CLOSED', 'The server is shutting down.'));
-    const { maxQueue, maxBatch, windowMs } = this.#deps.config;
+    const { maxQueue, maxBatch, windowMs, queueTimeoutMs } = this.#deps.config;
     let lane = this.#lanes.get(canvasId);
     if (!lane) {
-      lane = { queue: [], timer: null, flight: null };
+      lane = { queue: [], timer: null, flight: null, fanout: Promise.resolve(), announcing: 0 };
       this.#lanes.set(canvasId, lane);
     }
     if (lane.queue.length >= maxQueue) {
       this.rejected.queue_full += 1;
       return Promise.reject(new PlaceQueueError('PLACE_QUEUE_FULL', 'Too many placements are waiting on this canvas.'));
     }
-    const settled = new Promise<PlaceResult<R>>((resolve, reject) => lane.queue.push({ item, at: this.#now(), resolve, reject }));
+    const settled = new Promise<PlaceResult<R>>((resolve, reject) => {
+      // Its own timer: a placement stuck behind a slow batch is shed on time, not when the next batch starts.
+      const q: Queued<R> = { item, at: this.#now(), resolve, reject, expiry: setTimeout(() => this.#expire(canvasId, lane, q), queueTimeoutMs) };
+      lane.queue.push(q);
+    });
     if (!lane.flight) {
       if (lane.queue.length >= maxBatch) this.#start(canvasId, lane);
       else lane.timer ??= setTimeout(() => this.#start(canvasId, lane), windowMs);
@@ -124,6 +141,25 @@ export class PlacementBatcher<R> {
     return n;
   }
 
+  #expire(canvasId: string, lane: Lane<R>, q: Queued<R>): void {
+    const i = lane.queue.indexOf(q);
+    if (i < 0) return; // already taken into a batch
+    lane.queue.splice(i, 1);
+    this.#timedOut(q);
+    this.#idle(canvasId, lane);
+  }
+
+  #timedOut(q: Queued<R>): void {
+    this.rejected.queue_timeout += 1;
+    q.reject(new PlaceQueueError('PLACE_QUEUE_TIMEOUT', 'The placement waited too long to be written.'));
+  }
+
+  /** Forget a canvas with nothing queued, running or still to announce. */
+  #idle(canvasId: string, lane: Lane<R>): void {
+    if (lane.queue.length > 0 || lane.flight || lane.timer || lane.announcing > 0) return;
+    if (this.#lanes.get(canvasId) === lane) this.#lanes.delete(canvasId);
+  }
+
   #start(canvasId: string, lane: Lane<R>): void {
     if (lane.timer) clearTimeout(lane.timer);
     lane.timer = null;
@@ -132,27 +168,26 @@ export class PlacementBatcher<R> {
     const batch: Array<Queued<R>> = [];
     while (batch.length < this.#deps.config.maxBatch && lane.queue.length > 0) {
       const q = lane.queue.shift() as Queued<R>;
+      clearTimeout(q.expiry);
+      // Backstop for a timer the event loop ran late.
       if (now - q.at > this.#deps.config.queueTimeoutMs) {
-        this.rejected.queue_timeout += 1;
-        q.reject(new PlaceQueueError('PLACE_QUEUE_TIMEOUT', 'The placement waited too long to be written.'));
+        this.#timedOut(q);
         continue;
       }
       this.queueWait.observe((now - q.at) / 1000);
       batch.push(q);
     }
-    if (batch.length === 0) {
-      if (lane.queue.length === 0) this.#lanes.delete(canvasId);
-      return;
-    }
+    if (batch.length === 0) return this.#idle(canvasId, lane);
     this.size.observe(batch.length);
-    lane.flight = this.#run(batch).finally(() => {
+    lane.flight = this.#run(canvasId, lane, batch).finally(() => {
       lane.flight = null;
       if (lane.queue.length > 0) this.#start(canvasId, lane); // smart batching: no window while busy
-      else if (!lane.timer) this.#lanes.delete(canvasId);
+      else this.#idle(canvasId, lane);
     });
   }
 
-  async #run(batch: ReadonlyArray<Queued<R>>): Promise<void> {
+  /** The transaction only: the lane is free again as soon as it has committed (or failed). */
+  async #run(canvasId: string, lane: Lane<R>, batch: ReadonlyArray<Queued<R>>): Promise<void> {
     const items = batch.map((q) => q.item);
     let timing: BatchTiming | null = null;
     let outcomes: Array<BatchOutcome<R>>;
@@ -174,18 +209,30 @@ export class PlacementBatcher<R> {
       this.commit.observe(t.commitMs / 1000);
       if (t.lockWaitMs + t.bodyMs + t.commitMs > SLOW_MS) this.#deps.warn?.('quad: slow placement batch.', { size: batch.length, ...t });
     }
-    // Committed. Fan-out first, so a client that hears its own ack can already have the delta.
-    try {
-      await this.#deps.afterCommit(items, outcomes);
-    } catch {
-      // swallow: fan-out is best effort, the batch is durably committed
-    }
-    batch.forEach((q, i) => {
-      const o = outcomes[i];
-      if (!o) q.reject(new Error('The placement batch returned no answer for this placement.'));
-      else if (o.kind === 'error') q.reject(o.error);
-      else q.resolve(o);
+    // Committed. Fan-out first, so a client that hears its own ack can already have the delta. It
+    // waits for the previous batch's fan-out (seq order), but never longer than FANOUT_TIMEOUT_MS
+    // from this commit: past that the answers go out and the chain moves on. A late publish then
+    // still queues behind the earlier ones on the one publisher connection.
+    let deadline: NodeJS.Timeout | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      deadline = setTimeout(resolve, FANOUT_TIMEOUT_MS);
     });
+    const announced = lane.fanout.then(() => this.#deps.afterCommit(items, outcomes)).catch(() => undefined); // best effort: the batch is durably committed
+    lane.announcing += 1;
+    lane.fanout = Promise.race([announced, timeout]);
+    const answered = lane.fanout.then(() => {
+      clearTimeout(deadline);
+      batch.forEach((q, i) => {
+        const o = outcomes[i];
+        if (!o) q.reject(new Error('The placement batch returned no answer for this placement.'));
+        else if (o.kind === 'error') q.reject(o.error);
+        else q.resolve(o);
+      });
+      lane.announcing -= 1;
+      this.#answering.delete(answered);
+      this.#idle(canvasId, lane);
+    });
+    this.#answering.add(answered);
   }
 
   /** Refuse new placements, then write and answer every one already queued. */
@@ -193,9 +240,9 @@ export class PlacementBatcher<R> {
     this.#closed = true;
     for (const [canvasId, lane] of this.#lanes) this.#start(canvasId, lane);
     for (;;) {
-      const flights = [...this.#lanes.values()].flatMap((l) => (l.flight ? [l.flight] : []));
-      if (flights.length === 0) return;
-      await Promise.all(flights);
+      const pending = [...[...this.#lanes.values()].flatMap((l) => (l.flight ? [l.flight] : [])), ...this.#answering];
+      if (pending.length === 0) return;
+      await Promise.all(pending);
     }
   }
 
