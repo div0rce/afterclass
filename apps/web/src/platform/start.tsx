@@ -337,8 +337,8 @@ function FriendsStep({ player, busy, onDone }: { readonly player: Player; readon
       <label className="ac-check">
         <input type="checkbox" checked={emailMe} onChange={(e) => void email(e.target.checked)} />
         <span>
-          Email me when a new game comes out
-          <small>One short email a week, at most.</small>
+          Tell me when a new game comes out
+          <small>One notification and one email per new game.</small>
         </span>
       </label>
       {problem ? <Notice tone="bad">{problem}</Notice> : null}

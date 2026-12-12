@@ -57,6 +57,7 @@ import { makeScoreRoutes } from './platform/scores.js';
 import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
+import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
@@ -282,6 +283,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('runPlusSweep', () => runPlusSweep(events));
     // Places in the duo queue that lapsed and pairs past their keep, for players who never come back.
     app.decorate('runPairingSweep', () => runPairingSweep(events));
+    // One alert per player per new game, to those who asked (docs/NOTIFICATIONS.md §13).
+    app.decorate('runReleaseAlerts', () => runReleaseAlerts(events));
     await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeMarketRoutes(platform));

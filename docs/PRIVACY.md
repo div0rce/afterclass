@@ -23,7 +23,8 @@ not your school, and we have no access to your education records.
 | **Your text choices**: each switch you turn on or off, when, and why it changed (you, a STOP reply, removing your number, staff, or failed delivery); for a switch turned on, the wording you agreed to and the IP address the request came from | A record of what you asked for | Only you (the switches) and the operator |
 | **Texts we send you**: the words, the kind, the cost, whether it arrived, whether its link was opened, whether you played in the day after, a hash of the number, and the handles or guild names of the people the text is about | Delivery, limits on how often we text, and checking whether texts are worth sending | Only the operator. Staff see counts only |
 | **Tutorials you finished** (which game's tutorial, its version, and when) | To pay the tutorial reward once | Only the operator |
-| **Your choice to get an email when a new game comes out**, and when you made it | To send those emails only if you asked | Only you and the operator |
+| **Your choice to hear when a new game comes out**, and when you made it | To send those alerts (one notification and one email per new game) only if you asked | Only you and the operator |
+| **New-game alerts we sent you**: which game, when it came out, and whether the email went out | To send each at most once | Only you (in your notifications and inbox) and the operator |
 | **Your email switches for rival and weekly emails** (on unless you turn one off), and when you turned one off | To stop those emails, and the matching notifications, when you ask | Only you and the operator |
 | **Rival and weekly notices we sent you**: for each day or week, the numbers in it (how many players passed you, your rank before and after, how many of your pixels were painted over and by how many players, or your campus's place and your points) and whether the email went out | To send each at most once, with true numbers | Only you (in your notifications and inbox) and the operator |
 | **When you last used Afterclass**, if you have text settings | So we don't text a reminder while you're playing | Only the operator |
@@ -178,6 +179,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **Avalanche Daily Chain attempts:** deleted in December 2026, when Avalanche was removed. Like
   other deleted data, copies can stay in backups for about three weeks.
 - **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent.
+- **New-game alerts sent to you:** kept with your account, one record per game, and deleted with it.
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
   account. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
@@ -213,7 +215,8 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **See and change your info:** your settings show your handle, display name and bio, and you can
   change them there. You also choose who sees your profile (everyone at your school, friends, or nobody),
   who can send you friend requests (everyone or nobody), whether friends see what you last played, and
-  whether we email you when a new game comes out (off unless you turn it on).
+  whether we tell you when a new game comes out, in your notifications and by email (off unless you turn
+  it on; each of those emails has a one-press Unsubscribe link that turns it off).
 - **Rival and weekly emails:** on unless you turn them off, each on its own switch in Settings, with a
   separate switch for the rival notifications in the app. Every one of these emails has an Unsubscribe
   link that works in one press without signing in, and takes effect at once.
@@ -307,6 +310,8 @@ notice in the app or email you. When a new game opens, this policy will say what
     retention.
   - `NOTIFICATIONS.md` §12 and `apps/api/src/platform/rivals.ts`: rival and weekly campus emails, their
     switches, the signed one-click unsubscribe, and the notice records.
+  - `NOTIFICATIONS.md` §13 and `apps/api/src/platform/releases.ts`: new-game alerts, their opt-in and the
+    alert records.
   - `deploy/host/` (README, `backup.sh`, `basebackup.sh`, the Redis and tunnel units) and `deploy/Caddyfile`:
     Cloudflare Tunnel, IP handling, backups.
   - `apps/web/src/proxy.ts` and `apps/web/package.json`: the referral and campaign cookies; no third-party scripts.

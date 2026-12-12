@@ -14,6 +14,7 @@ declare module 'fastify' {
     runRivals?: () => Promise<void>;
     runPlusSweep?: () => Promise<void>;
     runPairingSweep?: () => Promise<void>;
+    runReleaseAlerts?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */
