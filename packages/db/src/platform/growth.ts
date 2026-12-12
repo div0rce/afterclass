@@ -31,6 +31,15 @@ export interface DailyCounterRow extends CounterRow {
   readonly links: number;
 }
 
+/** The media kit's raw counts (`platform.MediaKitCounts` in @quad/core), before the small-number floor. */
+export interface MediaKitCounts {
+  readonly players: number;
+  readonly weeklyActives: number;
+  readonly playDays: number;
+  readonly slotViews: number;
+  readonly slotClicks: number;
+}
+
 export function growth(db: Db) {
   /** Add one to a counter. One statement, so counts landing together add up. */
   async function count(day: string, tenantId: string, metric: string, key: string): Promise<void> {
@@ -108,5 +117,20 @@ export function growth(db: Db) {
     return db.$queryRaw<Array<{ id: string; title: string }>>`SELECT id, title FROM ops_campuses ORDER BY title`;
   }
 
-  return { count, countShare, campusOfCode, setSource, counters, daily, signups, activeDays, campuses };
+  /**
+   * The public media kit's raw counts (docs/SPONSORS.md §8), every campus together, load-test
+   * accounts left out. `weekSince` and `since` are UTC days. The caller applies the small-number floor.
+   */
+  async function mediaKit(weekSince: string, since: string): Promise<MediaKitCounts> {
+    const [row] = await db.$queryRaw<MediaKitCounts[]>`
+      SELECT
+        (SELECT count(DISTINCT gp.user_id)::int FROM game_participation gp WHERE ${realPlayer('gp.user_id')}) AS players,
+        (SELECT count(DISTINCT gd.user_id)::int FROM game_days gd WHERE gd.day >= ${weekSince}::date AND ${realPlayer('gd.user_id')}) AS "weeklyActives",
+        (SELECT count(*)::int FROM game_days gd WHERE gd.day >= ${since}::date AND ${realPlayer('gd.user_id')}) AS "playDays",
+        (SELECT coalesce(sum(n), 0)::int FROM ops_daily_counters WHERE day >= ${since}::date AND metric = 'sponsor_view') AS "slotViews",
+        (SELECT coalesce(sum(n), 0)::int FROM ops_daily_counters WHERE day >= ${since}::date AND metric = 'sponsor_click') AS "slotClicks"`;
+    return row!;
+  }
+
+  return { count, countShare, campusOfCode, setSource, counters, daily, signups, activeDays, campuses, mediaKit };
 }

@@ -68,3 +68,38 @@ describe('links and images', () => {
     for (const bad of ['https://cdn.example.com/a.png', '/sponsors/../x.png', '/other/a.png', '/sponsors/a.gif']) expect(p.isCreativePath(bad)).toBe(false);
   });
 });
+
+describe('the media kit', () => {
+  it('shows a count under the floor only as "under the floor", and the floor itself exactly', () => {
+    expect(p.MEDIA_KIT_FLOOR).toBe(50);
+    expect(p.kitFigure(0)).toEqual({ under: 50 });
+    expect(p.kitFigure(49)).toEqual({ under: 50 });
+    expect(p.kitFigure(50)).toEqual({ exact: 50 });
+    expect(p.kitFigure(1234)).toEqual({ exact: 1234 });
+  });
+
+  it('applies the floor to every figure, so no small count leaves the server', () => {
+    const kit = p.mediaKitFrom({ players: 7, weeklyActives: 3, playDays: 51, slotViews: 120, slotClicks: 49 }, new Date('2026-12-10T15:00:00Z'));
+    expect(kit).toEqual({
+      asOf: '2026-12-10T15:00:00.000Z', floor: 50, windowDays: 30,
+      players: { under: 50 }, weeklyActives: { under: 50 }, playDays: { exact: 51 }, slotViews: { exact: 120 }, slotClicks: { under: 50 },
+    });
+  });
+
+  it('counts its windows in whole UTC days, today included', () => {
+    expect(p.daysBack(new Date('2026-12-10T15:00:00Z'), 7)).toBe('2026-12-04');
+    expect(p.daysBack(new Date('2026-12-10T00:00:00Z'), 30)).toBe('2026-11-11');
+    expect(p.daysBack(new Date('2026-12-10T23:59:59Z'), 1)).toBe('2026-12-10');
+  });
+
+  it('sells $99, $249 and $499 a month, each only from the two slots there are', () => {
+    expect(p.SPONSOR_TIERS.map((t) => t.monthlyUsd)).toEqual([99, 249, 499]);
+    for (const t of p.SPONSOR_TIERS) {
+      expect(t.includes.join(' ')).toMatch(/game card|event page/);
+      // A tier buys placements, never a promised number of views or clicks.
+      expect(t.includes.join(' ')).not.toMatch(/\d[\d,]* (views|impressions|clicks)|guarantee/i);
+    }
+    // An event placement belongs to one campus (§2), so no tier can offer events at every campus.
+    for (const t of p.SPONSOR_TIERS) for (const line of t.includes) if (/event page/.test(line)) expect(line).not.toMatch(/every campus/);
+  });
+});

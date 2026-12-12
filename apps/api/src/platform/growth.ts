@@ -10,6 +10,8 @@
 //   GET  /api/v1/staff/growth  the staff Growth report: funnel, weekly cohorts, sources, invites,
 //                              active players, return across release weeks and MRR (§13.5-§13.7).
 //                              Admins see their own campus; the operator sees every campus or picks one.
+//   GET  /api/v1/partners/kit  the public media kit (docs/SPONSORS.md §8): a few totals for every
+//                              campus together, each under a small-number floor, cached 10 minutes.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
 import { releaseSchedule } from '@quad/config';
@@ -20,6 +22,7 @@ import { body, fail, intParam, noStore, query, requireAccount, requireStaff } fr
 import { campusZone } from './streaks.js';
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
+const KIT_CACHE_MS = 10 * 60_000;
 
 export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecure: boolean }): FastifyPluginAsync {
   const { repo } = platform;
@@ -28,8 +31,26 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
   // Per player: a real share is a tap in the player's own apps; past this it is a script.
   const shares = { preHandler: platform.limit('shares', 30, 3600) };
   const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
+  const kitRead = { preHandler: platform.limit('partners-kit', 120, 60, 'ip') };
+
+  // The public media kit is the same for everyone: read at most every 10 minutes, whoever asks.
+  let kit: { at: number; answer: Promise<contracts.MediaKitResponse> } | null = null;
 
   return async (app) => {
+    app.get('/api/v1/partners/kit', kitRead, async (_request, reply) => {
+      if (!kit || Date.now() - kit.at > KIT_CACHE_MS) {
+        const now = platform.now();
+        const answer = repo.growth
+          .mediaKit(contracts.daysBack(now, 7), contracts.daysBack(now, contracts.MEDIA_KIT_WINDOW_DAYS))
+          .then((counts) => contracts.mediaKitFrom(counts, now));
+        kit = { at: Date.now(), answer };
+        answer.catch(() => {
+          kit = null;
+        });
+      }
+      return reply.header('Cache-Control', 'public, max-age=600').send(await kit.answer);
+    });
+
     app.post('/api/v1/visits', beacon, async (request, reply) => {
       const input = body(request);
       const tags = contracts.cleanTags(input['source'], input['medium'], input['campaign']);

@@ -209,6 +209,8 @@ describe('socket load harness', () => {
     expect(report.deltas.samples).toBe(report.placements.accepted * 5);
     expect(report.deltas.missing).toBe(0);
     expect(report.deltas.p99ms).not.toBeNull();
+    expect(report.acks.samples).toBe(report.placements.accepted);
+    expect(report.acks.p95ms).not.toBeNull();
     expect(report.memory.rssAfter).toBeGreaterThan(0);
 
     // The run left no trace on the boards or in the tallies.
