@@ -95,6 +95,11 @@ services:
       TEXTS_MONTHLY_BUDGET_CENTS: ${TEXTS_MONTHLY_BUDGET_CENTS:-4000}
       TEXTS_VERIFY_DAILY_CAP: ${TEXTS_VERIFY_DAILY_CAP:-200}
       TEXTS_HOLDOUT_PERCENT: ${TEXTS_HOLDOUT_PERCENT:-10}
+      # The release schedule, the same as the web app's: release alerts read it (docs/NOTIFICATIONS.md §13).
+      AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}
+      AFTERCLASS_GAMES_FILE: ${AFTERCLASS_GAMES_FILE:-}
+    volumes:
+      - ./deploy/afterclass:/config/afterclass:ro
     # Loopback-only: reachable on the host for debugging, NOT off-host. Only the edge proxy is published
     # publicly — otherwise a direct caller could spoof X-Forwarded-For (with TRUST_PROXY=true) and bypass
     # the per-IP rate limit. To expose the API directly, pin TRUST_PROXY to the edge's IP/CIDR instead.
