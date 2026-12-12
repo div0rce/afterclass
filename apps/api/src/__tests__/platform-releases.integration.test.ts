@@ -138,6 +138,26 @@ describe('release alerts', () => {
     expect(await prisma.textMessage.count({ where: { category: 'release' } })).toBe(0);
   });
 
+  it('sends no inbox line, email or text while launch is not set, a pinned date included', async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-releases-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ quad: { releaseAt: '2026-12-01T22:00:00Z' } }));
+    env['AFTERCLASS_GAMES_FILE'] = file;
+    for (const unset of [undefined, '', 'not a date']) {
+      if (unset === undefined) delete env['AFTERCLASS_WEEK1_AT'];
+      else env['AFTERCLASS_WEEK1_AT'] = unset;
+      await optIn(ana);
+      await texter(`cy${numbers}`, true);
+      at('2026-12-01T22:05:00Z');
+      await run();
+      at('2026-12-08T22:05:00Z');
+      await run();
+    }
+    expect(await prisma.notification.count({ where: { type: 'release.out' } })).toBe(0);
+    expect(await prisma.releaseAlert.count()).toBe(0);
+    expect(world.mail.messages).toHaveLength(0);
+    expect(await prisma.textMessage.count({ where: { category: 'release' } })).toBe(0);
+  });
+
   it('texts each player with the "Weekly release" text switch on exactly once, and nobody else', async () => {
     const cy = await texter('cyrus', true);
     const dee = await texter('deena', false);

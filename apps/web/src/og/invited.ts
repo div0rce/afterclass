@@ -3,7 +3,7 @@
 import type { Metadata } from 'next';
 
 const title = "You're invited to Afterclass";
-const description = 'A new campus game every week, with your friends. Out now: Quad. One campus, one canvas.';
+const description = 'A new campus game every week, with your friends. First up: Quad. One campus, one canvas.';
 const images = [{ url: '/invite/card', width: 1200, height: 630, alt: title, type: 'image/png' }];
 
 export const INVITED = {

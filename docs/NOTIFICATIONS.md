@@ -452,6 +452,9 @@ is unticked by default: nobody else gets anything, in the inbox or by email. Loa
   inbox line stands. Without `AFTERCLASS_HASH_SECRET` no email is sent (it could not carry an
   unsubscribe link), and the inbox line still is. With no mail provider configured the API's null
   transport accepts and drops the email.
+- **Nothing before launch.** While `AFTERCLASS_WEEK1_AT` is unset, empty or invalid, no game has a
+  `releaseAt` (pinned ones included), so the pass sends no inbox line, email or text and treats no game
+  as released, however long it runs (ADR-0018 §2.7). Quad being playable in early access is not a release.
 - **Fresh only.** Alerts go out in the 24 hours after `releaseAt`. A later pass, or a player who opts
   in after that, gets nothing for that game.
 - **Not on a break.** The schedule never puts a release on a break (ADR-0018). A date an operator pins

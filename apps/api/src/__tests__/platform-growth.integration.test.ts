@@ -1,7 +1,7 @@
 // Growth measurement (docs/ANALYTICS.md §13): what a visit and an invite-link open add to the counts
 // (and that the counts name nobody), the campaign tags saved on a new account, and who may read the
 // staff Growth report, for which campus.
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { playDay } from '../platform/play.js';
 import { PLATFORM_HOST, TENANT_ID, call, makeWorld, outsider, place, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
@@ -199,6 +199,16 @@ describe('the staff Growth report', () => {
 });
 
 describe('active players, release-week return and MRR (§13.5-§13.7)', () => {
+  // Release weeks exist only once launch is set; this suite sets it and puts back what was there.
+  const savedWeek1 = process.env['AFTERCLASS_WEEK1_AT'];
+  beforeAll(() => {
+    process.env['AFTERCLASS_WEEK1_AT'] = '2026-12-01T22:00:00.000Z';
+  });
+  afterAll(() => {
+    if (savedWeek1 === undefined) delete process.env['AFTERCLASS_WEEK1_AT'];
+    else process.env['AFTERCLASS_WEEK1_AT'] = savedWeek1;
+  });
+
   it('a play files its campus day, with its first and last play', async () => {
     const at = new Date(world.clock.now);
     expect(await place(world, ana, 1, 1)).toBe(201);
@@ -234,6 +244,17 @@ describe('active players, release-week return and MRR (§13.5-§13.7)', () => {
       expect(week1).toMatchObject({ active: 1, back: { k: 1, n: 1 } });
       expect(body.revenue).toEqual({ cents: { usd: 499 }, subscriptions: 1, unpriced: 0 });
       expect(raw).not.toContain(ana.userId); // counts only: the player key never leaves the API
+    }
+  });
+
+  it('lists no release weeks before launch is set', async () => {
+    const op = await signIn(world, 'opal');
+    await promote(op, 'operator');
+    process.env['AFTERCLASS_WEEK1_AT'] = '';
+    try {
+      expect((await growth(op)).body.releaseReturns).toEqual([]);
+    } finally {
+      process.env['AFTERCLASS_WEEK1_AT'] = '2026-12-01T22:00:00.000Z';
     }
   });
 });

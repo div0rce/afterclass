@@ -134,4 +134,26 @@ describe('Landing', () => {
     expect(html).toContain('Soon');
     expect(html).not.toContain('Dec 8');
   });
+
+  describe('before launch is set', () => {
+    const unset = loadGames(env);
+    const html = render(WEEK1 + 3600_000, unset);
+
+    it('shows no "Out now", no date and no countdown', () => {
+      expect(html).not.toContain('Out now');
+      expect(html).not.toContain('<time');
+      expect(html).not.toContain('class="ac-count"');
+      expect(html).not.toContain('Starts in');
+    });
+
+    it('labels Quad early access and the rest by their week', () => {
+      expect(html.match(/class="ac-when">Early access</g)).toHaveLength(1);
+      for (const week of [2, 3, 4, 5, 6]) expect(html).toContain(`class="ac-when">Week ${week}<`);
+    });
+
+    it('keeps Quad playable from the homepage', () => {
+      expect(html).toContain('<a href="https://quad.afterclass.lol" class="ac-play">Play now</a>');
+      expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
+    });
+  });
 });
