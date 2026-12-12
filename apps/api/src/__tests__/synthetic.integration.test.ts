@@ -93,12 +93,14 @@ describe('a load-test account\'s plays', () => {
     expect(await prisma.pixelEvent.count({ where: { actorUserId: bot.userId } })).toBe(3);
     // Nothing else: no tallies, tickets, achievements or notifications.
     expect(await prisma.gameDay.count({ where: { userId: bot.userId } })).toBe(0);
+    expect(await prisma.activeDay.count({ where: { userId: bot.userId } })).toBe(0);
     expect(await prisma.gameParticipation.count({ where: { userId: bot.userId } })).toBe(0);
     expect(await prisma.ledgerEntry.count({ where: { userId: bot.userId } })).toBe(0);
     expect(await prisma.userAchievement.count({ where: { userId: bot.userId } })).toBe(0);
     expect(await prisma.notification.count({ where: { userId: bot.userId } })).toBe(0);
     // The real player's play counted as usual.
     expect(await prisma.gameDay.count({ where: { userId: ana.userId } })).toBe(1);
+    expect(await prisma.activeDay.count({ where: { userId: ana.userId } })).toBe(1);
     expect(await prisma.userAchievement.count({ where: { userId: ana.userId } })).toBeGreaterThan(0);
 
     // Opening achievements settles nothing for it either.

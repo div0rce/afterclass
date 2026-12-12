@@ -4,13 +4,13 @@
 //
 // Everything that follows a play is best-effort and safe to repeat. A failure here is logged and
 // never undoes or fails the move itself, which the game has already committed.
-import type { platform as contracts } from '@quad/core';
+import { platform as contracts } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { qualifyInvites } from './invites.js';
 import type { Platform } from './platform.js';
 import { checkAchievements, playCouldUnlock } from './achievements.js';
 import type { RewardsConfig } from './rewards.js';
-import { trackStreak } from './streaks.js';
+import { campusZone, trackStreak } from './streaks.js';
 
 export interface Play {
   readonly tenantId: string;
@@ -27,9 +27,12 @@ export interface Play {
 
 type FollowUp = (platform: Platform, play: Play) => Promise<void>;
 
-/** Seasons joined and the day's score: what profiles, guild scores and scoreboards read. */
+/** The campus-clock day a play falls on: the day it counts toward DAU (docs/ANALYTICS.md §13.5). */
+export const playDay = (play: Pick<Play, 'tenantId' | 'at'>): string => contracts.localDay(play.at, campusZone(play.tenantId));
+
+/** Seasons joined, the day's score and the campus day played: what profiles, boards and DAU read. */
 const countIt: FollowUp = (platform, play) =>
-  platform.repo.progress.played({ tenantId: play.tenantId, userId: play.userId, gameId: play.gameId, instanceId: play.instanceId, score: play.score, now: play.at });
+  platform.repo.progress.played({ tenantId: play.tenantId, userId: play.userId, gameId: play.gameId, instanceId: play.instanceId, score: play.score, now: play.at, localDay: playDay(play) });
 
 /** The achievement check, on the plays that could unlock something (see `playCouldUnlock`). */
 const checkIt: FollowUp = async (platform, play) => {

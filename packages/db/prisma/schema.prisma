@@ -100,6 +100,8 @@ model User {
   wallet            Wallet?
   streak            Streak?
   rivalNotices      RivalNotice[]
+  sponsorCoupons    SponsorCouponCode[]
+  releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
   inventory         InventoryItem[]
@@ -122,12 +124,17 @@ model User {
   contentReports    ContentReport[]
   releaseNotices    ReleaseNotice[]
   gameDays          GameDay[]
+  activeDays        ActiveDay[]
   phoneVerification PhoneVerification?
   staffActions      StaffAction[]
   textPreference    TextPreference?
   textConsents      TextConsent[]
   textMessages      TextMessage[]
   quadStates        QuadPlayerState[]
+  guildSeeker       GuildSeeker?
+  duoEntry          DuoEntry?
+  duoPairsA         DuoPair[]            @relation("duoA")
+  duoPairsB         DuoPair[]            @relation("duoB")
   quadShields       QuadShield[]
   quadPowerupUses   QuadPowerupUse[]
   ambassadorTerms   Ambassador[]
@@ -525,6 +532,29 @@ model StripeEvent {
   @@map("stripe_events")
 }
 
+// Money gates (ADR-0020, docs/ECONOMY.md "Money gates"): one row per money surface. A surface is open
+// only while its row is `approved`, and CHECKs make an approved row carry evidence and a second
+// admin's name (or the M6 migration's 'pre-gate launch' marker). History is the staff record
+// (staff_actions, target_type money_gate); this row is only the current decision.
+model MoneyGate {
+  surface           String    @id // plus | store | market | sponsors | ads
+  state             String // proposed | approved | revoked
+  evidenceKind      String    @map("evidence_kind") // active-users | experiment | pre-gate launch
+  evidenceValue     Int?      @map("evidence_value")
+  evidenceSource    String?   @map("evidence_source")
+  experimentId      String?   @map("experiment_id")
+  experimentGrade   String?   @map("experiment_grade")
+  reason            String
+  proposedByUserId  String?   @map("proposed_by_user_id")
+  proposedAt        DateTime  @default(now()) @map("proposed_at")
+  approvedByUserId  String?   @map("approved_by_user_id")
+  approvedAt        DateTime? @map("approved_at")
+  revokedByUserId   String?   @map("revoked_by_user_id")
+  revokedAt         DateTime? @map("revoked_at")
+
+  @@map("money_gates")
+}
+
 // Sponsors and their "Presented by" placements (docs/SPONSORS.md). A business, never a person: no
 // contact details are kept here. A sponsor's category is required and a banned one is refused by a
 // CHECK. Staff ids are plain text, like the staff record.
@@ -561,11 +591,36 @@ model SponsorPlacement {
   reviewedByUserId String?   @map("reviewed_by_user_id")
   endedAt          DateTime? @map("ended_at")
   endedByUserId    String?   @map("ended_by_user_id")
+  coupon           String? // the offer players claim a code for (3 to 80 characters); null: none
 
-  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  sponsor Sponsor             @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  codes   SponsorCouponCode[]
 
   @@index([slot, status, endsAt])
   @@map("sponsor_placements")
+}
+
+// A coupon code one player claimed for one placement's offer (docs/SPONSORS.md §9). The code is unique
+// everywhere; a player has one per offer. Redeemed once: one conditional update sets redeemed_at,
+// redeem_key and redeemed_by_user_id together, only while redeemed_at is null. Deleted with the
+// account, and COUPON_KEEP_DAYS after its placement's window closes.
+model SponsorCouponCode {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  placementId      String    @map("placement_id")
+  userId           String    @map("user_id")
+  tenantId         String    @map("tenant_id") // the player's campus when they claimed it
+  claimedAt        DateTime  @map("claimed_at")
+  redeemedAt       DateTime? @map("redeemed_at")
+  redeemedByUserId String?   @map("redeemed_by_user_id")
+  redeemKey        String?   @map("redeem_key") // the Idempotency-Key that redeemed it
+
+  placement SponsorPlacement @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([placementId, userId])
+  @@index([userId])
+  @@map("sponsor_coupon_codes")
 }
 
 // One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is
@@ -594,6 +649,21 @@ model RivalRun {
 
   @@id([kind, scope, period])
   @@map("rival_runs")
+}
+
+// One release alert per player per game (docs/NOTIFICATIONS.md §13): taken before anything is sent.
+model ReleaseAlert {
+  gameId    String    @map("game_id")
+  userId    String    @map("user_id")
+  releaseAt DateTime  @map("release_at")
+  emailedAt DateTime? @map("emailed_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, userId])
+  @@index([userId])
+  @@map("release_alerts")
 }
 
 // Append-only ticket ledger (DB triggers reject UPDATE/DELETE). Every balance change is one row, and
@@ -809,6 +879,51 @@ model GuildRequest {
   @@index([userId, status])
   @@index([guildId, status])
   @@map("guild_requests")
+}
+
+// A player who turned on "looking for a guild" (docs/PAIRING.md). Off unless they turn it on; turning
+// it off deletes the row. One university each: the university the player turned it on from.
+model GuildSeeker {
+  userId    String   @id @map("user_id")
+  tenantId  String   @map("tenant_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("guild_seekers")
+}
+
+// A player waiting in the duo queue (docs/PAIRING.md). One row per player: a player waits for one
+// mode at a time. Ignored once older than the configured wait, and deleted when paired or left.
+model DuoEntry {
+  userId   String   @id @map("user_id")
+  tenantId String   @map("tenant_id")
+  mode     String
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, mode, joinedAt])
+  @@map("duo_queue")
+}
+
+// Two players the duo queue put together; kept only as long as the no-repeat window needs it.
+model DuoPair {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  mode      String
+  userA     String   @map("user_a")
+  userB     String   @map("user_b")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  a User @relation("duoA", fields: [userA], references: [id], onDelete: Cascade)
+  b User @relation("duoB", fields: [userB], references: [id], onDelete: Cascade)
+
+  @@index([userA, createdAt])
+  @@index([userB, createdAt])
+  @@index([tenantId, mode, createdAt])
+  @@map("duo_pairs")
 }
 
 // Append-only guild history: who did what to whom (DB triggers reject UPDATE/DELETE).
@@ -1115,6 +1230,24 @@ model GameDay {
   @@id([userId, gameId, day])
   @@index([tenantId, gameId, day])
   @@map("game_days")
+}
+
+// One row per player, campus and campus-local day with a play on any game (docs/ANALYTICS.md
+// §13.5): the source of DAU, WAU, MAU and release-week return. `first_at` and `last_at` are that
+// day's first and last play, so a day that spans a release puts the player in the right week(s).
+model ActiveDay {
+  tenantId String   @map("tenant_id")
+  day      DateTime @db.Date
+  userId   String   @map("user_id")
+  firstAt  DateTime @map("first_at")
+  lastAt   DateTime @map("last_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, day, userId])
+  @@index([day])
+  @@index([userId])
+  @@map("active_days")
 }
 
 // A phone number waiting for its code. DC3 like the number itself; the code is stored hashed.

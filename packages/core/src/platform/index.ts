@@ -71,8 +71,8 @@ export interface MailSwitches {
 
 export const MAIL_SWITCHES = ['rivalEmail', 'rivalInbox', 'weeklyEmail'] as const;
 
-/** The two kinds of email an unsubscribe link can stop. */
-export type MailKind = 'rival' | 'weekly';
+/** The kinds of email an unsubscribe link can stop. */
+export type MailKind = 'rival' | 'weekly' | 'release';
 
 /** One campus in this week's standing. */
 export interface CampusStanding {
@@ -1232,6 +1232,7 @@ export interface StaffActivityResponse {
 
 export * from './growth.js';
 export * from './growth-report.js';
+export * from './activity.js';
 export * from './live.js';
 export * from './liveops.js';
 export * from './streaks.js';
@@ -1240,3 +1241,5 @@ export * from './plus.js';
 export * from './catalogue.js';
 export * from './sponsors.js';
 export * from './market.js';
+export * from './money-gates.js';
+export * from './pairing.js';

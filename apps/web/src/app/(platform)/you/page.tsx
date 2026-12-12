@@ -10,6 +10,7 @@ import { api } from '@/platform/api';
 import { Avatar, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
 import { ROOMS, type RoomKey } from '@/platform/rooms';
+import { MyCoupons } from '@/platform/sponsor-line';
 import { StreakCard } from '@/platform/streak';
 import { Section, SignInLink, roomStyle } from '@/platform/ui';
 
@@ -99,6 +100,7 @@ export default function YouPage(): ReactElement | null {
       <title>You · Afterclass</title>
       {player ? <Card player={player} /> : <Visitor />}
       {player ? <StreakCard /> : null}
+      {player ? <MyCoupons /> : null}
 
       <Section title="Yours">
         <div className="ac-tiles ac-tiles--4">

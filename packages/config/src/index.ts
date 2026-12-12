@@ -8,3 +8,4 @@ export * from './names.js';
 export * from './schools.js';
 export * from './liveops.js';
 export * from './placement-batch.js';
+export * from './legal.js';

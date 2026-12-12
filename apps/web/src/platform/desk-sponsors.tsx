@@ -1,8 +1,9 @@
 'use client';
 
 // apps/web — the staff Sponsors room (docs/SPONSORS.md): make a sponsor, write a placement, and have a
-// second admin approve it before it can go live. Counts are the true aggregate views and clicks.
-// Every refusal (a banned category, the maker approving their own) comes from the API.
+// second admin approve it before it can go live. Counts are the true aggregate views, clicks and coupon
+// codes claimed and redeemed. Staff redeem a code here, and read or download the monthly report.
+// Every refusal (a banned category, the maker approving their own, a code used twice) comes from the API.
 import './admin.css';
 import { useState, type ReactElement } from 'react';
 import { platform } from '@quad/core';
@@ -89,7 +90,7 @@ function NewSponsor({ onMade }: { readonly onMade: () => void }): ReactElement {
 
 function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: readonly platform.StaffSponsor[]; readonly operator: boolean; readonly onMade: () => void }): ReactElement {
   const [now] = useState(() => new Date());
-  const [f, setF] = useState({ sponsorId: '', slot: 'game' as platform.SponsorSlot, event: '', campus: '', text: '', link: 'https://', image: '', starts: toField(now), ends: toField(new Date(now.getTime() + 7 * 86_400_000)) });
+  const [f, setF] = useState({ sponsorId: '', slot: 'game' as platform.SponsorSlot, event: '', campus: '', text: '', link: 'https://', image: '', coupon: '', starts: toField(now), ends: toField(new Date(now.getTime() + 7 * 86_400_000)) });
   const set = (patch: Partial<typeof f>): void => setF((old) => ({ ...old, ...patch }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -104,6 +105,7 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
         const command = {
           sponsorId: f.sponsorId, slot: f.slot, text: f.text, link: f.link, startsAt: toIso(f.starts), endsAt: toIso(f.ends),
           ...(f.slot === 'event' ? { event: f.event } : {}), ...(f.image ? { image: f.image } : {}), ...(operator ? { campus: f.campus } : {}),
+          ...(f.coupon.trim() ? { coupon: f.coupon } : {}),
         };
         void api('POST', '/api/v1/staff/sponsor-placements', command).then((res) => {
           setBusy(false);
@@ -158,6 +160,10 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
         <span>Image (optional, a file under /sponsors/)</span>
         <input className="ac-input" value={f.image} onChange={(e) => set({ image: e.target.value })} placeholder="/sponsors/name.png" maxLength={100} />
       </label>
+      <label className="ac-field ad-span">
+        <span>Coupon offer (optional): each signed-in player can claim one code for it</span>
+        <input className="ac-input" value={f.coupon} onChange={(e) => set({ coupon: e.target.value })} placeholder="Free syrup with any stack" minLength={3} maxLength={platform.COUPON_OFFER_MAX} />
+      </label>
       <label className="ac-field">
         <span>Starts</span>
         <input className="ac-input" type="datetime-local" value={f.starts} onChange={(e) => set({ starts: e.target.value })} required />
@@ -169,7 +175,9 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
       {sponsor && f.text.trim().length >= 3 ? (
         <div className="ad-span">
           <p className="ac-hint">What players will see:</p>
-          <SlotLineView line={{ kind: 'sponsor', id: 'preview', sponsor: sponsor.name, text: f.text.trim(), href: '#', ...(platform.isCreativePath(f.image) ? { image: f.image } : {}) }} />
+          <SlotLineView
+            line={{ kind: 'sponsor', id: 'preview', sponsor: sponsor.name, text: f.text.trim(), href: '#', ...(platform.isCreativePath(f.image) ? { image: f.image } : {}), ...(f.coupon.trim().length >= 3 ? { coupon: f.coupon.trim() } : {}) }}
+          />
         </div>
       ) : null}
       {error ? (
@@ -205,8 +213,15 @@ function Placement({ p, operator, busy, approve, end }: { readonly p: platform.S
         {p.link} · made by @{p.createdBy}
         {p.reviewedBy ? `, approved by @${p.reviewedBy}` : ''}
       </p>
+      {p.coupon ? <p className="ac-small">Coupon offer: {p.coupon}</p> : null}
       <p className="ac-small">
         <b>{count(p.views)}</b> views · <b>{count(p.clicks)}</b> clicks
+        {p.coupon ? (
+          <>
+            {' '}
+            · <b>{count(p.claimed)}</b> codes claimed · <b>{count(p.redeemed)}</b> redeemed
+          </>
+        ) : null}
       </p>
       {open ? (
         <div className="ac-actions">
@@ -225,6 +240,103 @@ function Placement({ p, operator, busy, approve, end }: { readonly p: platform.S
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** Mark a code used. One Idempotency-Key per code typed, so a double tap or a retry redeems it once. */
+function Redeem(): ReactElement {
+  const [code, setCode] = useState('');
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [said, setSaid] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="ac-form ad-event-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void api<platform.RedeemResponse>('POST', '/api/v1/staff/coupons/redeem', { code }, { 'Idempotency-Key': key }).then((res) => {
+          setBusy(false);
+          if (!res.ok || !res.data) return setSaid({ tone: 'bad', text: res.message });
+          setSaid({ tone: 'good', text: `${res.data.code} redeemed: ${res.data.sponsor}, ${res.data.offer}.` });
+          setCode('');
+          setKey(crypto.randomUUID());
+        });
+      }}
+    >
+      <label className="ac-field">
+        <span>Code the player shows</span>
+        <input
+          className="ac-input"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setKey(crypto.randomUUID());
+          }}
+          placeholder="ABCDE-23456"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={20}
+          required
+        />
+      </label>
+      <div className="ad-span">
+        <button type="submit" className="ac-btn" disabled={busy}>
+          Mark redeemed
+        </button>
+        <p className="ac-hint">A code works once. Codes claimed by players at your campus only.</p>
+      </div>
+      {said ? (
+        <div className="ad-span">
+          <Notice tone={said.tone}>{said.text}</Notice>
+        </div>
+      ) : null}
+    </form>
+  );
+}
+
+/** Per sponsor per month, summed from the day counters. The CSV is the same rows. */
+function Report(): ReactElement {
+  const report = useApi<platform.SponsorReportResponse>('/api/v1/staff/sponsor-report?months=12');
+  const rows = report.data?.rows ?? [];
+  return (
+    <Gate loading={report.data === undefined} error={report.error}>
+      <p className="ac-hint">
+        Each count is on the calendar day at the campus it was counted at (signed-out views: UTC). Months with nothing counted are left out.{' '}
+        <a href="/api/v1/staff/sponsor-report?months=12&format=csv" download>
+          Download CSV
+        </a>
+      </p>
+      {rows.length === 0 ? (
+        <p className="ac-hint">Nothing counted for a sponsor in the last 12 months.</p>
+      ) : (
+        <Table
+          head={['Month', 'Sponsor', 'Views', 'Clicks', 'Codes claimed', 'Redeemed']}
+          rows={rows.map((r) => ({
+            key: `${r.month}.${r.sponsor.id}`,
+            cells: [
+              <td key="m">{r.month}</td>,
+              <th key="s" scope="row" className="ad-wrap">
+                {r.sponsor.name}
+              </th>,
+              <td key="v" className="ad-num">
+                {count(r.views)}
+              </td>,
+              <td key="c" className="ad-num">
+                {count(r.clicks)}
+              </td>,
+              <td key="k" className="ad-num">
+                {count(r.claimed)}
+              </td>,
+              <td key="r" className="ad-num">
+                {count(r.redeemed)}
+              </td>,
+            ],
+          }))}
+        />
+      )}
+    </Gate>
   );
 }
 
@@ -274,6 +386,12 @@ function SponsorsDesk(): ReactElement {
                   ))}
                 </ul>
               )}
+            </Section>
+            <Section title="Redeem a coupon code">
+              <Redeem />
+            </Section>
+            <Section title="Monthly report">
+              <Report />
             </Section>
             <Section title="New placement">
               {data.sponsors.length === 0 ? <p className="ac-hint">Add a sponsor first.</p> : null}

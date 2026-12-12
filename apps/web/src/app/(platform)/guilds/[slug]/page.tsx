@@ -9,7 +9,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { platform } from '@quad/core';
 import { getGame } from '@quad/config';
 import { api, useApi } from '@/platform/api';
-import { GuildFields, GuildProgress, VISIBILITY, draftOf, logLine, trophyLine } from '@/platform/guild-ui';
+import { GuildFields, GuildProgress, VISIBILITY, draftOf, logLine, overlapHint, overlapLine, trophyLine } from '@/platform/guild-ui';
 import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { GuildEmblem, Menu, MenuItem, Toast, guildBanner, inkOn, lit, seg, timeAgo, useAct, useConfirm, useReport, type Act } from '@/platform/social';
@@ -89,7 +89,7 @@ function Edit({ guild, full, onClose, onSaved }: { readonly guild: platform.Guil
   );
 }
 
-/** Friends of an officer who are not in the guild yet: the only players an officer can invite. */
+/** Friends of an officer who are not in the guild yet. The other players an officer can invite are those looking for a guild (`Recruits`). */
 function InviteFriends({ guild, act, busy }: { readonly guild: platform.GuildDetail; readonly act: Act; readonly busy: string | null }): ReactElement {
   const friends = useApi<platform.FriendsResponse>('/api/v1/friends');
   const taken = new Set([...guild.roster.map((m) => m.card.handle), ...(guild.invites ?? []).map((i) => i.card.handle)]);
@@ -101,7 +101,7 @@ function InviteFriends({ guild, act, busy }: { readonly guild: platform.GuildDet
         <p className="ac-hint">Loading…</p>
       ) : open.length === 0 ? (
         <p className="ac-hint">
-          Guilds grow through friends: you can invite players on your friends list. <Link href="/friends">Find more friends</Link>.
+          You can invite players on your friends list, and players looking for a guild. <Link href="/friends">Find more friends</Link>.
         </p>
       ) : (
         <ul className="ac-rows">
@@ -122,6 +122,43 @@ function InviteFriends({ guild, act, busy }: { readonly guild: platform.GuildDet
           ))}
         </ul>
       )}
+    </details>
+  );
+}
+
+/** Players at this school who turned on "looking for a guild", best schedule match with the roster first. */
+function Recruits({ guild, act, busy }: { readonly guild: platform.GuildDetail; readonly act: Act; readonly busy: string | null }): ReactElement {
+  const loaded = useApi<platform.GuildRecruitsResponse>(`/api/v1/guilds/${seg(guild.slug)}/recruits`);
+  const list = loaded.data?.recruits ?? [];
+  return (
+    <details className="ac-fold">
+      <summary>Looking for a guild{list.length > 0 ? ` (${list.length})` : ''}</summary>
+      {loaded.data === undefined ? (
+        <p className="ac-hint">Loading…</p>
+      ) : loaded.data === null ? (
+        <Notice tone="bad">{loaded.error}</Notice>
+      ) : list.length === 0 ? (
+        <p className="ac-hint">Nobody at your school is looking for a guild right now. Players who turn it on show up here.</p>
+      ) : (
+        <ul className="ac-rows">
+          {list.map((r) => (
+            <li key={r.card.handle} className="ac-row ac-row--line">
+              <PlayerChip card={r.card} sub={overlapLine(r)} />
+              <span className="ac-row-end">
+                <button
+                  type="button"
+                  className="ac-btn ac-btn--small"
+                  disabled={busy !== null}
+                  onClick={() => void act('invite:' + r.card.handle, 'POST', `/api/v1/guilds/${seg(guild.slug)}/invites`, { handle: r.card.handle }, `Invited @${r.card.handle}.`).then(() => loaded.reload())}
+                >
+                  Invite
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.length > 0 && loaded.data ? <p className="ac-hint">{overlapHint(loaded.data.lookbackDays)} They turned on “looking for a guild” and can turn it off any time.</p> : null}
     </details>
   );
 }
@@ -409,6 +446,7 @@ export default function GuildPage(): ReactElement {
               </ul>
               <p className="ac-hint">Each number is what that player adds to the guild this week.</p>
               {guild.invites ? <InviteFriends guild={guild} act={act} busy={busy} /> : null}
+              {guild.invites && guild.members < guild.capacity ? <Recruits guild={guild} act={act} busy={busy} /> : null}
               {guild.invites && guild.invites.length > 0 ? (
                 <details className="ac-fold">
                   <summary>Invited, not answered ({guild.invites.length})</summary>

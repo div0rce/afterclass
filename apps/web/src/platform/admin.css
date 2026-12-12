@@ -775,3 +775,21 @@ a.ad-door:active {
 .ad-code-made .ac-hint {
   flex-basis: 100%;
 }
+
+/* An evidence grade beside a number in the Growth room (docs/ANALYTICS.md §13.8). */
+.ad-graded {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ad-grade {
+  padding: 0 5px;
+  border: 1px solid var(--dim);
+  border-radius: 6px;
+  color: var(--dim);
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: help;
+}

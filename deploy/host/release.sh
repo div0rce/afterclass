@@ -152,9 +152,10 @@ if [ "$stage" = 1 ]; then
 fi
 switch "$R"
 
-# Host jobs that ship with the tree: the alert path and the weekly restore check (README.md).
+# Host jobs that ship with the tree: the health check (with WAL compression and the disk alert), the
+# backups and the weekly restore check (README.md).
 mkdir -p "$HOME/.config/systemd/user"
-cp --remove-destination deploy/host/healthcheck.sh deploy/host/restore-check.sh "$Q/bin/" &&
+cp --remove-destination deploy/host/healthcheck.sh deploy/host/restore-check.sh deploy/host/backup.sh deploy/host/basebackup.sh deploy/host/walpack.sh "$Q/bin/" &&
   cp deploy/host/systemd/quad-restore-check.service deploy/host/systemd/quad-restore-check.timer \
     "$HOME/.config/systemd/user/" &&
   systemctl --user daemon-reload && systemctl --user enable --now quad-restore-check.timer ||

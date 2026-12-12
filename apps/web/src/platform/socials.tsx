@@ -26,7 +26,7 @@ export function SiteFoot(): ReactElement {
     <footer className="ac-foot">
       <Socials />
       <p>
-        Afterclass is a student project. It is not affiliated with Rutgers University. <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
+        Afterclass is a student project. It is not affiliated with Rutgers University. <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link> · <Link href="/partners">Sponsor us</Link>
       </p>
     </footer>
   );

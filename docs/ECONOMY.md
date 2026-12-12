@@ -216,8 +216,47 @@ the same terms as the rest of the profile; the owner also sees the amount spent 
 never buys a rank directly: only tickets spent count, and a rank changes nothing in any game. Tickets that
 came with a paid product spend like any other, so they count once spent.
 
+## 10. Money gates (M6, ADR-0020)
+
+Every surface that takes money or sells for it is off until a recorded approval with evidence says it may
+be on. The surfaces (`MONEY_SURFACES`, `packages/core/src/platform/money-gates.ts`):
+
+| Surface | What it gates | Closed, it answers |
+| --- | --- | --- |
+| `plus` | Afterclass+ checkout | `503` on checkout; the page shows no price or Subscribe button (`PAYMENTS.md` §12) |
+| `store` | Store checkout: starter pack, season pass, drops | `503` on checkout; no prices, so no Buy buttons (`PAYMENTS.md` §12) |
+| `market` | The Workshop market (tickets only) | `404` on every player market route, as with `market.open` 0; the page says the market is not open. Listings stay and return when it reopens; staff market routes stay |
+| `sponsors` | Sponsor placements going live | House lines only; a placement's click link `404` (`SPONSORS.md` §7) |
+| `ads` | Reserved: no ad surface exists | The first one must check this gate |
+
+**The table.** `money_gates` holds one row per surface: its state (`proposed`, `approved`, `revoked`), the
+evidence (`active-users` with a count above zero and its source, or `experiment` with an id and a grade),
+the reason, who proposed and approved it and when, and who revoked it and when. A surface is open only
+while its row is `approved`. CHECK constraints refuse a row without its evidence, an approval by the
+proposer, an approved row without an approver, and a revoked row without who and when.
+
+**Who decides.** Admins (and the operator), in the staff desk's Money gates room or through
+`/api/v1/staff/money-gates` (`API.md`). One admin proposes with evidence and a reason; a different admin
+approves (the two-person rule of sponsor placements), naming the proposal they read by its `proposedAt`, so a
+newer proposal made meanwhile is refused rather than approved unseen. Any admin revokes, with a reason, at once. An open gate
+is revoked before new evidence is recorded. Each step writes `money_gate.propose`, `money_gate.approve` or
+`money_gate.revoke` to `staff_actions` in the same transaction, platform-wide, with the evidence and reason;
+the room shows the latest 50.
+
+**Never gated.** Stripe's webhook, refunds and disputes, the timed sweep, the subscription portal, perks
+already paid for, and things already bought or owned. A gate stops new sales only. A Stripe Checkout page
+opened before a revoke can still be paid (a store checkout lapses after 31 minutes, an Afterclass+ one after
+Stripe's default 24 hours), and the webhook grants it as usual: revoking stops new checkouts, not ones already
+open.
+
+**Already live (`pre-gate launch`).** The M6 migration (`20261223164200_money_gates`) records `plus`,
+`store`, `market` and `sponsors` as approved, with evidence kind `pre-gate launch` and reason
+`live before M6`, so production behaves the same after the deploy. Each surface still needs its own switch
+(Stripe keys and prices, `market.open`), so these rows open nothing that was closed. `ads` has no row. The
+owner can revoke any of them, and reopen it with real evidence.
+
 ## Document Control
 
 - **Path:** `docs/ECONOMY.md`
 - **Purpose:** The ticket economy as built: sources, sinks, the ledger and its guarantees, purchase and refund flows, staff tools.
-- **Dependencies:** `API.md`, `DATABASE.md`, `RETENTION.md`, `PLATFORM_MANIFEST.md` (section E), ADR-0011, ADR-0013, ADR-0014, ADR-0015.
+- **Dependencies:** `API.md`, `DATABASE.md`, `RETENTION.md`, `PLATFORM_MANIFEST.md` (section E), ADR-0011, ADR-0013, ADR-0014, ADR-0015, ADR-0020.

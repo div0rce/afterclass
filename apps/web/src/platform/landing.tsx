@@ -7,7 +7,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
-import type { Lineup, ScheduledGame } from './games';
+import { isEarlyAccess, type Lineup, type ScheduledGame } from './games';
 import { Countdown } from './landing-client';
 import { LiveNow } from './live-client';
 import { Rivalry } from './rivalry';
@@ -50,11 +50,11 @@ function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: numbe
             </a>
             <LiveNow gameId={game.id} className="ac-live ac-live--hero" />
           </>
-        ) : (
+        ) : game.releaseAt ? (
           <p className="ac-hero-soon">
             Starts in <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} starts in`} />
           </p>
-        )}
+        ) : null}
         {/* The game card's slot: a labelled sponsor line, or one of ours (docs/SPONSORS.md). */}
         <SlotLine slot="game" />
       </div>
@@ -62,10 +62,22 @@ function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: numbe
   );
 }
 
+/**
+ * A shelf card's release line. Before launch is set there are no dates: the playable game says it is
+ * in early access, the rest say which week of the lineup they are. Never "Out now" before launch.
+ */
+function whenLabel(game: ScheduledGame, released: boolean) {
+  if (isEarlyAccess(game)) return 'Early access';
+  if (game.playable) return 'Out now';
+  if (game.status === 'archived') return 'Ended';
+  if (game.releaseAt === null) return `Week ${game.week}`;
+  return released ? 'Soon' : <time dateTime={game.releaseAt}>{formatRelease(game.releaseAt)}</time>;
+}
+
 function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readonly isNext: boolean; readonly now: number }) {
   const Art = COVERS[game.id]?.Art;
   if (!Art) return null; // a game without cover art is not ready to be shown
-  const released = Date.parse(game.releaseAt) <= now;
+  const released = game.releaseAt !== null && Date.parse(game.releaseAt) <= now;
   return (
     <li className="ac-game" style={gameColor(game.id)}>
       {game.playable ? (
@@ -79,11 +91,11 @@ function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readon
       )}
       <h3 className="ac-sr">{game.name}</h3>
       <p className="ac-when">
-        {game.playable ? 'Out now' : game.status === 'archived' ? 'Ended' : released ? 'Soon' : <time dateTime={game.releaseAt}>{formatRelease(game.releaseAt)}</time>}
+        {whenLabel(game, released)}
       </p>
       <p className="ac-tagline">{game.tagline}</p>
       {game.playable && game.status === 'live' ? <LiveNow gameId={game.id} className="ac-live" /> : null}
-      {isNext ? (
+      {isNext && game.releaseAt ? (
         <p className="ac-next">
           <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} is out in`} />
         </p>

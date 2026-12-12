@@ -31,9 +31,9 @@ Requires lingering (`loginctl enable-linger`), so services run without a login a
 | `quad-edge` | Caddy on `:8088` with `deploy/Caddyfile` (`QUAD_API_UPSTREAM`, `QUAD_WEB_UPSTREAM`) |
 | `quad-ucompute` | `127.0.0.1:8192`, optional: UCompute for name pre-screening, staff blurbs and embeddings (`docs/UCOMPUTE.md`, set up by hand: `docs/OPERATIONS.md` §9d) |
 | `quad-tunnel` | cloudflared; the tunnel's public hostname routes to `http://127.0.0.1:8088` |
-| `quad-health.timer` | every minute: `healthcheck.sh` restarts a service after 3 failed checks and emails `QUAD_ALERT_TO` through Resend |
+| `quad-health.timer` | every minute: `healthcheck.sh` restarts a service after 3 failed checks and emails `QUAD_ALERT_TO` through Resend; compresses finished archived WAL segments (all but the newest 8) with gzip; and emails once when under 10% of the disk is free |
 | `quad-backup.timer` | 03:30 daily: `backup.sh`, `pg_dump`, 14-day retention |
-| `quad-basebackup.timer` | Sunday 04:00: `basebackup.sh`, keeps 2 base backups and prunes older WAL |
+| `quad-basebackup.timer` | Sunday 04:00: `basebackup.sh`, keeps 2 base backups and prunes older WAL, compressed or not |
 | `quad-restore-check.timer` | Sunday 04:30: `restore-check.sh` restores the newest dump into a scratch database `quad_restore_check`, checks it has the same tables as live and no table with more rows than live, drops it, and mails `QUAD_ALERT_TO` on any failure (`healthcheck.sh alert`). Installed and enabled by `release.sh` after every switch |
 
 All long-running units use `Restart=always`. Backups share the production disk; see
@@ -46,7 +46,8 @@ All long-running units use `Restart=always`. Backups share the production disk; 
 `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM` (only its address is used: mail is always sent as Afterclass), `WEB_BASE_URL` (`https://<public host>`),
 `QUAD_SITE_ADDRESS=:8088`, `QUAD_EDGE_BIND=127.0.0.1` (only the tunnel reaches the edge), `QUAD_API_UPSTREAM=127.0.0.1:3001`, `QUAD_WEB_UPSTREAM=127.0.0.1:3002`,
 `QUAD_EDGE_TRUSTED_PROXIES=127.0.0.1/32` (cloudflared connects over loopback), `QUAD_ALERT_TO`,
-`AFTERCLASS_PLATFORM_HOST` (the root host that serves the Afterclass homepage), `AFTERCLASS_WEEK1_AT`,
+`AFTERCLASS_PLATFORM_HOST` (the root host that serves the Afterclass homepage), `AFTERCLASS_WEEK1_AT` (the launch
+time; leave it empty until launch is chosen: `docs/DEPLOYMENT.md` §10),
 `AFTERCLASS_HASH_SECRET` (school requests; `openssl rand -hex 32`, set once and never changed:
 `docs/DEPLOYMENT.md` §10), and optionally `AFTERCLASS_GAMES_FILE` (`docs/MULTI_TENANCY.md` §12a).
 
@@ -87,9 +88,9 @@ archive_command = 'test ! -f $Q/wal/%f && cp %p $Q/wal/%f.part && sync $Q/wal/%f
 archive_timeout = 60
 ```
 
-That bounds data loss to about a minute. To restore to a time `T`:
+That bounds data loss to about a minute. It also starts a new 16 MB segment every minute even when little changes, about 23 GB a day uncompressed; on 2026-12-11 the uncompressed archive filled the disk and stopped Postgres. The health check now gzips each finished segment (about 16 KB each when nearly idle) and alerts below 10% free. To restore to a time `T`:
 1. Unpack the newest `base/<stamp>/base.tar.gz` into an empty data directory, and `pg_wal.tar.gz` into its `pg_wal/`.
-2. Set `restore_command = 'cp $Q/wal/%f %p'`, `recovery_target_time = 'T'` and `recovery_target_action = 'promote'`.
+2. Set `restore_command = 'if [ -f $Q/wal/%f.gz ]; then gunzip -c $Q/wal/%f.gz > %p; else cp $Q/wal/%f %p; fi'` (the health check compresses finished segments), `recovery_target_time = 'T'` and `recovery_target_action = 'promote'`.
 3. `touch recovery.signal` and start Postgres on that directory.
 
 Not covered: copies held off this machine. Backups stay on the production disk by the owner's

@@ -6,13 +6,56 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement } fr
 import { useRouter } from 'next/navigation';
 import type { platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
-import { GuildFields, GuildRow, draftOf } from '@/platform/guild-ui';
+import { GuildFields, GuildRow, draftOf, overlapHint, overlapLine } from '@/platform/guild-ui';
 import { usePlayer, type Player } from '@/platform/player';
 import { GuildEmblem, Toast, guildBanner, inkOn, seg, timeAgo, useAct } from '@/platform/social';
 import { Empty, Gate, Notice, Room, Section, Tickets } from '@/platform/ui';
 import Link from 'next/link';
 
 const ROLE = { owner: 'You own it', officer: 'You are an officer', member: 'You are a member' } as const;
+
+/**
+ * "Looking for a guild": off until the player turns it on (docs/PAIRING.md). On, guilds at their
+ * university with an open seat can see them and invite them, and they see those guilds here, the
+ * ones whose members play on the same days first. Off takes them off every list at once.
+ */
+function Looking(): ReactElement {
+  const loaded = useApi<platform.GuildSeekingResponse>('/api/v1/pairing/guild');
+  const [state, setState] = useState<{ busy: boolean; error: string }>({ busy: false, error: '' });
+  const data = loaded.data;
+  async function flip(on: boolean): Promise<void> {
+    setState({ busy: true, error: '' });
+    const res = await api<platform.GuildSeekingResponse>('PUT', '/api/v1/pairing/guild', { on });
+    setState({ busy: false, error: res.ok ? '' : res.message });
+    if (res.ok) loaded.reload();
+  }
+  return (
+    <Section title="Looking for a guild">
+      <label className="ac-check">
+        <input type="checkbox" role="switch" checked={data?.on ?? false} disabled={!data || state.busy} onChange={(event) => void flip(event.target.checked)} aria-describedby="looking-about" />
+        <span>
+          Let guilds find me
+          <small id="looking-about">Guilds at your school with an open seat see your card and can invite you. We match on the days you played and the games you play, nothing else. Turn it off any time.</small>
+        </span>
+      </label>
+      {state.error || loaded.error ? <Notice tone="bad">{state.error || loaded.error}</Notice> : null}
+      {data?.on && data.guilds ? (
+        data.guilds.length > 0 ? (
+          <>
+            <div className="ac-rows">
+              {data.guilds.map(({ guild, sharedDays, sharedGames }) => (
+                <GuildRow key={guild.slug} guild={guild} note={overlapLine({ sharedDays, sharedGames })} />
+              ))}
+            </div>
+            <p className="ac-hint">{overlapHint(data.lookbackDays)}</p>
+          </>
+        ) : (
+          <p className="ac-hint">No guild here has an open seat right now. You stay on the list, and guilds that open up can still find you.</p>
+        )
+      ) : null}
+    </Section>
+  );
+}
 
 function Found({ player, cost, onClose }: { readonly player: Player; readonly cost: number; readonly onClose: () => void }): ReactElement {
   const router = useRouter();
@@ -177,6 +220,8 @@ export default function GuildsPage(): ReactElement {
                 </ul>
               </Section>
             ) : null}
+
+            {mine ? null : <Looking />}
 
             <Section title={mine ? 'Every guild' : 'Find a guild'}>
               <label className="ac-find">

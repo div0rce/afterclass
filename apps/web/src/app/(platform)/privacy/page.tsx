@@ -12,7 +12,8 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Your text choices: each switch you turn on or off, when, and why it changed (you, a STOP reply, removing your number, staff, or failed delivery); for a switch turned on, the wording you agreed to and the IP address the request came from', 'A record of what you asked for', 'Only you (the switches) and the operator'],
   ['Texts we send you: the words, the kind, the cost, whether it arrived, whether its link was opened, whether you played in the day after, a hash of the number, and the handles or guild names of the people the text is about', 'Delivery, limits on how often we text, and checking whether texts are worth sending', 'Only the operator. Staff see counts only'],
   ["Tutorials you finished (which game's tutorial, its version, and when)", 'To pay the tutorial reward once', 'Only the operator'],
-  ['Your choice to get an email when a new game comes out, and when you made it', 'To send those emails only if you asked', 'Only you and the operator'],
+  ['Your choice to hear when a new game comes out, and when you made it', 'To send those alerts (one notification and one email per new game) only if you asked', 'Only you and the operator'],
+  ['New-game alerts we sent you: which game, when it came out, and whether the email went out', 'To send each at most once', 'Only you (in your notifications and inbox) and the operator'],
   ['Your email switches for rival and weekly emails (on unless you turn one off), and when you turned one off', 'To stop those emails, and the matching notifications, when you ask', 'Only you and the operator'],
   ['Rival and weekly notices we sent you: for each day or week, the numbers in it (how many players passed you, your rank before and after, how many of your pixels were painted over and by how many players, or your campus\'s place and your points) and whether the email went out', 'To send each at most once, with true numbers', 'Only you (in your notifications and inbox) and the operator'],
   ['When you last used Afterclass, if you have text settings', "So we don't text a reminder while you're playing", 'Only the operator'],
@@ -22,14 +23,29 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Friends, friend requests and blocks', 'Social features', 'Only you. Others see only your friend count'],
   ["Your guild: membership, role, join date, weekly score, and the guild's history of who did what", 'Guilds', 'Roster and scores: signed-in players at your school. The history: guild members. Join requests: guild officers'],
   [
+    '"Looking for a guild": whether you turned it on (off unless you do), at which school, and when. Turning it off, joining a guild or founding one deletes it',
+    'Guild recruiting: guilds with an open seat can find and invite you, and you see guilds you could join',
+    "While it is on: your card is shown to the owner, and officers allowed to invite, of each guild at your school with an open seat, unless a block stands between you and that member or the guild's owner. They also see how many play days and games you share with their guild. Never your list of days. Load-test accounts are never shown",
+  ],
+  [
+    'What pairing reads: which days you played and which games, over the last 28 days, from your scores in every game (below). Nothing else: no profile field, no age, no gender, nothing about who you are',
+    'Ordering guild suggestions and, if a duo mode is ever turned on, choosing partners',
+    'Only counts reach anyone: "N shared play days", "N shared games"',
+  ],
+  [
+    'The duo queue (off on every school today): that you are waiting, for which game, and since when; and, for each pair made, the two players, the game and when',
+    'Pairing two players for a duo mode, with no repeat of a pair for a day',
+    'The player you are paired with sees your card. A place in the queue is deleted when you are paired, leave, are suspended or banned, or within a minute after the wait time ends; a pair record is deleted within a minute after the no-repeat window (24 hours) has passed',
+  ],
+  [
     'Event entries: your entry, seed, score, rank and bracket results, any staff note on your entry, and, for an invite-only event, which access code you entered with (a record of the code, never the code itself)',
     'Events and brackets. The access code record is how a code counts its uses and lets you back in after withdrawing',
     'Signed-in players at your school. A staff note: only you and staff. Which code you used: only the operator; staff see only how many times each code was used',
   ],
-  ['Your scores in every game (points per day and per season, first and last played) and your ranks', 'Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2)', "Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked"],
+  ['Your scores in every game (points per day and per season, first and last played), your ranks, and for each campus day you played any game, the time of your first and last play that day', "Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2): daily, weekly and monthly active players, and how many players come back from one game's release week to the next, and toward the totals on the public partners page (see sponsor line counts below)", "Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked"],
   ['Invites: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played', 'Invite rewards, and growth measurement (see §2)', 'You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard'],
   ['Campus ambassador applications: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided', 'The ambassador program', 'Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school\'s ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school'],
-  ['Afterclass+, if you subscribe: your Stripe customer id, each subscription\'s id, its status (active, payment failing, cancelling or ended), the start and end of the month you paid for, and whether it is set to end; the ids of the Stripe messages about it we handled; and when you last confirmed at checkout that you are 18 or older', 'Running the subscription (who has it, until when), paying its monthly tickets once a month, and keeping it to adults (see PAYMENTS.md)', 'You, on the Afterclass+ page. That you subscribe right now: a Plus badge on your profile, seen by whoever can see your profile. Staff see only how many players at your school subscribe. The operator'],
+  ['Afterclass+, if you subscribe: your Stripe customer id, each subscription\'s id, its status (active, payment failing, cancelling or ended), the start and end of the month you paid for, and whether it is set to end; the ids of the Stripe messages about it we handled; and when you last confirmed at checkout that you are 18 or older', 'Running the subscription (who has it, until when), paying its monthly tickets once a month, and keeping it to adults (see PAYMENTS.md)', 'You, on the Afterclass+ page. That you subscribe right now: a Plus badge on your profile, seen by whoever can see your profile. Staff see only how many players at your school subscribe and what those subscriptions add up to each month. The operator'],
   ['Store purchases, if you buy: for each starter pack, season pass or limited drop you check out, the product, its status (being paid, paid, lapsed unpaid, or taken back after a refund or chargeback), the Stripe checkout and payment ids, the amount and currency Stripe charged, when it was paid or taken back and why, and how many of its tickets were already spent when it was taken back; the season tiers you claimed and when; and when you last confirmed at checkout that you are 18 or older', 'Selling and delivering what you bought once, one starter pack per account and one pass per season, taking it back after a refund or chargeback, and keeping the store to adults (see PAYMENTS.md §11)', 'You, on the store page and in your ticket history. Staff see only how many store purchases players at your school made and how many were taken back. The operator'],
   ['Your prestige rank: worked out from the tickets you spent in Afterclass, net of refunds (nothing new is stored)', 'The prestige ladder (see ECONOMY.md §9)', 'The rank\'s name: on your profile, seen by whoever can see your profile. The number of tickets spent: only you'],
   ['Tickets: your balance and the full history of every ticket earned or spent, with its note (including a staff reason)', 'Running the ticket economy', 'You, and admins at your school. Never shown on your profile; only the prestige rank above, worked out from them, is'],
@@ -46,7 +62,8 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['Moderation and staff actions about you (suspensions, bans, removals from scoreboards, ticket changes, item removals)', 'Keeping Afterclass safe and staff accountable', 'Staff. A reason for a ticket change also shows in your ticket history'],
   ['How you found Afterclass: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped', 'Growth measurement (see §2)', 'The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly'],
   ['Visit and invite-link counts: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter\'s invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor\'s or player\'s account, IP address or device identifier', 'Growth measurement (see §2)', 'The operator and admins, only as totals: admins see their own school\'s invite-link opens and shares; visits are not tied to a school, so only the operator sees them'],
-  ['Sponsor and house line counts: how many times each labelled sponsor or house line was shown and clicked each day, per school (or no school, when signed out). No count holds the viewer\'s account, IP address or device identifier, and a click is counted before you leave, so the sponsor\'s site learns nothing from us', 'Sponsorship (see §2)', 'The operator and admins, only as totals per line. Sponsors may be told those totals, never anything about a player'],
+  ['Sponsor and house line counts: how many times each labelled sponsor or house line was shown and clicked each day, and how many of a sponsor\'s coupon codes were claimed and used each day, per school (or no school, when signed out). No count holds the viewer\'s account, IP address or device identifier, and a click is counted before you leave, so the sponsor\'s site learns nothing from us', 'Sponsorship (see §2)', 'The operator and admins, only as totals per line. Sponsors may be told those totals, never anything about a player. Everyone, on the partners page: five totals across every school together (players who ever played, players active in the last 7 days, days played, and line views and clicks in the last 30 days), each shown only as "under 50" when it is below 50. No school, day or line is broken out'],
+  ["Sponsor coupon codes you claim: the code, which sponsor's offer it is for, your school, when you claimed it, and, once it is used, when and which staff member marked it used", "Giving you one code per offer that the sponsor honours once", "You, on the line and under You. Admins at your school and the operator, when they mark a code used. The sponsor sees only the code you show them, never your handle or account. Sponsors may be told how many codes were claimed and used, never by whom"],
   ['Cookies (see §4)', 'Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once', 'Only your browser and our server'],
   ['Your IP address', 'Rate limiting and abuse prevention. Also saved with each text switch you turn on (above)', 'Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours)'],
   ['A keyed hash of your university email, if you ask for Afterclass at your school ("Add your school")', "So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it", 'Nobody. Only the number of confirmed students per school is public'],
@@ -120,7 +137,7 @@ export default function PrivacyPage(): React.ReactElement {
             reminder to compare against;
           </li>
           <li>measuring, in aggregate and visible only to the operator and staff, whether players sign up, start playing and come back, and whether invites bring players who stay;</li>
-          <li>showing labelled &quot;Presented by&quot; sponsor lines and our own house lines, and counting, as day totals that name nobody, how often each was shown and clicked. Which line you see never depends on anything about you except your school;</li>
+          <li>showing labelled &quot;Presented by&quot; sponsor lines and our own house lines, and counting, as day totals that name nobody, how often each was shown and clicked; and, when a line carries a sponsor&apos;s offer, giving you a code for it if you ask, and counting codes claimed and used as day totals that name nobody. Which line you see never depends on anything about you except your school;</li>
           <li>keeping the service secure and working.</li>
         </ul>
         <p>
@@ -139,7 +156,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>On our own server, not a third party:</strong> when you save a username, a guild name or a Workshop title, a text model running on that same server (<a href="https://github.com/div0rce/ucompute-dev">UCompute</a>) may check it after our own rules. It can refuse the name with a reason you see, or ask a moderator to look; it never changes your name. The text is processed on our server, never sent to an AI company or any other third party, and the model keeps nothing: we record only how many checks ran, timed out or were skipped, never the text. Staff may also use it to draft shop item descriptions, which they edit before anything is published.</li>
         </ul>
         <p>
-          <strong>Sponsors</strong> get no data about you. A sponsor&apos;s link goes through our counter and opens their site without telling it who you are or which page you came from (once there, their own policy applies). A sponsor&apos;s image is served from Afterclass, never from the sponsor.
+          <strong>Sponsors</strong> get no data about you. A sponsor&apos;s link goes through our counter and opens their site without telling it who you are or which page you came from (once there, their own policy applies). A sponsor&apos;s image is served from Afterclass, never from the sponsor. If you claim a coupon code, the sponsor sees only that code when you show it to them.
         </p>
         <p>
           These providers process data only to provide their service to us; how long they keep it is set by their
@@ -182,6 +199,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Afterclass+ and store records, season claims and your 18+ confirmation:</strong> kept with your account. Stripe keeps its own record of each sale for as long as tax and payment law require. The ids of Stripe messages we handled hold no personal data and are kept with no set limit.</li>
           <li><strong>Avalanche Daily Chain attempts:</strong> deleted in December 2026, when Avalanche was removed. Like other deleted data, copies can stay in backups for about three weeks.</li>
           <li><strong>Rival and weekly notices sent to you:</strong> kept with your account, one record per day or week sent.</li>
+          <li><strong>New-game alerts sent to you:</strong> kept with your account, one record per game, and deleted with it.</li>
           <li>
             <strong>Ambassador applications, including the reason you wrote:</strong> kept with your account, one
             record per term. A staff decision about one is also on the staff record.
@@ -191,11 +209,14 @@ export default function PrivacyPage(): React.ReactElement {
             with your account. An event&apos;s access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
             everywhere or refund the buyers.
           </li>
+          <li><strong>&ldquo;Looking for a guild&rdquo;:</strong> only while it is on. Turning it off deletes it at once.</li>
+          <li><strong>The duo queue:</strong> a place in it until you are paired, leave or time out (deleted within a minute of timing out, whether or not you come back); a pair for the 24-hour no-repeat window, then deleted.</li>
           <li><strong>Your guild&apos;s history:</strong> permanently. It can&apos;t be edited or deleted. A guild&apos;s roster for an event is fixed when registration closes.</li>
           <li><strong>Quad pixel placements and the canvas archive:</strong> permanently. The archive is the record of the shared artwork.</li>
           <li><strong>Moderation and staff audit logs, and reports:</strong> kept permanently, so moderation stays accountable. A removal from a scoreboard stays on record after it is lifted.</li>
           <li><strong>Sign-in links:</strong> single-use, and they expire after 15 minutes. <strong>Sessions:</strong> 30 days from sign-in.</li>
           <li><strong>Rate-limit counters:</strong> only for their window, from 1 minute to 24 hours.</li>
+          <li><strong>Sponsor coupon codes:</strong> deleted 104 days after the end of the offer&apos;s booked window (14 days to use the code, then 90 more in case a sponsor queries one) (checked every 30 seconds), or sooner with your account. The day totals of codes claimed and used stay; they name nobody.</li>
           <li><strong>Visit counts</strong> and <strong>sponsor and house line counts:</strong> with no set limit; they name nobody. <strong>Invite-link open counts</strong> and <strong>how you found Afterclass:</strong> kept with your account, and deleted with it.</li>
           <li><strong>Server logs:</strong> [LOG RETENTION].</li>
           <li>
@@ -223,7 +244,8 @@ export default function PrivacyPage(): React.ReactElement {
             <strong>See and change your info:</strong> your settings show your handle, display name and bio, and you
             can change them there. You also choose who sees your profile (everyone at your school, friends, or
             nobody), who can send you friend requests (everyone or nobody), whether friends see what you last
-            played, and whether we email you when a new game comes out (off unless you turn it on).
+            played, and whether we tell you when a new game comes out, in your notifications and by email (off
+            unless you turn it on; each of those emails has a one-press Unsubscribe link that turns it off).
           </li>
           <li>
             <strong>Rival and weekly emails:</strong> on unless you turn them off, each on its own switch in
@@ -245,8 +267,11 @@ export default function PrivacyPage(): React.ReactElement {
             operator does this by hand. We will:
             <ul>
               <li>cancel your Afterclass+ subscription at Stripe, so nothing renews;</li>
-              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador applications, and your 18+ confirmation;</li>
-              <li>remove you from friends and your guild, and take down your open market listings;</li>
+              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador applications, your sponsor coupon codes, and your 18+ confirmation;</li>
+              <li>
+                remove you from friends and your guild, take down your open market listings, and delete your
+                &ldquo;looking for a guild&rdquo; flag and any place in the duo queue;
+              </li>
               <li>
                 replace your handle, display name and bio with an anonymous label, everywhere they appear, except the
                 staff log: an entry about you keeps the handle you had when the action was taken, because that log

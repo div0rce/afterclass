@@ -36,6 +36,7 @@ The games and the player-facing systems around them.
 - [EVENTS.md](EVENTS.md): Events
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
+- [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue
 - [PROFILES.md](PROFILES.md): Profiles
 - [INVITES.md](INVITES.md): Invites
 - [NOTIFICATIONS.md](NOTIFICATIONS.md): Text Messages
@@ -84,6 +85,7 @@ Threats, player data, and the rules players agree to.
 - [TERMS.md](TERMS.md): Terms of Service
 - [CONTENT_POLICY.md](CONTENT_POLICY.md): Content Policy
 - [MODERATION.md](MODERATION.md): Moderation, Audit & Safety
+- [legal/README.md](legal/README.md): The cash prize legal gate
 
 ## ADRs
 
@@ -106,3 +108,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0015-engagement-and-monetization-standard.md](adr/0015-engagement-and-monetization-standard.md): ADR-0015: The Engagement and Monetization Standard
 - [0016-course-guilds.md](adr/0016-course-guilds.md): ADR-0016: Opt-in Course Guilds
 - [0017-repository-structure.md](adr/0017-repository-structure.md): ADR-0017: Repository Structure (public platform, private ops)
+- [0018-break-aware-release-schedule.md](adr/0018-break-aware-release-schedule.md): ADR-0018: A Break-Aware Release Schedule, and One Alert per Release
+- [0020-money-gates.md](adr/0020-money-gates.md): ADR-0020: Money Gates (monetization stage gates as code)

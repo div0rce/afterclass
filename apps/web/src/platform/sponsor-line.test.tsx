@@ -18,6 +18,15 @@ describe('a slot line', () => {
     expect(html).toContain('src="/sponsors/griddle.png"');
   });
 
+  it('offers a coupon only when the line carries one, with the offer in words', () => {
+    const plain = renderToStaticMarkup(<SlotLineView line={{ kind: 'sponsor', id: 'p1', sponsor: 'Griddle', text: 'Hi', href: '/x' }} />);
+    expect(plain).not.toContain('Get my code');
+    const html = renderToStaticMarkup(<SlotLineView line={{ kind: 'sponsor', id: 'p1', sponsor: 'Griddle', text: 'Hi', href: '/x', coupon: 'Free syrup with any stack' }} />);
+    expect(html).toContain('Free syrup with any stack');
+    expect(html).toContain('>Get my code</button>');
+    expect(html).toContain('>Sponsored<');
+  });
+
   it('labels a house line as ours, never as sponsored', () => {
     const html = renderToStaticMarkup(<SlotLineView line={{ kind: 'house', id: 'invite', text: 'Afterclass is better with your friends here.', cta: 'Invite them', href: '/api/v1/slots/go/house.invite' }} />);
     expect(html).toContain('>From Afterclass<');

@@ -46,6 +46,7 @@ import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
+import { makePairingRoutes, runPairingSweep } from './platform/pairing.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeSidecarRoutes } from './platform/sidecar.js';
 import { makeGrowthRoutes } from './platform/growth.js';
@@ -56,16 +57,18 @@ import { makeScoreRoutes } from './platform/scores.js';
 import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
+import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
-import { makeSponsorRoutes } from './platform/sponsors.js';
+import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { makeStoreRoutes } from './platform/store.js';
 import { recordPlay } from './platform/play.js';
 import { makeWorkshopRoutes } from './platform/workshop.js';
 import { makeMarketRoutes } from './platform/market.js';
+import { makeMoneyGateRoutes } from './platform/money-gates.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
@@ -256,7 +259,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeAccountRoutes(platform));
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
+    await app.register(makePairingRoutes(platform));
     await app.register(makeStaffRoutes(platform));
+    await app.register(makeMoneyGateRoutes(platform));
     await app.register(makeSidecarRoutes(platform));
     await app.register(makeGrowthRoutes(platform, { cookieSecure }));
     await app.register(makeSchoolRoutes(platform));
@@ -267,17 +272,22 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeStreakRoutes(platform));
     await app.register(makeEventRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
-    // notices), then closing ended guild weeks.
+    // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes.
     const events = platform;
     app.decorate('runEvents', async () => {
       await runEvents(events);
       await closeGuildWeeks(events);
+      await purgeCoupons(events);
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
     // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms; and
     // store purchases whose checkout hold ended are settled with Stripe.
     app.decorate('runPlusSweep', () => runPlusSweep(events));
+    // Places in the duo queue that lapsed and pairs past their keep, for players who never come back.
+    app.decorate('runPairingSweep', () => runPairingSweep(events));
+    // One alert per player per new game, to those who asked (docs/NOTIFICATIONS.md §13).
+    app.decorate('runReleaseAlerts', () => runReleaseAlerts(events));
     await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeMarketRoutes(platform));

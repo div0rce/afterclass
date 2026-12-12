@@ -1,0 +1,235 @@
+/* apps/web — the partners page and media kit (partners.tsx). Built from the shared tokens; --room is
+   the room's peach. Prices and terms are body text at full contrast, never fine print. On paper the
+   site around the kit is dropped and the kit prints dark on white. */
+
+.pt-stack {
+  display: grid;
+  gap: 28px;
+}
+
+.pt-tiers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+
+.pt-tier ul,
+.pt-how ul,
+.pt-rules ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.1em;
+  line-height: 1.4;
+}
+
+.pt-tier[data-tier='founding'] {
+  outline: 3px solid var(--room);
+}
+
+.pt-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.pt-price b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2.2rem, 10vw, 2.8rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--room);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-price span {
+  font-weight: 800;
+}
+
+.pt-terms,
+.pt-contact p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.pt-kit {
+  display: grid;
+  gap: 12px;
+}
+
+.pt-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.pt-figure {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.pt-figure dt {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.pt-figure dd {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.pt-figure b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.6rem, 7vw, 2rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--room);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-figure span {
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+.pt-fine {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+.pt-how .ac-slot {
+  margin-top: 0;
+}
+
+.pt-rules {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.pt-rules h3 {
+  margin: 0 0 8px;
+}
+
+.pt-never h3 {
+  color: var(--bad);
+}
+
+.pt-cta {
+  max-width: 420px;
+  background: var(--room);
+  color: var(--room-ink);
+  white-space: normal;
+}
+
+.pt-crumbs a {
+  font-weight: 800;
+}
+
+.pt-sheet {
+  display: grid;
+  gap: 14px;
+  margin: 8px 0 20px;
+  padding: clamp(18px, 4vw, 40px);
+  border: 6px solid var(--ink);
+  border-radius: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 8px 10px 0 #04050f;
+}
+
+.pt-sheet h2 {
+  margin: 6px 0 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.2rem;
+  font-weight: 400;
+}
+
+.pt-sheet p {
+  margin: 0;
+}
+
+.pt-sheet .ac-card,
+.pt-sheet .pt-figure {
+  background: #fff;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+}
+
+.pt-sheet .pt-price b,
+.pt-sheet .pt-figure b {
+  color: var(--ink);
+}
+
+.pt-sheet .pt-figure dt,
+.pt-sheet .pt-fine {
+  color: #3a3f5c;
+}
+
+.pt-sheet .pt-tier[data-tier='founding'] {
+  outline-color: var(--ink);
+}
+
+.pt-mark {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.6rem, 6vw, 2.2rem);
+  line-height: 1;
+}
+
+.pt-sheet-contact {
+  font-size: 1.1rem;
+}
+
+@media print {
+  @page {
+    size: letter;
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  .ac-root,
+  .ac-page {
+    background: #fff !important;
+    color: #0b0d1c !important;
+  }
+
+  .ac-bar,
+  .ac-tabs,
+  .ac-foot,
+  .ac-marquee,
+  .pt-noprint {
+    display: none !important;
+  }
+
+  .pt-sheet {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    font-size: 11pt;
+  }
+
+  .pt-sheet .pt-tier,
+  .pt-sheet .pt-figure {
+    padding: 8px;
+    break-inside: avoid;
+  }
+
+  .pt-sheet .pt-figure b {
+    font-size: 1.4rem;
+  }
+
+  .pt-sheet .pt-price b {
+    font-size: 1.6rem;
+  }
+}

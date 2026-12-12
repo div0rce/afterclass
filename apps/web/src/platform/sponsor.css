@@ -55,6 +55,50 @@
   white-space: nowrap;
 }
 
+button.ac-slot-go {
+  background: transparent;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ac-slot-go:disabled {
+  opacity: 0.6;
+}
+
+/* A coupon offer: its own row under the line, the code big enough to read across a counter. */
+.ac-slot[data-coupon] {
+  flex-wrap: wrap;
+}
+
+.ac-slot-coupon {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1.5px dashed currentColor;
+}
+
+.ac-slot-offer {
+  flex: 1;
+  min-width: 12ch;
+}
+
+.ac-slot-claimed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-slot-code {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
 .ac-slot-go:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -75,4 +119,22 @@
     order: 2;
     flex-basis: 100%;
   }
+
+  .ac-slot-coupon {
+    order: 3;
+  }
+}
+
+/* The You page's list of codes: one per row, the code first. */
+.ac-coupons ul {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-coupons li {
+  display: grid;
+  gap: 2px;
 }

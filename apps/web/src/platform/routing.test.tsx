@@ -86,11 +86,11 @@ describe('Landing', () => {
     expect(html.match(/class="ac-art"/g)).toHaveLength(games.length);
   });
 
-  it('links only playable games; upcoming ones show release dates a week apart', () => {
+  it('links only playable games; upcoming ones show release dates a week apart, winter break skipped', () => {
     const html = render(WEEK1 + 3600_000);
     expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
     expect(html.match(/Out now/g)).toHaveLength(1);
-    for (const date of ['Dec 8', 'Dec 15', 'Dec 22', 'Dec 29', 'Jan 5']) expect(html).toContain(`>${date}</time>`);
+    for (const date of ['Dec 8', 'Dec 15', 'Dec 22', 'Jan 19', 'Jan 26']) expect(html).toContain(`>${date}</time>`);
   });
 
   it('offers students elsewhere one way to ask for their school, apart from the games', () => {
@@ -124,7 +124,7 @@ describe('Landing', () => {
   });
 
   it('sets dark type on a featured game whose color is light', () => {
-    const allOut = render(WEEK1 + 35 * DAY + 1, games.map((g) => ({ ...g, enabled: true }))); // THE BUTTON's week
+    const allOut = render(Date.parse('2027-01-26T22:00:00Z') + 1, games.map((g) => ({ ...g, enabled: true }))); // THE BUTTON's week, after winter break
     expect(allOut).toMatch(/class="ac-hero"[^>]*style="--game:#ffcc00;--game-ink:#0b0d1c"/);
     expect(render(WEEK1 + 1)).toMatch(/class="ac-hero"[^>]*style="--game:#cc0033;--game-ink:#fff"/);
   });
@@ -133,5 +133,27 @@ describe('Landing', () => {
     const html = render(WEEK1 + 8 * DAY); // Dec 9: RPS was due Dec 8 but is still disabled
     expect(html).toContain('Soon');
     expect(html).not.toContain('Dec 8');
+  });
+
+  describe('before launch is set', () => {
+    const unset = loadGames(env);
+    const html = render(WEEK1 + 3600_000, unset);
+
+    it('shows no "Out now", no date and no countdown', () => {
+      expect(html).not.toContain('Out now');
+      expect(html).not.toContain('<time');
+      expect(html).not.toContain('class="ac-count"');
+      expect(html).not.toContain('Starts in');
+    });
+
+    it('labels Quad early access and the rest by their week', () => {
+      expect(html.match(/class="ac-when">Early access</g)).toHaveLength(1);
+      for (const week of [2, 3, 4, 5, 6]) expect(html).toContain(`class="ac-when">Week ${week}<`);
+    });
+
+    it('keeps Quad playable from the homepage', () => {
+      expect(html).toContain('<a href="https://quad.afterclass.lol" class="ac-play">Play now</a>');
+      expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
+    });
   });
 });

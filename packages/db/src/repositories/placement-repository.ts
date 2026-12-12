@@ -1035,6 +1035,8 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         if (result.count === 0) return { kind: 'not_found' };
         // Only active accounts count toward a guild: its stored weeks are recounted.
         await markGuildWeeks(tx, input.tenantId, input.targetUserId);
+        // A suspended or banned player leaves the duo queue at once (docs/PAIRING.md §3).
+        if (input.status !== 'active') await tx.duoEntry.deleteMany({ where: { userId: input.targetUserId, tenantId: input.tenantId } });
         const action = await tx.moderationAction.create({
           data: {
             tenantId: input.tenantId,

@@ -1,5 +1,6 @@
 // apps/ops-mcp — the MCP protocol surface, argument checks, the register parser and the health probe,
 // with no database (the database side is ops.integration.test.ts).
+import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -100,7 +101,10 @@ describe('live_health', () => {
 describe('the experiment register', () => {
   it('reads every row of docs/EXPERIMENTS.md', async () => {
     const all = JSON.parse((await callTool('experiments')).content[0]!.text) as Array<{ id: string; grade: string; status: string }>;
-    expect(all.map((e) => e.id)).toEqual(['G-01', 'G-02', 'G-03', 'G-04', 'G-05']);
+    const md = readFileSync(new URL('../../../docs/EXPERIMENTS.md', import.meta.url), 'utf8');
+    const ids = [...md.matchAll(/^\| ([A-Z]-\d+) \|/gm)].map((m) => m[1]);
+    expect(ids.length).toBeGreaterThanOrEqual(5);
+    expect(all.map((e) => e.id)).toEqual(ids);
     expect(all[0]).toMatchObject({ grade: 'E2' });
   });
 

@@ -11,8 +11,11 @@ import { growth } from './growth.js';
 import { guilds } from './guilds.js';
 import { invites } from './invites.js';
 import { market } from './market.js';
+import { moneyGates } from './money-gates.js';
+import { pairing } from './pairing.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
+import { releases } from './releases.js';
 import { rivals } from './rivals.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
@@ -36,8 +39,11 @@ export function createPlatformRepository(db: Db) {
     guilds: guilds(db),
     invites: invites(db),
     market: market(db),
+    moneyGates: moneyGates(db),
+    pairing: pairing(db),
     plus: plus(db),
     progress: progress(db),
+    releases: releases(db),
     rivals: rivals(db),
     schools: schools(db),
     scores: scores(db),
@@ -55,6 +61,7 @@ export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
+export type { ReleaseRecipient } from './releases.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { EmbeddingRow } from './embeddings.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
@@ -62,6 +69,8 @@ export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';
 export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
 export type { BuyResult, ListResult, MarketItemRow, MarketLimits, MarketListingRow } from './market.js';
+export type { MoneyEvidenceInput, MoneyGateRow } from './money-gates.js';
+export type { DuoRow, PlaySignals } from './pairing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';
 export type { CheckoutState, PurchaseGrant, PurchaseRow, ReserveResult, SeasonTrackTier, SettleResult } from './catalogue.js';
@@ -70,7 +79,7 @@ export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
-export type { PlacementInput, PlacementRow, SponsorRow } from './sponsors.js';
+export type { CouponRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthRow, SponsorRow } from './sponsors.js';
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';

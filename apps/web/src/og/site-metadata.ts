@@ -6,7 +6,7 @@ import { schemeFor } from '@/platform/routes';
 
 const AFTERCLASS = {
   title: { default: 'Afterclass · New game every week', template: '%s · Afterclass' },
-  description: 'Afterclass is the campus arcade: a new game every week, one account for all of them. Out now: Quad.',
+  description: 'Afterclass is the campus arcade: a new game every week, one account for all of them. First up: Quad.',
 };
 const QUAD = {
   title: { default: 'Quad · Afterclass', template: '%s · Quad' },

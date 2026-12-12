@@ -6,7 +6,7 @@
 // which campus a viewer may see; this page only shows what it was given.
 import './admin.css';
 import { Fragment, useState, type ReactElement } from 'react';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { useApi } from './api';
 import { Empty, Gate, Notice, Pills, Section } from './ui';
 
@@ -83,6 +83,29 @@ export function Table({ head, rows }: { readonly head: readonly string[]; readon
   );
 }
 
+const GRADE_MEANING: Readonly<Record<platform.EvidenceGrade, string>> = {
+  A: 'Grade A: counted from records the server wrote as it happened',
+  B: 'Grade B: worked out from such records by a written rule',
+  C: 'Grade C: an estimate',
+};
+
+/** A number with its evidence grade beside it (docs/ANALYTICS.md §13.8). */
+export function Graded({ grade, children }: { readonly grade: platform.EvidenceGrade; readonly children: ReactElement | string }): ReactElement {
+  return (
+    <span className="ad-graded">
+      {children}
+      <abbr className="ad-grade" title={GRADE_MEANING[grade]}>
+        {grade}
+      </abbr>
+    </span>
+  );
+}
+
+const money = (cents: Readonly<Record<string, number>>): string => {
+  const parts = Object.entries(cents).map(([currency, n]) => (n / 100).toLocaleString('en-US', { style: 'currency', currency: currency.toUpperCase() }));
+  return parts.length ? parts.join(' + ') : '$0';
+};
+
 const num = (n: number): ReactElement => <td className="ad-num">{count(n)}</td>;
 const cell = (rate: Rate): ReactElement => (
   <td>
@@ -128,6 +151,58 @@ export function GrowthDesk(): ReactElement {
                 <p className="ac-dim ac-small">
                   Back on day N: played on the Nth day after signing up (UTC), out of those whose day N has ended. A visit is a signed-out arrival, once per browser tab.
                 </p>
+              </Section>
+              <Section title={`Active players · ${data.activity.day}`}>
+                <Tiles
+                  tiles={[
+                    ['Daily (DAU)', <Graded key="d" grade={platform.EVIDENCE.dau}>{count(data.activity.dau)}</Graded>],
+                    ['Weekly (WAU, 7 days)', <Graded key="w" grade={platform.EVIDENCE.wau}>{count(data.activity.wau)}</Graded>],
+                    ['Monthly (MAU, 28 days)', <Graded key="m" grade={platform.EVIDENCE.mau}>{count(data.activity.mau)}</Graded>],
+                    ['DAU of MAU', <Graded key="s" grade={platform.EVIDENCE.stickiness}><Share rate={data.activity.stickiness} /></Graded>],
+                  ]}
+                />
+                <p className="ac-dim ac-small">
+                  Active: played any Afterclass game at least once that campus day. A visit alone does not count. Days follow the campus clock; the last day shown is the last one that has
+                  ended, and WAU and MAU end on it.
+                </p>
+              </Section>
+              {data.releaseReturns.length > 0 ? (
+                <Section title="Back the next release week">
+                  <Table
+                    head={['Week', 'Released', 'Played', 'Back next week']}
+                    rows={data.releaseReturns.map((w) => ({
+                      key: String(w.week),
+                      cells: [
+                        <th key="w" scope="row">
+                          Week {w.week}
+                        </th>,
+                        <td key="r">{w.start.slice(0, 10)}</td>,
+                        num(w.active),
+                        <td key="b">
+                          <Graded grade={platform.EVIDENCE.releaseReturn}>
+                            {/* Not due yet comes as null; Share reads null as "not counted". */}
+                            <Share rate={w.back ?? platform.wilson(0, 0)} />
+                          </Graded>
+                        </td>,
+                      ],
+                    }))}
+                  />
+                  <p className="ac-dim ac-small">A release week runs from one game&apos;s release to the next one&apos;s. The share waits until the next week has ended.</p>
+                </Section>
+              ) : null}
+              <Section title="Recurring revenue">
+                <Tiles
+                  tiles={[
+                    ['MRR (Afterclass+)', <Graded key="m" grade={platform.EVIDENCE.mrr}>{money(data.revenue.cents)}</Graded>],
+                    ['Subscriptions counted', count(data.revenue.subscriptions)],
+                    ...(data.revenue.unpriced > 0 ? [['Active with no stored price', count(data.revenue.unpriced)] as const] : []),
+                  ]}
+                />
+                <p className="ac-dim ac-small">
+                  Active Afterclass+ subscriptions at what they renew at each month. Trials, failing payments and one-off payments (sponsors, the catalogue) are not in it. Gross revenue and refunds are
+                  in Stripe.
+                </p>
+                <p className="ac-dim ac-small">Grades: A counted from server records, B worked out from them by a written rule, C estimated.</p>
               </Section>
               <Section title="Weekly cohorts">
                 <Table
