@@ -39,3 +39,15 @@ check api  "http://127.0.0.1:3001/readyz" quad-api
 check web  "http://127.0.0.1:3002/" quad-web
 check edge "http://127.0.0.1:8088/api/v1/canvas/current" quad-edge
 if [ -f "$HOME/quad/tunnel.token" ] && [ -n "$host" ]; then check public "https://$host/api/v1/canvas/current" quad-tunnel; fi
+
+# The disk: archived WAL, dumps and releases share it with Postgres, and a full disk stops Postgres
+# (2026-12-11). Compress finished WAL segments (archive_timeout starts a 16 MB file every minute,
+# nearly all zeros, so each shrinks about 1,000x), keeping the newest 8 as they are; and mail once
+# when less than 10% of the disk is free, and again when it recovers.
+"$(dirname "$0")/walpack.sh" "$HOME/quad/wal"
+free=$(df -P "$HOME/quad" | awk 'NR==2 { print int($4 * 100 / $2) }')
+if [ "${free:-100}" -lt 10 ]; then
+  [ -f "$S/disk.low" ] || { touch "$S/disk.low"; alert "disk low" "Only ${free}% of the disk is free at $(date). Postgres stops when it is full."; }
+elif [ -f "$S/disk.low" ]; then
+  rm -f -- "$S/disk.low"; alert "disk recovered" "${free}% of the disk is free again at $(date)."
+fi

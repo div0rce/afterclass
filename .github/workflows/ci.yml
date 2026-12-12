@@ -75,6 +75,8 @@ jobs:
       # The weekly backup restore check and the alert path it mails through, against stand-ins.
       - name: Host restore check
         run: bash deploy/host/restore-check.test.sh
+      - name: WAL compression (walpack.sh)
+        run: bash deploy/host/walpack.test.sh
 
       # Turbo schedules independent workspace checks in parallel while respecting package build
       # dependencies. The root ESLint invocation covers scripts/config outside workspaces.
