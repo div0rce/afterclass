@@ -36,6 +36,7 @@ The games and the player-facing systems around them.
 - [EVENTS.md](EVENTS.md): Events
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
+- [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue
 - [PROFILES.md](PROFILES.md): Profiles
 - [INVITES.md](INVITES.md): Invites
 - [NOTIFICATIONS.md](NOTIFICATIONS.md): Text Messages
@@ -84,6 +85,7 @@ Threats, player data, and the rules players agree to.
 - [TERMS.md](TERMS.md): Terms of Service
 - [CONTENT_POLICY.md](CONTENT_POLICY.md): Content Policy
 - [MODERATION.md](MODERATION.md): Moderation, Audit & Safety
+- [legal/README.md](legal/README.md): The cash prize legal gate
 
 ## ADRs
 

@@ -123,12 +123,17 @@ model User {
   contentReports    ContentReport[]
   releaseNotices    ReleaseNotice[]
   gameDays          GameDay[]
+  activeDays        ActiveDay[]
   phoneVerification PhoneVerification?
   staffActions      StaffAction[]
   textPreference    TextPreference?
   textConsents      TextConsent[]
   textMessages      TextMessage[]
   quadStates        QuadPlayerState[]
+  guildSeeker       GuildSeeker?
+  duoEntry          DuoEntry?
+  duoPairsA         DuoPair[]            @relation("duoA")
+  duoPairsB         DuoPair[]            @relation("duoB")
   quadShields       QuadShield[]
   quadPowerupUses   QuadPowerupUse[]
   ambassadorTerms   Ambassador[]
@@ -850,6 +855,51 @@ model GuildRequest {
   @@map("guild_requests")
 }
 
+// A player who turned on "looking for a guild" (docs/PAIRING.md). Off unless they turn it on; turning
+// it off deletes the row. One university each: the university the player turned it on from.
+model GuildSeeker {
+  userId    String   @id @map("user_id")
+  tenantId  String   @map("tenant_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("guild_seekers")
+}
+
+// A player waiting in the duo queue (docs/PAIRING.md). One row per player: a player waits for one
+// mode at a time. Ignored once older than the configured wait, and deleted when paired or left.
+model DuoEntry {
+  userId   String   @id @map("user_id")
+  tenantId String   @map("tenant_id")
+  mode     String
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, mode, joinedAt])
+  @@map("duo_queue")
+}
+
+// Two players the duo queue put together; kept only as long as the no-repeat window needs it.
+model DuoPair {
+  id        String   @id @default(cuid())
+  tenantId  String   @map("tenant_id")
+  mode      String
+  userA     String   @map("user_a")
+  userB     String   @map("user_b")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  a User @relation("duoA", fields: [userA], references: [id], onDelete: Cascade)
+  b User @relation("duoB", fields: [userB], references: [id], onDelete: Cascade)
+
+  @@index([userA, createdAt])
+  @@index([userB, createdAt])
+  @@index([tenantId, mode, createdAt])
+  @@map("duo_pairs")
+}
+
 // Append-only guild history: who did what to whom (DB triggers reject UPDATE/DELETE).
 model GuildEvent {
   id           String   @id @default(cuid())
@@ -1154,6 +1204,24 @@ model GameDay {
   @@id([userId, gameId, day])
   @@index([tenantId, gameId, day])
   @@map("game_days")
+}
+
+// One row per player, campus and campus-local day with a play on any game (docs/ANALYTICS.md
+// §13.5): the source of DAU, WAU, MAU and release-week return. `first_at` and `last_at` are that
+// day's first and last play, so a day that spans a release puts the player in the right week(s).
+model ActiveDay {
+  tenantId String   @map("tenant_id")
+  day      DateTime @db.Date
+  userId   String   @map("user_id")
+  firstAt  DateTime @map("first_at")
+  lastAt   DateTime @map("last_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, day, userId])
+  @@index([day])
+  @@index([userId])
+  @@map("active_days")
 }
 
 // A phone number waiting for its code. DC3 like the number itself; the code is stored hashed.

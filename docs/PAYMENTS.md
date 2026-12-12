@@ -143,6 +143,8 @@ now, of those cancelling, payment failing (`past_due`), and ever subscribed. Eac
 their latest subscription; members of the university only; **load-test accounts are never counted**
 (`realPlayer`). No name or payment detail is shown.
 
+MRR (contracted monthly recurring revenue) from these subscriptions is on the staff Growth report; what counts in it, and how one-off payments, refunds and disputes are treated, is defined in `ANALYTICS.md` §13.7.
+
 ## 8. Setup the owner does in Stripe
 
 Do it first in a **sandbox** (test mode), with test keys, then repeat in live mode.

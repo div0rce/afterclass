@@ -68,7 +68,7 @@ Incremental where cheap; job-recomputed for heavy aggregates; eventually consist
 - **`ANALYTICS-INV-2`** Every metric is rebuildable from the log; rebuild matches incremental within tolerance.
 - **`ANALYTICS-INV-3`** Public analytics are aggregate and contain no `DC3`; user-level metrics are profile-owned only.
 - **`ANALYTICS-INV-4`** Analytics are tenant-scoped; cross-tenant only via audited operator access.
-- **`ANALYTICS-INV-5`** to **`ANALYTICS-INV-7`**: growth measurement, §13.3.
+- **`ANALYTICS-INV-5`** to **`ANALYTICS-INV-9`**: growth measurement, §13.3.
 
 ## 12. Diagrams
 ### 12.1 Pipeline: §6.
@@ -90,7 +90,7 @@ Built, first party and aggregate only: no third-party script, no fingerprint, no
 | **Visit** | Each page load runs `Arrival`, which posts once per browser tab (a `sessionStorage` flag that is never sent) to `POST /api/v1/visits` with the address's `utm_source`, `utm_medium` and `utm_campaign`, then takes those tags off the address. The API counts it only when nobody is signed in and the browser has no `ac_visit` cookie, then sets that cookie (HttpOnly, for the platform root, gone when the browser closes). So a visit that moves from afterclass.lol to a game's host is one visit, not two. A game host's `/` keeps the tags when it redirects to the game's page. | `daily_counters` row (`metric = visit`, campus `''`, key `source/medium/campaign` or `direct`), plus one. |
 | **Invite link open** | The web proxy lands `/r/CODE[/game]` on `?utm_source=invite&utm_medium=link`. The visit post from that landing carries the `ac_ref` cookie, and the API adds one for that code. A later page view carries the cookie but not the tag, so it is not another open. | `daily_counters` row (`metric = invite_open`, the inviter's campus, key = the code). |
 | **Share** | A signed-in player finishes sharing their invite link (the share sheet completed, a copy that worked, or Text a friend tapped) on the invite page, the last onboarding step or Quad's battery-spent panel. The page posts `POST /api/v1/shares` with `{surface}`: `invite`, `start` or `session` (anything else is `422`). 30 an hour per player. | `daily_counters` row (`metric = share`, the player's campus, key = the surface). Who shared is not stored. |
-| **Sponsor line view / click** | A page's slot line is returned (`POST /api/v1/slots/{slot}`), or its link followed (`GET /api/v1/slots/go/{id}`, then a redirect). `SPONSORS.md` §4. | `daily_counters` row (`metric = sponsor_view` or `sponsor_click`, the viewer's campus or `''`, key = the placement id or `house.<id>`). Who saw or clicked is not stored; a load-test account adds nothing. Not part of the Growth report; staff read them in the Sponsors room. |
+| **Sponsor line view / click** | A page's slot line is returned (`POST /api/v1/slots/{slot}`), or its link followed (`GET /api/v1/slots/go/{id}`, then a redirect). `SPONSORS.md` §4. | `daily_counters` row (`metric = sponsor_view` or `sponsor_click`, the viewer's campus or `''`, key = the placement id or `house.<id>`). Who saw or clicked is not stored; a load-test account adds nothing. Not part of the Growth report; staff read them in the Sponsors room. Their 30-day totals, every campus together, appear on the public media kit under a small-number floor (`SPONSORS.md` §8). |
 | **Acquisition source** | The proxy writes the first clean set of utm tags it sees into the HttpOnly `ac_src` cookie (first touch, 30 days, never overwritten). `POST /auth/verify/request` stores it with the pending sign-in (like `ac_ref`, it survives the email round trip); the sign-in that **creates** an account saves it, and confirmation clears the cookie. | `User.signupSource`, `signupMedium`, `signupCampaign` (nullable). |
 | **Sign-up** | The account's creation time. | `User.createdAt` (already stored). |
 | **First play** | The earliest `game_participation.first_at`. | Already stored. |
@@ -122,7 +122,8 @@ Rules every number follows (`ADR-0015`):
 - **`ANALYTICS-INV-5`** Growth counters hold no user id, IP address, device id or free text; their keys are clean tags, an invite code, a share surface from a fixed list, or a sponsor placement or house line id.
 - **`ANALYTICS-INV-6`** The Growth report is admin-only and scoped: an admin sees only their own campus; only the operator sees more.
 - **`ANALYTICS-INV-7`** Every share in the report carries `n` and a 95% Wilson interval, and counts a return only once its day has ended.
-- **`ANALYTICS-INV-8`** The report's inputs are read only through the `ops_*` views (§13.4), which have no column for an account id, email, handle or invite code; the Ops MCP's login role can read those views and nothing else.
+- **`ANALYTICS-INV-8`** The report's funnel inputs are read only through the `ops_*` views (§13.4), which have no column for an account id, email, handle or invite code; the Ops MCP's login role can read those views and nothing else.
+- **`ANALYTICS-INV-9`** Active players, release-week return and MRR count real players only (`realPlayer`), are returned as totals with no player key, and carry an evidence grade (§13.8).
 
 Tests: `apps/api/src/platform/growth-report.test.ts` (Wilson values, cohort and return arithmetic, sources, referred versus organic, tag cleaning), `apps/api/src/__tests__/platform-growth.integration.test.ts` (counting, once per browser across hosts, no identifiers, restart, shares by surface, sign-up source, role and campus scoping), `apps/web/src/proxy.test.ts` (the invite landing tag, first-touch `ac_src`), `apps/web/src/platform/share.test.ts` (a share is counted only when it happened: not on a closed sheet or a failed copy), `apps/ops-mcp/src/ops.integration.test.ts` (the views as the ops role: the same numbers, load-test accounts left out, no identifier in any output, no table readable).
 
@@ -137,6 +138,43 @@ Migration `20261216093713_ops_views` defines the report's inputs once, as views.
 | `ops_campuses` | campus | `id`, `title` |
 
 A view reads its tables with its owner's rights, so a role given `SELECT` on these views reads nothing else.
+
+The active-player, release-week and revenue numbers (§13.5 to §13.7) are not in these views and not in the Ops MCP: counting distinct players needs a player key, and no view carries one. The staff Growth report reads them through `@quad/db` (`growth.activeDays`, `plus.recurring`) inside the API, which counts and returns totals only.
+
+### 13.5 Active players: DAU, WAU, MAU
+
+**Active** means a play on any Afterclass game: the platform counted the play (`recordPlay`: the game accepted the move, the campus offers the game, the account is not a load-test one). A visit, a sign-in or opening a page without playing does **not** count. Plays are the measure because they are what the server records for certain; a visit is an estimate (§13.1) and would make every active count an estimate too.
+
+- **Day:** the campus-local calendar day on the campus's clock (`@quad/config` `timeZone`, `America/New_York` for Rutgers), the same day streaks use. Each counted play upserts one `active_days` row per player, campus and day, keeping the day's first and last play time. The migration that made the table filled it from Quad's placements (`pixel_events`), the only game with plays so far.
+- **DAU:** distinct real players with a row on the last campus day that has **ended** (a day is counted only once it is over). With every campus shown, it is the last day that has ended on all of their clocks.
+- **WAU:** distinct real players over the 7 days ending on that day. **MAU:** over the **28** days ending on it. 28 rather than 30 so every weekday is counted exactly four times; a 30-day month would weigh two weekdays more.
+- **Stickiness:** DAU of MAU, as a share with its 95% Wilson range (§13.2 rules). DAU is a subset of MAU, so it is a true proportion.
+
+### 13.6 Return across release weeks
+
+A **release week** runs from one game's release to the next game's release (`@quad/config` `releaseSchedule`: Week 01 from `AFTERCLASS_WEEK1_AT`, then 7-day steps, as the homepage shows them). For release week N: of the real players who played in week N, the share who played again in week N+1. The share is shown only once week N+1 has ended; until then it is "none due yet".
+
+Release boundaries, not calendar weeks, because a release is what is meant to bring a player back: a Monday-to-Sunday week splits every release week in two (releases are Tuesdays at 5 pm campus time), so a player who comes back for the new game on Tuesday evening would be counted in the same calendar week as their visit that morning. A player is in a week when the first or last play of one of their campus days falls inside it; a campus day is shorter than a week, so a day that spans a release counts in both weeks only if it has plays on both sides of the release. Only release weeks that start inside the report window are shown. The API reads `AFTERCLASS_WEEK1_AT` like the web app does; a games-file `releaseAt` override is not followed here.
+
+### 13.7 Revenue definitions and MRR
+
+- **Gross revenue:** every amount a buyer paid in a period, before refunds, disputes and fees: Afterclass+ invoices, sponsor payments, and any catalogue sale. Stripe holds it (it is the merchant of record, `PAYMENTS.md`); Afterclass stores no charge records, so the report shows no gross revenue figure. Read it in the Stripe Dashboard.
+- **Contracted recurring revenue (MRR):** what subscriptions now in force will bill each month. **Only Afterclass+ subscriptions count.** A subscription counts when its stored Stripe status (`plus_subscriptions.status`) is `active` and its paid period has not ended, at the amount it renews at (`amount_cents`, per currency). A subscription set to cancel counts until its period ends, because that month is paid and contracted. `trialing` (nothing contracted yet), `past_due`, `unpaid`, `paused`, `incomplete` and `canceled` do not count. A subscription with no stored amount is shown apart, as a count, and never priced by guess.
+- **One-off payments never count in MRR:** a sponsor payment (even for a month of placements) and a catalogue purchase are gross revenue only. A sponsor contract becomes recurring revenue only when it is billed as a subscription, and then it gets its own line here.
+- **Refunds and disputes:** they reduce gross revenue in the period they happen, in Stripe. They change MRR only through the subscription's state: a refund that cancels the subscription, or a lost dispute that ends it, moves its status off `active` and Stripe tells us (`customer.subscription.*`), so it drops out on that update. A refund of a past month that leaves the subscription active does not change MRR, because MRR is what is contracted from now on, not what was kept.
+- **Who sees it:** staff only, in the Growth report: an admin sees MRR from their own university's members, the operator every campus. Load-test accounts never count. Plus is monthly only; an annual plan (roadmap M10) will be counted at a twelfth of its price.
+
+### 13.8 Evidence grades
+
+Every number from §13.5 to §13.7 carries an evidence grade, shown beside it on the staff page (`EVIDENCE` in `@quad/core`), in the evidence-register format the experiments use (`EXPERIMENTS.md`):
+
+| Grade | Means | Numbers |
+| --- | --- | --- |
+| **A** | Counted from records the server wrote as it happened | DAU, WAU, MAU |
+| **B** | Worked out from such records by a written rule (a ratio, a release boundary, a price mirrored from Stripe) | DAU of MAU, return across release weeks, MRR |
+| **C** | An estimate: an assumption fills a gap | none of these (visits, §13.1, are of this kind) |
+
+Tests: `apps/api/src/platform/activity.test.ts` (DAU/WAU/MAU windows, the campus midnight across both daylight-saving changes, release-week return and its boundaries, MRR inclusions and exclusions), `apps/api/src/__tests__/platform-growth.integration.test.ts` (a play files its campus day; a load-test account counts in none of the numbers, for the operator and a campus admin), `apps/web/src/platform/desk-growth.test.tsx` (each number shows its grade).
 
 ## 14. Document Control
 - **Path:** `docs/ANALYTICS.md` · **Purpose:** derived metrics/projection definitions.

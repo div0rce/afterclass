@@ -3,6 +3,7 @@
 // staff Growth report, for which campus.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
+import { playDay } from '../platform/play.js';
 import { PLATFORM_HOST, TENANT_ID, call, makeWorld, outsider, place, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -194,5 +195,45 @@ describe('the staff Growth report', () => {
     expect(body.sources.find((s) => s.source === 'invite')?.signups).toBe(1);
     // Everyone signed up today: no day 1 has ended, so no return is claimed.
     expect(body.funnel.d1).toMatchObject({ k: 0, n: 0, rate: null });
+  });
+});
+
+describe('active players, release-week return and MRR (§13.5-§13.7)', () => {
+  it('a play files its campus day, with its first and last play', async () => {
+    const at = new Date(world.clock.now);
+    expect(await place(world, ana, 1, 1)).toBe(201);
+    world.clock.now += 60_000;
+    expect(await place(world, ana, 2, 2)).toBe(201);
+    const rows = await prisma.activeDay.findMany({ where: { userId: ana.userId } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.day.toISOString().slice(0, 10)).toBe(playDay({ tenantId: TENANT_ID, at }));
+    expect(rows[0]!.lastAt.getTime() - rows[0]!.firstAt.getTime()).toBe(60_000);
+  });
+
+  it('never counts a synthetic load-test account in any of them', async () => {
+    const sy = await signIn(world, 'synth');
+    await prisma.user.update({ where: { id: sy.userId }, data: { isSynthetic: true } });
+    // Both play in release weeks 1 and 2 (Week 01 is 2026-12-01T22:00Z) and on the last ended day, and both subscribe.
+    for (const userId of [ana.userId, sy.userId]) {
+      for (const at of ['2026-12-02T15:00:00Z', '2026-12-10T15:00:00Z', '2026-12-15T15:00:00Z']) {
+        await prisma.activeDay.create({ data: { tenantId: TENANT_ID, day: new Date(`${at.slice(0, 10)}T00:00:00Z`), userId, firstAt: new Date(at), lastAt: new Date(at) } });
+      }
+      await prisma.plusSubscription.create({
+        data: { id: `sub_${userId}`, userId, customerId: `cus_${userId}`, status: 'active', currentPeriodStart: new Date('2026-12-01T00:00:00Z'), currentPeriodEnd: new Date('2027-01-01T00:00:00Z'), amountCents: 499, currency: 'usd' },
+      });
+    }
+    world.clock.now = Date.parse('2026-12-16T12:00:00Z'); // week 2 has ended
+    const op = await signIn(world, 'opal');
+    await promote(op, 'operator');
+    const ada = await signIn(world, 'ada');
+    await promote(ada, 'admin');
+    for (const viewer of [op, ada]) {
+      const { body, raw } = await growth(viewer);
+      expect(body.activity).toMatchObject({ day: '2026-12-15', dau: 1, wau: 1, mau: 1, stickiness: { k: 1, n: 1 } });
+      const week1 = body.releaseReturns.find((w) => w.week === 1);
+      expect(week1).toMatchObject({ active: 1, back: { k: 1, n: 1 } });
+      expect(body.revenue).toEqual({ cents: { usd: 499 }, subscriptions: 1, unpriced: 0 });
+      expect(raw).not.toContain(ana.userId); // counts only: the player key never leaves the API
+    }
   });
 });

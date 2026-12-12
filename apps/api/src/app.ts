@@ -46,6 +46,7 @@ import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
 import { makeAccountRoutes } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
+import { makePairingRoutes, runPairingSweep } from './platform/pairing.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeSidecarRoutes } from './platform/sidecar.js';
 import { makeGrowthRoutes } from './platform/growth.js';
@@ -258,6 +259,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeAccountRoutes(platform));
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
+    await app.register(makePairingRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeMoneyGateRoutes(platform));
     await app.register(makeSidecarRoutes(platform));
@@ -281,6 +283,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms; and
     // store purchases whose checkout hold ended are settled with Stripe.
     app.decorate('runPlusSweep', () => runPlusSweep(events));
+    // Places in the duo queue that lapsed and pairs past their keep, for players who never come back.
+    app.decorate('runPairingSweep', () => runPairingSweep(events));
     // One alert per player per new game, to those who asked (docs/NOTIFICATIONS.md §13).
     app.decorate('runReleaseAlerts', () => runReleaseAlerts(events));
     await app.register(makeRivalRoutes(platform));

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CASH_PRIZES_CLEARED } from '@quad/config';
 import { PAID_EVENTS_ENABLED, codeCheck, entryRefusal, eventState } from './events.js';
 import { hashAccessCode, newAccessCode, normalizeAccessCode } from '../security/access-codes.js';
 
@@ -131,5 +132,9 @@ describe('access codes', () => {
 describe('paid events', () => {
   it('are off', () => {
     expect(PAID_EVENTS_ENABLED).toBe(false);
+  });
+
+  it('cannot turn on before the cash prize legal gate clears', () => {
+    expect(PAID_EVENTS_ENABLED && !CASH_PRIZES_CLEARED).toBe(false);
   });
 });
