@@ -247,7 +247,10 @@ These belong to the Afterclass account, not to a game: they answer on the platfo
 | POST | `/api/v1/guilds/{slug}/join` | — (open guild, or accepting an invitation; 404 when a block stands between the player and the guild's owner) | — | 403, 404, 409 (full, already in a guild) |
 | POST, DELETE | `/api/v1/guilds/{slug}/requests` | — (ask to join, take the request back; 404 under the same block) | — | 403, 404, 409, 429 |
 | POST, DELETE | `/api/v1/guilds/{slug}/requests/{username}[/accept]` | — (officers answer a request) | — | 403, 404, 409 |
-| POST | `/api/v1/guilds/{slug}/invites` | `{handle}` (a friend of the inviter) | — | 403, 404, 409, 429 |
+| POST | `/api/v1/guilds/{slug}/invites` | `{handle}` (a friend of the inviter, or a player at this university who turned on "looking for a guild", `PAIRING.md`) | — | 403, 404, 409, 429 |
+| GET, PUT | `/api/v1/pairing/guild` | PUT `{on: boolean}` ("looking for a guild", off by default) | `GuildSeekingResponse`: `{on, lookbackDays, guilds?: [{guild, sharedDays, sharedGames}]}`, guilds with an open seat, best schedule match first (`PAIRING.md`) | 409 (turning it on while in a guild), 422 |
+| GET | `/api/v1/guilds/{slug}/recruits` | — (the owner, or an officer who may invite) | `GuildRecruitsResponse`: `{recruits: [{card, sharedDays, sharedGames}], lookbackDays}`; empty while the guild is full | 403, 404 |
+| GET, POST, DELETE | `/api/v1/pairing/duo` | POST `{mode}` (a game id) | `DuoStatus`: `off`, `idle` (`timedOut` once), `waiting` (`since`, `expiresAt`) or `paired` (`partner` card). Off unless the reward table's `pairing.duo` is 1 (`PAIRING.md`) | 404 (off), 422 |
 | DELETE | `/api/v1/guilds/{slug}/invites[/{username}]` | — (decline yours, or take one back) | — | 403, 404 |
 | DELETE | `/api/v1/guilds/{slug}/members/{username}` | — | — | 403, 404 |
 | PUT | `/api/v1/guilds/{slug}/members/{username}/role` | `{role}` (owner only) | — | 403, 404, 422 |
