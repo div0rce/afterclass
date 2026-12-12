@@ -69,7 +69,7 @@ Each input is a signal of system pressure, normalized to `[0,1]` (per tenant/can
 | Input | Signal | Source |
 | --- | --- | --- |
 | **Concurrent users / presence** | demand | Redis presence (`WEBSOCKETS.md`) |
-| **Recent placement rate** (placements/min) | demand | Redis windowed counter |
+| **Recent placement rate** (placements/min) | demand | Redis windowed counter. With group commit on (`PERFORMANCE.md` §21c) the sample is taken before the placement is queued, so it can be up to `QUAD_PLACE_QUEUE_TIMEOUT_MS` old when the placement is decided; a batch records its accepted placements (one unit per command) after it commits |
 | **Placement hot-path latency** (p95) | api strain | observability/metrics |
 | **WS fan-out pressure** (lag/backpressure) | realtime strain | `@quad/realtime` metrics |
 | **Redis / Postgres latency** | infra strain | datastore metrics |

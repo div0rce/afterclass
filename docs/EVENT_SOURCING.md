@@ -120,6 +120,7 @@ Conceptual payloads (key fields only; not schemas). All include the §5 envelope
 - **Append-only, immutable**: events are only inserted; never updated or deleted (`ES-INV-2`, `DB-INV-1`).
 - **Single writer**: only `apps/api` via `@quad/db` appends (`ES-INV-3`, `BE-INV-3`).
 - **Transaction boundary with projections**: an append commits **atomically** with: per-canvas sequence allocation, the **hot current-canvas projection** update, and the **idempotency record** (`ES-INV-5`, `DB-INV-4`). Either all commit or none do; the projection never reflects an un-appended event, and never misses one.
+- **Several commands in one transaction** (group commit, ADR-0019, `PERFORMANCE.md` §21c, flag `QUAD_PLACE_BATCH`): one transaction may append the placements of several commands on one canvas, under the same per-canvas lock. `ES-INV-4` and `ES-INV-5` hold per command (consecutive sequence numbers in arrival order; each command's events, projection rows and key in the same transaction), and the batch is atomic: either every command in it commits or none does. The log is row for row what those commands appended one at a time in the same order would be, apart from sharing one database timestamp.
 - **Heavier projections** (leaderboards, analytics) may update **outside** the placement transaction (eventually consistent), since they are not correctness-critical to the placement itself (`§13`).
 
 ```mermaid

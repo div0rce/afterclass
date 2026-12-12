@@ -129,6 +129,8 @@ flowchart TB
 
 **`AFTERCLASS_WEEK1_AT`** (web and API) is the launch time, Week 01 of the release schedule (ISO 8601, e.g. `2027-01-26T22:00:00Z`). **Leave it empty until launch is chosen**: unset, empty or invalid all mean "launch not set" (an invalid value is logged once at start), and the site then shows no release dates, no countdown and no "Out now", and sends no release alerts (ADR-0018 §2.7). There is no default date.
 
+**`QUAD_PLACE_BATCH`** (API; `on` or `off`, default `off`) turns on group commit for placements (ADR-0019, `PERFORMANCE.md` §21c). Its bounds: `QUAD_PLACE_BATCH_WINDOW_MS` (0–50, default 2: how long an idle canvas waits for company), `QUAD_PLACE_BATCH_MAX` (1–256, default 64 per transaction), `QUAD_PLACE_QUEUE_MAX` (at least the batch size, at most 10,000, default 512 waiting per canvas per process) and `QUAD_PLACE_QUEUE_TIMEOUT_MS` (100–10,000, default 2000). A full queue or a placement that waited too long answers 503 with `Retry-After: 1`. Any invalid value stops the API at boot, naming the variable. On staging, `QUAD_PLACE_BATCH=on deploy/host/staging.sh up` passes every `QUAD_PLACE_*` variable through.
+
 **Rotation posture:** every other secret is rotatable without data loss (session-signing rotation supported); **per-env separation** (no prod secrets in dev). Secrets injected at runtime via a secrets manager (provider deferred).
 
 ## 11. Database Deployment
