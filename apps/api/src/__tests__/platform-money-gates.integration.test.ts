@@ -142,10 +142,10 @@ describe('a money surface needs an approved gate with evidence', () => {
     expect(entry).toMatchObject({ actorId: dean.userId, tenantId: null, details: { label: 'market', reason: 'Pausing to review fees.' } });
   });
 
-  it('a closed sponsors gate shows house lines and serves no sponsor link', async () => {
+  it('a closed sponsors gate shows house lines, serves no sponsor link and hands out no new coupon code', async () => {
     const made = await call<{ id: string }>(world, dean, 'POST', '/api/v1/staff/sponsors', { name: 'Hansel n Griddle', category: 'food' });
     const placed = await call<{ id: string }>(world, dean, 'POST', '/api/v1/staff/sponsor-placements', {
-      sponsorId: made.body.id, slot: 'game', text: 'Pancakes after class.', link: 'https://griddle.example.com/menu',
+      sponsorId: made.body.id, slot: 'game', text: 'Pancakes after class.', link: 'https://griddle.example.com/menu', coupon: 'Free syrup with any stack',
       startsAt: new Date(Date.parse(NOW) - 3600_000).toISOString(), endsAt: new Date(Date.parse(NOW) + DAY).toISOString(),
     });
     expect((await call(world, rosa, 'POST', `/api/v1/staff/sponsor-placements/${placed.body.id}/approve`, {})).status).toBe(200);
@@ -153,9 +153,14 @@ describe('a money surface needs an approved gate with evidence', () => {
     const go = () => world.app.inject({ method: 'GET', url: `/api/v1/slots/go/${placed.body.id}`, headers: { host: PLATFORM_HOST } });
     expect((await slot()).body.line.kind).toBe('sponsor');
     expect((await go()).statusCode).toBe(302);
+    const claim = (p: Player) => call(world, p, 'POST', `/api/v1/slots/coupon/${placed.body.id}`, {});
+    expect((await claim(ana)).status).toBe(201);
     await gate(dean, 'sponsors', 'revoke', { reason: 'Contract under review.' });
     expect((await slot()).body.line.kind).toBe('house');
     expect((await go()).statusCode).toBe(404);
+    expect((await claim(rosa)).status).toBe(404);
+    // A code already claimed stays the player's to show, like a checkout already open.
+    expect((await call(world, ana, 'GET', '/api/v1/coupons')).body).toMatchObject({ coupons: [{ offer: 'Free syrup with any stack' }] });
   });
 
   it('a closed Plus gate never blocks Stripe’s webhook or a member’s perks', async () => {

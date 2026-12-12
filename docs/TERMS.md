@@ -240,7 +240,8 @@ no single pixel does.
   ("Presented by …") while a sponsor has paid for it, or otherwise one labelled "From Afterclass". A
   sponsor gets no data about you, and a sponsorship changes nothing in any game, event, prize or ranking.
   We never accept alcohol, gambling, crypto or paid loot box sponsors. A sponsor's site is theirs, not
-  ours: its own terms apply there.
+  ours: its own terms apply there. A line may carry a sponsor's offer: you can claim one code for it,
+  which works once, until the date shown. The sponsor, not Afterclass, gives what the offer says.
 
 ## 9. Moderation
 
