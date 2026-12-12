@@ -149,11 +149,11 @@ flowchart TB
 Afterclass (`afterclass.lol`) is the parent platform; each **game** gets its own subdomain (`quad.afterclass.lol`, later `rps.`, `sixdegrees.`, …). Games and tenants are separate axes:
 
 - A **tenant** is whose campus it is (`@quad/config` `TENANTS`, resolved by Host as above). It owns users, memberships, data isolation and auth.
-- A **game** is what you play. The game registry (`apps/web/src/platform/games.ts`) only drives the Afterclass homepage: name, tagline, schedule and URL (each id also keys the game's cover art in `covers.tsx`). It never resolves a tenant and holds no user data.
+- A **game** is what you play. The game registry (`@quad/config` `GAMES`, with the schedule in `@quad/config/games` and the homepage's view of it in `apps/web/src/platform/games.ts`) drives the Afterclass homepage and the API's release alerts: name, tagline, schedule and URL (each id also keys the game's cover art in `covers.tsx`). It never resolves a tenant and holds no user data.
 - Today Quad is the only game, and its subdomain is a tenant host alias (`QUAD_TENANT_HOSTS=rutgers=quad.afterclass.lol`). A game at a second university gets its own host alias per tenant; the registry does not change the tenant model.
 - The platform root host (`AFTERCLASS_PLATFORM_HOST`) is **never** a tenant host: `isPlatformHost` returns false for any host that resolves a tenant, and the root host serves only the Afterclass homepage.
 
-The schedule is runtime config: `AFTERCLASS_WEEK1_AT` sets Week 01 (later weeks follow at 7-day steps), and `AFTERCLASS_GAMES_FILE` (JSON keyed by game id) pins `releaseAt`/`endsAt`/`enabled`/`url` or archives a game (in Compose it is mounted read-only from `deploy/afterclass/`, so set it to `/config/afterclass/games.json`). When a countdown reaches zero the homepage re-renders itself, so a release appears without a manual reload. A game is only linked or shown as playable when it is `enabled` **and** released, so an unreleased game cannot become public by date alone.
+The schedule is runtime config: `AFTERCLASS_WEEK1_AT` sets Week 01 (later weeks follow at 7-day steps, skipping any step that falls on a LiveOps break: ADR-0018), and `AFTERCLASS_GAMES_FILE` (JSON keyed by game id) pins `releaseAt`/`endsAt`/`enabled`/`url` or archives a game (the web app and the API both read these two; in Compose it is mounted read-only from `deploy/afterclass/` into both, so set it to `/config/afterclass/games.json`; a pinned date is used as given, even inside a break). When a countdown reaches zero the homepage re-renders itself, so a release appears without a manual reload. A game is only linked or shown as playable when it is `enabled` **and** released, so an unreleased game cannot become public by date alone.
 
 ---
 

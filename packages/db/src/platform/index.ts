@@ -14,6 +14,7 @@ import { market } from './market.js';
 import { moneyGates } from './money-gates.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
+import { releases } from './releases.js';
 import { rivals } from './rivals.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
@@ -40,6 +41,7 @@ export function createPlatformRepository(db: Db) {
     moneyGates: moneyGates(db),
     plus: plus(db),
     progress: progress(db),
+    releases: releases(db),
     rivals: rivals(db),
     schools: schools(db),
     scores: scores(db),
@@ -57,6 +59,7 @@ export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
 export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
+export type { ReleaseRecipient } from './releases.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { EmbeddingRow } from './embeddings.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';

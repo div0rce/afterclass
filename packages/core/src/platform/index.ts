@@ -71,8 +71,8 @@ export interface MailSwitches {
 
 export const MAIL_SWITCHES = ['rivalEmail', 'rivalInbox', 'weeklyEmail'] as const;
 
-/** The two kinds of email an unsubscribe link can stop. */
-export type MailKind = 'rival' | 'weekly';
+/** The kinds of email an unsubscribe link can stop. */
+export type MailKind = 'rival' | 'weekly' | 'release';
 
 /** One campus in this week's standing. */
 export interface CampusStanding {

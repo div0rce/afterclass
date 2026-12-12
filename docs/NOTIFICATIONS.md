@@ -131,8 +131,8 @@ A rival or promotional push (text, email or in-app) is not sent while the campus
 `promoPushesAllowed(tenantId, now)` in `@quad/config` says no during Thanksgiving, winter and spring
 breaks (`LIVEOPS.md` §3). Each such sender asks before queueing and drops what it refuses. Game
 reminders, social texts, verification codes and STOP/START/HELP replies are not promotional and do
-not ask. Rival pushes and the weekly campus email ask (§12). Nothing sends a promotional text yet
-(`weeklyRelease` has no caller); the first sender of a `release` text wires this check in, with a test.
+not ask. Rival pushes, the weekly campus email (§12) and release alerts (§13) ask. Nothing sends a
+promotional text but the release text (§13), and that pass makes the check before queueing anything.
 
 ### Social texts
 
@@ -425,3 +425,64 @@ points. When fewer than two campuses scored, the standing is empty and **no week
   the weekly email once, to real players who scored, not to one who turned it off.
 - Web (`apps/web/src/platform/rivalry.test.tsx`): the card draws nothing for fewer than two campuses
   and shows the server's numbers.
+
+## 13. Release alerts
+
+Inbox and email for the release-alert box; a text for the `release` text switch. Code: `apps/api/src/platform/releases.ts` (the pass),
+`packages/db/src/platform/releases.ts` (storage), the schedule in `packages/config/src/games.ts`.
+Decision: ADR-0018.
+
+### Who gets one
+
+A player who ticked **"Tell me when a new game comes out"** (first run or settings; stored as
+`User.releaseEmailOptInAt`, `consents.releaseEmail` in the API) and has an active membership. The box
+is unticked by default: nobody else gets anything, in the inbox or by email. Load-test accounts
+(`User.isSynthetic`) never do.
+
+### What they get, and how often
+
+- When an enabled game in the lineup reaches its `releaseAt`, **one inbox line** (`release.out`: the
+  game's name and tagline, opening the homepage) and, where mail can go, **one email** with the same
+  words and a button to the homepage.
+- **Once per game per player, whatever happens.** A `release_alerts` row (game, player) is inserted
+  with the inbox line in one transaction before the email is sent. A second pass, a second server or a
+  pass that ran again finds the row and sends nothing. `emailed_at` is stamped when the provider
+  accepts the email.
+- **Email falls back to the inbox.** A failed send is logged (address scrubbed) and not retried; the
+  inbox line stands. Without `AFTERCLASS_HASH_SECRET` no email is sent (it could not carry an
+  unsubscribe link), and the inbox line still is. With no mail provider configured the API's null
+  transport accepts and drops the email.
+- **Fresh only.** Alerts go out in the 24 hours after `releaseAt`. A later pass, or a player who opts
+  in after that, gets nothing for that game.
+- **Not on a break.** The schedule never puts a release on a break (ADR-0018). A date an operator pins
+  inside one in `AFTERCLASS_GAMES_FILE` is released without alerts: the pass checks
+  `promoPushesAllowed` for the launch campus, both now and at the game's `releaseAt`, and sends
+  nothing when either says no (so a release pinned in a break's last day stays silent after it).
+- The pass (`runReleaseAlerts`) runs every minute in the API process (`apps/api/src/index.ts`) and takes
+  at most 500 players per game per pass; the rest come on the next pass. The serverless export has no
+  timer and sends nothing.
+- **A text, on its own opt-in.** A player with the `release` text switch on ("Weekly release", §1), a
+  verified number and no STOP gets one `weekly_release` text per game (`weeklyRelease`), whether or
+  not they ticked the box. It goes through the text service like any other (caps, quiet hours,
+  budget, holdout), keyed `release:<game id>` so it is sent once; it expires 24 hours after the
+  release. Without a text provider nothing is queued.
+
+### Stopping them
+
+- Untick the box in settings: no more lines or emails. Turn the text switch off, or reply STOP, for texts.
+- Every release email has an **Unsubscribe** link and `List-Unsubscribe` headers (§12, token kind
+  `release`). It withdraws the same opt-in, so it stops the inbox lines too.
+
+### Tests
+
+- `apps/web/src/platform/games.test.ts`: the default schedule skips winter break; for every Week 01
+  from November to January no release falls between the last fall final and the first spring class day.
+- `apps/api/src/__tests__/platform-releases.integration.test.ts`: exactly one text for a player with
+  the text switch on, and none for one with it off or a load-test account, over concurrent passes;
+  exactly one inbox line and one email
+  for an opted-in player when the pass runs three times at once and again later; nothing before the
+  release, nothing for a player who did not opt in or a load-test account; nothing stale; the inbox
+  line alone when mail fails (no retry) or there is no signing key; nothing for a release pinned
+  inside winter break; the one-click unsubscribe withdraws the opt-in.
+- `apps/api/src/platform/releases.test.ts`: a release pinned inside a break is not fresh even when the
+  pass runs after the break ends.

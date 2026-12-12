@@ -112,6 +112,8 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
     ].filter(Boolean);
     return { room: 'scores', icon: 'trophy', text: parts.join('. ') || 'Your Quad standing changed', href: Number(d['passed']) > 0 ? '/scores?board=quad.placed&period=week' : '/canvas', action: 'Play' };
   },
+  // Release alert (docs/NOTIFICATIONS.md §13): one per new game, to players who asked.
+  'release.out': (d) => ({ room: 'games', text: `${text(d, 'name', 'A new game')} is out. ${text(d, 'tagline')}`.trim(), href: '/', action: 'Play' }),
   'streak.comeback': (d) => ({ room: 'you', icon: 'flame', text: `Welcome back${tickets(d)}`, href: '/you' }),
   achievement: (d) => ({
     room: 'achievements',
