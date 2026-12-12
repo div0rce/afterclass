@@ -201,7 +201,7 @@ describe('joining', () => {
     expect((await post(ben, 'night-owls/join')).status).toBe(404);
     const again = await post(ana, 'night-owls/invites', { handle: 'ben' });
     expect(again.status).toBe(403);
-    expect((again.body as { error: { message: string } }).error.message).toBe('You can invite friends only.');
+    expect((again.body as { error: { message: string } }).error.message).toBe('You can invite friends, or players looking for a guild.');
   });
 
   it('a request waiting when the owner blocks its sender cannot be approved', async () => {

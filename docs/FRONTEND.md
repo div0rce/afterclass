@@ -286,6 +286,10 @@ A window the LiveOps calendar made (`LIVEOPS.md`) carries its reason, and the li
 
 **Staff LiveOps room** (`/admin/liveops`, `src/platform/desk-liveops.tsx`): today's phase, this term, whether promotional pushes are held and the next study break as tiles, then the campus calendar as a table of stretches (from, to, a phase chip, and what LiveOps does in words built from `LIVEOPS_RULES`), the current stretch marked "now". It reads `@quad/config` directly, so it shows the same data and rules the API uses. Both columns wrap (the dates column takes about a third of a phone), so at 375px the table fits without sideways scrolling; from 720px the dates sit on one line.
 
+### 9f. Guild recruiting (`/guilds`, `/guilds/<address>`)
+
+Two ends of one opt-in (`PAIRING.md`). On `/guilds`, a player with no guild sees **Looking for a guild** above the search: one switch (`ac-check`, `role="switch"`, off until they turn it on) labelled "Let guilds find me", with what it shares written under it. On, the section lists guilds at their school with an open seat as ordinary `GuildRow`s, each with one more line, the server's counts ("3 shared play days", "· 2 shared games" when more than one), and a hint saying how the list is ordered and over how many days. Off, the list goes and the player is off every officer's list at once. On a guild page, whoever may invite sees a **Looking for a guild (n)** fold under "Invite a friend" while the guild has an open seat: player chips with the same count line and an Invite button that goes through the guild's own invite endpoint. Nothing is counted or ranked in the browser. The words avoid "picked for you" and the like (`copy-lint`): a list ordered by schedule is described as exactly that. Checked at 375 px and 1280 px (no sideways scroll). The duo queue has no screen: no game uses it yet.
+
 ## 10. Accessibility (Canvas-Heavy App)
 
 A pixel canvas is inherently opaque to assistive tech, so the frontend provides accessible **parallels** (target: WCAG AA; detailed bar in `TESTING.md`/`specs/ui`):

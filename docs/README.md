@@ -36,6 +36,7 @@ The games and the player-facing systems around them.
 - [EVENTS.md](EVENTS.md): Events
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
+- [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue
 - [PROFILES.md](PROFILES.md): Profiles
 - [INVITES.md](INVITES.md): Invites
 - [NOTIFICATIONS.md](NOTIFICATIONS.md): Text Messages

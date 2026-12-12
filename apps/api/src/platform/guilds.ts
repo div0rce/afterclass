@@ -106,7 +106,7 @@ const VISIBILITY: readonly string[] = ['public', 'request', 'invite'];
 /** Page addresses the site itself uses under /guilds. */
 const RESERVED_SLUGS = new Set(['new', 'leave', 'create', 'mine', 'invites', 'requests']);
 
-function permissionsOf(raw: unknown): contracts.GuildPermissions {
+export function permissionsOf(raw: unknown): contracts.GuildPermissions {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const pick = (key: keyof contracts.GuildPermissions): boolean => (typeof p[key] === 'boolean' ? p[key] : DEFAULT_GUILD_PERMISSIONS[key]);
   return { invite: pick('invite'), approve: pick('approve'), kick: pick('kick'), edit: pick('edit') };
@@ -145,7 +145,7 @@ const REFUSALS: Record<Exclude<GuildResult, 'ok'>, readonly [number, dto.ErrorCo
   name_taken: [409, 'CONFLICT', 'That guild name is taken.'],
   tag_taken: [409, 'CONFLICT', 'That tag is taken.'],
   // The same answer for "not friends" and "blocked": nobody learns which.
-  not_friends: [403, 'FORBIDDEN', 'You can invite friends only.'],
+  not_friends: [403, 'FORBIDDEN', 'You can invite friends, or players looking for a guild.'],
 };
 
 /** Guilds as lists show them: name, tag, emblem (with shop art resolved), size and this week's score. */
