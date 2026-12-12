@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./games": {
+      "types": "./dist/games.d.ts",
+      "default": "./dist/games.js"
     }
   },
   "dependencies": {

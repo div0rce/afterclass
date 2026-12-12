@@ -9,7 +9,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { getTenantBySlug, listTenants, promoPushesAllowed, universityName } from '@quad/config';
 import type { platform as contracts } from '@quad/core';
-import type { CampusWeek } from '@quad/db';
+import type { AccountPatch, CampusWeek } from '@quad/db';
 import type { MailMessage } from '../auth/mail.js';
 import { renderEmail } from '../auth/email-layout.js';
 import type { Platform } from './platform.js';
@@ -111,7 +111,7 @@ export function rivalCopy(f: RivalFacts, until: string): { subject: string; line
 
 // ---- Unsubscribe tokens: `<user id>.<kind>.<signature>`, signed with the platform's hash secret ----
 
-const KINDS: readonly contracts.MailKind[] = ['rival', 'weekly'];
+const KINDS: readonly contracts.MailKind[] = ['rival', 'weekly', 'release'];
 const sign = (secret: string, userId: string, kind: string): string => createHmac('sha256', secret).update(`mail-unsubscribe:${userId}:${kind}`).digest('hex');
 
 export function unsubscribeToken(secret: string, userId: string, kind: contracts.MailKind): string {
@@ -130,13 +130,15 @@ export function readUnsubscribeToken(secret: string, token: unknown): { userId: 
   return given.length === expected.length && timingSafeEqual(given, Buffer.from(expected)) ? { userId, kind: known } : null;
 }
 
-const SWITCH: Readonly<Record<contracts.MailKind, keyof contracts.MailSwitches>> = { rival: 'rivalEmail', weekly: 'weeklyEmail' };
+/** What each unsubscribe link turns off. Release alerts are one opt-in, so their link withdraws it. */
+const STOP: Readonly<Record<contracts.MailKind, AccountPatch>> = { rival: { mail: { rivalEmail: false } }, weekly: { mail: { weeklyEmail: false } }, release: { releaseEmail: false } };
 
 // ---- The passes ----
 
 const utcDay = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
 
-function email(platform: Platform, secret: string, to: { userId: string; email: string }, kind: contracts.MailKind, content: {
+/** A marketing email with its signed unsubscribe link and RFC 8058 headers. */
+export function email(platform: Platform, secret: string, to: { userId: string; email: string }, kind: contracts.MailKind, content: {
   subject: string; preheader: string; heading: string; lead: string[]; reason: string; button: { label: string; href: string };
 }): MailMessage {
   const token = unsubscribeToken(secret, to.userId, kind);
@@ -157,12 +159,13 @@ function email(platform: Platform, secret: string, to: { userId: string; email: 
   };
 }
 
-async function send(platform: Platform, message: MailMessage, done: () => Promise<void>): Promise<void> {
+/** Send one email; a failure is logged (address scrubbed), never thrown and never retried. */
+export async function send(platform: Platform, message: MailMessage, done: () => Promise<void>): Promise<void> {
   try {
     await platform.mail.send(message);
     await done();
   } catch (err) {
-    platform.warn('a rival email could not be sent', new Error(err instanceof Error ? err.message.replace(/\S+@\S+/g, '[address]') : 'mail error'));
+    platform.warn('an email could not be sent', new Error(err instanceof Error ? err.message.replace(/\S+@\S+/g, '[address]') : 'mail error'));
   }
 }
 
@@ -317,7 +320,7 @@ export function makeRivalRoutes(platform: Platform): FastifyPluginAsync {
       const found = platform.hashSecret ? readUnsubscribeToken(platform.hashSecret, raw) : null;
       noStore(reply);
       if (!found) return fail(reply, request, 422, 'VALIDATION_ERROR', 'This unsubscribe link is not valid. Turn emails off in Settings instead.');
-      await platform.repo.accounts.update(found.userId, { mail: { [SWITCH[found.kind]]: false } }, platform.now());
+      await platform.repo.accounts.update(found.userId, STOP[found.kind], platform.now());
       return reply.send({ status: 'unsubscribed', kind: found.kind });
     });
   };
