@@ -28,7 +28,7 @@ DR ensures Quad's **permanence promise survives disasters** (`PRIN-PERMANENCE`).
 - **Secrets:** **metadata/rotation posture only**: secrets live in the secrets manager (`DEPLOYMENT.md`), never in backups in plaintext; DR documents how to re-provision, not the secrets themselves.
 
 ## 5a. Where the backups live today (operator host)
-Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard drive holds Ubuntu on one partition; the rest of that drive and the machine's NVMe drive are BitLocker-encrypted Windows that Ubuntu does not use. **Every backup is on the same disk as the production database:** the nightly `pg_dump` files (`~/quad/backups`, 14 days), the weekly base backups (`~/quad/base`, newest 2) and the WAL archive (`~/quad/wal`). Nothing is copied off the machine.
+Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard drive holds Ubuntu on one partition; the rest of that drive and the machine's NVMe drive are BitLocker-encrypted Windows that Ubuntu does not use. **Every backup is on the same disk as the production database:** the nightly `pg_dump` files (`~/quad/backups`, 14 days), the weekly base backups (`~/quad/base`, newest 2) and the WAL archive (`~/quad/wal`, each finished segment gzipped by the health check). Nothing is copied off the machine. That one disk filling is itself an outage: on 2026-12-11 the uncompressed WAL archive (118 GB in 11 days) filled it and Postgres stopped for about 17 hours. The health check now compresses the archive and emails below 10% free (`deploy/host/README.md`).
 
 **Owner decision, 2026-12-06:** backups stay on that disk. The risk below is accepted.
 

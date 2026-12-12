@@ -9,5 +9,6 @@ mv "$d.part" "$d"
 ls -1d "$Q"/base/2*[0-9] | head -n -2 | xargs -r rm -rf
 oldest=$(ls -1d "$Q"/base/2*[0-9] | head -1)
 lbl=$(tar -xzOf "$oldest/base.tar.gz" backup_label | sed -n "s/^START WAL LOCATION: .*(file \(.*\))/\1/p")
-[ -n "$lbl" ] && "$Q/env/bin/pg_archivecleanup" "$Q/wal" "$lbl"
+# Segments the health check compressed are pruned the same way (-x .gz matches name.gz).
+[ -n "$lbl" ] && "$Q/env/bin/pg_archivecleanup" "$Q/wal" "$lbl" && "$Q/env/bin/pg_archivecleanup" -x .gz "$Q/wal" "$lbl"
 echo "base backup ok: $d ($(du -sh "$d" | cut -f1)); WAL kept from $lbl"
