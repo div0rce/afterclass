@@ -92,6 +92,8 @@ describe('claiming a code', () => {
     const sponsor = await call<{ id: string }>(world, dean, 'POST', '/api/v1/staff/sponsors', { name: 'Griddle', category: 'food' });
     const base = { sponsorId: sponsor.body.id, slot: 'game', text: 'Pancakes.', link: 'https://griddle.example.com', startsAt: at(-1), endsAt: at(24) };
     expect((await call(world, dean, 'POST', '/api/v1/staff/sponsor-placements', { ...base, coupon: 'ok' })).status).toBe(422);
+    // Too long is refused, never cut short, even when collapsing its spaces would bring the first 81 under.
+    expect((await call(world, dean, 'POST', '/api/v1/staff/sponsor-placements', { ...base, coupon: `Free  ${'a'.repeat(76)}` })).status).toBe(422);
     expect((await call(world, dean, 'POST', '/api/v1/staff/sponsor-placements', { ...base, coupon: 'Free beer with a stack' })).status).toBe(422);
   });
 });
@@ -141,15 +143,19 @@ describe('redeeming a code', () => {
     await expect(prisma.$executeRaw`UPDATE sponsor_coupon_codes SET redeem_key = NULL WHERE code = ${code}`).rejects.toThrow(/sponsor_coupon_codes_redeemed_check/);
   });
 
-  it('codes are deleted 90 days after the redeem window, and the counts stay', async () => {
+  it('codes are deleted by the timed pass 90 days after the redeem window, and the counts stay', async () => {
     const old = await offer({ endsAt: at(2) });
     await claim(ana, old);
-    await offer();
+    const fresh = await offer({ endsAt: at(24 * 400) });
+    await claim(ana, fresh);
+    // One minute short of 104 days, the timed pass keeps it; past that, it deletes it with no claim needed.
+    world.clock.now = Date.parse(at(2 + 24 * (14 + 90))) - 60_000;
+    await world.app.runEvents?.();
+    expect(await prisma.sponsorCouponCode.count({ where: { placementId: old } })).toBe(1);
     world.clock.now = Date.parse(at(2 + 24 * (14 + 90) + 1));
-    // The fresh placement's window is over too by now; make a third, live one to trigger the sweep.
-    const live = await offer({ startsAt: at(2 + 24 * (14 + 90)), endsAt: at(24 * 400) });
-    expect((await claim(ana, live)).status).toBe(201);
+    await world.app.runEvents?.();
     expect(await prisma.sponsorCouponCode.count({ where: { placementId: old } })).toBe(0);
+    expect(await prisma.sponsorCouponCode.count({ where: { placementId: fresh } })).toBe(1);
     expect(await counter('coupon_claim', old)).toBe(1);
   });
 });

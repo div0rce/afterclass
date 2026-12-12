@@ -187,7 +187,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   removal from a scoreboard stays on record after it is lifted.
 - **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 30 days from sign-in.
 - **Rate-limit counters:** only for their window, from 1 minute to 24 hours.
-- **Sponsor coupon codes:** deleted 104 days after the end of the offer's booked window (14 days to use the code, then 90 more in case a sponsor queries one), at the next code anyone claims after that, or sooner with your account. The day totals of codes claimed and used stay; they name nobody.
+- **Sponsor coupon codes:** deleted 104 days after the end of the offer's booked window (14 days to use the code, then 90 more in case a sponsor queries one) (checked every 30 seconds), or sooner with your account. The day totals of codes claimed and used stay; they name nobody.
 - **Visit counts** and **sponsor and house line counts:** with no set limit; they name nobody. **Invite-link open counts** and **how you found
   Afterclass:** kept with your account, and deleted with it.
 - **Server logs:** [LOG RETENTION].

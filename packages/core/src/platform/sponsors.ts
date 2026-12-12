@@ -192,7 +192,7 @@ export interface PlayerCoupon {
   readonly sponsor: string;
   readonly offer: string;
   readonly claimedAt: string;
-  /** Show it before this; null once redeemed. */
+  /** Show it before this: the placement's booked end plus COUPON_REDEEM_DAYS. */
   readonly redeemBy: string;
   readonly redeemedAt: string | null;
 }

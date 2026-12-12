@@ -41,6 +41,14 @@ export function reportSince(now: Date, months: number): string {
   return first.toISOString().slice(0, 10);
 }
 
+/**
+ * The listener's timed pass (with the event steps): delete the codes of placements whose booked window
+ * closed more than COUPON_REDEEM_DAYS + COUPON_KEEP_DAYS ago (PRIVACY.md §5). The counts stay.
+ */
+export async function purgeCoupons(platform: Platform): Promise<void> {
+  await platform.repo.sponsors.purgeCodes(new Date(platform.now().getTime() - (contracts.COUPON_REDEEM_DAYS + contracts.COUPON_KEEP_DAYS) * DAY_MS));
+}
+
 /** May this staff account act on this placement? Admins on their campus's own; the operator on any. */
 const mayAct = (account: { role: string; tenantId: string }, row: PlacementRow): boolean => account.role === 'operator' || row.tenantId === account.tenantId;
 
@@ -196,7 +204,8 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const endsAt = parseWhen(input['endsAt']);
       if (!startsAt || !endsAt || endsAt <= startsAt) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Give a start and an end after it.');
       if (endsAt <= platform.now()) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That window is already over.');
-      const coupon = cleanText(input['coupon'], contracts.COUPON_OFFER_MAX + 1)?.replace(/\s+/g, ' ') ?? null;
+      // Collapse spaces before the length check, so a long offer is refused, never cut short.
+      const coupon = cleanText(input['coupon'], 1000)?.replace(/\s+/g, ' ') ?? null;
       if (coupon !== null && (coupon.length < 3 || coupon.length > contracts.COUPON_OFFER_MAX)) {
         return fail(reply, request, 422, 'VALIDATION_ERROR', `Write the coupon offer in 3 to ${contracts.COUPON_OFFER_MAX} characters, or leave it empty.`);
       }
@@ -243,8 +252,6 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       // Only a live placement this player could be shown, with an offer.
       const seen = row !== null && (row.tenantId === null || row.tenantId === account.tenantId);
       if (!row || !seen || !row.coupon || contracts.placementState(row, now) !== 'live') return fail(reply, request, 404, 'NOT_FOUND', 'No offer to claim here right now.');
-      // ponytail: old codes are deleted on the way past a claim; a job can do it if claims are rare.
-      await repo.sponsors.purgeCodes(new Date(now.getTime() - (contracts.COUPON_REDEEM_DAYS + contracts.COUPON_KEEP_DAYS) * DAY_MS));
       const claimed = await repo.sponsors.claim({ placementId: row.id, userId: account.userId, tenantId: account.tenantId, day: campusDay(now, account.tenantId), now });
       noStore(reply);
       return reply.status(claimed.created ? 201 : 200).send(couponView(claimed.row));

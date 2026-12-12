@@ -197,7 +197,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Moderation and staff audit logs, and reports:</strong> kept permanently, so moderation stays accountable. A removal from a scoreboard stays on record after it is lifted.</li>
           <li><strong>Sign-in links:</strong> single-use, and they expire after 15 minutes. <strong>Sessions:</strong> 30 days from sign-in.</li>
           <li><strong>Rate-limit counters:</strong> only for their window, from 1 minute to 24 hours.</li>
-          <li><strong>Sponsor coupon codes:</strong> deleted 104 days after the end of the offer&apos;s booked window (14 days to use the code, then 90 more in case a sponsor queries one), at the next code anyone claims after that, or sooner with your account. The day totals of codes claimed and used stay; they name nobody.</li>
+          <li><strong>Sponsor coupon codes:</strong> deleted 104 days after the end of the offer&apos;s booked window (14 days to use the code, then 90 more in case a sponsor queries one) (checked every 30 seconds), or sooner with your account. The day totals of codes claimed and used stay; they name nobody.</li>
           <li><strong>Visit counts</strong> and <strong>sponsor and house line counts:</strong> with no set limit; they name nobody. <strong>Invite-link open counts</strong> and <strong>how you found Afterclass:</strong> kept with your account, and deleted with it.</li>
           <li><strong>Server logs:</strong> [LOG RETENTION].</li>
           <li>

@@ -59,7 +59,7 @@ import { makeEventRoutes, runEvents } from './platform/events.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
-import { makeSponsorRoutes } from './platform/sponsors.js';
+import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { makeStoreRoutes } from './platform/store.js';
@@ -267,11 +267,12 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeStreakRoutes(platform));
     await app.register(makeEventRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
-    // notices), then closing ended guild weeks.
+    // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes.
     const events = platform;
     app.decorate('runEvents', async () => {
       await runEvents(events);
       await closeGuildWeeks(events);
+      await purgeCoupons(events);
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
