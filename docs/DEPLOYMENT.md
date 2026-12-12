@@ -52,6 +52,21 @@ flowchart TB
 ## 6. Staging Topology
 Production-like but fully isolated: separate **tenant config**, **secrets**, datastores, and object storage. Serves as the **migration rehearsal**, **load test**, and **security test** target (`PERFORMANCE.md` `LG-5`, `SECURITY.md` §18). The archive **dry-run gate** (`LG-7`) runs here before any real term close.
 
+**How staging runs today.** There is no staging machine. `deploy/host/staging.sh` runs a staging API on the operator host beside production, reachable on loopback only, and takes it down again when the run is over:
+
+| Part | Staging | Production, untouched |
+| --- | --- | --- |
+| Database | `quad_staging`, created in production's Postgres with production's credentials (read from `~/quad/quad.env` in a subshell, never printed), migrated with `prisma migrate deploy` and seeded with the `rutgers` tenant and one 256×256 canvas | `quad` |
+| Redis | its own `redis-server` on `127.0.0.1:6391`, no persistence. Not a second logical database on production's server: pub/sub ignores the database number, so staging's fan-out would reach production's API | `127.0.0.1:6379`, db 0 |
+| API | transient unit `qstaging-api` (`systemd-run --user`) on `127.0.0.1:3021`, built from a `git archive` of the commit under test in `~/quad-staging/app` | `quad-api` on 3001 |
+| Hosts | tenant `quad.staging.localhost`, platform `staging.afterclass.localhost` | the public hosts |
+| Secrets | a fresh `SYNTHETIC_SIGNIN_SECRET` in `~/quad-staging/staging.env` (mode 600), read only by the staging unit and the load step; deleted by `down` | never set |
+| Web, edge, tunnel | none: the socket harness talks to the API directly | as deployed |
+
+Commands, on the host: `staging.sh up` (builds the tree if it has no `dist`, refuses any port in use, creates and seeds the database, starts both units, waits for `/readyz`), `staging.sh status`, `staging.sh load <clients> [rate] [seconds]` (`PERFORMANCE.md` §21a), `staging.sh replay` (the replay check on `quad_staging`, `TESTING.md` §5.1) and `staging.sh down` (stops both units, which empties the staging Redis since it keeps nothing on disk, drops `quad_staging`, deletes the secret). Every command refuses production's ports and the Redis default (`STAGING_API_PORT`, `STAGING_REDIS_PORT` move staging); every step logs production's `/readyz`, load average and free memory to `~/quad-staging/reports/health.log` and stops if production is not ready or the load average stays above the core count; reports stay in `~/quad-staging/reports/`. The source goes over first from a checkout: `git archive <ref> | ssh <host> "rm -rf quad-staging/app && mkdir -p quad-staging/app && tar -x -C quad-staging/app && echo <sha> > quad-staging/app/REVISION"`.
+
+What it does not isolate: Postgres itself (same cluster, same WAL and disk, so staging's writes compete with production's commits) and the machine's CPU and memory. Run it when real traffic is near zero. A staging host of its own, with the shape above, is still the target.
+
 ## 7. Production Topology
 | Component | Role |
 | --- | --- |

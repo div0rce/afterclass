@@ -3,6 +3,7 @@
 // Signs in N load-test accounts on one game host, opens one live-updates socket for each, places
 // pixels at a fixed total rate from those accounts, and reports:
 //   - connect success (sockets that reached CanvasSubscribed out of N)
+//   - placement acknowledgement latency p50/p95/p99 (the POST's own answer, accepted placements)
 //   - placement-to-delta latency p50/p95/p99 (each socket's PixelPlaced against the POST it answers)
 //   - server errors (5xx, network failures, socket Error frames, unexpected closes) and refusals (4xx)
 //   - server memory before and after, when the target serves /metrics
@@ -176,6 +177,7 @@ export async function runLoad({ target, clients = 10, rate = 5, durationSec = 10
 
   // Place at `rate` per second in total, each time from a socket whose cooldown has run out.
   const sent = new Map(); // seq -> send time
+  const acks = []; // accepted POSTs: response time minus send time (B06e)
   let placements = 0;
   let accepted = 0;
   const inFlight = [];
@@ -200,6 +202,7 @@ export async function runLoad({ target, clients = 10, rate = 5, durationSec = 10
         const body = json(res.text);
         if (res.status === 201 && typeof body?.seq === 'number') {
           accepted++;
+          acks.push(performance.now() - t0);
           sent.set(body.seq, t0);
           s.readyAt = performance.now() + (body.cooldownMs ?? 0);
         } else {
@@ -223,6 +226,7 @@ export async function runLoad({ target, clients = 10, rate = 5, durationSec = 10
     for (const at of got) latencies.push(at - t0);
   }
   latencies.sort((a, b) => a - b);
+  acks.sort((a, b) => a - b);
   closing = true;
   for (const s of sockets) s.ws.close();
   const memoryAfter = await memory(request, metrics);
@@ -235,6 +239,7 @@ export async function runLoad({ target, clients = 10, rate = 5, durationSec = 10
     durationSec,
     connect: { subscribed, successRate: clients ? Number((subscribed / clients).toFixed(4)) : 0 },
     placements: { sent: placements, accepted, refused },
+    acks: { samples: acks.length, p50ms: ms(quantile(acks, 0.5)), p95ms: ms(quantile(acks, 0.95)), p99ms: ms(quantile(acks, 0.99)) },
     deltas: { samples: latencies.length, missing, p50ms: ms(quantile(latencies, 0.5)), p95ms: ms(quantile(latencies, 0.95)), p99ms: ms(quantile(latencies, 0.99)) },
     errors,
     serverErrors: errors.http5xx + errors.network + errors.socketError + errors.socketClosed,
