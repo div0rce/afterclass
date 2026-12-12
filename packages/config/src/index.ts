@@ -7,3 +7,4 @@ export * from './platform.js';
 export * from './names.js';
 export * from './schools.js';
 export * from './liveops.js';
+export * from './legal.js';

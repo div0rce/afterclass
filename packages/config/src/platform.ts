@@ -52,6 +52,20 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'button', slug: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", week: 6 },
 ];
 
+/** Week 01's release when AFTERCLASS_WEEK1_AT is unset (5 pm ET: after class). Later weeks follow at 7-day steps. */
+export const DEFAULT_WEEK1_AT = '2026-12-01T22:00:00.000Z';
+
+/**
+ * Each game's release instant from Week 01 (AFTERCLASS_WEEK1_AT, else the default): the release
+ * weeks the API measures return across. ponytail: the 7-day steps only; a games-file `releaseAt`
+ * override (apps/web games.ts) is not followed here. Read that file too if an override is ever used.
+ */
+export function releaseSchedule(week1At: string | undefined): Array<{ readonly week: number; readonly releaseAt: Date }> {
+  const parsed = Date.parse(week1At ?? '');
+  const week1 = Number.isNaN(parsed) ? Date.parse(DEFAULT_WEEK1_AT) : parsed;
+  return GAMES.map((g) => ({ week: g.week, releaseAt: new Date(week1 + (g.week - 1) * 7 * 86_400_000) }));
+}
+
 /** A university's own name. Tenant titles name its Quad ("Rutgers Quad"); the platform says "Rutgers". */
 export function universityName(config: Pick<tenant.TenantConfig, 'publicTitle'>): string {
   return config.publicTitle.replace(/\s+Quad$/i, '');

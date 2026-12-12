@@ -26,7 +26,9 @@ import { hashAccessCode, newAccessCode, normalizeAccessCode } from '../security/
  * Paid entry and cash prizes are disabled pending legal review (ADR-0011 §2.7). This is a constant
  * in the code: no request, setting or environment variable can change it, and nothing reads it to
  * take or pay money, because there is no payment code path. Every event is free; a request that
- * names an entry fee or a cash prize other than 0 is refused.
+ * names an entry fee or a cash prize other than 0 is refused. Cash prizes may not be turned on until
+ * the legal gate clears (`CASH_PRIZES_CLEARED` in @quad/config, docs/legal/README.md): the unit
+ * tests fail if this is true while the gate is shut.
  */
 export const PAID_EVENTS_ENABLED = false;
 

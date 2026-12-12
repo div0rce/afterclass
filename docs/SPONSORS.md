@@ -2,7 +2,7 @@
 
 Labelled "Presented by" sponsorship on Afterclass (ADR-0013 §2 item 5, ADR-0015). A slot is one line on a page. While a sponsor's approved placement is in its window the line says **Sponsored · Presented by &lt;sponsor&gt;**. Otherwise it is a **From Afterclass** house line that points at one of our own pages. A slot is never empty and never unlabelled.
 
-Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned list, window states, house lines, contracts), `packages/db/src/platform/sponsors.ts` (storage and counts), `apps/api/src/platform/sponsors.ts` (routes), `apps/web/src/platform/sponsor-line.tsx` + `sponsor.css` (the line), `apps/web/src/platform/desk-sponsors.tsx` (the staff room at `/admin/sponsors`: placements, redeeming codes, the monthly report). Tests: `apps/api/src/platform/sponsors.test.ts`, `apps/api/src/__tests__/platform-sponsors.integration.test.ts`, `apps/api/src/__tests__/platform-coupons.integration.test.ts`, `apps/web/src/platform/sponsor-line.test.tsx`.
+Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned list, window states, house lines, contracts), `packages/db/src/platform/sponsors.ts` (storage and counts), `apps/api/src/platform/sponsors.ts` (routes), `apps/web/src/platform/sponsor-line.tsx` + `sponsor.css` (the line), `apps/web/src/platform/desk-sponsors.tsx` (the staff room at `/admin/sponsors`: placements, redeeming codes, the monthly report). Tests: `apps/api/src/platform/sponsors.test.ts`, `apps/api/src/__tests__/platform-sponsors.integration.test.ts`, `apps/api/src/__tests__/platform-coupons.integration.test.ts`, `apps/web/src/platform/sponsor-line.test.tsx`. The public partners page and media kit (§8): `apps/web/src/platform/partners.tsx` + `partners.css`, tested by `apps/web/src/platform/partners.test.tsx` and `apps/api/src/__tests__/platform-partners.integration.test.ts`.
 
 ## 1. Slots
 
@@ -33,7 +33,7 @@ Clean-room, after the owner's ops pattern: nothing is published until a review s
 - **A required category** from a fixed list (`SPONSOR_CATEGORIES`): food and drink (no alcohol), retail, tech, education, campus clubs, local services, entertainment, fitness, jobs, other.
 - **Never:** alcohol; gambling, betting and real-money wagering; crypto and NFTs; paid loot boxes and paid random rewards. A banned category is refused by name, by the API (`422`) and by the database (`sponsors_category_check`, which lists only the allowed ones). The sponsor's name, notes, the line and the link are also checked for words that point at a banned category ("brewery", "casino", "sportsbook", "bitcoin", …), at creation and again at approval.
 - **The line:** 3 to 140 characters, after "Presented by &lt;name&gt;".
-- **A coupon offer (optional):** 3 to 80 characters, like "Free syrup with any stack". Checked for banned words like the line, and approved with it (§8).
+- **A coupon offer (optional):** 3 to 80 characters, like "Free syrup with any stack". Checked for banned words like the line, and approved with it (§9).
 - **The link:** an `https` address on a named host, no credentials in it.
 - **An image (optional):** only a file of ours under `/sponsors/` (`apps/web/public/sponsors/<name>.png|jpg|webp|svg`, added by a PR). A third-party image URL is refused, so a sponsor's server never sees who looked.
 - No contact details are stored for a sponsor: a business name, its category and staff notes only.
@@ -46,8 +46,8 @@ True counts, aggregate only, in the growth day counters (`daily_counters`, `ANAL
 | --- | --- | --- |
 | `sponsor_view` | The server returned a line to a page (`POST /slots/{slot}`), one per request | The viewer's campus (`''` signed out), key = the placement id, or `house.<id>` for a house line |
 | `sponsor_click` | `GET /api/v1/slots/go/{id}`, counted, then `302` to the sponsor's link (or the house line's page) | The same |
-| `coupon_claim` | A player claimed a new code (§8); asking again for the code they hold is not another | The player's campus, key = the placement id |
-| `coupon_redeem` | An admin marked a code redeemed, the one time it worked (§8) | The campus of the player who claimed it, key = the placement id |
+| `coupon_claim` | A player claimed a new code (§9); asking again for the code they hold is not another | The player's campus, key = the placement id |
+| `coupon_redeem` | An admin marked a code redeemed, the one time it worked (§9) | The campus of the player who claimed it, key = the placement id |
 
 - **Which day.** Each count is filed under the calendar day at the campus of its row, in that campus's time zone (`timeZone` in `packages/config/src/tenants.ts`; a campus that names none, and a signed-out view, use UTC). So 23:30 on 31 December in New Brunswick is December's, though it is already January in UTC. Counts written before coupons shipped used the UTC day for every row.
 
@@ -55,7 +55,7 @@ True counts, aggregate only, in the growth day counters (`daily_counters`, `ANAL
 - A click outside the placement's window (a page left open) goes home, uncounted. A draft's link is `404`.
 - The redirect sends `Referrer-Policy: no-referrer`; the link carries `rel="sponsored noopener noreferrer"`. The sponsor learns nothing about the player or the page.
 - 300 views and 60 clicks an hour per address (`slot-views`, `slot-clicks`); past that, it is a script.
-- Staff see each placement's total views, clicks, codes claimed and codes redeemed, and each house line's views and clicks, in the Sponsors room. A sponsor may be told its totals (§9).
+- Staff see each placement's total views, clicks, codes claimed and codes redeemed, and each house line's views and clicks, in the Sponsors room. A sponsor may be told its totals (§10).
 - A view is the line arriving in the browser, not a guarantee it was looked at; a blocked script is none.
 
 ## 5. Sponsorships are not ads
@@ -78,7 +78,43 @@ The owner can change that in one place: `SPONSOR_LINES_FOR_SUBSCRIBERS` in `pack
 
 `TERMS.md` §8 (Sponsored lines, offers) and `PRIVACY.md` §1, §2, §3, §5 and §6 (aggregate counts, sponsors get no data, images served by us, coupon codes and how long they are kept) describe this, and change with it.
 
-## 8. Coupons
+## 8. Selling it: the partners page and media kit
+
+`/partners` on the platform host (linked from the site footer as "Sponsor us") is the sales page; `/partners/media-kit` is the same offer on one printable page (its print stylesheet drops the site around it). Both are public and read only real counts. The owner does the outreach and signs every agreement; the page only describes the offer and links to **hello@afterclass.lol**.
+
+### 8.1 Tiers
+
+Per month, billed by invoice. Nothing is sold through Stripe and no card is taken on the site. Each tier is built only from the two slots in §1 and is staffed through the normal pipeline (§2): a tier buys placements, never a number of views. The list lives in `SPONSOR_TIERS` (`@quad/core`); the page reads it.
+
+| Tier | A month | What it is, in placements |
+| --- | --- | --- |
+| Event | $99 | One `event` placement at one campus for the event's run. Name, line, link. Totals when it ends |
+| Campus | $249 | A `game` placement at one campus for the month, plus up to two `event` placements there. Optional image (§3). Totals every month |
+| Founding | $499 | A `game` placement for every campus (the operator's to make, and a second operator account's to approve under the two-person rule, §2) for the month, so signed-out visitors see it too, plus an `event` placement on every event at the sponsor's campus. Optional image. Totals every month |
+
+When two placements share a slot, each view picks one at random (§1); the page says so, and a sponsor's totals are its own placement's.
+
+### 8.2 The media kit numbers
+
+`GET /api/v1/partners/kit` (`API.md`), every campus together, load-test accounts left out (`realPlayer`, `ops_*` views):
+
+| Figure | Read from |
+| --- | --- |
+| Players | Real accounts with any `game_participation` row |
+| Weekly actives | Real accounts with a `game_days` row in the last 7 UTC days |
+| Play days | Real `game_days` rows in the last 30 UTC days (one player, one game, one day) |
+| Slot views, slot clicks | `sponsor_view`, `sponsor_click` in `ops_daily_counters`, last 30 UTC days, sponsor and house lines together |
+
+- **Small-number floor.** Any figure under `MEDIA_KIT_FLOOR` (50) leaves the server as `{under: 50}` and shows as "under 50"; the page says why. The precise small count never reaches the browser. Never rounded up, padded or projected.
+- One database read serves every request for 10 minutes (`Cache-Control: public, max-age=600`), 120 requests a minute per address.
+- No school, day or line is broken out, so nothing on the page is about one player or one sponsor.
+
+- **`SPONSOR-INV-6`** Every media kit figure is a real count from the tables above, with load-test accounts left out, and any figure under the floor is sent only as "under the floor". Tested (`platform-partners.integration.test.ts`, `sponsors.test.ts`, `partners.test.tsx`).
+- **`SPONSOR-INV-7`** The tiers name only placements the slots support, per month by invoice, with no promised reach. Tested.
+
+The business test this page serves is `B-01` in `EXPERIMENTS.md`.
+
+## 9. Coupons
 
 A placement may carry a **coupon offer**, written into the draft and approved with it by the second admin, like the rest of the placement. It cannot be added later: end the placement and write a new one.
 
@@ -91,7 +127,7 @@ A placement may carry a **coupon offer**, written into the draft and approved wi
 - A load-test account can claim (so a load run exercises it) but adds no `coupon_claim` or `coupon_redeem`.
 - No cap on codes per offer and no "codes left" count: nothing is scarce that is not, and no number is shown that is not counted (ADR-0015).
 
-## 9. The monthly sponsor report
+## 10. The monthly sponsor report
 
 `GET /api/v1/staff/sponsor-report` (admins; `?months=1..36`, default 12) and the **Monthly report** in the Sponsors room, with a **Download CSV** link (`&format=csv`, the same rows). One row per sponsor per month: views, clicks, codes claimed, codes redeemed.
 

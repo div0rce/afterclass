@@ -1,5 +1,6 @@
 // @quad/core — growth measurement: the campaign tags a visitor arrives with, and the staff Growth
 // report's shape (docs/ANALYTICS.md §13). Aggregate only: no field here names a visitor or a player.
+import type { ActiveCounts, Mrr, ReleaseReturn } from './activity.js';
 
 /**
  * Where a player can share their invite link from: the invite room, the last onboarding step, and
@@ -116,4 +117,10 @@ export interface StaffGrowthResponse {
     readonly referred: Returns;
     readonly organic: Returns;
   };
+  /** Active players on the campus clock (§13.5). */
+  readonly activity: ActiveCounts;
+  /** Return from one release week to the next, newest first (§13.6). */
+  readonly releaseReturns: readonly ReleaseReturn[];
+  /** Contracted monthly recurring revenue from Afterclass+ (§13.7). Staff only, like the whole report. */
+  readonly revenue: Mrr;
 }

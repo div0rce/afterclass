@@ -8,7 +8,7 @@
 // Views and clicks are aggregate day counts in daily_counters (metric sponsor_view / sponsor_click, key
 // the placement id). Who saw or clicked is never stored, and a load-test account adds nothing.
 //
-// Coupons (§8): a placement may carry an offer; a player claims one code for it, unique everywhere.
+// Coupons (§9): a placement may carry an offer; a player claims one code for it, unique everywhere.
 // A code is redeemed once, by one conditional UPDATE (`redeemed_at IS NULL`), so two redemptions racing
 // cannot both win. Claims and redemptions are day counts too (coupon_claim / coupon_redeem).
 import { randomInt } from 'node:crypto';

@@ -242,7 +242,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ state: 'ended' });
     });
 
-    // ---- Coupons (docs/SPONSORS.md §8) ----
+    // ---- Coupons (docs/SPONSORS.md §9) ----
 
     app.post('/api/v1/slots/coupon/:id', claims, async (request, reply) => {
       const account = requireAccount(request, reply);

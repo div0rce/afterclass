@@ -1,4 +1,4 @@
-// Sponsor coupons and the monthly sponsor report (docs/SPONSORS.md §8, §9): one code per player per
+// Sponsor coupons and the monthly sponsor report (docs/SPONSORS.md §9, §10): one code per player per
 // offer, single-use redemption enforced by the database, and a report that is exactly the day counters.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';

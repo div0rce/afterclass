@@ -90,7 +90,7 @@ export const SLOT_VIEW_METRIC = 'sponsor_view';
 export const SLOT_CLICK_METRIC = 'sponsor_click';
 export const houseKey = (id: string): string => `house.${id}`;
 
-/** Coupons (docs/SPONSORS.md §8): codes claimed and redeemed, per placement per day, at the player's campus. */
+/** Coupons (docs/SPONSORS.md §9): codes claimed and redeemed, per placement per day, at the player's campus. */
 export const COUPON_CLAIM_METRIC = 'coupon_claim';
 export const COUPON_REDEEM_METRIC = 'coupon_redeem';
 /** Every metric the monthly sponsor report adds up. */
@@ -235,4 +235,93 @@ export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
   const lines = ['month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed'];
   for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed].join(','));
   return `${lines.join('\r\n')}\r\n`;
+}
+
+// ---- Partners page and media kit (docs/SPONSORS.md §8) ----
+
+/**
+ * What a sponsor can buy, built only from what the slots above can do. Prices are per month, billed
+ * by invoice: nothing here goes through Stripe. A tier promises placements, never a number of views.
+ */
+export const SPONSOR_TIERS = [
+  {
+    id: 'event',
+    name: 'Event',
+    monthlyUsd: 99,
+    includes: [
+      'A "Presented by" line on one campus event page for the event\'s run, seen by signed-in players at that campus',
+      'Your name, a line of up to 140 characters and a link to your site',
+      'Your true view and click totals for the line when it ends',
+    ],
+  },
+  {
+    id: 'campus',
+    name: 'Campus',
+    monthlyUsd: 249,
+    includes: [
+      'A "Presented by" line on the weekly game card, the first thing on the homepage, for signed-in players at your campus, all month',
+      'The same line on up to two campus event pages that month',
+      'Your logo on the line, as a file we host',
+      'Your true view and click totals every month',
+    ],
+  },
+  {
+    id: 'founding',
+    name: 'Founding',
+    monthlyUsd: 499,
+    includes: [
+      'A "Presented by" line on the weekly game card for every visitor, signed in or not, all month',
+      'The same line on every event page at your campus that month',
+      'Your logo on the line, as a file we host',
+      'Your true view and click totals every month',
+    ],
+  },
+] as const;
+
+/** Below this, the media kit says "under N" instead of a number. Small counts are noisy and can point at people. */
+export const MEDIA_KIT_FLOOR = 50;
+
+/** One number in the media kit: exact, or only that it is under the floor. */
+export type KitFigure = { readonly exact: number } | { readonly under: number };
+
+/** The small-number policy, applied on the server so a precise small count never leaves it. */
+export const kitFigure = (n: number, floor: number = MEDIA_KIT_FLOOR): KitFigure => (n < floor ? { under: floor } : { exact: n });
+
+/** GET /api/v1/partners/kit: public and cached. Every figure is a real count (SPONSORS.md §8). */
+export interface MediaKitResponse {
+  /** When the counts were read. */
+  readonly asOf: string;
+  readonly floor: number;
+  /** The window, in UTC days, that play days and slot counts cover. */
+  readonly windowDays: number;
+  /** Real (not load-test) accounts that have played at least once. */
+  readonly players: KitFigure;
+  /** Real accounts that played on at least one of the last 7 UTC days. */
+  readonly weeklyActives: KitFigure;
+  /** Player-days of play in the window: one player playing one game on one day is one. */
+  readonly playDays: KitFigure;
+  /** Slot lines shown and followed in the window, sponsor and house lines together. */
+  readonly slotViews: KitFigure;
+  readonly slotClicks: KitFigure;
+}
+
+export const MEDIA_KIT_WINDOW_DAYS = 30;
+
+export type MediaKitCounts = { readonly [K in 'players' | 'weeklyActives' | 'playDays' | 'slotViews' | 'slotClicks']: number };
+
+/** The first UTC day of the last `days` days, today included. */
+export const daysBack = (now: Date, days: number): string => new Date(now.getTime() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+
+/** The public media kit from raw counts, with every figure under the floor. */
+export function mediaKitFrom(counts: MediaKitCounts, asOf: Date, floor: number = MEDIA_KIT_FLOOR): MediaKitResponse {
+  return {
+    asOf: asOf.toISOString(),
+    floor,
+    windowDays: MEDIA_KIT_WINDOW_DAYS,
+    players: kitFigure(counts.players, floor),
+    weeklyActives: kitFigure(counts.weeklyActives, floor),
+    playDays: kitFigure(counts.playDays, floor),
+    slotViews: kitFigure(counts.slotViews, floor),
+    slotClicks: kitFigure(counts.slotClicks, floor),
+  };
 }
