@@ -24,6 +24,8 @@ Structured (JSON) logs with: timestamp, level, service, **request/correlation id
 ## 5. Metrics Model
 Counters/gauges/histograms per tenant/canvas where relevant: placement rate, current cooldown + load score, WS connection counts + fan-out latency, projection lag, error/rejection rates (incl. `COOLDOWN_ACTIVE`/`RATE_LIMITED`), queue depths, job health, latency histograms for `B01–B14`.
 
+**Placement group commit** (`PERFORMANCE.md` §21c, only with `QUAD_PLACE_BATCH=on`; no canvas label, so cardinality stays fixed): `quad_place_batch_size` (histogram, placements per batch), `quad_place_queue_wait_seconds` (enqueue to batch start), `quad_place_batch_lock_wait_seconds` (asking for a connection to holding the canvas lock), `quad_place_batch_tx_seconds` (holding the lock before COMMIT), `quad_place_batch_commit_seconds` (the COMMIT, i.e. the WAL flush), `quad_place_queue_depth` (gauge, all canvases), `quad_place_rejected_total{reason="queue_full"|"queue_timeout"}` and `quad_place_batch_failures_total`. A batch slower than 500 ms, and every failed batch, is logged with its size and timings. Watch failures, rejections and the replay check daily for the first four weeks on.
+
 ## 6. Tracing Model
 Distributed traces spanning the request/command lifecycle (`BACKEND.md` §5), resolve→authn→authz→validate→cooldown→append→projection→publish, with the correlation id, to locate latency and failures. Traces carry no `DC3`.
 

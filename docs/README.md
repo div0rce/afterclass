@@ -109,4 +109,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0016-course-guilds.md](adr/0016-course-guilds.md): ADR-0016: Opt-in Course Guilds
 - [0017-repository-structure.md](adr/0017-repository-structure.md): ADR-0017: Repository Structure (public platform, private ops)
 - [0018-break-aware-release-schedule.md](adr/0018-break-aware-release-schedule.md): ADR-0018: A Break-Aware Release Schedule, and One Alert per Release
+- [0019-placement-group-commit.md](adr/0019-placement-group-commit.md): ADR-0019: Group Commit for Placements by Application Micro-Batching
 - [0020-money-gates.md](adr/0020-money-gates.md): ADR-0020: Money Gates (monetization stage gates as code)

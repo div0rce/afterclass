@@ -6,6 +6,7 @@ import { AuthService } from '../auth/auth-service.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryVerificationStore } from '../auth/verification-store.js';
 import { NullMailTransport } from '../auth/mail.js';
+import { batched } from './batch-env.js';
 import { DATABASE_URL } from './test-database.js';
 
 const prisma = createPrismaClient({ connectionString: DATABASE_URL });
@@ -49,7 +50,7 @@ async function build(
     sessionTtlSeconds: 3600,
   });
   const app = await buildApp({
-    placement: { repo, cooldownMs: 0, now: () => new Date(), bus: new InMemoryRealtimeBus() },
+    placement: batched({ repo, cooldownMs: 0, now: () => new Date(), bus: new InMemoryRealtimeBus() }),
     auth: { sessionStore: sessions, service, cookieSecure: false },
     ...(over.authRateLimit ? { authRateLimit: over.authRateLimit } : {}),
     ...(over.trustProxy !== undefined ? { trustProxy: over.trustProxy } : {}),

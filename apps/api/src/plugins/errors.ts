@@ -12,9 +12,11 @@ function buildError(code: dto.ErrorCode, message: string, requestId: string): dt
 
 // The database was too busy to answer in time: an interactive transaction timed out or could not
 // start (Prisma P2028), the pool had no free connection (P2024), a write conflict or deadlock
-// (P2034, 40P01), or Postgres cancelled a lock wait or statement (55P03, 57014). Nothing was
+// (P2034, 40P01), or Postgres cancelled a lock wait or statement (55P03, 57014). Or a placement was
+// shed by the group-commit queue before it was attempted: its canvas queue was full, it waited past
+// the queue timeout, or the process is shutting down (docs/PERFORMANCE.md §21c). Nothing was
 // written; the same request (same Idempotency-Key) can be sent again.
-const BUSY = new Set(['P2024', 'P2028', 'P2034', '40P01', '55P03', '57014']);
+const BUSY = new Set(['P2024', 'P2028', 'P2034', '40P01', '55P03', '57014', 'PLACE_QUEUE_FULL', 'PLACE_QUEUE_TIMEOUT', 'PLACE_QUEUE_CLOSED']);
 export function isBusy(error: unknown): boolean {
   for (let e = error as { code?: unknown; cause?: unknown } | undefined, depth = 0; e && depth < 4; e = e.cause as typeof e, depth += 1) {
     if (typeof e.code === 'string' && BUSY.has(e.code)) return true;

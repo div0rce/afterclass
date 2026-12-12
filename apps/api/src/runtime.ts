@@ -3,6 +3,7 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { Redis } from 'ioredis';
 import { cooldown } from '@quad/core';
+import { placementBatchConfig } from '@quad/config';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus, RedisRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { AuthService } from './auth/auth-service.js';
@@ -21,7 +22,7 @@ import type { Payments } from './platform/platform.js';
 import { RedisRateLimiter } from './rate-limit/rate-limiter.js';
 import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
-import type { PlacementDeps } from './services/placement.js';
+import { placementBatcher, type PlacementDeps } from './services/placement.js';
 import { RedisRateCounter, type RateCounter } from './services/rate-counter.js';
 import { ucomputeFromEnv } from './services/ucompute.js';
 import { redactingLogger } from './security/redact.js';
@@ -180,6 +181,8 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   // The keyring for third-party secrets at rest (docs/SECURITY.md §17a). Nothing stores one yet; it is
   // read here so a malformed SECRETS_KEYRING stops the API at boot, not at the first token it writes.
   keyringFromEnv(process.env);
+  // Group commit for placements (docs/PERFORMANCE.md §21c). Read here so a bad value stops boot.
+  const placeBatch = placementBatchConfig(process.env);
   let placement: PlacementDeps | undefined;
   let bus: RealtimeBus | undefined;
   let sessionStore: SessionStore | undefined;
@@ -241,6 +244,10 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
         : {}),
       ...(rateCounter ? { rateCounter } : {}),
     };
+    if (placeBatch.enabled) {
+      const base = placement;
+      placement = { ...base, batch: placementBatcher(base, placeBatch, (message, detail) => void process.stderr.write(`[placement] ${message} ${JSON.stringify(detail, (_k, v: unknown) => (v instanceof Error ? v.message : v))}\n`)) };
+    }
     // Server-side sessions (Redis where available). The verification front-door that issues
     // sessions is a follow-on; until then this validates sessions only (none exist yet → 401).
     if (REDIS_URL) {

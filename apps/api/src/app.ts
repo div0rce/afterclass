@@ -317,6 +317,12 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const placement: PlacementDeps = live
       ? { ...judged, onPlaced: (p) => recordPlay(live, { tenantId: p.tenantId, userId: p.userId, gameId: 'quad', instanceId: p.canvasId, key: `quad:${p.canvasId}:${p.seq}`, score: 1, at: p.at }) }
       : judged;
+    const batch = opts.placement.batch;
+    if (batch) {
+      metrics.addSection(() => batch.metrics());
+      // Placements already queued are written and answered before the process lets go of the database.
+      app.addHook('onClose', () => batch.close());
+    }
     await app.register(makePixelRoutes(placement, placementRateLimit));
     const game = createGame({
       placement,

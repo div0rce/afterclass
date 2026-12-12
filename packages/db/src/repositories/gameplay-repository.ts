@@ -6,7 +6,7 @@
 // `decide` callback (the pure rules in @quad/core, called by apps/api) and writes what it answers.
 // So a battery can never be overdrawn, a power-up never spent twice and a shield never raised over
 // another by two requests that race: on one canvas they run one after the other.
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from '../platform/shared.js';
 import { isUniqueViolation, realPlayer } from '../platform/shared.js';
 
@@ -279,6 +279,184 @@ function noteOf(payload: unknown): PlacementNote {
   return g && typeof g === 'object' ? (g as PlacementNote) : {};
 }
 
+/** True when a stored placement is the one this request describes (same player, same target, same color, same kind). */
+function samePlacement(stored: StoredPlacement, input: PlaceInput): boolean {
+  const first = stored.cells[0];
+  if (!first || stored.actorUserId !== input.actorUserId || first.color !== input.color) return false;
+  const burst = (stored.note.burst ?? 0) > 0;
+  const at = burst ? stored.note.at : ([first.x, first.y] as const);
+  return burst === input.burst && at?.[0] === input.x && at[1] === input.y;
+}
+
+// ---- Group commit (docs/PERFORMANCE.md §21c, ADR-0019) ---------------------------------------------
+
+/** One placement in a batch: what was asked, and the rules' verdict on the facts the batch hands it. */
+export interface BatchItem<R> {
+  readonly input: PlaceInput;
+  readonly decide: (facts: GameFacts) => PlaceWrite | R;
+}
+
+/** A placement's own answer in a batch. `error`: its `decide` threw; the others were not affected. */
+export type BatchOutcome<R> = PlaceResult<R> | { readonly kind: 'error'; readonly error: unknown };
+
+/** What a batch reads under the canvas lock before deciding, once for the whole batch. */
+export interface BatchBase {
+  readonly now: Date;
+  readonly canvas: GameCanvasRow | null;
+  readonly shields: readonly ShieldRow[];
+  readonly events: readonly GameEventRow[];
+  /** Stored state of the batch's players (absent: never placed here). */
+  readonly states: ReadonlyMap<string, PlayerStateRow>;
+  readonly rallies: ReadonlyMap<string, { readonly startsAt: Date; readonly expiresAt: Date }>;
+  /** The canvas's last sequence number. */
+  readonly seq: number;
+  /** What each of the batch's keys already names: a placement, or a command that is not one. */
+  readonly keys: ReadonlyMap<string, StoredPlacement | 'other'>;
+}
+
+/** One PixelPlaced to append. `prevColor` undefined: the batch paints the cell for the first time, so its stored colour is the previous one. */
+export interface BatchEvent {
+  readonly item: number;
+  readonly actorUserId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly color: number;
+  readonly seq: number;
+  readonly prevColor: number | undefined;
+  /** A Burst's other cell: the seq of its command's first cell. Null on a command's first cell. */
+  readonly burstOf: number | null;
+  readonly note: PlacementNote;
+}
+
+export interface BatchFold<R> {
+  readonly results: Array<BatchOutcome<R>>;
+  /** In seq order. */
+  readonly events: readonly BatchEvent[];
+  /** Each player's state after their last placement in the batch. */
+  readonly states: ReadonlyMap<string, PlayerStateRow>;
+}
+
+/** A state as re-reading the row `saveState` writes would give it back. */
+export const asStored = (s: PlayerStateRow): PlayerStateRow =>
+  toState({ refills: s.refills.map(([from, until]) => [from, until]), spentAt: s.spentAt, placements: s.placements, powerups: [...s.powerups], freeAt: s.freeAt, supplyEventId: s.supplyEventId });
+
+/**
+ * The pure middle of a batch: each placement decided in arrival order, as one at a time would be.
+ * A player's facts carry their earlier placements in the batch, as a re-read would; a key is taken
+ * only by an accepted placement; seqs follow arrival order; a cell painted twice chains its previous
+ * colours. Nothing is written here, so a `decide` that throws fails only its own item.
+ */
+export function foldBatch<R extends { readonly ok: false }>(base: BatchBase, items: ReadonlyArray<BatchItem<R>>): BatchFold<R> {
+  const results: Array<BatchOutcome<R>> = [];
+  const events: BatchEvent[] = [];
+  const states = new Map<string, PlayerStateRow>();
+  const taken = new Map<string, StoredPlacement>();
+  const painted = new Map<string, number>();
+  let seq = base.seq;
+  const canvas = base.canvas?.status === 'active' ? base.canvas : null;
+  items.forEach(({ input, decide }, item) => {
+    const prior = taken.get(input.idempotencyKey) ?? base.keys.get(input.idempotencyKey);
+    if (prior === 'other') return void results.push({ kind: 'idempotency_conflict' });
+    if (prior) return void results.push(samePlacement(prior, input) ? { kind: 'duplicate', placement: prior } : { kind: 'idempotency_conflict' });
+    if (!canvas) return void results.push({ kind: 'inactive' });
+    const { actorUserId, color } = input;
+    const facts: GameFacts = {
+      now: base.now, canvas, state: states.get(actorUserId) ?? base.states.get(actorUserId) ?? null,
+      rally: base.rallies.get(actorUserId) ?? null, shields: base.shields, events: base.events,
+    };
+    let verdict: PlaceWrite | R;
+    try {
+      verdict = decide(facts);
+    } catch (error) {
+      return void results.push({ kind: 'error', error });
+    }
+    if (!verdict.ok) return void results.push({ kind: 'refused', refusal: verdict });
+    const { note } = verdict;
+    const first = seq + 1;
+    const cells = verdict.cells.map(({ x, y }): PlacedCell => {
+      seq += 1;
+      events.push({ item, actorUserId, x, y, color, seq, prevColor: painted.get(`${x},${y}`), burstOf: seq === first ? null : first, note });
+      painted.set(`${x},${y}`, color);
+      return { x, y, color, seq, placedAt: base.now };
+    });
+    const placement: StoredPlacement = { actorUserId, cells, note };
+    taken.set(input.idempotencyKey, placement);
+    states.set(actorUserId, asStored(verdict.state));
+    results.push({ kind: 'placed', placement, facts, state: verdict.state });
+  });
+  return { results, events, states };
+}
+
+/** Where a batch's time went: waiting for the canvas lock (pool and BEGIN included), holding it until COMMIT, and the COMMIT itself. */
+export interface BatchTiming {
+  readonly lockWaitMs: number;
+  readonly bodyMs: number;
+  readonly commitMs: number;
+}
+
+const epochMs = (d: Date | null): number | null => (d === null ? null : d.getTime());
+
+/** Epoch milliseconds (a JSON number or a parameter) to the UTC `timestamp(3)` Prisma stores. */
+const STAMP = (expr: Prisma.Sql): Prisma.Sql => Prisma.sql`(to_timestamp(${expr}::float8 / 1000) AT TIME ZONE 'UTC')`;
+
+/**
+ * A batch's writes, a few statements whatever its size: every command's first event (their keys
+ * are the commands'), then a Burst's other cells (keyed by their first event's id, as `place` keys
+ * them), the projection with one row per cell (the highest seq: Postgres refuses to update one row
+ * twice in a statement, and the projection is the last writer anyway), and one state row per player.
+ */
+async function appendBatch<R>(tx: Tx, tenantId: string, canvasId: string, items: ReadonlyArray<BatchItem<R>>, fold: BatchFold<R>, now: Date): Promise<void> {
+  const { events } = fold;
+  const painted = [...new Map(events.filter((e) => e.prevColor === undefined).map((e) => [`${e.x},${e.y}`, e])).values()];
+  const stored = painted.length === 0 ? [] : await tx.$queryRaw<Array<{ x: number; y: number; color: number }>>`
+    SELECT p.x, p.y, p.color FROM pixels p JOIN unnest(${painted.map((e) => e.x)}::int[], ${painted.map((e) => e.y)}::int[]) AS c(x, y) ON p.x = c.x AND p.y = c.y
+    WHERE p.canvas_id = ${canvasId}`;
+  const was = new Map(stored.map((p) => [`${p.x},${p.y}`, p.color]));
+  const row = (e: BatchEvent, idempotencyKey: string, payload: object | undefined) => ({
+    tenantId, canvasId, actorUserId: e.actorUserId, type: 'PixelPlaced', seq: e.seq, x: e.x, y: e.y, newColor: e.color, schemaVersion: 1,
+    prevColor: e.prevColor === undefined ? (was.get(`${e.x},${e.y}`) ?? null) : e.prevColor,
+    // The database clock the batch was judged by, as `place` stamps its events.
+    createdAt: now, idempotencyKey,
+    ...(payload ? { payload } : {}),
+    ...(e.burstOf === null ? {} : { burstOf: e.burstOf }),
+  });
+  const ids = new Map<number, string>();
+  const heads = events.filter((e) => e.burstOf === null);
+  if (heads.length > 0) {
+    const created = await tx.pixelEvent.createManyAndReturn({
+      data: heads.map((e) => row(e, items[e.item]?.input.idempotencyKey ?? '', Object.keys(e.note).length > 0 ? { g: e.note } : undefined)),
+      select: { id: true, seq: true },
+    });
+    for (const c of created) ids.set(c.seq, c.id);
+  }
+  const tails = events.filter((e) => e.burstOf !== null);
+  if (tails.length > 0) {
+    const created = await tx.pixelEvent.createManyAndReturn({
+      data: tails.map((e) => row(e, `burst:${ids.get(e.burstOf ?? 0) ?? ''}:${e.seq - (e.burstOf ?? 0)}`, { g: { burstOf: e.burstOf } })),
+      select: { id: true, seq: true },
+    });
+    for (const c of created) ids.set(c.seq, c.id);
+  }
+  if (ids.size !== events.length) throw new Error('A placement batch appended a different number of events than it decided.');
+  const cells = [...new Map(events.map((e) => [`${e.x},${e.y}`, { x: e.x, y: e.y, color: e.color, owner: e.actorUserId, event: ids.get(e.seq), seq: e.seq }])).values()];
+  if (cells.length > 0) {
+    await tx.$executeRaw`
+      INSERT INTO pixels (tenant_id, canvas_id, x, y, color, owner_user_id, last_event_id, seq, placed_at)
+      SELECT ${tenantId}, ${canvasId}, t.x, t.y, t.color, t.owner, t.event, t.seq, ${STAMP(Prisma.sql`${now.getTime()}`)}
+      FROM jsonb_to_recordset(${JSON.stringify(cells)}::jsonb) AS t(x int, y int, color int, owner text, event text, seq int)
+      ON CONFLICT (canvas_id, x, y) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, color = EXCLUDED.color, owner_user_id = EXCLUDED.owner_user_id,
+        last_event_id = EXCLUDED.last_event_id, seq = EXCLUDED.seq, placed_at = EXCLUDED.placed_at`;
+  }
+  const players = [...fold.states].map(([u, s]) => ({ u, r: s.refills, s: epochMs(s.spentAt), n: s.placements, p: s.powerups, f: epochMs(s.freeAt), e: s.supplyEventId }));
+  await tx.$executeRaw`
+    INSERT INTO quad_player_state (canvas_id, user_id, tenant_id, refills, spent_at, placements, powerups, free_at, supply_event_id, updated_at)
+    SELECT ${canvasId}, t.u, ${tenantId}, t.r, ${STAMP(Prisma.sql`t.s`)}, t.n,
+      ARRAY(SELECT v FROM jsonb_array_elements_text(t.p) WITH ORDINALITY AS a(v, i) ORDER BY i), ${STAMP(Prisma.sql`t.f`)}, t.e, now()
+    FROM jsonb_to_recordset(${JSON.stringify(players)}::jsonb) AS t(u text, r jsonb, s float8, n int, p jsonb, f float8, e text)
+    ON CONFLICT (canvas_id, user_id) DO UPDATE SET refills = EXCLUDED.refills, spent_at = EXCLUDED.spent_at, placements = EXCLUDED.placements,
+      powerups = EXCLUDED.powerups, free_at = EXCLUDED.free_at, supply_event_id = EXCLUDED.supply_event_id, updated_at = EXCLUDED.updated_at`;
+}
+
 export function createGameplayRepository(db: Db) {
   /** The placement a key already made, with every cell of a Burst. Null when the key is unused or is not a placement. */
   async function findPlacement(conn: Conn, tenantId: string, idempotencyKey: string): Promise<StoredPlacement | null> {
@@ -301,15 +479,6 @@ export function createGameplayRepository(db: Db) {
       cells: [cell, ...rest.flatMap((e) => (e.x !== null && e.y !== null && e.newColor !== null ? [{ x: e.x, y: e.y, color: e.newColor, seq: e.seq, placedAt: e.createdAt }] : []))],
       note,
     };
-  }
-
-  /** True when a stored placement is the one this request describes (same player, same target, same color, same kind). */
-  function samePlacement(stored: StoredPlacement, input: PlaceInput): boolean {
-    const first = stored.cells[0];
-    if (!first || stored.actorUserId !== input.actorUserId || first.color !== input.color) return false;
-    const burst = (stored.note.burst ?? 0) > 0;
-    const at = burst ? stored.note.at : ([first.x, first.y] as const);
-    return burst === input.burst && at?.[0] === input.x && at[1] === input.y;
   }
 
   return {
@@ -379,6 +548,61 @@ export function createGameplayRepository(db: Db) {
         await saveState(tx, tenantId, canvasId, actorUserId, verdict.state);
         return { kind: 'placed', placement: { actorUserId, cells, note: verdict.note }, facts, state: verdict.state };
       });
+    },
+
+    /**
+     * Group commit: several placements on ONE canvas in one transaction under the same canvas lock,
+     * so one WAL flush serves them all (docs/PERFORMANCE.md §21c, ADR-0019). Each is decided in
+     * arrival order on facts that include the batch's earlier placements (`foldBatch`), so the
+     * result is what `place` one at a time in that order would give, apart from sharing one database
+     * clock. `results[i]` answers `items[i]`. A failed transaction rejects, and nothing is written.
+     */
+    async placeBatch<R extends { readonly ok: false }>(items: ReadonlyArray<BatchItem<R>>, look: Lookback, onTiming?: (t: BatchTiming) => void): Promise<Array<BatchOutcome<R>>> {
+      const head = items[0]?.input;
+      if (!head) return [];
+      const { tenantId, canvasId } = head;
+      if (items.some((i) => i.input.canvasId !== canvasId || i.input.tenantId !== tenantId)) throw new Error('A placement batch must be one canvas of one tenant.');
+      const keys = [...new Set(items.map((i) => i.input.idempotencyKey))];
+      const users = [...new Set(items.map((i) => i.input.actorUserId))];
+      const begun = performance.now();
+      let locked = begun;
+      let written = begun;
+      const results = await db.$transaction(async (tx): Promise<Array<BatchOutcome<R>>> => {
+        await lockCanvas(tx, canvasId);
+        locked = performance.now();
+        // Every read below is of state other commands write under this lock, so it is read under it.
+        const [usedEvents, usedPowerups] = await Promise.all([
+          tx.pixelEvent.findMany({ where: { tenantId, idempotencyKey: { in: keys } }, select: { idempotencyKey: true } }),
+          tx.quadPowerupUse.findMany({ where: { tenantId, idempotencyKey: { in: keys } }, select: { idempotencyKey: true } }),
+        ]);
+        const used = new Map<string, StoredPlacement | 'other'>(usedPowerups.map((u) => [u.idempotencyKey, 'other']));
+        // ponytail: a reused key is a client retry, rare; read each one in full. Batch it if retries ever crowd a batch.
+        for (const { idempotencyKey } of usedEvents) used.set(idempotencyKey, (await findPlacement(tx, tenantId, idempotencyKey)) ?? 'other');
+        const now = await dbNow(tx);
+        const [canvas, states, rallies, shields, events, last] = await Promise.all([
+          tx.canvas.findUnique({ where: { id: canvasId }, select: { id: true, tenantId: true, status: true, width: true, height: true, endsAt: true } }),
+          tx.quadPlayerState.findMany({ where: { canvasId, userId: { in: users } }, select: { userId: true, ...STATE_SELECT } }),
+          tx.gameBuff.findMany({
+            where: { userId: { in: users }, gameId: 'quad', instanceId: canvasId, kind: 'rally', startsAt: { lte: now }, expiresAt: { gt: now } },
+            orderBy: { expiresAt: 'asc' },
+            select: { userId: true, startsAt: true, expiresAt: true },
+          }),
+          tx.quadShield.findMany({ where: { canvasId, endsAt: { gt: new Date(now.getTime() - look.shieldMs) } }, select: SHIELD_SELECT }),
+          tx.quadEvent.findMany({ where: { canvasId, cancelledAt: null, endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, select: EVENT_SELECT }),
+          tx.pixelEvent.findFirst({ where: { canvasId }, orderBy: { seq: 'desc' }, select: { seq: true } }),
+        ]);
+        const fold = foldBatch<R>({
+          now, canvas, shields, events: events.map(toEvent), seq: last?.seq ?? 0, keys: used,
+          states: new Map(states.map((s) => [s.userId, toState(s)])),
+          // Ascending by expiry, so the last one written per player is the latest, as `readFacts` picks.
+          rallies: new Map(rallies.map((r) => [r.userId, { startsAt: r.startsAt, expiresAt: r.expiresAt }])),
+        }, items);
+        if (fold.states.size > 0) await appendBatch(tx, tenantId, canvasId, items, fold, now);
+        written = performance.now();
+        return fold.results;
+      });
+      onTiming?.({ lockWaitMs: locked - begun, bodyMs: written - locked, commitMs: performance.now() - written });
+      return results;
     },
 
     /** Spend a power-up that is its own command (Second Wind, Shield). Same lock, same replay rule as a placement. */

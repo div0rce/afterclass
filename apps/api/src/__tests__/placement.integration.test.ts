@@ -8,14 +8,16 @@ import { cooldownStatus, placePixel } from '../services/placement.js';
 import type { PlacementDeps } from '../services/placement.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryRateCounter } from '../services/rate-counter.js';
+import { batched } from './batch-env.js';
 import { DATABASE_URL } from './test-database.js';
 
 // Requires the local Docker Compose Postgres, migrated (see vitest.integration.config.ts).
 const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 const repo = createPlacementRepository(prisma);
 
-function deps(cooldownMs = 0, now: () => Date = () => new Date()): PlacementDeps {
-  return { repo, cooldownMs, now, bus: new InMemoryRealtimeBus() };
+// `extra` goes in before the batcher is made: a batcher announces with the deps it was made from.
+function deps(cooldownMs = 0, now: () => Date = () => new Date(), extra: Partial<PlacementDeps> = {}): PlacementDeps {
+  return batched({ repo, cooldownMs, now, bus: new InMemoryRealtimeBus(), ...extra });
 }
 
 async function reset(): Promise<void> {
@@ -182,7 +184,7 @@ describe('placement service', () => {
     const userB = await prisma.user.create({ data: { email: 'dynb@example.edu', publicHandle: 'dynb', status: 'active' } });
     await prisma.membership.create({ data: { tenantId: s.tenantId, userId: userB.id, role: 'participant', status: 'active' } });
     const t = { id: s.tenantId, palette: 'default' };
-    const dyn = { ...deps(0), dynamicCooldown: { minMs: 0, maxMs: 1000, saturationRatePerMin: 2 } };
+    const dyn = deps(0, undefined, { dynamicCooldown: { minMs: 0, maxMs: 1000, saturationRatePerMin: 2 } });
 
     // First placement: no recent activity → the cooldown floor.
     const r1 = await placePixel(dyn, principal(s), t, { x: 0, y: 0, color: 1, idempotencyKey: 'dc1' });
@@ -203,7 +205,7 @@ describe('placement service', () => {
     await prisma.membership.create({ data: { tenantId: s.tenantId, userId: userB.id, role: 'participant', status: 'active' } });
     const t = { id: s.tenantId, palette: 'default' };
     const counter = new InMemoryRateCounter(60);
-    const dyn = { ...deps(0), dynamicCooldown: { minMs: 0, maxMs: 1000, saturationRatePerMin: 2 }, rateCounter: counter };
+    const dyn = deps(0, undefined, { dynamicCooldown: { minMs: 0, maxMs: 1000, saturationRatePerMin: 2 }, rateCounter: counter });
 
     // Reads the counter (0) for the cooldown, then records this placement.
     const r1 = await placePixel(dyn, principal(s), t, { x: 0, y: 0, color: 1, idempotencyKey: 'rc1' });

@@ -144,6 +144,13 @@ jobs:
       - name: Integration tests
         run: pnpm test:integration
 
+      # The same placement suites with group commit on (docs/PERFORMANCE.md §21c): the flag-on and
+      # flag-off paths must both pass them.
+      - name: Integration tests, group commit on
+        run: pnpm --filter api exec vitest run --config vitest.integration.config.ts placement auth ws quad-gameplay replay-db synthetic
+        env:
+          QUAD_PLACE_BATCH: "on"
+
       # Pre-platform rows (accounts, friendships, guilds) survive the platform migration. Works in its
       # own scratch database, quad_legacy_check.
       - name: Legacy carry-over

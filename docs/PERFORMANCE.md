@@ -149,7 +149,7 @@ Placement validity, cooldown enforcement, audit, and tenant isolation are **neve
 - **Redis as durable truth** (`PERF-INV-8`).
 
 ## 20. Observability Requirements
-(Detail → `OBSERVABILITY.md`.) Collect: latency histograms for B01–B14; FPS/frame-time; WS connection counts + fan-out latency; cooldown value + load score; projection lag; error/rejection rates; queue depths. Traces/spans across the placement hot path. **Alert** when a metric approaches its blocking threshold. **Regression detection**: track budget metrics over releases.
+(Detail → `OBSERVABILITY.md`.) Collect: latency histograms for B01–B14; FPS/frame-time; WS connection counts + fan-out latency; cooldown value + load score; projection lag; error/rejection rates; queue depths. Traces/spans across the placement hot path. With group commit on (§21c), the API also reports the `quad_place_batch_*` and `quad_place_queue_*` metrics (`OBSERVABILITY.md` §5). **Alert** when a metric approaches its blocking threshold. **Regression detection**: track budget metrics over releases.
 
 ## 21. Performance Testing Expectations
 (Strategy → `TESTING.md`.)
@@ -219,6 +219,368 @@ The 503s are `P2028`: Prisma could not start a transaction in time because every
 **Verdict: the M2 test fails; the pilot gate stays closed.** At 1,000 sockets and 5 placements a second, p95 acknowledgement was 734 ms in the first run, against B06e's 250 ms target and just under the 750 ms blocking line, but that run committed only 3 placements a second; with all 5 committing, the verification run measured 2.8 s and 4.5 s, past blocking. At 10 a second it was 8.1 s with 46 server errors. B09 (delta p95 733 ms in the first 1,000 @ 5/s step, 2.8 and 4.5 s in the verification run, 6.6 s at 10 a second) and B06 (server-side, which on loopback is the ack: past 300 ms blocking) fail with it. The replay half passes.
 
 **The bottleneck is the Postgres commit path, not sockets.** Every placement takes the per-canvas advisory lock and holds it until its commit is flushed to the WAL, so placements on one canvas commit one at a time, each paying a WAL flush on a spinning disk that production's Postgres and its WAL archiving also write to. Sampling `pg_stat_activity` every 0.5 s during the steps found the staging backends waiting on `Lock:advisory` (the queue) and `LWLock:WALWrite` / `IO:WalSync` (the flush) and almost never on CPU. Medians stay at 25–30 ms; the tail is stalls of one to nine seconds when a flush is slow, and at 10 a second the queue never drains. The rest was idle: the API process used 4% of one core over the 1,000 @ 5/s step and 14% at 10/s, host CPU never fell below 64% idle (sampled from the second 200 step on), and fan-out delivered every one of the 818,000 deltas. The delta percentiles track the acknowledgement percentiles, the delta usually arriving first, so the delta tail is the commit tail. The event loop and fan-out are not what to fix. What would move the tail is the commit path: the WAL on faster storage than this disk, or fewer flushes per placement under the lock (group commit, `commit_delay`, or `synchronous_commit = off` for placements, each a durability decision for an ADR); the numbers above are what the current setup does.
+
+## 21c. Placement group commit (ADR-0019)
+The fix for §21b's failed M2 step: placements on one canvas that arrive close together commit in one transaction, so one WAL flush serves all of them, and each still gets its own result. Behind `QUAD_PLACE_BATCH` (off by default). §21c.1–21c.9 are the design as approved; §21c.10 is what was built and measured.
+
+### 21c.1 Every side effect of a placement today, and where it happens
+
+**Before the transaction**, per request, with no lock held:
+
+| # | Effect | Where |
+|---|---|---|
+| 1 | Write rate limit, in Redis (`RATE_LIMITED`) | `routes/pixels.ts` preHandler |
+| 2 | Shape checks: tenant, principal, `Idempotency-Key` header, body | `routes/pixels.ts`, `services/placement.ts:147` |
+| 3 | Idempotency fast path: `game.findPlacement`, a DB read. A replay returns the stored result with no fan-out | `placement.ts` |
+| 4 | `findCurrentCanvas`, then bounds and palette checks | `placement.ts` |
+| 5 | `cooldownInForce`: a Redis rate-counter read, or the DB count if Redis fails | `placement.ts` |
+| 6 | `rulesInForce`: the rules loader | `placement.ts` |
+
+**Inside the transaction** (`gameplay-repository.ts:326`, `place`). The advisory lock is held from step 7 until the commit finishes.
+
+| # | Effect |
+|---|---|
+| 7 | `pg_advisory_xact_lock(hashtext(canvasId))` (`:220`) |
+| 8 | Idempotency under the lock: a stored placement gives `duplicate` or `idempotency_conflict` |
+| 9 | Another command already used the key (`pixel_events` or `quad_powerup_use`): `idempotency_conflict` |
+| 10 | `readFacts`: `clock_timestamp()`, the canvas row, the player's `quad_player_state`, the rally buff, shields, events |
+| 11 | Canvas not `active`: `inactive` |
+| 12 | `decide`, pure (`gameplay.decidePlacement`): battery and cooldown, free placement, shields, Burst, power-up grant. The two dice rolls are drawn here |
+| 13 | `max(seq)` for the canvas |
+| 14 | Per painted cell (a Burst has up to 9): read the previous colour, insert into `pixel_events` (BEFORE INSERT trigger sets `burst_of`; append-only triggers), upsert into `pixels` |
+| 15 | Upsert `quad_player_state` |
+| 16 | `COMMIT`: the WAL flush. The lock is released only after it (xact locks are released after `RecordTransactionCommit`) |
+
+That is about 12 round trips plus one flush per placement, all under the canvas lock.
+
+**After the commit**, sequentially inside the request (`placement.ts` ~236–272):
+
+| # | Effect |
+|---|---|
+| 17 | `rateCounter.record` (Redis INCR, best effort) |
+| 18 | `getPublicIdentity` (DB read, best effort) |
+| 19 | `bus.publish`, one per cell (Redis PUBLISH, then WS fan-out on every node). Published only for `placed`, never for a duplicate |
+| 20 | `onPlaced`, then `recordPlay` (`app.ts:298`, `platform/play.ts`). Skipped for synthetic accounts and campuses that do not offer the game. Each step is best effort: `progress.played` (`game_participation` + `game_days`, 1 commit); `payForPlay` (`economy.apply` ×2, each its own transaction and commit, idempotent by `play:<key>` and `first:<game>:<day>`); `trackStreak` (streak row transaction, notifications); `qualifyInvites` (invite tallies, rewards, inviter achievements); `checkIt` (`playTotals`, then `checkAchievements` when an unlock is possible) |
+| 21 | `201` with the result |
+
+**Outside the request path**, all reading the same tables:
+- Rival notices (`runRivals` timer, reads `game_days` and `pixel_events`).
+- Moderation rollbacks (own transaction, takes the same canvas lock).
+- Director, events and power-ups (same canvas lock).
+- The replay check (log against projection).
+
+**Finding A: the M2 run did not measure real-player commit load.** For a real player, the ack waits for steps 17–20, which add about 3 more WAL-flushing commits (played, ledger, streak) on the same disk. Synthetic load accounts skip step 20, so a real player's ack today costs about 4 flushes, not 1. These commits are not under the canvas lock, so they do not queue other players, but they add to the ack time.
+
+**Finding B: fan-out order today depends on timing.** Concurrent requests publish after their own commits, each after its own identity lookup. So a delta with seq N+1 can reach Redis before seq N. `canvas-client.ts:326` treats `seq > watermark + 1` as a gap and refetches the whole snapshot. Under load that becomes a refetch storm across every connected client.
+
+### 21c.2 Local measurement (shape only)
+
+**Setup:** Postgres 17.12 in Docker on an SSD laptop, `synchronous_commit=on`, `commit_delay=0`. One canvas and 400 users. The real `game.place` runs in a closed loop; a timed `pg.Client` splits each transaction. The batch rows run a prototype of the set-based batch transaction from §21c.3.
+
+**Today's path** (p50 / p95, ms):
+
+| Concurrency | Throughput | End to end | Lock wait | Body under lock | Commit | Lock held |
+|---|---|---|---|---|---|---|
+| 1 | 121/s | 7.7 / 12.7 | 0.3 / 0.5 | 6.2 / 10.5 | 0.4 / 1.5 | 6.8 / 11.4 |
+| 8 | 145/s | 50 / 79 | 43 / 68 | 5.5 / 9.7 | 0.5 / 1.4 | 6.1 / 10.4 |
+| 32 | 115/s | 247 / 514 | 68 / 133 | 6.8 / 14.3 | 0.6 / 1.8 | 7.4 / 15.6 |
+
+At 32 concurrent, most of the end-to-end time is not lock wait. It is waiting for one of the 10 pool connections, which are all held by placements queued on the lock. That is the M2 `P2028` mechanism: Prisma's default `maxWait` is 2 s.
+
+**Batch prototype** (one transaction, set-based reads, multi-row writes, one commit):
+
+| Batch size | Throughput | Lock held per batch (p50 / p95) | Body | Commit | Lock held per placement |
+|---|---|---|---|---|---|
+| 1 | 135/s | 5.9 / 11.7 | 5.3 | 0.4 | 5.9 |
+| 8 | 580/s | 10.2 / 21.8 | 8.6 | 1.5 | 1.27 |
+| 32 | 1,572/s | 18.4 / 25.8 | 14.6 | 3.3 | 0.57 |
+| 128 | 2,541/s | 47.3 / 90.2 | 34.6 | 12.1 | 0.37 |
+
+**What this shows:**
+- **Cost under the lock drops sharply.** On SSD the per-placement cost under the lock is round trips, not the flush. Batching cuts lock time per placement 10–16× at sizes 32–128, and gives one flush per batch.
+- **The production host is the other way round.** The M2 `pg_stat_activity` samples are dominated by `WALWrite`/`WalSync`, so the flush is the cost there. Batching fixes both with the same mechanism.
+- **Commit time grows with batch size** (more WAL per flush). So 64 is the default cap: about 30 ms under the lock, which is B07's target.
+
+**Session `commit_delay`** (locally the role is a superuser: `SET commit_siblings=1; SET commit_delay=2000`):
+- No gain. Today's path at 32 concurrent got worse: 80/s against 115/s, p95 959 ms against 514 ms. The batch rows were unchanged within noise.
+- This matches the theory. Placement commits on a canvas are serialized by a lock held through the commit, so no other placement commit can join the group.
+- For a non-superuser, `SET commit_delay` failed with `permission denied to set parameter "commit_delay"` (PG17 context: `superuser`; `commit_siblings` is `user`).
+
+### 21c.3 Design
+
+#### Decision
+- **Durability stays as it is.** A placement is acked only after its own transaction commits with `synchronous_commit=on`.
+- **Throughput comes from group commit by application micro-batching.** Placements for one canvas that arrive close together commit in one transaction, so one WAL flush serves all of them.
+- **Each placement keeps its own result:** placed, duplicate, refused (cooldown, battery, shield, no power-up, nothing to paint), conflict, or inactive.
+
+#### Where it lives
+
+| Part | Package | Why |
+|---|---|---|
+| `game.placeBatch(items, look)`: the one transaction, set-based reads, the in-order decide loop, multi-row writes | `packages/db` (`gameplay-repository.ts`) | All DB I/O lives in `@quad/db`, and it is the only path that appends placements. Each item carries its own `decide` closure, so `@quad/db` still knows nothing about the rules |
+| `foldBatch(base, items)`: the pure in-memory part of the decide loop | `packages/db` (exported, no I/O) | So equivalence can be property-tested without a database (the property test lives in `apps/api/src/services/place-batch.test.ts`, beside the real rules it decides with) |
+| The batcher (per-canvas queues, window and size, one batch in flight, backpressure, metrics, shutdown) | `apps/api/src/services/placement-batcher.ts` | Timers, process lifetime, HTTP 503 and `/metrics` are runtime concerns |
+| Config parsing and defaults | `packages/config/src/placement-batch.ts` | Takes an explicit env record (no `process.env` read), like the rest of `@quad/config` |
+
+The existing `game.place` stays unchanged. It is:
+- the flag-off path;
+- the serial oracle for the equivalence tests;
+- removable later. Once batching has run in production for 4 weeks with zero replay divergences, `place(x)` becomes `placeBatch([x])[0]` (follow-up ADR note).
+
+#### Repository API (`packages/db`)
+```ts
+type BatchItem<R> = { input: PlaceInput; decide: (facts: GameFacts) => PlaceWrite | R };
+type BatchOutcome<R> = PlaceResult<R> | { kind: 'error'; error: unknown };
+placeBatch<R extends { ok: false }>(items: readonly BatchItem<R>[], look: Lookback): Promise<BatchOutcome<R>[]>;
+// all items share one canvasId (asserted); results[i] answers items[i]
+```
+
+**Inside one `db.$transaction`:**
+1. Take `pg_advisory_xact_lock(hashtext(canvasId))`, the same lock as today, so it serializes with other processes, rollbacks, power-ups, the director and lifecycle changes.
+2. Set-based reads, one round trip each, all under the lock:
+   - keys `IN (...)` in `pixel_events` and `quad_powerup_use`;
+   - `clock_timestamp()`;
+   - the canvas row;
+   - `quad_player_state` for `userId IN (...)`;
+   - rally buffs for `userId IN (...)`;
+   - shields and events (once per batch);
+   - `max(seq)`;
+   - previous colours for the batch's cells via `unnest(xs, ys)`.
+
+   A key already stored as a placement needs the full `findPlacement` for the Burst cells. That is a rare per-item read.
+3. **Decide loop, in arrival order** (`foldBatch`). For each item:
+   - **Key in the in-batch map** (accepted earlier in this batch): `duplicate` if it is the same placement, `idempotency_conflict` if not. Only accepted placements enter the map, as serially: a refused command writes no key.
+   - **Key found in the DB:** `duplicate` or `idempotency_conflict`, exactly as today.
+   - **Canvas not active:** every item is `inactive`.
+   - **Otherwise:** build that player's facts. The player's state is the state left by their last accepted placement in this batch, converted by the same `toState` normalizer a DB re-read applies. So a battery check sees earlier spends in the batch exactly as a serial re-read would.
+   - Call `item.decide(facts)` inside try/catch:
+     - a throw makes that item `{kind:'error'}`, and the others continue (nothing has been written yet);
+     - a refusal returns `refused`;
+     - acceptance assigns `seq` values in arrival order (a Burst's cells are consecutive). Each cell's `prevColor` is the colour from the earlier batch event on that cell, else the DB colour.
+   - Buffer the writes.
+4. **Writes, once per batch:**
+   - `pixel_events`: `createManyAndReturn` for each placement's first event, which returns the Prisma-generated cuid. Then, only if the batch has a Burst, `createMany` for the follow-on cells with key `burst:<firstId>:<i>`, `payload.g.burstOf` and `burst_of`, as today.
+   - `pixels`: one `INSERT … SELECT unnest(...) ON CONFLICT DO UPDATE`, with **one row per cell, the highest seq**. Postgres rejects a second update of the same row in one statement (SQLSTATE 21000), and the projection is the last writer by seq anyway.
+   - `quad_player_state`: one upsert with **one row per player**, holding their final state.
+   - All `createdAt`/`placedAt` values are the batch's database clock, as today, where every cell is stamped with `facts.now`.
+5. **Return; `COMMIT`.** One flush. Nothing is visible unless everything commits.
+
+**Why the state reads stay under the lock.** The requirement is to hold the lock only for the batch's write, not across validation work.
+- Everything that does not depend on lock-serialized state now runs before the request is even queued (steps 2–6 and the dice rolls).
+- Battery, shields, canvas status, seq and the previous colour are written by other processes under this lock. Reading them before the lock would let two processes overdraw a battery.
+- An optimistic version (read early, re-check under the lock) costs the same reads under the lock, so it saves nothing.
+- What does change is that the lock covers about 10 round trips per batch instead of about 12 per placement.
+- If the body still dominates after batching, the reads in step 2 can be folded into one SQL statement returning JSON. That is phase 2, only if measured.
+
+#### Batcher (`apps/api`)
+```ts
+interface Queued { item: BatchItem<PlaceRefusal>; enqueuedAt: number; resolve; reject }
+// per canvasId: { queue: Queued[], timer?: NodeJS.Timeout, inFlight: boolean }
+submit(canvasId, item): Promise<BatchOutcome>
+```
+
+**Queueing:**
+- `submit` appends to the canvas queue (FIFO, so arrival order = submit order in this process).
+- If `queue.length ≥ maxQueue`, it rejects at once with a `PLACE_QUEUE_FULL` error.
+- If nothing is in flight and no timer is set, it starts a `windowMs` timer. At `maxBatch` queued items, the batch closes at once.
+
+**When a batch closes:**
+- Only if `!inFlight`, it takes up to `maxBatch` items.
+- Items older than `queueTimeoutMs` are rejected first as `PLACE_QUEUE_TIMEOUT`, never attempted. Each queued item also has its own `queueTimeoutMs` timer, so it is shed on time even while the batch ahead of it is stuck; the check at batch start is the backstop for a late timer.
+- It sets `inFlight` and calls `placeBatch`.
+
+**When a batch's transaction settles** (commits or fails; the fan-out below does not hold the canvas):
+- It clears `inFlight`.
+- If items are waiting, the next batch starts **immediately**, with no window. This is smart batching: under load, batches form while the previous one is committing, so the window only adds latency when the canvas is idle.
+- An idle canvas entry is deleted.
+
+**Result mapping:** `results[i]` resolves or rejects item i's promise.
+- `{kind:'error'}` rejects that item only.
+- If `placeBatch` throws (DB error, timeout, lost connection), every item in the batch is rejected with that error.
+
+**Per process, per canvas:** at most one transaction in flight. The fan-out and answers of committed batches run on a separate per-canvas chain, so they never hold up the next transaction. Different canvases (tenants) run in parallel, so pool use is bounded by active canvases, not by queued requests.
+
+**Shutdown** (`onClose`):
+- Stop accepting new items (503).
+- Close the open window, drain the queue in batches, then await the batch in flight and every committed batch's answers.
+- If the process is killed, queued items are lost but none was acked. Clients retry with the same key.
+
+#### Changes in `placePixel`
+- Steps 2–6 are unchanged.
+- The `decide` closure is the same one as today. It still computes `after` for the response from the facts it is given, which now include the earlier spends in the batch.
+- With the flag on, it calls `batcher.submit(canvas.id, { input, decide })` instead of `repo.game.place`. With the flag off, the code path is exactly today's.
+
+#### Fan-out and post-commit effects
+After the batch commits and **before** any item's promise resolves, the batcher calls one batch-level hook that the placement service provides. The canvas is already free for the next batch: the hooks of successive batches run one after another on a per-canvas chain, in commit order, and each is bounded by `FANOUT_TIMEOUT_MS` (1 s, `placement-batcher.ts`) from its own commit. Past that bound its answers go out and the chain moves on, so a connected but unresponsive Redis (the publisher has no command timeout) delays answers by at most 1 s and never blocks a later transaction. A publish still pending then stays queued on the one publisher connection, ahead of later ones, so order holds; only a hook still in its identity lookup at the bound can publish after the next batch, which the client's gap refetch covers.
+1. `getPublicIdentity` for each distinct accepted actor, run concurrently and best effort.
+2. `rateCounter.record` per accepted command (one unit each, as today; a Burst counts as one), best effort.
+3. `bus.publish` for every painted cell of every accepted item, **in ascending seq**. The publishes go out back to back on the single publisher connection, which keeps their order, and failures are swallowed as today.
+
+   This fixes Finding B within a process. Across processes, ordering is the same as today: two nodes' batches may publish out of order. The client's gap handling covers that.
+4. Then each item's promise resolves in arrival order. Each request continues as today:
+   - `onPlaced`, then `recordPlay`, using the first cell's seq for the play key `quad:<canvas>:<seq>` and `deps.now()`;
+   - then its `201`.
+
+   The ack still waits for its own follow-up chain, so game_days, active days, the ledger, streaks, invites, achievements and rival inputs are written exactly as before, by the same code, after the commit. Duplicates are never published or followed up. Refused, conflicting and inactive items get the same error mapping as today.
+
+**Unchanged by construction:**
+- Idempotency (same key gives the stored result; conflicting key gives 409).
+- Rollbacks: a separate transaction under the same lock, serialized with batches.
+- Rival notices: timer reads of the same rows.
+- Scores and tallies: the same follow-ups.
+- The replay check: the event log and projection are row-for-row what a serial run in the same order writes, apart from timestamps.
+
+#### Multi-process correctness
+- Each API process has its own batcher. Batches from different processes serialize on the same per-canvas advisory lock.
+- `max(seq)` is read under the lock, and in READ COMMITTED each statement after the lock wait sees the previous holder's commit. So seq stays a gap-free total order across processes, and battery, shield and key checks are never stale.
+- A batch is atomic, so a multi-process run equals a serial run in the order (batch commit order, then arrival order within each batch). Today the cross-process order is lock acquisition order, which is just as arbitrary.
+
+#### Backpressure
+- **Rejections.** `PLACE_QUEUE_FULL` (queue at `maxQueue`) and `PLACE_QUEUE_TIMEOUT` (waited longer than `queueTimeoutMs` before its batch started) both answer **503 with `Retry-After: 1`**. To do that, add both codes to the `BUSY` set in `plugins/errors.ts:17`. That reuses the existing "database busy, nothing written, same Idempotency-Key may be sent again" path.
+- **What this replaces.** Today's overload signal is Prisma `P2028` after `maxWait` 2 s. With the batcher, queued placements no longer hold pool connections, so `P2028` from placement queueing goes away.
+- **Batch transaction failure.** Every item gets the transaction's error: `BUSY` codes give 503, anything else 500. There is no automatic retry. A client retry with the same key is safe because the next batch re-checks keys under the lock. That also covers the "commit outcome unknown" case, which is the same as today.
+
+#### Config (`packages/config/src/placement-batch.ts`)
+```ts
+export interface PlacementBatchConfig { enabled: boolean; windowMs: number; maxBatch: number; maxQueue: number; queueTimeoutMs: number }
+export function placementBatchConfig(env: Readonly<Record<string, string | undefined>>): PlacementBatchConfig
+```
+
+| Env | Default | Bounds | Reason |
+|---|---|---|---|
+| `QUAD_PLACE_BATCH` | `off` at first merge, `on` after the M2 rerun passes | `on`/`off` | Feature flag. Off means today's exact code path |
+| `QUAD_PLACE_BATCH_WINDOW_MS` | 2 | 0–50 | Applied only when idle. A spinning-disk flush is at least 8 ms, so 2 ms costs under 25% of one flush and lets near-simultaneous arrivals share it. 0 gives pure smart batching |
+| `QUAD_PLACE_BATCH_MAX` | 64 | 1–256 | Locally about 30 ms under the lock at 64, which is B07's target. Bounds statement and WAL size (at most 576 event rows with Bursts) |
+| `QUAD_PLACE_QUEUE_MAX` | 512 | ≥ `maxBatch`, ≤ 10,000 | Per canvas, per process. Above this, waiting exceeds the B06e blocking line at the expected batch rate |
+| `QUAD_PLACE_QUEUE_TIMEOUT_MS` | 2000 | 100–10,000 | Same semantics as Prisma's `maxWait` today: shed instead of serving a stale request |
+
+An invalid or out-of-range value **fails boot** with a message naming the variable, so a typo cannot silently run with defaults. `apps/api/runtime.ts` reads `process.env` and passes the record in.
+
+**Config tests:** defaults; each variable parsed; each bound rejected at both edges; `maxQueue < maxBatch` rejected; flag spellings (`on`/`off`, unset gives the default); no `process.env` access (the function is pure over its argument).
+
+#### Metrics
+Added to `MetricsRegistry` with a small histogram renderer. There is no canvas label, to keep cardinality bounded.
+
+| Metric | Type | What it shows |
+|---|---|---|
+| `quad_place_batch_size` | histogram, buckets 1,2,4,8,16,32,64,128,256 | Batch sizes |
+| `quad_place_queue_wait_seconds` | histogram | Time from enqueue to batch start |
+| `quad_place_batch_lock_wait_seconds` | histogram | Time from BEGIN to lock acquired: contention across processes and with moderation |
+| `quad_place_batch_tx_seconds` | histogram | Time from lock to callback end (the body) |
+| `quad_place_batch_commit_seconds` | histogram | Time from callback return to `$transaction` resolved (the flush) |
+| `quad_place_queue_depth` | gauge, summed over canvases | Queue size |
+| `quad_place_rejected_total{reason="queue_full"\|"queue_timeout"}` | counter | Load shed |
+| `quad_place_batch_failures_total` | counter | Failed batch transactions |
+
+A batch slower than 500 ms is logged with its size and its lock-wait, body and commit times.
+
+### 21c.4 Test list (equivalence with serial placement)
+
+**Pure (`foldBatch`, no DB; `apps/api/src/services/place-batch.test.ts`):**
+1. The same player twice in one batch: the second sees the first's spend, and the battery refuses the 4th of 4 when the cap is 3.
+2. The same cell three times: event `prevColor` values chain (DB colour, c1, c2), and the projection is the last.
+3. The same key twice: same placement gives `duplicate` with the first's cells; different parameters give `idempotency_conflict`.
+4. A refused item writes nothing and does not register its key, so a later same-key item is decided afresh, as serially.
+5. A throwing `decide` gives `{kind:'error'}` for that item only.
+6. A Burst's seqs are consecutive and later items' seqs follow it.
+7. The state carried between items equals `toState` of the stored row (round-trip identity).
+8. **Property test:** 5,000 seeded streams (mulberry32, seed printed on failure, no new dependency). Users 1–8, cells in a 4×4 region, random colours, Burst flag, 10% repeated keys (half with changed parameters), random batch boundaries. `foldBatch` over the boundaries must equal a fold of single-item batches on an in-memory store: identical outcomes, event list, projection and states.
+
+**Integration (throwaway DB; `apps/api/src/__tests__/place-batch.integration.test.ts`):**
+
+9. Fixed scenarios 1–6 through `placeBatch` against real Postgres.
+10. One `pixels` row per cell even when a batch writes a cell twice (regression for SQLSTATE 21000).
+11. Key already used by a power-up: `idempotency_conflict`.
+12. Canvas frozen before the batch: every item `inactive`, nothing written.
+13. Atomicity: a forced failure on item 3 of 5 (an FK to a deleted user) fails the batch; all 5 get errors and nothing is visible in `pixel_events`, `pixels` or `quad_player_state`.
+14. Burst follow-on keys `burst:<firstId>:<i>` and `burst_of` match `place()`, and `findPlacement` replays a batched Burst.
+15. **Property test against the DB:** 50 seeded streams of about 200 placements. Run A uses serial `place()` per item on database A. Run B uses `placeBatch` with random boundaries on database B.
+    - Rules have a cooldown of at least 5 min, so millisecond clock differences cannot flip a decision. Dice come from a seeded roll per item index.
+    - Compare per-item outcome kind and reason; `pixel_events` ordered by seq (actor, x, y, prev, new, payload, burst_of, key, with `burst:<id>` normalized to the first cell's seq); `pixels`; `quad_player_state`, with refill times taken relative to each placement's `createdAt`.
+    - Run the replay check on both databases: zero divergences.
+16. **Two processes:** two Prisma clients and two batchers on one DB hammer one canvas. Seqs are contiguous and unique; each user sends 5 with a battery of 3 and gets exactly 3 accepted; replay has zero divergences.
+
+**Batcher unit (`apps/api/src/services/placement-batcher.test.ts`, fake executor and fake clock):**
+
+17. The window closes a batch at `windowMs`; `maxBatch` closes it at once.
+18. One batch in flight per canvas; the next starts on settle with no window.
+19. FIFO across batches.
+20. Canvases are independent.
+21. Results map back by index.
+22. An executor throw rejects every item in its batch only.
+23. `queue_full` and `queue_timeout` rejections; the timed-out item is never passed to the executor.
+24. The flag off bypasses the batcher.
+25. Metrics are recorded.
+26. Shutdown drains the queue and refuses new items.
+
+**API integration (`placement-batch.integration.test.ts`, flag on):**
+
+27. A 201 implies the event is readable (ack only after commit).
+28. 20 concurrent POSTs: `PixelPlaced` messages reach a subscriber in strictly ascending seq.
+29. The follow-ups (`game_days`, `game_participation`, ledger entries, streak, achievements) match the flag-off run for the same request sequence.
+30. A replayed key returns the original with no second publish or follow-up.
+31. Queue full (`maxQueue=1`, slow executor): `503` with `Retry-After: 1`, and the same key succeeds afterwards.
+32. The existing placement, gameplay and replay suites pass unchanged with the flag on and off (CI matrix).
+
+**Catalogue:** add "a batch is observationally equivalent to serial placement" and "fan-out after commit, in seq order" to the invariant catalogue (`docs/GAMEPLAY.md` §14), mapped to tests 8, 15, 16 and 28, so `check:invariants` enforces them.
+
+### 21c.5 `commit_delay` / `commit_siblings` (owner decision; not changed)
+- **Cluster-wide and superuser-only.** `commit_delay` is a superuser setting (PG17), and the host's Postgres is shared with production. Production settings were not touched.
+- **No session measurement on staging.** A session `SET` from staging is possible only if the role in `quad.env` (which `staging.sh` reuses) is a superuser. It would delay only staging's own commits. This step made no host run, so it was not measured there.
+- **It cannot help the placement batch itself.** Only one placement transaction per canvas is ever committing, so there is nothing for it to group with. What it can group are the follow-up commits (Finding A), other canvases, and production's own traffic.
+- **Recommended starting values** (PostgreSQL docs):
+  - Run `pg_test_fsync` on the WAL disk and set `commit_delay` to half the single 8 kB flush time. For a 7,200 rpm disk that is typically 4,000–5,000 µs.
+  - Use `commit_siblings` 2–3, since the docs suggest lower values on high-latency media.
+  - Apply with `ALTER SYSTEM` and a reload only after the batcher has landed and the M2 rerun has shown the follow-up commits are the remaining tail.
+  - Remove it if `quad_place_batch_commit_seconds` p50 rises by more than the delay with no throughput gain.
+- **`GRANT SET ON PARAMETER commit_delay`** (PG15+) to the app role is also a server privilege change, so it is the owner's call too.
+
+### 21c.6 What batching will and will not fix on the host
+- **It removes:** the advisory-lock queue (188 `Lock:advisory` samples in the verification run), one flush per placement under the lock, pool starvation and `P2028`, and the post-stall drain. A stall of S seconds used to queue S × 5 placements that each needed their own flush. Now one flush clears them.
+- **It does not shorten a single flush.** A placement whose batch's flush stalls for 2 s still waits 2 s. If slow flushes on the shared spinning disk cover more than 5% of wall time, p95 stays past B06e.
+- **The remaining fix is the WAL on SSD.** It is an owner hardware/ops decision and appears as an alternative in the ADR.
+- **The M2 load is not realistic for real players.** It skips the follow-ups (Finding A). Real players add about 3 commits to each ack.
+
+### 21c.7 Rollout
+1. Land `placeBatch`, `foldBatch`, the batcher, config, metrics and the tests, with the flag **off**. CI runs suites 9–32 with the flag on and off.
+2. On staging (`staging.sh`), set `QUAD_PLACE_BATCH=on` and rerun the M2 steps: 1,000 @ 5/s and 10/s, flag on and off, the same day. Record ack and delta percentiles, the batch histograms, `pg_stat_activity` samples and the replay check.
+3. If B06e p95 is under 750 ms (target 250 ms), with zero server errors and zero divergences, turn it on in production. Watch `quad_place_batch_failures_total`, rejections and the replay check daily for 4 weeks. Then make on the default.
+4. Separately, as owner decisions: the WAL on SSD, `commit_delay` (§21c.5), and Open question 1.
+
+### 21c.8 Docs to update with the change
+- `PERFORMANCE.md`: §21c, and a §20 note on the new metrics.
+- ADR-0019 (below).
+- `EVENT_SOURCING.md` §append: one transaction may append several commands. ES-INV-4 and ES-INV-5 hold per command and the batch is atomic.
+- `COOLDOWN.md`: the load sample is taken before queueing, so it can be up to `queueTimeoutMs` old.
+- `OBSERVABILITY.md`: the metrics.
+- `DEPLOYMENT.md`: the env variables.
+- `GAMEPLAY.md` §14: the catalogue entries.
+
+### 21c.9 Acceptance
+The M2 1,000-socket step reruns with the batcher on:
+- p95 ack under 750 ms (blocking), target under 250 ms;
+- zero 5xx;
+- zero replay divergences;
+- production `/readyz` checked before and after every step;
+- staging torn down at the end.
+
+### 21c.10 Status of this change (2026-12-12)
+**Built:** everything in §21c.3, behind `QUAD_PLACE_BATCH=off`: `foldBatch` and `game.placeBatch` (`packages/db/src/repositories/gameplay-repository.ts`), the batcher with window, size cap, bounded queue, queue timeout, shutdown drain and metrics (`apps/api/src/services/placement-batcher.ts`), the batch path and the seq-ordered fan-out in `services/placement.ts`, the config (`packages/config/src/placement-batch.ts`), the 503 mapping (`plugins/errors.ts`), and the `/metrics` section. `deploy/host/staging.sh up` now passes any `QUAD_PLACE_*` variable in the caller's environment to the staging API, so the rerun is `QUAD_PLACE_BATCH=on staging.sh up`.
+
+**Tests:** every item of §21c.4 has a test, named with its number. Test 15 runs 50 seeded streams of 200 placements by default (`PLACE_BATCH_DB_RUNS`, `PLACE_BATCH_DB_LENGTH`). The pure property test (8) runs 5,000 seeds. CI runs the placement, auth, WebSocket, gameplay, replay and synthetic integration suites a second time with `QUAD_PLACE_BATCH=on` (32). The two catalogue rows are in `GAMEPLAY.md` §14. The key tests were mutation-checked: dropping the in-batch state carry fails 1 and 8; letting a refused item take its key fails 4 and 8; dropping the previous-colour chain fails 2 and 8; dropping the canvas lock fails 16; writing one projection row per event instead of per cell fails 10; publishing in reverse seq fails 28; skipping the fan-out fails 21; resolving an item of a failed batch fails 22. A hung publish is covered too (review fix): holding the canvas through the fan-out fails `frees the canvas for the next batch while a publish hangs` and its API twin `keeps committing later placements while a publish hangs`; dropping the fan-out bound fails the first; dropping the per-item queue timer fails `sheds a queued placement on its own timer`; dropping the commit-order chain fails `publishes batches in commit order even when an earlier publish is slow`.
+
+**Measured on the host (2026-12-12, 18:37–18:44 US Eastern).** The M2 rerun (§21c.7 step 2) ran on the operator host through `staging.sh` with this branch at `e71ba2c`, built fresh into `~/quad-staging/app`. Each step had its own fresh `quad_staging` (`staging.sh up`, one `load`, a `/metrics` scrape, `replay`, `down`), so every send came from an account that had not played and the two flag settings saw the same load; the flag-off steps ran first, as the same-day baseline. Other settings as in §21b (the verification run's): harness on the host with `--local`, 60 s, defaults for the window (2 ms), batch cap (64), queue (512) and queue timeout (2 s). Production's `/readyz` (port 3001, and `staging.sh`'s own check) answered ready before and after every step, free disk stayed at 119 GB, and the 1-minute load average stayed under 1.6 on 16 cores. The API's `tsc` build segfaulted under the default V8 stack on the host (twice); it built with `node --stack-size=4000`, which changes the compiler run, not its output.
+
+| Step | `QUAD_PLACE_BATCH` | Sent / accepted | Ack p50 / p95 / p99 (ms) | Delta p50 / p95 / p99 (ms) | 5xx | Replay (events, cells, divergences) | Batches (mean size) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1,000 @ 5/s | off | 300 / 300 | 33 / 2,031 / 3,603 | 29 / 2,030 / 3,575 | 0 | 300, 299, 0 | — |
+| 1,000 @ 10/s | off | 600 / 557 | 599 / 5,462 / 8,106 | 595 / 5,329 / 7,550 | 43 × 503 (`P2028`) | 557, 557, 0 | — |
+| **1,000 @ 5/s** | **on** | 300 / 300 | **36 / 1,101 / 1,705** | 32 / 1,074 / 1,679 | **0** | 300, 300, **0** | 252 (1.19) |
+| 1,000 @ 10/s | on | 600 / 600 | 301 / 1,699 / 2,159 | 297 / 1,654 / 2,092 | 0 | 600, 599, 0 | 333 (1.80) |
+
+Every socket connected (1,000/1,000) and no delta was missing in any step. With the flag on, `quad_place_batch_failures_total` stayed 0 and the queue was empty at the end of each step. The batch commit histogram shows the cause of the remaining tail: at 5/s, 213 of 252 batch commits finished within 50 ms but 39 took 0.1–2.5 s (3 over 1 s); at 10/s, 269 of 333 within 50 ms and 62 took 0.1–2.5 s. Those are the slow WAL flushes on the shared spinning disk (§21c.6), and the placements queued behind a slow flush wait for it (queue wait at 10/s: 12 of 600 over 1 s, none over 2.5 s).
+
+**Verdict: §21c.9 fails.** At 1,000 sockets and 5 placements a second with the batcher on, p95 ack was 1,101 ms, past the 750 ms blocking line (target 250 ms); the other conditions pass (zero 5xx, zero divergences, production ready before and after every step, staging torn down). Group commit does what §21c.6 said it would: against the same-day flag-off baseline it halved p95 at 5/s (2,031 → 1,101 ms), cut p95 at 10/s from 5,462 to 1,699 ms, and removed the 43 `P2028` 503s, because one flush now clears a queue that used to need one flush per placement. It does not shorten a single slow flush, and those alone keep p95 past blocking on this disk. The flag stays off in production and the pilot gate stays closed. What is left is the owner decision in §21c.7 step 4: the WAL on SSD, or `commit_delay` (§21c.5). Reports: `~/quad-staging/reports/` and `~/quad-staging/m2-*/` on the host.
 
 ## 22. Performance Invariants (`PERF-INV-*`)
 - **`PERF-INV-1`** Every performance claim has a target, a blocking threshold, and a measurement method.
