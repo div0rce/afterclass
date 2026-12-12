@@ -79,7 +79,7 @@ export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
-export type { PlacementInput, PlacementRow, SponsorRow } from './sponsors.js';
+export type { CouponRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthRow, SponsorRow } from './sponsors.js';
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';

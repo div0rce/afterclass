@@ -100,6 +100,7 @@ model User {
   wallet            Wallet?
   streak            Streak?
   rivalNotices      RivalNotice[]
+  sponsorCoupons    SponsorCouponCode[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -590,11 +591,36 @@ model SponsorPlacement {
   reviewedByUserId String?   @map("reviewed_by_user_id")
   endedAt          DateTime? @map("ended_at")
   endedByUserId    String?   @map("ended_by_user_id")
+  coupon           String? // the offer players claim a code for (3 to 80 characters); null: none
 
-  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  sponsor Sponsor             @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  codes   SponsorCouponCode[]
 
   @@index([slot, status, endsAt])
   @@map("sponsor_placements")
+}
+
+// A coupon code one player claimed for one placement's offer (docs/SPONSORS.md §9). The code is unique
+// everywhere; a player has one per offer. Redeemed once: one conditional update sets redeemed_at,
+// redeem_key and redeemed_by_user_id together, only while redeemed_at is null. Deleted with the
+// account, and COUPON_KEEP_DAYS after its placement's window closes.
+model SponsorCouponCode {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  placementId      String    @map("placement_id")
+  userId           String    @map("user_id")
+  tenantId         String    @map("tenant_id") // the player's campus when they claimed it
+  claimedAt        DateTime  @map("claimed_at")
+  redeemedAt       DateTime? @map("redeemed_at")
+  redeemedByUserId String?   @map("redeemed_by_user_id")
+  redeemKey        String?   @map("redeem_key") // the Idempotency-Key that redeemed it
+
+  placement SponsorPlacement @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([placementId, userId])
+  @@index([userId])
+  @@map("sponsor_coupon_codes")
 }
 
 // One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is

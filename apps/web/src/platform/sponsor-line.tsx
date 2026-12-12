@@ -6,13 +6,54 @@
 import './sponsor.css';
 import { useEffect, useState, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
-import { api } from './api';
+import { api, useApi } from './api';
+
+const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+/** A sponsor's coupon offer: one code per player, claimed on a tap and the same code on every tap after. */
+function CouponOffer({ id, sponsor, offer }: { readonly id: string; readonly sponsor: string; readonly offer: string }): ReactElement {
+  const [got, setGot] = useState<platform.PlayerCoupon | null>(null);
+  const [said, setSaid] = useState('');
+  const [busy, setBusy] = useState(false);
+  const claim = (): void => {
+    setBusy(true);
+    void api<platform.PlayerCoupon>('POST', `/api/v1/slots/coupon/${encodeURIComponent(id)}`, {}).then((res) => {
+      setBusy(false);
+      if (res.ok && res.data) return setGot(res.data);
+      setSaid(res.status === 401 ? 'Sign in to get a code.' : res.message);
+    });
+  };
+  return (
+    <div className="ac-slot-coupon">
+      <span className="ac-slot-offer">
+        <b>Offer:</b> {offer}
+      </span>
+      {got ? (
+        <span className="ac-slot-claimed">
+          <code className="ac-slot-code">{got.code}</code>
+          <span className="ac-small">
+            {got.redeemedAt ? 'Used.' : `Show it at ${sponsor} by ${DAY.format(new Date(got.redeemBy))}. It is also under You.`}
+          </span>
+        </span>
+      ) : (
+        <button type="button" className="ac-slot-go" disabled={busy} onClick={claim}>
+          Get my code
+        </button>
+      )}
+      {said ? (
+        <span className="ac-small" role="status">
+          {said}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 /** The line itself, for a line the server already chose. */
 export function SlotLineView({ line }: { readonly line: platform.SlotLine }): ReactElement {
   if (line.kind === 'sponsor') {
     return (
-      <aside className="ac-slot" aria-label={`Sponsored: presented by ${line.sponsor}`} data-kind="sponsor">
+      <aside className="ac-slot" aria-label={`Sponsored: presented by ${line.sponsor}`} data-kind="sponsor" data-coupon={line.coupon ? '' : undefined}>
         <span className="ac-slot-tag">Sponsored</span>
         {/* A file on Afterclass itself (docs/SPONSORS.md §3): no third party sees who looked. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -25,6 +66,7 @@ export function SlotLineView({ line }: { readonly line: platform.SlotLine }): Re
         <a className="ac-slot-go" href={line.href} rel="sponsored noopener noreferrer" target="_blank">
           Visit<span className="ac-sr"> {line.sponsor} (opens their site)</span>
         </a>
+        {line.coupon ? <CouponOffer id={line.id} sponsor={line.sponsor} offer={line.coupon} /> : null}
       </aside>
     );
   }
@@ -54,4 +96,27 @@ export function SlotLine({ slot, event }: { readonly slot: platform.SponsorSlot;
     };
   }, [slot, event]);
   return line ? <SlotLineView line={line} /> : null;
+}
+
+/** The player's coupon codes, on the You page. Nothing at all when they hold none. */
+export function MyCoupons(): ReactElement | null {
+  const mine = useApi<platform.CouponsResponse>('/api/v1/coupons');
+  const coupons = mine.data?.coupons ?? [];
+  if (coupons.length === 0) return null;
+  return (
+    <section className="ac-card ac-coupons" aria-label="Your coupon codes">
+      <h2 className="ac-small">Your coupon codes</h2>
+      <ul>
+        {coupons.map((c) => (
+          <li key={c.code}>
+            <code className="ac-slot-code">{c.code}</code>
+            <span>
+              <b>{c.sponsor}</b>: {c.offer}
+            </span>
+            <span className="ac-dim ac-small">{c.redeemedAt ? `Used ${DAY.format(new Date(c.redeemedAt))}` : `Show it by ${DAY.format(new Date(c.redeemBy))}`}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
