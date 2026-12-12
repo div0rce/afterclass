@@ -148,8 +148,8 @@ describe('placeBatch against Postgres (9–14)', () => {
 });
 
 describe('placeBatch equals place() one at a time (15)', () => {
-  const RUNS = Number(process.env['PLACE_BATCH_DB_RUNS'] ?? 20);
-  const LENGTH = Number(process.env['PLACE_BATCH_DB_LENGTH'] ?? 100);
+  const RUNS = Number(process.env['PLACE_BATCH_DB_RUNS'] ?? 50);
+  const LENGTH = Number(process.env['PLACE_BATCH_DB_LENGTH'] ?? 200);
   const SEED = Number(process.env['PLACE_BATCH_SEED'] ?? 1);
 
   it('on seeded streams, with replay at zero divergences on both canvases', { timeout: 600_000 }, async () => {

@@ -38,10 +38,12 @@ const baseOf = (s: Store, canvas: BatchBase['canvas'] = CANVAS): BatchBase => ({
 
 /** Apply a batch's writes the way `placeBatch` writes them. */
 function apply(s: Store, items: ReadonlyArray<BatchItem<R>>, fold: BatchFold<R>): void {
+  // The stored colours as the batch found them: `placeBatch` reads them once, before it writes.
+  const was = new Map(s.colors);
   for (const e of fold.events) {
     const cell = `${e.x},${e.y}`;
     const head = fold.events.find((h) => h.seq === e.burstOf);
-    s.log.push({ seq: e.seq, actor: e.actorUserId, x: e.x, y: e.y, prev: e.prevColor === undefined ? (s.colors.get(cell) ?? null) : e.prevColor, color: e.color, burstOf: e.burstOf, key: e.burstOf === null ? (items[e.item]?.input.idempotencyKey ?? '') : `burst:${head?.seq}:${e.seq - e.burstOf}` });
+    s.log.push({ seq: e.seq, actor: e.actorUserId, x: e.x, y: e.y, prev: e.prevColor === undefined ? (was.get(cell) ?? null) : e.prevColor, color: e.color, burstOf: e.burstOf, key: e.burstOf === null ? (items[e.item]?.input.idempotencyKey ?? '') : `burst:${head?.seq}:${e.seq - e.burstOf}` });
     s.colors.set(cell, e.color);
     s.seq = e.seq;
   }
@@ -174,7 +176,7 @@ describe('foldBatch: property (8)', () => {
     return { cmds, cuts, start };
   }
 
-  it('batches at random boundaries equal one placement at a time', () => {
+  it('batches at random boundaries equal one placement at a time', { timeout: 120_000 }, () => {
     for (let seed = SEED; seed < SEED + RUNS; seed += 1) {
       const { cmds, cuts, start } = stream(seed);
       const one = run(cmds, new Set(cmds.map((_, i) => i)), emptyStore(start));

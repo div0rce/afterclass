@@ -3,7 +3,9 @@
 # production and touching none of it: its own database (quad_staging, in production's Postgres), its
 # own Redis server (a spare port, no persistence), its own API unit, its own load-test secret.
 #   staging.sh up                          build ~/quad-staging/app if needed, create, migrate and seed
-#                                          quad_staging, start the staging Redis and API
+#                                          quad_staging, start the staging Redis and API. QUAD_PLACE_*
+#                                          variables in the caller's environment (group commit,
+#                                          docs/PERFORMANCE.md §21c) are passed to the staging API
 #   staging.sh status                      what is running, and production's health
 #   staging.sh load <clients> [rate] [s]   one socket load step (rate 5 by default, at most 20; 60 s),
 #                                          production checked before and after; report kept in reports/
@@ -67,7 +69,8 @@ up() {
     printf '%s\n' NODE_ENV=production HOST=127.0.0.1 "PORT=$API_PORT" "DATABASE_URL='$(db_url "$DB")'" \
       "REDIS_URL=redis://127.0.0.1:$REDIS_PORT" "QUAD_TENANT_HOSTS=rutgers=$TENANT_HOST" \
       "AFTERCLASS_PLATFORM_HOST=$PLATFORM_HOST" QUAD_DYNAMIC_COOLDOWN=1 \
-      "SYNTHETIC_SIGNIN_SECRET=$(openssl rand -hex 32)" > "$ENVF")
+      "SYNTHETIC_SIGNIN_SECRET=$(openssl rand -hex 32)" > "$ENVF"
+    env | grep '^QUAD_PLACE_' >> "$ENVF" || true)
 
   psql_admin -c "CREATE DATABASE $DB"
   (cd "$APP/packages/db" && DATABASE_URL="$(db_url "$DB")" pnpm exec prisma migrate deploy)
