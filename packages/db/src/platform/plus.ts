@@ -180,5 +180,17 @@ export function plus(db: Db) {
     return row ?? { active: 0, cancelling: 0, pastDue: 0, ever: 0 };
   }
 
-  return { latest, billing, isPlus, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts };
+  /**
+   * Subscriptions whose period has not ended, for MRR (docs/ANALYTICS.md §13.7): a campus's members,
+   * or (null) everyone. Load-test accounts left out. No player is named in what is returned.
+   */
+  async function recurring(tenantId: string | null, now: Date): Promise<Array<{ status: string; amountCents: number | null; currency: string | null; currentPeriodEnd: Date }>> {
+    return db.$queryRaw`
+      SELECT s.status, s.amount_cents AS "amountCents", s.currency, s.current_period_end AS "currentPeriodEnd"
+      FROM plus_subscriptions s
+      WHERE s.current_period_end > ${now} AND ${realPlayer('s.user_id')}
+        AND (${tenantId}::text IS NULL OR EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = s.user_id AND m."tenantId" = ${tenantId}))`;
+  }
+
+  return { latest, billing, isPlus, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
 }

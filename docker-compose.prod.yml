@@ -93,7 +93,8 @@ services:
       TEXTS_MONTHLY_BUDGET_CENTS: ${TEXTS_MONTHLY_BUDGET_CENTS:-4000}
       TEXTS_VERIFY_DAILY_CAP: ${TEXTS_VERIFY_DAILY_CAP:-200}
       TEXTS_HOLDOUT_PERCENT: ${TEXTS_HOLDOUT_PERCENT:-10}
-      # The release schedule, the same as the web app's: release alerts read it (docs/NOTIFICATIONS.md §13).
+      # The release schedule, the same as the web app's: release alerts (docs/NOTIFICATIONS.md §13) and the
+      # Growth report's return across weeks (docs/ANALYTICS.md §13.6) read it.
       AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}
       AFTERCLASS_GAMES_FILE: ${AFTERCLASS_GAMES_FILE:-}
     volumes:

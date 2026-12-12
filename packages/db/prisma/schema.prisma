@@ -123,6 +123,7 @@ model User {
   contentReports    ContentReport[]
   releaseNotices    ReleaseNotice[]
   gameDays          GameDay[]
+  activeDays        ActiveDay[]
   phoneVerification PhoneVerification?
   staffActions      StaffAction[]
   textPreference    TextPreference?
@@ -1180,6 +1181,24 @@ model GameDay {
   @@id([userId, gameId, day])
   @@index([tenantId, gameId, day])
   @@map("game_days")
+}
+
+// One row per player, campus and campus-local day with a play on any game (docs/ANALYTICS.md
+// §13.5): the source of DAU, WAU, MAU and release-week return. `first_at` and `last_at` are that
+// day's first and last play, so a day that spans a release puts the player in the right week(s).
+model ActiveDay {
+  tenantId String   @map("tenant_id")
+  day      DateTime @db.Date
+  userId   String   @map("user_id")
+  firstAt  DateTime @map("first_at")
+  lastAt   DateTime @map("last_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, day, userId])
+  @@index([day])
+  @@index([userId])
+  @@map("active_days")
 }
 
 // A phone number waiting for its code. DC3 like the number itself; the code is stored hashed.

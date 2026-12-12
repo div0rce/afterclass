@@ -284,6 +284,8 @@ A playable game's card on the homepage, the hero, and the LIVE light in the game
 
 A window the LiveOps calendar made (`LIVEOPS.md`) carries its reason, and the line says it instead of "Live": "Finals week study break, tonight 9–10 PM EST", during it "Finals week study break now, till 10 PM", and after a count "12 here now · Finals week study break". With no count to show, the LIVE light says "study break" during one and "next 9 PM" before it, as for any window; with a count it keeps "12 here".
 
+**Staff Growth room** (`/admin/growth`, `src/platform/desk-growth.tsx`): the funnel, active players (DAU, WAU, MAU and DAU of MAU, for the last campus day that has ended), return from one release week to the next, recurring revenue (Afterclass+ MRR), weekly cohorts, sources and invites (`ANALYTICS.md` §13). Every share shows n and a 95% range; each active-player, release-week and MRR number has its evidence grade (A, B or C) in a small outlined badge beside it, with the meaning on hover. Tables scroll sideways on a phone rather than squeezing.
+
 **Staff LiveOps room** (`/admin/liveops`, `src/platform/desk-liveops.tsx`): today's phase, this term, whether promotional pushes are held and the next study break as tiles, then the campus calendar as a table of stretches (from, to, a phase chip, and what LiveOps does in words built from `LIVEOPS_RULES`), the current stretch marked "now". It reads `@quad/config` directly, so it shows the same data and rules the API uses. Both columns wrap (the dates column takes about a third of a phone), so at 375px the table fits without sideways scrolling; from 720px the dates sit on one line.
 
 ### 9f. Guild recruiting (`/guilds`, `/guilds/<address>`)
