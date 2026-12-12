@@ -15,8 +15,10 @@ import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.
 import { createTexts, type Texts } from '../platform/texts/service.js';
 import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
 import type { CooldownConfig } from '../services/cooldown.js';
+import type { PlacementDeps } from '../services/placement.js';
 import type { RateCounter } from '../services/rate-counter.js';
 import type { UCompute } from '../services/ucompute.js';
+import { batched } from './batch-env.js';
 import { DATABASE_URL } from './test-database.js';
 
 export const prisma = createPrismaClient({ connectionString: DATABASE_URL });
@@ -106,9 +108,10 @@ export const SITE_URL = `http://${PLATFORM_HOST}`;
 /** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
 /**
  * `cooldownMs`, `dynamicCooldown` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules.
+ * `batch` picks the placement path (group commit or not); left out, `QUAD_PLACE_BATCH` does.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -138,7 +141,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
   const app = await buildApp({
     // A test that reads the log gets every line the app would write.
     ...(logs ? { logger: { level: 'debug', stream: { write: (line: string) => void logs.push(line) } } } : {}),
-    placement: { repo: quad, cooldownMs: over.cooldownMs ?? 0, now: () => new Date(clock.now), bus, ...(over.dynamicCooldown ? { dynamicCooldown: over.dynamicCooldown } : {}), ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}) },
+    placement: (over.batch ?? batched)({ repo: quad, cooldownMs: over.cooldownMs ?? 0, now: () => new Date(clock.now), bus, ...(over.dynamicCooldown ? { dynamicCooldown: over.dynamicCooldown } : {}), ...(over.rateCounter ? { rateCounter: over.rateCounter } : {}) }),
     ...(over.placementRateLimit ? { placementRateLimit: over.placementRateLimit } : {}),
     ...(over.gameplay ? { gameplay: over.gameplay } : {}),
     auth: { sessionStore: sessions, service, cookieSecure: false, sessionTtlSeconds: over.sessionTtlSeconds ?? 3600, ...(over.syntheticSecret ? { syntheticSecret: over.syntheticSecret } : {}) },

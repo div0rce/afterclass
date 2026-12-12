@@ -6,13 +6,14 @@ import { InMemoryRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { buildApp } from '../app.js';
 import { placePixel } from '../services/placement.js';
 import type { PlacementDeps } from '../services/placement.js';
+import { batched } from './batch-env.js';
 import { DATABASE_URL } from './test-database.js';
 
 const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 const repo = createPlacementRepository(prisma);
 
 function makeDeps(bus: RealtimeBus = new InMemoryRealtimeBus()): PlacementDeps {
-  return { repo, cooldownMs: 0, now: () => new Date(), bus };
+  return batched({ repo, cooldownMs: 0, now: () => new Date(), bus });
 }
 
 async function reset(): Promise<void> {

@@ -8,6 +8,7 @@ import { cooldownStatus, placePixel } from '../services/placement.js';
 import type { PlacementDeps } from '../services/placement.js';
 import { InMemorySessionStore } from '../auth/session-store.js';
 import { InMemoryRateCounter } from '../services/rate-counter.js';
+import { batched } from './batch-env.js';
 import { DATABASE_URL } from './test-database.js';
 
 // Requires the local Docker Compose Postgres, migrated (see vitest.integration.config.ts).
@@ -15,7 +16,7 @@ const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 const repo = createPlacementRepository(prisma);
 
 function deps(cooldownMs = 0, now: () => Date = () => new Date()): PlacementDeps {
-  return { repo, cooldownMs, now, bus: new InMemoryRealtimeBus() };
+  return batched({ repo, cooldownMs, now, bus: new InMemoryRealtimeBus() });
 }
 
 async function reset(): Promise<void> {

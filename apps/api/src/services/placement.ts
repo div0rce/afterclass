@@ -10,10 +10,12 @@
 import { gameplay } from '@quad/core';
 import type { domain, dto, ws } from '@quad/core';
 import { getPaletteByKey, isAllowedColorValue } from '@quad/config';
-import type { PlacementRepository, StoredPlacement } from '@quad/db';
+import type { PlacementBatchConfig } from '@quad/config';
+import type { BatchItem, BatchOutcome, GameFacts, PlacementRepository, PlaceWrite, StoredPlacement } from '@quad/db';
 import type { RealtimeBus } from '@quad/realtime';
 import { dynamicCooldownMs, type CooldownConfig } from './cooldown.js';
 import { eventsAround, noteOf, NOW_ONLY, serverRoll, timeZoneOf, toPlayFacts, toStateRow, type RulesLoader } from './game-facts.js';
+import { PlacementBatcher } from './placement-batcher.js';
 import type { RateCounter } from './rate-counter.js';
 
 /** Window over which the recent placement rate (per minute) is measured for the dynamic cooldown. */
@@ -40,6 +42,11 @@ export interface PlacementDeps {
   readonly onPlaced?: (placed: { tenantId: string; canvasId: string; userId: string; seq: number; at: Date }) => Promise<void>;
   /** Told when a degraded path is taken (the rate counter could not be read). Absent: silent. */
   readonly warn?: (message: string, err: unknown) => void;
+  /**
+   * Group commit (docs/PERFORMANCE.md §21c): placements go through this canvas-batching queue
+   * instead of one transaction each. Absent (`QUAD_PLACE_BATCH=off`): exactly the one-at-a-time path.
+   */
+  readonly batch?: PlacementBatcher<gameplay.PlaceRefusal>;
 }
 
 /** Resolved tenant context the service needs (DC2 config only). */
@@ -200,18 +207,18 @@ export async function placePixel(
   // throttle. (A replayed request returns the floor above, since it short-circuits before this.)
   const effectiveCooldownMs = await cooldownInForce(deps, canvas.id);
   const rules = await rulesInForce(deps, principal.tenantId);
-  const roll = deps.random ?? serverRoll;
-  let after: { now: number; view: gameplay.PlayerView } | undefined;
+  let after: PlayerAfter | undefined;
 
   // Battery, free event placements, shields, the Burst and the power-up grant are all judged here,
-  // inside the canvas-serialized transaction, on facts read with the database clock.
-  const outcome = await deps.repo.game.place<gameplay.PlaceRefusal>({ ...request, canvasId: canvas.id }, NOW_ONLY, (facts) => {
-    const play = toPlayFacts(facts, effectiveCooldownMs, eventsAround(rules, facts, timeZoneOf(principal.tenantId), 0));
-    const verdict = gameplay.decidePlacement(rules, play, { at: { x: input.x, y: input.y }, burst, rolls: [roll(), roll()] });
-    if (!verdict.ok) return verdict;
-    after = { now: play.now, view: gameplay.playerView(rules, { ...play, state: verdict.state }) };
-    return { ok: true, cells: verdict.cells, state: toStateRow(verdict.state), note: noteOf(verdict, { x: input.x, y: input.y }) };
+  // inside the canvas-serialized transaction, on facts read with the database clock. In a batch the
+  // facts also carry this player's earlier placements in it, as a re-read would.
+  const decide = placementDecider(rules, effectiveCooldownMs, timeZoneOf(principal.tenantId), { x: input.x, y: input.y }, burst, deps.random ?? serverRoll, (a) => {
+    after = a;
   });
+  const placeInput = { ...request, canvasId: canvas.id };
+  // A batch that failed (or a placement shed by the queue) throws here: the route answers 503 or
+  // 500, and nothing of it was written.
+  const outcome = deps.batch ? await deps.batch.submit(canvas.id, { input: placeInput, decide }) : await deps.repo.game.place<gameplay.PlaceRefusal>(placeInput, NOW_ONLY, decide);
 
   if (outcome.kind === 'refused') {
     const refusal = outcome.refusal;
@@ -228,7 +235,8 @@ export async function placePixel(
     return fail('CONFLICT', 'Idempotency-Key was already used for a different placement.');
   }
   // Broadcast only genuinely-new placements (a duplicate replay was already broadcast originally).
-  if (outcome.kind === 'placed') {
+  // A batched placement was already counted and broadcast by its batch, in seq order (`announceBatch`).
+  if (outcome.kind === 'placed' && !deps.batch) {
     const { cells } = outcome.placement;
     // Count toward the rate fast-path (best-effort — load is an estimate, not truth). One unit per
     // command, like the database count it stands in for: a Burst is one play, whatever it painted.
@@ -245,14 +253,7 @@ export async function placePixel(
     } catch {
       // Attribution is display-only. The placement is already committed, so this cannot fail it.
     }
-    const by: Pick<ws.PixelPlaced, 'by'> = publicIdentity
-      ? {
-          by:
-            publicIdentity.displayName !== undefined
-              ? { handle: publicIdentity.handle as domain.PublicHandle, displayName: publicIdentity.displayName }
-              : { handle: publicIdentity.handle as domain.PublicHandle },
-        }
-      : {};
+    const by = attribution(publicIdentity);
     // Best-effort fan-out: the placement is already durably committed in Postgres, so a transport
     // failure must NOT fail it — clients reconcile from the snapshot (watermark) on next connect.
     // A Burst is one message per cell in sequence order, exactly like that many placements.
@@ -264,7 +265,9 @@ export async function placePixel(
         // swallow — broadcast is best-effort, never authoritative
       }
     }
-    const first = cells[0];
+  }
+  if (outcome.kind === 'placed') {
+    const first = outcome.placement.cells[0];
     try {
       // One play per command: a Burst is one move, whatever it painted.
       if (first) await deps.onPlaced?.({ tenantId: principal.tenantId, canvasId: canvas.id, userId: principal.userId, seq: first.seq, at: deps.now() });
@@ -273,4 +276,82 @@ export async function placePixel(
     }
   }
   return success(outcome.placement, effectiveCooldownMs, outcome.kind === 'placed' ? after : undefined);
+}
+
+type PlayerAfter = { readonly now: number; readonly view: gameplay.PlayerView };
+
+/**
+ * The rules' verdict on one placement, as the transaction asks for it: `facts` are read under the
+ * canvas lock. `seen` hears the player's state after an accepted placement (for the answer).
+ */
+export function placementDecider(
+  rules: gameplay.Rules,
+  cooldownMs: number,
+  timeZone: string,
+  at: gameplay.Cell,
+  burst: boolean,
+  roll: () => number,
+  seen?: (after: PlayerAfter) => void,
+): (facts: GameFacts) => PlaceWrite | gameplay.PlaceRefusal {
+  return (facts) => {
+    const play = toPlayFacts(facts, cooldownMs, eventsAround(rules, facts, timeZone, 0));
+    const verdict = gameplay.decidePlacement(rules, play, { at, burst, rolls: [roll(), roll()] });
+    if (!verdict.ok) return verdict;
+    seen?.({ now: play.now, view: gameplay.playerView(rules, { ...play, state: verdict.state }) });
+    return { ok: true, cells: verdict.cells, state: toStateRow(verdict.state), note: noteOf(verdict, at) };
+  };
+}
+
+type PublicIdentity = Awaited<ReturnType<PlacementRepository['getPublicIdentity']>>;
+
+function attribution(identity: PublicIdentity): Pick<ws.PixelPlaced, 'by'> {
+  if (!identity) return {};
+  return {
+    by: identity.displayName !== undefined
+      ? { handle: identity.handle as domain.PublicHandle, displayName: identity.displayName }
+      : { handle: identity.handle as domain.PublicHandle },
+  };
+}
+
+/**
+ * What a committed batch tells the world, before any of its placements is answered: one rate-counter
+ * unit per accepted command, and every painted cell published in ascending seq, back to back on the
+ * one publisher connection, so a client sees this process's deltas in order. Best effort throughout:
+ * the batch is already committed. Duplicates, refusals and conflicts publish nothing.
+ */
+export async function announceBatch(
+  deps: Pick<PlacementDeps, 'repo' | 'bus' | 'rateCounter'>,
+  items: ReadonlyArray<BatchItem<gameplay.PlaceRefusal>>,
+  outcomes: ReadonlyArray<BatchOutcome<gameplay.PlaceRefusal>>,
+): Promise<void> {
+  const placed = outcomes.flatMap((o, i) => (o.kind === 'placed' && items[i] ? [{ input: items[i].input, cells: o.placement.cells }] : []));
+  if (placed.length === 0) return;
+  const actors = [...new Set(placed.map((p) => p.input.actorUserId))];
+  const [identities] = await Promise.all([
+    Promise.all(actors.map(async (id) => [id, await deps.repo.getPublicIdentity(id).catch(() => null)] as const)).then((pairs) => new Map(pairs)),
+    ...(deps.rateCounter ? placed.map((p) => deps.rateCounter?.record(p.input.canvasId).catch(() => undefined)) : []),
+  ]);
+  const sends: Array<Promise<void>> = [];
+  for (const { input, cells } of placed) {
+    const by = attribution(identities.get(input.actorUserId) ?? null);
+    for (const cell of cells) {
+      const message: ws.PixelPlaced = { type: 'PixelPlaced', at: { x: cell.x, y: cell.y }, color: cell.color as domain.ColorIndex, seq: cell.seq as domain.PerCanvasSequence, ...by };
+      sends.push(deps.bus.publish(input.tenantId, input.canvasId, message).catch(() => undefined));
+    }
+  }
+  await Promise.all(sends);
+}
+
+/** The group-commit queue for these placement deps (`QUAD_PLACE_BATCH=on`). */
+export function placementBatcher(
+  deps: Pick<PlacementDeps, 'repo' | 'bus' | 'rateCounter'>,
+  config: PlacementBatchConfig,
+  warn?: (message: string, detail: Record<string, unknown>) => void,
+): PlacementBatcher<gameplay.PlaceRefusal> {
+  return new PlacementBatcher<gameplay.PlaceRefusal>({
+    config,
+    execute: (items, onTiming) => deps.repo.game.placeBatch(items, NOW_ONLY, onTiming),
+    afterCommit: (items, outcomes) => announceBatch(deps, items, outcomes),
+    ...(warn ? { warn } : {}),
+  });
 }
