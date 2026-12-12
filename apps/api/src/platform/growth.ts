@@ -14,7 +14,7 @@
 //                              campus together, each under a small-number floor, cached 10 minutes.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
-import { releaseSchedule } from '@quad/config';
+import { loadGames } from '@quad/config/games';
 import { REFERRAL_COOKIE, VISIT_COOKIE, setVisitCookie } from '../auth/cookies.js';
 import type { Platform } from './platform.js';
 import { parseRef } from './invites.js';
@@ -102,9 +102,10 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
       // Active players follow the campus clock: the last day that has ended on every campus shown.
       const day = contracts.lastEndedDay(now, (tenantId ? [tenantId] : all.map((c) => c.id)).map(campusZone));
       const mauFrom = contracts.addDays(day, -(contracts.MAU_DAYS - 1));
-      // Release weeks that start inside the window; their days are read from a day earlier, so a
+      // Release weeks that start inside the window, on the homepage's schedule (breaks skipped, ADR-0018,
+      // and any pinned date); their days are read from a day earlier, so a
       // campus clock behind UTC still has the week's first evening.
-      const weekList = contracts.releaseWeeks(releaseSchedule(process.env['AFTERCLASS_WEEK1_AT'])).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
+      const weekList = contracts.releaseWeeks(loadGames().map((g) => ({ week: g.week, releaseAt: new Date(g.releaseAt) }))).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
       const from = contracts.addDays(mauFrom < since ? mauFrom : since, -1);
       const [rows, counters, active, subscriptions] = await Promise.all([
         repo.growth.signups(since, tenantId),
