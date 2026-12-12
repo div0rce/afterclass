@@ -532,6 +532,29 @@ model StripeEvent {
   @@map("stripe_events")
 }
 
+// Money gates (ADR-0020, docs/ECONOMY.md "Money gates"): one row per money surface. A surface is open
+// only while its row is `approved`, and CHECKs make an approved row carry evidence and a second
+// admin's name (or the M6 migration's 'pre-gate launch' marker). History is the staff record
+// (staff_actions, target_type money_gate); this row is only the current decision.
+model MoneyGate {
+  surface           String    @id // plus | store | market | sponsors | ads
+  state             String // proposed | approved | revoked
+  evidenceKind      String    @map("evidence_kind") // active-users | experiment | pre-gate launch
+  evidenceValue     Int?      @map("evidence_value")
+  evidenceSource    String?   @map("evidence_source")
+  experimentId      String?   @map("experiment_id")
+  experimentGrade   String?   @map("experiment_grade")
+  reason            String
+  proposedByUserId  String?   @map("proposed_by_user_id")
+  proposedAt        DateTime  @default(now()) @map("proposed_at")
+  approvedByUserId  String?   @map("approved_by_user_id")
+  approvedAt        DateTime? @map("approved_at")
+  revokedByUserId   String?   @map("revoked_by_user_id")
+  revokedAt         DateTime? @map("revoked_at")
+
+  @@map("money_gates")
+}
+
 // Sponsors and their "Presented by" placements (docs/SPONSORS.md). A business, never a person: no
 // contact details are kept here. A sponsor's category is required and a banned one is refused by a
 // CHECK. Staff ids are plain text, like the staff record.

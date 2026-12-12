@@ -74,7 +74,16 @@ The owner can change that in one place: `SPONSOR_LINES_FOR_SUBSCRIBERS` in `pack
 - **`SPONSOR-INV-6`** A code is unique everywhere, one per player per offer, and redeemed at most once, by the database (a unique index each, and a conditional update). Tested with 50 redemptions racing.
 - **`SPONSOR-INV-7`** The monthly report is exactly the sum of the day counters for each month; it holds no other number. Tested across a month boundary in campus time.
 
-## 7. Terms and privacy
+## 7. The money gate (M6, ADR-0020)
+
+Sponsor placements go live only while the `sponsors` money gate is approved (`ECONOMY.md` §10). With it
+closed, every slot shows its house line, a sponsor placement's click link answers `404` (as a draft's
+does), and nothing is counted for a sponsor. Staff can still write and approve placements; none serves until
+the gate opens, and each still needs its own second-admin approval (`SPONSOR-INV-2`). The M6 migration
+records the gate as approved (`pre-gate launch`, `live before M6`), so deploying it changes nothing; an
+admin can revoke it from the staff desk (Money gates) at once.
+
+## 8. Terms and privacy
 
 `TERMS.md` §8 (Sponsored lines, offers) and `PRIVACY.md` §1, §2, §3, §5 and §6 (aggregate counts, sponsors get no data, images served by us, coupon codes and how long they are kept) describe this, and change with it.
 
@@ -118,7 +127,7 @@ The business test this page serves is `B-01` in `EXPERIMENTS.md`.
 
 A placement may carry a **coupon offer**, written into the draft and approved with it by the second admin, like the rest of the placement. It cannot be added later: end the placement and write a new one.
 
-- **Claim.** While the placement is live, its line shows the offer and a **Get my code** button. A signed-in player at a campus the placement is shown at gets a code (`POST /api/v1/slots/coupon/{id}`). Asking again returns the same code: **one per player per offer**, held by a unique index on (placement, player), so two taps at once still make one. A signed-out player is asked to sign in. Codes are listed under You (`GET /api/v1/coupons`).
+- **Claim.** While the placement is live, its line shows the offer and a **Get my code** button. A signed-in player at a campus the placement is shown at gets a code (`POST /api/v1/slots/coupon/{id}`). Asking again returns the same code: **one per player per offer**, held by a unique index on (placement, player), so two taps at once still make one. A signed-out player is asked to sign in. Codes are listed under You (`GET /api/v1/coupons`). With the `sponsors` money gate closed (`ECONOMY.md` §10), no new code is handed out (`404`); codes already claimed stay listed and can still be redeemed.
 - **The code.** `XXXXX-XXXXX`, ten characters drawn with `node:crypto`'s `randomInt` from 30 letters and digits with no `0`/`O`, `1`/`I`/`L` or `U`, so it reads aloud and types without mix-ups (about 49 random bits). **Never the same code twice**, across every player and offer: a unique index on the code, and a draw that collides is drawn again. The database also checks its shape.
 - **Redeem.** The player shows the code to the sponsor. An **admin of the player's campus** (or the operator) marks it used in the Sponsors room, or with `POST /api/v1/staff/coupons/redeem {code}` and an `Idempotency-Key` header. **Single use is the database's**: one `UPDATE … WHERE redeemed_at IS NULL` sets the time, the key and the admin together, so of any number of attempts racing exactly one wins, and only that one adds a `coupon_redeem`. A CHECK keeps the three set together. A retry with the winning key gets the same answer; any other is `409` with when it was used.
   - *Why staff, not a sponsor endpoint:* a public endpoint would need a credential per sponsor (issued, stored, rotated, revoked), and anyone holding a code could mark it used and inflate the count a sponsor is shown. The staff desk already has accounts, campus scoping and rate limits, so it is the simpler secure choice. A sponsor's counter staff either have an Afterclass admin redeem codes for them, or send a list. A sponsor-facing redeem page is a later decision for the owner.

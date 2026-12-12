@@ -354,8 +354,12 @@ export default function MarketPage(): ReactElement {
         ) : null
       }
     >
-      <Gate loading={player === undefined || (player !== null && data === undefined)} signedOut={player === null} error={market.error}>
-        {data ? (
+      <Gate loading={player === undefined || (player !== null && data === undefined)} signedOut={player === null} error={market.status === 404 ? '' : market.error}>
+        {market.status === 404 ? (
+          <Empty icon="chest" title="The market is not open">
+            Nothing can be listed or bought here right now. Your Workshop items and any listings you had stay as they are.
+          </Empty>
+        ) : data ? (
           <>
             {data.coolingUntil ? (
               <Notice>New accounts trade after {data.rules.coolingDays} days. You can from {new Date(data.coolingUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.</Notice>
