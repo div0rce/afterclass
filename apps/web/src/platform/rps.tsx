@@ -276,6 +276,57 @@ function Bracket({ view }: { readonly view: View }): ReactElement {
   );
 }
 
+/** Fewest milliseconds between two reads the stream asks for. */
+export const RELOAD_MS = 1_000;
+
+/**
+ * `run` at most once every `ms`: the first call runs at once, calls inside the window fold into one
+ * run at its end. Nothing is dropped: the last call is always followed by a run.
+ */
+export function throttle(run: () => void, ms: number, now: () => number = Date.now): { (): void; cancel: () => void } {
+  let last = -Infinity;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fire = (): void => {
+    timer = undefined;
+    last = now();
+    run();
+  };
+  const call = (): void => {
+    if (timer !== undefined) return;
+    timer = setTimeout(fire, Math.max(0, last + ms - now()));
+  };
+  return Object.assign(call, { cancel: () => clearTimeout(timer) });
+}
+
+/** The part of EventSource the room uses. */
+export type Source = Pick<EventSource, 'onmessage' | 'onerror' | 'close'>;
+
+/**
+ * Follow a tournament's live stream; returns the way to stop. Any frame means something moved, so read
+ * again, at most once a second however many matches move (the read budget is per player). `hello`
+ * counts too: it says the stream is up, so anything that moved between the first read and subscribing
+ * is read now. If the stream fails, poll.
+ */
+export function watch(id: string, reload: () => void, knockedOut: () => void, open: (url: string) => Source = (url) => new EventSource(url)): () => void {
+  let poll: ReturnType<typeof setInterval> | undefined;
+  const refresh = throttle(reload, RELOAD_MS);
+  const source = open(`/api/v1/rps/tournaments/${id}/stream`);
+  source.onmessage = (event) => {
+    const frame = JSON.parse(event.data as string) as rps.RpsFrame;
+    if (frame.type === 'spectate') knockedOut();
+    refresh();
+  };
+  source.onerror = () => {
+    source.close();
+    poll ??= setInterval(reload, 3_000);
+  };
+  return () => {
+    source.close();
+    refresh.cancel();
+    if (poll) clearInterval(poll);
+  };
+}
+
 export function RpsTournamentRoom(): ReactElement {
   const { id } = useParams<{ id: string }>();
   const { player } = usePlayer();
@@ -283,25 +334,7 @@ export function RpsTournamentRoom(): ReactElement {
   const reload = view.reload;
   const [out, setOut] = useState(false);
 
-  // The live stream: any frame means something moved, so ask again. If the stream fails, poll.
-  useEffect(() => {
-    if (!player) return;
-    let poll: ReturnType<typeof setInterval> | undefined;
-    const source = new EventSource(`/api/v1/rps/tournaments/${id}/stream`);
-    source.onmessage = (event) => {
-      const frame = JSON.parse(event.data as string) as rps.RpsFrame;
-      if (frame.type === 'spectate') setOut(true);
-      if (frame.type !== 'hello') reload();
-    };
-    source.onerror = () => {
-      source.close();
-      poll ??= setInterval(reload, 3_000);
-    };
-    return () => {
-      source.close();
-      if (poll) clearInterval(poll);
-    };
-  }, [id, player, reload]);
+  useEffect(() => (player ? watch(id, reload, () => setOut(true)) : undefined), [id, player, reload]);
 
   const v = view.data;
   return (
