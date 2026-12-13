@@ -1,6 +1,7 @@
 // The UCompute sidecar against a real Postgres and the real app, with a fake UCompute on the other
 // end of fetch: a refusal stops a save with a fixed reason, a flag files a staff report, a timeout
-// leaves the rules to decide alone, and catalog embeddings are stored under their model id.
+// leaves the rules to decide alone, and a blurb is handed back unsaved. Catalog embeddings were removed
+// by the first Cherry Null review (docs/meta/null/2026-12-13.json): their route is gone.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { CATALOG } from '../platform/catalog.js';
 import { UCompute } from '../services/ucompute.js';
@@ -11,18 +12,15 @@ useGameHost();
 let world: World;
 
 /** Refuses names with "zzbad", flags "zzflag", never answers for "zzslow", allows the rest. */
-const fakeFetch = (async (url: string, init: RequestInit) => {
-  const body = JSON.parse(String(init.body)) as { messages?: Array<{ content: string }>; input?: string[] };
-  if (url.endsWith('/v1/embeddings')) {
-    return new Response(JSON.stringify({ data: (body.input ?? []).map((_, index) => ({ index, embedding: [index + 1, 1, 0] })) }));
-  }
+const fakeFetch = (async (_url: string, init: RequestInit) => {
+  const body = JSON.parse(String(init.body)) as { messages?: Array<{ content: string }> };
   const text = body.messages?.[1]?.content ?? '';
   if (text.includes('zzslow')) return new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
   const verdict = text.includes('zzbad') ? '{"verdict":"refuse","category":"harassment"}' : text.includes('zzflag') ? '{"verdict":"flag","category":"spam"}' : text.startsWith('handle') || text.startsWith('guild') || text.startsWith('workshop') ? '{"verdict":"allow"}' : 'A sunny hat for sunny days.';
   return new Response(JSON.stringify({ choices: [{ message: { content: verdict } }] }));
 }) as unknown as typeof fetch;
 
-const sidecar = () => new UCompute({ url: 'http://127.0.0.1:8192', chatModel: 'chat-m', embedModel: 'embed-m', fetch: fakeFetch });
+const sidecar = () => new UCompute({ url: 'http://127.0.0.1:8192', chatModel: 'chat-m', fetch: fakeFetch });
 
 async function start(withSidecar: boolean): Promise<{ ana: Player; admin: Player }> {
   await world?.app.close();
@@ -109,21 +107,14 @@ describe('pre-screen with UCompute off', () => {
 
   it('answers 503 on the staff tools', async () => {
     const { admin } = await start(false);
-    expect((await call(world, admin, 'POST', '/api/v1/staff/ucompute/embeddings', {})).status).toBe(503);
     expect((await call(world, admin, 'POST', '/api/v1/staff/ucompute/blurb', { itemId: CATALOG[0]!.id })).status).toBe(503);
   });
 });
 
 describe('staff tools', () => {
-  it('stores catalog embeddings with the model id, admins only', async () => {
-    const { ana, admin } = await start(true);
-    expect((await call(world, ana, 'POST', '/api/v1/staff/ucompute/embeddings', {})).status).toBe(403);
-    const res = await call<{ stored: number; skipped: number; model: string }>(world, admin, 'POST', '/api/v1/staff/ucompute/embeddings', {});
-    expect(res.body).toEqual({ stored: CATALOG.length, skipped: 0, model: 'embed-m' });
-    const rows = await platformRepo.embeddings.list('item', 'embed-m');
-    expect(rows).toHaveLength(CATALOG.length);
-    expect(rows[0]?.vector).toHaveLength(3);
-    expect(await platformRepo.embeddings.list('item', 'other-model')).toHaveLength(0);
+  it('no longer has a catalog embeddings route', async () => {
+    const { admin } = await start(true);
+    expect((await call(world, admin, 'POST', '/api/v1/staff/ucompute/embeddings', {})).status).toBe(404);
   });
 
   it('hands back a draft blurb without saving it', async () => {

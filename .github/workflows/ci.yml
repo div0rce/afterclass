@@ -61,6 +61,15 @@ jobs:
           node --test scripts/check-meta.test.mjs
           pnpm check:meta
 
+      # Cherry Null (ADR-0025, docs/META.md §7): the latest review in docs/meta/null/ decides build, test,
+      # defer, reuse, remove or do nothing for every live surface, route module, env var, portfolio repo and
+      # Quad rule, with evidence; an integration past two read dates without beating its baseline is
+      # removed; the review is at most 31 days old and follows each experiment read date. Today's date.
+      - name: Cherry Null review
+        run: |
+          node --test scripts/check-null.test.mjs
+          pnpm check:null
+
       # Player-facing copy says nothing ADR-0015 rules out (fake scarcity, typed countdowns, pressure,
       # "free" beside a price, ads worded as recommendations).
       - name: Copy lint

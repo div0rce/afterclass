@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UCompute, cosine, isLoopback, nearest, parseScreen, ucomputeFromEnv } from './ucompute.js';
+import { UCompute, isLoopback, parseScreen, ucomputeFromEnv } from './ucompute.js';
 
 const chat = (content: string) => ({ choices: [{ message: { content } }] });
 
@@ -89,46 +89,9 @@ describe('parseScreen', () => {
   });
 });
 
-describe('blurb and embed', () => {
+describe('blurb', () => {
   it('trims a draft blurb to 140 characters', async () => {
     const u = new UCompute({ url: 'http://127.0.0.1:1', chatModel: 'm', fetch: fake(() => json(chat(`  ${'a'.repeat(200)}  `))).fetchFn });
     expect(await u.blurb('facts')).toBe('a'.repeat(140));
-  });
-
-  it('returns vectors with the model id, and null when any is missing', async () => {
-    const { fetchFn, sent } = fake(() => json({ data: [{ index: 1, embedding: [0, 1] }, { index: 0, embedding: [1, 0] }] }));
-    const u = new UCompute({ url: 'http://127.0.0.1:1', embedModel: 'e5', fetch: fetchFn });
-    expect(await u.embed(['a', 'b'])).toEqual({ model: 'e5', vectors: [[1, 0], [0, 1]] });
-    expect(sent[0]?.body['target']).toBeUndefined();
-    const short = new UCompute({ url: 'http://127.0.0.1:1', embedModel: 'e5', fetch: fake(() => json({ data: [{ index: 1, embedding: [0, 1] }] })).fetchFn });
-    expect(await short.embed(['a', 'b'])).toBeNull();
-  });
-
-  it('treats an unreadable batch as no answer instead of throwing', async () => {
-    const bad = [
-      { data: [null] },
-      { data: [{ index: 0, embedding: [] }] },
-      { data: [{ index: 0.5, embedding: [1] }] },
-      { data: [{ index: 0, embedding: [1, Number.NaN] }] },
-      { data: [{ index: 0, embedding: [1] }, { index: 0, embedding: [1] }] },
-      { data: [{ index: 0, embedding: [1, 0] }, { index: 1, embedding: [1] }] },
-      { data: 'nope' },
-    ];
-    for (const body of bad) {
-      const u = new UCompute({ url: 'http://127.0.0.1:1', embedModel: 'e5', fetch: fake(() => json(body)).fetchFn });
-      const texts = body.data && Array.isArray(body.data) && body.data.length === 2 ? ['a', 'b'] : ['a'];
-      await expect(u.embed(texts)).resolves.toBeNull();
-    }
-  });
-});
-
-describe('cosine and nearest', () => {
-  it('ranks by cosine similarity', () => {
-    expect(cosine([1, 0], [1, 0])).toBeCloseTo(1);
-    expect(cosine([1, 0], [0, 1])).toBeCloseTo(0);
-    expect(cosine([0, 0], [1, 1])).toBe(0);
-    expect(cosine([1], [1, 0])).toBe(0);
-    const rows = [{ id: 'a', vector: [0, 1] }, { id: 'b', vector: [1, 0.1] }, { id: 'c', vector: [-1, 0] }];
-    expect(nearest([1, 0], rows, 2).map((r) => r.id)).toEqual(['b', 'a']);
   });
 });
