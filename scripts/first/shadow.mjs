@@ -285,6 +285,33 @@ export function summarize(scores, gate = GATE) {
   return { kinds: out, met: gate ? KINDS.every((k) => out[k].met) : null };
 }
 
+/**
+ * Synthetic archives only, read beside the gate and deciding nothing: of the planted surges and
+ * stagnations, how many the detector and the director each call while the episode lasts, and the median
+ * lead when both do. Most director triggers on a synthetic term are noise, not planted episodes; this says
+ * whether the lead holds on the developments that were actually put in.
+ */
+export function plantedRead(archives, results) {
+  const out = {};
+  archives.forEach((a, i) => {
+    const triggers = directorTriggers(a);
+    for (const p of (a.planted ?? []).filter((x) => x.kind === 'surge' || x.kind === 'stagnation')) {
+      const row = (out[p.kind] ??= { planted: 0, detected: 0, directorCalled: 0, both: 0, leads: [] });
+      const during = (x) => x.kind === p.kind && x.start >= p.at && x.start <= p.at + p.minutes * MIN;
+      const d = results[i].detections.find(during);
+      const t = triggers.find(during);
+      row.planted += 1;
+      if (d) row.detected += 1;
+      if (t) row.directorCalled += 1;
+      if (d && t) {
+        row.both += 1;
+        row.leads.push((t.start - d.start) / MIN);
+      }
+    }
+  });
+  return Object.fromEntries(Object.entries(out).map(([k, { leads, ...r }]) => [k, { ...r, leadMedianMin: median(leads) }]));
+}
+
 /** One archive end to end. */
 export function run(archive, thresholds = DEFAULT_THRESHOLDS) {
   const detections = detect(archive, thresholds);
@@ -312,5 +339,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const archives = seeds ? seeds.map((s) => termArchive(s)) : [loadArchive(values.archive)];
   const results = archives.map((a) => ({ seed: a.seed ?? null, events: a.events.length, ...run(a) }));
   const summary = summarize(results.map((r) => r.score));
-  console.log(JSON.stringify({ split: values.split ?? values.archive, synthetic: Boolean(seeds), archives: results.map((r) => ({ seed: r.seed, events: r.events, detections: r.detections.length })), ...summary }, null, 2));
+  const planted = seeds ? { planted: plantedRead(archives, results) } : {};
+  console.log(JSON.stringify({ split: values.split ?? values.archive, synthetic: Boolean(seeds), archives: results.map((r) => ({ seed: r.seed, events: r.events, detections: r.detections.length })), ...summary, ...planted }, null, 2));
 }

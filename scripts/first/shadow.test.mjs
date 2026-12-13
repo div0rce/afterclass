@@ -64,10 +64,28 @@ test('battle: two players trading one square is called there; one player repaint
   assert.deepEqual(detect(archive(120, () => 2, fight(80, 15, 2, 220, 220, ['a', 'a']))).filter((x) => x.kind === 'battle'), []);
 });
 
+test('battle: two players each repainting their own half of a square is no battle', () => {
+  const own = [];
+  for (let m = 80; m < 100; m += 1) for (let j = 0; j < 2; j += 1) for (const [s, actor] of ['a', 'b'].entries()) own.push({ type: 'PixelPlaced', x: 220 + s * 2 + (j % 2), y: 220 + (m % 4), actor, burstOf: null, at: START + m * MIN + (j * 2 + s) * 1000 });
+  assert.deepEqual(detect(archive(120, () => 2, own)).filter((x) => x.kind === 'battle'), []);
+});
+
 test('battle: two fights far apart are two detections, one long fight is one', () => {
   const two = detect(archive(120, () => 2, [...fight(70, 20), ...fight(70, 20, 2, 20, 20, ['c', 'd'])])).filter((x) => x.kind === 'battle');
   assert.equal(two.length, 2);
   assert.equal(detect(archive(200, () => 2, fight(70, 100))).filter((x) => x.kind === 'battle').length, 1);
+});
+
+test('causal: every detection is made from plays strictly before its minute', () => {
+  const cases = [archive(180, (m) => (m >= 120 ? 12 : 3)), archive(180, (m) => (m >= 120 ? (m % 10 === 0 ? 1 : 0) : 6)), archive(120, () => 2, fight(80, 15))];
+  for (const a of cases) {
+    const all = detect(a);
+    assert.ok(all.length > 0);
+    for (const d of all) {
+      const before = detect({ ...a, end: d.start + MIN, events: a.events.filter((e) => e.at < d.start) });
+      assert.ok(before.some((x) => x.kind === d.kind && x.start === d.start), `${d.kind} at minute ${(d.start - START) / MIN}`);
+    }
+  }
 });
 
 test('causal: cutting the archive at any minute leaves earlier detections unchanged', () => {
@@ -100,8 +118,8 @@ test('scorer: hits, lead, late and one trigger per detection, by hand', () => {
     { kind: 'surge', region: sq, start: at(12), confidence: 1 }, // the trigger is taken: miss
     { kind: 'surge', region: sq, start: at(100), confidence: 1 }, // nothing within 30 minutes: miss
     { kind: 'stagnation', region: sq, start: at(55), confidence: 1 }, // after its trigger started: late
+    { kind: 'battle', region: { x: 100, y: 100, w: 8, h: 8 }, start: at(205), confidence: 1 }, // wrong place: miss, though first in line
     { kind: 'battle', region: sq, start: at(200), confidence: 1 }, // hit, lead 10
-    { kind: 'battle', region: { x: 100, y: 100, w: 8, h: 8 }, start: at(200), confidence: 1 }, // wrong place: miss
   ];
   const triggers = [
     { kind: 'surge', start: at(14), end: at(20) },
