@@ -108,6 +108,12 @@ jobs:
       - name: Replay check
         run: pnpm check:replay
 
+      # FIRST in shadow (ADR-0026, docs/FIRST.md, M16): the offline detectors, the director replay, the
+      # scorer, same seed same scores, the registered gate, and that no app or package imports it. Needs
+      # @quad/core built, which the replay check just did.
+      - name: FIRST shadow
+        run: node --test scripts/first/shadow.test.mjs
+
       - name: Build
         run: pnpm build
 
