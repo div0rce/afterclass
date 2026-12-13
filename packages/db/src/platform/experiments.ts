@@ -53,12 +53,15 @@ export function experiments(db: Db) {
         SELECT x.arm, x.tenant_id, x.user_id, bool_or(x.zero_charges) AS zero,
           min(x.created_at) AS first_at, min(x.created_at) FILTER (WHERE x.zero_charges) AS zero_at
         FROM experiment_exposures x
-        WHERE x.experiment = ${input.experiment} AND x.created_at >= ${input.since} AND x.created_at <= ${until}
+        WHERE x.experiment = ${input.experiment} AND x.created_at <= ${until}
           AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId}) AND ${realPlayer('x.user_id')}
         GROUP BY x.arm, x.tenant_id, x.user_id
+        -- Each population is anchored on its own first exposure, never rebased onto the window: all players
+        -- on their first exposure, the registered no-charge population on their first no-charge exposure.
+        HAVING min(x.created_at) >= ${input.since} OR min(x.created_at) FILTER (WHERE x.zero_charges) >= ${input.since}
       ),
       came AS (
-        SELECT f.*,
+        SELECT f.*, f.first_at >= ${input.since} AS in_all, f.zero_at >= ${input.since} AS in_zero,
           EXISTS (SELECT 1 FROM decisions d WHERE d.user_id = f.user_id AND d.tenant_id = f.tenant_id
                     AND d.created_at > f.first_at + ${gap}::interval AND d.created_at <= f.first_at + ${window}::interval)
           OR EXISTS (SELECT 1 FROM pixel_events e WHERE e.user_id = f.user_id AND e.tenant_id = f.tenant_id AND e.type = 'PixelPlaced'
@@ -70,8 +73,8 @@ export function experiments(db: Db) {
                       AND e.created_at > f.zero_at + ${gap}::interval AND e.created_at <= f.zero_at + ${window}::interval)) AS zero_back
         FROM firsts f
       )
-      SELECT arm, count(*)::int AS players, count(*) FILTER (WHERE back)::int AS returned,
-        count(*) FILTER (WHERE zero)::int AS "zeroPlayers", count(*) FILTER (WHERE zero_back)::int AS "zeroReturned"
+      SELECT arm, count(*) FILTER (WHERE in_all)::int AS players, count(*) FILTER (WHERE in_all AND back)::int AS returned,
+        count(*) FILTER (WHERE in_zero)::int AS "zeroPlayers", count(*) FILTER (WHERE in_zero AND zero_back)::int AS "zeroReturned"
       FROM came GROUP BY arm ORDER BY arm`;
   }
 
