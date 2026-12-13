@@ -195,6 +195,21 @@ describe('what the bandit learns from', () => {
 });
 
 describe('the staff read (O-01)', () => {
+  it('takes day 7 from the true first exposure, whatever the report window, and counts only players first exposed in it', async () => {
+    const p = await playerIn('bandit');
+    const at = (d: string) => new Date(`2026-12-${d}T12:00:00.000Z`);
+    const expose = (d: string) => platformRepo.experiments.expose({ experiment: platform.OFFERS_EXPERIMENT, tenantId: TENANT_ID, userId: p.userId, arm: 'bandit', zeroCharges: false, now: at(d) });
+    await expose('01');
+    await expose('11');
+    await prisma.gameDay.create({ data: { userId: p.userId, gameId: 'quad', day: new Date('2026-12-08T00:00:00.000Z'), tenantId: TENANT_ID } });
+    const read = (since: string) =>
+      platformRepo.experiments.offerRead({ experiment: platform.OFFERS_EXPERIMENT, since: at(since), now: at('28'), tenantId: TENANT_ID, policies: { bandit: BANDIT, rotation: ROTATION } });
+    // First exposed on the 1st, back on the 8th: day 7 met.
+    expect(await read('01')).toEqual([{ arm: 'bandit', players: 1, closed: 0, acted: 0, d7Players: 1, d7Returned: 1 }]);
+    // A window starting on the 5th does not make the 11th their first day (which would read the 18th as day 7).
+    expect(await read('05')).toEqual([]);
+  });
+
   it('reads per arm the offers followed of those closed, and day 7 return from the first exposure, real players only', async () => {
     const [b1, b2, r1, syn] = [await playerIn('bandit'), await playerIn('bandit'), await playerIn('rotation'), await playerIn('rotation')];
     await prisma.user.update({ where: { id: syn.userId }, data: { isSynthetic: true } });
