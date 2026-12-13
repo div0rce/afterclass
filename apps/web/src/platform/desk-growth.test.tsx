@@ -19,6 +19,10 @@ const REPORT: platform.StaffGrowthResponse = {
     { week: 1, start: '2026-12-01T22:00:00.000Z', active: 9, back: rate(6, 9) },
   ],
   revenue: { cents: { usd: 998 }, subscriptions: 2, unpriced: 0 },
+  nextCard: [
+    { action: 'none', delivered: 20, acted: 0, none: 18, open: 2 },
+    { action: 'play_quad', delivered: 10, acted: 3, none: 6, open: 1 },
+  ],
 };
 vi.mock('./api', () => ({ useApi: () => ({ data: REPORT, error: '' }) }));
 const { GrowthDesk } = await import('./desk-growth');
@@ -35,5 +39,15 @@ describe('the Growth room', () => {
     expect(html).toMatch(/Week 2<\/th>.*?<td><span class="ad-graded"><span class="ad-rate"><b>–<\/b><small>none due yet<\/small>/);
     expect(html).not.toContain('not counted');
     expect(html).toMatch(/MRR \(Afterclass\+\)<\/dt><dd><span class="ad-graded">\$9\.98<abbr class="ad-grade" title="Grade B/);
+  });
+
+  it('shows how the homepage card closed per action: followed of closed, no outcome and still open', () => {
+    const html = renderToStaticMarkup(<GrowthDesk />);
+    expect(html).toContain('What next card');
+    // Followed is 3 of the 9 closed (3 acted + 6 no outcome), never of all 10 shown.
+    expect(html).toMatch(/Play Quad<\/th><td class="ad-num">10<\/td><td><span class="ad-rate" title="3 of 9[^"]*"><b>33%<\/b>/);
+    expect(html).toContain('n=9');
+    // Nothing shown cannot be followed: no share for it.
+    expect(html).toMatch(/Nothing shown<\/th><td class="ad-num">20<\/td><td>-<\/td>/);
   });
 });

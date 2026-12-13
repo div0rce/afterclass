@@ -106,6 +106,14 @@ const money = (cents: Readonly<Record<string, number>>): string => {
   return parts.length ? parts.join(' + ') : '$0';
 };
 
+/** What each homepage-card action is called on the desk (ADR-0021). */
+const NEXT_LABEL: Readonly<Record<platform.NextAction, string>> = {
+  territory: 'Your territory changed',
+  play_quad: 'Play Quad',
+  sponsor_offer: 'Sponsor line',
+  none: 'Nothing shown',
+};
+
 const num = (n: number): ReactElement => <td className="ad-num">{count(n)}</td>;
 const cell = (rate: Rate): ReactElement => (
   <td>
@@ -216,6 +224,29 @@ export function GrowthDesk(): ReactElement {
                   rows={data.sources.map((s) => ({ key: s.source, cells: [<th key="s" scope="row">{s.source}</th>, num(s.signups), cell(s.played), cell(s.d7), cell(s.d30)] }))}
                 />
               </Section>
+              {data.nextCard.length > 0 ? (
+                <Section title="What next card">
+                  <Table
+                    head={['Shown', 'Times', 'Followed, of closed', 'No outcome', 'Still open']}
+                    rows={data.nextCard.map((r) => ({
+                      key: r.action,
+                      cells: [
+                        <th key="a" scope="row">
+                          {NEXT_LABEL[r.action]}
+                        </th>,
+                        num(r.delivered),
+                        r.action === 'none' ? <td key="f">-</td> : cell(platform.wilson(r.acted, r.acted + r.none)),
+                        num(r.none),
+                        num(r.open),
+                      ],
+                    }))}
+                  />
+                  <p className="ac-dim ac-small">
+                    Each signed-in homepage view is one decision by the baseline policy (ADR-0021). Followed: the card&apos;s link was tapped within 24 hours. Closed: followed, or 24 hours passed without it.
+                    Load-test accounts are left out. A tap does not show the card caused the play.
+                  </p>
+                </Section>
+              ) : null}
               <Section title="Invites">
                 <Tiles
                   tiles={[

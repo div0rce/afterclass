@@ -143,6 +143,7 @@ model User {
   marketBuys        MarketListing[]      @relation("marketBuyer")
   cataloguePurchases CataloguePurchase[]
   seasonClaims      SeasonClaim[]
+  decisions         Decision[]
 
   @@index([identityKey])
 }
@@ -621,6 +622,30 @@ model SponsorCouponCode {
   @@unique([placementId, userId])
   @@index([userId])
   @@map("sponsor_coupon_codes")
+}
+
+// One recommendation delivered to one player (ADR-0021): the policy, every candidate it weighed (with
+// why each was or was not eligible) and the action it chose, NO_ACTION included. `outcome` is terminal:
+// `acted` (the player followed it within 24 hours) or `none` (the sweep closed it after 24 hours). The
+// CHECKs keep the action and outcome to known values and set outcome and its time together. Deleted with
+// the account, and DECISION_KEEP_DAYS after delivery.
+model Decision {
+  id         String    @id @default(cuid())
+  tenantId   String    @map("tenant_id")
+  userId     String    @map("user_id")
+  surface    String // home
+  policy     String
+  action     String // territory | play_quad | sponsor_offer | none
+  candidates Json
+  createdAt  DateTime  @map("created_at")
+  outcome    String? // acted | none
+  outcomeAt  DateTime? @map("outcome_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("decisions")
 }
 
 // One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is

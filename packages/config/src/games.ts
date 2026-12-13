@@ -115,3 +115,27 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
     };
   });
 }
+
+export interface ScheduledGame extends GameDefinition {
+  readonly status: GameStatus;
+  /** True only when visitors may follow `url`: enabled, and live, ended, or in early access. */
+  readonly playable: boolean;
+}
+
+/**
+ * Derive each game's live status from the clock. A disabled game is never live or playable. Before
+ * launch is set (`releaseAt` null) nothing is released: every game is 'upcoming', and an enabled one
+ * stays playable as early access, so the players already in are never locked out. The web landing page
+ * and the API's homepage card (ADR-0021) both read it.
+ */
+export function withStatus(games: readonly GameDefinition[], now: number): readonly ScheduledGame[] {
+  return games.map((g) => {
+    let status: GameStatus;
+    if (g.status === 'archived') status = 'archived';
+    else if (!g.enabled || g.releaseAt === null || now < Date.parse(g.releaseAt)) status = 'upcoming';
+    else if (g.endsAt === null || now < Date.parse(g.endsAt)) status = 'live';
+    else status = 'ended';
+    const early = g.releaseAt === null && status === 'upcoming';
+    return { ...g, status, playable: g.enabled && (status === 'live' || status === 'ended' || early) };
+  });
+}

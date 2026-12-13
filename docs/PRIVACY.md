@@ -59,6 +59,7 @@ not your school, and we have no access to your education records.
 | **Visit and invite-link counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter's invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from. No count holds the visitor's or player's account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens and shares; visits are not tied to a school, so only the operator sees them |
 | **Sponsor and house line counts**: how many times each labelled sponsor or house line was shown and clicked each day, and how many of a sponsor's coupon codes were claimed and used each day, per school (or no school, when signed out). No count holds the viewer's account, IP address or device identifier, and a click is counted before you leave, so the sponsor's site learns nothing from us | Sponsorship (see §2 and `SPONSORS.md`) | The operator and admins, only as totals per line. Sponsors may be told those totals, never anything about a player. Everyone, on the partners page (`/partners`): five totals across every school together (players who ever played, players active in the last 7 days, days played and line views and clicks in the last 30 days), each shown only as "under 50" when it is below 50. No school, day or line is broken out |
 | **Sponsor coupon codes you claim**: the code, which sponsor's offer it is for, your school, when you claimed it, and, once it is used, when and which staff member marked it used | Giving you one code per offer that the sponsor honours once (see `SPONSORS.md` §9) | You, on the line and under You. Admins at your school and the operator, when they mark a code used. The sponsor sees only the code you show them, never your handle or account. Sponsors may be told how many codes were claimed and used, never by whom |
+| **Homepage card choices**: each time you open the Afterclass homepage signed in, the one card we chose for you (play Quad, what changed on your territory, a labelled sponsor line, or nothing), the options we weighed and why (whether Quad is open, whether you played it today, how many of your cells were painted over since you last looked, whether a sponsor line is live), when, and whether you tapped the card within 24 hours | Choosing at most one useful card by a fixed rule, and checking how often each kind is followed (see §2) | Only you see the card. Staff see only totals per kind of card for their school, never a player, and load-test accounts are left out. The operator |
 | **Cookies** (see §4) | Keeping you signed in, crediting whoever invited you, knowing which campaign brought you, and counting a visit once | Only your browser and our server |
 | **Your IP address** | Rate limiting and abuse prevention. Also saved with each text switch you turn on (above) | Not stored in logs. Rate-limit counters keyed by it last for their window (up to 24 hours) |
 | **A keyed hash of your university email**, if you ask for Afterclass at your school ("Add your school") | So one address counts once. It can't be turned back into the address, but anyone holding our secret key could check a guessed address against it | Nobody. Only the number of confirmed students per school is public |
@@ -97,7 +98,8 @@ Only to run Afterclass and its games:
 - checking whether texts help: about 1 in 10 players, picked at random, are left out of each kind of
   reminder to compare against;
 - measuring, in aggregate and visible only to the operator and staff, whether players sign up, start playing and come back, and whether invites bring players who stay;
-- showing labelled "Presented by" sponsor lines and our own house lines, and counting, as day totals that name nobody, how often each was shown and clicked; and, when a line carries a sponsor's offer, giving you a code for it if you ask, and counting codes claimed and used as day totals that name nobody. Which line you see never depends on anything about you except your school;
+- showing labelled "Presented by" sponsor lines and our own house lines, and counting, as day totals that name nobody, how often each was shown and clicked; and, when a line carries a sponsor's offer, giving you a code for it if you ask, and counting codes claimed and used as day totals that name nobody. Which sponsor's line you see never depends on anything about you except your school; whether the homepage card shows one also depends on whether it has something about your own play to show first;
+- choosing at most one card for your homepage, by a fixed rule and from your own play only (play Quad if you have not today, what changed on your territory, or a labelled sponsor line), or none, and counting, as totals that name nobody, how often each kind was followed;
 - keeping the service secure and working.
 
 **We don't sell your data, share it with advertisers, or use it for anything unrelated to Afterclass.**
@@ -196,6 +198,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 30 days from sign-in.
 - **Rate-limit counters:** only for their window, from 1 minute to 24 hours.
 - **Sponsor coupon codes:** deleted 104 days after the end of the offer's booked window (14 days to use the code, then 90 more in case a sponsor queries one) (checked every 30 seconds), or sooner with your account. The day totals of codes claimed and used stay; they name nobody.
+- **Homepage card choices:** deleted 90 days after the card was chosen (checked every 30 seconds), or sooner with your account.
 - **Visit counts** and **sponsor and house line counts:** with no set limit; they name nobody. **Invite-link open counts** and **how you found
   Afterclass:** kept with your account, and deleted with it.
 - **Server logs:** [LOG RETENTION].
@@ -289,6 +292,8 @@ notice in the app or email you. When a new game opens, this policy will say what
   - `PAIRING.md`, `apps/api/src/platform/pairing.ts` and `packages/db/src/platform/pairing.ts`: the
     "looking for a guild" flag, who sees it, the play signals read (days and games from `game_days`) and
     the duo queue.
+  - ADR-0021, `apps/api/src/platform/next.ts` and `packages/db/src/platform/decisions.ts`: the homepage card's
+    decisions (what is read, what is stored, the 24-hour outcome and the 90-day deletion).
   - `SPONSORS.md` and `apps/api/src/platform/sponsors.ts`: sponsor and house lines, their aggregate view and
     click counts, the click redirect, coupon codes (one per player per offer, single use, the deletion
     rule) and the monthly sponsor report.

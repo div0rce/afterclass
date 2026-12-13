@@ -39,8 +39,9 @@ A lever that costs money, time or attention keeps running only at the grade its 
 | G-04 | Ambassadors (master plan #15) bring sign-ups who play, not just sign-ups. | Share of an ambassador's referred sign-ups that played once. Met at 60% or more with n of at least 30; and their D7 is not below G-02's invited D7 range. | Passive, per ambassador: sign-ups and sign-ups who played, counted from the invite records while they are an ambassador (`AMBASSADORS.md` §4), on the desk's Ambassadors room. | 6 weeks after the first ambassador's link goes live | waiting for the first approved ambassador | E0 |
 | G-05 | Streaks with freezes (master plan #18) raise day 7 return. | D7 for players with streaks vs a 10% random holdout without them. Met if the streak group's D7 is at least 5 points above the holdout's, each n at least 30. Not separated if the ranges overlap. | Randomized holdout, like the texts holdout (`NOTIFICATIONS.md`). | 3 weeks after #18 ships (two full D7 cohorts) | blocked: #18 not built | E0 |
 | B-01 | A local business will pay a recurring monthly fee for a labelled "Presented by" line, so sponsorship can fund Afterclass. | At least 1 signed recurring founding sponsor (any tier, a signed contract for at least 3 months, first invoice sent) from the first 10 businesses contacted. Met or not met; a count, no range. | Business test, not a player experiment. The owner contacts 10 businesses from the prospects list in the private ops repo, using the partners page (`/partners`) and the printed media kit (`SPONSORS.md` §8), and logs each contact's date, tier discussed, outcome and objections there. | 2027-02-01 (8 weeks from the first contact window), once | waiting for the partners page deploy and the first contact | E0 |
+| I-01 | Baseline. The homepage "what next" card's deterministic baseline policy (ADR-0021) gets followed often enough to be worth a later policy's comparison. | Growth report, "What next card" panel: per action, acted of closed (acted plus no-outcome), with n and range, real players only. No threshold: this is the baseline every later policy compares with. NO_ACTION's share of deliveries is read beside it. | Passive. Every signed-in homepage view is a decision; outcome is a click on the card within 24 hours, else an explicit no-outcome from the sweep. | 4 weeks after deploy, then every 4 weeks | running from this PR's deploy | E2 |
 
-The Growth page shows G-01 and G-02 directly: they are its Funnel and Invites panels. G-03 to G-05 get their numbers on the page when the feature they test ships with its count.
+The Growth page shows G-01 and G-02 directly: they are its Funnel and Invites panels. I-01 is its "What next card" panel. G-03 to G-05 get their numbers on the page when the feature they test ships with its count.
 
 ## Decisions
 
@@ -51,3 +52,7 @@ G-01 and G-02 registered with the growth measurement PR; they start reading when
 ### 2026-12-07: B-01 registered
 
 B-01 is registered with the partners page PR, before any business is contacted. On 2027-02-01 it is read once: met if at least one of the first 10 contacted has signed a recurring contract. If not, the result is recorded here as negative, with each objection heard (price, audience size, category, timing, no reply), and the tiers or the audience are revisited before anyone else is contacted. Contacts after the first 10 do not count toward B-01.
+
+### 2026-12-12: I-01 registered
+
+I-01 is registered with the decision contract PR (ADR-0021), before any card is shown. It has no threshold: it is the baseline. Acting means following the card's link; it does not show the card caused anything, so it stays E2 until a later policy runs against a randomized holdout of this one.

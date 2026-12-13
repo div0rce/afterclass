@@ -4,6 +4,7 @@ import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
 import { catalogue } from './catalogue.js';
+import { decisions } from './decisions.js';
 import { economy } from './economy.js';
 import { embeddings } from './embeddings.js';
 import { events } from './events.js';
@@ -32,6 +33,7 @@ export function createPlatformRepository(db: Db) {
     accounts: accounts(db),
     ambassadors: ambassadors(db),
     catalogue: catalogue(db),
+    decisions: decisions(db),
     economy: economy(db),
     embeddings: embeddings(db),
     events: events(db),
@@ -63,6 +65,7 @@ export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStat
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { ReleaseRecipient } from './releases.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
+export type { DecisionCount, NewDecision } from './decisions.js';
 export type { EmbeddingRow } from './embeddings.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
