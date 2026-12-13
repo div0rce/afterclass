@@ -65,6 +65,8 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
         repo.plus.isPlus(found.userId, platform.now()),
         repo.catalogue.ticketsSpent(found.userId),
       ]);
+      // RPS prediction accuracy (docs/RPS.md §7): the owner's own, never shown to anyone else.
+      const predictions = self ? await repo.rps.record(found.userId) : null;
       // The prestige ladder (docs/ECONOMY.md §9): others see the rank once one is reached; the owner
       // also sees what they spent and the next rank. The amount is never shown to anyone else.
       const prestige = contracts.prestigeOf(spent);
@@ -106,6 +108,7 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
         ...(self ? { prestige } : prestige.rank ? { prestige: { rank: prestige.rank, level: prestige.level } } : {}),
         games,
         achievements: achievementSummary(unlocked),
+        ...(predictions && predictions.history.length ? { predictions } : {}),
       };
       return reply.send(response);
     });

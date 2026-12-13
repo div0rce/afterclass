@@ -120,7 +120,7 @@
       "id": "L-16", "source": "Engineering",
       "leak": "Building again what a portfolio repo already has.",
       "detection": "Repository compatibility analysis before each milestone that names a repo.",
-      "evidence": "The portfolio register (afterclass-ops portfolio/REGISTER.md) marks cherry, first, quiver, sentinel and ucompute as not read beyond their READMEs; M14 uses FIRST's evidence grades from docs/EXPERIMENTS.md, not from FIRST's code. M11 to M13 were built without a full read of cherry. M17 read ucompute-dev's API and admission code before ADR-0027 placed the ranking.",
+      "evidence": "The portfolio register (afterclass-ops portfolio/REGISTER.md) marks cherry, first, quiver, sentinel and ucompute as not read beyond their READMEs; M14 uses FIRST's evidence grades from docs/EXPERIMENTS.md, not from FIRST's code. M11 to M13 were built without a full read of cherry. M17 read ucompute-dev's API and admission code before ADR-0028 placed the ranking.",
       "grade": "E0", "owner": "Owner, afterclass-ops portfolio register", "status": "unmeasured"
     },
     {

@@ -1,4 +1,4 @@
-# ADR-0027: Where the Ranking Runs: in the API Process, not the UCompute Sidecar or a Batch Job
+# ADR-0028: Where the Ranking Runs: in the API Process, not the UCompute Sidecar or a Batch Job
 
 - **Status:** **Accepted** · **Date:** 2026-12 · **Deciders:** Product owner (milestone M17, ledger #30) · **Linked docs:** ADR-0021, ADR-0022, ADR-0023, `UCOMPUTE.md`, `PERFORMANCE.md` §21e, `EXPERIMENTS.md` (I-01, P-01, O-01, U-01)
 
@@ -64,4 +64,4 @@ The sidecar row is a floor: it has no model in it. UCompute itself has no rankin
 
 ## Document Control
 
-- **Path:** `docs/adr/0027-where-the-ranking-runs.md` · **Acceptance:** ☑ three candidates compared on latency, failure isolation, cost and the M11 to M13 needs ☑ measured locally, grade stated ☑ UCompute read at source level ☑ embeddings stay removed ☑ no code change to the ranking.
+- **Path:** `docs/adr/0028-where-the-ranking-runs.md` · **Acceptance:** ☑ three candidates compared on latency, failure isolation, cost and the M11 to M13 needs ☑ measured locally, grade stated ☑ UCompute read at source level ☑ embeddings stay removed ☑ no code change to the ranking.

@@ -619,7 +619,7 @@ DATABASE_URL=postgresql://quad:quad@127.0.0.1:5432/bench_pulse node scripts/benc
 ```
 The script refuses a database whose name does not start with `bench_` or end in `_test`. Revisit (ADR-0022 §6) if the read passes B12's target in production or a resident projection of the event log is built for another reason.
 
-## 21e. The UCompute sidecar and gameplay (M17, ADR-0027)
+## 21e. The UCompute sidecar and gameplay (M17, ADR-0028)
 **The test (milestone M17):** killing the sidecar leaves gameplay p95 unchanged, with the 300 ms fallback (`UCOMPUTE.md` §1). `apps/api/src/__tests__/platform-ucompute.integration.test.ts`, "the sidecar up, slow, hung and killed while Quad is played", runs in CI (both placement paths: the integration job runs it with `QUAD_PLACE_BATCH` unset; it passes locally with it on).
 
 **Method.** The test starts a stand-in UCompute in its own process on a loopback port. One player places pixels and reads the snapshot (two gameplay requests a round) while three other players change their usernames, so name checks are in flight during each phase. Phases: **up** (answers at once), **slow** (answers after 1 s, past the budget), **hung** (accepts, never answers) and **killed** (the process is sent SIGKILL; restarted on the same port for the next block). 8 blocks of 15 rounds, the phase order rotated each block so drift and machine noise fall on every phase alike: 240 gameplay requests a phase.
@@ -650,7 +650,7 @@ Every sidecar call on a slow or hung sidecar ended between 300 and 320 ms; the l
 - A dynamic `import('../platform/prescreen.js')` added to `routes/pixels.ts`: the import check fails (the old `from`-only scan missed it).
 - Fallbacks never recorded on the exposure: `expected 0 to be 72`.
 
-**Where a ranking model would run.** `scripts/bench/ranking-placement.mjs` times the what-next card's `decide` (with O-01's bandit) in the API process, behind a loopback HTTP hop to another process, and as a batch-precomputed lookup. Three runs, same machine: in-process p95 0.0004 to 0.0006 ms; over loopback p95 2.3 to 2.7 ms with no model in it; a lookup p95 0.0002 ms, after ranking 10,000 players in 14 to 22 ms. ADR-0027 keeps ranking in the API process. Rerun: `pnpm turbo run build --filter=@quad/core && node scripts/bench/ranking-placement.mjs`.
+**Where a ranking model would run.** `scripts/bench/ranking-placement.mjs` times the what-next card's `decide` (with O-01's bandit) in the API process, behind a loopback HTTP hop to another process, and as a batch-precomputed lookup. Three runs, same machine: in-process p95 0.0004 to 0.0006 ms; over loopback p95 2.3 to 2.7 ms with no model in it; a lookup p95 0.0002 ms, after ranking 10,000 players in 14 to 22 ms. ADR-0028 keeps ranking in the API process. Rerun: `pnpm turbo run build --filter=@quad/core && node scripts/bench/ranking-placement.mjs`.
 
 ## 22. Performance Invariants (`PERF-INV-*`)
 - **`PERF-INV-1`** Every performance claim has a target, a blocking threshold, and a measurement method.

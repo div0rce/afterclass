@@ -1200,6 +1200,34 @@
       ],
       "baseline": "The director's own busy and quiet calls and staff notes, on the same archive: a detection counts only when it comes at least a minute before them, and precision must beat the same detections moved whole days by 0.15.",
       "deployed": null
+    },
+    {
+      "id": "rps",
+      "kind": "feature",
+      "decision": "test",
+      "because": "Brackets with spectating and free predictions, a game with no economy. It ships behind its game registry entry, off in production, so it costs nothing until a campus turns it on; the first release reads whether eliminated players stay to watch and call matches.",
+      "evidence": [
+        {
+          "file": "docs/RPS.md"
+        },
+        {
+          "file": "docs/adr/0027-rps-prediction-points.md",
+          "has": "Prediction Points Have No Value"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-rps.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "rps",
+          "rps.tournament"
+        ],
+        "modules": [
+          "makeRpsRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

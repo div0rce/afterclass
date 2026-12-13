@@ -1,4 +1,4 @@
-// Where to run the ranking model (ADR-0027): the same ranking, the what-next card's `decide` with
+// Where to run the ranking model (ADR-0028): the same ranking, the what-next card's `decide` with
 // O-01's bandit (ADR-0021, ADR-0023), timed three ways on one machine.
 //   in-process  `decide(ctx)` in the API process, as today.
 //   sidecar     the same `decide` behind a loopback HTTP call to another process, as a UCompute-hosted

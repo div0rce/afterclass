@@ -37,6 +37,7 @@ model Tenant {
   events            Event[]
   exclusions        LeaderboardExclusion[]
   quadRules         QuadRules?
+  rpsTournaments    RpsTournament[]
 }
 
 model User {
@@ -145,6 +146,10 @@ model User {
   seasonClaims      SeasonClaim[]
   decisions         Decision[]
   exposures         ExperimentExposure[]
+  rpsEntries        RpsEntry[]
+  rpsSeatsA         RpsMatch[]           @relation("rpsSeatA")
+  rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
+  rpsPredictions    RpsPrediction[]
 
   @@index([identityKey])
 }
@@ -1667,4 +1672,82 @@ model Embedding {
 
   @@id([subjectType, subjectId, model])
   @@map("embeddings")
+}
+
+// RPS (docs/RPS.md): single-elimination tournaments of rock-paper-scissors, one campus each. A match is
+// its command log (`log`), replayed by @quad/core `rps.replay`; the bracket is the shared bracket math's
+// matches as JSON. Predictions carry no value: there is no balance anywhere, only right or wrong calls
+// (ADR-0027).
+model RpsTournament {
+  id         String    @id @default(cuid())
+  tenantId   String    @map("tenant_id")
+  status     String    @default("open")
+  bestOf     Int       @map("best_of")
+  createdBy  String?   @map("created_by")
+  bracket    Json      @default("[]")
+  out        Json      @default("[]")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  startedAt  DateTime? @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entries RpsEntry[]
+  matches RpsMatch[]
+
+  @@index([tenantId, createdAt])
+  @@map("rps_tournaments")
+}
+
+model RpsEntry {
+  tournamentId String   @map("tournament_id")
+  userId       String   @map("user_id")
+  seed         Int?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tournament RpsTournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tournamentId, userId])
+  @@index([userId])
+  @@map("rps_entries")
+}
+
+model RpsMatch {
+  id           String    @id @default(cuid())
+  tournamentId String    @map("tournament_id")
+  round        Int
+  slot         Int
+  seatA        String?   @map("seat_a")
+  seatB        String?   @map("seat_b")
+  config       Json
+  startedAt    DateTime  @map("started_at")
+  log          Json      @default("[]")
+  winnerSeat   Int?      @map("winner_seat")
+  reason       String?
+  finishedAt   DateTime? @map("finished_at")
+
+  tournament  RpsTournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userA       User?           @relation("rpsSeatA", fields: [seatA], references: [id], onDelete: SetNull)
+  userB       User?           @relation("rpsSeatB", fields: [seatB], references: [id], onDelete: SetNull)
+  predictions RpsPrediction[]
+
+  @@unique([tournamentId, round, slot])
+  @@index([finishedAt])
+  @@map("rps_matches")
+}
+
+model RpsPrediction {
+  matchId   String   @map("match_id")
+  userId    String   @map("user_id")
+  tenantId  String   @map("tenant_id")
+  pick      Int
+  correct   Boolean?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  match RpsMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@index([userId, createdAt])
+  @@map("rps_predictions")
 }
