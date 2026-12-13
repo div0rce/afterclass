@@ -1,0 +1,74 @@
+// @quad/db — randomized holdouts (docs/EXPERIMENTS.md): the exposures each arm had, and the registered
+// read. First used by Quad Pulse (P-01, ADR-0022). Every write names the player's campus; every count
+// leaves load-test accounts out.
+import { realPlayer, type Db } from './shared.js';
+
+export interface NewExposure {
+  readonly experiment: string;
+  readonly tenantId: string;
+  readonly userId: string;
+  readonly arm: string;
+  readonly zeroCharges: boolean;
+  readonly now: Date;
+}
+
+/** One arm's read: players exposed, and how many came back within 24 hours. `zero`: only those exposed with no charge. */
+export interface ArmReturn {
+  readonly arm: string;
+  readonly players: number;
+  readonly returned: number;
+  readonly zeroPlayers: number;
+  readonly zeroReturned: number;
+}
+
+export function experiments(db: Db) {
+  async function expose(input: NewExposure): Promise<void> {
+    await db.experimentExposure.create({
+      data: { experiment: input.experiment, tenantId: input.tenantId, userId: input.userId, arm: input.arm, zeroCharges: input.zeroCharges, createdAt: input.now },
+    });
+  }
+
+  /**
+   * The registered read (P-01): per arm, each real player counts once, from their first exposure in the
+   * window (their first exposure with no charge, for the `zero` columns). They returned when they came
+   * back between `gapMs` and 24 hours after it: a signed-in homepage visit (a stored decision) or a
+   * placement, at the same campus. Only exposures at least 24 hours old count, so every window is whole.
+   */
+  async function returns(input: { experiment: string; since: Date; now: Date; tenantId: string | null; gapMs: number; windowMs: number }): Promise<ArmReturn[]> {
+    const until = new Date(input.now.getTime() - input.windowMs);
+    const gap = `${input.gapMs} milliseconds`;
+    const window = `${input.windowMs} milliseconds`;
+    return db.$queryRaw<ArmReturn[]>`
+      WITH firsts AS (
+        SELECT x.arm, x.tenant_id, x.user_id, bool_or(x.zero_charges) AS zero,
+          min(x.created_at) AS first_at, min(x.created_at) FILTER (WHERE x.zero_charges) AS zero_at
+        FROM experiment_exposures x
+        WHERE x.experiment = ${input.experiment} AND x.created_at >= ${input.since} AND x.created_at <= ${until}
+          AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId}) AND ${realPlayer('x.user_id')}
+        GROUP BY x.arm, x.tenant_id, x.user_id
+      ),
+      came AS (
+        SELECT f.*,
+          EXISTS (SELECT 1 FROM decisions d WHERE d.user_id = f.user_id AND d.tenant_id = f.tenant_id
+                    AND d.created_at > f.first_at + ${gap}::interval AND d.created_at <= f.first_at + ${window}::interval)
+          OR EXISTS (SELECT 1 FROM pixel_events e WHERE e.user_id = f.user_id AND e.tenant_id = f.tenant_id AND e.type = 'PixelPlaced'
+                    AND e.created_at > f.first_at + ${gap}::interval AND e.created_at <= f.first_at + ${window}::interval) AS back,
+          f.zero_at IS NOT NULL AND (
+            EXISTS (SELECT 1 FROM decisions d WHERE d.user_id = f.user_id AND d.tenant_id = f.tenant_id
+                      AND d.created_at > f.zero_at + ${gap}::interval AND d.created_at <= f.zero_at + ${window}::interval)
+            OR EXISTS (SELECT 1 FROM pixel_events e WHERE e.user_id = f.user_id AND e.tenant_id = f.tenant_id AND e.type = 'PixelPlaced'
+                      AND e.created_at > f.zero_at + ${gap}::interval AND e.created_at <= f.zero_at + ${window}::interval)) AS zero_back
+        FROM firsts f
+      )
+      SELECT arm, count(*)::int AS players, count(*) FILTER (WHERE back)::int AS returned,
+        count(*) FILTER (WHERE zero)::int AS "zeroPlayers", count(*) FILTER (WHERE zero_back)::int AS "zeroReturned"
+      FROM came GROUP BY arm ORDER BY arm`;
+  }
+
+  /** Exposures are deleted `keepBefore` (90 days after they were written, docs/PRIVACY.md). */
+  async function purge(keepBefore: Date): Promise<number> {
+    return (await db.experimentExposure.deleteMany({ where: { createdAt: { lt: keepBefore } } })).count;
+  }
+
+  return { expose, returns, purge };
+}

@@ -23,6 +23,10 @@ const REPORT: platform.StaffGrowthResponse = {
     { action: 'none', delivered: 20, acted: 0, none: 18, open: 2 },
     { action: 'play_quad', delivered: 10, acted: 3, none: 6, open: 1 },
   ],
+  pulse: [
+    { arm: 'holdout', players: 40, returned: 12, zeroPlayers: 31, zeroReturned: 8 },
+    { arm: 'pulse', players: 42, returned: 20, zeroPlayers: 33, zeroReturned: 15 },
+  ],
 };
 vi.mock('./api', () => ({ useApi: () => ({ data: REPORT, error: '' }) }));
 const { GrowthDesk } = await import('./desk-growth');
@@ -49,5 +53,13 @@ describe('the Growth room', () => {
     expect(html).toContain('n=9');
     // Nothing shown cannot be followed: no share for it.
     expect(html).toMatch(/Nothing shown<\/th><td class="ad-num">20<\/td><td>-<\/td>/);
+  });
+
+  it("shows Quad Pulse's holdout per arm: the registered no-charge return first, all players beside it", () => {
+    const html = renderToStaticMarkup(<GrowthDesk />);
+    expect(html).toContain('Quad Pulse holdout (P-01)');
+    expect(html).toMatch(/Saw Pulse<\/th><td class="ad-num">33<\/td><td><span class="ad-rate" title="15 of 33[^"]*"><b>45%<\/b>/);
+    expect(html).toMatch(/Holdout \(count only\)<\/th><td class="ad-num">31<\/td><td><span class="ad-rate" title="8 of 31[^"]*"><b>26%<\/b>/);
+    expect(html).toContain('not separated');
   });
 });

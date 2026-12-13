@@ -48,4 +48,9 @@ export interface Platform {
   readonly payments?: Payments;
   /** The local UCompute sidecar (docs/UCOMPUTE.md). Absent: names are checked by the rules alone. */
   readonly ucompute?: UCompute;
+  /**
+   * Quad charges the player has available now on the current canvas, read the way the game screen reads
+   * them; null without a canvas. Absent without Quad. Read for Quad Pulse's holdout (EXPERIMENTS.md P-01).
+   */
+  readonly quadCharges?: (tenantId: string, userId: string) => Promise<number | null>;
 }

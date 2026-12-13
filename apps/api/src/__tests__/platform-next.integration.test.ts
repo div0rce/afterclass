@@ -116,13 +116,13 @@ describe('the homepage card', () => {
     later(HOUR);
     await paint(cy, [[1, 1], [2, 1], [9, 9]]); // two of bo's cells, and one of cy's own
     later(HOUR);
-    expect((await next(bo)).body.card).toEqual({ kind: 'territory', cells: 2 });
+    expect((await next(bo)).body.card).toMatchObject({ kind: 'territory', cells: 2 }); // with Pulse's regions too, in its arm
     // Seen: the next visit has nothing new on bo's territory (and bo played today).
     expect((await next(bo)).body.card).toBeNull();
     later(HOUR);
     await paint(cy, [[3, 1]]);
     later(HOUR);
-    expect((await next(bo)).body.card).toEqual({ kind: 'territory', cells: 1 });
+    expect((await next(bo)).body.card).toMatchObject({ kind: 'territory', cells: 1 }); // with Pulse's regions too, in its arm
     // Painting over your own cells is not a change to anyone's territory; a load-test painter is not either.
     const syn = await signIn(world, 'syn');
     await prisma.user.update({ where: { id: syn.userId }, data: { isSynthetic: true } });
@@ -142,7 +142,7 @@ describe('the homepage card', () => {
     later(HOUR);
     await paint(cy, [[1, 1], [2, 2]]); // cy paints bo's cell and ana's cell
     later(HOUR);
-    expect((await next(ana)).body.card).toEqual({ kind: 'territory', cells: 1 });
+    expect((await next(ana)).body.card).toMatchObject({ kind: 'territory', cells: 1 }); // with Pulse's regions too, in its arm
   });
 
   it('never counts a moderator rollback as someone painting over you', async () => {

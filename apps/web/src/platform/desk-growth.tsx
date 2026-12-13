@@ -247,6 +247,30 @@ export function GrowthDesk(): ReactElement {
                   </p>
                 </Section>
               ) : null}
+              {data.pulse.length > 0 ? (
+                <Section title="Quad Pulse holdout (P-01)">
+                  <Table
+                    head={['Arm', 'Players with no charge', 'Back within 24 hours', 'All players', 'All back within 24 hours']}
+                    rows={data.pulse.map((r) => ({
+                      key: r.arm,
+                      cells: [
+                        <th key="a" scope="row">
+                          {r.arm === 'pulse' ? 'Saw Pulse' : 'Holdout (count only)'}
+                        </th>,
+                        num(r.zeroPlayers),
+                        cell(platform.wilson(r.zeroReturned, r.zeroPlayers)),
+                        num(r.players),
+                        cell(platform.wilson(r.returned, r.players)),
+                      ],
+                    }))}
+                  />
+                  <p className="ac-dim ac-small">
+                    Players whose territory card was chosen, split by a fixed hash of their account (ADR-0022). Registered metric: back within 24 hours among players with no Quad charge when the card was
+                    chosen (a homepage visit or a placement 30 minutes to 24 hours later). Each player counts once; only exposures at least 24 hours old. Read once, on the registered date; ranges
+                    that overlap are not separated. Load-test accounts are left out.
+                  </p>
+                </Section>
+              ) : null}
               <Section title="Invites">
                 <Tiles
                   tiles={[

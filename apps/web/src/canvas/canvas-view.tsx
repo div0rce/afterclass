@@ -44,7 +44,7 @@ import { ReportControl } from './report-control';
 import { PixelInspector } from './pixel-inspector';
 import { api } from '@/platform/api';
 import { shouldOffer, tutorialSeen } from '@/tutorial/tutorial';
-import { armedRect, banner as eventBanner, isPlacementGame, isPowerupResponse, placedMessage, refillProgress, refusalMessage, shieldAt, turn } from './game';
+import { armedRect, banner as eventBanner, isPlacementGame, jumpTarget, isPowerupResponse, placedMessage, refillProgress, refusalMessage, shieldAt, turn } from './game';
 import { Battery, EventBanner, HowItWorks, PowerupSlots } from './game-hud';
 import { QUAD_TUTORIAL_VERSION, QuadTutorial } from './quad-tutorial';
 import { SessionShare } from './session-share';
@@ -59,6 +59,7 @@ const GRID_CELL_PX = 10; // cell lines only once cells are big enough to carry t
 const STATUS_MS = 5000; // how long a placement message stays up
 const GLIDE_MS = 220; // a view jump's animation; game.css's .quad-glide uses the same number
 const POP_MS = 700; // how long a landed pixel rings
+const JUMP_OUTLINE_MS = 6000; // how long a region opened from Quad Pulse stays outlined
 // The three arrangements; the queries are game.css's.
 const COMPACT = '(max-width: 760px), (max-height: 520px), (max-width: 1024px) and (orientation: portrait)';
 const STACKED = '(max-width: 540px), (max-width: 1024px) and (orientation: portrait)';
@@ -1202,6 +1203,29 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const cellBox = (cell: Cell & { readonly w?: number; readonly h?: number }): React.CSSProperties => rectBox({ x: cell.x, y: cell.y, w: cell.w ?? 1, h: cell.h ?? 1 });
   const preview = g && dims ? armedRect(g, armedKind, selected, dims.width, dims.height) : null;
   const zone = liveBanner?.zone ?? null;
+  // Quad Pulse's jump (ADR-0022): opened from the homepage card with `?at=x,y,w,h`, the canvas glides to
+  // that region once it is drawn and outlines it for a few seconds. Once per page load.
+  const jumped = useRef(false);
+  const [jumpRect, setJumpRect] = useState<gameplay.Rect | null>(null);
+  useEffect(() => {
+    if (jumped.current || !boardFit || !dims || loadState !== 'ready' || stageSize.width <= 0) return;
+    jumped.current = true;
+    const at = jumpTarget(window.location.search, dims.width, dims.height);
+    if (!at) return;
+    // On the next frame, as the stage-resize effect above does, so the jump is one render, not a cascade.
+    const scale = Math.min(stageSize.width, stageSize.height) / (boardFit.cell * Math.max(at.w, at.h, 8) * 1.5);
+    const view = centerOn({ x: at.x + Math.floor(at.w / 2), y: at.y + Math.floor(at.h / 2) }, clampScale(scale, SCALE_MIN, maxScale));
+    requestAnimationFrame(() => {
+      startGlide();
+      setViewport(view);
+      setJumpRect(at);
+    });
+  }, [boardFit, centerOn, dims, loadState, maxScale, stageSize, startGlide]);
+  useEffect(() => {
+    if (!jumpRect) return;
+    const t = setTimeout(() => setJumpRect(null), JUMP_OUTLINE_MS);
+    return () => clearTimeout(t);
+  }, [jumpRect]);
   const showZone = (): void => {
     if (!zone || !boardFit) return;
     startGlide();
@@ -1401,6 +1425,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
               <div aria-hidden className={glide ? 'quad-canvas-marks quad-glide' : 'quad-canvas-marks'}>
                 <canvas ref={gridRef} className="quad-canvas-grid" />
                 {zone && <div className="quad-zone" style={rectBox(zone)} />}
+                {jumpRect && <div className="quad-jump" style={rectBox(jumpRect)} />}
                 {g?.shields.filter((s) => serverNow < s.endsAt).map((s) => <div key={s.id} className="quad-shield" style={rectBox(s)} />)}
                 {preview && <div className="quad-armed" data-kind={armedKind} style={rectBox(preview)} />}
                 {popAt && <div key={popAt.at} className="quad-pop" style={cellBox(popAt)} />}

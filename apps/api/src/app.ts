@@ -22,7 +22,7 @@ import { makeHealthRoutes, type ReadinessCheck } from './routes/health.js';
 import { makePixelRoutes } from './routes/pixels.js';
 import { makeGameAdminRoutes, makeGameRoutes } from './routes/game.js';
 import { rulesLoader } from './services/game-facts.js';
-import { createGame } from './services/gameplay.js';
+import { createGame, type Game } from './services/gameplay.js';
 import { makeWsRoutes } from './routes/ws.js';
 import { makeLiveRoutes } from './routes/live.js';
 import { makeSessionRoutes } from './routes/session.js';
@@ -211,6 +211,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await app.register(makeHealthRoutes(opts.readinessChecks ?? []));
 
   let platform: Platform | undefined;
+  // Quad's game service is built after the platform routes; the platform reads charges through it once it exists.
+  let quadGame: Game | undefined;
   if (opts.platform && opts.placement && opts.auth) {
     const now = opts.platform.now ?? (() => new Date());
     const warn = (message: string, err?: unknown): void => app.log.warn({ err }, message);
@@ -228,6 +230,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
       ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
+      quadCharges: async (tenantId, userId) => (quadGame ? ((await quadGame.state(tenantId, userId))?.me?.charges ?? null) : null),
     };
     const ucompute = opts.platform.ucompute;
     if (ucompute) metrics.addSection(() => ucompute.metrics());
@@ -336,6 +339,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       ...(live ? { texts: live.texts } : {}),
       warn: (message, err) => app.log.warn({ err }, message),
     });
+    quadGame = game;
     // The listener runs `quad.tick()` on a timer; tests call it directly.
     app.decorate('quad', game);
     await app.register(makeGameRoutes(game, placementRateLimit));

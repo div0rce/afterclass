@@ -144,6 +144,7 @@ model User {
   cataloguePurchases CataloguePurchase[]
   seasonClaims      SeasonClaim[]
   decisions         Decision[]
+  exposures         ExperimentExposure[]
 
   @@index([identityKey])
 }
@@ -646,6 +647,26 @@ model Decision {
   @@index([userId, createdAt])
   @@index([createdAt])
   @@map("decisions")
+}
+
+// One exposure to a randomized holdout (docs/EXPERIMENTS.md): the player reached the point where the
+// change shows, in whichever arm they are. Quad Pulse (P-01, ADR-0022) writes one each time the homepage
+// card chooses the territory card. Deleted 90 days after it was written, and with the account.
+model ExperimentExposure {
+  id          String   @id @default(cuid())
+  experiment  String
+  tenantId    String   @map("tenant_id")
+  userId      String   @map("user_id")
+  arm         String // pulse | holdout
+  // The player had no Quad charge available at that moment (docs/GAMEPLAY.md §2): P-01's population.
+  zeroCharges Boolean  @map("zero_charges")
+  createdAt   DateTime @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([experiment, createdAt])
+  @@index([userId, createdAt])
+  @@map("experiment_exposures")
 }
 
 // One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is

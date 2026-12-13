@@ -7,6 +7,7 @@
 //   attributeOutcome(decision.id, ...)  apps/api: an act within 24 hours, or an explicit no-outcome from the sweep
 //
 // Pure: no I/O, no clock, no randomness. The same context always gives the same candidates and choice.
+import { PULSE_SHOWN, type PulseRegion } from './pulse.js';
 
 /** The action that recommends nothing. It is always a candidate and always eligible; it renders as nothing. */
 export const NO_ACTION = 'none' as const;
@@ -43,6 +44,11 @@ export interface DecisionContext {
   readonly playedToday: boolean;
   /** Cells the player painted that someone else painted over since the player last looked. */
   readonly territoryChanged: number;
+  /**
+   * Those cells as Quad Pulse regions, ranked (ADR-0022). Present only for a player in Pulse's arm of
+   * the holdout (`EXPERIMENTS.md` P-01); the policy never reads it, only the territory card shows it.
+   */
+  readonly pulse?: readonly PulseRegion[];
   readonly sponsor: SponsorOffer | null;
 }
 
@@ -111,8 +117,38 @@ export function decide(ctx: DecisionContext): Omit<Decision, 'id'> {
 /** The card a decision shows. NO_ACTION is `null`: nothing is rendered, no card and no placeholder. */
 export type NextCard =
   | { readonly kind: 'play_quad' }
-  | { readonly kind: 'territory'; readonly cells: number }
+  | { readonly kind: 'territory'; readonly cells: number; readonly pulse?: PulseCard }
   | ({ readonly kind: 'sponsor_offer' } & SponsorOffer);
+
+/** One Pulse region on the card: where to jump to and the plain why. Counts only; no painter is named. */
+export interface PulseSpot {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  /** Of your cells painted over here. */
+  readonly cells: number;
+  /** How many different players painted them. */
+  readonly painters: number;
+  /** The latest of those changes, ms since the epoch. */
+  readonly latestAt: number;
+}
+
+/** Quad Pulse on the territory card (ADR-0022): the first PULSE_SHOWN regions, and the cells in the rest. */
+export interface PulseCard {
+  readonly regions: readonly PulseSpot[];
+  /** Changed cells in regions not listed. */
+  readonly more: number;
+}
+
+/** The card's Pulse from ranked regions. The canvas is the current one; its id stays on the server. */
+export function pulseCard(regions: readonly PulseRegion[]): PulseCard {
+  const shown = regions.slice(0, PULSE_SHOWN);
+  return {
+    regions: shown.map(({ x, y, w, h, cells, painters, latestAt }) => ({ x, y, w, h, cells, painters, latestAt })),
+    more: regions.slice(PULSE_SHOWN).reduce((n, r) => n + r.cells, 0),
+  };
+}
 
 /** POST /api/v1/next: every delivery carries its decision id, NO_ACTION included. */
 export interface NextResponse {
@@ -123,7 +159,7 @@ export interface NextResponse {
 /** The card for a chosen action, from the context it was chosen in. */
 export function cardFor(action: NextAction, ctx: DecisionContext): NextCard | null {
   if (action === 'play_quad') return { kind: 'play_quad' };
-  if (action === 'territory') return { kind: 'territory', cells: ctx.territoryChanged };
+  if (action === 'territory') return { kind: 'territory', cells: ctx.territoryChanged, ...(ctx.pulse ? { pulse: pulseCard(ctx.pulse) } : {}) };
   if (action === 'sponsor_offer' && ctx.sponsor) return { kind: 'sponsor_offer', ...ctx.sponsor };
   return null;
 }

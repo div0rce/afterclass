@@ -582,6 +582,43 @@ Every socket connected (1,000/1,000) and no delta was missing in any step. With 
 
 **Verdict: §21c.9 fails.** At 1,000 sockets and 5 placements a second with the batcher on, p95 ack was 1,101 ms, past the 750 ms blocking line (target 250 ms); the other conditions pass (zero 5xx, zero divergences, production ready before and after every step, staging torn down). Group commit does what §21c.6 said it would: against the same-day flag-off baseline it halved p95 at 5/s (2,031 → 1,101 ms), cut p95 at 10/s from 5,462 to 1,699 ms, and removed the 43 `P2028` 503s, because one flush now clears a queue that used to need one flush per placement. It does not shorten a single slow flush, and those alone keep p95 past blocking on this disk. The flag stays off in production and the pilot gate stays closed. What is left is the owner decision in §21c.7 step 4: the WAL on SSD, or `commit_delay` (§21c.5). Reports: `~/quad-staging/reports/` and `~/quad-staging/m2-*/` on the host.
 
+## 21d. Quad Pulse feature computation: the Quiver gate (ADR-0022)
+**The gate (milestone M12):** Quiver computes Pulse's spatial features only if, on a recorded term archive, it is at least 2x faster at p95 than the Postgres baseline with identical outputs. Otherwise Postgres stays and the negative result is recorded here.
+
+**What is computed.** For one player and the moment they last looked: every cell they held then (their surviving placement, rolled-back placements excluded) that another real player has painted over since. Regions and ranking are a pure function of those cells (`@quad/core` `pulseRegions`), the same on either side, so the cells are what is compared.
+
+**The archive.** No real term archive exists yet (Quad has not finished a term), so `scripts/bench-pulse.mjs` writes one deterministically (seed 20261212) into a throwaway database: a 256x256 canvas (staging's size), 600 players (one in 20 a load-test account), 250,000 placements over a 15-week term, each player painting mostly near a home spot, one placement in 500 rolled back by a moderator a minute later. 250,480 events, 61,959 painted cells. 300 questions: 150 players sampled evenly, each asked twice (since their own last placement, as the homepage asks on the term's last day, and since a week before the end). 2,780 changed cells in all, up to 74 for one question.
+
+**Three ways, the same answers** (compared as each question's set of changed cells; the painter and time of a changed cell are read from that cell's own row in every way, so they are not compared separately).
+- **Postgres:** the production read, `decisions.changedCells` through Prisma, as the API calls it (warmed once first).
+- **JavaScript, in memory:** the same rule over typed-array columns of the archive already loaded into the process. A control: it shows what holding the data in memory buys without Quiver.
+- **Quiver, in memory:** the same rule over the same columns in C++ (`scripts/bench/pulse-quiver.cpp`): `compare_selvec` under a validity bitmap picks the placements at or before the moment and the cells painted after it, then a scalar pass over the selected rows. Quiver at `c0ee255`, NEON backend.
+- **Filling the columns:** reading the archive's events and cells from Postgres into those columns, timed 20 times. One fill answers every question after it; this is the cost of keeping a resident copy, not of a question.
+
+**Run of 2026-12-12**, Apple M2 (8 GB), Postgres 17.12 in Docker on the same machine, Node 26:
+
+| Way | p50 (ms) | p95 (ms) | Outputs |
+| --- | --- | --- | --- |
+| Postgres (production read) | 65.4 | 81.8 | (baseline) |
+| JavaScript over in-memory columns | 1.26 | 1.45 | identical, 300 of 300 |
+| Quiver over in-memory columns | 0.28 | 0.29 | identical, 300 of 300 |
+| Filling the in-memory columns | 548 | 589 | |
+
+Ratios at p95: Postgres over Quiver in memory 279x; Postgres over JavaScript in memory 57x; JavaScript over Quiver 4.9x. One fill (p95 589 ms) spread over the 300 questions it answered is about 2 ms a question, so Quiver with its fill counted is still about 36x faster than Postgres. (Postgres was warmed with one pass over the questions before timing; the fill was timed cold, so the comparison does not favour Quiver.)
+
+**Verdict: the gate is met; Quiver is not adopted, for operational reasons; Postgres stays.** Quiver's computation is 279x faster than Postgres at p95 with identical outputs, well past 2x (`scripts/bench/pulse-gate.mjs` judges it; the script prints `gate`). The milestone allows Quiver, it does not require it, and adopting it is not worth it today: the speed exists only over a resident copy of every campus's event log, kept in step with every placement on every API node (or a new service that does), plus a native C++23 addon in the API image for both architectures; and most of the speed comes from holding the data in memory, which plain JavaScript already turns into 57x (Quiver adds 4.9x over it). The Postgres read's p95 of 82 ms on a whole term is inside B12's 200 ms target, once per signed-in homepage view with something changed. No Quiver code or dependency is added; the benchmark files stay so the measurement can be rerun. This is an engineering call the owner can overrule: if a resident copy of the event log is wanted anyway, Quiver passed its gate.
+
+**Rerun:**
+```
+docker exec rutgers-canvas-postgres-1 psql -U quad -d postgres -c "CREATE DATABASE bench_pulse"
+DATABASE_URL=postgresql://quad:quad@127.0.0.1:5432/bench_pulse pnpm --filter @quad/db exec prisma migrate deploy
+pnpm turbo run build --filter=@quad/db --filter=@quad/core
+# Quiver side (optional): amalgamate div0rce/quiver, then build next to quiver.cpp
+c++ -std=c++23 -O3 -march=native scripts/bench/pulse-quiver.cpp quiver.cpp -o pulse-quiver
+DATABASE_URL=postgresql://quad:quad@127.0.0.1:5432/bench_pulse node scripts/bench-pulse.mjs --quiver ./pulse-quiver
+```
+The script refuses a database whose name does not start with `bench_` or end in `_test`. Revisit (ADR-0022 §6) if the read passes B12's target in production or a resident projection of the event log is built for another reason.
+
 ## 22. Performance Invariants (`PERF-INV-*`)
 - **`PERF-INV-1`** Every performance claim has a target, a blocking threshold, and a measurement method.
 - **`PERF-INV-2`** Correctness/fairness is never sacrificed for speed.
