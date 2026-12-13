@@ -3,6 +3,7 @@
 //   POST /api/v1/next              observe the signed-in player, decide with the baseline policy, store
 //                                  the decision and deliver it with its id. NO_ACTION comes back as
 //                                  `card: null` (the page shows nothing), with an id like any other.
+//                                  Body `{ quad: false }`: the page has no Quad link, so no Quad card.
 //   POST /api/v1/next/:id/acted    the player followed the card: the decision's outcome is `acted`, once,
 //                                  only their own and only within 24 hours of delivery.
 //
@@ -13,7 +14,7 @@ import { platform as contracts, type domain } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
-import { fail, noStore, param, requireAccount } from './http.js';
+import { body, fail, noStore, param, requireAccount } from './http.js';
 import { moneyOpen } from './money-gates.js';
 import { campusDay } from './sponsors.js';
 
@@ -23,20 +24,28 @@ const DAY_MS = 86_400_000;
 async function sponsorOffer(platform: Platform, tenantId: string, now: Date): Promise<contracts.SponsorOffer | null> {
   // ponytail: nobody subscribes to Afterclass+ yet (see the slot route); read the entitlement here when they do.
   if (!contracts.showsSponsorLines({ subscriber: false }) || !(await moneyOpen(platform, 'sponsors'))) return null;
-  // Ordered by id: the same live lines give the same offer every time.
-  const [pick] = await platform.repo.sponsors.live({ slot: 'game', eventSlug: null, tenantId, now });
+  // Lines booked into the slot together share it one view at a time, as the slot route does.
+  const live = await platform.repo.sponsors.live({ slot: 'game', eventSlug: null, tenantId, now });
+  const pick = live[Math.floor(Math.random() * live.length)];
   return pick ? { id: pick.id, sponsor: pick.sponsor.name, text: pick.text, href: `/api/v1/slots/go/${encodeURIComponent(pick.id)}` } : null;
 }
 
-/** observe(request): the facts the policy decides from, for one player at their own campus. */
-export async function observe(platform: Platform, account: domain.Account): Promise<contracts.DecisionContext> {
+/**
+ * observe(request): the facts the policy decides from, for one player at their own campus. `canLinkQuad`
+ * is the page saying it has a Quad link to show; without one no Quad card is chosen, so nothing is stored
+ * as delivered that the page cannot show.
+ */
+export async function observe(platform: Platform, account: domain.Account, canLinkQuad = true): Promise<contracts.DecisionContext> {
   const now = platform.now();
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
   const [home, sponsor] = await Promise.all([
-    platform.repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId, now }),
+    platform.repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
     sponsorOffer(platform, account.tenantId, now),
   ]);
-  return { quadPlayable: (quad?.playable ?? false) && campusOffers(account.tenantId, 'quad'), ...home, sponsor };
+  // "Today" is the campus's day, the one the card's words mean to the player.
+  const playedToday = home.lastPlacedAt !== null && campusDay(home.lastPlacedAt, account.tenantId) === campusDay(now, account.tenantId);
+  const quadPlayable = canLinkQuad && (quad?.playable ?? false) && campusOffers(account.tenantId, 'quad');
+  return { quadPlayable, playedToday, territoryChanged: home.territoryChanged, sponsor };
 }
 
 /** The sweep: explicit no-outcome after the window, and deletion after the keep. Safe to run anywhere, any number of times. */
@@ -55,7 +64,8 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/next', ask, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      const ctx = await observe(platform, account);
+      // The page says whether it has a Quad link to show (`{ quad: false }` when it has none).
+      const ctx = await observe(platform, account, body(request)['quad'] !== false);
       const decision = contracts.decide(ctx);
       const now = platform.now();
       // present(decision): stored before it is delivered, so nothing reaches a player without an id.

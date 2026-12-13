@@ -5,7 +5,7 @@
 // NO_ACTION shows nothing at all: no card, no placeholder, no prompt. Following the card tells the
 // server once (POST /api/v1/next/:id/acted), so the decision gets its outcome.
 import './next-card.css';
-import { useEffect, useState, type ReactElement, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
 import { api } from './api';
 import { usePlayer } from './player';
@@ -18,18 +18,41 @@ function reportActed(decisionId: string): void {
   }).catch(() => undefined);
 }
 
+/**
+ * Following a link in the card: a click (plain or modified), or a middle click that opens it in a new
+ * tab, which browsers report as `auxclick`. A right click only opens a menu, so it is not following.
+ */
+export function followsLink(e: { readonly type: string; readonly button: number; readonly target: EventTarget | null }): boolean {
+  if (e.type === 'auxclick' && e.button !== 1) return false;
+  return Boolean((e.target as Element | null)?.closest?.('a'));
+}
+
+/** One request for this player's card. */
+export interface Asked {
+  readonly who: string;
+  readonly answer: Promise<platform.NextResponse | null>;
+}
+
+/**
+ * Ask once per player: the same player reuses the request already made, so React running the effect
+ * twice in development stores one decision, not two; another player asks again.
+ */
+export function askFor(prev: Asked | null, who: string, ask: () => Promise<platform.NextResponse | null>): Asked {
+  return prev?.who === who ? prev : { who, answer: ask() };
+}
+
 const cells = (n: number): string => (n === 1 ? '1 of your cells' : `${n.toLocaleString('en-US')} of your cells`);
 
 /** The card for a decision the server already made. Null (NO_ACTION, or no Quad link to send to) renders nothing. */
 export function NextCardView({ card, quadUrl, onAct }: { readonly card: platform.NextCard | null; readonly quadUrl: string | null; readonly onAct?: () => void }): ReactElement | null {
   if (!card) return null;
   // Any link inside the card counts as following it, the sponsor's included.
-  const acted = (e: SyntheticEvent): void => {
-    if (onAct && (e.target as Element).closest?.('a')) onAct();
+  const acted = (e: { type: string; button: number; target: EventTarget | null }): void => {
+    if (onAct && followsLink(e)) onAct();
   };
   if (card.kind === 'sponsor_offer') {
     return (
-      <div className="ac-whatnext ac-whatnext--slot" onClickCapture={acted}>
+      <div className="ac-whatnext ac-whatnext--slot" onClickCapture={acted} onAuxClickCapture={acted}>
         <SlotLineView line={{ kind: 'sponsor', id: card.id, sponsor: card.sponsor, text: card.text, href: card.href }} />
       </div>
     );
@@ -37,7 +60,7 @@ export function NextCardView({ card, quadUrl, onAct }: { readonly card: platform
   if (!quadUrl) return null;
   const territory = card.kind === 'territory';
   return (
-    <aside className="ac-whatnext" aria-label="What next" onClickCapture={acted}>
+    <aside className="ac-whatnext" aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
       <p className="ac-whatnext-text">
         {territory ? (
           <>
@@ -54,20 +77,33 @@ export function NextCardView({ card, quadUrl, onAct }: { readonly card: platform
   );
 }
 
-/** Asks the server for this visit's card once a player is signed in; shows nothing while it loads, when signed out, or for NO_ACTION. */
+/**
+ * Asks the server for this visit's card once a player is signed in; shows nothing while it loads, when
+ * signed out, or for NO_ACTION. The answer belongs to the player it was asked for: signing out, or in as
+ * someone else, drops it.
+ */
 export function NextCard({ quadUrl }: { readonly quadUrl: string | null }): ReactElement | null {
-  const [got, setGot] = useState<platform.NextResponse | null>(null);
-  const signedIn = Boolean(usePlayer().player);
+  const player = usePlayer().player;
+  const who = player ? `${player.university.slug}:${player.card.handle}` : null;
+  const asked = useRef<Asked | null>(null);
+  const [got, setGot] = useState<{ readonly who: string; readonly res: platform.NextResponse } | null>(null);
   useEffect(() => {
-    if (!signedIn) return;
+    if (!who) {
+      asked.current = null;
+      return;
+    }
     let active = true;
-    void api<platform.NextResponse>('POST', '/api/v1/next', {}).then((res) => {
-      if (active && res.ok) setGot(res.data);
+    asked.current = askFor(asked.current, who, () =>
+      api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null }).then((res) => (res.ok ? res.data : null)),
+    );
+    void asked.current.answer.then((res) => {
+      if (active && res) setGot({ who, res });
     });
     return () => {
       active = false;
     };
-  }, [signedIn]);
-  if (!got) return null;
-  return <NextCardView card={got.card} quadUrl={quadUrl} onAct={() => reportActed(got.decisionId)} />;
+  }, [who, quadUrl]);
+  if (!got || got.who !== who) return null;
+  const { decisionId } = got.res;
+  return <NextCardView card={got.res.card} quadUrl={quadUrl} onAct={() => reportActed(decisionId)} />;
 }

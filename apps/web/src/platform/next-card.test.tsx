@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { NextCardView } from './next-card';
+import { askFor, followsLink, NextCardView } from './next-card';
 
 const QUAD = 'https://quad.afterclass.lol';
 
@@ -36,5 +36,29 @@ describe('the what-next card', () => {
     expect(html).toContain('Presented by <strong>Hansel n Griddle</strong>');
     expect(html).toContain('href="/api/v1/slots/go/p1"');
     expect(html).toContain('rel="sponsored noopener noreferrer"');
+  });
+
+  it('counts a click or a middle click on a link as following the card, never a right click', () => {
+    const link = { closest: (sel: string) => (sel === 'a' ? {} : null) } as unknown as EventTarget;
+    const text = { closest: () => null } as unknown as EventTarget;
+    expect(followsLink({ type: 'click', button: 0, target: link })).toBe(true);
+    expect(followsLink({ type: 'auxclick', button: 1, target: link })).toBe(true);
+    expect(followsLink({ type: 'auxclick', button: 2, target: link })).toBe(false);
+    expect(followsLink({ type: 'click', button: 0, target: text })).toBe(false);
+  });
+
+  it('asks once per player: a repeat for the same player reuses the request, another player asks again', () => {
+    let asks = 0;
+    const ask = () => {
+      asks += 1;
+      return Promise.resolve(null);
+    };
+    const first = askFor(null, 'rutgers:ana', ask);
+    expect(askFor(first, 'rutgers:ana', ask)).toBe(first);
+    expect(asks).toBe(1);
+    const other = askFor(first, 'rutgers:bob', ask);
+    expect(other).not.toBe(first);
+    expect(other.who).toBe('rutgers:bob');
+    expect(asks).toBe(2);
   });
 });

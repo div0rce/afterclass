@@ -2,7 +2,7 @@
 // decisions delivered, their attributed outcome, the 24-hour sweep and the counts for staff. Every read
 // and write names the player's campus as well as the player.
 import type { Prisma } from '../generated/prisma/client.js';
-import { realPlayer, type Db } from './shared.js';
+import { realPlayer, rolledBackPlacementIds, type Db } from './shared.js';
 
 export interface NewDecision {
   readonly tenantId: string;
@@ -22,33 +22,33 @@ export interface DecisionCount {
   readonly open: number;
 }
 
-const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
-
 export function decisions(db: Db) {
   /**
-   * The player's facts for the homepage card, in two cheap reads: whether they played Quad this UTC day,
-   * and how many cells they painted that another real player has painted over since they last looked.
-   * "Last looked" is their own last placement at the campus or the last territory card they were shown,
-   * whichever is later; with neither, nothing has changed for them.
+   * The player's facts for the homepage card: when they last placed a pixel at the campus, and how many
+   * cells they held when they last looked that another real player has painted over since. "Last looked"
+   * is their own last placement or the last territory card they were shown, whichever is later; with
+   * neither, nothing has changed for them. "Held" is read from the surviving placement history, so a
+   * placement a moderator rolled back is nobody's, and a rollback is never a player painting over you.
    */
-  async function observeHome(input: { tenantId: string; userId: string; now: Date }): Promise<{ playedToday: boolean; territoryChanged: number }> {
-    const [facts] = await db.$queryRaw<Array<{ played: boolean; since: Date | null }>>`
+  async function observeHome(input: { tenantId: string; userId: string }): Promise<{ lastPlacedAt: Date | null; territoryChanged: number }> {
+    const [facts] = await db.$queryRaw<Array<{ placed: Date | null; seen: Date | null }>>`
       SELECT
-        EXISTS (SELECT 1 FROM game_days WHERE user_id = ${input.userId} AND game_id = 'quad' AND day = ${utcDay(input.now)}::date AND tenant_id = ${input.tenantId}) AS played,
-        GREATEST(
-          (SELECT max(created_at) FROM pixel_events WHERE tenant_id = ${input.tenantId} AND user_id = ${input.userId} AND type = 'PixelPlaced'),
-          (SELECT max(created_at) FROM decisions WHERE tenant_id = ${input.tenantId} AND user_id = ${input.userId} AND action = 'territory')
-        ) AS since`;
-    const since = facts?.since ?? null;
-    if (!since) return { playedToday: facts?.played ?? false, territoryChanged: 0 };
+        (SELECT max(created_at) FROM pixel_events WHERE tenant_id = ${input.tenantId} AND user_id = ${input.userId} AND type = 'PixelPlaced') AS placed,
+        (SELECT max(created_at) FROM decisions WHERE tenant_id = ${input.tenantId} AND user_id = ${input.userId} AND action = 'territory') AS seen`;
+    const lastPlacedAt = facts?.placed ?? null;
+    const since = [lastPlacedAt, facts?.seen ?? null].reduce<Date | null>((a, b) => (b && (!a || b > a) ? b : a), null);
+    if (!since) return { lastPlacedAt, territoryChanged: 0 };
+    const rolledBack = await rolledBackPlacementIds(db, { tenantId: input.tenantId });
     // ponytail: reads the campus's cells painted since then; index pixels (tenant_id, placed_at) if canvases grow past ~100k cells.
     const [changed] = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM pixels p
       WHERE p.tenant_id = ${input.tenantId} AND p.owner_user_id <> ${input.userId} AND p.placed_at > ${since}
         AND ${realPlayer('p.owner_user_id')}
-        AND EXISTS (SELECT 1 FROM pixel_events e WHERE e.canvas_id = p.canvas_id AND e.x = p.x AND e.y = p.y AND e.seq < p.seq
-                    AND e.user_id = ${input.userId} AND e.type = 'PixelPlaced')`;
-    return { playedToday: facts?.played ?? false, territoryChanged: changed?.n ?? 0 };
+        AND (SELECT e.user_id FROM pixel_events e
+             WHERE e.canvas_id = p.canvas_id AND e.x = p.x AND e.y = p.y AND e.type = 'PixelPlaced' AND e.created_at <= ${since}
+               AND NOT (e.id = ANY(${rolledBack}::text[]))
+             ORDER BY e.seq DESC LIMIT 1) = ${input.userId}`;
+    return { lastPlacedAt, territoryChanged: changed?.n ?? 0 };
   }
 
   /** present(): store a decision as delivered. Returns its id. */

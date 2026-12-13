@@ -39,7 +39,7 @@ export interface SponsorOffer {
 export interface DecisionContext {
   /** Quad is playable now (live, ended or early access) and offered at the player's campus. */
   readonly quadPlayable: boolean;
-  /** The player already played Quad this UTC day. */
+  /** The player placed a pixel on Quad this campus day (the campus clock, not UTC). */
   readonly playedToday: boolean;
   /** Cells the player painted that someone else painted over since the player last looked. */
   readonly territoryChanged: number;

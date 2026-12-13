@@ -1,8 +1,9 @@
 // The decision contract's first loop (ADR-0021), end to end: the homepage "what next" card observed from
 // real placements, sponsor lines and the money gate; every delivery stored with its id; acts attributed
 // within 24 hours; and the timed pass closing everything else with an explicit no-outcome.
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { platform } from '@quad/core';
+import { createPlacementRepository } from '@quad/db';
 import { TENANT_ID, call, makeWorld, outsider, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -36,9 +37,28 @@ async function paint(who: Player, cells: Array<[number, number]>): Promise<void>
   }
 }
 
+/** A moderator takes the top placement off a cell, at the test clock's time. */
+async function rollback(x: number, y: number): Promise<void> {
+  const [last] = await prisma.$queryRaw<Array<{ seq: number }>>`SELECT coalesce(max(seq), 0)::int AS seq FROM pixel_events`;
+  const canvas = await prisma.canvas.findFirstOrThrow({ where: { tenantId: TENANT_ID } });
+  const mod = await signIn(world, 'moddy');
+  const rolled = await createPlacementRepository(prisma).rollbackPixel({
+    tenantId: TENANT_ID, canvasId: canvas.id, actorUserId: mod.userId, x, y, reason: 'vandalism', idempotencyKey: `next-rollback-${x}-${y}-${world.clock.now}`,
+  });
+  expect(rolled.kind).toBe('rolledBack');
+  const at = new Date(world.clock.now);
+  await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
+  try {
+    await prisma.$executeRaw`UPDATE pixel_events SET created_at = ${at} WHERE seq > ${last?.seq ?? 0}`;
+    await prisma.$executeRaw`UPDATE pixels SET placed_at = ${at} WHERE seq > ${last?.seq ?? 0}`;
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
+  }
+}
+
 /** A live, approved sponsor line for the game slot at this campus. */
-async function liveSponsor(): Promise<string> {
-  const sponsor = await prisma.sponsor.create({ data: { name: 'Hansel n Griddle', category: 'food', createdByUserId: 'staff-a' } });
+async function liveSponsor(name = 'Hansel n Griddle'): Promise<string> {
+  const sponsor = await prisma.sponsor.create({ data: { name, category: 'food', createdByUserId: 'staff-a' } });
   const row = await prisma.sponsorPlacement.create({
     data: {
       sponsorId: sponsor.id, tenantId: TENANT_ID, slot: 'game', text: 'Pancakes after class.', link: 'https://griddle.example.com',
@@ -54,6 +74,9 @@ beforeEach(async () => {
   await reset();
   await seedWorld();
   world = await makeWorld({ at: NOW, sessionTtlSeconds: 30 * 24 * 3600 });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 afterAll(async () => {
   await world?.app.close();
@@ -107,6 +130,60 @@ describe('the homepage card', () => {
     await paint(syn, [[9, 9]]);
     later(HOUR);
     expect((await next(cy)).body.card).toBeNull();
+  });
+
+  it("counts only cells the player held when they last looked, not ones someone else already had", async () => {
+    const [ana, bo, cy] = [await signIn(world, 'ana'), await signIn(world, 'bob'), await signIn(world, 'cyd')];
+    await paint(ana, [[1, 1], [2, 2]]); // September, say
+    later(HOUR);
+    await paint(bo, [[1, 1]]); // bo takes (1,1) from ana
+    later(HOUR);
+    await paint(ana, [[5, 5]]); // ana's "last looked" moves past bo's placement
+    later(HOUR);
+    await paint(cy, [[1, 1], [2, 2]]); // cy paints bo's cell and ana's cell
+    later(HOUR);
+    expect((await next(ana)).body.card).toEqual({ kind: 'territory', cells: 1 });
+  });
+
+  it('never counts a moderator rollback as someone painting over you', async () => {
+    const [ana, bo] = [await signIn(world, 'ana'), await signIn(world, 'bob')];
+    await paint(bo, [[1, 1]]);
+    later(HOUR);
+    await paint(ana, [[1, 1]]); // ana paints over bo...
+    later(HOUR);
+    await rollback(1, 1); // ...and a moderator takes ana's placement off: bo's pixel is back
+    later(HOUR);
+    const res = (await next(ana)).body;
+    expect(res.card).toBeNull();
+    expect(((await prisma.decision.findUniqueOrThrow({ where: { id: res.decisionId } })).candidates as unknown as platform.Candidate[]).find((c) => c.action === 'territory')).toMatchObject({ eligible: false });
+  });
+
+  it("reads 'today' on the campus clock, not UTC", async () => {
+    const ana = await signIn(world, 'ana');
+    world.clock.now = Date.parse('2026-12-10T23:00:00Z'); // 6 PM in New Brunswick
+    await paint(ana, [[0, 0]]);
+    world.clock.now = Date.parse('2026-12-11T00:30:00Z'); // 7:30 PM the same campus day, already tomorrow in UTC
+    expect((await next(ana)).body.card).toBeNull();
+    world.clock.now = Date.parse('2026-12-11T05:30:00Z'); // 12:30 AM: a new campus day
+    expect((await next(ana)).body.card).toEqual({ kind: 'play_quad' });
+  });
+
+  it('chooses no Quad card when the page has no Quad link to show', async () => {
+    const ana = await signIn(world, 'ana');
+    const res = await call<platform.NextResponse>(world, ana, 'POST', '/api/v1/next', { quad: false });
+    expect(res.body.card).toBeNull();
+    expect((await prisma.decision.findUniqueOrThrow({ where: { id: res.body.decisionId } })).action).toBe('none');
+  });
+
+  it('shares the card between sponsors booked into the slot together, as the slot does', async () => {
+    const ana = await signIn(world, 'ana');
+    await paint(ana, [[0, 0]]);
+    const ids = [await liveSponsor('Hansel n Griddle'), await liveSponsor('RU Hungry')].sort();
+    const random = vi.spyOn(Math, 'random');
+    random.mockReturnValue(0);
+    expect((await next(ana)).body.card).toMatchObject({ kind: 'sponsor_offer', id: ids[0] });
+    random.mockReturnValue(0.99);
+    expect((await next(ana)).body.card).toMatchObject({ kind: 'sponsor_offer', id: ids[1] });
   });
 
   it('offers a live sponsor line only while the sponsors gate is open, through the click counter, and counts the view', async () => {
