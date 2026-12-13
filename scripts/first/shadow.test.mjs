@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gameplay } from './core.mjs';
-import { DEFAULT_THRESHOLDS, HELDOUT_SEEDS, TRAIN_SEEDS, detect, directorTriggers, score, summarize, truth } from './shadow.mjs';
+import { DEFAULT_THRESHOLDS, GATE, HELDOUT_SEEDS, TRAIN_SEEDS, detect, directorTriggers, score, summarize, truth } from './shadow.mjs';
 import { termArchive } from './term-archive.mjs';
 
 const MIN = 60_000;
@@ -139,6 +139,13 @@ test('reproducible: the same seed gives the same archive and the same scores; an
 test('the split is disjoint and the thresholds are frozen', () => {
   assert.equal(new Set([...TRAIN_SEEDS, ...HELDOUT_SEEDS]).size, TRAIN_SEEDS.length + HELDOUT_SEEDS.length);
   assert.ok(Object.isFrozen(DEFAULT_THRESHOLDS));
+});
+
+test('the gate in code is the one registered as F-01 in docs/EXPERIMENTS.md', () => {
+  const row = readFileSync(path.join(root, 'docs/EXPERIMENTS.md'), 'utf8').split('\n').find((l) => l.startsWith('| F-01 |'));
+  assert.ok(row, 'F-01 is registered');
+  assert.ok(GATE, 'GATE is set');
+  for (const [kind, g] of Object.entries(GATE)) assert.ok(row.includes(`${kind}: precision at least ${g.precision} and median lead at least ${g.leadMin} minutes`), kind);
 });
 
 test('offline only: no app or package imports the shadow, and the shadow imports nothing from apps/', () => {

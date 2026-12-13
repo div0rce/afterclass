@@ -1161,6 +1161,35 @@
           "(platform)/schools/[slug]/twitter-image.tsx"
         ]
       }
+    },
+    {
+      "id": "first-shadow",
+      "kind": "integration",
+      "decision": "test",
+      "because": "FIRST's threshold-ladder detection, ported as an offline script with no runtime link (ADR-0026). F-01 is its gate: precision and lead time against the director's own triggers and staff notes, registered before the held-out split was scored, and to be run again on the first real term archive. Nothing reads its output at runtime, so it costs nothing while it waits.",
+      "evidence": [
+        {
+          "experiment": "F-01"
+        },
+        {
+          "file": "scripts/first/shadow.mjs",
+          "has": "export function directorTriggers"
+        },
+        {
+          "file": "scripts/first/shadow.test.mjs",
+          "has": "offline only"
+        }
+      ],
+      "covers": {
+        "repos": [
+          "first"
+        ]
+      },
+      "experiments": [
+        "F-01"
+      ],
+      "baseline": "The director's own busy and quiet calls and staff notes, on the same archive: a detection counts only when it comes at or before them.",
+      "deployed": null
     }
   ]
 }

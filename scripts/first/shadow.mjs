@@ -30,7 +30,7 @@ export const TRAIN_SEEDS = [16001, 16002, 16003, 16004, 16005];
 export const HELDOUT_SEEDS = [16101, 16102, 16103, 16104, 16105];
 
 /** F-01's gate as registered in docs/EXPERIMENTS.md, per kind: precision and median lead (minutes) at least these. */
-export const GATE = null; // registered in docs/EXPERIMENTS.md (F-01) before the held-out split is scored
+export const GATE = { battle: { precision: 0.7, leadMin: 5 }, surge: { precision: 0.6, leadMin: 2 }, stagnation: { precision: 0.6, leadMin: 2 } };
 
 /**
  * Detector thresholds. PROVISIONAL E0, as FIRST's `RegimeThresholds`: set by hand on the train split,
