@@ -4,6 +4,7 @@
 //                                  the decision and deliver it with its id. NO_ACTION comes back as
 //                                  `card: null` (the page shows nothing), with an id like any other.
 //                                  Body `{ quad: false }`: the page has no Quad link, so no Quad card.
+//                                  Body `{ slot: true }`: the page already shows the slot's sponsor line, so no sponsor card.
 //   POST /api/v1/next/:id/acted    the player followed the card: the decision's outcome is `acted`, once,
 //                                  only their own and only within 24 hours of delivery.
 //
@@ -35,12 +36,13 @@ async function sponsorOffer(platform: Platform, tenantId: string, now: Date): Pr
  * is the page saying it has a Quad link to show; without one no Quad card is chosen, so nothing is stored
  * as delivered that the page cannot show.
  */
-export async function observe(platform: Platform, account: domain.Account, canLinkQuad = true): Promise<contracts.DecisionContext> {
+export async function observe(platform: Platform, account: domain.Account, canLinkQuad = true, slotShown = false): Promise<contracts.DecisionContext> {
   const now = platform.now();
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
   const [home, sponsor] = await Promise.all([
     platform.repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
-    sponsorOffer(platform, account.tenantId, now),
+    // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
+    slotShown ? null : sponsorOffer(platform, account.tenantId, now),
   ]);
   // "Today" is the campus's day, the one the card's words mean to the player.
   const playedToday = home.lastPlacedAt !== null && campusDay(home.lastPlacedAt, account.tenantId) === campusDay(now, account.tenantId);
@@ -64,8 +66,9 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/next', ask, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      // The page says whether it has a Quad link to show (`{ quad: false }` when it has none).
-      const ctx = await observe(platform, account, body(request)['quad'] !== false);
+      // The page says whether it has a Quad link to show (`{ quad: false }` when it has none), and
+      // whether it already shows the game slot's sponsor line (`{ slot: true }`).
+      const ctx = await observe(platform, account, body(request)['quad'] !== false, body(request)['slot'] === true);
       const decision = contracts.decide(ctx);
       const now = platform.now();
       // present(decision): stored before it is delivered, so nothing reaches a player without an id.

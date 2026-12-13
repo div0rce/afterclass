@@ -82,7 +82,7 @@ export function NextCardView({ card, quadUrl, onAct }: { readonly card: platform
  * signed out, or for NO_ACTION. The answer belongs to the player it was asked for: signing out, or in as
  * someone else, drops it.
  */
-export function NextCard({ quadUrl }: { readonly quadUrl: string | null }): ReactElement | null {
+export function NextCard({ quadUrl, slotShown = false }: { readonly quadUrl: string | null; readonly slotShown?: boolean }): ReactElement | null {
   const player = usePlayer().player;
   const who = player ? `${player.university.slug}:${player.card.handle}` : null;
   const asked = useRef<Asked | null>(null);
@@ -94,7 +94,7 @@ export function NextCard({ quadUrl }: { readonly quadUrl: string | null }): Reac
     }
     let active = true;
     asked.current = askFor(asked.current, who, () =>
-      api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null }).then((res) => (res.ok ? res.data : null)),
+      api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null, slot: slotShown }).then((res) => (res.ok ? res.data : null)),
     );
     void asked.current.answer.then((res) => {
       if (active && res) setGot({ who, res });
@@ -102,7 +102,7 @@ export function NextCard({ quadUrl }: { readonly quadUrl: string | null }): Reac
     return () => {
       active = false;
     };
-  }, [who, quadUrl]);
+  }, [who, quadUrl, slotShown]);
   if (!got || got.who !== who) return null;
   const { decisionId } = got.res;
   return <NextCardView card={got.res.card} quadUrl={quadUrl} onAct={() => reportActed(decisionId)} />;

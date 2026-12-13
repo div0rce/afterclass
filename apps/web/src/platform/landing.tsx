@@ -115,7 +115,8 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
         <p className="ac-motto">New game every week.</p>
 
         {/* Signed in: one "what next" card the server chose (ADR-0021), or nothing at all. */}
-        <NextCard quadUrl={quad?.url ?? null} />
+        {/* The hero carries the game slot's sponsor line, so the card never repeats it. */}
+        <NextCard quadUrl={quad?.url ?? null} slotShown={Boolean(hero)} />
 
         <main className="ac-main">
           {hero ? <Hero game={hero} now={now} /> : null}

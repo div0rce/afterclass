@@ -14,7 +14,7 @@ const DAY = 24 * HOUR;
 
 let world: World;
 
-const next = (p: Player | null) => call<platform.NextResponse>(world, p, 'POST', '/api/v1/next', {});
+const next = (p: Player | null, body: Record<string, unknown> = {}) => call<platform.NextResponse>(world, p, 'POST', '/api/v1/next', body);
 const act = (p: Player, id: string) => call(world, p, 'POST', `/api/v1/next/${encodeURIComponent(id)}/acted`, {});
 const later = (ms: number): void => {
   world.clock.now += ms;
@@ -196,6 +196,16 @@ describe('the homepage card', () => {
     expect(views._sum.n).toBe(1);
     await closeSponsorsGate();
     expect((await next(ana)).body.card).toBeNull();
+  });
+
+  it('never repeats the sponsor line the page already shows in its game slot, and counts no extra view', async () => {
+    const ana = await signIn(world, 'ana');
+    await paint(ana, [[0, 0]]);
+    const id = await liveSponsor();
+    expect((await next(ana, { slot: true })).body.card).toBeNull();
+    const views = await prisma.dailyCounter.aggregate({ where: { metric: 'sponsor_view', key: id }, _sum: { n: true } });
+    expect(views._sum.n ?? 0).toBe(0);
+    expect((await next(ana, { slot: false })).body.card).toMatchObject({ kind: 'sponsor_offer', id });
   });
 
   it('is for signed-in players only', async () => {
