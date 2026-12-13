@@ -8,6 +8,7 @@ import { resolveCurrentTenant, FALLBACK_PRIMARY } from '@/lib/tenant';
 import { TenantProvider } from '@/components/tenant-provider';
 import { siteMetadata } from '@/og/site-metadata';
 import { Arrival } from '@/components/arrival';
+import { SurfaceView } from '@/platform/surface-view';
 
 // Two display faces: a pixel face for titles/numbers/wordmark, a tall monospace for
 // body and data. Loaded at build time (self-hosted, no render-blocking request) and
@@ -33,6 +34,7 @@ export default async function RootLayout({ children }: { readonly children: Reac
       <body style={themeStyle}>
         <TenantProvider tenant={tenant}>{children}</TenantProvider>
         <Arrival />
+        <SurfaceView />
       </body>
     </html>
   );

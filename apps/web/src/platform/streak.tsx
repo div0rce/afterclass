@@ -12,6 +12,7 @@ import { api, useApi } from './api';
 import { countdownParts } from './countdown';
 import { Sprite, runs } from './pixels';
 import { Notice, Tickets } from './ui';
+import { SurfaceView } from './surface-view';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -95,6 +96,7 @@ export function StreakCard(): ReactElement | null {
   if (!s) return null;
   return (
     <section className="ac-card st-card" aria-labelledby="st-title">
+      <SurfaceView id="card.streak" />
       <div className="st-head">
         <span className={s.current > 0 ? 'st-flame st-flame--lit' : 'st-flame'} aria-hidden="true">
           <Sprite name="flame" size={40} />

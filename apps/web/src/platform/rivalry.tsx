@@ -10,6 +10,7 @@ import { apiPath } from '@/lib/api-base';
 import { api } from './api';
 import { viewerTimeZone } from './live';
 import { useMailedToken } from './schools';
+import { SurfaceView } from './surface-view';
 import { Notice, Room } from './ui';
 import './rivalry.css';
 
@@ -69,7 +70,12 @@ export function Rivalry(): ReactElement | null {
       active = false;
     };
   }, []);
-  return data ? <RivalryTable data={data} /> : null;
+  return data ? (
+    <>
+      <SurfaceView id="card.rivalry" />
+      <RivalryTable data={data} />
+    </>
+  ) : null;
 }
 
 const WHAT: Readonly<Record<platform.MailKind, string>> = {

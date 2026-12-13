@@ -1,0 +1,95 @@
+{
+  "//": "Cherry Meta opportunity register (ADR-0024, docs/META.md §4). One record per idea: what was found, what we think, what else could explain it, what we would change, what it is compared against, what it could break, and where it stands. Seeded from M11 to M13 and the leakage register; no number here is invented, and none is measured yet. A row must name a control and an alternative explanation, or scripts/check-meta.mjs fails.",
+  "rows": [
+    {
+      "id": "OPP-01", "leaks": ["L-03", "L-17"], "experiment": null,
+      "finding": "Before M14, no page counted its own views for signed-in players. The only page-level count was a visit, counted only while signed out (apps/api/src/platform/growth.ts). Two surfaces left an indirect trace: each signed-in homepage view stored a what-next decision (apps/api/src/platform/next.ts, ADR-0021), and pages with a sponsor line counted the line being shown (sponsor_view). The other pages recorded nothing when a signed-in player opened them.",
+      "hypothesis": "Counting views per page and per card gives every later lever on attention, subscriptions and commerce a denominator it does not have today.",
+      "alternative": "A view is a page load, not attention: reloads, a blocked script or a closed tab bias it, and a page with many views may be one where players are lost rather than one they want.",
+      "intervention": "page_view and card_view counters (POST /api/v1/views), one per page by route and one each for the streak card, the rivalry card, the phone and texts panel and the Quad practice round, shipped with M14.",
+      "control": "The server's own records, which no browser can block: each day, homepage views by signed-in players are compared with that day's what-next decisions (one per signed-in homepage view), and canvas views with active players. Views below decisions mean beacons are being lost.",
+      "negative": "One more request per page; the 600 an hour per address limit can drop counts behind a shared campus network; one more kind of record in the privacy policy (fixed keys only, nobody stored).",
+      "status": "running", "grade": "E0"
+    },
+    {
+      "id": "OPP-02", "leaks": ["L-03"], "experiment": "I-01",
+      "finding": "Every signed-in homepage view now stores one what-next decision and whether it was followed within 24 hours (ADR-0021); the baseline policy's follow rate has not been read.",
+      "hypothesis": "A policy that learns from outcomes gets cards followed more often than the deterministic baseline.",
+      "alternative": "A higher follow rate can come from where the card sits, novelty, or showing fewer sponsor lines beside it (slotShown), not from a better choice of card.",
+      "intervention": "A later policy for the whole card, after I-01's baseline read; M13's bandit covers offers only.",
+      "control": "The I-01 baseline policy, kept for a randomized share of players: I-01 stays E2 until a later policy runs against a randomized holdout of it (docs/EXPERIMENTS.md, 2026-12-12 entry).",
+      "negative": "Optimizing for taps favours cards that are easy to tap over cards that are good for the player; the nothing-shown share falls, against ADR-0015.",
+      "status": "registered", "grade": "E2"
+    },
+    {
+      "id": "OPP-03", "leaks": ["L-14", "L-03"], "experiment": "P-01",
+      "finding": "Quad Pulse shows a player where their cells were painted over, with a jump to each place, to half of players; the other half see the count only (ADR-0022).",
+      "hypothesis": "Players with no Quad charge come back within 24 hours more often when they see where their cells changed.",
+      "alternative": "Return within 24 hours also follows charge regeneration, class schedules and the novelty of a new card; and the 30-minute gap in the definition can count a player who never left.",
+      "intervention": "Pulse on the territory card, live since M12.",
+      "control": "The P-01 holdout: half of players, fixed by a hash of pulse-1 and their account id, see M11's plain count.",
+      "negative": "Seeing losses laid out can feel like being targeted and drive a player away; more prompts to return, against ADR-0015 if it turns into pressure.",
+      "status": "running", "grade": "E0"
+    },
+    {
+      "id": "OPP-04", "leaks": ["L-07", "L-06", "L-11"], "experiment": "O-01",
+      "finding": "Offers on the card (a sponsor line, Afterclass+, the store) are chosen by an epsilon-greedy bandit for half of adult players and by fixed rotation for the other half (ADR-0023).",
+      "hypothesis": "The bandit gets offers followed on more player-days than rotation, without lowering day 7 return.",
+      "alternative": "In small campus groups the bandit can lock onto whatever was popular first; a lead can also come from the day-of-week pattern in rotation, and the adults-only sample may not resemble all players.",
+      "intervention": "The bandit arm, live since M13.",
+      "control": "Fixed rotation, the O-01 control arm, half of enrolled players by a hash of offers-1 and their account id.",
+      "negative": "A drop in day 7 return (the registered guardrail); a paid sponsor's line shown less often than rotation would have shown it; offers pushed harder than the ADR-0015 standard allows.",
+      "status": "running", "grade": "E0"
+    },
+    {
+      "id": "OPP-05", "leaks": ["L-05"], "experiment": null,
+      "finding": "At zero charges Quad shows only the share panel (apps/web/src/canvas/canvas-view.tsx:1663), and nothing records that a battery ran out or what the player did next.",
+      "hypothesis": "Something to watch while charges return (the player's own region live, or a replay) keeps out-of-charge players around and brings more back the same day.",
+      "alternative": "Players with a spent battery may leave because their break or class time is over, not because there is nothing to do; then nothing on screen changes it.",
+      "intervention": "First count it: a card_view for the share panel when the battery is spent. Then a watch option, behind a flag, if the count shows the moment is common.",
+      "control": "A randomized holdout of out-of-charge players who keep today's share panel only, registered in EXPERIMENTS.md before the watch option ships.",
+      "negative": "Longer idle sessions with no play; more websocket connections held open; time spent watching rather than in class, which ADR-0015's no-pressure rule has to bound.",
+      "status": "open", "grade": "E0"
+    },
+    {
+      "id": "OPP-06", "leaks": ["L-06", "L-11"], "experiment": "B-01",
+      "finding": "When no sponsor is live, a house line fills the slot and is counted under house.<id>, so the unsold share of each slot is in daily_counters already but on no report.",
+      "hypothesis": "Showing fill rate per slot in the Sponsors room tells the owner which slots to price and sell first.",
+      "alternative": "Unsold slots may reflect an audience too small for local businesses to care about; a fill number would not change that, and B-01 may fail for that reason alone.",
+      "intervention": "A fill-rate line per slot in the staff Sponsors room, read from the existing counters.",
+      "control": "B-01's contact log: the first 10 businesses are contacted without fill numbers; any later contacts that see them are compared against those, as a before and after (E3 at best), never randomized.",
+      "negative": "Pressure to fill every slot, or add slots, against ADR-0013's labelled and limited ads.",
+      "status": "open", "grade": "E0"
+    },
+    {
+      "id": "OPP-07", "leaks": ["L-09"], "experiment": null,
+      "finding": "Store purchases keep their status (pending, paid, expired, revoked) and subscriptions keep Stripe's (including incomplete), but no report counts started checkouts that were never paid.",
+      "hypothesis": "A count of expired against paid per product shows where checkout loses buyers, and a clearer checkout page loses fewer.",
+      "alternative": "Much of the drop may be the 18+ attestation stopping players under 18, which is intended and is not a leak to fix.",
+      "intervention": "A staff count of pending, expired and paid per product; later a checkout copy change.",
+      "control": "A randomized half of checkouts keep today's page, so the drop is compared inside the same weeks; the attestation step is identical in both halves.",
+      "negative": "Tuning checkout to convert more can slide into pressure (ADR-0015) or soften the adults-only rule.",
+      "status": "open", "grade": "E0"
+    },
+    {
+      "id": "OPP-08", "leaks": ["L-13"], "experiment": "G-02",
+      "finding": "Shares are counted per surface (invite, start, session) and, since M14, the invite page counts its views, so shares per invite-page view can be read.",
+      "hypothesis": "Surfaces with more shares per view are where an invite ask works, and ambassadors and later share prompts should go there.",
+      "alternative": "Players who open the invite page are already the most engaged; a high share rate there measures who comes to the page, not what the page does.",
+      "intervention": "Read shares per view per surface beside G-02; no product change until G-02 reads.",
+      "control": "G-02's organic arm (players who arrived without an invite), same sign-up weeks.",
+      "negative": "Pushing share prompts onto more pages reads as spam; invite rewards invite farming, which the self-invite hash only partly stops.",
+      "status": "open", "grade": "E0"
+    },
+    {
+      "id": "OPP-09", "leaks": ["L-16"], "experiment": null,
+      "finding": "The portfolio register marks cherry and first as read only from their READMEs, and M11 to M13 built a decision loop and a bandit without a full read of cherry.",
+      "hypothesis": "A full read of cherry before M15 finds parts of the ranking loop already designed there, and saves building them again.",
+      "alternative": "Under the isolation rule (no code import, no shared data) Cherry's code may not be usable at all, so any overlap is a policy choice and not waste.",
+      "intervention": "A findings record for cherry and first in the ops register, pinned to a commit, before M15 starts.",
+      "control": "M11 to M13 as built without the read: the findings record lists, for each part of those milestones, whether cherry already had it, so the saving is counted against work already done.",
+      "negative": "Time spent reading delays M15; a read can tempt an import the isolation rule forbids.",
+      "status": "open", "grade": "E0"
+    }
+  ]
+}

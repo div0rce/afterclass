@@ -53,6 +53,14 @@ jobs:
       - name: Quad invariant catalogue
         run: pnpm check:invariants
 
+      # Cherry Meta (ADR-0024, docs/META.md): every page and card is in the surface manifest and emits a
+      # telemetry event whose code is still there; the 18 leakage sources are present; every opportunity
+      # names a control and an alternative explanation.
+      - name: Cherry Meta registers
+        run: |
+          node --test scripts/check-meta.test.mjs
+          pnpm check:meta
+
       # Player-facing copy says nothing ADR-0015 rules out (fake scarcity, typed countdowns, pressure,
       # "free" beside a price, ads worded as recommendations).
       - name: Copy lint

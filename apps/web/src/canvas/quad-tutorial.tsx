@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { gameplay } from '@quad/core';
 import { getGame, getPaletteByKey } from '@quad/config';
+import { SurfaceView } from '@/platform/surface-view';
 import { Tutorial, type TutorialPlay, type TutorialStep } from '@/tutorial/tutorial';
 import { formatCountdown } from './cooldown';
 import { armedRect, banner, turn, type Game } from './game';
@@ -198,9 +199,13 @@ function Board({ play: tutorial, paletteKey }: { readonly play: TutorialPlay; re
 }
 
 export function QuadTutorial({ paletteKey, report, onClose }: { readonly paletteKey: string; readonly report: boolean; readonly onClose: () => void }): React.ReactElement {
+  // Mounted only while open, so each count is one opening (screen.tutorial, ADR-0024).
   return (
-    <Tutorial gameId="quad" version={QUAD_TUTORIAL_VERSION} title="Practice round" steps={QUAD_TUTORIAL_STEPS} report={report} onClose={onClose}>
-      {(tutorial) => <Board play={tutorial} paletteKey={paletteKey} />}
-    </Tutorial>
+    <>
+      <SurfaceView id="screen.tutorial" />
+      <Tutorial gameId="quad" version={QUAD_TUTORIAL_VERSION} title="Practice round" steps={QUAD_TUTORIAL_STEPS} report={report} onClose={onClose}>
+        {(tutorial) => <Board play={tutorial} paletteKey={paletteKey} />}
+      </Tutorial>
+    </>
   );
 }
