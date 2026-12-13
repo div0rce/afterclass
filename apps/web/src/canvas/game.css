@@ -915,6 +915,20 @@ button.quad-just-placed__row {
   outline: 3px dashed var(--status-orange);
   outline-offset: -1px;
 }
+/* A region opened from Quad Pulse (ADR-0022): outlined for a few seconds, then gone. */
+.quad-jump {
+  pointer-events: none;
+  outline: 3px solid #fff;
+  box-shadow: 0 0 0 6px var(--ink);
+  animation: quad-jump-fade 6s ease-in forwards;
+}
+@keyframes quad-jump-fade {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quad-jump { animation: none; }
+}
 /* What the armed power-up would cover. */
 .quad-armed {
   background: #ffffff4d;

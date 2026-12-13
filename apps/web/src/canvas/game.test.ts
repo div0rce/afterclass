@@ -8,6 +8,7 @@ import {
   isGameState,
   isPlacementGame,
   isPowerupResponse,
+  jumpTarget,
   placedMessage,
   pipFills,
   refillProgress,
@@ -171,5 +172,21 @@ describe('what the screen says', () => {
     expect(placedMessage(1, { free: true, earned: [], lost: [] })).toBe('Free pixel placed.');
     expect(placedMessage(9, { free: false, earned: ['shield'], lost: [] })).toBe('Burst landed: 9 pixels. You earned Shield.');
     expect(placedMessage(1, { free: false, earned: [], lost: ['burst'] })).toBe('Pixel placed. Slots full: a Burst was lost.');
+  });
+});
+
+describe('a jump from Quad Pulse', () => {
+  it('opens on the region the card linked to', () => {
+    expect(jumpTarget('?at=118,40,6,9', 256, 256)).toEqual({ x: 118, y: 40, w: 6, h: 9 });
+  });
+
+  it('cuts a region that runs past an edge to the board', () => {
+    expect(jumpTarget('?at=250,254,10,10', 256, 256)).toEqual({ x: 250, y: 254, w: 6, h: 2 });
+  });
+
+  it('ignores anything malformed, empty or off the board', () => {
+    for (const bad of ['', '?at=', '?at=1,2,3', '?at=1,2,3,4,5', '?at=-1,2,3,4', '?at=a,b,c,d', '?at=1,2,0,4', '?at=256,0,1,1', '?at=0,300,1,1', '?at=1.5,2,3,4']) {
+      expect(jumpTarget(bad, 256, 256)).toBeNull();
+    }
   });
 });

@@ -226,3 +226,15 @@ export function placedMessage(cells: number, game: gameplay.PlacementGame | unde
   for (const kind of game?.lost ?? []) parts.push(`Slots full: a ${gameplay.POWERUP_NAMES[kind]} was lost.`);
   return parts.join(' ');
 }
+
+/**
+ * Quad Pulse's jump (ADR-0022): `?at=x,y,w,h` from the homepage card, the region to open the canvas on.
+ * Anything malformed, empty or off the board is ignored (null); a region that runs past an edge is cut to it.
+ */
+export function jumpTarget(search: string, width: number, height: number): gameplay.Rect | null {
+  const raw = new URLSearchParams(search).get('at');
+  if (!raw || !/^\d{1,5}(,\d{1,5}){3}$/.test(raw)) return null;
+  const [x, y, w, h] = raw.split(',').map(Number) as [number, number, number, number];
+  if (w < 1 || h < 1 || x >= width || y >= height) return null;
+  return { x, y, w: Math.min(w, width - x), h: Math.min(h, height - y) };
+}

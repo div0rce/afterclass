@@ -3,7 +3,9 @@
 // apps/web — the homepage "what next" card (ADR-0021). The server decides (POST /api/v1/next) and the
 // page shows its one card: play Quad, what changed on your territory, or a labelled sponsor line.
 // NO_ACTION shows nothing at all: no card, no placeholder, no prompt. Following the card tells the
-// server once (POST /api/v1/next/:id/acted), so the decision gets its outcome.
+// server once (POST /api/v1/next/:id/acted), so the decision gets its outcome. For a player in Quad
+// Pulse's arm (ADR-0022) the territory card lists where it changed, each with a link that opens the
+// canvas on that region.
 import './next-card.css';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
@@ -42,9 +44,55 @@ export function askFor(prev: Asked | null, who: string, ask: () => Promise<platf
 }
 
 const cells = (n: number): string => (n === 1 ? '1 of your cells' : `${n.toLocaleString('en-US')} of your cells`);
+const plural = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
+
+/** "just now", "12 minutes ago", "3 hours ago", "2 days ago": how long ago, in plain words. */
+export function ago(ms: number, now: number): string {
+  const minutes = Math.floor(Math.max(0, now - ms) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${plural(minutes, 'minute')} ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${plural(hours, 'hour')} ago` : `${plural(Math.floor(hours / 24), 'day')} ago`;
+}
+
+/** The canvas opened on a region: `?at=x,y,w,h`, which the game screen centres on and outlines. */
+export function jumpHref(quadUrl: string, r: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): string {
+  const url = new URL('/canvas', quadUrl);
+  url.searchParams.set('at', `${r.x},${r.y},${r.w},${r.h}`);
+  return url.toString();
+}
+
+/** Quad Pulse: each region where your cells changed, why it is listed, and a link straight to it. */
+function PulseList({ pulse, quadUrl, now }: { readonly pulse: platform.PulseCard; readonly quadUrl: string; readonly now: number }): ReactElement {
+  return (
+    <>
+      <ol className="ac-pulse" aria-label="Where it changed">
+        {pulse.regions.map((r) => (
+          <li key={`${r.x},${r.y}`}>
+            <a className="ac-pulse-go" href={jumpHref(quadUrl, r)}>
+              <span className="ac-pulse-where">
+                Near ({r.x + Math.floor(r.w / 2)}, {r.y + Math.floor(r.h / 2)})
+              </span>
+              {/* Each fact stays on one line; a narrow screen wraps between them, never inside one. */}
+              <span className="ac-pulse-why">
+                <span>{plural(r.cells, 'cell')}</span> · <span>{plural(r.painters, 'painter')}</span> · <span>{ago(r.latestAt, now)}</span>
+              </span>
+              <span className="ac-pulse-jump" aria-hidden="true">
+                Jump
+              </span>
+            </a>
+          </li>
+        ))}
+      </ol>
+      <p className="ac-pulse-note">
+        {pulse.more > 0 ? `And ${plural(pulse.more, 'more cell')} elsewhere. ` : ''}Most of your cells first, then most painters, then newest.
+      </p>
+    </>
+  );
+}
 
 /** The card for a decision the server already made. Null (NO_ACTION, or no Quad link to send to) renders nothing. */
-export function NextCardView({ card, quadUrl, onAct }: { readonly card: platform.NextCard | null; readonly quadUrl: string | null; readonly onAct?: () => void }): ReactElement | null {
+export function NextCardView({ card, quadUrl, now, onAct }: { readonly card: platform.NextCard | null; readonly quadUrl: string | null; readonly now: number; readonly onAct?: () => void }): ReactElement | null {
   if (!card) return null;
   // Any link inside the card counts as following it, the sponsor's included.
   const acted = (e: { type: string; button: number; target: EventTarget | null }): void => {
@@ -59,8 +107,9 @@ export function NextCardView({ card, quadUrl, onAct }: { readonly card: platform
   }
   if (!quadUrl) return null;
   const territory = card.kind === 'territory';
+  const pulse = territory && card.pulse && card.pulse.regions.length > 0 ? card.pulse : null;
   return (
-    <aside className="ac-whatnext" aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
+    <aside className={pulse ? 'ac-whatnext ac-whatnext--pulse' : 'ac-whatnext'} aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
       <p className="ac-whatnext-text">
         {territory ? (
           <>
@@ -70,9 +119,13 @@ export function NextCardView({ card, quadUrl, onAct }: { readonly card: platform
           <>You haven&apos;t placed a pixel on Quad today.</>
         )}
       </p>
-      <a className="ac-whatnext-go" href={quadUrl}>
-        {territory ? 'See the canvas' : 'Play Quad'}
-      </a>
+      {pulse ? (
+        <PulseList pulse={pulse} quadUrl={quadUrl} now={now} />
+      ) : (
+        <a className="ac-whatnext-go" href={quadUrl}>
+          {territory ? 'See the canvas' : 'Play Quad'}
+        </a>
+      )}
     </aside>
   );
 }
@@ -86,7 +139,7 @@ export function NextCard({ quadUrl, slotShown = false }: { readonly quadUrl: str
   const player = usePlayer().player;
   const who = player ? `${player.university.slug}:${player.card.handle}` : null;
   const asked = useRef<Asked | null>(null);
-  const [got, setGot] = useState<{ readonly who: string; readonly res: platform.NextResponse } | null>(null);
+  const [got, setGot] = useState<{ readonly who: string; readonly res: platform.NextResponse; readonly at: number } | null>(null);
   useEffect(() => {
     if (!who) {
       asked.current = null;
@@ -97,7 +150,7 @@ export function NextCard({ quadUrl, slotShown = false }: { readonly quadUrl: str
       api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null, slot: slotShown }).then((res) => (res.ok ? res.data : null)),
     );
     void asked.current.answer.then((res) => {
-      if (active && res) setGot({ who, res });
+      if (active && res) setGot({ who, res, at: Date.now() });
     });
     return () => {
       active = false;
@@ -105,5 +158,5 @@ export function NextCard({ quadUrl, slotShown = false }: { readonly quadUrl: str
   }, [who, quadUrl, slotShown]);
   if (!got || got.who !== who) return null;
   const { decisionId } = got.res;
-  return <NextCardView card={got.res.card} quadUrl={quadUrl} onAct={() => reportActed(decisionId)} />;
+  return <NextCardView card={got.res.card} quadUrl={quadUrl} now={got.at} onAct={() => reportActed(decisionId)} />;
 }

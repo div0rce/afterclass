@@ -112,3 +112,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0019-placement-group-commit.md](adr/0019-placement-group-commit.md): ADR-0019: Group Commit for Placements by Application Micro-Batching
 - [0020-money-gates.md](adr/0020-money-gates.md): ADR-0020: Money Gates (monetization stage gates as code)
 - [0021-decision-contract.md](adr/0021-decision-contract.md): ADR-0021: The Decision Contract (one loop: observe, decide, present, attribute)
+- [0022-quad-pulse.md](adr/0022-quad-pulse.md): ADR-0022: Quad Pulse (what changed on your territory, where, and why), on Postgres

@@ -2,6 +2,7 @@
 // report's shape (docs/ANALYTICS.md §13). Aggregate only: no field here names a visitor or a player.
 import type { ActiveCounts, Mrr, ReleaseReturn } from './activity.js';
 import type { NextCardStat } from './decisions.js';
+import type { PulseArmStat } from './pulse.js';
 
 /**
  * Where a player can share their invite link from: the invite room, the last onboarding step, and
@@ -126,4 +127,6 @@ export interface StaffGrowthResponse {
   readonly revenue: Mrr;
   /** The homepage "what next" card (ADR-0021): per action, delivered and how each closed. Real players only. */
   readonly nextCard: readonly NextCardStat[];
+  /** Quad Pulse's holdout (ADR-0022, EXPERIMENTS.md P-01): per arm, 24-hour return. Real players only. */
+  readonly pulse: readonly PulseArmStat[];
 }

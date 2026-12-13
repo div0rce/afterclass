@@ -14,6 +14,15 @@ export interface NewDecision {
   readonly now: Date;
 }
 
+/** One cell of the player's painted over since they last looked. `painter` never leaves the server. */
+export interface ChangedCellRow {
+  readonly canvasId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly painter: string;
+  readonly at: Date;
+}
+
 export interface DecisionCount {
   readonly action: string;
   readonly delivered: number;
@@ -24,31 +33,42 @@ export interface DecisionCount {
 
 export function decisions(db: Db) {
   /**
-   * The player's facts for the homepage card: when they last placed a pixel at the campus, and how many
-   * cells they held when they last looked that another real player has painted over since. "Last looked"
-   * is their own last placement or the last territory card they were shown, whichever is later; with
-   * neither, nothing has changed for them. "Held" is read from the surviving placement history, so a
-   * placement a moderator rolled back is nobody's, and a rollback is never a player painting over you.
+   * The one territory read (ADR-0021 §4, ADR-0022): every cell the player held at `since` that another
+   * real player has painted over after it, with who and when. "Held" is read from the surviving placement
+   * history, so a placement a moderator rolled back is nobody's, and a rollback is never a player painting
+   * over you. The homepage card counts these cells and Quad Pulse groups them into regions, so the two
+   * never disagree. Campus-scoped.
    */
-  async function observeHome(input: { tenantId: string; userId: string }): Promise<{ lastPlacedAt: Date | null; territoryChanged: number }> {
+  async function changedCells(input: { tenantId: string; userId: string; since: Date }): Promise<ChangedCellRow[]> {
+    const rolledBack = await rolledBackPlacementIds(db, { tenantId: input.tenantId });
+    // ponytail: reads the campus's cells painted since then; index pixels (tenant_id, placed_at) if canvases grow past ~100k cells.
+    // Measured against Quiver over a recorded term archive: docs/PERFORMANCE.md §21d.
+    return db.$queryRaw<ChangedCellRow[]>`
+      SELECT p.canvas_id AS "canvasId", p.x, p.y, p.owner_user_id AS painter, p.placed_at AS at FROM pixels p
+      WHERE p.tenant_id = ${input.tenantId} AND p.owner_user_id <> ${input.userId} AND p.placed_at > ${input.since}
+        AND ${realPlayer('p.owner_user_id')}
+        AND (SELECT e.user_id FROM pixel_events e
+             WHERE e.canvas_id = p.canvas_id AND e.x = p.x AND e.y = p.y AND e.type = 'PixelPlaced' AND e.created_at <= ${input.since}
+               AND NOT (e.id = ANY(${rolledBack}::text[]))
+             ORDER BY e.seq DESC LIMIT 1) = ${input.userId}
+      ORDER BY p.canvas_id, p.y, p.x`;
+  }
+
+  /**
+   * The player's facts for the homepage card: when they last placed a pixel at the campus, and the cells
+   * they held when they last looked that another real player has painted over since (`changedCells`).
+   * "Last looked" is their own last placement or the last territory card they were shown, whichever is
+   * later; with neither, nothing has changed for them.
+   */
+  async function observeHome(input: { tenantId: string; userId: string }): Promise<{ lastPlacedAt: Date | null; changed: ChangedCellRow[] }> {
     const [facts] = await db.$queryRaw<Array<{ placed: Date | null; seen: Date | null }>>`
       SELECT
         (SELECT max(created_at) FROM pixel_events WHERE tenant_id = ${input.tenantId} AND user_id = ${input.userId} AND type = 'PixelPlaced') AS placed,
         (SELECT max(created_at) FROM decisions WHERE tenant_id = ${input.tenantId} AND user_id = ${input.userId} AND action = 'territory') AS seen`;
     const lastPlacedAt = facts?.placed ?? null;
     const since = [lastPlacedAt, facts?.seen ?? null].reduce<Date | null>((a, b) => (b && (!a || b > a) ? b : a), null);
-    if (!since) return { lastPlacedAt, territoryChanged: 0 };
-    const rolledBack = await rolledBackPlacementIds(db, { tenantId: input.tenantId });
-    // ponytail: reads the campus's cells painted since then; index pixels (tenant_id, placed_at) if canvases grow past ~100k cells.
-    const [changed] = await db.$queryRaw<Array<{ n: number }>>`
-      SELECT count(*)::int AS n FROM pixels p
-      WHERE p.tenant_id = ${input.tenantId} AND p.owner_user_id <> ${input.userId} AND p.placed_at > ${since}
-        AND ${realPlayer('p.owner_user_id')}
-        AND (SELECT e.user_id FROM pixel_events e
-             WHERE e.canvas_id = p.canvas_id AND e.x = p.x AND e.y = p.y AND e.type = 'PixelPlaced' AND e.created_at <= ${since}
-               AND NOT (e.id = ANY(${rolledBack}::text[]))
-             ORDER BY e.seq DESC LIMIT 1) = ${input.userId}`;
-    return { lastPlacedAt, territoryChanged: changed?.n ?? 0 };
+    if (!since) return { lastPlacedAt, changed: [] };
+    return { lastPlacedAt, changed: await changedCells({ ...input, since }) };
   }
 
   /** present(): store a decision as delivered. Returns its id. */
@@ -100,5 +120,5 @@ export function decisions(db: Db) {
       GROUP BY action ORDER BY action`;
   }
 
-  return { observeHome, record, act, sweep, counts };
+  return { changedCells, observeHome, record, act, sweep, counts };
 }
