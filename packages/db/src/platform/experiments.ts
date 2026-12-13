@@ -1,5 +1,6 @@
 // @quad/db — randomized holdouts (docs/EXPERIMENTS.md): the exposures each arm had, and the registered
-// read. First used by Quad Pulse (P-01, ADR-0022); offers bandit against rotation is O-01 (ADR-0023). Every write names the player's campus; every count
+// read. First used by Quad Pulse (P-01, ADR-0022); offers bandit against rotation is O-01 (ADR-0023); the name
+// pre-screen against the human-only queue is U-01 (docs/UCOMPUTE.md §2a). Every write names the player's campus; every count
 // leaves load-test accounts out.
 import { realPlayer, type Db } from './shared.js';
 
@@ -9,8 +10,32 @@ export interface NewExposure {
   readonly userId: string;
   readonly arm: string;
   readonly zeroCharges: boolean;
+  /** U-01: the name's report target ("player" or "guild" and its id); a null id means the name was refused. */
+  readonly target?: { readonly type: string; readonly id: string | null };
   readonly now: Date;
 }
+
+/** One arm of U-01's read. Hours are null when no name in the arm reached a decision. */
+export interface PrescreenArmRow {
+  readonly arm: string;
+  /** Names saved (passed the rules, and the pre-screen if the arm had it), each change of name once. */
+  readonly saved: number;
+  /** Names the pre-screen refused (prescreen arm only). Read beside; never in `saved`. */
+  readonly refused: number;
+  /** Saved names that drew any report (automatic or a player's) inside their window. */
+  readonly queued: number;
+  /** Of those, how many staff decided (resolved or dismissed). */
+  readonly decided: number;
+  /** Median hours from the name being saved to the first staff decision on it. */
+  readonly medianHours: number | null;
+  /** Saved names a player reported inside their window, unless staff had already acted on the automatic flag. */
+  readonly wrongApprovals: number;
+  /** Of the wrong approvals, how many staff upheld (resolved, not dismissed). Read beside. */
+  readonly upheld: number;
+}
+
+/** How long after a name is saved a report about it still counts against it (U-01). */
+const PRESCREEN_WINDOW_DAYS = 30;
 
 /** One arm's read: players exposed, and how many came back within 24 hours. `zero`: only those exposed with no charge. */
 export interface ArmReturn {
@@ -34,7 +59,10 @@ export interface OfferArmRow {
 export function experiments(db: Db) {
   async function expose(input: NewExposure): Promise<void> {
     await db.experimentExposure.create({
-      data: { experiment: input.experiment, tenantId: input.tenantId, userId: input.userId, arm: input.arm, zeroCharges: input.zeroCharges, createdAt: input.now },
+      data: {
+        experiment: input.experiment, tenantId: input.tenantId, userId: input.userId, arm: input.arm, zeroCharges: input.zeroCharges, createdAt: input.now,
+        ...(input.target ? { targetType: input.target.type, targetId: input.target.id } : {}),
+      },
     });
   }
 
@@ -121,10 +149,63 @@ export function experiments(db: Db) {
       ORDER BY a.arm`;
   }
 
+  /**
+   * U-01's read (docs/EXPERIMENTS.md, docs/UCOMPUTE.md §2a). Each exposure is one name chosen by a real
+   * player; its window runs 30 days from when it was saved, or until the same player or guild changed
+   * name again, whichever is first. Only names saved at least 30 days before `now` count, so every window
+   * is whole. Reports are matched by target and campus. The automatic report is the one the pre-screen
+   * filed (its note starts "Automatic pre-screen"); every other report is a player's. Decision times are
+   * `content_reports.resolved_at`, written when staff resolve or dismiss.
+   */
+  async function prescreenRead(input: { experiment: string; since: Date; now: Date; tenantId: string | null }): Promise<PrescreenArmRow[]> {
+    const until = new Date(input.now.getTime() - PRESCREEN_WINDOW_DAYS * 86_400_000);
+    const window = `${PRESCREEN_WINDOW_DAYS} days`;
+    const auto = 'Automatic pre-screen%';
+    return db.$queryRaw<PrescreenArmRow[]>`
+      WITH seq AS (
+        SELECT x.*, lead(x.created_at) OVER (PARTITION BY x.target_type, x.target_id ORDER BY x.created_at, x.id) AS next_at
+        FROM experiment_exposures x
+        WHERE x.experiment = ${input.experiment} AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId})
+      ),
+      names AS (
+        SELECT s.arm, s.tenant_id, s.target_type, s.target_id, s.created_at AS at,
+          least(s.created_at + ${window}::interval, CASE WHEN s.target_id IS NULL THEN 'infinity'::timestamp ELSE coalesce(s.next_at, 'infinity'::timestamp) END) AS until
+        FROM seq s
+        WHERE s.created_at >= ${input.since} AND s.created_at <= ${until} AND ${realPlayer('s.user_id')}
+      ),
+      judged AS (
+        SELECT n.arm,
+          (SELECT min(r.resolved_at) FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
+             AND r.created_at >= n.at AND r.created_at < n.until AND r.resolved_at IS NOT NULL) AS decided_at,
+          n.at,
+          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
+             AND r.created_at >= n.at AND r.created_at < n.until) AS queued,
+          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
+             AND r.created_at >= n.at AND r.created_at < n.until AND r.note LIKE ${auto} AND r.status = 'resolved') AS caught,
+          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
+             AND r.created_at >= n.at AND r.created_at < n.until AND coalesce(r.note, '') NOT LIKE ${auto}) AS reported,
+          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
+             AND r.created_at >= n.at AND r.created_at < n.until AND coalesce(r.note, '') NOT LIKE ${auto} AND r.status = 'resolved') AS upheld
+        FROM names n WHERE n.target_id IS NOT NULL
+      ),
+      refusals AS (SELECT arm, count(*)::int AS refused FROM names WHERE target_id IS NULL GROUP BY arm),
+      saved AS (
+        SELECT arm, count(*)::int AS saved, count(*) FILTER (WHERE queued)::int AS queued, count(decided_at)::int AS decided,
+          (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM decided_at - at) / 3600))::float8 AS "medianHours",
+          count(*) FILTER (WHERE reported AND NOT caught)::int AS "wrongApprovals",
+          count(*) FILTER (WHERE upheld AND NOT caught)::int AS upheld
+        FROM judged GROUP BY arm
+      )
+      SELECT coalesce(s.arm, f.arm) AS arm, coalesce(s.saved, 0) AS saved, coalesce(f.refused, 0) AS refused, coalesce(s.queued, 0) AS queued,
+        coalesce(s.decided, 0) AS decided, s."medianHours", coalesce(s."wrongApprovals", 0) AS "wrongApprovals", coalesce(s.upheld, 0) AS upheld
+      FROM saved s FULL JOIN refusals f ON f.arm = s.arm
+      ORDER BY 1`;
+  }
+
   /** Exposures are deleted `keepBefore` (90 days after they were written, docs/PRIVACY.md). */
   async function purge(keepBefore: Date): Promise<number> {
     return (await db.experimentExposure.deleteMany({ where: { createdAt: { lt: keepBefore } } })).count;
   }
 
-  return { expose, returns, offerRead, purge };
+  return { expose, returns, offerRead, prescreenRead, purge };
 }

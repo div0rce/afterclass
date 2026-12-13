@@ -48,6 +48,8 @@ export interface UComputeOptions {
   readonly apiKey?: string;
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
+  /** U-01's human-only share of players, in percent (docs/EXPERIMENTS.md). 50 unless a test fixes the arm. */
+  readonly holdoutPercent?: number;
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '[::1]', 'localhost']);
@@ -67,12 +69,14 @@ export class UCompute {
   readonly #opts: UComputeOptions;
   readonly #fetch: typeof fetch;
   readonly #counts = new Map<string, number>();
+  readonly holdoutPercent: number;
 
   constructor(opts: UComputeOptions) {
     if (!isLoopback(opts.url)) throw new Error('UCompute must be on this host (127.0.0.1, ::1 or localhost).');
     this.#base = opts.url.replace(/\/+$/, '');
     this.#opts = opts;
     this.#fetch = opts.fetch ?? fetch;
+    this.holdoutPercent = opts.holdoutPercent ?? 50;
   }
 
   #count(metric: string, op: Op): void {

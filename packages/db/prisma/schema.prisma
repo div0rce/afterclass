@@ -659,10 +659,14 @@ model ExperimentExposure {
   experiment  String
   tenantId    String   @map("tenant_id")
   userId      String   @map("user_id")
-  arm         String // pulse | holdout (P-01); bandit | rotation (O-01, ADR-0023)
+  arm         String // pulse | holdout (P-01); bandit | rotation (O-01, ADR-0023); prescreen | human (U-01)
   // The player had no Quad charge available at that moment (docs/GAMEPLAY.md §2): P-01's population.
-  // Always false for O-01, which does not read it.
+  // Always false for O-01 and U-01, which do not read it.
   zeroCharges Boolean  @map("zero_charges")
+  // U-01 only: the name the exposure is about, as a staff report would name it (player or guild, and its
+  // id). Null target id: the pre-screen refused the name, so nothing was saved.
+  targetType  String?  @map("target_type")
+  targetId    String?  @map("target_id")
   createdAt   DateTime @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -119,3 +119,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0024-cherry-meta-v0.md](adr/0024-cherry-meta-v0.md): ADR-0024: Cherry Meta v0, Coverage, Leakage and Opportunity Registers
 - [0025-cherry-null-review.md](adr/0025-cherry-null-review.md): ADR-0025: Cherry Null, a Recurring Review that Removes or Justifies Every Live Feature
 - [0026-first-shadow.md](adr/0026-first-shadow.md): ADR-0026: FIRST in Shadow on Quad Activity, Offline, with No Sidecar Link Yet
+- [0027-where-the-ranking-runs.md](adr/0027-where-the-ranking-runs.md): ADR-0027: Where the Ranking Runs: in the API Process, not the UCompute Sidecar or a Batch Job

@@ -619,6 +619,30 @@ DATABASE_URL=postgresql://quad:quad@127.0.0.1:5432/bench_pulse node scripts/benc
 ```
 The script refuses a database whose name does not start with `bench_` or end in `_test`. Revisit (ADR-0022 §6) if the read passes B12's target in production or a resident projection of the event log is built for another reason.
 
+## 21e. The UCompute sidecar and gameplay (M17, ADR-0027)
+**The test (milestone M17):** killing the sidecar leaves gameplay p95 unchanged, with the 300 ms fallback (`UCOMPUTE.md` §1). `apps/api/src/__tests__/platform-ucompute.integration.test.ts`, "the sidecar up, slow, hung and killed while Quad is played", runs in CI (both placement paths: the integration job runs it with `QUAD_PLACE_BATCH` unset; it passes locally with it on).
+
+**Method.** The test starts a stand-in UCompute in its own process on a loopback port. One player places pixels and reads the snapshot (two gameplay requests a round) while three other players change their usernames, so name checks are in flight during each phase. Phases: **up** (answers at once), **slow** (answers after 1 s, past the budget), **hung** (accepts, never answers) and **killed** (the process is sent SIGKILL; restarted on the same port for the next block). 8 blocks of 15 rounds, the phase order rotated each block so drift and machine noise fall on every phase alike: 240 gameplay requests a phase.
+
+**What it holds.**
+- **No gameplay path calls UCompute:** in every phase the client's own `calls` counter rises by exactly the number of name checks. A placement that awaited the sidecar fails this in the first phase.
+- **Gameplay p95 unchanged, within a tolerance:** each of slow, hung and killed has a p95 at most twice the sidecar-up p95 plus 50 ms (the margin is for a shared CI runner's noise). A gameplay path that waited on the sidecar would add at least the 300 ms budget to every request.
+- **The fallback bounds every call on a request path:** each name check answers 200 in under 1.3 s (the 300 ms budget plus the request's own work on a loaded runner; locally the worst was 360 ms); a check still waiting 2 s past the budget fails the test at once. The counters show the timeouts (slow, hung) and fallbacks (all three).
+- **No gameplay module imports the client:** the relative-import closure of `routes/pixels.ts`, `ws.ts`, `session.ts`, `game.ts`, `live.ts` and `services/placement.ts` reaches no `ucompute`, `prescreen` or `sidecar` file.
+
+**Local runs, 2026-12-13** (Apple M2, Postgres 17 in Docker, Node 22.23), gameplay p95 in ms:
+
+| Run | up | slow | hung | killed | name check max (slow, hung, killed) |
+| --- | --- | --- | --- | --- | --- |
+| one transaction per placement | 38.9 | 47.9 | 41.2 | 38.2 | 330, 320, 24 |
+| same | 27.0 | 37.6 | 31.0 | 35.5 | 322, 315, 16 |
+| same | 54.5 | 38.9 | 41.1 | 43.8 | 348, 319, 14 |
+| `QUAD_PLACE_BATCH=on` | 58.2 | 104.9 | 100.5 | 102.4 | 333, 334, 40 |
+
+The phases move by the machine's noise (up was the slowest in one run), never by the 300 ms a waiting path would add. **Mutation checks:** removing the timeout from `UCompute.#post` fails the test (a name check waits on the hung sidecar); a hook that awaits `ucompute.screen` before placements fails it (18 sidecar calls in the first phase, against 3); importing the pre-screen into `routes/pixels.ts` fails the import check.
+
+**Where a ranking model would run.** `scripts/bench/ranking-placement.mjs` times the what-next card's `decide` (with O-01's bandit) in the API process, behind a loopback HTTP hop to another process, and as a batch-precomputed lookup. Three runs, same machine: in-process p95 0.0004 to 0.0006 ms; over loopback p95 2.3 to 2.7 ms with no model in it; a lookup p95 0.0002 ms, after ranking 10,000 players in 14 to 22 ms. ADR-0027 keeps ranking in the API process. Rerun: `pnpm turbo run build --filter=@quad/core && node scripts/bench/ranking-placement.mjs`.
+
 ## 22. Performance Invariants (`PERF-INV-*`)
 - **`PERF-INV-1`** Every performance claim has a target, a blocking threshold, and a measurement method.
 - **`PERF-INV-2`** Correctness/fairness is never sacrificed for speed.
