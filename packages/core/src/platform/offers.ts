@@ -86,17 +86,23 @@ export function seeded(seed: number): () => number {
  * (reward 1 followed, 0 not), which over all samples is acted / closed. Dropped: the per-individual
  * scope (no per-player model: only one shared mean per campus), the bounded LRU table (the counts are
  * read from stored decisions, which expire after 90 days) and the utility prior (all offers start equal).
+ * Generic over the action, so RPS's synthetic players (docs/RPS.md §8) learn with the same rule.
  */
-export function banditPick(eligible: readonly OfferAction[], stats: readonly OfferArmStat[], seed: number, exploration = BANDIT_EXPLORATION): OfferAction | null {
+export function banditPick<A extends string = OfferAction>(
+  eligible: readonly A[],
+  stats: ReadonlyArray<{ readonly action: A; readonly closed: number; readonly acted: number }>,
+  seed: number,
+  exploration = BANDIT_EXPLORATION,
+): A | null {
   const actions = [...new Set(eligible)].sort();
   if (actions.length === 0) return null;
   const random = seeded(seed);
-  if (exploration > 0 && random() < exploration) return actions[Math.floor(random() * actions.length)] as OfferAction;
-  const mean = (a: OfferAction): number => {
+  if (exploration > 0 && random() < exploration) return actions[Math.floor(random() * actions.length)] as A;
+  const mean = (a: A): number => {
     const s = stats.find((x) => x.action === a);
     return s && s.closed > 0 ? s.acted / s.closed : 0;
   };
-  let best = actions[0] as OfferAction;
+  let best = actions[0] as A;
   for (const a of actions) if (mean(a) > mean(best)) best = a;
   return best;
 }

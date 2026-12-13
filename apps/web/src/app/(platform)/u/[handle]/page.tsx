@@ -345,6 +345,15 @@ export default function ProfilePage(): ReactElement {
             ) : (
               <>
                 {own ? <Private player={player} /> : null}
+                {own && profile.predictions ? (
+                  <Section title="RPS calls">
+                    <p>
+                      {profile.predictions.points} {profile.predictions.points === 1 ? 'point' : 'points'}: {profile.predictions.correct} right of {profile.predictions.settled} called
+                      {profile.predictions.settled ? ` (${Math.round((100 * profile.predictions.correct) / profile.predictions.settled)}%)` : ''}.
+                    </p>
+                    <p className="ac-dim ac-small">Only you see this. Points count right calls and have no other use.</p>
+                  </Section>
+                ) : null}
                 {profile.achievements ? <Trophies held={profile.achievements} own={own} /> : null}
                 <Section title="Games">
                   {profile.games && profile.games.length > 0 ? (

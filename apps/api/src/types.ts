@@ -15,6 +15,8 @@ declare module 'fastify' {
     runPlusSweep?: () => Promise<void>;
     runPairingSweep?: () => Promise<void>;
     runReleaseAlerts?: () => Promise<void>;
+    /** Apply RPS deadlines that are due (docs/RPS.md §3). */
+    runRps?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */

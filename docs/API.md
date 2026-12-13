@@ -333,6 +333,26 @@ Free competitions inside the caller's university. Where an event stands (`state`
 
 No endpoint takes an entry fee or pays a cash prize, and none exists to withdraw anything: prizes are tickets and catalog items.
 
+### 12.3a Afterclass: RPS
+
+Brackets of rock, paper, scissors with commit-reveal moves, a spectator stream and free predictions (`RPS.md`). Until RPS is released on the caller's campus, `GET /api/v1/rps` answers `{open: false}` and every other route `404` (`not_released`). Another campus's tournament or match answers `404`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/rps` | participant | own university | — | `RpsHome` (open, tournaments, your prediction record) | 401,429 | `RPS` |
+| GET | `/api/v1/rps/predictions` | participant | own university | — | `PredictionRecord` (points, correct, settled, history) | 401,404,429 | `RPS` §6 |
+| GET | `/api/v1/rps/tournaments/{id}` | participant | own university | — | `RpsTournamentView` (bracket, standing, your match, live matches, your calls) | 401,404,429 | `RPS` §4 |
+| POST | `/api/v1/rps/tournaments/{id}/join`, `/leave` | participant | own university | — | `{joined}` | 401,404,409 (`not_open`, `full`),429 | `RPS` §4 |
+| POST | `/api/v1/rps/matches/{id}/commit` | participant (a seat) | own university | `{round, commit}` (64 hex) | `{match}` (your seat's view) | 401,403 (not your match),404,409 (`phase`, `stale`, `already`, `done`, `bad_commit`),422,429 | `RPS` §3 |
+| POST | `/api/v1/rps/matches/{id}/reveal` | participant (a seat) | own university | `{round, move, salt}` | `{match}` | 401,403,404,409 (`bad_reveal` and the above),422,429 | `RPS` §3 |
+| POST | `/api/v1/rps/matches/{id}/forfeit` | participant (a seat) | own university | — | `{match}` | 401,403,404,409,429 | `RPS` §2 |
+| POST | `/api/v1/rps/matches/{id}/predict` | participant (not a seat) | own university | `{pick: 0 \| 1}` | `{matchId, pick}` | 401,404,409 (`own_match`, `closed`, `already`),422,429 | `RPS` §6 |
+| GET | `/api/v1/rps/tournaments/{id}/stream` | participant | own university | — | `text/event-stream` of `RpsFrame` (`hello`, `match`, `bracket`, `spectate`) | 401,404,429 | `RPS` §5 |
+| POST | `/api/v1/staff/rps/tournaments` | moderator | own university | `{bestOf}` (1, 3, 5, 7, 9) | `{id}` (201) | 401,403,404,422 | `RPS` §4 |
+| POST | `/api/v1/staff/rps/tournaments/{id}/start` | moderator | own university | — | `{started: true}` | 401,403,404,409 (`not_open`, `too_few`) | `RPS` §4 |
+
+No RPS route moves, buys, grants or redeems prediction points (ADR-0027).
+
 ### 12.4 Afterclass: workshop
 
 Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.

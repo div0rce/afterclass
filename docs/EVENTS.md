@@ -2,7 +2,7 @@
 
 Free competitions inside one university: staff define them, players or guilds enter, scores come from real play, and prizes are tickets and catalog items. Nothing is charged and nothing is paid in money.
 
-Code: `apps/api/src/platform/events.ts` (rules, routes, timed steps), `apps/api/src/security/access-codes.ts` (invite-only access codes), `apps/api/src/platform/bracket.ts` (single-elimination math, pure), `packages/db/src/platform/events.ts` (storage; every change runs under the event's row lock), `apps/web/src/platform/events.tsx` (the `/events` room), `apps/web/src/platform/desk-events.tsx` (the staff screens). Tests: `apps/api/src/__tests__/platform-events.integration.test.ts`, `apps/api/src/__tests__/platform-event-codes.integration.test.ts`, `apps/api/src/platform/events.test.ts`, `apps/api/src/platform/bracket.test.ts`.
+Code: `apps/api/src/platform/events.ts` (rules, routes, timed steps), `apps/api/src/security/access-codes.ts` (invite-only access codes), `apps/api/src/platform/bracket.ts` (single-elimination math, pure; it lives in `packages/core/src/platform/bracket.ts`, shared with RPS), `packages/db/src/platform/events.ts` (storage; every change runs under the event's row lock), `apps/web/src/platform/events.tsx` (the `/events` room), `apps/web/src/platform/desk-events.tsx` (the staff screens). Tests: `apps/api/src/__tests__/platform-events.integration.test.ts`, `apps/api/src/__tests__/platform-event-codes.integration.test.ts`, `apps/api/src/platform/events.test.ts`, `apps/api/src/platform/bracket.test.ts`.
 
 ## 1. Events are free
 
