@@ -16,6 +16,7 @@ What Afterclass is, what it will not do, and the plan.
 - [ACCEPTANCE_TRACEABILITY.md](ACCEPTANCE_TRACEABILITY.md): MVP Acceptance Traceability (`LG-1`)
 - [PLATFORM_MANIFEST.md](PLATFORM_MANIFEST.md): Afterclass Platform: Task Manifest
 - [EXPERIMENTS.md](EXPERIMENTS.md): Experiments
+- [FIRST.md](FIRST.md): FIRST in shadow: offline detection of canvas developments
 - [META.md](META.md): Cherry Meta: coverage, leakage and opportunity registers, and the Cherry Null review
 - [PAYMENTS.md](PAYMENTS.md): Payments: Afterclass+
 - [SPONSORS.md](SPONSORS.md): Sponsor and House Slots
@@ -117,3 +118,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0023-offers-bandit-vs-rotation.md](adr/0023-offers-bandit-vs-rotation.md): ADR-0023: Offers on the What-Next Card, Bandit against Fixed Rotation
 - [0024-cherry-meta-v0.md](adr/0024-cherry-meta-v0.md): ADR-0024: Cherry Meta v0, Coverage, Leakage and Opportunity Registers
 - [0025-cherry-null-review.md](adr/0025-cherry-null-review.md): ADR-0025: Cherry Null, a Recurring Review that Removes or Justifies Every Live Feature
+- [0026-first-shadow.md](adr/0026-first-shadow.md): ADR-0026: FIRST in Shadow on Quad Activity, Offline, with No Sidecar Link Yet

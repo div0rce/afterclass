@@ -1161,6 +1161,39 @@
           "(platform)/schools/[slug]/twitter-image.tsx"
         ]
       }
+    },
+    {
+      "id": "first-shadow",
+      "kind": "integration",
+      "decision": "test",
+      "because": "FIRST's threshold-ladder detection, ported as an offline script with no runtime link (ADR-0026). On the synthetic held-out split F-01 is not met once same-minute hits stop counting and chance is read (surge under the gate, stagnation at chance), so no sidecar link is proposed; F-01 is read again on the first real term archive. Nothing reads its output at runtime, so it costs nothing while it waits.",
+      "evidence": [
+        {
+          "experiment": "F-01"
+        },
+        {
+          "file": "scripts/first/shadow.mjs",
+          "has": "export function directorTriggers"
+        },
+        {
+          "file": "scripts/first/shadow.test.mjs",
+          "has": "offline only"
+        },
+        {
+          "file": "docs/adr/0026-first-shadow.md",
+          "has": "No sidecar link is proposed"
+        }
+      ],
+      "covers": {
+        "repos": [
+          "first"
+        ]
+      },
+      "experiments": [
+        "F-01"
+      ],
+      "baseline": "The director's own busy and quiet calls and staff notes, on the same archive: a detection counts only when it comes at least a minute before them, and precision must beat the same detections moved whole days by 0.15.",
+      "deployed": null
     }
   ]
 }
