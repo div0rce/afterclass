@@ -1,5 +1,5 @@
 {
-  "//": "Cherry Null review (ADR-0025, docs/META.md §7). One file per review, named by its date; the latest is checked by scripts/check-null.mjs against every live surface, API route module, API env var, portfolio repo named in code and switchable Quad rule. Each item decides build, test, defer, reuse, remove or do_nothing, with a 'because' (or the removal) and evidence that resolves.",
+  "//": "Cherry Null review (ADR-0025, docs/META.md §7). One file per review, named by its date; the latest is checked by scripts/check-null.mjs against every live surface, API route module, env var any app reads, app under apps/, Next metadata route, portfolio repo named in code and switchable Quad rule. Each item decides build, test, defer, reuse, remove or do_nothing, with a 'because' (or the removal) and evidence that resolves.",
   "date": "2026-12-13",
   "items": [
     {
@@ -41,7 +41,11 @@
           "QUAD_COOLDOWN_SATURATION_RPM",
           "QUAD_DYNAMIC_COOLDOWN"
         ]
-      }
+      },
+      "experiments": [
+        "G-01"
+      ],
+      "deployed": null
     },
     {
       "id": "quad-arcade-rules",
@@ -82,7 +86,8 @@
       "because": "Archives are the record of each finished term's canvas and its replay. They are read-only and immutable, so they cost little to keep, and a past term has no other home.",
       "evidence": [
         {
-          "file": "docs/ARCHIVES.md"
+          "file": "docs/ARCHIVES.md",
+          "has": "immutable and permanent"
         },
         {
           "file": "apps/api/src/routes/archives.ts"
@@ -106,7 +111,7 @@
       "id": "platform-runtime",
       "kind": "feature",
       "decision": "do_nothing",
-      "because": "Process plumbing with no product of its own: health and readiness (the release script and the healthcheck gate every deploy on /readyz), hosts, database, Redis, proxy trust, session lifetime, the hash secret and the keyring that encrypts phone numbers.",
+      "because": "Process plumbing with no product of its own: health and readiness (the release script and the healthcheck gate every deploy on /readyz), hosts, database, Redis, proxy trust, session lifetime, the hash secret and the keyring that encrypts phone numbers. The web app's API origin and upstream are part of it.",
       "evidence": [
         {
           "file": "apps/api/src/routes/health.ts"
@@ -136,7 +141,14 @@
           "AFTERCLASS_SESSION_TTL_SECONDS",
           "QUAD_COOKIE_INSECURE",
           "SECRETS_KEYRING",
-          "SECRETS_ACTIVE_KEY_ID"
+          "SECRETS_ACTIVE_KEY_ID",
+          "API_PROXY_ORIGIN",
+          "NEXT_PUBLIC_API_BASE",
+          "QUAD_API_UPSTREAM"
+        ],
+        "apps": [
+          "api",
+          "web"
         ]
       }
     },
@@ -147,7 +159,8 @@
       "because": "The magic link is the only way to sign in. Nothing else exists to replace it, and removing it would close the product. The synthetic sign-in feeds the load test and the staging copy.",
       "evidence": [
         {
-          "file": "docs/AUTHENTICATION.md"
+          "file": "docs/AUTHENTICATION.md",
+          "has": "No passwords, a magic-link"
         },
         {
           "file": "apps/api/src/__tests__/auth.integration.test.ts"
@@ -208,7 +221,8 @@
           "file": "docs/MODERATION.md"
         },
         {
-          "file": "docs/adr/0009-moderation-and-auditability.md"
+          "file": "docs/adr/0009-moderation-and-auditability.md",
+          "has": "atomic audit entry"
         },
         {
           "file": "apps/api/src/__tests__/platform-staff.integration.test.ts"
@@ -239,7 +253,8 @@
           "file": "docs/PRIVACY.md"
         },
         {
-          "file": "docs/TERMS.md"
+          "file": "docs/TERMS.md",
+          "has": "# Afterclass: Terms of Service"
         },
         {
           "file": "docs/CONTENT_POLICY.md"
@@ -280,7 +295,11 @@
           "makeAccountRoutes",
           "makeOnboardingRoutes"
         ]
-      }
+      },
+      "experiments": [
+        "G-01"
+      ],
+      "deployed": null
     },
     {
       "id": "what-next-card",
@@ -306,7 +325,11 @@
         "modules": [
           "makeNextRoutes"
         ]
-      }
+      },
+      "experiments": [
+        "I-01"
+      ],
+      "deployed": null
     },
     {
       "id": "quad-pulse",
@@ -323,7 +346,11 @@
         {
           "file": "apps/api/src/__tests__/platform-pulse.integration.test.ts"
         }
-      ]
+      ],
+      "experiments": [
+        "P-01"
+      ],
+      "deployed": null
     },
     {
       "id": "offers-bandit",
@@ -360,7 +387,8 @@
       "because": "Friends, blocks, profiles and the inbox are what the rivalry, guild and invite features build on, and blocking is a safety control. Page views per surface are counted since M14 but not read yet.",
       "evidence": [
         {
-          "file": "apps/api/src/__tests__/platform-social.integration.test.ts"
+          "file": "apps/api/src/__tests__/platform-social.integration.test.ts",
+          "has": "Friends, blocks and player search"
         },
         {
           "file": "apps/api/src/__tests__/platform-profile.integration.test.ts"
@@ -388,7 +416,8 @@
       "because": "Guilds (ADR-0016) carry the guild scoreboards and guild weeks. Pairing is how a solo player finds a guild with an open seat. Both are opt-in and cost nothing to a player who ignores them. No read of their effect yet.",
       "evidence": [
         {
-          "file": "docs/adr/0016-course-guilds.md"
+          "file": "docs/adr/0016-course-guilds.md",
+          "has": "**Opt-in only.**"
         },
         {
           "file": "docs/PAIRING.md"
@@ -415,7 +444,8 @@
       "because": "Scoreboards are where plays become standing. Rival pushes and the weekly campus email read them, so removing them would break those surfaces too.",
       "evidence": [
         {
-          "file": "docs/LEADERBOARDS.md"
+          "file": "docs/LEADERBOARDS.md",
+          "has": "the weekly email after the week closes"
         },
         {
           "file": "apps/api/src/__tests__/platform-scores.integration.test.ts"
@@ -437,7 +467,8 @@
       "because": "Achievements are data over real play stats (one number and a goal each), so they cost little to keep. They are part of the profile, and no evidence says they hurt.",
       "evidence": [
         {
-          "file": "docs/ACHIEVEMENTS.md"
+          "file": "docs/ACHIEVEMENTS.md",
+          "has": "judged on numbers the server already stores"
         },
         {
           "file": "apps/api/src/__tests__/platform-achievements.integration.test.ts"
@@ -465,7 +496,8 @@
           "file": "apps/api/src/__tests__/platform-economy.integration.test.ts"
         },
         {
-          "file": "apps/api/src/platform/rewards.ts"
+          "file": "apps/api/src/platform/rewards.ts",
+          "has": "Streaks, freezes, dailies"
         }
       ],
       "covers": {
@@ -504,7 +536,11 @@
         "modules": [
           "makeStreakRoutes"
         ]
-      }
+      },
+      "experiments": [
+        "G-05"
+      ],
+      "deployed": null
     },
     {
       "id": "rivals-and-weekly",
@@ -513,7 +549,8 @@
       "because": "Rival pushes and the weekly campus standing are the return prompts M14 surfaces count (card.rivalry and the two emails). Both are capped and consented (NOTIFICATIONS.md §12). No read of their effect yet; a holdout like texts' would be the test.",
       "evidence": [
         {
-          "file": "docs/NOTIFICATIONS.md"
+          "file": "docs/NOTIFICATIONS.md",
+          "has": "Two separate things: a verified phone, and consent"
         },
         {
           "file": "apps/api/src/__tests__/platform-rivals.integration.test.ts"
@@ -557,7 +594,11 @@
         "modules": [
           "makeEventRoutes"
         ]
-      }
+      },
+      "experiments": [
+        "B-01"
+      ],
+      "deployed": null
     },
     {
       "id": "invites",
@@ -586,7 +627,12 @@
         "modules": [
           "makeInviteRoutes"
         ]
-      }
+      },
+      "experiments": [
+        "G-02",
+        "G-03"
+      ],
+      "deployed": null
     },
     {
       "id": "ambassadors",
@@ -612,7 +658,11 @@
         "modules": [
           "makeAmbassadorRoutes"
         ]
-      }
+      },
+      "experiments": [
+        "G-04"
+      ],
+      "deployed": null
     },
     {
       "id": "growth-measurement",
@@ -634,7 +684,11 @@
         "modules": [
           "makeGrowthRoutes"
         ]
-      }
+      },
+      "experiments": [
+        "G-01"
+      ],
+      "deployed": null
     },
     {
       "id": "add-your-school",
@@ -646,7 +700,8 @@
           "file": "apps/api/src/__tests__/platform-schools.integration.test.ts"
         },
         {
-          "file": "apps/api/src/platform/schools.ts"
+          "file": "apps/api/src/platform/schools.ts",
+          "has": "\"Add your school\""
         }
       ],
       "covers": {
@@ -674,7 +729,8 @@
           "file": "docs/adr/0014-creator-marketplace.md"
         },
         {
-          "file": "apps/api/src/platform/market-book.test.ts"
+          "file": "apps/api/src/platform/market-book.test.ts",
+          "has": "independent oracle"
         },
         {
           "file": "docs/WORKSHOP.md"
@@ -757,7 +813,8 @@
       "because": "The paid catalogue (starter pack, season pass, limited drops) sits behind the same money gates. It has no read yet, and a money surface is removed only with owner sign-off.",
       "evidence": [
         {
-          "file": "docs/PAYMENTS.md"
+          "file": "docs/PAYMENTS.md",
+          "has": "## 12. Money gates"
         },
         {
           "file": "apps/api/src/__tests__/platform-store.integration.test.ts"
@@ -782,7 +839,8 @@
       "because": "Stripe is the payment rail for Plus and the store: Checkout plus its signed webhook, in one file with no SDK. Whether paid products earn their place is decided through the money gates, not by the rail.",
       "evidence": [
         {
-          "file": "apps/api/src/platform/stripe.ts"
+          "file": "apps/api/src/platform/stripe.ts",
+          "has": "Stripe's documented webhook signature scheme"
         },
         {
           "file": "apps/api/src/platform/stripe.test.ts"
@@ -813,7 +871,8 @@
       "because": "Money gates keep every money surface closed until two admins approve it (ADR-0020). They are a control, and removing them would open paid surfaces without review.",
       "evidence": [
         {
-          "file": "docs/adr/0020-money-gates.md"
+          "file": "docs/adr/0020-money-gates.md",
+          "has": "Two people, as for sponsor placements"
         },
         {
           "file": "apps/api/src/__tests__/platform-money-gates.integration.test.ts"
@@ -873,7 +932,8 @@
       "because": "One opt-in email per new game (ADR-0018), sent only to players who asked. A second game has not shipped, so it has sent nothing yet, and it costs nothing while idle.",
       "evidence": [
         {
-          "file": "docs/adr/0018-break-aware-release-schedule.md"
+          "file": "docs/adr/0018-break-aware-release-schedule.md",
+          "has": "only to those who asked"
         },
         {
           "file": "apps/api/src/__tests__/platform-releases.integration.test.ts"
@@ -895,7 +955,8 @@
           "file": "docs/UCOMPUTE.md"
         },
         {
-          "file": "apps/api/src/platform/prescreen.ts"
+          "file": "apps/api/src/platform/prescreen.ts",
+          "has": "the rules have already decided alone"
         },
         {
           "file": "apps/api/src/__tests__/platform-ucompute.integration.test.ts"
@@ -982,7 +1043,8 @@
           "file": "apps/api/src/platform/market-book.test.ts"
         },
         {
-          "file": "apps/api/src/__tests__/oracle.ts"
+          "file": "apps/api/src/__tests__/oracle.ts",
+          "has": "quant-systems-lab's differential-oracle pattern"
         }
       ],
       "experiments": [],
@@ -1021,7 +1083,8 @@
           "file": "docs/META.md"
         },
         {
-          "file": "docs/adr/0024-cherry-meta-v0.md"
+          "file": "docs/adr/0024-cherry-meta-v0.md",
+          "has": "Telemetry means code that records an event"
         }
       ]
     },
@@ -1032,7 +1095,8 @@
       "because": "The Cloudflare status worker checks the home host from outside, so an outage is seen even when the host is down. It is the only check that does not run on the host it watches.",
       "evidence": [
         {
-          "file": "deploy/status/worker.js"
+          "file": "deploy/status/worker.js",
+          "has": "/readyz checks the database and Redis"
         },
         {
           "file": "deploy/status/worker.test.mjs"
@@ -1044,6 +1108,59 @@
       "experiments": [],
       "baseline": "No experiment. It is an outside health check. The alternative is the on-host healthcheck, which cannot report its own host going down.",
       "deployed": null
+    },
+    {
+      "id": "ops-mcp",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The read-only Ops MCP (OPERATIONS.md §9b) is how the owner's Claude sessions read the growth numbers and the experiment register that this review and every experiment read depend on. It connects as a login that can read only the ops_* views, so it cannot change data, and it runs only when a session starts it.",
+      "evidence": [
+        {
+          "file": "apps/ops-mcp/src/index.ts",
+          "has": "which can read only the ops_* views"
+        },
+        {
+          "file": "docs/OPERATIONS.md",
+          "has": "## 9b. Ops MCP"
+        }
+      ],
+      "covers": {
+        "apps": [
+          "ops-mcp"
+        ],
+        "env": [
+          "OPS_DATABASE_URL",
+          "OPS_EXPERIMENTS_PATH",
+          "OPS_READYZ_URL",
+          "OPS_STATUS_URL"
+        ]
+      }
+    },
+    {
+      "id": "link-previews-and-icons",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Every shared invite or school link unfurls into these cards, and the icons are the tab and home-screen marks. G-03 counts share taps against link opens once its share count ships; until then they cost one image route each and never show a broken image.",
+      "evidence": [
+        {
+          "file": "docs/FRONTEND.md",
+          "has": "### 4b. Link previews and icons"
+        },
+        {
+          "file": "apps/web/src/app/opengraph-image.tsx",
+          "has": "Never a broken image."
+        }
+      ],
+      "covers": {
+        "metadata": [
+          "apple-icon.tsx",
+          "icon.tsx",
+          "opengraph-image.tsx",
+          "twitter-image.tsx",
+          "(platform)/schools/[slug]/opengraph-image.tsx",
+          "(platform)/schools/[slug]/twitter-image.tsx"
+        ]
+      }
     }
   ]
 }
