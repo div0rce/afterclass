@@ -329,7 +329,7 @@
       "experiments": [
         "I-01"
       ],
-      "deployed": null
+      "deployed": "2026-12-13"
     },
     {
       "id": "quad-pulse",
@@ -350,7 +350,7 @@
       "experiments": [
         "P-01"
       ],
-      "deployed": null
+      "deployed": "2026-12-13"
     },
     {
       "id": "offers-bandit",
@@ -378,7 +378,7 @@
         "O-01"
       ],
       "baseline": "Fixed rotation, O-01's control arm: half of the 18+ players, by a hash of offers-1 and the account id.",
-      "deployed": null
+      "deployed": "2026-12-13"
     },
     {
       "id": "social-and-profiles",
