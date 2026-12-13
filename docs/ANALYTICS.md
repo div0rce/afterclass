@@ -108,6 +108,7 @@ Admins and the operator only (`403` for anyone else). An admin always gets their
 - **Cohorts:** the same, per sign-up week (Monday, UTC), newest first.
 - **Sources:** per acquisition source: `invite` when the account arrived by an invite link (it has an inviter, or its sign-up tags say `invite`: past the daily reward cap no inviter is recorded, but it still came by invite), else `utm_source` (with ` / campaign`), else `direct`.
 - **Invites:** link opens, links shared from each surface, sign-ups through a link, the share of those who played, and day 7 and day 30 return for invited and not-invited accounts side by side.
+- **What next card** (ADR-0021, `EXPERIMENTS.md` I-01): per homepage-card action (territory, play Quad, sponsor line, nothing shown), decisions delivered in the window, the share followed of those closed (followed within 24 hours, or closed by the sweep with no outcome), and how many are still open. Real players only; shown only when there is at least one.
 
 Rules every number follows (`ADR-0015`):
 

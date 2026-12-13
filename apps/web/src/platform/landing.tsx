@@ -1,6 +1,6 @@
-// apps/web — the Afterclass homepage (served on the platform root host only): the game that is out this
-// week, then the season's covers. Everything shown comes from the game registry, and only a playable
-// game is ever a link.
+// apps/web — the Afterclass homepage (served on the platform root host only): a signed-in player's "what
+// next" card, the game that is out this week, then the season's covers. Everything shown comes from the
+// game registry, and only a playable game is ever a link.
 import './platform.css';
 import './rooms.css';
 import type { CSSProperties } from 'react';
@@ -10,6 +10,7 @@ import { COVERS } from './covers';
 import { isEarlyAccess, type Lineup, type ScheduledGame } from './games';
 import { Countdown } from './landing-client';
 import { LiveNow } from './live-client';
+import { NextCard } from './next-card';
 import { Rivalry } from './rivalry';
 import { SlotLine } from './sponsor-line';
 
@@ -107,10 +108,14 @@ function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readon
 export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now: number }) {
   const { featured, next, games } = lineup;
   const hero = featured ?? next;
+  const quad = games.find((g) => g.id === 'quad' && g.playable);
   return (
     // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
     <>
         <p className="ac-motto">New game every week.</p>
+
+        {/* Signed in: one "what next" card the server chose (ADR-0021), or nothing at all. */}
+        <NextCard quadUrl={quad?.url ?? null} />
 
         <main className="ac-main">
           {hero ? <Hero game={hero} now={now} /> : null}
