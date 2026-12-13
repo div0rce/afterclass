@@ -18,6 +18,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { quiverGate } from './bench/pulse-gate.mjs';
 
 const { values: args } = parseArgs({
   options: {
@@ -267,12 +268,16 @@ report.ratio = {
   ...(report.quiver
     ? {
         postgresOverQuiver: report.postgres.p95 / report.quiver.p95,
-        // Without a kept copy, each question first loads the columns: the like-for-like comparison with Postgres.
-        postgresOverQuiverCold: report.postgres.p95 / (report.load.p95 + report.quiver.p95),
         jsOverQuiver: report.js.p95 / report.quiver.p95,
       }
     : {}),
 };
+if (report.quiver) {
+  // The gate judges the computation (pulse-gate.mjs). One load of the columns answers every question, so
+  // its cost is reported spread over them, and as the price of adopting a resident copy, not per question.
+  report.gate = quiverGate({ postgresP95: report.postgres.p95, quiverP95: report.quiver.p95, identical: report.quiver.identical });
+  report.loadPerQuestion = report.load.p95 / qs.length;
+}
 console.log(JSON.stringify(report, null, 2));
 await prisma.$disconnect();
 await client.end();

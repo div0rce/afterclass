@@ -140,6 +140,21 @@ describe('the holdout (P-01)', () => {
     ]);
   });
 
+  it('stores no exposure in either arm when only an archived canvas changed: the Pulse arm would see no region', async () => {
+    const [ana, hal, bo] = [await playerIn('pulse'), await playerIn('holdout'), await signIn(world, 'bob')];
+    await paint(ana, [[1, 1]]);
+    await paint(hal, [[2, 2]]);
+    later(HOUR);
+    await paint(bo, [[1, 1], [2, 2]]);
+    later(HOUR);
+    // The term rolls over: the painted canvas is archived and a new one opens, untouched.
+    await prisma.canvas.updateMany({ where: { tenantId: TENANT_ID, status: 'active' }, data: { status: 'archived' } });
+    await prisma.canvas.create({ data: { tenantId: TENANT_ID, termLabel: 'S27', status: 'active', width: 20, height: 20 } });
+    expect((await next(ana)).body.card).toEqual({ kind: 'territory', cells: 1 });
+    expect((await next(hal)).body.card).toEqual({ kind: 'territory', cells: 1 });
+    expect(await prisma.experimentExposure.count()).toBe(0);
+  });
+
   it('records whether the player had a Quad charge left when the card was chosen', async () => {
     await world.app.close();
     world = await makeWorld({ at: NOW, cooldownMs: HOUR, sessionTtlSeconds: 30 * 24 * 3600 });

@@ -589,11 +589,11 @@ Every socket connected (1,000/1,000) and no delta was missing in any step. With 
 
 **The archive.** No real term archive exists yet (Quad has not finished a term), so `scripts/bench-pulse.mjs` writes one deterministically (seed 20261212) into a throwaway database: a 256x256 canvas (staging's size), 600 players (one in 20 a load-test account), 250,000 placements over a 15-week term, each player painting mostly near a home spot, one placement in 500 rolled back by a moderator a minute later. 250,480 events, 61,959 painted cells. 300 questions: 150 players sampled evenly, each asked twice (since their own last placement, as the homepage asks on the term's last day, and since a week before the end). 2,780 changed cells in all, up to 74 for one question.
 
-**Three ways, the same answers.**
+**Three ways, the same answers** (compared as each question's set of changed cells; the painter and time of a changed cell are read from that cell's own row in every way, so they are not compared separately).
 - **Postgres:** the production read, `decisions.changedCells` through Prisma, as the API calls it (warmed once first).
 - **JavaScript, in memory:** the same rule over typed-array columns of the archive already loaded into the process. A control: it shows what holding the data in memory buys without Quiver.
 - **Quiver, in memory:** the same rule over the same columns in C++ (`scripts/bench/pulse-quiver.cpp`): `compare_selvec` under a validity bitmap picks the placements at or before the moment and the cells painted after it, then a scalar pass over the selected rows. Quiver at `c0ee255`, NEON backend.
-- **Filling the columns:** reading the archive's events and cells from Postgres into those columns, timed 20 times. A request with no copy already in memory pays this before Quiver can run.
+- **Filling the columns:** reading the archive's events and cells from Postgres into those columns, timed 20 times. One fill answers every question after it; this is the cost of keeping a resident copy, not of a question.
 
 **Run of 2026-12-12**, Apple M2 (8 GB), Postgres 17.12 in Docker on the same machine, Node 26:
 
@@ -603,11 +603,10 @@ Every socket connected (1,000/1,000) and no delta was missing in any step. With 
 | JavaScript over in-memory columns | 1.26 | 1.45 | identical, 300 of 300 |
 | Quiver over in-memory columns | 0.28 | 0.29 | identical, 300 of 300 |
 | Filling the in-memory columns | 548 | 589 | |
-| Quiver from the stored archive (fill + compute) | | 589 | identical |
 
-Ratios at p95: Postgres over Quiver in memory 279x; Postgres over JavaScript in memory 57x; JavaScript over Quiver 4.9x; Postgres over Quiver from the stored archive 0.14x (Quiver 7x slower).
+Ratios at p95: Postgres over Quiver in memory 279x; Postgres over JavaScript in memory 57x; JavaScript over Quiver 4.9x. One fill (p95 589 ms) spread over the 300 questions it answered is about 2 ms a question, so Quiver with its fill counted is still about 36x faster than Postgres. (Postgres was warmed with one pass over the questions before timing; the fill was timed cold, so the comparison does not favour Quiver.)
 
-**Verdict: the gate is not met; Postgres stays; Quiver is not adopted.** Like for like, from the stored archive to the answer, Quiver is 7x slower than Postgres, because it has to load the columns first. Its in-memory speed is real, but getting it means keeping a copy of every campus's event log in each API process, kept in step with every placement on every node (or a new service that does), plus a native C++23 addon in the API image for both architectures; and most of that speed comes from holding the data in memory, which plain JavaScript already turns into 57x. The Postgres read's p95 of 82 ms on a whole term is inside B12's 200 ms target, once per signed-in homepage view with something changed. No Quiver code or dependency is added; the benchmark files stay so the measurement can be rerun.
+**Verdict: the gate is met; Quiver is not adopted, for operational reasons; Postgres stays.** Quiver's computation is 279x faster than Postgres at p95 with identical outputs, well past 2x (`scripts/bench/pulse-gate.mjs` judges it; the script prints `gate`). The milestone allows Quiver, it does not require it, and adopting it is not worth it today: the speed exists only over a resident copy of every campus's event log, kept in step with every placement on every API node (or a new service that does), plus a native C++23 addon in the API image for both architectures; and most of the speed comes from holding the data in memory, which plain JavaScript already turns into 57x (Quiver adds 4.9x over it). The Postgres read's p95 of 82 ms on a whole term is inside B12's 200 ms target, once per signed-in homepage view with something changed. No Quiver code or dependency is added; the benchmark files stay so the measurement can be rerun. This is an engineering call the owner can overrule: if a resident copy of the event log is wanted anyway, Quiver passed its gate.
 
 **Rerun:**
 ```

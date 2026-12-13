@@ -10,8 +10,8 @@
 //
 // Quad Pulse (ADR-0022) rides on the territory card: a player in Pulse's arm of the holdout
 // (`EXPERIMENTS.md` P-01) gets the changed cells as ranked regions to jump to; a player in the holdout
-// gets the plain count. Either way, a territory card is an exposure, stored with the arm and whether the
-// player had a Quad charge left.
+// gets the plain count. Either way, a territory card with a changed cell on the current canvas is an
+// exposure, stored with the arm and whether the player had a Quad charge left.
 //
 // The listener's timed pass (with the event steps) runs `sweepDecisions`: every decision still open after
 // 24 hours is closed with an explicit `none`, and decisions and exposures are deleted DECISION_KEEP_DAYS
@@ -43,7 +43,9 @@ async function sponsorOffer(platform: Platform, tenantId: string, now: Date): Pr
  * is the page saying it has a Quad link to show; without one no Quad card is chosen, so nothing is stored
  * as delivered that the page cannot show.
  */
-export async function observe(platform: Platform, account: domain.Account, canLinkQuad = true, slotShown = false): Promise<contracts.DecisionContext> {
+export async function observe(
+  platform: Platform, account: domain.Account, canLinkQuad = true, slotShown = false,
+): Promise<contracts.DecisionContext & { readonly pulseEligible: boolean }> {
   const now = platform.now();
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
   const [home, sponsor] = await Promise.all([
@@ -56,13 +58,16 @@ export async function observe(platform: Platform, account: domain.Account, canLi
   const quadPlayable = canLinkQuad && (quad?.playable ?? false) && campusOffers(account.tenantId, 'quad');
   const territoryChanged = home.changed.length;
   // Pulse jumps to the current canvas, so only its cells become regions; the count is every changed cell.
-  const pulse = territoryChanged > 0 && contracts.pulseArm(account.userId) === 'pulse' ? await pulseRegions(platform, account.tenantId, home.changed) : undefined;
-  return { quadPlayable, playedToday, territoryChanged, sponsor, ...(pulse ? { pulse } : {}) };
+  // A count with none on it (only an archived canvas changed) is no exposure in either arm: the Pulse arm
+  // would see no region, so counting it would put players who saw no Pulse in Pulse's arm.
+  const here = territoryChanged > 0 ? await onCurrentCanvas(platform, account.tenantId, home.changed) : [];
+  const pulse = here.length > 0 && contracts.pulseArm(account.userId) === 'pulse' ? contracts.pulseRegions(here) : undefined;
+  return { quadPlayable, playedToday, territoryChanged, sponsor, pulseEligible: here.length > 0, ...(pulse ? { pulse } : {}) };
 }
 
-async function pulseRegions(platform: Platform, tenantId: string, changed: readonly ChangedCellRow[]): Promise<contracts.PulseRegion[]> {
+async function onCurrentCanvas(platform: Platform, tenantId: string, changed: readonly ChangedCellRow[]): Promise<contracts.ChangedCell[]> {
   const canvas = await platform.quad.findCurrentCanvas(tenantId);
-  return contracts.pulseRegions(changed.filter((c) => c.canvasId === canvas?.id).map((c) => ({ ...c, at: c.at.getTime() })));
+  return changed.filter((c) => c.canvasId === canvas?.id).map((c) => ({ ...c, at: c.at.getTime() }));
 }
 
 /** The exposure for P-01: the territory card was chosen, in whichever arm. A failure is logged, never the player's problem. */
@@ -105,7 +110,7 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
         tenantId: account.tenantId, userId: account.userId, surface: 'home', policy: decision.policy, action: decision.action, candidates: decision.candidates, now,
       });
       const card = contracts.cardFor(decision.action, ctx);
-      if (card?.kind === 'territory') await expose(platform, account, now);
+      if (card?.kind === 'territory' && ctx.pulseEligible) await expose(platform, account, now);
       if (card?.kind === 'sponsor_offer') {
         try {
           // A sponsor line shown here is a view like any other (docs/SPONSORS.md): counted, naming nobody.
