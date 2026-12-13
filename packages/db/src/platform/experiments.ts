@@ -12,26 +12,38 @@ export interface NewExposure {
   readonly zeroCharges: boolean;
   /** U-01: the name's report target ("player" or "guild" and its id); a null id means the name was refused. */
   readonly target?: { readonly type: string; readonly id: string | null };
+  /** U-01: the pre-screen gave no usable answer (null in the human-only arm, which asks nothing). */
+  readonly fellBack?: boolean | null;
   readonly now: Date;
 }
 
-/** One arm of U-01's read. Hours are null when no name in the arm reached a decision. */
+/**
+ * One arm of U-01's read. Only reports about the name count: the automatic flag, and players' reports
+ * with reason `name` (a report about what a player did is not about their name). "Upheld" is a report
+ * staff resolved; a dismissal is a decision that the name was fine.
+ */
 export interface PrescreenArmRow {
   readonly arm: string;
   /** Names saved (passed the rules, and the pre-screen if the arm had it), each change of name once. */
   readonly saved: number;
-  /** Names the pre-screen refused (prescreen arm only). Read beside; never in `saved`. */
+  /** Names the pre-screen refused (prescreen arm only). Never saved, so never in `saved`. Guardrail. */
   readonly refused: number;
-  /** Saved names that drew any report (automatic or a player's) inside their window. */
+  /** Saved names the pre-screen gave no usable answer on (timeout, error): the rules decided alone. */
+  readonly fellBack: number;
+  /** Saved names with any report about the name (automatic or a player's) inside their window. */
   readonly queued: number;
-  /** Of those, how many staff decided (resolved or dismissed). */
-  readonly decided: number;
-  /** Median hours from the name being saved to the first staff decision on it. */
-  readonly medianHours: number | null;
-  /** Saved names a player reported inside their window, unless staff had already acted on the automatic flag. */
-  readonly wrongApprovals: number;
-  /** Of the wrong approvals, how many staff upheld (resolved, not dismissed). Read beside. */
+  /** Saved names staff upheld a report about: the names the metric is read over. */
   readonly upheld: number;
+  /** Median hours from the name being saved to the first upheld report about it. Null with none. */
+  readonly medianHours: number | null;
+  /** Saved names the pre-screen flagged (prescreen arm only). */
+  readonly flagged: number;
+  /** Of those, how many staff dismissed: names flagged for nothing. Guardrail. */
+  readonly dismissedFlags: number;
+  /** Saved names a player reported for their name, when staff had not already upheld the automatic flag before that report. */
+  readonly wrongApprovals: number;
+  /** Of the wrong approvals, how many had a player's name report staff upheld. Read beside. */
+  readonly wrongUpheld: number;
 }
 
 /** How long after a name is saved a report about it still counts against it (U-01). */
@@ -62,6 +74,7 @@ export function experiments(db: Db) {
       data: {
         experiment: input.experiment, tenantId: input.tenantId, userId: input.userId, arm: input.arm, zeroCharges: input.zeroCharges, createdAt: input.now,
         ...(input.target ? { targetType: input.target.type, targetId: input.target.id } : {}),
+        ...(input.fellBack !== undefined ? { fellBack: input.fellBack } : {}),
       },
     });
   }
@@ -153,9 +166,10 @@ export function experiments(db: Db) {
    * U-01's read (docs/EXPERIMENTS.md, docs/UCOMPUTE.md §2a). Each exposure is one name chosen by a real
    * player; its window runs 30 days from when it was saved, or until the same player or guild changed
    * name again, whichever is first. Only names saved at least 30 days before `now` count, so every window
-   * is whole. Reports are matched by target and campus. The automatic report is the one the pre-screen
-   * filed (its note starts "Automatic pre-screen"); every other report is a player's. Decision times are
-   * `content_reports.resolved_at`, written when staff resolve or dismiss.
+   * is whole. Reports are matched by target and campus, and only reports about the name count: the
+   * automatic one the pre-screen filed (its note starts "Automatic pre-screen") and players' reports
+   * with reason `name`. A decided report is never rewritten (report rounds, `staff.ts`), so each name's
+   * report and decision times are its own. Decision times are `content_reports.resolved_at`.
    */
   async function prescreenRead(input: { experiment: string; since: Date; now: Date; tenantId: string | null }): Promise<PrescreenArmRow[]> {
     const until = new Date(input.now.getTime() - PRESCREEN_WINDOW_DAYS * 86_400_000);
@@ -168,36 +182,41 @@ export function experiments(db: Db) {
         WHERE x.experiment = ${input.experiment} AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId})
       ),
       names AS (
-        SELECT s.arm, s.tenant_id, s.target_type, s.target_id, s.created_at AS at,
+        SELECT s.id, s.arm, s.tenant_id, s.target_type, s.target_id, s.created_at AS at, coalesce(s.fell_back, false) AS fell_back,
           least(s.created_at + ${window}::interval, CASE WHEN s.target_id IS NULL THEN 'infinity'::timestamp ELSE coalesce(s.next_at, 'infinity'::timestamp) END) AS until
         FROM seq s
         WHERE s.created_at >= ${input.since} AND s.created_at <= ${until} AND ${realPlayer('s.user_id')}
       ),
+      about AS (
+        SELECT n.id AS name_id, r.status, r.created_at, r.resolved_at, coalesce(r.note LIKE ${auto}, false) AS auto
+        FROM names n JOIN content_reports r ON r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
+          AND r.created_at >= n.at AND r.created_at < n.until AND (r.note LIKE ${auto} OR r.reason = 'name')
+      ),
       judged AS (
-        SELECT n.arm,
-          (SELECT min(r.resolved_at) FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
-             AND r.created_at >= n.at AND r.created_at < n.until AND r.resolved_at IS NOT NULL) AS decided_at,
-          n.at,
-          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
-             AND r.created_at >= n.at AND r.created_at < n.until) AS queued,
-          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
-             AND r.created_at >= n.at AND r.created_at < n.until AND r.note LIKE ${auto} AND r.status = 'resolved') AS caught,
-          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
-             AND r.created_at >= n.at AND r.created_at < n.until AND coalesce(r.note, '') NOT LIKE ${auto}) AS reported,
-          EXISTS (SELECT 1 FROM content_reports r WHERE r.tenant_id = n.tenant_id AND r.target_type = n.target_type AND r.target_id = n.target_id
-             AND r.created_at >= n.at AND r.created_at < n.until AND coalesce(r.note, '') NOT LIKE ${auto} AND r.status = 'resolved') AS upheld
+        SELECT n.arm, n.at, n.fell_back,
+          EXISTS (SELECT 1 FROM about a WHERE a.name_id = n.id) AS queued,
+          (SELECT min(a.resolved_at) FROM about a WHERE a.name_id = n.id AND a.status = 'resolved') AS upheld_at,
+          EXISTS (SELECT 1 FROM about a WHERE a.name_id = n.id AND a.auto) AS flagged,
+          EXISTS (SELECT 1 FROM about a WHERE a.name_id = n.id AND a.auto AND a.status = 'dismissed') AS dismissed_flag,
+          -- A player's name report counts against the arm unless staff had upheld the automatic flag before it was filed.
+          EXISTS (SELECT 1 FROM about p WHERE p.name_id = n.id AND NOT p.auto
+                    AND NOT EXISTS (SELECT 1 FROM about a WHERE a.name_id = n.id AND a.auto AND a.status = 'resolved' AND a.resolved_at <= p.created_at)) AS wrong,
+          EXISTS (SELECT 1 FROM about p WHERE p.name_id = n.id AND NOT p.auto AND p.status = 'resolved'
+                    AND NOT EXISTS (SELECT 1 FROM about a WHERE a.name_id = n.id AND a.auto AND a.status = 'resolved' AND a.resolved_at <= p.created_at)) AS wrong_upheld
         FROM names n WHERE n.target_id IS NOT NULL
       ),
       refusals AS (SELECT arm, count(*)::int AS refused FROM names WHERE target_id IS NULL GROUP BY arm),
       saved AS (
-        SELECT arm, count(*)::int AS saved, count(*) FILTER (WHERE queued)::int AS queued, count(decided_at)::int AS decided,
-          (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM decided_at - at) / 3600))::float8 AS "medianHours",
-          count(*) FILTER (WHERE reported AND NOT caught)::int AS "wrongApprovals",
-          count(*) FILTER (WHERE upheld AND NOT caught)::int AS upheld
+        SELECT arm, count(*)::int AS saved, count(*) FILTER (WHERE fell_back)::int AS "fellBack", count(*) FILTER (WHERE queued)::int AS queued,
+          count(upheld_at)::int AS upheld,
+          (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM upheld_at - at) / 3600))::float8 AS "medianHours",
+          count(*) FILTER (WHERE flagged)::int AS flagged, count(*) FILTER (WHERE dismissed_flag)::int AS "dismissedFlags",
+          count(*) FILTER (WHERE wrong)::int AS "wrongApprovals", count(*) FILTER (WHERE wrong_upheld)::int AS "wrongUpheld"
         FROM judged GROUP BY arm
       )
-      SELECT coalesce(s.arm, f.arm) AS arm, coalesce(s.saved, 0) AS saved, coalesce(f.refused, 0) AS refused, coalesce(s.queued, 0) AS queued,
-        coalesce(s.decided, 0) AS decided, s."medianHours", coalesce(s."wrongApprovals", 0) AS "wrongApprovals", coalesce(s.upheld, 0) AS upheld
+      SELECT coalesce(s.arm, f.arm) AS arm, coalesce(s.saved, 0) AS saved, coalesce(f.refused, 0) AS refused, coalesce(s."fellBack", 0) AS "fellBack",
+        coalesce(s.queued, 0) AS queued, coalesce(s.upheld, 0) AS upheld, s."medianHours", coalesce(s.flagged, 0) AS flagged,
+        coalesce(s."dismissedFlags", 0) AS "dismissedFlags", coalesce(s."wrongApprovals", 0) AS "wrongApprovals", coalesce(s."wrongUpheld", 0) AS "wrongUpheld"
       FROM saved s FULL JOIN refusals f ON f.arm = s.arm
       ORDER BY 1`;
   }

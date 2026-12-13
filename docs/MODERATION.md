@@ -62,7 +62,7 @@ Moderation reconciles two principles that pull against each other: **safety** (r
 4. **Resolve**, choose an action from the catalog (`§7`) or mark "no action"; the report is resolved.
 5. **Notify**, the reporter may be informed of the outcome where appropriate (mechanism/policy `P-MOD-8`/`P-Q-6`, deferred).
 
-When the UCompute sidecar is on, a username, guild name or Workshop title it flags enters the same Afterclass content-report queue (`GET /api/v1/staff/reports`), filed under the player who chose the name with reason `other` and a note naming the category and saying no player reported it. Triage is the same; nothing is renamed or removed automatically (`UCOMPUTE.md` §2).
+When the UCompute sidecar is on, a username, guild name or Workshop title it flags enters the same Afterclass content-report queue (`GET /api/v1/staff/reports`), filed under the player who chose the name with reason `name` and a note naming the category and saying no player reported it. Players can also report a player or a guild for its name (reason `name`). A reporter has one open report per target; once staff decide it, a new report about the same target is a new round and the decided one is never rewritten (`UCOMPUTE.md` §2a). Triage is the same; nothing is renamed or removed automatically (`UCOMPUTE.md` §2).
 
 ```mermaid
 flowchart LR

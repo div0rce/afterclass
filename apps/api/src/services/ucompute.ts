@@ -16,7 +16,8 @@ export const UCOMPUTE_TIMEOUT_MS = 300;
 export type ScreenKind = 'handle' | 'guild_name' | 'workshop_title';
 export type ScreenCategory = 'slur' | 'sexual' | 'harassment' | 'impersonation' | 'spam' | 'other';
 export type Screen =
-  | { readonly verdict: 'allow' }
+  /** `fallback`: UCompute gave no usable answer (timeout, error, unreadable), so the rules decided alone. */
+  | { readonly verdict: 'allow'; readonly fallback?: true }
   | { readonly verdict: 'flag'; readonly category: ScreenCategory }
   | { readonly verdict: 'refuse'; readonly category: ScreenCategory; readonly reason: string };
 
@@ -42,8 +43,8 @@ const SCREEN_PROMPT = [
 
 export interface UComputeOptions {
   readonly url: string;
-  /** Catalog or store id of the chat model, `UCOMPUTE_CHAT_MODEL`. Absent: screening and blurbs are off. */
-  readonly chatModel?: string;
+  /** Catalog or store id of the chat model, `UCOMPUTE_CHAT_MODEL`. Both jobs need it, so there is no client without one. */
+  readonly chatModel: string;
   /** Bearer key, when UCompute is started with one (`UCOMPUTE_API_KEY`). */
   readonly apiKey?: string;
   readonly fetch?: typeof fetch;
@@ -105,7 +106,6 @@ export class UCompute {
 
   async #chat(op: Op, system: string, user: string, maxTokens: number): Promise<string | null> {
     const model = this.#opts.chatModel;
-    if (!model) return null;
     const out = (await this.#post(op, '/v1/chat/completions', {
       model, target: 'local', temperature: 0, max_tokens: maxTokens,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
@@ -122,11 +122,13 @@ export class UCompute {
    */
   async screen(kind: ScreenKind, text: string): Promise<Screen> {
     const answer = await this.#chat('screen', SCREEN_PROMPT, `${kind}: ${text}`, 24);
-    if (answer === null) return { verdict: 'allow' };
-    const parsed = parseScreen(answer);
-    if (!parsed) this.#count('fallbacks', 'screen');
-    else this.#count(`verdict_${parsed.verdict}`, 'screen');
-    return parsed ?? { verdict: 'allow' };
+    const parsed = answer === null ? null : parseScreen(answer);
+    if (!parsed) {
+      if (answer !== null) this.#count('fallbacks', 'screen');
+      return { verdict: 'allow', fallback: true };
+    }
+    this.#count(`verdict_${parsed.verdict}`, 'screen');
+    return parsed;
   }
 
   /** A draft blurb for staff to edit. Never saved or shown by itself. */
@@ -169,10 +171,9 @@ export function ucomputeFromEnv(env: Record<string, string | undefined>): { ucom
   const url = env['UCOMPUTE_URL']?.trim();
   if (!url) return { note: 'UCompute is off: UCOMPUTE_URL is not set.' };
   if (!isLoopback(url)) return { note: 'UCompute is off: UCOMPUTE_URL must be http://127.0.0.1, http://[::1] or http://localhost.' };
+  // No model, nothing to ask: no client at all, so U-01 never enrols names nobody screens.
   const chatModel = env['UCOMPUTE_CHAT_MODEL']?.trim();
+  if (!chatModel) return { note: 'UCompute is off: UCOMPUTE_CHAT_MODEL is not set.' };
   const apiKey = env['UCOMPUTE_API_KEY']?.trim();
-  return {
-    ucompute: new UCompute({ url, ...(chatModel ? { chatModel } : {}), ...(apiKey ? { apiKey } : {}) }),
-    note: `UCompute is on (${chatModel ? 'screening and blurbs' : 'no chat model set'}).`,
-  };
+  return { ucompute: new UCompute({ url, chatModel, ...(apiKey ? { apiKey } : {}) }), note: 'UCompute is on (screening and blurbs).' };
 }

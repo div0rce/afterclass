@@ -949,7 +949,7 @@
       "id": "ucompute-prescreen",
       "kind": "integration",
       "decision": "test",
-      "because": "Name pre-screening and staff blurbs run only after the rules have decided, fall back to the rules on any timeout, and are off unless UCOMPUTE_URL is set. M17 (2026-12-13) closed the sidecar's acceptance test: a stub sidecar killed, hung or answering past the budget leaves gameplay p95 unchanged and every name check inside the 300 ms fallback (PERFORMANCE.md 21e). Whether the pre-screen beats the human-only queue is now U-01, a randomized split that runs once the owner turns UCompute on in production; it is removed if U-01 is not met.",
+      "because": "Name pre-screening and staff blurbs run only after the rules have decided, fall back to the rules on any timeout, and are off unless UCOMPUTE_URL and UCOMPUTE_CHAT_MODEL are set. M17 (2026-12-13) closed the sidecar's acceptance test: a stub sidecar killed, hung or answering past the budget leaves gameplay p95 unchanged, no gameplay request reaches it, and every sidecar call ends at the 300 ms budget (PERFORMANCE.md 21e). Whether the pre-screen beats the human-only queue is now U-01, a randomized split that runs once the owner turns UCompute on in production; it is removed if U-01 is not met.",
       "evidence": [
         {
           "file": "docs/UCOMPUTE.md"
@@ -960,7 +960,7 @@
         },
         {
           "file": "apps/api/src/__tests__/platform-ucompute.integration.test.ts",
-          "has": "keeps gameplay p95 unchanged, and bounds every name check by the 300 ms fallback"
+          "has": "keeps gameplay p95 unchanged, and bounds every sidecar call by the 300 ms fallback"
         },
         {
           "experiment": "U-01"

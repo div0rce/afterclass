@@ -40,10 +40,21 @@ export interface ContentReportRow {
 }
 
 export function staff(db: Db) {
-  /** File a report. One per player per thing: filing again changes nothing. */
-  async function report(input: { tenantId: string; reporterUserId: string; targetType: string; targetId: string; reason: string; note: string | null }): Promise<'created' | 'duplicate'> {
+  type About = { reporterUserId: string; targetType: string; targetId: string };
+  /** This reporter's latest report about one thing. */
+  const latest = (input: About) =>
+    db.contentReport.findFirst({ where: { reporterUserId: input.reporterUserId, targetType: input.targetType, targetId: input.targetId }, orderBy: { round: 'desc' }, select: { id: true, round: true, status: true } });
+
+  /**
+   * File a report. One open report per player per thing: filing again before staff decide changes
+   * nothing. Once they have decided, a new report is a new round (the name may have changed since);
+   * the decided one stays exactly as it was.
+   */
+  async function report(input: About & { tenantId: string; reason: string; note: string | null }): Promise<'created' | 'duplicate'> {
+    const last = await latest(input);
+    if (last?.status === 'open') return 'duplicate';
     try {
-      await db.contentReport.create({ data: input });
+      await db.contentReport.create({ data: { ...input, round: (last?.round ?? -1) + 1 } });
       return 'created';
     } catch (e) {
       if (isUniqueViolation(e)) return 'duplicate';
@@ -52,17 +63,23 @@ export function staff(db: Db) {
   }
 
   /**
-   * File the automatic pre-screen's report. Unlike a player's report, a new flag on a name staff
-   * already handled opens it again with the new note: the name changed, so it needs a fresh look.
-   * The earlier decision stays in the audit log.
+   * File the automatic pre-screen's report about a newly chosen name. If the last one is still open,
+   * it moves to the new name (new note and time): staff will judge the name they see. If staff already
+   * decided it, that decision is kept as it was and the new name gets a report of its own, so each
+   * name's report and decision time stay readable (U-01, docs/UCOMPUTE.md §2a).
    */
-  async function flagAutomatic(input: { tenantId: string; reporterUserId: string; targetType: string; targetId: string; reason: string; note: string; now: Date }): Promise<void> {
+  async function flagAutomatic(input: About & { tenantId: string; reason: string; note: string; now: Date }): Promise<void> {
     const { now, ...data } = input;
-    await db.contentReport.upsert({
-      where: { reporterUserId_targetType_targetId: { reporterUserId: input.reporterUserId, targetType: input.targetType, targetId: input.targetId } },
-      create: { ...data, createdAt: now },
-      update: { reason: input.reason, note: input.note, status: 'open', resolvedByUserId: null, resolvedAt: null, createdAt: now },
-    });
+    const last = await latest(input);
+    if (last?.status === 'open') {
+      await db.contentReport.update({ where: { id: last.id }, data: { reason: input.reason, note: input.note, createdAt: now } });
+      return;
+    }
+    try {
+      await db.contentReport.create({ data: { ...data, createdAt: now, round: (last?.round ?? -1) + 1 } });
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e; // a flag filed at the same moment got there first
+    }
   }
 
   async function reports(tenantId: string, status: string, limit: number): Promise<ContentReportRow[]> {

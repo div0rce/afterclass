@@ -667,6 +667,8 @@ model ExperimentExposure {
   // id). Null target id: the pre-screen refused the name, so nothing was saved.
   targetType  String?  @map("target_type")
   targetId    String?  @map("target_id")
+  // U-01 only: the pre-screen gave no usable answer, so the rules decided alone. Null in the human arm.
+  fellBack    Boolean? @map("fell_back")
   createdAt   DateTime @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1110,16 +1112,19 @@ model ContentReport {
   reporterUserId   String    @map("reporter_user_id")
   targetType       String    @map("target_type") // item | guild | player
   targetId         String    @map("target_id")
-  reason           String // abuse | impersonation | copyright | spam | other
+  reason           String // name | abuse | impersonation | copyright | spam | other
   note             String?
   status           String    @default("open") // open | resolved | dismissed
   resolvedByUserId String?   @map("resolved_by_user_id")
   resolvedAt       DateTime? @map("resolved_at")
   createdAt        DateTime  @default(now()) @map("created_at")
+  // A reporter's reports about one thing, counted from 0. A new round only once the last one is decided,
+  // so a decided report is never rewritten (docs/MODERATION.md).
+  round            Int       @default(0)
 
   reporter User @relation(fields: [reporterUserId], references: [id], onDelete: Restrict)
 
-  @@unique([reporterUserId, targetType, targetId])
+  @@unique([reporterUserId, targetType, targetId, round])
   @@index([tenantId, status, createdAt])
   @@map("content_reports")
 }

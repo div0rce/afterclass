@@ -8,7 +8,7 @@ import { readCursor, nextCursor } from './economy.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff, toCard } from './http.js';
 
 const TARGETS: readonly contracts.ReportTarget[] = ['item', 'guild', 'player'];
-const REASONS: readonly contracts.ReportReason[] = ['abuse', 'impersonation', 'copyright', 'spam', 'other'];
+const REASONS: readonly contracts.ReportReason[] = ['name', 'abuse', 'impersonation', 'copyright', 'spam', 'other'];
 
 export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;

@@ -4,7 +4,8 @@
 // U-01 (docs/EXPERIMENTS.md, docs/UCOMPUTE.md §2a): while UCompute is on, usernames and guild names are
 // split by player. Half get the pre-screen, half the human-only queue (the rules alone, then whatever
 // players report), by a fixed hash nobody chooses. Each name chosen is stored as an exposure so the
-// read can compare time-to-decision and wrong approvals. Workshop titles are outside it: every title
+// read can compare time-to-decision and wrong approvals, with whether the screen answered or fell back
+// (the read is void if too many fell back: then the arms did not differ). Workshop titles are outside it: every title
 // already waits for a staff review before it is live, so they are always screened.
 import { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
@@ -32,13 +33,15 @@ export async function prescreen(platform: Platform, kind: ScreenKind, text: stri
   const screen = await platform.ucompute.screen(kind, text);
   if (!arm) return screen;
   // A refused name is never saved, so it has no id: the exposure records the refusal alone.
-  if (screen.verdict === 'refuse') await expose(platform, arm, who, type as string, null);
+  if (screen.verdict === 'refuse') await expose(platform, { ...screen, arm }, who, type as string, null);
   return { ...screen, arm };
 }
 
-async function expose(platform: Platform, arm: PrescreenArm, who: { tenantId: string; userId: string }, type: string, id: string | null): Promise<void> {
+async function expose(platform: Platform, screen: Checked & { arm: PrescreenArm }, who: { tenantId: string; userId: string }, type: string, id: string | null): Promise<void> {
+  // The human-only arm asks nothing, so it has nothing to fall back from (null).
+  const fellBack = screen.arm === 'human' ? null : screen.verdict === 'allow' && screen.fallback === true;
   await platform.repo.experiments
-    .expose({ experiment: PRESCREEN_EXPERIMENT, tenantId: who.tenantId, userId: who.userId, arm, zeroCharges: false, target: { type, id }, now: platform.now() })
+    .expose({ experiment: PRESCREEN_EXPERIMENT, tenantId: who.tenantId, userId: who.userId, arm: screen.arm, zeroCharges: false, target: { type, id }, fellBack, now: platform.now() })
     .catch((err: unknown) => platform.warn('pre-screen exposure not stored', err));
 }
 
@@ -52,13 +55,13 @@ export async function fileFlag(
   screen: Checked,
   target: { tenantId: string; userId: string; targetType: 'player' | 'guild' | 'item'; targetId: string },
 ): Promise<void> {
-  if (screen.arm) await expose(platform, screen.arm, target, target.targetType, target.targetId);
+  if (screen.arm) await expose(platform, { ...screen, arm: screen.arm }, target, target.targetType, target.targetId);
   if (screen.verdict !== 'flag') return;
   // A name staff already cleared and then changed again is flagged anew: the report reopens.
   await platform.repo.staff
     .flagAutomatic({
       tenantId: target.tenantId, reporterUserId: target.userId, targetType: target.targetType, targetId: target.targetId,
-      reason: 'other', note: `Automatic pre-screen (UCompute) flagged this name: ${screen.category}. No player reported it.`, now: platform.now(),
+      reason: 'name', note: `Automatic pre-screen (UCompute) flagged this name: ${screen.category}. No player reported it.`, now: platform.now(),
     })
     .catch((err: unknown) => platform.warn('pre-screen flag not filed', err));
 }

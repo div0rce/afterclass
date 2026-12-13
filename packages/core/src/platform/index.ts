@@ -497,7 +497,8 @@ export interface UpdateGuildCommand {
 // ---- Reports ---------------------------------------------------------------------------------------
 
 export type ReportTarget = 'item' | 'guild' | 'player';
-export type ReportReason = 'abuse' | 'impersonation' | 'copyright' | 'spam' | 'other';
+/** `name`: the player's username or the guild's name itself, as opposed to what they did (U-01 counts only these). */
+export type ReportReason = 'name' | 'abuse' | 'impersonation' | 'copyright' | 'spam' | 'other';
 
 /** POST /api/v1/reports/content */
 export interface ReportContentCommand {

@@ -58,7 +58,7 @@ Each decision is one transaction: the item changes status, the creator gets an i
 
 ## 5. Reports
 
-Any player can report a shop item (`POST /api/v1/reports/content`, target `item`) for `abuse`, `impersonation`, `copyright`, `spam` or `other`. Reports land in the staff queue (`/admin/reports`) with the item itself shown: its drawing, name, description, status and creator. A copyright report is handled like any other: staff look at the drawing and remove the item, with or without refunds, or dismiss the report. Removing an item closes every open report about it.
+Any player can report a shop item (`POST /api/v1/reports/content`, target `item`) for `abuse`, `impersonation`, `copyright`, `spam` or `other` (players and guilds can also be reported for `name`). Reports land in the staff queue (`/admin/reports`) with the item itself shown: its drawing, name, description, status and creator. A copyright report is handled like any other: staff look at the drawing and remove the item, with or without refunds, or dismiss the report. Removing an item closes every open report about it.
 
 ## 6. Sales and earnings
 
