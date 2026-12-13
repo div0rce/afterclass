@@ -120,5 +120,18 @@ export function decisions(db: Db) {
       GROUP BY action ORDER BY action`;
   }
 
-  return { changedCells, observeHome, record, act, sweep, counts };
+  /**
+   * What O-01's bandit learns from (ADR-0023): per offer, the closed decisions the bandit itself chose at
+   * this campus and how many were followed. Real players' attributed outcomes only: an open decision, a
+   * load-test account, a decision by rotation and a player outside the experiment teach it nothing.
+   */
+  async function offerStats(input: { tenantId: string; policy: string }): Promise<Array<{ action: string; closed: number; acted: number }>> {
+    return db.$queryRaw<Array<{ action: string; closed: number; acted: number }>>`
+      SELECT action, count(*)::int AS closed, count(*) FILTER (WHERE outcome = 'acted')::int AS acted
+      FROM decisions
+      WHERE tenant_id = ${input.tenantId} AND policy = ${input.policy} AND outcome IS NOT NULL AND ${realPlayer('user_id')}
+      GROUP BY action ORDER BY action`;
+  }
+
+  return { changedCells, observeHome, record, act, sweep, counts, offerStats };
 }

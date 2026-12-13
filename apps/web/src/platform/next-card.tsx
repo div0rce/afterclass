@@ -5,7 +5,8 @@
 // NO_ACTION shows nothing at all: no card, no placeholder, no prompt. Following the card tells the
 // server once (POST /api/v1/next/:id/acted), so the decision gets its outcome. For a player in Quad
 // Pulse's arm (ADR-0022) the territory card lists where it changed, each with a link that opens the
-// canvas on that region.
+// canvas on that region. An offer (ADR-0023) is Afterclass+ or the store: a plain line and a link to its
+// page, which shows the price and asks for 18+ itself. No price, count or deadline on the card.
 import './next-card.css';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
@@ -103,6 +104,28 @@ export function NextCardView({ card, quadUrl, now, onAct }: { readonly card: pla
       <div className="ac-whatnext ac-whatnext--slot" onClickCapture={acted} onAuxClickCapture={acted}>
         <SlotLineView line={{ kind: 'sponsor', id: card.id, sponsor: card.sponsor, text: card.text, href: card.href }} />
       </div>
+    );
+  }
+  if (card.kind === 'plus_offer' || card.kind === 'store_offer') {
+    const plus = card.kind === 'plus_offer';
+    return (
+      <aside className="ac-whatnext ac-whatnext--offer" aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
+        <p className="ac-whatnext-text">
+          {plus ? (
+            <>
+              <strong>Afterclass+</strong> is open.
+            </>
+          ) : (
+            <>
+              <strong>The store</strong> is open.
+            </>
+          )}
+          <small className="ac-whatnext-note">For 18 or older. Everything free stays free.</small>
+        </p>
+        <a className="ac-whatnext-go" href={plus ? '/plus' : '/store'}>
+          {plus ? 'See Afterclass+' : 'See the store'}
+        </a>
+      </aside>
     );
   }
   if (!quadUrl) return null;

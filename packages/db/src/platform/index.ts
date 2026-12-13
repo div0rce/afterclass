@@ -68,7 +68,7 @@ export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { ReleaseRecipient } from './releases.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { ChangedCellRow, DecisionCount, NewDecision } from './decisions.js';
-export type { ArmReturn, NewExposure } from './experiments.js';
+export type { ArmReturn, NewExposure, OfferArmRow } from './experiments.js';
 export type { EmbeddingRow } from './embeddings.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';

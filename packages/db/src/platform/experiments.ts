@@ -1,5 +1,5 @@
 // @quad/db — randomized holdouts (docs/EXPERIMENTS.md): the exposures each arm had, and the registered
-// read. First used by Quad Pulse (P-01, ADR-0022). Every write names the player's campus; every count
+// read. First used by Quad Pulse (P-01, ADR-0022); offers bandit against rotation is O-01 (ADR-0023). Every write names the player's campus; every count
 // leaves load-test accounts out.
 import { realPlayer, type Db } from './shared.js';
 
@@ -19,6 +19,16 @@ export interface ArmReturn {
   readonly returned: number;
   readonly zeroPlayers: number;
   readonly zeroReturned: number;
+}
+
+/** One arm of O-01's read. */
+export interface OfferArmRow {
+  readonly arm: string;
+  readonly players: number;
+  readonly closed: number;
+  readonly acted: number;
+  readonly d7Players: number;
+  readonly d7Returned: number;
 }
 
 export function experiments(db: Db) {
@@ -65,10 +75,48 @@ export function experiments(db: Db) {
       FROM came GROUP BY arm ORDER BY arm`;
   }
 
+  /**
+   * O-01's read (ADR-0023, docs/EXPERIMENTS.md): per arm, real players shown an offer while enrolled; the
+   * offer decisions made under that arm's policy and closed, and how many were followed (the registered
+   * metric); and day 7 return: each player once, from the UTC day of their first exposure, counted when a
+   * `game_days` row exists exactly 7 days later, only once that day has ended (as G-01 counts D7).
+   */
+  async function offerRead(input: { experiment: string; since: Date; now: Date; tenantId: string | null; policies: Readonly<Record<string, string>> }): Promise<OfferArmRow[]> {
+    const arms = Object.keys(input.policies);
+    const policies = arms.map((a) => input.policies[a] as string);
+    return db.$queryRaw<OfferArmRow[]>`
+      WITH arms AS (SELECT * FROM unnest(${arms}::text[], ${policies}::text[]) AS t(arm, policy)),
+      firsts AS (
+        SELECT x.arm, x.tenant_id, x.user_id, min(x.created_at)::date AS first_day
+        FROM experiment_exposures x
+        WHERE x.experiment = ${input.experiment} AND x.created_at >= ${input.since}
+          AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId}) AND ${realPlayer('x.user_id')}
+        GROUP BY x.arm, x.tenant_id, x.user_id
+      ),
+      decided AS (
+        SELECT a.arm, count(d.id)::int AS closed, count(d.id) FILTER (WHERE d.outcome = 'acted')::int AS acted
+        FROM arms a LEFT JOIN decisions d ON d.policy = a.policy AND d.outcome IS NOT NULL AND d.created_at >= ${input.since}
+          AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId}) AND ${realPlayer('d.user_id')}
+        GROUP BY a.arm
+      ),
+      d7 AS (
+        SELECT f.arm, count(*)::int AS players,
+          count(*) FILTER (WHERE f.first_day + 7 < ${input.now}::date)::int AS d7_players,
+          count(*) FILTER (WHERE f.first_day + 7 < ${input.now}::date AND EXISTS (
+            SELECT 1 FROM game_days g WHERE g.user_id = f.user_id AND g.tenant_id = f.tenant_id AND g.day = f.first_day + 7))::int AS d7_returned
+        FROM firsts f GROUP BY f.arm
+      )
+      SELECT a.arm, coalesce(d7.players, 0) AS players, coalesce(decided.closed, 0) AS closed, coalesce(decided.acted, 0) AS acted,
+        coalesce(d7.d7_players, 0) AS "d7Players", coalesce(d7.d7_returned, 0) AS "d7Returned"
+      FROM arms a LEFT JOIN decided ON decided.arm = a.arm LEFT JOIN d7 ON d7.arm = a.arm
+      WHERE coalesce(d7.players, 0) > 0 OR coalesce(decided.closed, 0) > 0
+      ORDER BY a.arm`;
+  }
+
   /** Exposures are deleted `keepBefore` (90 days after they were written, docs/PRIVACY.md). */
   async function purge(keepBefore: Date): Promise<number> {
     return (await db.experimentExposure.deleteMany({ where: { createdAt: { lt: keepBefore } } })).count;
   }
 
-  return { expose, returns, purge };
+  return { expose, returns, offerRead, purge };
 }

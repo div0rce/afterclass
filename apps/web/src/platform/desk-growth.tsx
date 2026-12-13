@@ -111,6 +111,8 @@ const NEXT_LABEL: Readonly<Record<platform.NextAction, string>> = {
   territory: 'Your territory changed',
   play_quad: 'Play Quad',
   sponsor_offer: 'Sponsor line',
+  plus_offer: 'Afterclass+ offer',
+  store_offer: 'Store offer',
   none: 'Nothing shown',
 };
 
@@ -268,6 +270,31 @@ export function GrowthDesk(): ReactElement {
                     Players whose territory card was chosen, split by a fixed hash of their account (ADR-0022). Registered metric: back within 24 hours among players with no Quad charge when the card was
                     chosen (a homepage visit or a placement 30 minutes to 24 hours later). Each player counts once; only exposures at least 24 hours old. Read once, on the registered date; ranges
                     that overlap are not separated. Load-test accounts are left out.
+                  </p>
+                </Section>
+              ) : null}
+              {data.offers.length > 0 ? (
+                <Section title="Offers: bandit against rotation (O-01)">
+                  <Table
+                    head={['Arm', 'Players', 'Offers closed', 'Followed, of closed', 'Day 7 due', 'Back on day 7']}
+                    rows={data.offers.map((r) => ({
+                      key: r.arm,
+                      cells: [
+                        <th key="a" scope="row">
+                          {r.arm === 'bandit' ? 'Bandit' : 'Fixed rotation'}
+                        </th>,
+                        num(r.players),
+                        num(r.closed),
+                        cell(platform.wilson(r.acted, r.closed)),
+                        num(r.d7Players),
+                        cell(platform.wilson(r.d7Returned, r.d7Players)),
+                      ],
+                    }))}
+                  />
+                  <p className="ac-dim ac-small">
+                    Players who attested 18 or older at checkout and were shown an offer, split by a fixed hash of their account (ADR-0023); everyone else gets rotation and is left out of this read. Registered
+                    metric: offers followed within 24 hours, of those closed. Guardrail: back on day 7 after the first offer shown. The bandit is kept only if it beats rotation with no drop on day 7. Read
+                    once, on the registered date; ranges that overlap are not separated. Load-test accounts are left out.
                   </p>
                 </Section>
               ) : null}

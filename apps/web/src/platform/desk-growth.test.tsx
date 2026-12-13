@@ -27,6 +27,10 @@ const REPORT: platform.StaffGrowthResponse = {
     { arm: 'holdout', players: 40, returned: 12, zeroPlayers: 31, zeroReturned: 8 },
     { arm: 'pulse', players: 42, returned: 20, zeroPlayers: 33, zeroReturned: 15 },
   ],
+  offers: [
+    { arm: 'bandit', players: 35, closed: 120, acted: 30, d7Players: 31, d7Returned: 10 },
+    { arm: 'rotation', players: 33, closed: 110, acted: 22, d7Players: 30, d7Returned: 11 },
+  ],
 };
 vi.mock('./api', () => ({ useApi: () => ({ data: REPORT, error: '' }) }));
 const { GrowthDesk } = await import('./desk-growth');
@@ -61,5 +65,13 @@ describe('the Growth room', () => {
     expect(html).toMatch(/Saw Pulse<\/th><td class="ad-num">33<\/td><td><span class="ad-rate" title="15 of 33[^"]*"><b>45%<\/b>/);
     expect(html).toMatch(/Holdout \(count only\)<\/th><td class="ad-num">31<\/td><td><span class="ad-rate" title="8 of 31[^"]*"><b>26%<\/b>/);
     expect(html).toContain('not separated');
+  });
+
+  it('shows O-01 per arm: offers followed of those closed, and day 7 return beside it', () => {
+    const html = renderToStaticMarkup(<GrowthDesk />);
+    expect(html).toContain('Offers: bandit against rotation (O-01)');
+    expect(html).toMatch(/Bandit<\/th><td class="ad-num">35<\/td><td class="ad-num">120<\/td><td><span class="ad-rate" title="30 of 120[^"]*"><b>25%<\/b>.*?<td class="ad-num">31<\/td><td><span class="ad-rate" title="10 of 31/);
+    expect(html).toMatch(/Fixed rotation<\/th><td class="ad-num">33<\/td><td class="ad-num">110<\/td><td><span class="ad-rate" title="22 of 110[^"]*"><b>20%<\/b>/);
+    expect(html).toContain('no drop on day 7');
   });
 });

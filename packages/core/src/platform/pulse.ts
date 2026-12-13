@@ -104,7 +104,7 @@ export interface PulseArmStat {
 }
 
 /** FNV-1a, 32 bits: a fixed, portable hash, so a player's arm is the same on every server and every day. */
-function fnv1a(s: string): number {
+export function fnv1a(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

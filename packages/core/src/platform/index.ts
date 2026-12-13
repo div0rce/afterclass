@@ -1245,3 +1245,4 @@ export * from './money-gates.js';
 export * from './pairing.js';
 export * from './decisions.js';
 export * from './pulse.js';
+export * from './offers.js';
