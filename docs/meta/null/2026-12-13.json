@@ -1,0 +1,1049 @@
+{
+  "//": "Cherry Null review (ADR-0025, docs/META.md §7). One file per review, named by its date; the latest is checked by scripts/check-null.mjs against every live surface, API route module, API env var, portfolio repo named in code and switchable Quad rule. Each item decides build, test, defer, reuse, remove or do_nothing, with a 'because' (or the removal) and evidence that resolves.",
+  "date": "2026-12-13",
+  "items": [
+    {
+      "id": "quad-canvas",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Quad is the only live game: every accepted placement is a play the platform counts (profiles, guild scores, streaks, scoreboards all read it). Correctness is held in CI by the replay reference model and the invariant catalogue. No usage number is read yet; G-01's first read on 2026-12-20 is the first.",
+      "evidence": [
+        {
+          "file": "apps/api/src/app.ts",
+          "has": "recordPlay(live"
+        },
+        {
+          "file": "apps/api/src/services/replay-check.test.ts"
+        },
+        {
+          "file": "scripts/check-invariants.mjs"
+        },
+        {
+          "experiment": "G-01"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "canvas",
+          "screen.tutorial"
+        ],
+        "modules": [
+          "makePixelRoutes",
+          "makeWsRoutes",
+          "makeSessionRoutes",
+          "makeGameRoutes",
+          "makeGameAdminRoutes",
+          "makeLiveRoutes"
+        ],
+        "env": [
+          "QUAD_ARCADE",
+          "QUAD_COOLDOWN_MS",
+          "QUAD_COOLDOWN_SATURATION_RPM",
+          "QUAD_DYNAMIC_COOLDOWN"
+        ]
+      }
+    },
+    {
+      "id": "quad-arcade-rules",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Disruption and overwriting are the game by owner decision (ADR-0012), not a defect to remove. Each of these ten rules can already be switched off by an admin at runtime within RULE_BOUNDS, so an unwanted rule is turned off, not deleted. A balance opinion is not a removal reason.",
+      "evidence": [
+        {
+          "file": "docs/adr/0012-quad-arcade-rules.md"
+        },
+        {
+          "file": "packages/core/src/gameplay/rules.ts",
+          "has": "export const RULE_BOUNDS"
+        },
+        {
+          "file": "apps/api/src/services/gameplay-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "rules": [
+          "secondWind",
+          "burst",
+          "shield",
+          "powerHour",
+          "finale",
+          "frenzy",
+          "landRush",
+          "supplyDrop",
+          "director",
+          "rally"
+        ]
+      }
+    },
+    {
+      "id": "archives-replay",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Archives are the record of each finished term's canvas and its replay. They are read-only and immutable, so they cost little to keep, and a past term has no other home.",
+      "evidence": [
+        {
+          "file": "docs/ARCHIVES.md"
+        },
+        {
+          "file": "apps/api/src/routes/archives.ts"
+        },
+        {
+          "file": "docs/REPLAY.md"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "archives",
+          "archive",
+          "archive.replay"
+        ],
+        "modules": [
+          "makeArchiveRoutes"
+        ]
+      }
+    },
+    {
+      "id": "platform-runtime",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Process plumbing with no product of its own: health and readiness (the release script and the healthcheck gate every deploy on /readyz), hosts, database, Redis, proxy trust, session lifetime, the hash secret and the keyring that encrypts phone numbers.",
+      "evidence": [
+        {
+          "file": "apps/api/src/routes/health.ts"
+        },
+        {
+          "file": "deploy/host/release.sh",
+          "has": "/readyz"
+        },
+        {
+          "file": "docs/OPERATIONS.md"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeHealthRoutes"
+        ],
+        "env": [
+          "HOST",
+          "PORT",
+          "DATABASE_URL",
+          "REDIS_URL",
+          "TRUST_PROXY",
+          "NODE_ENV",
+          "AFTERCLASS_PLATFORM_HOST",
+          "WEB_BASE_URL",
+          "AFTERCLASS_HASH_SECRET",
+          "AFTERCLASS_SESSION_TTL_SECONDS",
+          "QUAD_COOKIE_INSECURE",
+          "SECRETS_KEYRING",
+          "SECRETS_ACTIVE_KEY_ID"
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The magic link is the only way to sign in. Nothing else exists to replace it, and removing it would close the product. The synthetic sign-in feeds the load test and the staging copy.",
+      "evidence": [
+        {
+          "file": "docs/AUTHENTICATION.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/auth.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/routes/auth.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "signin",
+          "signin.confirm",
+          "email.signin"
+        ],
+        "modules": [
+          "makeAuthRoutes"
+        ],
+        "env": [
+          "AFTERCLASS_SIGNIN_BASE_URL",
+          "SYNTHETIC_SIGNIN_SECRET",
+          "QUAD_LOG_MAIL_TOKEN"
+        ]
+      }
+    },
+    {
+      "id": "resend-mail",
+      "kind": "integration",
+      "decision": "do_nothing",
+      "because": "Resend delivers every sign-in link and every email surface. With it off, the log transport delivers nothing to players. There is no cheaper path: email is how a university address is proved.",
+      "evidence": [
+        {
+          "file": "apps/api/src/auth/mail.ts",
+          "has": "export class NullMailTransport"
+        },
+        {
+          "file": "docs/AUTHENTICATION.md"
+        }
+      ],
+      "covers": {
+        "env": [
+          "EMAIL_PROVIDER",
+          "EMAIL_API_KEY",
+          "EMAIL_FROM",
+          "RESEND_API_KEY"
+        ]
+      },
+      "experiments": [],
+      "baseline": "No experiment. Mail delivery is a dependency of sign-in, not a growth lever. The only alternative on file is the log transport, which signs nobody in off the host.",
+      "deployed": null
+    },
+    {
+      "id": "moderation-and-staff",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "A public canvas, with names and player-made cosmetics, needs reports and moderation to stay open to students. Every action is audited (ADR-0009), and the staff desk is where reports, roles and the other staff rooms live.",
+      "evidence": [
+        {
+          "file": "docs/MODERATION.md"
+        },
+        {
+          "file": "docs/adr/0009-moderation-and-auditability.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-staff.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "moderation",
+          "moderation.quad",
+          "desk",
+          "desk.section"
+        ],
+        "modules": [
+          "makeModerationRoutes",
+          "makeAdminRoutes",
+          "makeReportRoutes",
+          "makeStaffRoutes"
+        ]
+      }
+    },
+    {
+      "id": "legal-pages",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The privacy policy, terms and content policy are required to collect accounts, take payment and moderate. They are not optional surfaces.",
+      "evidence": [
+        {
+          "file": "docs/PRIVACY.md"
+        },
+        {
+          "file": "docs/TERMS.md"
+        },
+        {
+          "file": "docs/CONTENT_POLICY.md"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "privacy",
+          "terms",
+          "policy"
+        ]
+      }
+    },
+    {
+      "id": "account-and-onboarding",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Account settings, consents and unsubscribe are required for the email and text consent rules. First run is where every new player lands after signing in. G-01's played-once share will show whether first run loses people.",
+      "evidence": [
+        {
+          "file": "apps/api/src/__tests__/platform-onboarding.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/account.ts"
+        },
+        {
+          "experiment": "G-01"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "settings",
+          "start",
+          "you",
+          "unsubscribe"
+        ],
+        "modules": [
+          "makeAccountRoutes",
+          "makeOnboardingRoutes"
+        ]
+      }
+    },
+    {
+      "id": "what-next-card",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The homepage card is the decision-contract baseline (ADR-0021). I-01 reads its follow rate 4 weeks after deploy, and every later policy is compared with that read. Keep it until I-01 has a reading. It has no threshold to fail, because it is the baseline.",
+      "evidence": [
+        {
+          "experiment": "I-01"
+        },
+        {
+          "file": "docs/adr/0021-decision-contract.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-next.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "home",
+          "card.next"
+        ],
+        "modules": [
+          "makeNextRoutes"
+        ]
+      }
+    },
+    {
+      "id": "quad-pulse",
+      "kind": "feature",
+      "decision": "test",
+      "because": "P-01 is a randomized holdout with the owner's rule: if not met on the read date, Pulse is changed or removed. Keep until P-01 reads (6 weeks after deploy, re-read at 12 if underpowered).",
+      "evidence": [
+        {
+          "experiment": "P-01"
+        },
+        {
+          "file": "docs/adr/0022-quad-pulse.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-pulse.integration.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "offers-bandit",
+      "kind": "integration",
+      "decision": "test",
+      "because": "O-01 runs the AdaptiveMobs epsilon-greedy port against fixed rotation, with the owner's rule: kept only if it beats rotation with no day 7 drop, else removed. Its reads (8 weeks after deploy, 12 if underpowered) have not come. The bandit stays until then.",
+      "evidence": [
+        {
+          "experiment": "O-01"
+        },
+        {
+          "file": "packages/core/src/platform/offers.ts",
+          "has": "export function banditPick"
+        },
+        {
+          "file": "docs/adr/0023-offers-bandit-vs-rotation.md"
+        }
+      ],
+      "covers": {
+        "repos": [
+          "adaptive-mobs"
+        ]
+      },
+      "experiments": [
+        "O-01"
+      ],
+      "baseline": "Fixed rotation, O-01's control arm: half of the 18+ players, by a hash of offers-1 and the account id.",
+      "deployed": null
+    },
+    {
+      "id": "social-and-profiles",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Friends, blocks, profiles and the inbox are what the rivalry, guild and invite features build on, and blocking is a safety control. Page views per surface are counted since M14 but not read yet.",
+      "evidence": [
+        {
+          "file": "apps/api/src/__tests__/platform-social.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-profile.integration.test.ts"
+        },
+        {
+          "file": "docs/PROFILES.md"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "friends",
+          "profile",
+          "notifications"
+        ],
+        "modules": [
+          "makeSocialRoutes",
+          "makeProfileRoutes"
+        ]
+      }
+    },
+    {
+      "id": "guilds-and-pairing",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Guilds (ADR-0016) carry the guild scoreboards and guild weeks. Pairing is how a solo player finds a guild with an open seat. Both are opt-in and cost nothing to a player who ignores them. No read of their effect yet.",
+      "evidence": [
+        {
+          "file": "docs/adr/0016-course-guilds.md"
+        },
+        {
+          "file": "docs/PAIRING.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-pairing.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "guilds",
+          "guild"
+        ],
+        "modules": [
+          "makeGuildRoutes",
+          "makePairingRoutes"
+        ]
+      }
+    },
+    {
+      "id": "scoreboards",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Scoreboards are where plays become standing. Rival pushes and the weekly campus email read them, so removing them would break those surfaces too.",
+      "evidence": [
+        {
+          "file": "docs/LEADERBOARDS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-scores.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "scores"
+        ],
+        "modules": [
+          "makeScoreRoutes"
+        ]
+      }
+    },
+    {
+      "id": "achievements",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Achievements are data over real play stats (one number and a goal each), so they cost little to keep. They are part of the profile, and no evidence says they hurt.",
+      "evidence": [
+        {
+          "file": "docs/ACHIEVEMENTS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-achievements.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "achievements"
+        ],
+        "modules": [
+          "makeAchievementRoutes"
+        ]
+      }
+    },
+    {
+      "id": "tickets-shop-locker",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Tickets are the earned currency. Streak freezes, the Workshop market and the cosmetic shop all spend them, so the economy is load-bearing for four other features. Amounts live in one rewards file.",
+      "evidence": [
+        {
+          "file": "docs/ECONOMY.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-economy.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/rewards.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "shop",
+          "locker"
+        ],
+        "modules": [
+          "makeEconomyRoutes"
+        ],
+        "env": [
+          "AFTERCLASS_REWARDS_FILE"
+        ]
+      }
+    },
+    {
+      "id": "streaks",
+      "kind": "feature",
+      "decision": "test",
+      "because": "Streaks with freezes shipped, but the randomized 10% holdout that G-05 registered for them was never built. The register still says G-05 is blocked on #18. No code holds a streak holdout. So the streak's effect on day 7 cannot be read. Decision: test. Build the G-05 holdout and correct the register before the next review, rather than keep a lever nobody can measure.",
+      "evidence": [
+        {
+          "experiment": "G-05"
+        },
+        {
+          "file": "docs/RETENTION.md"
+        },
+        {
+          "file": "apps/api/src/platform/streaks.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "card.streak"
+        ],
+        "modules": [
+          "makeStreakRoutes"
+        ]
+      }
+    },
+    {
+      "id": "rivals-and-weekly",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Rival pushes and the weekly campus standing are the return prompts M14 surfaces count (card.rivalry and the two emails). Both are capped and consented (NOTIFICATIONS.md §12). No read of their effect yet; a holdout like texts' would be the test.",
+      "evidence": [
+        {
+          "file": "docs/NOTIFICATIONS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-rivals.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "card.rivalry",
+          "email.rival",
+          "email.weekly",
+          "notification.rival"
+        ],
+        "modules": [
+          "makeRivalRoutes"
+        ]
+      }
+    },
+    {
+      "id": "events-and-brackets",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Free staff-run events with brackets are the competitive format and the sponsor event slot's host. B-01's sponsor pitch sells against them, so removing them undercuts the one business test on file.",
+      "evidence": [
+        {
+          "file": "docs/EVENTS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-events.integration.test.ts"
+        },
+        {
+          "experiment": "B-01"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "events",
+          "event",
+          "desk.events",
+          "desk.event"
+        ],
+        "modules": [
+          "makeEventRoutes"
+        ]
+      }
+    },
+    {
+      "id": "invites",
+      "kind": "feature",
+      "decision": "test",
+      "because": "G-02 reads invited against organic day 7 on 2027-01-12. Keep until then. The share panel's share counts feed G-03, whose register status may be stale (it says #14 is not built while the session share panel and link previews are live). That is flagged for the owner, not changed here.",
+      "evidence": [
+        {
+          "experiment": "G-02"
+        },
+        {
+          "experiment": "G-03"
+        },
+        {
+          "file": "docs/INVITES.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-invites.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "invite",
+          "panel.session-share"
+        ],
+        "modules": [
+          "makeInviteRoutes"
+        ]
+      }
+    },
+    {
+      "id": "ambassadors",
+      "kind": "feature",
+      "decision": "test",
+      "because": "G-04 reads 6 weeks after the first ambassador link goes live, and none has. The program costs nothing until an admin approves someone.",
+      "evidence": [
+        {
+          "experiment": "G-04"
+        },
+        {
+          "file": "docs/AMBASSADORS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-ambassadors.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "ambassadors",
+          "ambassadors.certificate"
+        ],
+        "modules": [
+          "makeAmbassadorRoutes"
+        ]
+      }
+    },
+    {
+      "id": "growth-measurement",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Visits and page and card views are the measurement every experiment and this review read from (G-01's funnel). Removing measurement would make every other decision here blind.",
+      "evidence": [
+        {
+          "experiment": "G-01"
+        },
+        {
+          "file": "docs/ANALYTICS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-growth.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeGrowthRoutes"
+        ]
+      }
+    },
+    {
+      "id": "add-your-school",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The school request flow is the plan's demand signal for the next campus (vision-gap step 58: detect demand at other universities). It is the only one that exists, and confirmed counts are its evidence.",
+      "evidence": [
+        {
+          "file": "apps/api/src/__tests__/platform-schools.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/schools.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "schools",
+          "school",
+          "schools.confirm",
+          "schools.unsubscribe",
+          "desk.schools",
+          "email.school-confirm",
+          "email.school-open"
+        ],
+        "modules": [
+          "makeSchoolRoutes"
+        ]
+      }
+    },
+    {
+      "id": "workshop-and-market",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The Workshop is the creator path (ADR-0014). The market is tickets-only and holds its own matching to an independent oracle in CI. No read of creator activity yet. Kept, with the market fee as the first number to read.",
+      "evidence": [
+        {
+          "file": "docs/adr/0014-creator-marketplace.md"
+        },
+        {
+          "file": "apps/api/src/platform/market-book.test.ts"
+        },
+        {
+          "file": "docs/WORKSHOP.md"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "workshop",
+          "market"
+        ],
+        "modules": [
+          "makeWorkshopRoutes",
+          "makeMarketRoutes"
+        ]
+      }
+    },
+    {
+      "id": "sponsors",
+      "kind": "integration",
+      "decision": "test",
+      "because": "B-01 reads once on 2027-02-01: at least one signed recurring sponsor from the first 10 businesses contacted. Until then the slot shows house lines and costs nothing. If B-01 is not met, the register's rule revisits tiers before more contacts.",
+      "evidence": [
+        {
+          "experiment": "B-01"
+        },
+        {
+          "file": "docs/SPONSORS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-sponsors.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "partners",
+          "partners.media-kit",
+          "desk.sponsors",
+          "panel.sponsor-line"
+        ],
+        "modules": [
+          "makeSponsorRoutes"
+        ]
+      },
+      "experiments": [
+        "B-01"
+      ],
+      "baseline": "B-01's threshold: one signed recurring contract of at least 3 months from the first 10 businesses contacted. Zero is the baseline it must beat.",
+      "deployed": null
+    },
+    {
+      "id": "afterclass-plus",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Owner-approved subscription (Managed Payments, $4.99 a month). It opens only through a money gate (ADR-0020), so it is off until two admins approve it. No subscriber number is read yet, and removing a money surface needs owner sign-off anyway.",
+      "evidence": [
+        {
+          "file": "docs/adr/0020-money-gates.md"
+        },
+        {
+          "file": "apps/api/src/platform/plus.ts",
+          "has": "moneyOpen(platform, 'plus')"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-plus.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "plus"
+        ],
+        "modules": [
+          "makePlusRoutes"
+        ]
+      }
+    },
+    {
+      "id": "paid-store",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The paid catalogue (starter pack, season pass, limited drops) sits behind the same money gates. It has no read yet, and a money surface is removed only with owner sign-off.",
+      "evidence": [
+        {
+          "file": "docs/PAYMENTS.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-store.integration.test.ts"
+        },
+        {
+          "file": "docs/adr/0020-money-gates.md"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "store"
+        ],
+        "modules": [
+          "makeStoreRoutes"
+        ]
+      }
+    },
+    {
+      "id": "stripe",
+      "kind": "integration",
+      "decision": "do_nothing",
+      "because": "Stripe is the payment rail for Plus and the store: Checkout plus its signed webhook, in one file with no SDK. Whether paid products earn their place is decided through the money gates, not by the rail.",
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/stripe.ts"
+        },
+        {
+          "file": "apps/api/src/platform/stripe.test.ts"
+        },
+        {
+          "file": "docs/PAYMENTS.md"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makePlusWebhookRoutes"
+        ],
+        "env": [
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET",
+          "STRIPE_PRICE_PLUS_MONTHLY",
+          "STRIPE_CATALOGUE_PRICES"
+        ]
+      },
+      "experiments": [],
+      "baseline": "No experiment. Stripe is a dependency of the paid surfaces, not a lever. The alternative is no paid product, which the money gates already allow (each gate closed by default).",
+      "deployed": null
+    },
+    {
+      "id": "money-gates",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "Money gates keep every money surface closed until two admins approve it (ADR-0020). They are a control, and removing them would open paid surfaces without review.",
+      "evidence": [
+        {
+          "file": "docs/adr/0020-money-gates.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-money-gates.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "desk.money"
+        ],
+        "modules": [
+          "makeMoneyGateRoutes"
+        ]
+      }
+    },
+    {
+      "id": "texts",
+      "kind": "integration",
+      "decision": "test",
+      "because": "Texts already run a randomized 10% holdout per kind (NOTIFICATIONS.md §8), but no read of it is registered in EXPERIMENTS.md, so the null policy's two-read rule cannot bite. Decision: test. Register a read with a threshold, which is an owner call, and do not add more text kinds before then.",
+      "evidence": [
+        {
+          "file": "docs/NOTIFICATIONS.md",
+          "has": "TEXTS_HOLDOUT_PERCENT"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-texts.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "panel.texts",
+          "text"
+        ],
+        "modules": [
+          "makeTextRoutes",
+          "makeTextWebhookRoutes"
+        ],
+        "env": [
+          "TELNYX_API_KEY",
+          "TELNYX_FROM_NUMBER",
+          "TELNYX_MESSAGING_PROFILE_ID",
+          "TELNYX_PUBLIC_KEY",
+          "TEXTS_DEV_LOG",
+          "TEXTS_RETRY_MINUTES",
+          "TEXTS_TIME_ZONE",
+          "AFTERCLASS_SUPPORT_EMAIL"
+        ]
+      },
+      "experiments": [],
+      "baseline": "The built holdout: 10% of players per text kind, by a hash of player and kind, are not texted. Not yet registered as a read.",
+      "deployed": null
+    },
+    {
+      "id": "release-alerts",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "One opt-in email per new game (ADR-0018), sent only to players who asked. A second game has not shipped, so it has sent nothing yet, and it costs nothing while idle.",
+      "evidence": [
+        {
+          "file": "docs/adr/0018-break-aware-release-schedule.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-releases.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "email.release"
+        ]
+      }
+    },
+    {
+      "id": "ucompute-prescreen",
+      "kind": "integration",
+      "decision": "do_nothing",
+      "because": "Name pre-screening and staff blurbs run only after the rules have decided, fall back to the rules on any timeout, and are off unless UCOMPUTE_URL is set. Their verdicts are counted on /metrics. Kept as a second opinion on names. How often a flag led to staff action is the first number to read.",
+      "evidence": [
+        {
+          "file": "docs/UCOMPUTE.md"
+        },
+        {
+          "file": "apps/api/src/platform/prescreen.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-ucompute.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeSidecarRoutes"
+        ],
+        "repos": [
+          "ucompute-dev"
+        ],
+        "env": [
+          "UCOMPUTE_URL",
+          "UCOMPUTE_CHAT_MODEL",
+          "UCOMPUTE_API_KEY"
+        ]
+      },
+      "experiments": [],
+      "baseline": "The name rules alone (isValidHandle, rejectName, reserved slugs). UCompute only adds flags and refusals after them, and with it off the rules decide exactly as before.",
+      "deployed": null
+    },
+    {
+      "id": "ucompute-embeddings",
+      "kind": "integration",
+      "decision": "remove",
+      "status": "removed",
+      "removal": "Removed in this review. POST /api/v1/staff/ucompute/embeddings stored a vector per catalog item, but no route, job or page ever read them: embeddings.list and nearest were called only by their own tests. Removed the route, UCompute.embed, readVectors, cosine, nearest, the embeddings repository and UCOMPUTE_EMBED_MODEL. The embeddings table stays unused so no migration ships with the removal; dropping it is a follow-up migration. They come back only together with a reader and a registered baseline.",
+      "evidence": [
+        {
+          "file": "docs/UCOMPUTE.md",
+          "has": "## 4. Embeddings: removed"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-ucompute.integration.test.ts",
+          "has": "no longer has a catalog embeddings route"
+        }
+      ],
+      "covers": {
+        "env": [
+          "UCOMPUTE_EMBED_MODEL"
+        ]
+      },
+      "experiments": [],
+      "baseline": "Catalog browsing without similarity, which is all players ever had: nothing read the vectors, so they never ran against it.",
+      "deployed": null
+    },
+    {
+      "id": "quiver",
+      "kind": "integration",
+      "decision": "defer",
+      "because": "Quiver passed its M12 gate (279x faster than Postgres at p95, identical outputs), but adoption is deferred for operational reasons (ADR-0022). Pulse runs on Postgres. The benchmark and its gate test stay as the evidence to revisit if Pulse reads ever get slow.",
+      "evidence": [
+        {
+          "file": "docs/PERFORMANCE.md",
+          "has": "Verdict: the gate is met"
+        },
+        {
+          "file": "scripts/bench/pulse-gate.test.mjs"
+        },
+        {
+          "file": "docs/adr/0022-quad-pulse.md"
+        }
+      ],
+      "covers": {
+        "repos": [
+          "quiver"
+        ]
+      },
+      "experiments": [],
+      "baseline": "The Postgres territory read that Pulse uses today, measured on the same recorded archive.",
+      "deployed": null
+    },
+    {
+      "id": "qsl-oracle-pattern",
+      "kind": "integration",
+      "decision": "reuse",
+      "because": "The independent-oracle pattern (reference model against the real code over seeded command streams) is used by two CI checks: canvas replay and the market's order book. It is test-only with no runtime coupling, and it is cheap to keep because it catches divergence.",
+      "evidence": [
+        {
+          "file": "apps/api/src/services/replay-check.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/market-book.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/oracle.ts"
+        }
+      ],
+      "experiments": [],
+      "baseline": "The code under test itself: each oracle must agree with it on every verdict, so any disagreement fails CI.",
+      "deployed": null
+    },
+    {
+      "id": "first-evidence-grades",
+      "kind": "integration",
+      "decision": "reuse",
+      "because": "FIRST's evidence grades, adapted to E0 to E5, are the scale every experiment, leakage row and opportunity uses. Reused as text, with no code dependency.",
+      "evidence": [
+        {
+          "file": "docs/EXPERIMENTS.md",
+          "has": "Adapted from FIRST"
+        },
+        {
+          "file": "scripts/check-meta.mjs",
+          "has": "export const GRADES"
+        }
+      ],
+      "experiments": [],
+      "baseline": "No experiment. A grading scale is a convention, not a lever. Its alternative is ungraded claims, which ADR-0015 rules out.",
+      "deployed": null
+    },
+    {
+      "id": "cherry-meta-registers",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The surface manifest, leakage and opportunity registers (M14) are where this review's surface inventory comes from. They are checked in CI and cost only upkeep in PRs.",
+      "evidence": [
+        {
+          "file": "scripts/check-meta.mjs"
+        },
+        {
+          "file": "docs/META.md"
+        },
+        {
+          "file": "docs/adr/0024-cherry-meta-v0.md"
+        }
+      ]
+    },
+    {
+      "id": "status-page",
+      "kind": "integration",
+      "decision": "do_nothing",
+      "because": "The Cloudflare status worker checks the home host from outside, so an outage is seen even when the host is down. It is the only check that does not run on the host it watches.",
+      "evidence": [
+        {
+          "file": "deploy/status/worker.js"
+        },
+        {
+          "file": "deploy/status/worker.test.mjs"
+        },
+        {
+          "file": "docs/OPERATIONS.md"
+        }
+      ],
+      "experiments": [],
+      "baseline": "No experiment. It is an outside health check. The alternative is the on-host healthcheck, which cannot report its own host going down.",
+      "deployed": null
+    }
+  ]
+}

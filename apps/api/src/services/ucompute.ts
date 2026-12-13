@@ -1,13 +1,14 @@
 // apps/api — the UCompute sidecar client (docs/UCOMPUTE.md). UCompute is a local inference daemon
-// with an OpenAI-compatible API on the same host. Three jobs: pre-screen names before they are saved,
-// draft short blurbs for staff, and embed catalog text for recommendations.
+// with an OpenAI-compatible API on the same host. Two jobs: pre-screen names before they are saved,
+// and draft short blurbs for staff. (Catalog embeddings were removed by the first Cherry Null review,
+// docs/meta/null/2026-12-13.json: they were stored and never read.)
 //
 // Rules this file keeps:
 // - Loopback only. A URL whose host is not 127.0.0.1, ::1 or localhost turns the client off, and every
 //   chat call pins `target: "local"` so UCompute never forwards it to a paired peer. No player text
 //   leaves the host.
 // - A hard 300 ms budget per call. A timeout, an error or an answer we cannot read is a fallback: the
-//   existing rules decide alone, a blurb is simply not drafted, an embedding is not stored.
+//   existing rules decide alone, a blurb is simply not drafted.
 // - Counted, never logged: calls, timeouts and fallbacks per job, as Prometheus counters. No text.
 
 export const UCOMPUTE_TIMEOUT_MS = 300;
@@ -19,7 +20,7 @@ export type Screen =
   | { readonly verdict: 'flag'; readonly category: ScreenCategory }
   | { readonly verdict: 'refuse'; readonly category: ScreenCategory; readonly reason: string };
 
-type Op = 'screen' | 'blurb' | 'embed';
+type Op = 'screen' | 'blurb';
 
 /** What the player reads when a name is refused. Fixed text: model output never reaches a player. */
 const REFUSALS: Readonly<Record<ScreenCategory, string>> = {
@@ -43,8 +44,6 @@ export interface UComputeOptions {
   readonly url: string;
   /** Catalog or store id of the chat model, `UCOMPUTE_CHAT_MODEL`. Absent: screening and blurbs are off. */
   readonly chatModel?: string;
-  /** Catalog or store id of the embedding model, `UCOMPUTE_EMBED_MODEL`. Absent: embeddings are off. */
-  readonly embedModel?: string;
   /** Bearer key, when UCompute is started with one (`UCOMPUTE_API_KEY`). */
   readonly apiKey?: string;
   readonly fetch?: typeof fetch;
@@ -133,20 +132,6 @@ export class UCompute {
     return clean ? clean : null;
   }
 
-  /** Embeddings for these texts, with the model that made them, or null when UCompute could not answer. */
-  async embed(texts: readonly string[]): Promise<{ model: string; vectors: number[][] } | null> {
-    const model = this.#opts.embedModel;
-    if (!model || texts.length === 0) return null;
-    // No `target`: UCompute runs embeddings on this device only.
-    const out = (await this.#post('embed', '/v1/embeddings', { model, input: texts })) as { data?: unknown } | null;
-    const vectors = readVectors(out?.data, texts.length);
-    if (!vectors) {
-      if (out) this.#count('fallbacks', 'embed');
-      return null;
-    }
-    return { model, vectors };
-  }
-
   /** Prometheus text for the counters. */
   metrics(): string {
     const lines = ['# HELP ucompute_events_total UCompute sidecar calls, timeouts, fallbacks and screen verdicts, by job.', '# TYPE ucompute_events_total counter'];
@@ -156,24 +141,6 @@ export class UCompute {
     }
     return lines.join('\n');
   }
-}
-
-/**
- * One non-empty, finite, same-length vector per input, each row an object with its own whole index
- * in range and no index twice. Anything else is not an answer, so the caller falls back.
- */
-export function readVectors(data: unknown, count: number): number[][] | null {
-  if (!Array.isArray(data) || data.length !== count) return null;
-  const vectors: Array<number[] | undefined> = new Array<number[] | undefined>(count).fill(undefined);
-  for (const row of data as unknown[]) {
-    if (typeof row !== 'object' || row === null) return null;
-    const { index, embedding } = row as { index?: unknown; embedding?: unknown };
-    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= count || vectors[index]) return null;
-    if (!Array.isArray(embedding) || embedding.length === 0 || !embedding.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
-    vectors[index] = embedding as number[];
-  }
-  const dims = vectors[0]?.length;
-  return vectors.every((v) => v !== undefined && v.length === dims) ? (vectors as number[][]) : null;
 }
 
 /** Read the model's JSON. Unknown verdicts or categories are not an answer. */
@@ -199,34 +166,9 @@ export function ucomputeFromEnv(env: Record<string, string | undefined>): { ucom
   if (!url) return { note: 'UCompute is off: UCOMPUTE_URL is not set.' };
   if (!isLoopback(url)) return { note: 'UCompute is off: UCOMPUTE_URL must be http://127.0.0.1, http://[::1] or http://localhost.' };
   const chatModel = env['UCOMPUTE_CHAT_MODEL']?.trim();
-  const embedModel = env['UCOMPUTE_EMBED_MODEL']?.trim();
   const apiKey = env['UCOMPUTE_API_KEY']?.trim();
   return {
-    ucompute: new UCompute({ url, ...(chatModel ? { chatModel } : {}), ...(embedModel ? { embedModel } : {}), ...(apiKey ? { apiKey } : {}) }),
-    note: `UCompute is on (${[chatModel ? 'screening and blurbs' : '', embedModel ? 'embeddings' : ''].filter(Boolean).join(', ') || 'no models set'}).`,
+    ucompute: new UCompute({ url, ...(chatModel ? { chatModel } : {}), ...(apiKey ? { apiKey } : {}) }),
+    note: `UCompute is on (${chatModel ? 'screening and blurbs' : 'no chat model set'}).`,
   };
-}
-
-/** Cosine similarity. 0 when either vector is all zeros or the lengths differ. */
-export function cosine(a: readonly number[], b: readonly number[]): number {
-  if (a.length !== b.length) return 0;
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i]! * b[i]!;
-    na += a[i]! * a[i]!;
-    nb += b[i]! * b[i]!;
-  }
-  return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb);
-}
-
-/**
- * The `k` stored vectors closest to `query`, best first.
- * ponytail: a full scan in code. Fine for the catalog (hundreds of rows); move to pgvector when a
- * table reaches tens of thousands and the host's Postgres has the extension.
- */
-export function nearest<T extends { readonly vector: readonly number[] }>(query: readonly number[], rows: readonly T[], k: number): Array<T & { score: number }> {
-  return rows
-    .map((row) => ({ ...row, score: cosine(query, row.vector) }))
-    .sort((x, y) => y.score - x.score)
-    .slice(0, k);
 }

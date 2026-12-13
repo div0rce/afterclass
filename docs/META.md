@@ -1,4 +1,4 @@
-# Cherry Meta: coverage, leakage and opportunity registers
+# Cherry Meta: coverage, leakage and opportunity registers, and the Cherry Null review
 
 Cherry Meta is the layer that looks for what Afterclass does not measure and does not optimize: where value could leak, and what change might stop it. This is v0 (ADR-0024, milestone M14): three registers kept as files in `docs/meta/`, and a CI check, `scripts/check-meta.mjs` (`pnpm check:meta`), that fails when one of them stops matching the code. Nothing here computes a leak or ranks an opportunity yet; the registers are written by hand and reviewed in PRs.
 
@@ -54,6 +54,42 @@ Tests: `scripts/check-meta.test.mjs` (a good manifest passes; a surface with no 
 - **A new kind of event:** add it to `events` with the snippets that emit it, following `ANALYTICS.md` (fixed keys, no person, load-test accounts left out) and `PRIVACY.md`.
 - **A new idea:** add an opportunity row. If it has no control or no other explanation yet, it is not ready to be written down.
 
+## 7. Cherry Null: the recurring review (ADR-0025, milestone M15)
+
+Cherry Null is the null policy: nothing stays live by default. Each review decides one of `build`, `test`, `defer`, `reuse`, `remove` or `do_nothing` for every live feature and integration, and every decision other than `remove` carries a written "keep, because" with evidence. `scripts/check-null.mjs` (`pnpm check:null`, the "Cherry Null review" CI step) checks the latest review against the code on the real date.
+
+**Where.** One file per review, `docs/meta/null/YYYY-MM-DD.json`, named by its date. Older files stay as history; only the latest is checked against the code. The first review is `2026-12-13.json`: 39 items, 1 removal (UCompute catalog embeddings, stored and never read; `UCOMPUTE.md` §4).
+
+**Cadence.** A new review is due within 7 days after any experiment read date in `EXPERIMENTS.md`, and at least every 31 days. CI fails on either, so a stale review blocks `main` until someone runs one. Running it means copying the latest file to today's date, revisiting every item against what was read since, and fixing what CI names.
+
+**An item.** `id`, `kind` (`feature` or `integration`), `decision`, `because` (or, for `remove`: `removal`, what was removed or the plan, and `status`, `removed` when done in that review or `pending` when it needs owner sign-off), `evidence` (at least one: `{ file, has? }`, the file must exist and the snippet be in it, no line numbers; or `{ experiment }`, an `EXPERIMENTS.md` id), and `covers` (the live sources it answers for). An integration also has `experiments` (ids, possibly empty), `baseline` (what it must beat, or why it has no experiment) and `deployed` (the deploy date its relative read dates count from, or null).
+
+**Live sources.** Found in the code on every run, so nothing new escapes the review:
+
+| Source | Found by |
+| --- | --- |
+| `surfaces` | each surface id in `docs/meta/surfaces.json` (§2) |
+| `modules` | each `app.register(makeXRoutes(...))` in `apps/api/src/app.ts` |
+| `env` | each `env['X']` or `env.X` read in `apps/api/src`, tests left out |
+| `repos` | each `div0rce/<repo>` named under `apps/`, `packages/`, `scripts/` or `deploy/` |
+| `rules` | each `name: { enabled: ...}` switch in Quad's `DEFAULT_RULES` |
+
+**The check fails when:**
+
+- a live source is in no item, or an item covers a key that is no longer live (a stale review);
+- a `remove` with `status: "removed"` covers a key that is still live (it was not removed);
+- an item has no decision or one off the list, an unknown kind, no evidence, or evidence that does not resolve;
+- a keep has no real `because`, or a remove no real `removal` (empty, under 12 characters, a stand-in such as "TBD" or "n/a", or opening with "none"; the same test as §5);
+- the review has no removal and not every item has a "keep, because" (the M15 test), or no items at all;
+- an integration has no `experiments` list, no real `baseline`, or an experiment id not in `EXPERIMENTS.md`;
+- **the null rule:** an integration's experiments have had two read dates on or before today without being met, and the item is not `remove`. Read dates come from the experiment's Read cell: dates as written, "N weeks after deploy" and "at N weeks" counted from the item's `deployed`, "then every N weeks" repeated. Met means the Status cell opens with `met` or `kept`;
+- an integration's read dates are relative to deploy, `deployed` is null, and the earliest its first read could fall (its registration date in the Decisions log plus the first offset) has come: record the deploy date;
+- the latest review is more than 31 days old, dated after today, or an experiment read date passed more than 7 days ago with no review dated on or after it.
+
+The check proves the review names everything live and that its evidence exists; it does not prove a reason is right. That is what review in the PR is for.
+
+Tests: `scripts/check-null.test.mjs`, on a fixed clock: a good review passes; each source kind left out, a stale key, a missing or unknown decision, a placeholder keep, each kind of unresolvable evidence, a removal still live, a bad remove, an integration without a baseline or with an unknown experiment, the two-read-dates rule (one read passes; two unmet fail; met or removed pass), a relative read with no deploy date, a review 32 days old, a read date unreviewed past its grace and a doubled id each fail. Each rule was mutation-checked: turning it off fails a test.
+
 ## Document Control
 
-- **Path:** `docs/META.md` · **Purpose:** the Cherry Meta registers and their check. **Decision:** ADR-0024. **Dependencies:** `ANALYTICS.md`, `EXPERIMENTS.md`, `PRIVACY.md`.
+- **Path:** `docs/META.md` · **Purpose:** the Cherry Meta registers, the Cherry Null review and their checks. **Decision:** ADR-0024, ADR-0025. **Dependencies:** `ANALYTICS.md`, `EXPERIMENTS.md`, `PRIVACY.md`.

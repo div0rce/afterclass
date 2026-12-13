@@ -13,6 +13,7 @@ Ideas that are not registered yet live in the Cherry Meta opportunity register (
 3. **Read on the date, once.** Write the numbers as the Growth page shows them: share, `n` and the 95% range. No peeking-and-stopping: an early look is written down as interim and decides nothing.
 4. **Decide.** Keep, change or delete, in a dated entry below the table. A null or negative result is written up the same way as a positive one.
 5. **Grade.** Set the grade from the scale below. A grade only changes through a dated entry.
+6. **Status after a read.** Write the Status cell as `met (YYYY-MM-DD)`, `not met (YYYY-MM-DD)` or `underpowered (YYYY-MM-DD)`. The Cherry Null check (`META.md` §7, ADR-0025) reads it: an integration whose experiments have had two read dates without a `met` is removed. Each read date is followed within 7 days by a Cherry Null review.
 
 The Growth report never says a difference is significant. Neither does this file: two ranges that overlap are reported as "not separated", and a threshold is met or not met, nothing more.
 

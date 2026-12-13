@@ -1647,8 +1647,8 @@ model DailyCounter {
   @@map("daily_counters")
 }
 
-// A vector from the local UCompute sidecar (docs/UCOMPUTE.md §4). Plain REAL[]; cosine is computed in
-// code. `model` is the embedding model's id: vectors from different models are never compared.
+// A vector from the local UCompute sidecar. Unused since the first Cherry Null review removed catalog
+// embeddings (docs/UCOMPUTE.md §4); kept so no migration ships with that removal. Drop in a follow-up.
 model Embedding {
   subjectType String   @map("subject_type") // item
   subjectId   String   @map("subject_id")

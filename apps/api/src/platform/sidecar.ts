@@ -1,12 +1,8 @@
-// apps/api — staff tools on the local UCompute sidecar (docs/UCOMPUTE.md §3-4). A blurb is a draft
-// handed back to staff and never saved; embeddings are stored with the model that made them.
+// apps/api — staff tools on the local UCompute sidecar (docs/UCOMPUTE.md §3). A blurb is a draft
+// handed back to staff and never saved.
 import type { FastifyPluginAsync } from 'fastify';
 import type { Platform } from './platform.js';
-import { CATALOG } from './catalog.js';
 import { body, fail, noStore, requireStaff } from './http.js';
-
-/** Items per embeddings call: each call has the same 300 ms budget. */
-const BATCH = 16;
 
 export function makeSidecarRoutes(platform: Platform): FastifyPluginAsync {
   const { repo, ucompute } = platform;
@@ -26,23 +22,5 @@ export function makeSidecarRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ draft, saved: false });
     });
 
-    // The first-party catalog only: staff-written names and descriptions.
-    app.post('/api/v1/staff/ucompute/embeddings', act, async (request, reply) => {
-      const account = requireStaff(request, reply, 'admin');
-      if (!account) return reply;
-      if (!ucompute) return fail(reply, request, 503, 'INTERNAL', 'UCompute is off on this server.');
-      let stored = 0;
-      let model: string | null = null;
-      for (let i = 0; i < CATALOG.length; i += BATCH) {
-        const batch = CATALOG.slice(i, i + BATCH);
-        const out = await ucompute.embed(batch.map((it) => `${it.name}. ${it.description ?? ''} (${it.rarity} ${it.kind})`));
-        if (!out) continue;
-        model = out.model;
-        await repo.embeddings.save('item', out.model, batch.map((it, j) => ({ subjectId: it.id, vector: out.vectors[j]! })));
-        stored += batch.length;
-      }
-      noStore(reply);
-      return reply.send({ stored, skipped: CATALOG.length - stored, ...(model ? { model } : {}) });
-    });
   };
 }
