@@ -241,6 +241,21 @@ describe('the holdout (P-01)', () => {
     expect(await read(at(4 * DAY))).toEqual([]);
   });
 
+  it('anchors the no-charge population on its own first no-charge exposure: charges before the window, none inside it', async () => {
+    const t0 = new Date(Date.parse(NOW) - 10 * DAY);
+    const at = (ms: number): Date => new Date(t0.getTime() + ms);
+    const a = await playerIn('pulse');
+    const expose = (when: Date, zeroCharges: boolean) =>
+      platformRepo.experiments.expose({ experiment: platform.PULSE_EXPERIMENT, tenantId: TENANT_ID, userId: a.userId, arm: 'pulse', zeroCharges, now: when });
+    await expose(at(0), false); // first seen with charges, before the window
+    await expose(at(5 * DAY), true); // first seen with none, inside it
+    await platformRepo.decisions.record({ tenantId: TENANT_ID, userId: a.userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], now: at(5 * DAY + 2 * HOUR) });
+    const read = (since: Date) =>
+      platformRepo.experiments.returns({ experiment: platform.PULSE_EXPERIMENT, since, now: new Date(NOW), tenantId: TENANT_ID, gapMs: 30 * MIN, windowMs: DAY });
+    // Out of the all-players count (first exposed before the window), in the registered no-charge one, and back.
+    expect(await read(at(4 * DAY))).toEqual([{ arm: 'pulse', players: 0, returned: 0, zeroPlayers: 1, zeroReturned: 1 }]);
+  });
+
   it('deletes exposures 90 days after they were written', async () => {
     const [ana, bo] = [await playerIn('pulse'), await signIn(world, 'bob')];
     await paint(ana, [[1, 1]]);
