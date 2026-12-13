@@ -33,14 +33,20 @@
       "id": "L-05", "source": "Spectatorship",
       "leak": "Players with a spent battery who leave because there is nothing to do until charges return.",
       "detection": "Alternative experience discovery: what out-of-charge players do next.",
-      "evidence": "The only thing shown at zero charges is the share panel (apps/web/src/canvas/canvas-view.tsx:1663, SessionShare), which counts a share but not that it was shown. No event records a battery running out or what the player did next.",
+      "evidence": "The only thing shown at zero charges is the share panel (apps/web/src/canvas/canvas-view.tsx, SessionShare), which counts a share but not that it was shown. No event records a battery running out or what the player did next.",
+      "cites": [
+        { "file": "apps/web/src/canvas/canvas-view.tsx", "has": "{signedIn && me?.charges === 0 && <SessionShare />}" }
+      ],
       "grade": "E0", "owner": "Quad gameplay, docs/GAMEPLAY.md", "status": "unmeasured"
     },
     {
       "id": "L-06", "source": "Advertising",
       "leak": "Sponsor slots shown with no sponsor (the house line fills them): inventory that earned nothing.",
       "detection": "Yield: sponsor line views against house line views, per slot and day.",
-      "evidence": "Both are counted in daily_counters as sponsor_view, a house line under key house.<id> (packages/core/src/platform/sponsors.ts:88). No report shows the house share, so fill rate is readable but unread.",
+      "evidence": "Both are counted in daily_counters as sponsor_view, a house line under key house.<id> (packages/core/src/platform/sponsors.ts, houseKey). No report shows the house share, so fill rate is readable but unread.",
+      "cites": [
+        { "file": "packages/core/src/platform/sponsors.ts", "has": "export const houseKey = (id: string): string => `house.${id}`;" }
+      ],
       "grade": "E0", "owner": "Sponsorship, docs/SPONSORS.md", "status": "instrumented"
     },
     {
@@ -61,7 +67,11 @@
       "id": "L-09", "source": "Checkout",
       "leak": "Checkouts started and not paid.",
       "detection": "Payment diagnostics: store purchases left pending or expired, Plus subscriptions left incomplete.",
-      "evidence": "A store purchase keeps its status, pending, paid, expired or revoked (packages/db/prisma/schema.prisma:477); a subscription keeps Stripe's status including incomplete (packages/db/prisma/schema.prisma:450). No report counts expired against paid. Stripe holds the charge records (docs/PAYMENTS.md).",
+      "evidence": "A store purchase keeps its status, pending, paid, expired or revoked (packages/db/prisma/schema.prisma, CataloguePurchase); a subscription keeps Stripe's status including incomplete (packages/db/prisma/schema.prisma, PlusSubscription). No report counts expired against paid. Stripe holds the charge records (docs/PAYMENTS.md).",
+      "cites": [
+        { "file": "packages/db/prisma/schema.prisma", "has": "status          String    @default(\"pending\") // pending | paid | expired | revoked" },
+        { "file": "packages/db/prisma/schema.prisma", "has": "status             String // Stripe's status: active | trialing | past_due | canceled | unpaid | incomplete | incomplete_expired | paused" }
+      ],
       "grade": "E0", "owner": "Payments, docs/PAYMENTS.md", "status": "partial"
     },
     {
@@ -118,7 +128,7 @@
       "leak": "Changes shipped without a read, so nobody knows if they helped.",
       "detection": "Evidence gaps: registered experiments not read, levers with no control.",
       "evidence": "Of the nine rows in docs/EXPERIMENTS.md none has been read; G-03 and G-05 are blocked. Before M14 no check stopped an idea being recorded without a control; scripts/check-meta.mjs now fails an opportunity row without one.",
-      "grade": "E0", "owner": "Experiments register, docs/EXPERIMENTS.md", "status": "measured"
+      "grade": "E0", "owner": "Experiments register, docs/EXPERIMENTS.md", "status": "partial"
     },
     {
       "id": "L-18", "source": "Portfolio",

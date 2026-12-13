@@ -2,6 +2,7 @@
 // an account arrived with, and the per-account facts the staff Growth report is computed from. Every
 // funnel read goes through the ops_* views, the same ones the read-only Ops MCP's login role can see.
 // Active days read their table: counting distinct players needs a player key, which no view carries.
+import { platform } from '@quad/core';
 import { realPlayer, type Db } from './shared.js';
 
 /** One account in a growth report: when it signed up, how it arrived, and whether it played. */
@@ -62,10 +63,10 @@ export function growth(db: Db) {
    * player's campus, and nothing for a synthetic load-test account. The player is never stored.
    */
   async function countView(day: string, userId: string | null, tenantId: string, surface: string): Promise<void> {
-    if (userId === null) return count(day, '', 'surface_view', surface);
+    if (userId === null) return count(day, '', platform.SURFACE_VIEW_METRIC, surface);
     await db.$executeRaw`
       INSERT INTO daily_counters (day, tenant_id, metric, key, n)
-      SELECT ${day}::date, ${tenantId}, 'surface_view', ${surface}, 1 WHERE EXISTS (SELECT 1 FROM "User" WHERE id = ${userId} AND NOT "isSynthetic")
+      SELECT ${day}::date, ${tenantId}, ${platform.SURFACE_VIEW_METRIC}, ${surface}, 1 WHERE EXISTS (SELECT 1 FROM "User" WHERE id = ${userId} AND NOT "isSynthetic")
       ON CONFLICT (day, tenant_id, metric, key) DO UPDATE SET n = daily_counters.n + 1`;
   }
 

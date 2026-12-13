@@ -6,13 +6,21 @@ import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { usePlayer } from './player';
+import { SurfaceView } from './surface-view';
 import { Notice, Section } from './ui';
 
 type Saved = { readonly tone: 'good' | 'bad'; readonly text: string } | null;
 
 /** In settings it is a titled section; in first run the step already has the heading. */
 function Frame({ bare, children }: { readonly bare: boolean; readonly children: ReactNode }): ReactElement {
-  return bare ? <>{children}</> : <Section title="Phone and texts">{children}</Section>;
+  // Counted once per showing, in settings and in first run alike (panel.texts, ADR-0024).
+  const body = (
+    <>
+      <SurfaceView id="panel.texts" />
+      {children}
+    </>
+  );
+  return bare ? body : <Section title="Phone and texts">{body}</Section>;
 }
 
 type TextPrefs = platform.NotificationPreferencesResponse;

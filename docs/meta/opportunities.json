@@ -3,10 +3,10 @@
   "rows": [
     {
       "id": "OPP-01", "leaks": ["L-03", "L-17"], "experiment": null,
-      "finding": "Before M14, none of the 47 pages under apps/web/src/app recorded anything when a signed-in player opened it: the only page-level count was a visit, and a visit is counted only while signed out (apps/api/src/platform/growth.ts).",
+      "finding": "Before M14, no page counted its own views for signed-in players. The only page-level count was a visit, counted only while signed out (apps/api/src/platform/growth.ts). Two surfaces left an indirect trace: each signed-in homepage view stored a what-next decision (apps/api/src/platform/next.ts, ADR-0021), and pages with a sponsor line counted the line being shown (sponsor_view). The other pages recorded nothing when a signed-in player opened them.",
       "hypothesis": "Counting views per page and per card gives every later lever on attention, subscriptions and commerce a denominator it does not have today.",
       "alternative": "A view is a page load, not attention: reloads, a blocked script or a closed tab bias it, and a page with many views may be one where players are lost rather than one they want.",
-      "intervention": "page_view and card_view counters (POST /api/v1/views), one per page by route and one for the streak card, shipped with M14.",
+      "intervention": "page_view and card_view counters (POST /api/v1/views), one per page by route and one each for the streak card, the rivalry card, the phone and texts panel and the Quad practice round, shipped with M14.",
       "control": "The server's own records, which no browser can block: each day, homepage views by signed-in players are compared with that day's what-next decisions (one per signed-in homepage view), and canvas views with active players. Views below decisions mean beacons are being lost.",
       "negative": "One more request per page; the 600 an hour per address limit can drop counts behind a shared campus network; one more kind of record in the privacy policy (fixed keys only, nobody stored).",
       "status": "running", "grade": "E0"

@@ -679,7 +679,13 @@
         "pulse_exposure",
         "offer_exposure"
       ],
-      "note": "The homepage what-next card (ADR-0021). Each signed-in homepage view stores one decision; a tap within 24 hours is its outcome."
+      "note": "The homepage what-next card (ADR-0021). Each signed-in homepage view stores one decision; a tap within 24 hours is its outcome.",
+      "evidence": [
+        {
+          "file": "apps/web/src/platform/next-card.tsx",
+          "has": "api<platform.NextResponse>('POST', '/api/v1/next'"
+        }
+      ]
     },
     {
       "id": "card.streak",
@@ -691,6 +697,37 @@
       ]
     },
     {
+      "id": "card.rivalry",
+      "kind": "card",
+      "component": "Rivalry",
+      "file": "apps/web/src/platform/rivalry.tsx",
+      "events": [
+        "card_view"
+      ],
+      "note": "The campus rivalry table on the signed-out homepage (landing). Counted only when it has data to show."
+    },
+    {
+      "id": "panel.texts",
+      "kind": "panel",
+      "component": "Texts",
+      "file": "apps/web/src/platform/texts.tsx",
+      "events": [
+        "card_view",
+        "text_sent"
+      ],
+      "note": "Phone and texts, in settings and in first run. card_view counts it shown; text_sent counts what it opted into."
+    },
+    {
+      "id": "screen.tutorial",
+      "kind": "screen",
+      "component": "QuadTutorial",
+      "file": "apps/web/src/canvas/quad-tutorial.tsx",
+      "events": [
+        "card_view"
+      ],
+      "note": "The Quad practice round, a game screen over the canvas. Mounted only while open, so a count is one opening; finishing it is recorded by the tutorial completion (apps/api/src/platform/onboarding.ts)."
+    },
+    {
       "id": "panel.sponsor-line",
       "kind": "panel",
       "component": "SlotLine",
@@ -698,6 +735,12 @@
       "events": [
         "sponsor_view",
         "sponsor_click"
+      ],
+      "evidence": [
+        {
+          "file": "apps/web/src/platform/sponsor-line.tsx",
+          "has": "api<platform.SlotResponse>('POST', `/api/v1/slots/${slot}`"
+        }
       ]
     },
     {
@@ -720,6 +763,12 @@
       "kind": "email",
       "events": [
         "email_signin"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/auth/auth-service.ts",
+          "has": "this.#deps.mail.sendVerificationLink(email, token)"
+        }
       ]
     },
     {
@@ -727,6 +776,12 @@
       "kind": "email",
       "events": [
         "email_school_confirm"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/schools.ts",
+          "has": "subject: `Confirm your request for Afterclass at ${school}`"
+        }
       ]
     },
     {
@@ -734,6 +789,12 @@
       "kind": "email",
       "events": [
         "email_school_open"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/schools.ts",
+          "has": "subject: `Afterclass is open at ${row.name}`"
+        }
       ]
     },
     {
@@ -741,6 +802,12 @@
       "kind": "email",
       "events": [
         "rival_notice"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/rivals.ts",
+          "has": "await send(platform, email(platform, secret, r, 'rival', {"
+        }
       ]
     },
     {
@@ -761,6 +828,12 @@
       "kind": "email",
       "events": [
         "release_notice"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/releases.ts",
+          "has": "await send(platform, email(platform, secret, r, 'release', {"
+        }
       ]
     },
     {
@@ -781,6 +854,12 @@
       "kind": "text",
       "events": [
         "text_sent"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/texts/service.ts",
+          "has": "await channel.send({ to: text.phone, body })"
+        }
       ]
     }
   ],

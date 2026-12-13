@@ -57,8 +57,12 @@ export const PAGE_SURFACES = [
   { id: 'policy', route: '/policy' },
 ] as const;
 
-/** Cards that count their own showing, apart from the page they sit on. */
-export const CARD_SURFACES = ['card.streak'] as const;
+/**
+ * Cards, panels and game screens that count their own showing, apart from the page they sit on: the
+ * streak card (You), the rivalry card (homepage), the phone and texts panel (settings, first run) and
+ * the Quad practice round, counted once per opening.
+ */
+export const CARD_SURFACES = ['card.streak', 'card.rivalry', 'panel.texts', 'screen.tutorial'] as const;
 
 export type ViewSurface = (typeof PAGE_SURFACES)[number]['id'] | (typeof CARD_SURFACES)[number];
 
