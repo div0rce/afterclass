@@ -32,6 +32,8 @@ function repoFiles(): Map<string, string> {
 
 const SCHEMA = 'packages/db/prisma/schema.prisma';
 const PLAY = 'apps/api/src/platform/play.ts';
+const INVITES = 'apps/api/src/platform/invites.ts';
+const ACHIEVEMENTS = 'apps/api/src/platform/achievements.ts';
 
 /** The only routes that touch RPS at all. A transfer, gift, purchase or redemption route is not one of them. */
 export const RPS_ROUTES = [
@@ -59,6 +61,34 @@ const VALUE = /\b(economy\.apply|applyLedger|grantItem|lockWallets|economy\.(?:p
 
 /** Mentions of predictions or their points in code (comments removed). */
 const PREDICTIONS = /\b(rps_predictions|rpsPrediction|PredictionRecord|rps\.record|repo\.rps\.(?:record|picks))\b/;
+
+/**
+ * Exported top-level API functions that read predictions, directly or through another such function:
+ * name → file. The repository is reached as `repo.rps.*`, which PREDICTIONS already names, so its own
+ * factory is not a wrapper (else everything that builds the repository would be one).
+ */
+function predictionWrappers(files: Files): Map<string, string> {
+  const chunks: Array<{ name: string; file: string; body: string }> = [];
+  for (const [file, text] of files) {
+    if (!/^apps\/api\/src\/.*\.ts$/.test(file)) continue;
+    for (const body of code(text).split(/\n(?=export\s)/)) {
+      const name = /^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let)\s+(\w+)/.exec(body)?.[1];
+      if (name && !/\bapp\.(get|post|put|patch|delete)\(|FastifyPluginAsync/.test(body)) chunks.push({ name, file, body });
+    }
+  }
+  const found = new Map<string, string>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const c of chunks) {
+      if (found.has(c.name)) continue;
+      if (PREDICTIONS.test(c.body) || [...found.keys()].some((n) => n !== c.name && new RegExp(`\\b${n}\\s*\\(`).test(c.body))) {
+        found.set(c.name, c.file);
+        grew = true;
+      }
+    }
+  }
+  return found;
+}
 
 export function violations(files: Files): string[] {
   const problems: string[] = [];
@@ -102,11 +132,27 @@ export function violations(files: Files): string[] {
     // 4. Nothing that reads or writes predictions touches tickets, money, items or payments.
     if (PREDICTIONS.test(src) && VALUE.test(src)) problems.push(`${file}: reads or writes predictions and also touches ${VALUE.exec(src)?.[0]}`);
   }
-  // 5. Playing RPS pays no tickets, and no ledger kind is RPS's: nothing can be the route by which a call
-  //    turns into currency.
+  // 4b. Nor through a wrapper in another file: an exported function that reads predictions (or calls one
+  //     that does), called from a file that touches value. Route plugins are where predictions are served,
+  //     not wrappers, and are left out, or every composition root would count.
+  const wrappers = predictionWrappers(files);
+  for (const [file, text] of files) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const src = code(text);
+    if (!VALUE.test(src)) continue;
+    for (const [name, from] of wrappers) if (from !== file && new RegExp(`\\b${name}\\s*\\(`).test(src)) problems.push(`${file}: calls ${name} (reads predictions, ${from}) and also touches ${VALUE.exec(src)?.[0]}`);
+  }
+  // 5. RPS has no reward of its own: no pay per play, no invite reward, no RPS achievement, and no ledger
+  //    kind is RPS's. A finished match is a play like any other game's (ADR-0027 §2.3).
   const pay = /const PAY[\s\S]*?\n\};/.exec(code(files.get(PLAY) ?? ''))?.[0] ?? '';
   if (!pay) problems.push(`${PLAY}: no PAY table`);
   if (/\brps\s*:/.test(pay)) problems.push(`${PLAY}: RPS plays pay tickets`);
+  const campaigns = /CAMPAIGNS[\s\S]*?\n\]\);/.exec(code(files.get(INVITES) ?? ''))?.[0] ?? '';
+  if (!campaigns) problems.push(`${INVITES}: no CAMPAIGNS table`);
+  if (/\[\s*['`]rps['`]/.test(campaigns)) problems.push(`${INVITES}: RPS has an invite reward`);
+  const achievements = /const ACHIEVEMENTS[\s\S]*?\n\];/.exec(code(files.get(ACHIEVEMENTS) ?? ''))?.[0] ?? '';
+  if (!achievements) problems.push(`${ACHIEVEMENTS}: no ACHIEVEMENTS table`);
+  if (/(id|group):\s*['`]rps\b|\bstat:\s*['`](rps|prediction)/i.test(achievements)) problems.push(`${ACHIEVEMENTS}: an RPS or prediction achievement`);
   for (const [file, text] of files) if (/\.tsx?$/.test(file) && /kind:\s*['`]rps[.:]/.test(code(text))) problems.push(`${file}: a ledger kind for RPS`);
   return problems;
 }
@@ -121,15 +167,18 @@ describe('prediction points have no value', () => {
   }, 30_000);
 
   it('fails when any forbidden path is planted (mutation check)', () => {
-    const plant = (file: string, change: (text: string) => string): string[] => {
+    const plantAll = (changes: ReadonlyArray<readonly [string, (text: string) => string]>): string[] => {
       const copy = new Map(files);
-      const before = copy.get(file);
-      if (before === undefined) throw new Error(`no ${file}`);
-      const after = change(before);
-      if (after === before) throw new Error(`the plant changed nothing in ${file}`);
-      copy.set(file, after);
+      for (const [file, change] of changes) {
+        const before = copy.get(file);
+        if (before === undefined) throw new Error(`no ${file}`);
+        const after = change(before);
+        if (after === before) throw new Error(`the plant changed nothing in ${file}`);
+        copy.set(file, after);
+      }
       return violations(copy);
     };
+    const plant = (file: string, change: (text: string) => string): string[] => plantAll([[file, change]]);
     const api = 'apps/api/src/platform/rps.ts';
     const db = 'packages/db/src/platform/rps.ts';
     const routes = (extra: string): string => `    app.post('${extra}', writes, async () => undefined);\n`;
@@ -146,8 +195,38 @@ describe('prediction points have no value', () => {
       'a migration that hands out points': plant('packages/db/prisma/migrations/20261228090000_rps/migration.sql', (t) => `${t}\nUPDATE "rps_predictions" SET "correct" = true;\n`),
       'a migration that credits points': plant('packages/db/prisma/migrations/20261228090000_rps/migration.sql', (t) => `${t}\nALTER TABLE "rps_predictions" ADD COLUMN "points" INTEGER NOT NULL DEFAULT 0;\n`),
       'tickets for playing RPS': plant(PLAY, (t) => t.replace("  quad: { amounts: (rewards) => rewards.quad,", "  rps: { amounts: (rewards) => rewards.quad, way: 'Play RPS', memo: 'Played RPS', first: 'First RPS' },\n  quad: { amounts: (rewards) => rewards.quad,")),
+      'an invite reward for RPS': plant(INVITES, (t) => t.replace("  // Quad: a season is a canvas.\n", "  ['rps', { season: async () => 'rps', reward: { kind: 'rally', value: 1, label: 'Rally' } }],\n  // Quad: a season is a canvas.\n")),
+      'an RPS achievement': plant(ACHIEVEMENTS, (t) => t.replace("  { id: 'quad.first-pixel',", "  { id: 'rps.first-win', group: 'events', name: 'Rock solid', description: 'Win an RPS match.', stat: 'eventWins', need: 1, tickets: 50, points: 10 },\n  { id: 'quad.first-pixel',")),
+      // PLAY reads predictions through a wrapper and has no value term itself; store.ts (payments) calls it.
+      'a wrapper in one file, paid out in another': plantAll([
+        [PLAY, (t) => `${t}\nexport const pointsOf = async (platform: Platform, userId: string): Promise<number> => (await platform.repo.rps.record(userId)).points;\n`],
+        ['apps/api/src/platform/store.ts', (t) => `${t}\nexport const cashIn = async (platform: Platform, userId: string): Promise<number> => pointsOf(platform, userId);\n`],
+      ]),
+      'a prediction achievement': plant(ACHIEVEMENTS, (t) => t.replace("  { id: 'quad.first-pixel',", "  { id: 'platform.oracle', group: 'platform', name: 'Oracle', description: 'Call ten matches right.', stat: 'predictionsRight', need: 10, tickets: 50, points: 10 },\n  { id: 'quad.first-pixel',")),
     };
     for (const [name, found] of Object.entries(mutations)) expect(found, name).not.toEqual([]);
     // Each plant rescans the whole tree: give it room on a busy runner.
   }, 60_000);
+});
+
+// PRIVACY.md says how long each kind of RPS data is kept and what account deletion does with it.
+export function privacyGaps(privacy: string): string[] {
+  const keep = /## 5\. How long we keep it([\s\S]*?)\n## 6/.exec(privacy)?.[1] ?? '';
+  const erase = /\*\*Delete your account:\*\*([\s\S]*?)\n- \*\*Questions/.exec(privacy)?.[1] ?? '';
+  const gaps: string[] = [];
+  for (const what of ['RPS tournaments', 'move log', 'RPS predictions']) if (!keep.includes(what)) gaps.push(`§5 has no retention rule for ${what}`);
+  if (!/RPS predictions/.test(erase)) gaps.push('account deletion does not delete RPS predictions');
+  if (!/RPS tournament results/.test(erase)) gaps.push('account deletion does not say RPS results stay');
+  return gaps;
+}
+
+describe('RPS data has a retention rule', () => {
+  const privacy = readFileSync(path.join(ROOT, 'docs', 'PRIVACY.md'), 'utf8');
+
+  it('names how long tournaments, match logs and predictions are kept, and what deleting an account does', () => {
+    expect(privacyGaps(privacy)).toEqual([]);
+    // Mutation check: without the RPS line in §5, or the predictions in the deletion list, it fails.
+    expect(privacyGaps(privacy.replace(/- \*\*RPS tournaments[\s\S]*?deleted with it\.\n/, ''))).not.toEqual([]);
+    expect(privacyGaps(privacy.replace('your RPS predictions, ', ''))).not.toEqual([]);
+  });
 });

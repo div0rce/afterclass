@@ -192,6 +192,9 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
   account. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
+- **RPS tournaments, your entries, each match's move log and the bracket:** permanently. They are the
+  record of results other players depend on, and a stored match is replayed from its log to check it.
+  **Your RPS predictions and their accuracy:** kept with your account, and deleted with it.
 - **"Looking for a guild":** only while it is on. Turning it off deletes it at once.
 - **The duo queue:** a place in it until you are paired, leave or time out (deleted within a minute
   of timing out, whether or not you come back); a pair for the 24-hour no-repeat window, then deleted.
@@ -244,7 +247,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   - cancel your Afterclass+ subscription at Stripe, so nothing renews;
   - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
     found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador
-    applications, your sponsor coupon codes, and your 18+ confirmation;
+    applications, your sponsor coupon codes, your RPS predictions, and your 18+ confirmation;
   - remove you from friends and your guild, take down your open market listings, and delete your
     "looking for a guild" flag and any place in the duo queue;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
@@ -253,7 +256,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 
   Some records stay, tied to that anonymous label instead of you, because they can't be deleted or other
   players depend on them: Quad pixels and the canvas archive (a shared artwork other people built on), your
-  ticket history, market sales, guild histories, event results, invite records, your text consent record (including its
+  ticket history, market sales, guild histories, event results, RPS tournament results and match logs, invite records, your text consent record (including its
   IP addresses), the stop list, and the moderation and staff logs. Workshop items you made stay in buyers'
   lockers unless staff hide them everywhere or refund the buyers.
 - **Questions or a copy of your data:** email **hello@afterclass.lol**.
