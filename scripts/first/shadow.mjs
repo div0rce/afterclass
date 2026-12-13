@@ -78,10 +78,19 @@ function perMinute(events, start, minutes) {
   return counts;
 }
 
-/** A campus-local hour per minute, looked up once an hour (zone offsets move in whole hours). */
+/**
+ * A campus-local hour per minute. Looked up at the first minute and at every UTC quarter hour after it:
+ * every zone offset is a whole number of quarter hours, so local hours (and offset changes) only turn
+ * there, wherever in the hour the archive starts.
+ */
 function hours(start, minutes, timeZone) {
   const out = new Uint8Array(minutes);
-  for (let m = 0; m < minutes; m += 60) out.fill(gameplay.localParts(start + m * MIN, timeZone).hour, m, Math.min(minutes, m + 60));
+  let hour = 0;
+  for (let m = 0; m < minutes; m += 1) {
+    const t = start + m * MIN;
+    if (m === 0 || t % (15 * MIN) === 0) hour = gameplay.localParts(t, timeZone).hour;
+    out[m] = hour;
+  }
   return out;
 }
 
@@ -112,13 +121,15 @@ export function detect(archive, thresholds = DEFAULT_THRESHOLDS, rules = gamepla
   const out = [];
   const last = { surge: -Infinity, stagnation: -Infinity };
 
-  // Contested plays, in order: a play over another player's cell painted within contestedWithinMin.
+  // Contested plays, in order: a play over another player's cell painted within contestedWithinMin. Who
+  // holds a cell follows every PixelPlaced, Burst cells included (as the board does); only plays count as contested.
   const top = new Map();
   const contested = [];
-  for (const e of plays(archive.events)) {
+  for (const e of archive.events) {
+    if (e.type !== 'PixelPlaced') continue;
     const key = e.y * width + e.x;
     const prev = top.get(key);
-    if (prev && prev.actor !== e.actor && e.at - prev.at <= t.contestedWithinMin * MIN) contested.push(e);
+    if ((e.burstOf ?? null) === null && prev && prev.actor !== e.actor && e.at - prev.at <= t.contestedWithinMin * MIN) contested.push(e);
     top.set(key, e);
   }
   let ci = 0;
@@ -375,5 +386,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const results = archives.map((a) => ({ seed: a.seed ?? null, events: a.events.length, ...run(a) }));
   const summary = summarize(results.map((r) => r.score), GATE, results.map((r) => r.chance));
   const planted = seeds ? { planted: plantedRead(archives, results) } : {};
-  console.log(JSON.stringify({ split: values.split ?? values.archive, synthetic: Boolean(seeds), archives: results.map((r) => ({ seed: r.seed, events: r.events, detections: r.detections.length })), ...summary, ...planted }, null, 2));
+  // A recorded archive prints its detections in full; a synthetic split (thousands) prints counts only.
+  const archivesOut = results.map((r) => ({ seed: r.seed, events: r.events, detections: seeds ? r.detections.length : r.detections }));
+  console.log(JSON.stringify({ split: values.split ?? values.archive, synthetic: Boolean(seeds), archives: archivesOut, ...summary, ...planted }, null, 2));
 }

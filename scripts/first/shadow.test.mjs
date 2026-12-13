@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gameplay } from './core.mjs';
@@ -62,6 +64,46 @@ test('battle: two players trading one square is called there; one player repaint
   assert.equal(b.length, 1);
   assert.ok(b[0].region.x >= 216 && b[0].region.y >= 216 && b[0].region.w <= 8, JSON.stringify(b[0].region));
   assert.deepEqual(detect(archive(120, () => 2, fight(80, 15, 2, 220, 220, ['a', 'a']))).filter((x) => x.kind === 'battle'), []);
+});
+
+test('quiet hours follow the local clock when an archive starts mid-hour', () => {
+  const a = archive(180, (m) => (m >= 155 ? 12 : 3));
+  const at = (iso) => {
+    const d = Date.parse(iso) - START;
+    return { ...a, start: a.start + d, end: a.end + d, events: a.events.map((e) => ({ ...e, at: e.at + d })) };
+  };
+  assert.equal(detect(at('2026-09-01T12:30:00Z')).filter((x) => x.kind === 'surge').length, 1, 'by day the step is a surge');
+  // From 22:30 the step lands at 01:05 UTC, inside the director's 01:00-08:00 quiet hours.
+  assert.deepEqual(detect(at('2026-09-01T22:30:00Z')).filter((x) => x.kind === 'surge'), []);
+});
+
+test('battle: ownership follows Burst cells; Burst cells alone are not contested plays', () => {
+  const cells = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 220 + (i % 3), y: 220 + Math.floor(i / 3) }));
+  const at = (m, s) => START + m * MIN + s * 1000;
+  // Each minute b bursts over three cells and a takes them back by hand, and a bursts over the other three and b takes those back.
+  const reclaim = [];
+  const burstsOnly = [];
+  for (let m = 80; m < 90; m += 1) {
+    cells.forEach((c, i) => {
+      const [burster, other] = i < 3 ? ['b', 'a'] : ['a', 'b'];
+      reclaim.push({ type: 'PixelPlaced', ...c, actor: burster, burstOf: `${burster}${m}`, at: at(m, i) }, { type: 'PixelPlaced', ...c, actor: other, burstOf: null, at: at(m, 20 + i) });
+      burstsOnly.push({ type: 'PixelPlaced', ...c, actor: (m + i) % 2 ? 'a' : 'b', burstOf: `x${m}`, at: at(m, i) });
+    });
+  }
+  assert.equal(detect(archive(120, () => 2, reclaim)).filter((x) => x.kind === 'battle').length, 1, 'taking back a Burst cell is contested');
+  assert.deepEqual(detect(archive(120, () => 2, burstsOnly)).filter((x) => x.kind === 'battle'), []);
+});
+
+test('command line: a recorded archive prints its detections in full', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'first-shadow-'));
+  const file = path.join(dir, 'term.json');
+  const a = archive(180, (m) => (m >= 120 ? 12 : 3));
+  writeFileSync(file, JSON.stringify({ timeZone: a.timeZone, width: a.width, height: a.height, events: a.events, staffNotes: [] }));
+  const r = spawnSync(process.execPath, [path.join(root, 'scripts/first/shadow.mjs'), '--archive', file], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const [out] = JSON.parse(r.stdout).archives;
+  assert.ok(Array.isArray(out.detections) && out.detections.length > 0);
+  for (const d of out.detections) assert.deepEqual(Object.keys(d).sort(), ['confidence', 'kind', 'region', 'start']);
 });
 
 test('battle: two players each repainting their own half of a square is no battle', () => {
