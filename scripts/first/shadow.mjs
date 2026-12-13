@@ -11,8 +11,9 @@
 // signal FIRST reads from bot churn → battle (players overwriting each other in one square).
 //
 // Ground truth: the real director (`@quad/core` gameplay.directorDecision, DEFAULT_RULES) replayed over
-// the archive minute by minute, and staff notes in the archive. A detection counts when it comes at or
-// before the trigger it answers.
+// the archive minute by minute, and staff notes in the archive. A detection counts when it comes at least
+// a minute before the trigger it answers (the same minute is not "before"), and precision is read against
+// chance: the same detections moved to the same time of day on other days.
 //
 //   node scripts/first/shadow.mjs --split train|heldout     synthetic archives by seed (term-archive.mjs)
 //   node scripts/first/shadow.mjs --archive <file.json>     a recorded archive (pixel_events export)
@@ -25,12 +26,22 @@ import { termArchive } from './term-archive.mjs';
 const MIN = 60_000;
 export const KINDS = ['battle', 'surge', 'stagnation'];
 
-/** The split, by seed. Detector thresholds were set on TRAIN only; HELDOUT is scored once against the registered gate. */
+/** The split, by seed. Detector thresholds were set on TRAIN only. Nothing in code stops HELDOUT being run more than once: that it is read once per registered gate is a rule kept by commit order (docs/FIRST.md §5). */
 export const TRAIN_SEEDS = [16001, 16002, 16003, 16004, 16005];
 export const HELDOUT_SEEDS = [16101, 16102, 16103, 16104, 16105];
 
-/** F-01's gate as registered in docs/EXPERIMENTS.md, per kind: precision and median lead (minutes) at least these. */
-export const GATE = { battle: { precision: 0.7, leadMin: 5 }, surge: { precision: 0.6, leadMin: 2 }, stagnation: { precision: 0.6, leadMin: 2 } };
+/**
+ * F-01's gate as registered (amended 2026-12-13) in docs/EXPERIMENTS.md, per kind: precision and median
+ * lead (minutes) at least these, and precision at least `overChance` above the chance precision.
+ */
+export const GATE = {
+  battle: { precision: 0.7, leadMin: 5, overChance: 0.15 },
+  surge: { precision: 0.6, leadMin: 2, overChance: 0.15 },
+  stagnation: { precision: 0.6, leadMin: 2, overChance: 0.15 },
+};
+
+/** Chance: each detection moved this many days (same time of day, so the campus clock and quiet hours hold). */
+export const CHANCE_SHIFT_DAYS = [-3, -2, -1, 1, 2, 3];
 
 /**
  * Detector thresholds. PROVISIONAL E0, as FIRST's `RegimeThresholds`: set by hand on the train split,
@@ -226,9 +237,10 @@ export function truth(archive, rules = gameplay.DEFAULT_RULES) {
 
 /**
  * Score detections against truth, per kind. A detection is a hit when an unmatched trigger of its kind
- * starts 0 to `horizonMin` minutes after it (a battle's region must also overlap the note's, within 4
- * cells); each trigger answers one detection. Lead = trigger start - detection start. A detection after
- * its trigger already started is `late`: counted, and not a hit.
+ * starts 1 to `horizonMin` minutes after it (a battle's region must also overlap the note's, within 4
+ * cells); each trigger answers one detection. Lead = trigger start - detection start, so at least 1: a
+ * trigger in the same minute was not preceded. A detection in or after its trigger's first minute is
+ * `late`: counted, and not a hit.
  */
 export function score(detections, triggers, { horizonMin = 30 } = {}) {
   const per = {};
@@ -240,13 +252,32 @@ export function score(detections, triggers, { horizonMin = 30 } = {}) {
     let late = 0;
     const near = (d, t) => kind !== 'battle' || !t.region || overlaps(d.region, t.region, 4);
     for (const d of ds) {
-      const i = ts.findIndex((t, k) => !used.has(k) && near(d, t) && t.start >= d.start && t.start - d.start <= horizonMin * MIN);
+      const i = ts.findIndex((t, k) => !used.has(k) && near(d, t) && t.start > d.start && t.start - d.start <= horizonMin * MIN);
       if (i >= 0) {
         used.add(i);
         leads.push((ts[i].start - d.start) / MIN);
-      } else if (ts.some((t) => near(d, t) && t.start < d.start && d.start <= Math.max(t.end, t.start + horizonMin * MIN))) late += 1;
+      } else if (ts.some((t) => near(d, t) && t.start <= d.start && d.start <= Math.max(t.end, t.start + horizonMin * MIN))) late += 1;
     }
     per[kind] = { detections: ds.length, triggers: ts.length, hits: leads.length, late, leads };
+  }
+  return per;
+}
+
+/**
+ * The chance score: the same detections moved to the same time of day `CHANCE_SHIFT_DAYS` away (those that
+ * fall outside the archive dropped), each shift scored on its own against the same triggers, then pooled.
+ * With dense triggers a detection at a random time often finds one within the horizon; this is that rate.
+ */
+export function chanceScore(detections, triggers, { start, end }, opts) {
+  const per = {};
+  for (const k of KINDS) per[k] = { detections: 0, hits: 0 };
+  for (const days of CHANCE_SHIFT_DAYS) {
+    const moved = detections.map((d) => ({ ...d, start: d.start + days * 1440 * MIN })).filter((d) => d.start >= start && d.start < end);
+    const s = score(moved, triggers, opts);
+    for (const k of KINDS) {
+      per[k].detections += s[k].detections;
+      per[k].hits += s[k].hits;
+    }
   }
   return per;
 }
@@ -257,8 +288,11 @@ const median = (xs) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-/** Pool per-archive scores into one row per kind: precision, recall, median lead, and whether it passes `gate`. */
-export function summarize(scores, gate = GATE) {
+/**
+ * Pool per-archive scores (and their chance scores) into one row per kind: precision, chance precision,
+ * recall, median lead, and whether it passes `gate`. A gate with `overChance` cannot pass without chance scores.
+ */
+export function summarize(scores, gate = GATE, chances = []) {
   const out = {};
   for (const kind of KINDS) {
     const rows = scores.map((s) => s[kind]);
@@ -268,14 +302,18 @@ export function summarize(scores, gate = GATE) {
     const leads = rows.flatMap((r) => r.leads);
     const precision = detections ? hits / detections : null;
     const leadMedianMin = median(leads);
+    const cd = chances.reduce((n, c) => n + c[kind].detections, 0);
+    const chancePrecision = cd ? chances.reduce((n, c) => n + c[kind].hits, 0) / cd : null;
     const g = gate?.[kind] ?? null;
-    const met = g === null ? null : precision !== null && leadMedianMin !== null && precision >= g.precision && leadMedianMin >= g.leadMin;
+    const overChance = g?.overChance === undefined || (chancePrecision !== null && precision !== null && precision >= chancePrecision + g.overChance);
+    const met = g === null ? null : precision !== null && leadMedianMin !== null && precision >= g.precision && leadMedianMin >= g.leadMin && overChance;
     out[kind] = {
       detections,
       triggers,
       hits,
       late: rows.reduce((n, r) => n + r.late, 0),
       precision: precision === null ? null : Number(precision.toFixed(3)),
+      chancePrecision: chancePrecision === null ? null : Number(chancePrecision.toFixed(3)),
       recall: triggers ? Number((hits / triggers).toFixed(3)) : null,
       leadMedianMin,
       gate: g,
@@ -315,7 +353,8 @@ export function plantedRead(archives, results) {
 /** One archive end to end. */
 export function run(archive, thresholds = DEFAULT_THRESHOLDS) {
   const detections = detect(archive, thresholds);
-  return { detections, score: score(detections, truth(archive)) };
+  const triggers = truth(archive);
+  return { detections, score: score(detections, triggers), chance: chanceScore(detections, triggers, archive) };
 }
 
 /** A recorded archive from disk: { timeZone, width, height, events: [{ seq, type, x, y, actor, burstOf, at | createdAt }], staffNotes? }. */
@@ -332,13 +371,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error('usage: shadow.mjs --split train|heldout | --archive <file.json>');
     process.exit(2);
   }
-  if (values.split === 'heldout' && !GATE) {
-    console.error('refusing the held-out split: register the gate in docs/EXPERIMENTS.md (F-01) and in GATE first');
-    process.exit(2);
-  }
   const archives = seeds ? seeds.map((s) => termArchive(s)) : [loadArchive(values.archive)];
   const results = archives.map((a) => ({ seed: a.seed ?? null, events: a.events.length, ...run(a) }));
-  const summary = summarize(results.map((r) => r.score));
+  const summary = summarize(results.map((r) => r.score), GATE, results.map((r) => r.chance));
   const planted = seeds ? { planted: plantedRead(archives, results) } : {};
   console.log(JSON.stringify({ split: values.split ?? values.archive, synthetic: Boolean(seeds), archives: results.map((r) => ({ seed: r.seed, events: r.events, detections: r.detections.length })), ...summary, ...planted }, null, 2));
 }

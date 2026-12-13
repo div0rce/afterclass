@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gameplay } from './core.mjs';
-import { DEFAULT_THRESHOLDS, GATE, HELDOUT_SEEDS, TRAIN_SEEDS, detect, directorTriggers, score, summarize, truth } from './shadow.mjs';
+import { CHANCE_SHIFT_DAYS, DEFAULT_THRESHOLDS, GATE, HELDOUT_SEEDS, TRAIN_SEEDS, chanceScore, detect, directorTriggers, score, summarize, truth } from './shadow.mjs';
 import { termArchive } from './term-archive.mjs';
 
 const MIN = 60_000;
@@ -38,7 +38,7 @@ test('surge: a step to 4x is called, and before the real director calls the same
   assert.equal(d.length, 1);
   const [trigger] = directorTriggers(a).filter((t) => t.kind === 'surge');
   assert.ok(trigger, 'the director calls the step busy');
-  assert.ok(d[0].start <= trigger.start, `detection ${(d[0].start - START) / MIN} after trigger ${(trigger.start - START) / MIN}`);
+  assert.ok(d[0].start < trigger.start, `detection ${(d[0].start - START) / MIN} after trigger ${(trigger.start - START) / MIN}`);
   assert.ok(d[0].confidence > 0 && d[0].confidence <= 1);
 });
 
@@ -118,6 +118,7 @@ test('scorer: hits, lead, late and one trigger per detection, by hand', () => {
     { kind: 'surge', region: sq, start: at(12), confidence: 1 }, // the trigger is taken: miss
     { kind: 'surge', region: sq, start: at(100), confidence: 1 }, // nothing within 30 minutes: miss
     { kind: 'stagnation', region: sq, start: at(55), confidence: 1 }, // after its trigger started: late
+    { kind: 'stagnation', region: sq, start: at(300), confidence: 1 }, // same minute as its trigger: not before it, late
     { kind: 'battle', region: { x: 100, y: 100, w: 8, h: 8 }, start: at(205), confidence: 1 }, // wrong place: miss, though first in line
     { kind: 'battle', region: sq, start: at(200), confidence: 1 }, // hit, lead 10
   ];
@@ -125,11 +126,12 @@ test('scorer: hits, lead, late and one trigger per detection, by hand', () => {
     { kind: 'surge', start: at(14), end: at(20) },
     { kind: 'surge', start: at(140), end: at(150) },
     { kind: 'stagnation', start: at(50), end: at(60) },
+    { kind: 'stagnation', start: at(300), end: at(305) },
     { kind: 'battle', start: at(210), end: at(210), region: { x: 12, y: 12, w: 4, h: 4 } },
   ];
   const s = score(detections, triggers);
   assert.deepEqual(s.surge, { detections: 3, triggers: 2, hits: 1, late: 0, leads: [4] });
-  assert.deepEqual(s.stagnation, { detections: 1, triggers: 1, hits: 0, late: 1, leads: [] });
+  assert.deepEqual(s.stagnation, { detections: 2, triggers: 2, hits: 0, late: 2, leads: [] });
   assert.deepEqual(s.battle, { detections: 2, triggers: 1, hits: 1, late: 0, leads: [10] });
   const g = { battle: { precision: 0.5, leadMin: 10 }, surge: { precision: 0.3, leadMin: 4 }, stagnation: { precision: 0, leadMin: 0 } };
   const sum = summarize([s], g);
@@ -144,10 +146,37 @@ test('scorer: hits, lead, late and one trigger per detection, by hand', () => {
   assert.equal(summarize([s], { ...g, surge: { precision: 0.3, leadMin: 4.5 } }).kinds.surge.met, false);
 });
 
+test('chance: detections moved whole days are scored per shift and pooled; a gate with a margin needs precision above it', () => {
+  assert.deepEqual(CHANCE_SHIFT_DAYS, [-3, -2, -1, 1, 2, 3]);
+  const day = 1440 * MIN;
+  const span = { start: START, end: START + 7 * day };
+  const at = (d, m) => START + d * day + m * MIN;
+  const sq = { x: 0, y: 0, w: 8, h: 8 };
+  // A trigger at 12:10 every day: a detection at 12:00 on day 3 finds one on every shifted day too.
+  const daily = Array.from({ length: 7 }, (_, d) => ({ kind: 'stagnation', start: at(d, 130), end: at(d, 140) }));
+  const det = [{ kind: 'stagnation', region: sq, start: at(3, 120), confidence: 1 }];
+  assert.deepEqual(chanceScore(det, daily, span).stagnation, { detections: 6, hits: 6 });
+  // One trigger only on day 3: every shifted copy misses; copies outside the archive are dropped.
+  const once = [{ kind: 'stagnation', start: at(3, 130), end: at(3, 140) }];
+  assert.deepEqual(chanceScore(det, once, span).stagnation, { detections: 6, hits: 0 });
+  assert.deepEqual(chanceScore([{ ...det[0], start: at(0, 120) }], once, span).stagnation, { detections: 3, hits: 1 }, 'days -3..-1 fall before the archive; +3 lands on the trigger');
+  const g = { battle: { precision: 0, leadMin: 0, overChance: 0.15 }, surge: { precision: 0, leadMin: 0, overChance: 0.15 }, stagnation: { precision: 0.5, leadMin: 1, overChance: 0.15 } };
+  const real = score(det, daily);
+  assert.equal(real.stagnation.hits, 1);
+  const noise = summarize([real], g, [chanceScore(det, daily, span)]);
+  assert.equal(noise.kinds.stagnation.precision, 1);
+  assert.equal(noise.kinds.stagnation.chancePrecision, 1);
+  assert.equal(noise.kinds.stagnation.met, false, 'precision 1 is no better than chance 1');
+  assert.equal(summarize([real], g, [chanceScore(det, once, span)]).kinds.stagnation.met, true);
+  assert.equal(summarize([real], g).kinds.stagnation.met, false, 'no chance read: a margin gate cannot pass');
+  assert.equal(summarize([real], { ...g, stagnation: { precision: 0.5, leadMin: 1 } }).kinds.stagnation.met, true, 'no margin in the gate: chance is not asked');
+});
+
 test('reproducible: the same seed gives the same archive and the same scores; another seed does not', () => {
   const digest = (seed) => {
     const a = termArchive(seed, { days: 14 });
-    const s = score(detect(a), truth(a));
+    const d = detect(a);
+    const s = { score: score(d, truth(a)), chance: chanceScore(d, truth(a), a) };
     return createHash('sha256').update(JSON.stringify({ e: a.events, n: a.staffNotes, s })).digest('hex');
   };
   assert.equal(digest(TRAIN_SEEDS[1]), digest(TRAIN_SEEDS[1]));
@@ -163,7 +192,7 @@ test('the gate in code is the one registered as F-01 in docs/EXPERIMENTS.md', ()
   const row = readFileSync(path.join(root, 'docs/EXPERIMENTS.md'), 'utf8').split('\n').find((l) => l.startsWith('| F-01 |'));
   assert.ok(row, 'F-01 is registered');
   assert.ok(GATE, 'GATE is set');
-  for (const [kind, g] of Object.entries(GATE)) assert.ok(row.includes(`${kind}: precision at least ${g.precision} and median lead at least ${g.leadMin} minutes`), kind);
+  for (const [kind, g] of Object.entries(GATE)) assert.ok(row.includes(`${kind}: precision at least ${g.precision}, at least ${g.overChance} above chance, and median lead at least ${g.leadMin} minutes`), kind);
 });
 
 test('offline only: no app or package imports the shadow, and the shadow imports nothing from apps/', () => {
