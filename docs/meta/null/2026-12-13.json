@@ -1166,7 +1166,7 @@
       "id": "first-shadow",
       "kind": "integration",
       "decision": "test",
-      "because": "FIRST's threshold-ladder detection, ported as an offline script with no runtime link (ADR-0026). F-01 passed on the synthetic held-out split, but on the planted developments it shows no lead over the director, so no sidecar link is proposed; F-01 is read again, unchanged, on the first real term archive. Nothing reads its output at runtime, so it costs nothing while it waits.",
+      "because": "FIRST's threshold-ladder detection, ported as an offline script with no runtime link (ADR-0026). On the synthetic held-out split F-01 is not met once same-minute hits stop counting and chance is read (surge under the gate, stagnation at chance), so no sidecar link is proposed; F-01 is read again on the first real term archive. Nothing reads its output at runtime, so it costs nothing while it waits.",
       "evidence": [
         {
           "experiment": "F-01"
@@ -1192,7 +1192,7 @@
       "experiments": [
         "F-01"
       ],
-      "baseline": "The director's own busy and quiet calls and staff notes, on the same archive: a detection counts only when it comes at or before them.",
+      "baseline": "The director's own busy and quiet calls and staff notes, on the same archive: a detection counts only when it comes at least a minute before them, and precision must beat the same detections moved whole days by 0.15.",
       "deployed": null
     }
   ]
