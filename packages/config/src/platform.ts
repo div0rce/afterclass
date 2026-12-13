@@ -34,6 +34,8 @@ export interface GameSeed {
    * live window is shown instead (docs/GAMEPLAY.md "Live counts and live windows"). Default 1.
    */
   readonly minPlayers?: number;
+  /** A game played on the platform root at this path (RPS: '/rps'), not on a subdomain of its own. */
+  readonly path?: string;
   /** When players are asked to come at once, in campus time. */
   readonly liveWindows?: readonly platform.LiveWindowRule[];
 }
@@ -45,7 +47,7 @@ const SCHOOL_NIGHTS = [0, 1, 2, 3, 4];
 // platform (accounts, tickets, friends, guilds, referrals) changes.
 export const GAMES: readonly GameSeed[] = [
   { id: 'quad', slug: 'quad', name: 'QUAD', tagline: 'One campus. One canvas.', week: 1, enabled: true, tutorialVersion: 1, minPlayers: 5, liveWindows: [{ days: SCHOOL_NIGHTS, startHour: 21, endHour: 22 }] },
-  { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2 },
+  { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2, path: '/rps' },
   { id: 'sixdegrees', slug: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', week: 3 },
   { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
   { id: 'hitman', slug: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', week: 5 },

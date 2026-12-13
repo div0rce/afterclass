@@ -18,6 +18,7 @@ import { plus } from './plus.js';
 import { progress } from './progress.js';
 import { releases } from './releases.js';
 import { rivals } from './rivals.js';
+import { rps } from './rps.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
 import { social } from './social.js';
@@ -47,6 +48,7 @@ export function createPlatformRepository(db: Db) {
     progress: progress(db),
     releases: releases(db),
     rivals: rivals(db),
+    rps: rps(db),
     schools: schools(db),
     scores: scores(db),
     social: social(db),
@@ -64,6 +66,7 @@ export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { ReleaseRecipient } from './releases.js';
+export type { RpsChanges, RpsEntryRow, RpsMatchRow, RpsRepository, RpsTournamentRow } from './rps.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { ChangedCellRow, DecisionCount, NewDecision } from './decisions.js';
 export type { ArmReturn, NewExposure, OfferArmRow } from './experiments.js';

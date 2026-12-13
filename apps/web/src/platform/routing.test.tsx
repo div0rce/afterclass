@@ -118,9 +118,9 @@ describe('Landing', () => {
 
   it('features the next game with its cover once it is enabled and released', () => {
     const html = render(WEEK1 + 7 * DAY + 1, games.map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g)));
-    expect(html).toContain('<a href="https://rps.afterclass.lol" class="ac-play">Play now</a>');
+    expect(html).toContain('<a href="https://afterclass.lol/rps" class="ac-play">Play now</a>');
     expect(html).not.toContain('<canvas');
-    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://rps.afterclass.lol']));
+    expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol', 'https://afterclass.lol/rps']));
   });
 
   it('sets dark type on a featured game whose color is light', () => {

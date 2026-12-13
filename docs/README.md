@@ -36,6 +36,7 @@ The games and the player-facing systems around them.
 - [RETENTION.md](RETENTION.md): Streaks, Freezes, Dailies and the Comeback Bonus
 - [ECONOMY.md](ECONOMY.md): The Ticket Economy
 - [EVENTS.md](EVENTS.md): Events
+- [RPS.md](RPS.md): RPS (brackets, spectating, free predictions)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
 - [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue
@@ -119,3 +120,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0024-cherry-meta-v0.md](adr/0024-cherry-meta-v0.md): ADR-0024: Cherry Meta v0, Coverage, Leakage and Opportunity Registers
 - [0025-cherry-null-review.md](adr/0025-cherry-null-review.md): ADR-0025: Cherry Null, a Recurring Review that Removes or Justifies Every Live Feature
 - [0026-first-shadow.md](adr/0026-first-shadow.md): ADR-0026: FIRST in Shadow on Quad Activity, Offline, with No Sidecar Link Yet
+- [0027-rps-prediction-points.md](adr/0027-rps-prediction-points.md): ADR-0027: RPS Prediction Points Have No Value

@@ -48,6 +48,11 @@ describe('loadGames', () => {
     expect(loadGames(env).map((g) => g.url)).toContain('https://sixdegrees.afterclass.lol');
   });
 
+  it('links a game played on the platform root (RPS) to its page there, not a subdomain', () => {
+    expect(loadGames(env).find((g) => g.id === 'rps')?.url).toBe('https://afterclass.lol/rps');
+    expect(loadGames(env, (slug) => `http://${slug}.afterclass.localhost:3000`, 'http://afterclass.localhost:3000').find((g) => g.id === 'rps')?.url).toBe('http://afterclass.localhost:3000/rps');
+  });
+
   it('treats an empty platform host as unset', () => {
     expect(loadGames({ AFTERCLASS_PLATFORM_HOST: '  ' })[0]?.url).toBe('https://quad.afterclass.lol');
   });

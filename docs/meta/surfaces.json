@@ -230,6 +230,25 @@
       "note": "Platform homepage. Signed in, it is also where the what-next card decides (ADR-0021)."
     },
     {
+      "id": "rps",
+      "kind": "page",
+      "route": "/rps",
+      "file": "apps/web/src/app/(platform)/rps/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "RPS tournaments and the viewer's own prediction record (docs/RPS.md). Shut until RPS is released."
+    },
+    {
+      "id": "rps.tournament",
+      "kind": "page",
+      "route": "/rps/[id]",
+      "file": "apps/web/src/app/(platform)/rps/[id]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "achievements",
       "kind": "page",
       "route": "/achievements",

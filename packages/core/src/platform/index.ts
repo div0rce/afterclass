@@ -7,6 +7,7 @@ import type { Prestige } from './catalogue.js';
 import type { Role } from '../domain/identity.js';
 import type { TenantConfig } from '../tenant/index.js';
 import type { Paginated } from '../dto/index.js';
+import type { PredictionRecord } from '../rps/index.js';
 
 /** How a player appears anywhere on the platform: name plus the cosmetics they have equipped. */
 export interface PlayerCard {
@@ -280,6 +281,8 @@ export interface PlayerProfile {
     readonly points: number;
     readonly recent: ReadonlyArray<{ readonly id: string; readonly name: string; readonly at: string }>;
   };
+  /** RPS prediction accuracy (docs/RPS.md §7). On your own profile only; points have no value (ADR-0027). */
+  readonly predictions?: PredictionRecord;
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------
@@ -1247,3 +1250,4 @@ export * from './pairing.js';
 export * from './decisions.js';
 export * from './pulse.js';
 export * from './offers.js';
+export * from './bracket.js';
