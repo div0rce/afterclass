@@ -29,6 +29,8 @@ import type { ChangedCellRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount } from './http.js';
 import { moneyOpen } from './money-gates.js';
+import { plusPrice } from './plus.js';
+import { storeOnSale, storeView } from './store.js';
 import { campusDay } from './sponsors.js';
 
 const DAY_MS = 86_400_000;
@@ -58,8 +60,10 @@ export async function observe(
     repo.plus.isPlus(account.userId, now),
     repo.plus.billing(account.userId),
     repo.plus.attestedAt(account.userId),
-    payments ? moneyOpen(platform, 'plus') : false,
-    payments?.prices && Object.keys(payments.prices).length > 0 ? moneyOpen(platform, 'store') : false,
+    // Open means what the linked page will say: /plus with a price read from Stripe, /store with
+    // something this player can buy right now. Otherwise the card would link to a page saying it is not.
+    payments ? moneyOpen(platform, 'plus').then(async (open) => open && (await plusPrice(platform)) !== null) : false,
+    payments ? moneyOpen(platform, 'store').then(async (open) => open && storeOnSale(await storeView(platform, account.userId))) : false,
   ]);
   // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
   const sponsor = slotShown ? null : await sponsorOffer(platform, account.tenantId, now, member);

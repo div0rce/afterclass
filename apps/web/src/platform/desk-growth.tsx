@@ -276,7 +276,7 @@ export function GrowthDesk(): ReactElement {
               {data.offers.length > 0 ? (
                 <Section title="Offers: bandit against rotation (O-01)">
                   <Table
-                    head={['Arm', 'Players', 'Offers closed', 'Followed, of closed', 'Day 7 due', 'Back on day 7']}
+                    head={['Arm', 'Players', 'Player-days closed', 'Followed, of closed', 'Day 7 due', 'Back on day 7']}
                     rows={data.offers.map((r) => ({
                       key: r.arm,
                       cells: [
@@ -293,7 +293,7 @@ export function GrowthDesk(): ReactElement {
                   />
                   <p className="ac-dim ac-small">
                     Players who attested 18 or older at checkout and were shown an offer, split by a fixed hash of their account (ADR-0023); everyone else gets rotation and is left out of this read. Registered
-                    metric: offers followed within 24 hours, of those closed. Guardrail: back on day 7 after the first offer shown. The bandit is kept only if it beats rotation with no drop on day 7. Read
+                    metric: player-days with an offer followed within 24 hours, of player-days with an offer closed (a player counts once a day, however often they reload). Guardrail: back on day 7 after the first offer shown. The bandit is kept only if it beats rotation with no drop on day 7. Read
                     once, on the registered date; ranges that overlap are not separated. Load-test accounts are left out.
                   </p>
                 </Section>

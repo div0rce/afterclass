@@ -47,11 +47,9 @@ const storeItem = (i: ItemRow): contracts.StoreItem => ({
   id: i.id, name: i.name, rarity: i.rarity, art: i.art as art.ItemArt, ...(i.description ? { description: i.description } : {}),
 });
 
-export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
+/** The store's reads, kept per platform so the Stripe price cache is shared by the route and the homepage offer. */
+function makeReader(platform: Platform) {
   const { repo, rewards, payments } = platform;
-  const read = { preHandler: platform.limit('store', 60, 60) };
-  const go = { preHandler: platform.limit('store-go', 10, 600) };
-
   // Prices are Stripe's, read from Stripe and kept ten minutes each.
   const cache = new Map<string, { price: contracts.Money | null; at: number }>();
   async function priceOf(key: string): Promise<contracts.Money | null> {
@@ -111,39 +109,68 @@ export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
     };
   }
 
+  /** What this player sees on `/store`: every price from Stripe, every count and stock from Postgres. */
+  async function view(userId: string): Promise<contracts.StoreResponse> {
+    const mine = await repo.catalogue.mine(userId);
+    // A pending purchase is not bought: the player can still resume (or let lapse) its checkout.
+    const bought = mine.has('starter') && mine.get('starter')?.status !== 'pending';
+    const starterPending = mine.get('starter')?.status === 'pending';
+    // A closed money gate (ADR-0020): nothing shows a price, so nothing shows a Buy button. What was
+    // bought, and the free track, are unchanged.
+    const selling = await moneyOpen(platform, 'store');
+    const [season, starterPrice, item, owned] = await Promise.all([
+      seasonView(userId, mine, selling),
+      bought || !selling ? null : priceOf('starter'),
+      starterItem(),
+      repo.economy.inventory(userId),
+    ]);
+    const has = new Set(owned.map((o) => o.id));
+    const drops: Array<contracts.StoreResponse['drops'][number]> = [];
+    for (const id of selling ? DROPS : []) {
+      const [row, price] = await Promise.all([repo.economy.getItem(id), priceOf(`drop:${id}`)]);
+      if (!row || !price || row.status !== 'active' || row.maxSupply === null) continue;
+      drops.push({
+        item: storeItem(row), price, left: Math.max(0, row.maxSupply - row.sold), of: row.maxSupply, owned: has.has(id), pending: mine.get(`drop:${id}`)?.status === 'pending',
+      });
+    }
+    return {
+      season,
+      starter: item && (starterPrice || bought)
+        ? { price: starterPrice, tickets: rewards.starter.tickets, item: storeItem(item), shopPrice: item.price ?? 0, worth: rewards.starter.tickets + (item.price ?? 0), bought, pending: starterPending }
+        : null,
+      drops,
+    };
+  }
+
+  return { priceOf, starterItem, view };
+}
+
+const readers = new WeakMap<Platform, ReturnType<typeof makeReader>>();
+function readerFor(platform: Platform): ReturnType<typeof makeReader> {
+  let r = readers.get(platform);
+  if (!r) readers.set(platform, (r = makeReader(platform)));
+  return r;
+}
+
+/** `/store` as this player would see it. */
+export const storeView = (platform: Platform, userId: string): Promise<contracts.StoreResponse> => readerFor(platform).view(userId);
+
+/** Something on `/store` this player can buy (or resume) right now: what the homepage store offer promises (ADR-0023). */
+export function storeOnSale(v: contracts.StoreResponse): boolean {
+  return !!v.starter?.price || !!v.season?.pass.price || v.drops.some((d) => !d.owned && (d.pending || d.left > 0));
+}
+
+export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
+  const { repo, rewards, payments } = platform;
+  const read = { preHandler: platform.limit('store', 60, 60) };
+  const go = { preHandler: platform.limit('store-go', 10, 600) };
+  const { priceOf, starterItem, view } = readerFor(platform);
+
   return async (app) => {
     app.get('/api/v1/store', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      const mine = await repo.catalogue.mine(account.userId);
-      // A pending purchase is not bought: the player can still resume (or let lapse) its checkout.
-      const bought = mine.has('starter') && mine.get('starter')?.status !== 'pending';
-      const starterPending = mine.get('starter')?.status === 'pending';
-      // A closed money gate (ADR-0020): nothing shows a price, so nothing shows a Buy button. What was
-      // bought, and the free track, are unchanged.
-      const selling = await moneyOpen(platform, 'store');
-      const [season, starterPrice, item, owned] = await Promise.all([
-        seasonView(account.userId, mine, selling),
-        bought || !selling ? null : priceOf('starter'),
-        starterItem(),
-        repo.economy.inventory(account.userId),
-      ]);
-      const has = new Set(owned.map((o) => o.id));
-      const drops: Array<contracts.StoreResponse['drops'][number]> = [];
-      for (const id of selling ? DROPS : []) {
-        const [row, price] = await Promise.all([repo.economy.getItem(id), priceOf(`drop:${id}`)]);
-        if (!row || !price || row.status !== 'active' || row.maxSupply === null) continue;
-        drops.push({
-          item: storeItem(row), price, left: Math.max(0, row.maxSupply - row.sold), of: row.maxSupply, owned: has.has(id), pending: mine.get(`drop:${id}`)?.status === 'pending',
-        });
-      }
-      const response: contracts.StoreResponse = {
-        season,
-        starter: item && (starterPrice || bought)
-          ? { price: starterPrice, tickets: rewards.starter.tickets, item: storeItem(item), shopPrice: item.price ?? 0, worth: rewards.starter.tickets + (item.price ?? 0), bought, pending: starterPending }
-          : null,
-        drops,
-      };
+      const response = await view(account.userId);
       noStore(reply);
       return reply.send(response);
     });

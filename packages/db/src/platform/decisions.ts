@@ -124,12 +124,18 @@ export function decisions(db: Db) {
    * What O-01's bandit learns from (ADR-0023): per offer, the closed decisions the bandit itself chose at
    * this campus and how many were followed. Real players' attributed outcomes only: an open decision, a
    * load-test account, a decision by rotation and a player outside the experiment teach it nothing.
+   * The unit is the player-day: however often one player reloads or follows an offer in a UTC day, it
+   * counts once closed and at most once followed, so no single player steers the campus's counts.
    */
   async function offerStats(input: { tenantId: string; policy: string }): Promise<Array<{ action: string; closed: number; acted: number }>> {
     return db.$queryRaw<Array<{ action: string; closed: number; acted: number }>>`
-      SELECT action, count(*)::int AS closed, count(*) FILTER (WHERE outcome = 'acted')::int AS acted
-      FROM decisions
-      WHERE tenant_id = ${input.tenantId} AND policy = ${input.policy} AND outcome IS NOT NULL AND ${realPlayer('user_id')}
+      SELECT action, count(*)::int AS closed, count(*) FILTER (WHERE acted)::int AS acted
+      FROM (
+        SELECT action, user_id, created_at::date AS day, bool_or(outcome = 'acted') AS acted
+        FROM decisions
+        WHERE tenant_id = ${input.tenantId} AND policy = ${input.policy} AND outcome IS NOT NULL AND ${realPlayer('user_id')}
+        GROUP BY action, user_id, day
+      ) player_days
       GROUP BY action ORDER BY action`;
   }
 

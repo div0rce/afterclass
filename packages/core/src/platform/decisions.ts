@@ -52,9 +52,9 @@ export interface DecisionContext {
    */
   readonly pulse?: readonly PulseRegion[];
   readonly sponsor: SponsorOffer | null;
-  /** Afterclass+ can be offered: its money gate is open, checkout is configured, and the player is not a member or mid-billing. */
+  /** Afterclass+ can be offered: its money gate is open, its price reads from Stripe (as /plus needs to show itself open), and the player is not a member or mid-billing. */
   readonly plus?: boolean;
-  /** The store can be offered: its money gate is open and checkout has a catalogue price. */
+  /** The store can be offered: its money gate is open and /store has something this player can buy or resume right now. */
   readonly store?: boolean;
   /** How to pick among eligible offers (ADR-0023): rotation, or O-01's bandit. Absent: the first in rotation order. */
   readonly offers?: OfferPolicy;

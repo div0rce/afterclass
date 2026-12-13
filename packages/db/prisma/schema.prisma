@@ -646,6 +646,7 @@ model Decision {
 
   @@index([userId, createdAt])
   @@index([createdAt])
+  @@index([tenantId, policy])
   @@map("decisions")
 }
 

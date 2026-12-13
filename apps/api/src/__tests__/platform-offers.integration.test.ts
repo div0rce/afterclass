@@ -5,7 +5,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
 import type { Payments } from '../platform/platform.js';
-import type { StripeClient } from '../platform/stripe.js';
+import type { StripeClient, StripePrice } from '../platform/stripe.js';
+import { CATALOG } from '../platform/catalog.js';
 import { TENANT_ID, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2026-12-10T15:00:00.000Z';
@@ -15,8 +16,11 @@ const DAY = 24 * HOUR;
 let world: World;
 let named = 0;
 
-// observe() never calls Stripe: checkout configured is enough for an offer to be eligible.
-const payments: Payments = { stripe: {} as StripeClient, priceId: 'price_plus_monthly', webhookSecret: 'whsec_test', prices: { starter: 'price_starter' } };
+// An offer is eligible only when the page it links to says it is open: /plus with a price read from
+// Stripe, /store with something for sale. Prices are set before a test's first read (they are cached).
+let prices: Record<string, StripePrice | null>;
+const stripe = { getPrice: async (id: string) => prices[id] ?? null } as unknown as StripeClient;
+const payments: Payments = { stripe, priceId: 'price_plus_monthly', webhookSecret: 'whsec_test', prices: { starter: 'price_starter' } };
 // `{ quad: false }`: the page has no Quad link, so only offers (or nothing) can stand.
 const next = (p: Player, body: Record<string, unknown> = { quad: false }) => call<platform.NextResponse>(world, p, 'POST', '/api/v1/next', body);
 const act = (p: Player, id: string) => call(world, p, 'POST', `/api/v1/next/${encodeURIComponent(id)}/acted`, {});
@@ -43,6 +47,9 @@ beforeEach(async () => {
   await world?.app.close();
   await reset();
   await seedWorld();
+  // The starter pack's item, so the store has something to sell.
+  await platformRepo.economy.syncCatalog(CATALOG.filter((i) => i.id === 'frm_open_late'));
+  prices = { price_plus_monthly: { amountCents: 499, currency: 'usd', interval: 'month' }, price_starter: { amountCents: 499, currency: 'usd', interval: null } };
   world = await makeWorld({ at: NOW, sessionTtlSeconds: 30 * 24 * 3600, payments });
 });
 afterAll(async () => {
@@ -66,6 +73,19 @@ describe('which offers are eligible', () => {
     const res = await next(ana);
     expect(res.body.card).toBeNull();
     expect((await prisma.decision.findUniqueOrThrow({ where: { id: res.body.decisionId } })).action).toBe('none');
+  });
+
+  it('offers neither when its page would say it is not open: no Afterclass+ price from Stripe, nothing in the store to buy', async () => {
+    const ana = await playerIn('rotation');
+    prices = { price_plus_monthly: null, price_starter: null };
+    const res = await next(ana);
+    const d = await prisma.decision.findUniqueOrThrow({ where: { id: res.body.decisionId } });
+    expect((d.candidates as unknown as platform.Candidate[]).filter((c) => c.eligible).map((c) => c.action)).toEqual(['none']);
+    expect(res.body.card).toBeNull();
+    // What the card would link to agrees: /plus and /store both say nothing is open.
+    expect((await call<platform.PlusResponse>(world, ana, 'GET', '/api/v1/plus')).body.open).toBe(false);
+    const store = (await call<platform.StoreResponse>(world, ana, 'GET', '/api/v1/store')).body;
+    expect([store.starter?.price ?? null, store.season?.pass.price ?? null, store.drops.length]).toEqual([null, null, 0]);
   });
 
   it('never offers Afterclass+ to a member', async () => {
@@ -133,8 +153,9 @@ describe('what the bandit learns from', () => {
     await world.app.runEvents?.(); // the sweep closes the rest with an explicit no-outcome
     expect((await prisma.decision.findUniqueOrThrow({ where: { id: ids.open } })).outcome).toBe('none');
     await record(real.userId, BANDIT, 'store_offer'); // a fresh one, still open: not an outcome yet
+    // Followed and ignored on the same day by the same player: one player-day, followed.
     expect(await platformRepo.decisions.offerStats({ tenantId: TENANT_ID, policy: BANDIT })).toEqual([
-      { action: 'plus_offer', closed: 2, acted: 1 },
+      { action: 'plus_offer', closed: 1, acted: 1 },
       { action: 'store_offer', closed: 1, acted: 0 },
     ]);
     expect(await platformRepo.decisions.offerStats({ tenantId: 'ten_other', policy: BANDIT })).toEqual([]);
@@ -146,6 +167,31 @@ describe('what the bandit learns from', () => {
     }
     expect(picks.filter((k) => k === 'plus_offer').length).toBeGreaterThan(20);
   });
+
+  it('counts one player-day however often that player reloads and taps, so one player cannot steer the campus', async () => {
+    const [heavy, other] = [await playerIn('bandit'), await playerIn('bandit')];
+    const record = (userId: string, action: string) =>
+      platformRepo.decisions.record({ tenantId: TENANT_ID, userId, surface: 'home', policy: BANDIT, action, candidates: [], now: new Date(world.clock.now) });
+    for (let i = 0; i < 40; i++) expect((await act(heavy, await record(heavy.userId, 'store_offer'))).status).toBe(204);
+    await record(other.userId, 'plus_offer');
+    await act(other, await record(other.userId, 'plus_offer'));
+    later(DAY + 1);
+    await world.app.runEvents?.();
+    expect(await platformRepo.decisions.offerStats({ tenantId: TENANT_ID, policy: BANDIT })).toEqual([
+      { action: 'plus_offer', closed: 1, acted: 1 },
+      { action: 'store_offer', closed: 1, acted: 1 },
+    ]);
+    // A second day is a second player-day.
+    await act(heavy, await record(heavy.userId, 'store_offer'));
+    later(DAY + 1);
+    await world.app.runEvents?.();
+    expect((await platformRepo.decisions.offerStats({ tenantId: TENANT_ID, policy: BANDIT })).find((r) => r.action === 'store_offer')).toEqual({ action: 'store_offer', closed: 2, acted: 2 });
+  });
+
+  it('reads its counts through an index on campus and policy, not a scan of every campus', async () => {
+    const idx = await prisma.$queryRaw<Array<{ indexdef: string }>>`SELECT indexdef FROM pg_indexes WHERE tablename = 'decisions'`;
+    expect(idx.map((i) => i.indexdef)).toContainEqual(expect.stringMatching(/\(tenant_id, policy\)/));
+  });
 });
 
 describe('the staff read (O-01)', () => {
@@ -155,6 +201,11 @@ describe('the staff read (O-01)', () => {
     const first: Record<string, string> = {};
     for (const p of [b1, b2, r1, syn]) first[p.userId] = (await next(p)).body.decisionId;
     expect((await act(b1, first[b1.userId] as string)).status).toBe(204);
+    // b1 reloads and taps again the same day: still one player-day, so the arm's numbers below do not move.
+    for (let i = 0; i < 5; i++) {
+      const again = (await next(b1)).body.decisionId;
+      expect((await act(b1, again)).status).toBe(204);
+    }
     expect((await act(syn, first[syn.userId] as string)).status).toBe(204);
     // b2 and r1 let theirs lapse; an unenrolled player's rotation is not O-01's.
     const kid = await playerIn('rotation', false);

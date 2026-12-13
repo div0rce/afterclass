@@ -77,8 +77,8 @@ export function experiments(db: Db) {
 
   /**
    * O-01's read (ADR-0023, docs/EXPERIMENTS.md): per arm, real players shown an offer while enrolled; the
-   * offer decisions made under that arm's policy and closed, and how many were followed (the registered
-   * metric); and day 7 return: each player once, from the UTC day of their first exposure, counted when a
+   * player-days with an offer decision made under that arm's policy and closed, and how many had one
+   * followed (the registered metric; a player-day, not a decision, so reloads are not independent trials); and day 7 return: each player once, from the UTC day of their first exposure, counted when a
    * `game_days` row exists exactly 7 days later, only once that day has ended (as G-01 counts D7).
    */
   async function offerRead(input: { experiment: string; since: Date; now: Date; tenantId: string | null; policies: Readonly<Record<string, string>> }): Promise<OfferArmRow[]> {
@@ -93,11 +93,14 @@ export function experiments(db: Db) {
           AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId}) AND ${realPlayer('x.user_id')}
         GROUP BY x.arm, x.tenant_id, x.user_id
       ),
-      decided AS (
-        SELECT a.arm, count(d.id)::int AS closed, count(d.id) FILTER (WHERE d.outcome = 'acted')::int AS acted
-        FROM arms a LEFT JOIN decisions d ON d.policy = a.policy AND d.outcome IS NOT NULL AND d.created_at >= ${input.since}
+      player_days AS (
+        SELECT a.arm, d.tenant_id, d.user_id, d.created_at::date AS day, bool_or(d.outcome = 'acted') AS acted
+        FROM arms a JOIN decisions d ON d.policy = a.policy AND d.outcome IS NOT NULL AND d.created_at >= ${input.since}
           AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId}) AND ${realPlayer('d.user_id')}
-        GROUP BY a.arm
+        GROUP BY a.arm, d.tenant_id, d.user_id, day
+      ),
+      decided AS (
+        SELECT arm, count(*)::int AS closed, count(*) FILTER (WHERE acted)::int AS acted FROM player_days GROUP BY arm
       ),
       d7 AS (
         SELECT f.arm, count(*)::int AS players,
