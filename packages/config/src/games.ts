@@ -91,7 +91,7 @@ export function releaseSlots(week1: number, count: number): number[] {
  * AFTERCLASS_GAMES_FILE. Before launch is set every date is null, pinned ones included: a pin is a
  * date in a schedule that does not exist yet.
  */
-export function loadGames(env: Env = process.env, originOf?: (slug: string) => string): readonly GameDefinition[] {
+export function loadGames(env: Env = process.env, originOf?: (slug: string) => string, platformOrigin?: string): readonly GameDefinition[] {
   const week1 = launchAt(env);
   const parent = env['AFTERCLASS_PLATFORM_HOST']?.trim() || 'afterclass.lol';
   const overrides = readOverrides(env);
@@ -110,7 +110,8 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
       releaseAt,
       endsAt,
       ...(o.status === 'archived' ? { status: 'archived' as const } : {}),
-      url: o.url ?? originOf?.(seed.slug) ?? `https://${seed.slug}.${parent}`,
+      // A game with a path lives on the platform root; every other on its own subdomain.
+      url: o.url ?? (seed.path ? `${platformOrigin ?? `https://${parent}`}${seed.path}` : originOf?.(seed.slug) ?? `https://${seed.slug}.${parent}`),
       enabled: (o.enabled ?? seed.enabled ?? false) && offered(seed.id),
     };
   });
