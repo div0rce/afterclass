@@ -10,7 +10,8 @@
 //   GET  /api/v1/staff/growth  the staff Growth report: funnel, weekly cohorts, sources, invites,
 //                              active players, return across release weeks and MRR (§13.5-§13.7), and
 //                              how the homepage card's recommendations closed (ADR-0021), and Quad
-//                              Pulse's holdout read (ADR-0022, EXPERIMENTS.md P-01).
+//                              Pulse's holdout read (ADR-0022, EXPERIMENTS.md P-01), and offers,
+//                              bandit against rotation (ADR-0023, EXPERIMENTS.md O-01).
 //                              Admins see their own campus; the operator sees every campus or picks one.
 //   GET  /api/v1/partners/kit  the public media kit (docs/SPONSORS.md §8): a few totals for every
 //                              campus together, each under a small-number floor, cached 10 minutes.
@@ -109,7 +110,7 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
       // campus clock behind UTC still has the week's first evening.
       const weekList = contracts.releaseWeeks(loadGames().flatMap((g) => (g.releaseAt === null ? [] : [{ week: g.week, releaseAt: new Date(g.releaseAt) }]))).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
       const from = contracts.addDays(mauFrom < since ? mauFrom : since, -1);
-      const [rows, counters, active, subscriptions, decided, pulse] = await Promise.all([
+      const [rows, counters, active, subscriptions, decided, pulse, offers] = await Promise.all([
         repo.growth.signups(since, tenantId),
         repo.growth.counters(since, tenantId),
         repo.growth.activeDays(from, tenantId),
@@ -117,6 +118,10 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
         repo.decisions.counts(new Date(`${since}T00:00:00Z`), tenantId),
         repo.experiments.returns({
           experiment: contracts.PULSE_EXPERIMENT, since: new Date(`${since}T00:00:00Z`), now, tenantId, gapMs: contracts.PULSE_RETURN_GAP_MS, windowMs: contracts.PULSE_RETURN_WINDOW_MS,
+        }),
+        repo.experiments.offerRead({
+          experiment: contracts.OFFERS_EXPERIMENT, since: new Date(`${since}T00:00:00Z`), now, tenantId,
+          policies: { bandit: `${contracts.BASELINE_POLICY}+${contracts.offerPolicyName('bandit')}`, rotation: `${contracts.BASELINE_POLICY}+${contracts.offerPolicyName('rotation')}` },
         }),
       ]);
       noStore(reply);
@@ -131,6 +136,7 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
         revenue: contracts.mrr(subscriptions.map((sub) => ({ kind: 'subscription' as const, ...sub })), now),
         nextCard: decided.map((d) => ({ ...d, action: d.action as contracts.NextAction })),
         pulse: pulse.map((a) => ({ ...a, arm: a.arm as contracts.PulseArm })),
+        offers: offers.map((a) => ({ ...a, arm: a.arm as contracts.OfferArm })),
       } satisfies contracts.StaffGrowthResponse);
     });
   };

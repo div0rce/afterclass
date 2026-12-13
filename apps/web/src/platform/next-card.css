@@ -54,6 +54,14 @@
   }
 }
 
+/* An offer (ADR-0023): the same quiet line and button, with who it is for in small type under it. */
+.ac-whatnext-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  opacity: 0.72;
+}
+
 /* A sponsor line keeps its own labelled look (sponsor.css), inside the same paper card. */
 .ac-whatnext--slot {
   display: block;

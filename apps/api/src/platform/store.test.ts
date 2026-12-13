@@ -5,7 +5,7 @@ import { platform } from '@quad/core';
 import { cataloguePrices } from '../runtime.js';
 import { CATALOG, DROPS } from './catalog.js';
 import { DEFAULT_REWARDS, mergeRewards } from './rewards.js';
-import { CLAIM_GRACE_MS, grantFor, isStoreEvent, seasonWindow } from './store.js';
+import { CLAIM_GRACE_MS, grantFor, isStoreEvent, seasonWindow, storeOnSale } from './store.js';
 import { parseCheckout, paymentCheckoutForm } from './stripe.js';
 
 describe('season tiers', () => {
@@ -104,5 +104,27 @@ describe('Stripe', () => {
     expect(cataloguePrices('not json')).toEqual({});
     expect(cataloguePrices(undefined)).toEqual({});
     expect(cataloguePrices('["price_1"]')).toEqual({});
+  });
+});
+
+describe('whether the store has something to sell this player (the homepage store offer, ADR-0023)', () => {
+  const usd = { amountCents: 499, currency: 'usd' };
+  const item = { id: 'bnr_first_edition', name: 'First edition', rarity: 'rare', art: {} } as unknown as platform.StoreItem;
+  const drop = (d: Partial<platform.StoreResponse['drops'][number]>) => ({ item, price: usd, left: 3, of: 10, owned: false, pending: false, ...d });
+  const view = (v: Partial<platform.StoreResponse>): platform.StoreResponse => ({ season: null, starter: null, drops: [], ...v });
+  const starter = (price: platform.Money | null) =>
+    ({ price, tickets: 500, item, shopPrice: 100, worth: 600, bought: price === null, pending: false }) as platform.StoreResponse['starter'];
+  const pass = (price: platform.Money | null) => ({ pass: { price, owned: price === null, pending: false } }) as unknown as platform.SeasonView;
+
+  it('is open with a starter price, a pass price, or a drop with stock left that they do not own', () => {
+    expect(storeOnSale(view({ starter: starter(usd) }))).toBe(true);
+    expect(storeOnSale(view({ season: pass(usd) }))).toBe(true);
+    expect(storeOnSale(view({ drops: [drop({})] }))).toBe(true);
+    expect(storeOnSale(view({ drops: [drop({ left: 0, pending: true })] }))).toBe(true); // their held unit, to resume
+  });
+
+  it('is not open when the starter is bought, the pass owned and every drop sold out or owned', () => {
+    expect(storeOnSale(view({}))).toBe(false);
+    expect(storeOnSale(view({ starter: starter(null), season: pass(null), drops: [drop({ left: 0 }), drop({ owned: true })] }))).toBe(false);
   });
 });

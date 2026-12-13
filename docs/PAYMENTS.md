@@ -328,6 +328,9 @@ readable are still needed, so a gate never opens what Stripe setup keeps closed.
 - **Closed `store`:** `POST /store/checkout` answers `503`. `GET /store` gives no price to the starter pack,
   the season pass or any drop, so the page shows "Nothing is on sale right now". The free track, claims of
   pass tiers already paid for, and what was bought are unchanged.
+- **The homepage card's offers** (ADR-0023): Afterclass+ and the store are offered on the "what next" card
+  only while their gate is open (and, for Afterclass+, checkout is configured and the player is not a
+  member). The card carries no price; it links to `/plus` or `/store`, which show it and ask for 18+.
 - **Never gated:** the webhook (purchases, renewals, refunds and disputes keep settling), the timed sweep
   (held purchases settle; banned players' billing is cancelled) and the portal.
 - **Checkouts already open:** a revoke refuses new checkouts only. A Checkout page opened before it can

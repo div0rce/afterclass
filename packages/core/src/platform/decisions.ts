@@ -6,14 +6,16 @@
 //   present(decision)                   apps/api: store the decision and deliver it with its id
 //   attributeOutcome(decision.id, ...)  apps/api: an act within 24 hours, or an explicit no-outcome from the sweep
 //
-// Pure: no I/O, no clock, no randomness. The same context always gives the same candidates and choice.
+// Pure: no I/O, no clock, no randomness. The same context always gives the same candidates and choice
+// (an offer chosen by the bandit is chosen from the seed observe() passes in, ADR-0023).
 import { PULSE_SHOWN, type PulseRegion } from './pulse.js';
+import { chooseOffer, isOfferAction, offerPolicyName, type OfferAction, type OfferPolicy } from './offers.js';
 
 /** The action that recommends nothing. It is always a candidate and always eligible; it renders as nothing. */
 export const NO_ACTION = 'none' as const;
 
 /** Every action the homepage "what next" card can recommend, in the order that breaks a tie. */
-export const NEXT_ACTIONS = ['territory', 'play_quad', 'sponsor_offer', NO_ACTION] as const;
+export const NEXT_ACTIONS = ['territory', 'play_quad', 'sponsor_offer', 'plus_offer', 'store_offer', NO_ACTION] as const;
 export type NextAction = (typeof NEXT_ACTIONS)[number];
 
 /** The deterministic baseline every later policy is compared with. Stored on each decision. */
@@ -50,6 +52,12 @@ export interface DecisionContext {
    */
   readonly pulse?: readonly PulseRegion[];
   readonly sponsor: SponsorOffer | null;
+  /** Afterclass+ can be offered: its money gate is open, its price reads from Stripe (as /plus needs to show itself open), and the player is not a member or mid-billing. */
+  readonly plus?: boolean;
+  /** The store can be offered: its money gate is open and /store has something this player can buy or resume right now. */
+  readonly store?: boolean;
+  /** How to pick among eligible offers (ADR-0023): rotation, or O-01's bandit. Absent: the first in rotation order. */
+  readonly offers?: OfferPolicy;
 }
 
 export interface Candidate {
@@ -89,6 +97,16 @@ export function generateCandidates(ctx: DecisionContext): Candidate[] {
       eligible: ctx.sponsor !== null,
       why: ctx.sponsor ? `live placement ${ctx.sponsor.id}` : 'no live sponsor line, or the sponsors gate is closed',
     },
+    {
+      action: 'plus_offer', score: 1,
+      eligible: ctx.plus === true,
+      why: ctx.plus ? 'Afterclass+ is open and the player is not a member' : 'the plus gate is closed, checkout is not configured, or the player is a member',
+    },
+    {
+      action: 'store_offer', score: 1,
+      eligible: ctx.store === true,
+      why: ctx.store ? 'the store is open' : 'the store gate is closed or nothing has a price',
+    },
     noAction,
   ];
 }
@@ -100,8 +118,12 @@ const rank = (a: NextAction): number => NEXT_ACTIONS.indexOf(a);
  * NEXT_ACTIONS. NO_ACTION is added if a policy left it out and can never be ineligible, so when every
  * other candidate is ineligible the choice is NO_ACTION.
  */
-export function evaluate(_ctx: DecisionContext, candidates: readonly Candidate[]): NextAction {
-  const pool = candidates.filter((c) => c.eligible && c.action !== NO_ACTION);
+export function evaluate(ctx: DecisionContext, candidates: readonly Candidate[]): NextAction {
+  const eligible = candidates.filter((c) => c.eligible && c.action !== NO_ACTION);
+  // At most one offer stands, picked by the offer policy (rotation or O-01's bandit, ADR-0023); it then
+  // competes on its fixed score like any other candidate, so an offer never outranks territory or play.
+  const offer = chooseOffer(eligible.map((c) => c.action).filter(isOfferAction), ctx.offers);
+  const pool = eligible.filter((c) => !isOfferAction(c.action) || c.action === offer);
   pool.push(noAction);
   pool.sort((a, b) => b.score - a.score || rank(a.action) - rank(b.action));
   return (pool[0] as Candidate).action;
@@ -111,14 +133,19 @@ export function evaluate(_ctx: DecisionContext, candidates: readonly Candidate[]
 export function decide(ctx: DecisionContext): Omit<Decision, 'id'> {
   const generated = generateCandidates(ctx);
   const candidates = generated.some((c) => c.action === NO_ACTION) ? generated : [...generated, noAction];
-  return { policy: BASELINE_POLICY, action: evaluate(ctx, candidates), candidates };
+  const action = evaluate(ctx, candidates);
+  // A decision that shows an offer also names the offer policy that picked it; O-01 reads arms by it.
+  const policy = isOfferAction(action) ? `${BASELINE_POLICY}+${offerPolicyName(ctx.offers?.arm ?? null)}` : BASELINE_POLICY;
+  return { policy, action, candidates };
 }
 
 /** The card a decision shows. NO_ACTION is `null`: nothing is rendered, no card and no placeholder. */
 export type NextCard =
   | { readonly kind: 'play_quad' }
   | { readonly kind: 'territory'; readonly cells: number; readonly pulse?: PulseCard }
-  | ({ readonly kind: 'sponsor_offer' } & SponsorOffer);
+  | ({ readonly kind: 'sponsor_offer' } & SponsorOffer)
+  /** Links to the Afterclass+ page or the store, which show the price and ask for 18+ themselves. */
+  | { readonly kind: Exclude<OfferAction, 'sponsor_offer'> };
 
 /** One Pulse region on the card: where to jump to and the plain why. Counts only; no painter is named. */
 export interface PulseSpot {
@@ -161,6 +188,7 @@ export function cardFor(action: NextAction, ctx: DecisionContext): NextCard | nu
   if (action === 'play_quad') return { kind: 'play_quad' };
   if (action === 'territory') return { kind: 'territory', cells: ctx.territoryChanged, ...(ctx.pulse ? { pulse: pulseCard(ctx.pulse) } : {}) };
   if (action === 'sponsor_offer' && ctx.sponsor) return { kind: 'sponsor_offer', ...ctx.sponsor };
+  if (action === 'plus_offer' || action === 'store_offer') return { kind: action };
   return null;
 }
 

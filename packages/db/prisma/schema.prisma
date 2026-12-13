@@ -636,7 +636,7 @@ model Decision {
   userId     String    @map("user_id")
   surface    String // home
   policy     String
-  action     String // territory | play_quad | sponsor_offer | none
+  action     String // territory | play_quad | sponsor_offer | plus_offer | store_offer | none
   candidates Json
   createdAt  DateTime  @map("created_at")
   outcome    String? // acted | none
@@ -646,19 +646,22 @@ model Decision {
 
   @@index([userId, createdAt])
   @@index([createdAt])
+  @@index([tenantId, policy])
   @@map("decisions")
 }
 
 // One exposure to a randomized holdout (docs/EXPERIMENTS.md): the player reached the point where the
 // change shows, in whichever arm they are. Quad Pulse (P-01, ADR-0022) writes one each time the homepage
-// card chooses the territory card. Deleted 90 days after it was written, and with the account.
+// card chooses the territory card; offers (O-01, ADR-0023) one each time it shows an enrolled player an
+// offer. Deleted 90 days after it was written, and with the account.
 model ExperimentExposure {
   id          String   @id @default(cuid())
   experiment  String
   tenantId    String   @map("tenant_id")
   userId      String   @map("user_id")
-  arm         String // pulse | holdout
+  arm         String // pulse | holdout (P-01); bandit | rotation (O-01, ADR-0023)
   // The player had no Quad charge available at that moment (docs/GAMEPLAY.md §2): P-01's population.
+  // Always false for O-01, which does not read it.
   zeroCharges Boolean  @map("zero_charges")
   createdAt   DateTime @map("created_at")
 

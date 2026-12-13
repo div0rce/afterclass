@@ -21,29 +21,38 @@ export function isPlus(platform: Platform, userId: string): Promise<boolean> {
   return platform.repo.plus.isPlus(userId, platform.now());
 }
 
+// The price shown is the one Stripe will charge, read from Stripe; kept ten minutes, per platform.
+type Recurring = StripePrice & { readonly interval: string };
+const priceCache = new WeakMap<Platform, { price: Recurring; at: number }>();
+
+/**
+ * The Afterclass+ price as Stripe reads it, or null when it cannot be read or is not a recurring price.
+ * `/plus` shows itself open only with this price, so anything that says Afterclass+ is open (the
+ * homepage offer, ADR-0023) asks this too.
+ */
+export async function plusPrice(platform: Platform): Promise<Recurring | null> {
+  const { payments } = platform;
+  if (!payments) return null;
+  const now = platform.now().getTime();
+  const cached = priceCache.get(platform);
+  if (cached && now - cached.at < PRICE_TTL_MS) return cached.price;
+  try {
+    const read = await payments.stripe.getPrice(payments.priceId);
+    // A subscription needs a recurring price; a one-time price here would be a setup mistake.
+    const fresh = read?.interval ? { ...read, interval: read.interval } : null;
+    if (fresh) priceCache.set(platform, { price: fresh, at: now });
+    else priceCache.delete(platform);
+    return fresh;
+  } catch (err) {
+    platform.warn('plus: could not read the price from Stripe', err);
+    return null;
+  }
+}
+
 export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
   const { repo, rewards, payments } = platform;
   const read = { preHandler: platform.limit('plus', 60, 60) };
   const go = { preHandler: platform.limit('plus-go', 10, 600) };
-
-  // The price shown is the one Stripe will charge, read from Stripe; kept ten minutes.
-  type Recurring = StripePrice & { readonly interval: string };
-  let cached: { price: Recurring; at: number } | null = null;
-  async function price(): Promise<Recurring | null> {
-    if (!payments) return null;
-    const now = platform.now().getTime();
-    if (cached && now - cached.at < PRICE_TTL_MS) return cached.price;
-    try {
-      const read = await payments.stripe.getPrice(payments.priceId);
-      // A subscription needs a recurring price; a one-time price here would be a setup mistake.
-      const fresh = read?.interval ? { ...read, interval: read.interval } : null;
-      cached = fresh ? { price: fresh, at: now } : null;
-      return fresh;
-    } catch (err) {
-      platform.warn('plus: could not read the price from Stripe', err);
-      return null;
-    }
-  }
 
   return async (app) => {
     app.get('/api/v1/plus', read, async (request, reply) => {
@@ -57,7 +66,7 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
         repo.plus.isPlus(account.userId, now),
         repo.plus.attestedAt(account.userId),
         repo.economy.getItem(rewards.plus.itemId),
-        moneyOpen(platform, 'plus').then((open) => (open ? price() : null)),
+        moneyOpen(platform, 'plus').then((open) => (open ? plusPrice(platform) : null)),
       ]);
       const response: contracts.PlusResponse = {
         open: !!shown,
@@ -95,7 +104,7 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
       const latest = await repo.plus.latest(account.userId);
       // A renewal Stripe is retrying (or a paused one) can still charge: a second one would bill twice.
       if (await repo.plus.billing(account.userId)) return fail(reply, request, 409, 'CONFLICT', 'Your subscription is still open with Stripe. Fix or cancel it with Manage subscription.');
-      if (!(await price())) return fail(reply, request, 503, 'INTERNAL', NOT_OPEN);
+      if (!(await plusPrice(platform))) return fail(reply, request, 503, 'INTERNAL', NOT_OPEN);
       await repo.plus.attestAdult(account.userId, now);
       const origin = platformOrigin(request.headers.host);
       try {

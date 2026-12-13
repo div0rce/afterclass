@@ -39,7 +39,21 @@ describe('the what-next card', () => {
     expect(html).toContain('rel="sponsored noopener noreferrer"');
   });
 
-  it('counts a click or a middle click on a link as following the card, never a right click', () => {
+  it('offers Afterclass+ or the store as a plain line to its page: who it is for, and no price, count or deadline', () => {
+    const plus = renderToStaticMarkup(<NextCardView card={{ kind: 'plus_offer' }} quadUrl={null} now={NOW} />);
+    expect(plus).toContain('<strong>Afterclass+</strong> is open.');
+    expect(plus).toContain('href="/plus"');
+    const store = renderToStaticMarkup(<NextCardView card={{ kind: 'store_offer' }} quadUrl={QUAD} now={NOW} />);
+    expect(store).toContain('href="/store"');
+    for (const html of [plus, store]) {
+      expect(html).toContain('For 18 or older. Everything free stays free.');
+      // Outside the age line: no price, number, scarcity or deadline.
+      const text = html.replace(/<[^>]+>|&#x27;/g, ' ').replace('For 18 or older.', '');
+      expect(text).not.toMatch(/\$|\d|left|only|hurry|ends|today/i);
+    }
+  });
+
+    it('counts a click or a middle click on a link as following the card, never a right click', () => {
     const link = { closest: (sel: string) => (sel === 'a' ? {} : null) } as unknown as EventTarget;
     const text = { closest: () => null } as unknown as EventTarget;
     expect(followsLink({ type: 'click', button: 0, target: link })).toBe(true);

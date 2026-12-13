@@ -13,6 +13,11 @@
 // gets the plain count. Either way, a territory card with a changed cell on the current canvas is an
 // exposure, stored with the arm and whether the player had a Quad charge left.
 //
+// Offers (ADR-0023): a sponsor line, Afterclass+ or the store, each only while its money gate is open.
+// Which eligible offer stands is fixed rotation, or for an enrolled player in O-01's bandit arm
+// (`EXPERIMENTS.md` O-01) the bandit. Only a player who attested 18+ at checkout is enrolled; everyone
+// else gets rotation. An offer card shown to an enrolled player is an exposure in their arm.
+//
 // The listener's timed pass (with the event steps) runs `sweepDecisions`: every decision still open after
 // 24 hours is closed with an explicit `none`, and decisions and exposures are deleted DECISION_KEEP_DAYS
 // after they were written.
@@ -24,14 +29,15 @@ import type { ChangedCellRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount } from './http.js';
 import { moneyOpen } from './money-gates.js';
+import { plusPrice } from './plus.js';
+import { storeOnSale, storeView } from './store.js';
 import { campusDay } from './sponsors.js';
 
 const DAY_MS = 86_400_000;
 
 /** A live sponsor line for the game slot at the player's campus, only while the sponsors gate is open. */
-async function sponsorOffer(platform: Platform, tenantId: string, now: Date): Promise<contracts.SponsorOffer | null> {
-  // ponytail: nobody subscribes to Afterclass+ yet (see the slot route); read the entitlement here when they do.
-  if (!contracts.showsSponsorLines({ subscriber: false }) || !(await moneyOpen(platform, 'sponsors'))) return null;
+async function sponsorOffer(platform: Platform, tenantId: string, now: Date, subscriber: boolean): Promise<contracts.SponsorOffer | null> {
+  if (!contracts.showsSponsorLines({ subscriber }) || !(await moneyOpen(platform, 'sponsors'))) return null;
   // Lines booked into the slot together share it one view at a time, as the slot route does.
   const live = await platform.repo.sponsors.live({ slot: 'game', eventSlug: null, tenantId, now });
   const pick = live[Math.floor(Math.random() * live.length)];
@@ -45,14 +51,23 @@ async function sponsorOffer(platform: Platform, tenantId: string, now: Date): Pr
  */
 export async function observe(
   platform: Platform, account: domain.Account, canLinkQuad = true, slotShown = false,
-): Promise<contracts.DecisionContext & { readonly pulseEligible: boolean }> {
+): Promise<contracts.DecisionContext & { readonly pulseEligible: boolean; readonly offerArm: contracts.OfferArm | null }> {
   const now = platform.now();
+  const { repo, payments } = platform;
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
-  const [home, sponsor] = await Promise.all([
-    platform.repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
-    // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
-    slotShown ? null : sponsorOffer(platform, account.tenantId, now),
+  const [home, member, billing, attested, plusOpen, storeOpen] = await Promise.all([
+    repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
+    repo.plus.isPlus(account.userId, now),
+    repo.plus.billing(account.userId),
+    repo.plus.attestedAt(account.userId),
+    // Open means what the linked page will say: /plus with a price read from Stripe, /store with
+    // something this player can buy right now. Otherwise the card would link to a page saying it is not.
+    payments ? moneyOpen(platform, 'plus').then(async (open) => open && (await plusPrice(platform)) !== null) : false,
+    payments ? moneyOpen(platform, 'store').then(async (open) => open && storeOnSale(await storeView(platform, account.userId))) : false,
   ]);
+  // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
+  const sponsor = slotShown ? null : await sponsorOffer(platform, account.tenantId, now, member);
+  const offers = await offerPolicy(platform, account, attested !== null, now);
   // "Today" is the campus's day, the one the card's words mean to the player.
   const playedToday = home.lastPlacedAt !== null && campusDay(home.lastPlacedAt, account.tenantId) === campusDay(now, account.tenantId);
   const quadPlayable = canLinkQuad && (quad?.playable ?? false) && campusOffers(account.tenantId, 'quad');
@@ -62,12 +77,38 @@ export async function observe(
   // would see no region, so counting it would put players who saw no Pulse in Pulse's arm.
   const here = territoryChanged > 0 ? await onCurrentCanvas(platform, account.tenantId, home.changed) : [];
   const pulse = here.length > 0 && contracts.pulseArm(account.userId) === 'pulse' ? contracts.pulseRegions(here) : undefined;
-  return { quadPlayable, playedToday, territoryChanged, sponsor, pulseEligible: here.length > 0, ...(pulse ? { pulse } : {}) };
+  return {
+    // A member's subscription is billing too, so `!billing` also leaves members out.
+    quadPlayable, playedToday, territoryChanged, sponsor, plus: plusOpen && !billing, store: storeOpen, offers,
+    pulseEligible: here.length > 0, offerArm: offers.arm, ...(pulse ? { pulse } : {}),
+  };
+}
+
+/**
+ * How this player's offer is picked (ADR-0023). Not known to be 18 or older: fixed rotation, never the
+ * bandit. Enrolled: their O-01 arm; the bandit's counts are its own closed decisions at this campus.
+ */
+async function offerPolicy(platform: Platform, account: domain.Account, adult: boolean, now: Date): Promise<contracts.OfferPolicy> {
+  const arm = contracts.enrolledArm(account.userId, adult);
+  if (arm !== 'bandit') return { arm, turn: contracts.rotationTurn(campusDay(now, account.tenantId), account.userId) };
+  const rows = await platform.repo.decisions.offerStats({ tenantId: account.tenantId, policy: `${contracts.BASELINE_POLICY}+${contracts.offerPolicyName('bandit')}` });
+  const stats = rows.flatMap((r) => (contracts.isOfferAction(r.action) ? [{ action: r.action, closed: r.closed, acted: r.acted }] : []));
+  // The seed is the player and the instant: the same clock gives the same pick, with no Math.random.
+  return { arm, seed: contracts.fnv1a(`${account.userId}:${now.getTime()}`), stats };
 }
 
 async function onCurrentCanvas(platform: Platform, tenantId: string, changed: readonly ChangedCellRow[]): Promise<contracts.ChangedCell[]> {
   const canvas = await platform.quad.findCurrentCanvas(tenantId);
   return changed.filter((c) => c.canvasId === canvas?.id).map((c) => ({ ...c, at: c.at.getTime() }));
+}
+
+/** The exposure for O-01: an offer card was shown to an enrolled player. A failure is logged, never the player's problem. */
+async function exposeOffer(platform: Platform, account: domain.Account, arm: contracts.OfferArm, now: Date): Promise<void> {
+  try {
+    await platform.repo.experiments.expose({ experiment: contracts.OFFERS_EXPERIMENT, tenantId: account.tenantId, userId: account.userId, arm, zeroCharges: false, now });
+  } catch (err) {
+    platform.warn('an offers exposure was not stored', err);
+  }
 }
 
 /** The exposure for P-01: the territory card was chosen, in whichever arm. A failure is logged, never the player's problem. */
@@ -111,6 +152,7 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
       });
       const card = contracts.cardFor(decision.action, ctx);
       if (card?.kind === 'territory' && ctx.pulseEligible) await expose(platform, account, now);
+      if (card && contracts.isOfferAction(card.kind) && ctx.offerArm) await exposeOffer(platform, account, ctx.offerArm, now);
       if (card?.kind === 'sponsor_offer') {
         try {
           // A sponsor line shown here is a view like any other (docs/SPONSORS.md): counted, naming nobody.

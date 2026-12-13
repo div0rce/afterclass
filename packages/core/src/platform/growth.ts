@@ -3,6 +3,7 @@
 import type { ActiveCounts, Mrr, ReleaseReturn } from './activity.js';
 import type { NextCardStat } from './decisions.js';
 import type { PulseArmStat } from './pulse.js';
+import type { OfferArmRead } from './offers.js';
 
 /**
  * Where a player can share their invite link from: the invite room, the last onboarding step, and
@@ -129,4 +130,6 @@ export interface StaffGrowthResponse {
   readonly nextCard: readonly NextCardStat[];
   /** Quad Pulse's holdout (ADR-0022, EXPERIMENTS.md P-01): per arm, 24-hour return. Real players only. */
   readonly pulse: readonly PulseArmStat[];
+  /** Offers, bandit against rotation (ADR-0023, EXPERIMENTS.md O-01): per arm, offer follow rate and D7. Real players only. */
+  readonly offers: readonly OfferArmRead[];
 }
