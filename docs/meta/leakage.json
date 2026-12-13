@@ -120,14 +120,14 @@
       "id": "L-16", "source": "Engineering",
       "leak": "Building again what a portfolio repo already has.",
       "detection": "Repository compatibility analysis before each milestone that names a repo.",
-      "evidence": "The portfolio register (afterclass-ops portfolio/REGISTER.md) marks cherry, first, quiver, sentinel and ucompute as not read beyond their READMEs; M14 uses FIRST's evidence grades from docs/EXPERIMENTS.md, not from FIRST's code. M11 to M13 were built without a full read of cherry.",
+      "evidence": "The portfolio register (afterclass-ops portfolio/REGISTER.md) marks cherry, first, quiver, sentinel and ucompute as not read beyond their READMEs; M14 uses FIRST's evidence grades from docs/EXPERIMENTS.md, not from FIRST's code. M11 to M13 were built without a full read of cherry. M17 read ucompute-dev's API and admission code before ADR-0028 placed the ranking.",
       "grade": "E0", "owner": "Owner, afterclass-ops portfolio register", "status": "unmeasured"
     },
     {
       "id": "L-17", "source": "Experimentation",
       "leak": "Changes shipped without a read, so nobody knows if they helped.",
       "detection": "Evidence gaps: registered experiments not read, levers with no control.",
-      "evidence": "Of the nine rows in docs/EXPERIMENTS.md none has been read; G-03 and G-05 are blocked. Before M14 no check stopped an idea being recorded without a control; scripts/check-meta.mjs now fails an opportunity row without one.",
+      "evidence": "Of the eleven rows in docs/EXPERIMENTS.md only F-01 has been read, on synthetic data; G-03 and G-05 are blocked, and U-01 waits for UCompute to be turned on. Before M14 no check stopped an idea being recorded without a control; scripts/check-meta.mjs now fails an opportunity row without one.",
       "grade": "E0", "owner": "Experiments register, docs/EXPERIMENTS.md", "status": "partial"
     },
     {

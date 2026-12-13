@@ -619,6 +619,39 @@ DATABASE_URL=postgresql://quad:quad@127.0.0.1:5432/bench_pulse node scripts/benc
 ```
 The script refuses a database whose name does not start with `bench_` or end in `_test`. Revisit (ADR-0022 §6) if the read passes B12's target in production or a resident projection of the event log is built for another reason.
 
+## 21e. The UCompute sidecar and gameplay (M17, ADR-0028)
+**The test (milestone M17):** killing the sidecar leaves gameplay p95 unchanged, with the 300 ms fallback (`UCOMPUTE.md` §1). `apps/api/src/__tests__/platform-ucompute.integration.test.ts`, "the sidecar up, slow, hung and killed while Quad is played", runs in CI (both placement paths: the integration job runs it with `QUAD_PLACE_BATCH` unset; it passes locally with it on).
+
+**Method.** The test starts a stand-in UCompute in its own process on a loopback port. One player places pixels and reads the snapshot (two gameplay requests a round) while three other players change their usernames, so name checks are in flight during each phase. Phases: **up** (answers at once), **slow** (answers after 1 s, past the budget), **hung** (accepts, never answers) and **killed** (the process is sent SIGKILL; restarted on the same port for the next block). 8 blocks of 15 rounds, the phase order rotated each block so drift and machine noise fall on every phase alike: 240 gameplay requests a phase.
+
+**What it holds.**
+- **No gameplay path calls UCompute:** in every phase the client's own `calls` counter rises by exactly the number of name checks, and so does the stub's own count of requests that reached it (from any caller, so a gameplay path calling the sidecar without the client shows too). This is the primary proof.
+- **The fallback is 300 ms, and bounds every call on a request path:** each sidecar call is timed at the client's `fetch`, from the request leaving to the give-up. On a slow or hung sidecar it lasts at least 295 ms (it waited for the budget) and less than 300 + 150 ms plus the longest stall of the test process in that phase (`monitorEventLoopDelay`, which also records the host pausing the process); on a killed one, less than 150 ms plus that stall. The 300 is written in the test as a number, not read from the client's constant, so a changed budget fails it (and the unit test pins the constant and the abort timer's argument). Timing the sidecar call rather than the whole rename keeps database work and host pauses out of the bound; a rename still waiting 30 s fails at once.
+- **Gameplay p95 unchanged, within a tolerance:** each of slow, hung and killed has a p95 at most twice the sidecar-up p95 plus 50 ms (about 110 ms on CI's 30 ms). That tolerance is wide on purpose and is the secondary check, not the proof: phases differ by up to about 2.2 times on a loaded laptop with the stub's own count showing no gameplay call (below), so a tighter bound (1.5 times plus 25 ms was tried after review) fails on noise. What it reliably catches is a gameplay path waiting on the slow or hung sidecar, which adds the 300 ms budget to its requests; that is mutation-checked with the call-count checks switched off.
+- **Every fallback reaches U-01:** each rename in the three down phases stores its exposure with `fell_back` true.
+- **No gameplay module imports the client:** the relative-import closure (`from`, side-effect `import '…'` and dynamic `import('…')`) of `routes/pixels.ts`, `ws.ts`, `session.ts`, `game.ts`, `live.ts` and `services/placement.ts` reaches no `ucompute`, `prescreen` or `sidecar` file.
+
+**Local runs, 2026-12-13, after review** (Apple M2, Postgres 17 in Docker, Node 22.23; other work on the same machine), gameplay p95 in ms, and the slowest sidecar call per phase:
+
+| Run | up | slow | hung | killed | slowest sidecar call (slow, hung, killed) |
+| --- | --- | --- | --- | --- | --- |
+| one transaction per placement | 37.1 | 39.8 | 74.1 | 75.8 | 306, 306, 2 |
+| same | 46.9 | 88.3 | 73.4 | 101.1 | 305, 308, 2 |
+| same | 55.6 | 50.8 | 65.7 | 79.3 | 304, 305, 3 |
+| same, whole file | 68.0 | 57.5 | 48.6 | 73.2 | 305, 303, 4 |
+| `QUAD_PLACE_BATCH=on`, whole file | 42.1 | 83.9 | 63.4 | 61.4 | 307, 305, 2 |
+
+Every sidecar call on a slow or hung sidecar ended between 300 and 320 ms; the longest stall of the test process in any phase was 30 ms. The p95s differ by up to 2.2 times between phases, and not always with "up" fastest (up was slowest in one run); the killed phase was above "up" in four of five runs, by up to 2.15 times. That is not a wait on the sidecar: no gameplay request reached it (both counts), and a call to the killed sidecar is refused in 2 to 4 ms. The cause was not found; it stays inside the tolerance, which is why the tolerance is not tighter. On a heavily loaded machine (load average 40 to 90 from other work) two runs failed outside the sidecar: a placement answered 503, and once a rename was still waiting after 30 s; neither happened at normal load, and the bounded sidecar calls held in both.
+
+**Mutation checks** (each fails the test; the file was restored after each):
+- The client's budget set to 900 ms: the unit test fails (`expected 900 to be 300`), and the integration test fails on its own number (`slow: sidecar call … expected 909.95 to be less than 464.48`).
+- A `preHandler` hook that awaits `ucompute.screen` before every `/pixels` request: `up: sidecar calls: expected 18 to be 3`.
+- The same hook with the call-count, stub-count and call-bound checks removed (2 blocks): the p95 check alone fails (`slow: gameplay p95 … expected 421.1 to be less than or equal to 129.9`).
+- A dynamic `import('../platform/prescreen.js')` added to `routes/pixels.ts`: the import check fails (the old `from`-only scan missed it).
+- Fallbacks never recorded on the exposure: `expected 0 to be 72`.
+
+**Where a ranking model would run.** `scripts/bench/ranking-placement.mjs` times the what-next card's `decide` (with O-01's bandit) in the API process, behind a loopback HTTP hop to another process, and as a batch-precomputed lookup. Three runs, same machine: in-process p95 0.0004 to 0.0006 ms; over loopback p95 2.3 to 2.7 ms with no model in it; a lookup p95 0.0002 ms, after ranking 10,000 players in 14 to 22 ms. ADR-0028 keeps ranking in the API process. Rerun: `pnpm turbo run build --filter=@quad/core && node scripts/bench/ranking-placement.mjs`.
+
 ## 22. Performance Invariants (`PERF-INV-*`)
 - **`PERF-INV-1`** Every performance claim has a target, a blocking threshold, and a measurement method.
 - **`PERF-INV-2`** Correctness/fairness is never sacrificed for speed.

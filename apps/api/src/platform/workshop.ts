@@ -115,7 +115,7 @@ export function makeWorkshopRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const parsed = parseSubmission(body(request), rewards.creator);
       if ('error' in parsed) return fail(reply, request, 422, 'VALIDATION_ERROR', parsed.error);
-      const screen = await prescreen(platform, 'workshop_title', parsed.ok.name);
+      const screen = await prescreen(platform, 'workshop_title', parsed.ok.name, account);
       if (screen.verdict === 'refuse') return fail(reply, request, 422, 'VALIDATION_ERROR', screen.reason);
       const id = `ws_${randomBytes(10).toString('hex')}`;
       const result = await repo.workshop.submit({ id, tenantId: account.tenantId, userId: account.userId, ...parsed.ok, maxPending: rewards.creator.maxPending });

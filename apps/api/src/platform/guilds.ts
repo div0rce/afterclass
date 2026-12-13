@@ -11,8 +11,7 @@ import type { Platform } from './platform.js';
 import { body, cardsOf, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildInvite } from './texts/messages.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
-import { fileFlag, prescreen } from './prescreen.js';
-import type { Screen } from '../services/ucompute.js';
+import { fileFlag, prescreen, type Checked } from './prescreen.js';
 
 const {
   DEFAULT_GUILD_EMBLEM, DEFAULT_GUILD_PERMISSIONS, GUILD_COLORS, GUILD_PATTERNS, GUILD_SHAPES, GUILD_UNLOCK_COLORS,
@@ -184,9 +183,9 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   const invite = { preHandler: platform.limit('guild-invite', 30, 3600) };
   const ask = { preHandler: platform.limit('guild-request', 10, 3600) };
 
-  /** A name UCompute flagged goes to the staff report queue (prescreen.ts). */
-  async function flagGuild(account: domain.Account, slug: string, screen: Screen): Promise<void> {
-    if (screen.verdict !== 'flag') return;
+  /** A new name's U-01 exposure is stored, and a name UCompute flagged goes to the staff report queue (prescreen.ts). */
+  async function flagGuild(account: domain.Account, slug: string, screen: Checked): Promise<void> {
+    if (screen.verdict !== 'flag' && !screen.arm) return;
     const g = await repo.guilds.bySlug(account.tenantId, slug);
     if (g) await fileFlag(platform, screen, { tenantId: account.tenantId, userId: account.userId, targetType: 'guild', targetId: g.id });
   }
@@ -220,16 +219,16 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   /** Validate the editable fields of a create or update. Returns the patch, or a message to refuse with. */
-  async function fields(input: Record<string, unknown>, ownerId: string, creating: boolean, level = 1, currentName?: string): Promise<{ patch: Record<string, unknown>; screen: Screen } | { error: string }> {
+  async function fields(input: Record<string, unknown>, owner: domain.Account, creating: boolean, level = 1, currentName?: string): Promise<{ patch: Record<string, unknown>; screen: Checked } | { error: string }> {
     const patch: Record<string, unknown> = {};
-    let screen: Screen = { verdict: 'allow' };
+    let screen: Checked = { verdict: 'allow' };
     if (input['name'] !== undefined || creating) {
       const name = cleanText(input['name'], 32)?.replace(/\s+/g, ' ') ?? '';
       if (!NAME.test(name)) return { error: 'Guild names are 3-32 letters, numbers and spaces.' };
       if (rejectName(name) || RESERVED_SLUGS.has(slugOf(name)) || slugOf(name).length < 3) return { error: 'That guild name is not allowed.' };
       // Only a new name is screened: re-saving the same one must not reopen a flag staff already closed.
       if (name.toLowerCase() !== currentName?.toLowerCase()) {
-        screen = await prescreen(platform, 'guild_name', name);
+        screen = await prescreen(platform, 'guild_name', name, owner);
         if (screen.verdict === 'refuse') return { error: screen.reason };
       }
       patch['name'] = name;
@@ -257,7 +256,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       const needs = Math.max(guildColorLevel(emblem.fg), guildColorLevel(emblem.bg));
       if (needs > level) return { error: `That color unlocks at guild level ${needs}.` };
       // A shop emblem can be flown only by a guild whose owner holds it.
-      if (emblem.itemId && (await repo.economy.ownedKind(ownerId, emblem.itemId)) !== 'emblem') return { error: 'You do not own that emblem.' };
+      if (emblem.itemId && (await repo.economy.ownedKind(owner.userId, emblem.itemId)) !== 'emblem') return { error: 'You do not own that emblem.' };
       patch['emblem'] = emblem;
     }
     if (input['permissions'] !== undefined) patch['permissions'] = permissionsOf(input['permissions']);
@@ -299,7 +298,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/guilds', found, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      const checked = await fields(body(request), account.userId, true);
+      const checked = await fields(body(request), account, true);
       if ('error' in checked) return fail(reply, request, 422, 'VALIDATION_ERROR', checked.error);
       const { name, tag, description, visibility, emblem } = checked.patch as { name: string; tag: string; description?: string | null; visibility?: string; emblem: unknown };
       const result = await repo.guilds.create({
@@ -411,7 +410,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       // The level that unlocks emblem colors. ponytail: read outside the guild's lock; a level never goes down.
       const guild = input['emblem'] !== undefined || input['name'] !== undefined ? await repo.guilds.bySlug(account.tenantId, slug) : null;
       const level = guild && input['emblem'] !== undefined ? guildLevel((await repo.guilds.weeks(guild.id)).reduce((sum, w) => sum + w.score, 0)) : 1;
-      const checked = await fields(input, account.userId, false, level, guild?.name);
+      const checked = await fields(input, account, false, level, guild?.name);
       if ('error' in checked) return fail(reply, request, 422, 'VALIDATION_ERROR', checked.error);
       // Officers with the edit permission change how the guild looks and reads. Its name, tag, who
       // can join and what officers may do are the owner's alone.

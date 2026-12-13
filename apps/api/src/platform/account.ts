@@ -3,8 +3,7 @@
 // or the phone number: the client only learns WHETHER a phone is verified.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts, type domain } from '@quad/core';
-import type { Screen } from '../services/ucompute.js';
-import { fileFlag, prescreen } from './prescreen.js';
+import { fileFlag, prescreen, type Checked } from './prescreen.js';
 import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, requireAccount, toCard } from './http.js';
@@ -73,9 +72,9 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
         patch.handle = handle;
       }
       // UCompute's second opinion on a new username (docs/UCOMPUTE.md): off, slow or unsure, the rule above stands.
-      let screen: Screen = { verdict: 'allow' };
+      let screen: Checked = { verdict: 'allow' };
       if (patch.handle && (await platform.repo.accounts.get(account.userId))?.handle.toLowerCase() !== patch.handle.toLowerCase()) {
-        screen = await prescreen(platform, 'handle', patch.handle);
+        screen = await prescreen(platform, 'handle', patch.handle, account);
         if (screen.verdict === 'refuse') return fail(reply, request, 422, 'VALIDATION_ERROR', screen.reason);
       }
       if (input['displayName'] !== undefined) {

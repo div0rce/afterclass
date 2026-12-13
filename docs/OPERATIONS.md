@@ -133,6 +133,7 @@ UCompute (`UCOMPUTE.md`) runs on the operator host as `quad-ucompute` (`deploy/h
 5. In `quad.env` set `UCOMPUTE_URL=http://127.0.0.1:8192`, `UCOMPUTE_CHAT_MODEL` (and `UCOMPUTE_API_KEY` if you started it with `--api-key`), then restart `quad-api`. The API logs `UCompute is on (...)` or why it is off.
 
 - **Watch** `ucompute_events_total` on `/metrics`. A rising `timeouts` or `fallbacks` share means names are being decided by the rules alone; that is safe, but the model is too slow or down.
+- **Turning it on starts U-01** (`EXPERIMENTS.md`, `UCOMPUTE.md` §2a): from then on half of new usernames and guild names get no automatic check, by design. Record the date in the next Cherry Null review (U-01's read dates count from it) and read it with `node scripts/ucompute/u01-read.mjs --since <that date>` (after `pnpm exec turbo run build --filter=@quad/db`, with `DATABASE_URL` set).
 - **Turn it off** by unsetting `UCOMPUTE_URL` and restarting `quad-api`. Stopping `quad-ucompute` alone also works: every call falls back.
 
 ## 10. Relationship to Deployment / Security / DR

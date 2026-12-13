@@ -368,6 +368,7 @@ export function Desk(): ReactElement {
 // ---- Reports -------------------------------------------------------------------------------------------
 
 const REASON: Readonly<Record<platform.ReportReason, string>> = {
+  name: 'The name',
   abuse: 'Harassment or hate',
   impersonation: 'Impersonation',
   copyright: "Someone else's work",

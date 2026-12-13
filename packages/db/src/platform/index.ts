@@ -69,7 +69,7 @@ export type { ReleaseRecipient } from './releases.js';
 export type { RpsChanges, RpsEntryRow, RpsMatchRow, RpsRepository, RpsTournamentRow } from './rps.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 export type { ChangedCellRow, DecisionCount, NewDecision } from './decisions.js';
-export type { ArmReturn, NewExposure, OfferArmRow } from './experiments.js';
+export type { ArmReturn, NewExposure, OfferArmRow, PrescreenArmRow } from './experiments.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
 export type { CounterRow, DailyCounterRow, SignupRow } from './growth.js';
 export type { GuildAllow, GuildPatch, GuildResult, GuildRow } from './guilds.js';

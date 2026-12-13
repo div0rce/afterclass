@@ -274,6 +274,8 @@ export function useReport(): { readonly report: (targetType: platform.ReportTarg
     setState(res.ok ? 'sent' : res.message);
   }
   const reasons: ReadonlyArray<readonly [platform.ReportReason, string]> = [
+    // A shop item has a name too, but its drawing is what gets reported; only people and guilds offer it.
+    ...(target?.type === 'item' ? [] : [['name', 'Their name'] as const]),
     ['abuse', 'Harassment or hate'],
     ['impersonation', 'Pretending to be someone else'],
     ['spam', 'Spam'],
