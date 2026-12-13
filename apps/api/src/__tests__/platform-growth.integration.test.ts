@@ -126,6 +126,33 @@ describe('a share', () => {
   });
 });
 
+describe('a view', () => {
+  const view = (p: Player | null, surface: unknown) => call(world, p, 'POST', '/api/v1/views', { surface });
+
+  it('adds one to the day count for its surface, at the viewer\'s campus or none, and names nobody', async () => {
+    expect((await view(null, 'home')).status).toBe(204);
+    await view(ana, 'home');
+    await view(ana, 'home');
+    await view(ana, 'card.streak');
+    const rows = (await counters()).filter((r) => r.metric === 'surface_view');
+    expect(rows.map((r) => [r.tenantId, r.key, r.n]).sort()).toEqual([['', 'home', 1], [TENANT_ID, 'card.streak', 1], [TENANT_ID, 'home', 2]].sort());
+    for (const r of rows) expect(JSON.stringify(r)).not.toContain(ana.userId);
+  });
+
+  it('is not counted for a synthetic load-test account', async () => {
+    await prisma.user.update({ where: { id: ana.userId }, data: { isSynthetic: true } });
+    expect((await view(ana, 'home')).status).toBe(204);
+    expect(await counters()).toEqual([]);
+  });
+
+  it('needs a known surface', async () => {
+    expect((await view(null, '/u/ana')).status).toBe(422);
+    expect((await view(ana, 'someone@rutgers.edu')).status).toBe(422);
+    expect((await view(ana, 'constructor')).status).toBe(422);
+    expect(await counters()).toEqual([]);
+  });
+});
+
 describe('a new account', () => {
   it('keeps the campaign tags it arrived with, and the cookie is cleared', async () => {
     const { userId, setCookie } = await signUpWith('ac_src=instagram/social/launch', 'cam1@rutgers.edu');

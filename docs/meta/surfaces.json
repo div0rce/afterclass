@@ -1,0 +1,804 @@
+{
+  "//": "Cherry Meta surface manifest (ADR-0024, docs/META.md). Every page under apps/web/src/app, every exported *Card component, and every email, text and notification kind, with the telemetry events it must emit. scripts/check-meta.mjs checks it in CI.",
+  "events": {
+    "page_view": {
+      "stored": "daily_counters metric surface_view, key = page id (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/app/layout.tsx",
+          "has": "<SurfaceView />"
+        },
+        {
+          "file": "apps/web/src/platform/surface-view.tsx",
+          "has": "api('POST', '/api/v1/views'"
+        },
+        {
+          "file": "apps/api/src/platform/growth.ts",
+          "has": "repo.growth.countView("
+        }
+      ],
+      "per": [
+        {
+          "file": "packages/core/src/platform/surfaces.ts",
+          "has": "{ id: '{id}', route: '{route}' }"
+        }
+      ]
+    },
+    "card_view": {
+      "stored": "daily_counters metric surface_view, key = card id (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/surface-view.tsx",
+          "has": "api('POST', '/api/v1/views'"
+        },
+        {
+          "file": "apps/api/src/platform/growth.ts",
+          "has": "repo.growth.countView("
+        }
+      ],
+      "per": [
+        {
+          "file": "{file}",
+          "has": "<SurfaceView id=\"{id}\" />"
+        },
+        {
+          "file": "packages/core/src/platform/surfaces.ts",
+          "has": "'{id}'"
+        }
+      ]
+    },
+    "visit": {
+      "stored": "daily_counters metric visit (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/app/layout.tsx",
+          "has": "<Arrival />"
+        },
+        {
+          "file": "apps/web/src/components/arrival.tsx",
+          "has": "fetch('/api/v1/visits'"
+        },
+        {
+          "file": "apps/api/src/platform/growth.ts",
+          "has": "repo.growth.count(day, '', 'visit'"
+        }
+      ]
+    },
+    "share": {
+      "stored": "daily_counters metric share, key = share surface (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/share.ts",
+          "has": "api('POST', '/api/v1/shares'"
+        },
+        {
+          "file": "apps/api/src/platform/growth.ts",
+          "has": "repo.growth.countShare("
+        }
+      ]
+    },
+    "sponsor_view": {
+      "stored": "daily_counters metric sponsor_view (SPONSORS.md §4)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/sponsor-line.tsx",
+          "has": "api<platform.SlotResponse>('POST', `/api/v1/slots/${slot}`"
+        },
+        {
+          "file": "apps/api/src/platform/sponsors.ts",
+          "has": "count(contracts.SLOT_VIEW_METRIC"
+        }
+      ]
+    },
+    "sponsor_click": {
+      "stored": "daily_counters metric sponsor_click (SPONSORS.md §4)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/sponsors.ts",
+          "has": "contracts.SLOT_CLICK_METRIC"
+        }
+      ]
+    },
+    "decision": {
+      "stored": "decisions row (ADR-0021)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/next.ts",
+          "has": "repo.decisions.record("
+        }
+      ]
+    },
+    "decision_outcome": {
+      "stored": "decisions outcome (ADR-0021)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/next-card.tsx",
+          "has": "onAct={() => reportActed(decisionId)}"
+        },
+        {
+          "file": "apps/api/src/platform/next.ts",
+          "has": "repo.decisions.act("
+        }
+      ]
+    },
+    "pulse_exposure": {
+      "stored": "experiment_exposures, experiment pulse-1 (ADR-0022)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/next.ts",
+          "has": "experiment: contracts.PULSE_EXPERIMENT"
+        }
+      ]
+    },
+    "offer_exposure": {
+      "stored": "experiment_exposures, experiment offers-1 (ADR-0023)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/next.ts",
+          "has": "experiment: contracts.OFFERS_EXPERIMENT"
+        }
+      ]
+    },
+    "play": {
+      "stored": "active_days, game_days, game_participation (ANALYTICS.md §13.5)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/play.ts",
+          "has": "export async function recordPlay("
+        },
+        {
+          "file": "apps/api/src/app.ts",
+          "has": "recordPlay(live,"
+        }
+      ]
+    },
+    "email_signin": {
+      "stored": "pending sign-in (AUTHENTICATION.md)",
+      "emit": [
+        {
+          "file": "apps/api/src/auth/auth-service.ts",
+          "has": "this.#deps.verifications.create("
+        }
+      ]
+    },
+    "email_school_confirm": {
+      "stored": "school interest request",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/schools.ts",
+          "has": "await repo.request({"
+        }
+      ]
+    },
+    "email_school_open": {
+      "stored": "school launch notice record",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/schools.ts",
+          "has": "await repo.recordNotice("
+        }
+      ]
+    },
+    "rival_notice": {
+      "stored": "rival notice row, emailed time (NOTIFICATIONS.md §12)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/rivals.ts",
+          "has": "repo.rivals.claim({"
+        },
+        {
+          "file": "apps/api/src/platform/rivals.ts",
+          "has": "repo.rivals.emailed("
+        }
+      ]
+    },
+    "release_notice": {
+      "stored": "release alert row, emailed time",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/releases.ts",
+          "has": "repo.releases.claim({"
+        },
+        {
+          "file": "apps/api/src/platform/releases.ts",
+          "has": "repo.releases.emailed("
+        }
+      ]
+    },
+    "text_sent": {
+      "stored": "texts row: kind, delivery, link opened, played after (NOTIFICATIONS.md)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/texts/service.ts",
+          "has": "repo.texts.request("
+        }
+      ]
+    }
+  },
+  "surfaces": [
+    {
+      "id": "home",
+      "kind": "page",
+      "route": "/",
+      "file": "apps/web/src/app/(platform)/page.tsx",
+      "events": [
+        "page_view",
+        "visit",
+        "decision",
+        "decision_outcome"
+      ],
+      "note": "Platform homepage. Signed in, it is also where the what-next card decides (ADR-0021)."
+    },
+    {
+      "id": "achievements",
+      "kind": "page",
+      "route": "/achievements",
+      "file": "apps/web/src/app/(platform)/achievements/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk",
+      "kind": "page",
+      "route": "/admin",
+      "file": "apps/web/src/app/(platform)/admin/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.section",
+      "kind": "page",
+      "route": "/admin/[section]",
+      "file": "apps/web/src/app/(platform)/admin/[section]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.events",
+      "kind": "page",
+      "route": "/admin/events",
+      "file": "apps/web/src/app/(platform)/admin/events/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.event",
+      "kind": "page",
+      "route": "/admin/events/[slug]",
+      "file": "apps/web/src/app/(platform)/admin/events/[slug]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.money",
+      "kind": "page",
+      "route": "/admin/money",
+      "file": "apps/web/src/app/(platform)/admin/money/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.schools",
+      "kind": "page",
+      "route": "/admin/schools",
+      "file": "apps/web/src/app/(platform)/admin/schools/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.sponsors",
+      "kind": "page",
+      "route": "/admin/sponsors",
+      "file": "apps/web/src/app/(platform)/admin/sponsors/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "ambassadors",
+      "kind": "page",
+      "route": "/ambassadors",
+      "file": "apps/web/src/app/(platform)/ambassadors/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "ambassadors.certificate",
+      "kind": "page",
+      "route": "/ambassadors/certificate/[term]",
+      "file": "apps/web/src/app/(platform)/ambassadors/certificate/[term]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "events",
+      "kind": "page",
+      "route": "/events",
+      "file": "apps/web/src/app/(platform)/events/page.tsx",
+      "events": [
+        "page_view",
+        "sponsor_view"
+      ]
+    },
+    {
+      "id": "event",
+      "kind": "page",
+      "route": "/events/[slug]",
+      "file": "apps/web/src/app/(platform)/events/[slug]/page.tsx",
+      "events": [
+        "page_view",
+        "sponsor_view"
+      ],
+      "evidence": [
+        {
+          "file": "apps/web/src/platform/events.tsx",
+          "has": "<SlotLine slot=\"event\""
+        }
+      ]
+    },
+    {
+      "id": "friends",
+      "kind": "page",
+      "route": "/friends",
+      "file": "apps/web/src/app/(platform)/friends/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "guilds",
+      "kind": "page",
+      "route": "/guilds",
+      "file": "apps/web/src/app/(platform)/guilds/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "guild",
+      "kind": "page",
+      "route": "/guilds/[slug]",
+      "file": "apps/web/src/app/(platform)/guilds/[slug]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "invite",
+      "kind": "page",
+      "route": "/invite",
+      "file": "apps/web/src/app/(platform)/invite/page.tsx",
+      "events": [
+        "page_view",
+        "share"
+      ],
+      "evidence": [
+        {
+          "file": "apps/web/src/platform/invite.tsx",
+          "has": "surface=\"invite\""
+        }
+      ]
+    },
+    {
+      "id": "locker",
+      "kind": "page",
+      "route": "/locker",
+      "file": "apps/web/src/app/(platform)/locker/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "market",
+      "kind": "page",
+      "route": "/market",
+      "file": "apps/web/src/app/(platform)/market/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "notifications",
+      "kind": "page",
+      "route": "/notifications",
+      "file": "apps/web/src/app/(platform)/notifications/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "partners",
+      "kind": "page",
+      "route": "/partners",
+      "file": "apps/web/src/app/(platform)/partners/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "partners.media-kit",
+      "kind": "page",
+      "route": "/partners/media-kit",
+      "file": "apps/web/src/app/(platform)/partners/media-kit/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "plus",
+      "kind": "page",
+      "route": "/plus",
+      "file": "apps/web/src/app/(platform)/plus/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "privacy",
+      "kind": "page",
+      "route": "/privacy",
+      "file": "apps/web/src/app/(platform)/privacy/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "schools",
+      "kind": "page",
+      "route": "/schools",
+      "file": "apps/web/src/app/(platform)/schools/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "school",
+      "kind": "page",
+      "route": "/schools/[slug]",
+      "file": "apps/web/src/app/(platform)/schools/[slug]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "schools.confirm",
+      "kind": "page",
+      "route": "/schools/confirm",
+      "file": "apps/web/src/app/(platform)/schools/confirm/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "schools.unsubscribe",
+      "kind": "page",
+      "route": "/schools/unsubscribe",
+      "file": "apps/web/src/app/(platform)/schools/unsubscribe/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "scores",
+      "kind": "page",
+      "route": "/scores",
+      "file": "apps/web/src/app/(platform)/scores/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "settings",
+      "kind": "page",
+      "route": "/settings",
+      "file": "apps/web/src/app/(platform)/settings/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "shop",
+      "kind": "page",
+      "route": "/shop",
+      "file": "apps/web/src/app/(platform)/shop/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "signin",
+      "kind": "page",
+      "route": "/signin",
+      "file": "apps/web/src/app/(platform)/signin/page.tsx",
+      "events": [
+        "page_view",
+        "email_signin"
+      ]
+    },
+    {
+      "id": "signin.confirm",
+      "kind": "page",
+      "route": "/signin/confirm",
+      "file": "apps/web/src/app/(platform)/signin/confirm/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "start",
+      "kind": "page",
+      "route": "/start",
+      "file": "apps/web/src/app/(platform)/start/page.tsx",
+      "events": [
+        "page_view",
+        "share"
+      ],
+      "evidence": [
+        {
+          "file": "apps/web/src/platform/start.tsx",
+          "has": "surface=\"start\""
+        }
+      ]
+    },
+    {
+      "id": "store",
+      "kind": "page",
+      "route": "/store",
+      "file": "apps/web/src/app/(platform)/store/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "terms",
+      "kind": "page",
+      "route": "/terms",
+      "file": "apps/web/src/app/(platform)/terms/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "profile",
+      "kind": "page",
+      "route": "/u/[handle]",
+      "file": "apps/web/src/app/(platform)/u/[handle]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "unsubscribe",
+      "kind": "page",
+      "route": "/unsubscribe",
+      "file": "apps/web/src/app/(platform)/unsubscribe/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "workshop",
+      "kind": "page",
+      "route": "/workshop",
+      "file": "apps/web/src/app/(platform)/workshop/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "you",
+      "kind": "page",
+      "route": "/you",
+      "file": "apps/web/src/app/(platform)/you/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "archives",
+      "kind": "page",
+      "route": "/archives",
+      "file": "apps/web/src/app/archives/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "archive",
+      "kind": "page",
+      "route": "/archives/[term]",
+      "file": "apps/web/src/app/archives/[term]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "archive.replay",
+      "kind": "page",
+      "route": "/archives/[term]/replay",
+      "file": "apps/web/src/app/archives/[term]/replay/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "canvas",
+      "kind": "page",
+      "route": "/canvas",
+      "file": "apps/web/src/app/canvas/page.tsx",
+      "events": [
+        "page_view",
+        "visit",
+        "play"
+      ]
+    },
+    {
+      "id": "moderation",
+      "kind": "page",
+      "route": "/moderation",
+      "file": "apps/web/src/app/moderation/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "moderation.quad",
+      "kind": "page",
+      "route": "/moderation/quad",
+      "file": "apps/web/src/app/moderation/quad/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "policy",
+      "kind": "page",
+      "route": "/policy",
+      "file": "apps/web/src/app/policy/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "card.next",
+      "kind": "card",
+      "component": "NextCard",
+      "file": "apps/web/src/platform/next-card.tsx",
+      "events": [
+        "decision",
+        "decision_outcome",
+        "pulse_exposure",
+        "offer_exposure"
+      ],
+      "note": "The homepage what-next card (ADR-0021). Each signed-in homepage view stores one decision; a tap within 24 hours is its outcome."
+    },
+    {
+      "id": "card.streak",
+      "kind": "card",
+      "component": "StreakCard",
+      "file": "apps/web/src/platform/streak.tsx",
+      "events": [
+        "card_view"
+      ]
+    },
+    {
+      "id": "panel.sponsor-line",
+      "kind": "panel",
+      "component": "SlotLine",
+      "file": "apps/web/src/platform/sponsor-line.tsx",
+      "events": [
+        "sponsor_view",
+        "sponsor_click"
+      ]
+    },
+    {
+      "id": "panel.session-share",
+      "kind": "panel",
+      "component": "SessionShare",
+      "file": "apps/web/src/canvas/session-share.tsx",
+      "events": [
+        "share"
+      ],
+      "evidence": [
+        {
+          "file": "apps/web/src/canvas/session-share.tsx",
+          "has": "shareLink('session'"
+        }
+      ]
+    },
+    {
+      "id": "email.signin",
+      "kind": "email",
+      "events": [
+        "email_signin"
+      ]
+    },
+    {
+      "id": "email.school-confirm",
+      "kind": "email",
+      "events": [
+        "email_school_confirm"
+      ]
+    },
+    {
+      "id": "email.school-open",
+      "kind": "email",
+      "events": [
+        "email_school_open"
+      ]
+    },
+    {
+      "id": "email.rival",
+      "kind": "email",
+      "events": [
+        "rival_notice"
+      ]
+    },
+    {
+      "id": "email.weekly",
+      "kind": "email",
+      "events": [
+        "rival_notice"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/rivals.ts",
+          "has": "kind: 'weekly'"
+        }
+      ]
+    },
+    {
+      "id": "email.release",
+      "kind": "email",
+      "events": [
+        "release_notice"
+      ]
+    },
+    {
+      "id": "notification.rival",
+      "kind": "notification",
+      "events": [
+        "rival_notice"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/rivals.ts",
+          "has": "type: 'rival.push'"
+        }
+      ]
+    },
+    {
+      "id": "text",
+      "kind": "text",
+      "events": [
+        "text_sent"
+      ]
+    }
+  ],
+  "exempt": [
+    {
+      "component": "NextCardView",
+      "file": "apps/web/src/platform/next-card.tsx",
+      "reason": "The presentational body of NextCard, split out for tests; NextCard (card.next) records its decision and outcome."
+    },
+    {
+      "component": "EventCard",
+      "file": "apps/web/src/platform/events.tsx",
+      "reason": "One item in the events list; the events and event pages count their own views. A count per item per load would measure list length, not attention."
+    },
+    {
+      "component": "BigCard",
+      "file": "apps/web/src/platform/wardrobe.tsx",
+      "reason": "A player card drawn inside the locker and profile pages, display only; those pages count their own views."
+    }
+  ]
+}

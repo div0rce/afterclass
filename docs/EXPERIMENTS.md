@@ -4,6 +4,8 @@ The register of every growth or retention change we test, written down **before*
 
 An experiment counts only when its metric is measured on the date it was registered for. Shipping a feature is not a result.
 
+Ideas that are not registered yet live in the Cherry Meta opportunity register (`META.md` §4, ADR-0024), each with a control and an alternative explanation; a row moves here when it is registered. The leakage register there uses the grades below.
+
 ## How to use it
 
 1. **Register first.** Add a row with the hypothesis, the metric (a field of the staff Growth report, `ANALYTICS.md` §13, or a new count added in the same PR), the threshold, the method and the read dates. Commit it before the change ships, or in the same PR.

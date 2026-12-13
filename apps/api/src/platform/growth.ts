@@ -7,6 +7,9 @@
 //   POST /api/v1/shares        a signed-in player shared their invite link (share sheet, text or copy).
 //                              One more on the day's count for that surface, at their campus. The
 //                              count says where shares happen, never who shared.
+//   POST /api/v1/views         a page or card was shown (docs/ANALYTICS.md §13.1, ADR-0024): one more on
+//                              the day's count for that surface, a fixed id. Signed out: no campus.
+//                              Signed in: the player's campus; a load-test account adds nothing.
 //   GET  /api/v1/staff/growth  the staff Growth report: funnel, weekly cohorts, sources, invites,
 //                              active players, return across release weeks and MRR (§13.5-§13.7), and
 //                              how the homepage card's recommendations closed (ADR-0021), and Quad
@@ -33,6 +36,8 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
   const beacon = { preHandler: platform.limit('visits', 60, 3600, 'ip') };
   // Per player: a real share is a tap in the player's own apps; past this it is a script.
   const shares = { preHandler: platform.limit('shares', 30, 3600) };
+  // Per address: one a page or card shown; past this it is a script.
+  const views = { preHandler: platform.limit('views', 600, 3600, 'ip') };
   const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
   const kitRead = { preHandler: platform.limit('partners-kit', 120, 60, 'ip') };
 
@@ -85,6 +90,18 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
         await repo.growth.countShare(utcDay(platform.now()), account.userId, account.tenantId, surface);
       } catch (err) {
         platform.warn('a share could not be counted', err); // a count is never the player's problem
+      }
+      return reply.status(204).send();
+    });
+
+    app.post('/api/v1/views', views, async (request, reply) => {
+      const surface = body(request)['surface'];
+      if (!contracts.isViewSurface(surface)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Unknown surface.');
+      try {
+        const account = request.account;
+        await repo.growth.countView(utcDay(platform.now()), account?.userId ?? null, account?.tenantId ?? '', surface);
+      } catch (err) {
+        platform.warn('a view could not be counted', err); // a count is never the visitor's problem
       }
       return reply.status(204).send();
     });

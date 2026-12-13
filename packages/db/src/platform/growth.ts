@@ -57,6 +57,18 @@ export function growth(db: Db) {
       ON CONFLICT (day, tenant_id, metric, key) DO UPDATE SET n = daily_counters.n + 1`;
   }
 
+  /**
+   * One more view of a page or card (ANALYTICS.md §13.1). Signed out: no campus. Signed in: the
+   * player's campus, and nothing for a synthetic load-test account. The player is never stored.
+   */
+  async function countView(day: string, userId: string | null, tenantId: string, surface: string): Promise<void> {
+    if (userId === null) return count(day, '', 'surface_view', surface);
+    await db.$executeRaw`
+      INSERT INTO daily_counters (day, tenant_id, metric, key, n)
+      SELECT ${day}::date, ${tenantId}, 'surface_view', ${surface}, 1 WHERE EXISTS (SELECT 1 FROM "User" WHERE id = ${userId} AND NOT "isSynthetic")
+      ON CONFLICT (day, tenant_id, metric, key) DO UPDATE SET n = daily_counters.n + 1`;
+  }
+
   /** The campus of the account an invite code belongs to; null for an unknown code. */
   async function campusOfCode(code: string): Promise<string | null> {
     const owner = await db.user.findUnique({ where: { referralCode: code }, select: { memberships: { select: { tenantId: true }, orderBy: { createdAt: 'asc' }, take: 1 } } });
@@ -132,5 +144,5 @@ export function growth(db: Db) {
     return row!;
   }
 
-  return { count, countShare, campusOfCode, setSource, counters, daily, signups, activeDays, campuses, mediaKit };
+  return { count, countShare, countView, campusOfCode, setSource, counters, daily, signups, activeDays, campuses, mediaKit };
 }

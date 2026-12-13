@@ -1,0 +1,131 @@
+{
+  "//": "Cherry Meta leakage register (ADR-0024, docs/META.md §3). The 18 candidate sources named in the plan (afterclass-ops plan/vision-gap.md, from turn 124), each a place value could leak, not a confirmed leak. Grades are FIRST's (docs/EXPERIMENTS.md): no source has a measured size yet, so every row is E0 until a registered read says otherwise. scripts/check-meta.mjs checks it in CI.",
+  "rows": [
+    {
+      "id": "L-01", "source": "Acquisition",
+      "leak": "Visitors who arrive and never create an account.",
+      "detection": "Funnel: visits against sign-ups, per campaign source, in the staff Growth report.",
+      "evidence": "Visits are counted signed out (apps/api/src/platform/growth.ts, metric visit); the funnel arithmetic is in packages/core/src/platform/growth-report.ts. Since M14 the signin page also counts views (page_view, signin), so drop-off between landing and sign-in is countable. No read yet: G-01's first read is 2026-12-20.",
+      "grade": "E0", "owner": "Growth measurement, docs/ANALYTICS.md §13", "status": "instrumented"
+    },
+    {
+      "id": "L-02", "source": "Onboarding",
+      "leak": "Accounts that are created but never play.",
+      "detection": "Activation: sign-ups against first play, per sign-up week.",
+      "evidence": "ops_signups.first_play_at (docs/ANALYTICS.md §13.4) feeds the funnel's played-once step; the start page counts views since M14 (page_view, start), so reaching onboarding and finishing it can be told apart. No read yet.",
+      "grade": "E0", "owner": "Growth measurement, docs/ANALYTICS.md §13", "status": "instrumented"
+    },
+    {
+      "id": "L-03", "source": "Attention",
+      "leak": "Players who do not find the game, event or room that would keep them.",
+      "detection": "What-next card follow rate (I-01) and, since M14, views per page and card.",
+      "evidence": "Each signed-in homepage view stores one decision (apps/api/src/platform/next.ts, repo.decisions.record) read as EXPERIMENTS.md I-01. Before M14 no page recorded a signed-in view; page_view and card_view now do (apps/web/src/platform/surface-view.tsx).",
+      "grade": "E0", "owner": "Decision contract, docs/adr/0021-decision-contract.md", "status": "instrumented"
+    },
+    {
+      "id": "L-04", "source": "Gameplay",
+      "leak": "Players who stop because a session went badly (errors, lag, a rejected move).",
+      "detection": "Session analysis: plays per campus day with first and last play, against server errors and rejected placements.",
+      "evidence": "active_days keeps each player-day's first and last play (docs/ANALYTICS.md §13.5); Prometheus counters exist (apps/api/src/metrics/registry.ts). Nothing joins a rejected or failed placement to whether that player came back, so this leak cannot be sized.",
+      "grade": "E0", "owner": "Quad gameplay, docs/GAMEPLAY.md", "status": "partial"
+    },
+    {
+      "id": "L-05", "source": "Spectatorship",
+      "leak": "Players with a spent battery who leave because there is nothing to do until charges return.",
+      "detection": "Alternative experience discovery: what out-of-charge players do next.",
+      "evidence": "The only thing shown at zero charges is the share panel (apps/web/src/canvas/canvas-view.tsx:1663, SessionShare), which counts a share but not that it was shown. No event records a battery running out or what the player did next.",
+      "grade": "E0", "owner": "Quad gameplay, docs/GAMEPLAY.md", "status": "unmeasured"
+    },
+    {
+      "id": "L-06", "source": "Advertising",
+      "leak": "Sponsor slots shown with no sponsor (the house line fills them): inventory that earned nothing.",
+      "detection": "Yield: sponsor line views against house line views, per slot and day.",
+      "evidence": "Both are counted in daily_counters as sponsor_view, a house line under key house.<id> (packages/core/src/platform/sponsors.ts:88). No report shows the house share, so fill rate is readable but unread.",
+      "grade": "E0", "owner": "Sponsorship, docs/SPONSORS.md", "status": "instrumented"
+    },
+    {
+      "id": "L-07", "source": "Subscriptions",
+      "leak": "Players who would value Afterclass+ but never see what it gives.",
+      "detection": "Membership relevance: Plus page views and Plus offers followed, against subscriptions started.",
+      "evidence": "MRR is counted (docs/ANALYTICS.md §13.7); Plus is one of the M13 offers (EXPERIMENTS.md O-01); the plus page counts views since M14 (page_view, plus). The plan records monetization with real purchases as not yet live, so there is no subscription count to size it with.",
+      "grade": "E0", "owner": "Payments, docs/PAYMENTS.md", "status": "instrumented"
+    },
+    {
+      "id": "L-08", "source": "Commerce",
+      "leak": "Players who would buy a cosmetic or pack but do not find it.",
+      "detection": "Purchase funnel: shop, store and market views against purchases and trades.",
+      "evidence": "Shop, store and market pages count views since M14 (page_view); store purchases and market sales are stored (docs/PAYMENTS.md, docs/WORKSHOP.md). No funnel joins them.",
+      "grade": "E0", "owner": "Economy, docs/ECONOMY.md", "status": "partial"
+    },
+    {
+      "id": "L-09", "source": "Checkout",
+      "leak": "Checkouts started and not paid.",
+      "detection": "Payment diagnostics: store purchases left pending or expired, Plus subscriptions left incomplete.",
+      "evidence": "A store purchase keeps its status, pending, paid, expired or revoked (packages/db/prisma/schema.prisma:477); a subscription keeps Stripe's status including incomplete (packages/db/prisma/schema.prisma:450). No report counts expired against paid. Stripe holds the charge records (docs/PAYMENTS.md).",
+      "grade": "E0", "owner": "Payments, docs/PAYMENTS.md", "status": "partial"
+    },
+    {
+      "id": "L-10", "source": "Pricing",
+      "leak": "Prices set by hand that do not match what players would pay.",
+      "detection": "Pricing experiments.",
+      "evidence": "Prices are fixed in the catalogue (docs/ECONOMY.md); no pricing experiment is registered in docs/EXPERIMENTS.md, and ADR-0015 rules out pressure pricing. The plan records monetization with real purchases as not yet live.",
+      "grade": "E0", "owner": "Economy, docs/ECONOMY.md", "status": "unmeasured"
+    },
+    {
+      "id": "L-11", "source": "Sponsorships",
+      "leak": "Sellable placements left unsold for want of a price or a buyer.",
+      "detection": "Inventory valuation: views per slot against what a sponsor pays.",
+      "evidence": "Slot views and clicks are counted (docs/SPONSORS.md §4) and shown on the media kit under a floor; B-01 (docs/EXPERIMENTS.md) tests whether one local business will pay at all. No slot has a valuation.",
+      "grade": "E0", "owner": "Sponsorship, docs/SPONSORS.md", "status": "partial"
+    },
+    {
+      "id": "L-12", "source": "Creators",
+      "leak": "Demand for cosmetics or games that no creator supplies.",
+      "detection": "Supply and demand: Workshop submissions and sales against what players look for.",
+      "evidence": "Workshop submissions, approvals and sales are stored (docs/WORKSHOP.md); the workshop and shop pages count views since M14. Nothing records what a player looked for and did not find.",
+      "grade": "E0", "owner": "Workshop, docs/WORKSHOP.md", "status": "partial"
+    },
+    {
+      "id": "L-13", "source": "Referrals",
+      "leak": "Players who would invite friends but do not, for want of an easy way.",
+      "detection": "Distribution: shares per surface, invite-link opens and invited sign-ups.",
+      "evidence": "Shares are counted per surface (invite, start, session) and invite opens per code (apps/api/src/platform/growth.ts); since M14 the invite page counts its views, so shares per invite-page view is readable. G-02 compares invited and organic D7; G-03 is blocked.",
+      "grade": "E0", "owner": "Invites, docs/INVITES.md", "status": "instrumented"
+    },
+    {
+      "id": "L-14", "source": "Retention",
+      "leak": "Players who stop coming back for reasons a change could have fixed.",
+      "detection": "Cohorts: D1, D7 and D30 return, release-week return, streaks.",
+      "evidence": "G-01 cohorts and release-week return are on the Growth report (docs/ANALYTICS.md §13.6); the streak card counts its showing since M14 (card_view, card.streak). First D7 read 2026-12-20, first D30 read 2027-01-12.",
+      "grade": "E0", "owner": "Retention, docs/RETENTION.md", "status": "instrumented"
+    },
+    {
+      "id": "L-15", "source": "Infrastructure",
+      "leak": "Compute and hosting paid for that the load does not need.",
+      "detection": "Cost profiling per route and job.",
+      "evidence": "Latency and throughput are gated (scripts/load-gate.mjs, docs/PERFORMANCE.md); nothing records cost per route, job or player. The host is one home desktop (docs/DEPLOYMENT.md), so the bill is small and not broken down.",
+      "grade": "E0", "owner": "Operations, docs/OPERATIONS.md", "status": "partial"
+    },
+    {
+      "id": "L-16", "source": "Engineering",
+      "leak": "Building again what a portfolio repo already has.",
+      "detection": "Repository compatibility analysis before each milestone that names a repo.",
+      "evidence": "The portfolio register (afterclass-ops portfolio/REGISTER.md) marks cherry, first, quiver, sentinel and ucompute as not read beyond their READMEs; M14 uses FIRST's evidence grades from docs/EXPERIMENTS.md, not from FIRST's code. M11 to M13 were built without a full read of cherry.",
+      "grade": "E0", "owner": "Owner, afterclass-ops portfolio register", "status": "unmeasured"
+    },
+    {
+      "id": "L-17", "source": "Experimentation",
+      "leak": "Changes shipped without a read, so nobody knows if they helped.",
+      "detection": "Evidence gaps: registered experiments not read, levers with no control.",
+      "evidence": "Of the nine rows in docs/EXPERIMENTS.md none has been read; G-03 and G-05 are blocked. Before M14 no check stopped an idea being recorded without a control; scripts/check-meta.mjs now fails an opportunity row without one.",
+      "grade": "E0", "owner": "Experiments register, docs/EXPERIMENTS.md", "status": "measured"
+    },
+    {
+      "id": "L-18", "source": "Portfolio",
+      "leak": "Markets Afterclass could serve and does not.",
+      "detection": "Opportunity discovery across markets.",
+      "evidence": "Live commerce, fintech and auctions are out of scope (docs/adr/0013-paid-features-and-labelled-ads.md, docs/NON_GOALS.md); the plan records the market opportunity engine as missing. Nothing in this repo measures an outside market.",
+      "grade": "E0", "owner": "Owner, afterclass-ops plan", "status": "out-of-scope"
+    }
+  ]
+}
