@@ -13,9 +13,10 @@ Code:
 ## 1. Release
 
 - **Turning it on.** RPS is open on a campus only when `withStatus(loadGames(), now)` reports `rps` as released and the campus offers it. An operator turns it on with the registry entry or the `AFTERCLASS_GAMES_FILE` override. Release schedule dates are not changed for it.
+- **Where it is played.** RPS is a page on the platform root, `/rps`, not a subdomain. Its registry entry has `path: '/rps'`, so the arcade's Play now link and the release alert both point there.
 - **While it is closed:**
   - `GET /api/v1/rps` answers `{ open: false }`;
-  - every other RPS route answers `404` with `reason: "not_released"`;
+  - every other RPS route, `GET /api/v1/rps/predictions` included, answers `404` with `reason: "not_released"`;
   - the sweep does nothing.
 
 ## 2. A match
@@ -44,7 +45,7 @@ A forfeit ends the match for the other player.
 
 **Deadlines are part of the state.** A command first settles every deadline at or before its own time, so a deadline that has been reached has passed. Time never runs backwards inside a match: a command is applied at the later of its own time and the match clock.
 
-**What the log holds.** A command that is accepted is logged with its clamped time. A refused command that still moved a deadline is logged as a `tick`. Because of this, replaying the stored log gives exactly the stored result.
+**What the log holds.** The machine returns an accepted command with its clamped time, and a `tick` for a refused command that still moved a deadline. The API stores only accepted commands and the sweep's ticks, so replaying the stored log gives exactly the stored result. A refused command stores nothing, so a late move can never close a round ahead of an on-time move still waiting for the lock.
 
 **Verdicts.** A command is answered with one of:
 - `ok`;
@@ -81,7 +82,7 @@ The commitment is `sha256("rps:" + matchId + ":" + round + ":" + seat + ":" + mo
    - the predictions on the finished match are settled;
    - when the bracket is done, the tournament is marked `done`.
 6. Each finished match counts as one play of RPS for each player. Synthetic accounts are skipped, as for every game.
-7. Each step moves deadlines forward with the time of the request that triggered it. A sweep every second ticks every unfinished match, so an absent player loses on the clock.
+7. Each accepted move moves deadlines forward with the time it arrived. A sweep every second ticks every unfinished match, so an absent player loses on the clock. The sweep ticks 2 seconds behind the clock (`SWEEP_GRACE_MS`). A move is stamped when it arrives and then waits for the lock, so a move sent before its deadline has 2 seconds to reach the lock before the sweep can close its round. A timeout is still dated at the deadline itself.
 
 ## 5. Spectating and the live stream
 
@@ -115,10 +116,12 @@ A point is a right call, counted from the predictions themselves.
 1. Only the listed RPS routes exist.
 2. The prediction table holds a pick and a result, and nothing points at it.
 3. The only writes to it are inserting your own pick and settling it.
-4. No code that touches predictions also touches tickets, ledger, items or payments.
-5. RPS pays no tickets and has no ledger kind.
+4. No code that touches predictions also touches tickets, ledger, items or payments, in one file or through an exported API function called from another.
+5. RPS has no pay entry, invite reward, achievement or ledger kind of its own, and no achievement counts predictions.
 
-The same test plants each of 11 forbidden paths and requires the check to fail on every one.
+The same test plants each of 15 forbidden paths and requires the check to fail on every one.
+
+A finished match is a play of RPS like any other game's. The platform-wide rules for playing (the daily streak, invites qualifying on a first play, achievements such as "Double major") apply to it, as ADR-0027 §2.3 records. They reward the players of the match, never the predictors.
 
 ## 8. Synthetic players
 

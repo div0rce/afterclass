@@ -29,6 +29,14 @@ export const MAX_RPS = 64;
 /** Open streams one player may hold on one tournament (tabs). */
 const STREAMS_PER_PLAYER = 4;
 const HEARTBEAT_MS = 25_000;
+/**
+ * How far behind the clock the sweep applies deadlines. A move is stamped when it arrives, then waits
+ * for the tournament's lock; if the sweep took the lock first and stored a later tick, the stored clock
+ * would pass the move's own time and judge it late. Sweeping this far behind gives every move that
+ * arrived before its deadline this long to reach the lock first.
+ * ponytail: a fixed bound; a move that waits longer than this on the lock can still be overtaken.
+ */
+export const SWEEP_GRACE_MS = 2_000;
 
 export const matchConfig = (bestOf: number): rps.MatchConfig => ({ ...rps.DEFAULT_MATCH, bestOf, maxRounds: bestOf * 3 });
 
@@ -240,12 +248,13 @@ export function createRps(platform: Platform): Rps {
   async function sweep(): Promise<void> {
     const now = platform.now();
     if (!rpsReleased(null, now)) return;
+    const at = now.getTime() - SWEEP_GRACE_MS;
     for (const id of await repo.rps.live()) {
       const done = await repo.rps.mutate(id, (t, matches) => {
         const updates = matches
           .filter((m) => m.finishedAt === null)
           .map((m) => {
-            const r = rps.apply(rps.replay(m.id, m.config, m.startedAt.getTime(), m.log, sha256), { t: 'tick', at: now.getTime() }, sha256);
+            const r = rps.apply(rps.replay(m.id, m.config, m.startedAt.getTime(), m.log, sha256), { t: 'tick', at }, sha256);
             return r.log ? { m, state: r.state, log: [...m.log, r.log] } : null;
           })
           .filter((u): u is NonNullable<typeof u> => u !== null);
@@ -304,7 +313,9 @@ export function makeRpsRoutes(platform: Platform, game: Rps): FastifyPluginAsync
       const state = rps.replay(m.id, m.config, m.startedAt.getTime(), m.log, sha256);
       const applied = rps.apply(state, cmd, sha256);
       const refusal = applied.verdict === 'ok' ? null : applied.verdict;
-      if (!applied.log) return { result: { refusal, moved: NOTHING, view: rps.view(applied.state, seat) } };
+      // A refused command stores nothing, not even the deadlines its time passed: those are the
+      // sweep's to store (graced, above), so a late command cannot overtake an on-time one either.
+      if (refusal || !applied.log) return { result: { refusal, moved: NOTHING, view: rps.view(applied.state, seat) } };
       const { changes, moved } = conclude(t, matches, [{ m, state: applied.state, log: [...m.log, applied.log] }], now);
       return { changes, result: { refusal, moved, view: rps.view(applied.state, seat) } };
     });
@@ -331,6 +342,7 @@ export function makeRpsRoutes(platform: Platform, game: Rps): FastifyPluginAsync
     app.get('/api/v1/rps/predictions', reads, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
+      if (!rpsReleased(account.tenantId, platform.now())) return fail(reply, request, 404, 'NOT_FOUND', NOT_OUT, { reason: 'not_released' });
       noStore(reply);
       return reply.send(await repo.rps.record(account.userId));
     });

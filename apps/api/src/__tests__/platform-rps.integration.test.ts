@@ -10,6 +10,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rps } from '@quad/core';
 import { BOT_KINDS, choose, learn, makeBot, type Bot } from '../platform/rps-bots.js';
+import { SWEEP_GRACE_MS } from '../platform/rps.js';
 import { PLATFORM_HOST, TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
@@ -119,6 +120,9 @@ describe('the release flag', () => {
     const made = await call(world, staff, 'POST', '/api/v1/staff/rps/tournaments', { bestOf: 3 });
     expect(made.status).toBe(404);
     expect(made.body).toMatchObject({ error: { details: { reason: 'not_released' } } });
+    const record = await call(world, ana, 'GET', '/api/v1/rps/predictions');
+    expect(record.status).toBe(404);
+    expect(record.body).toMatchObject({ error: { details: { reason: 'not_released' } } });
     expect(await prisma.rpsTournament.count()).toBe(0);
   });
 });
@@ -179,12 +183,35 @@ describe('a tournament', () => {
     const id = await tournament([ana, ben], 1);
     const seat = (await view(ana, id)).mine?.seat;
     await commit(ana, id, 'rock');
-    world.clock.now += rps.DEFAULT_MATCH.commitMs;
+    world.clock.now += rps.DEFAULT_MATCH.commitMs + SWEEP_GRACE_MS;
     await world.app.runRps?.();
     const v = await view(ana, id);
     expect(v.status).toBe('done');
     expect(v.standing).toBe('champion');
     expect(await prisma.rpsMatch.findFirstOrThrow({ where: { tournamentId: id } })).toMatchObject({ winnerSeat: seat, reason: 'won' });
+  });
+
+  it('judges a move by when it arrived, even when the sweep or a late move reached the lock first', async () => {
+    const [ana, ben] = await Promise.all([signIn(world, 'ana'), signIn(world, 'ben')]);
+    const id = await tournament([ana, ben], 1);
+    const benSeat = (await view(ben, id)).mine?.seat;
+    const a = await commit(ana, id, 'paper');
+    const b = await commit(ben, id, 'rock');
+    const deadline = Date.parse((await view(ana, id)).mine?.live.match.deadline ?? '');
+    // The sweep runs just after the reveal deadline...
+    world.clock.now = deadline + 50;
+    await world.app.runRps?.();
+    // ...and Ana's reveal, sent after it, is late and refused...
+    world.clock.now = deadline + 60;
+    expect((await reveal(ana, a)).body).toMatchObject({ error: { details: { reason: 'stale' } } });
+    // ...while Ben's, stamped before the deadline, was still waiting for the lock. It still counts.
+    world.clock.now = deadline - 100;
+    expect((await reveal(ben, b)).status).toBe(200);
+    // Once the grace is past, the sweep closes the round: Ana missed it, so Ben takes it.
+    world.clock.now = deadline + SWEEP_GRACE_MS + 1;
+    await world.app.runRps?.();
+    expect(await prisma.rpsMatch.findFirstOrThrow({ where: { tournamentId: id } })).toMatchObject({ winnerSeat: benSeat, reason: 'won' });
+    expect((await view(ben, id)).standing).toBe('champion');
   });
 });
 
