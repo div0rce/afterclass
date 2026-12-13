@@ -53,9 +53,11 @@ export function experiments(db: Db) {
         SELECT x.arm, x.tenant_id, x.user_id, bool_or(x.zero_charges) AS zero,
           min(x.created_at) AS first_at, min(x.created_at) FILTER (WHERE x.zero_charges) AS zero_at
         FROM experiment_exposures x
-        WHERE x.experiment = ${input.experiment} AND x.created_at >= ${input.since} AND x.created_at <= ${until}
+        WHERE x.experiment = ${input.experiment} AND x.created_at <= ${until}
           AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId}) AND ${realPlayer('x.user_id')}
         GROUP BY x.arm, x.tenant_id, x.user_id
+        -- The cohort is players first exposed in the window; their first exposure is never rebased onto it.
+        HAVING min(x.created_at) >= ${input.since}
       ),
       came AS (
         SELECT f.*,

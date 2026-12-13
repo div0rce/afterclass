@@ -224,6 +224,23 @@ describe('the holdout (P-01)', () => {
     ]);
   });
 
+  it("never rebases a player's first exposure onto the report window: first exposed before it, they are not in it", async () => {
+    const t0 = new Date(Date.parse(NOW) - 10 * DAY);
+    const at = (ms: number): Date => new Date(t0.getTime() + ms);
+    const a = await playerIn('pulse');
+    const expose = (when: Date) =>
+      platformRepo.experiments.expose({ experiment: platform.PULSE_EXPERIMENT, tenantId: TENANT_ID, userId: a.userId, arm: 'pulse', zeroCharges: false, now: when });
+    await expose(at(0)); // first exposed before the window
+    await expose(at(5 * DAY)); // exposed again inside it
+    await platformRepo.decisions.record({ tenantId: TENANT_ID, userId: a.userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], now: at(5 * DAY + 2 * HOUR) });
+    const read = (since: Date) =>
+      platformRepo.experiments.returns({ experiment: platform.PULSE_EXPERIMENT, since, now: new Date(NOW), tenantId: TENANT_ID, gapMs: 30 * MIN, windowMs: DAY });
+    // From before the first exposure: one player, not back within a day of that first exposure.
+    expect(await read(at(-DAY))).toEqual([{ arm: 'pulse', players: 1, returned: 0, zeroPlayers: 0, zeroReturned: 0 }]);
+    // A window starting after it does not move their first exposure to day 5 (where they would count as back).
+    expect(await read(at(4 * DAY))).toEqual([]);
+  });
+
   it('deletes exposures 90 days after they were written', async () => {
     const [ana, bo] = [await playerIn('pulse'), await signIn(world, 'bob')];
     await paint(ana, [[1, 1]]);
