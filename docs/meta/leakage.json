@@ -127,7 +127,7 @@
       "id": "L-17", "source": "Experimentation",
       "leak": "Changes shipped without a read, so nobody knows if they helped.",
       "detection": "Evidence gaps: registered experiments not read, levers with no control.",
-      "evidence": "Of the eleven rows in docs/EXPERIMENTS.md only F-01 has been read, on synthetic data; G-03 and G-05 are blocked, and U-01 waits for UCompute to be turned on. Before M14 no check stopped an idea being recorded without a control; scripts/check-meta.mjs now fails an opportunity row without one.",
+      "evidence": "Of the twelve rows in docs/EXPERIMENTS.md only F-01 has been read, on synthetic data; G-03 and G-05 are blocked, U-01 waits for UCompute to be turned on, and S-01 waits for its deploy and admins' second looks. Before M14 no check stopped an idea being recorded without a control; scripts/check-meta.mjs now fails an opportunity row without one.",
       "grade": "E0", "owner": "Experiments register, docs/EXPERIMENTS.md", "status": "partial"
     },
     {

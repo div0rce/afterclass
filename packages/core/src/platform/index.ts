@@ -8,6 +8,7 @@ import type { Role } from '../domain/identity.js';
 import type { TenantConfig } from '../tenant/index.js';
 import type { Paginated } from '../dto/index.js';
 import type { PredictionRecord } from '../rps/index.js';
+import type { SentinelView } from './sentinel.js';
 
 /** How a player appears anywhere on the platform: name plus the cosmetics they have equipped. */
 export interface PlayerCard {
@@ -524,8 +525,14 @@ export interface StaffReport {
   readonly at: string;
   /** The reported thing itself, so staff judge what they can see. Exactly one is present when it still exists. */
   readonly card?: PlayerCard;
-  readonly guild?: { readonly name: string; readonly tag?: string; readonly description?: string; readonly status: string };
-  readonly item?: { readonly kind: ItemKind; readonly name: string; readonly description?: string; readonly art: ItemArt; readonly status: string; readonly source: string; readonly creator?: string };
+  /** `status` is absent on a second look: it would say how staff decided. */
+  readonly guild?: { readonly name: string; readonly tag?: string; readonly description?: string; readonly status?: string };
+  readonly item?: { readonly kind: ItemKind; readonly name: string; readonly description?: string; readonly art: ItemArt; readonly status?: string; readonly source: string; readonly creator?: string };
+  /**
+   * Sentinel on this report, with its policy version (docs/SENTINEL.md §4). On every report of the open and
+   * closed lists; a closed report shows the version only. Absent on a second look.
+   */
+  readonly sentinel?: SentinelView;
 }
 
 /** GET /api/v1/staff/reports */
@@ -1252,3 +1259,4 @@ export * from './decisions.js';
 export * from './pulse.js';
 export * from './offers.js';
 export * from './bracket.js';
+export * from './sentinel.js';

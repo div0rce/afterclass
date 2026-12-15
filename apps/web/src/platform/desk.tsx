@@ -483,9 +483,169 @@ function GuildsDesk(): ReactElement {
   );
 }
 
+/** The reported thing itself, so staff judge what they can see and not a name. */
+function ReportThing({ report }: { readonly report: platform.StaffReport }): ReactElement {
+  const { item, guild, card } = report;
+  return (
+    <div className="ad-shown">
+      {item ? (
+        <>
+          <span className={`wr-art wr-art--${item.kind} ad-art`}>
+            <ItemArt art={item.art} label={item.name} />
+          </span>
+          <span className="ad-shown-text">
+            <strong>{item.name}</strong>
+            <span className="ac-dim ac-small">
+              {KIND_LABEL[item.kind]} · {item.status === undefined ? '' : `${item.status === 'active' ? 'in the shop' : item.status} · `}{item.creator ? `drawn by @${item.creator}` : 'from the catalog'}
+            </span>
+            {item.description ? <span>{item.description}</span> : null}
+          </span>
+        </>
+      ) : guild ? (
+        <span className="ad-shown-text">
+          <strong>
+            {guild.name} {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
+          </strong>
+          <span className="ac-dim ac-small">Guild{guild.status ? ` · ${guild.status}` : ''}</span>
+          {guild.description ? <span>{guild.description}</span> : null}
+        </span>
+      ) : card ? (
+        <PlayerChip card={card} size={48} />
+      ) : (
+        <span className="ac-dim">{report.label} is gone. Nothing is left to act on.</span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Sentinel's suggestion on a report (docs/SENTINEL.md §4): what it would say and why, the evidence it
+ * points to and the policy version that produced it. On a report in S-01's held-back half, only the version.
+ */
+function SentinelNote({ view }: { readonly view: platform.SentinelView }): ReactElement {
+  const policy = <code className="ad-sentinel-policy">{view.policy}</code>;
+  if (!view.shown) {
+    return (
+      <p className="ad-sentinel ac-dim ac-small" data-verdict="held">
+        Sentinel&apos;s suggestion is held back on this report, so staff decisions with and without it can be compared (S-01). Policy {policy}
+      </p>
+    );
+  }
+  const e = view.evidence;
+  return (
+    <div className="ad-sentinel" data-verdict={view.verdict}>
+      <p className="ad-sentinel-head">
+        <strong>{view.verdict === 'flag' ? 'Sentinel: likely breaks the rules' : 'Sentinel: nothing beyond this report'}</strong>
+        <span className="ac-dim ac-small">A suggestion. You decide.</span>
+      </p>
+      {view.why && view.why.length > 0 ? (
+        <ul className="ad-sentinel-why">
+          {view.why.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      <details className="ac-small">
+        <summary>Evidence and policy</summary>
+        <dl className="ad-sentinel-evidence">
+          <dt>Policy</dt>
+          <dd>{policy}</dd>
+          <dt>Name rule</dt>
+          <dd>
+            {e?.rule ? (
+              <>
+                <span>breaks {e.rule.id}</span> <code>{e.rule.version}</code>
+              </>
+            ) : (
+              'none broken'
+            )}
+          </dd>
+          <dt>Name check</dt>
+          <dd>
+            {e?.ucompute ? (
+              <>
+                <span>flagged {e.ucompute.category}</span> <code>{e.ucompute.version}</code>
+              </>
+            ) : (
+              'no flag'
+            )}
+          </dd>
+          <dt>Open reports</dt>
+          <dd>{e && e.reports.length > 0 ? e.reports.map((id) => <code key={id}>{id}</code>) : 'none'}</dd>
+          <dt>Upheld before</dt>
+          <dd>{e && e.upheld.length > 0 ? e.upheld.map((id) => <code key={id}>{id}</code>) : 'none'}</dd>
+        </dl>
+      </details>
+    </div>
+  );
+}
+
+const PILES: ReadonlyArray<{ readonly value: 'open' | 'second'; readonly label: string }> = [
+  { value: 'open', label: 'Open' },
+  { value: 'second', label: 'Second look' },
+];
+
 function Reports(): ReactElement {
   const { player } = usePlayer();
   const admin = player ? isAdmin(player.role) : false;
+  const [pile, setPile] = useState<'open' | 'second'>('open');
+  return (
+    <>
+      {admin ? <Pills label="Which reports" options={PILES} value={pile} onChange={setPile} /> : null}
+      {admin && pile === 'second' ? <SecondLook /> : <OpenReports admin={admin} />}
+    </>
+  );
+}
+
+/**
+ * S-01's adjudication (docs/EXPERIMENTS.md): decided reports, each shown as staff judged it, without its
+ * status, how it was decided, by whom, or what Sentinel said. Never one this admin decided or saw while open.
+ */
+function SecondLook(): ReactElement {
+  const queue = useApi<platform.StaffReportsResponse>('/api/v1/staff/second-look');
+  const { busy, said, act } = useAct(queue.reload);
+  const list = queue.data?.reports ?? [];
+  const look = (report: platform.StaffReport, verdict: platform.SecondLookLabel): void =>
+    void act(report.id, 'POST', `/api/v1/staff/second-look/${seg(report.id)}`, { look: verdict }, 'Recorded.');
+  return (
+    <Gate loading={queue.data === undefined} error={queue.error}>
+      <p className="ac-dim ac-small">
+        Decided reports you did not see while they were open, picked in a fixed order, shown as staff judged them and without the decision. Say whether the thing breaks the rules. Your answer is the label staff decisions are checked against; it changes nothing on the report.
+      </p>
+      {list.length === 0 ? (
+        <Empty icon="check" title="Nothing to look at">
+          Decided reports you neither decided nor saw while open show up here.
+        </Empty>
+      ) : (
+        <ul className="ad-stack">
+          {list.map((report) => (
+            <li key={report.id} className="ac-card ad-report" data-reason={report.reason}>
+              <p className="ad-report-head">
+                <span className="ad-reason">{REASON[report.reason]}</span>
+                <span className="ac-dim ac-small">
+                  <time dateTime={report.at}>{timeAgo(report.at)}</time>
+                </span>
+              </p>
+              <ReportThing report={report} />
+              {report.note ? <blockquote className="ad-quote">{report.note}</blockquote> : null}
+              <div className="ac-actions">
+                <button type="button" className="ac-btn ac-btn--small ac-btn--bad" disabled={busy !== null} onClick={() => look(report, 'breaks')}>
+                  Breaks the rules
+                </button>
+                <button type="button" className="ac-btn ac-btn--small ac-btn--quiet" disabled={busy !== null} onClick={() => look(report, 'fine')}>
+                  Fine
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Toast said={said} />
+    </Gate>
+  );
+}
+
+function OpenReports({ admin }: { readonly admin: boolean }): ReactElement {
   const reports = useApi<platform.StaffReportsResponse>('/api/v1/staff/reports');
   const { busy, said, act } = useAct(reports.reload);
   const { ask, dialog } = useAsk();
@@ -515,35 +675,9 @@ function Reports(): ReactElement {
                     <time dateTime={report.at}>{timeAgo(report.at)}</time>
                   </span>
                 </p>
-                <div className="ad-shown">
-                  {item ? (
-                    <>
-                      <span className={`wr-art wr-art--${item.kind} ad-art`}>
-                        <ItemArt art={item.art} label={item.name} />
-                      </span>
-                      <span className="ad-shown-text">
-                        <strong>{item.name}</strong>
-                        <span className="ac-dim ac-small">
-                          {KIND_LABEL[item.kind]} · {item.status === 'active' ? 'in the shop' : item.status} · {item.creator ? `drawn by @${item.creator}` : 'from the catalog'}
-                        </span>
-                        {item.description ? <span>{item.description}</span> : null}
-                      </span>
-                    </>
-                  ) : guild ? (
-                    <span className="ad-shown-text">
-                      <strong>
-                        {guild.name} {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
-                      </strong>
-                      <span className="ac-dim ac-small">Guild · {guild.status}</span>
-                      {guild.description ? <span>{guild.description}</span> : null}
-                    </span>
-                  ) : card ? (
-                    <PlayerChip card={card} size={48} />
-                  ) : (
-                    <span className="ac-dim">{report.label} is gone. Nothing is left to act on.</span>
-                  )}
-                </div>
+                <ReportThing report={report} />
                 {report.note ? <blockquote className="ad-quote">{report.note}</blockquote> : null}
+                {report.sentinel ? <SentinelNote view={report.sentinel} /> : null}
                 <div className="ac-actions">
                   {live && item ? (
                     <button

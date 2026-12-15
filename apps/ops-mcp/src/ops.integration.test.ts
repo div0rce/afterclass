@@ -58,9 +58,11 @@ beforeAll(async () => {
   // The cascade reaches the append-only pixel log; its guard triggers are lifted for the wipe only.
   await owner.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await owner.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
+  await owner.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" DISABLE TRIGGER USER');
   await owner.$executeRawUnsafe('TRUNCATE TABLE "User", "Tenant", "daily_counters" CASCADE');
   await owner.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
   await owner.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
+  await owner.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" ENABLE TRIGGER USER');
   await owner.tenant.createMany({ data: [{ id: 'ten_a', slug: 'alpha', publicTitle: 'Alpha U', status: 'active' }, { id: 'ten_b', slug: 'beta', publicTitle: 'Beta U', status: 'active' }] });
 
   const ana = await account('ten_a', 'ana', '2026-11-10T09:00:00Z', { source: 'instagram', campaign: 'launch' });

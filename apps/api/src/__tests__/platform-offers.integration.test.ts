@@ -3,6 +3,7 @@
 // their O-01 arm and an exposure; the bandit learns only from real players' attributed outcomes of its
 // own decisions; and the staff Growth report reads O-01 per arm with load-test accounts left out.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { LEGACY_DECISIONS } from '../platform/policies.js';
 import { platform } from '@quad/core';
 import type { Payments } from '../platform/platform.js';
 import type { StripeClient, StripePrice } from '../platform/stripe.js';
@@ -140,7 +141,7 @@ describe('what the bandit learns from', () => {
     const [real, syn, rot] = [await playerIn('bandit'), await playerIn('bandit'), await playerIn('rotation')];
     await prisma.user.update({ where: { id: syn.userId }, data: { isSynthetic: true } });
     const record = (userId: string, policy: string, action: string, tenantId = TENANT_ID) =>
-      platformRepo.decisions.record({ tenantId, userId, surface: 'home', policy, action, candidates: [], now: new Date(world.clock.now) });
+      platformRepo.decisions.record({ tenantId, userId, surface: 'home', policy, action, candidates: [], policyVersions: [LEGACY_DECISIONS.id], now: new Date(world.clock.now) });
     const ids = {
       followed: await record(real.userId, BANDIT, 'plus_offer'),
       ignored: await record(real.userId, BANDIT, 'plus_offer'),
@@ -171,7 +172,7 @@ describe('what the bandit learns from', () => {
   it('counts one player-day however often that player reloads and taps, so one player cannot steer the campus', async () => {
     const [heavy, other] = [await playerIn('bandit'), await playerIn('bandit')];
     const record = (userId: string, action: string) =>
-      platformRepo.decisions.record({ tenantId: TENANT_ID, userId, surface: 'home', policy: BANDIT, action, candidates: [], now: new Date(world.clock.now) });
+      platformRepo.decisions.record({ tenantId: TENANT_ID, userId, surface: 'home', policy: BANDIT, action, candidates: [], policyVersions: [LEGACY_DECISIONS.id], now: new Date(world.clock.now) });
     for (let i = 0; i < 40; i++) expect((await act(heavy, await record(heavy.userId, 'store_offer'))).status).toBe(204);
     await record(other.userId, 'plus_offer');
     await act(other, await record(other.userId, 'plus_offer'));

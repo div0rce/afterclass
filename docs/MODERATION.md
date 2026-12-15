@@ -64,6 +64,8 @@ Moderation reconciles two principles that pull against each other: **safety** (r
 
 When the UCompute sidecar is on, a username, guild name or Workshop title it flags enters the same Afterclass content-report queue (`GET /api/v1/staff/reports`), filed under the player who chose the name with reason `name` and a note naming the category and saying no player reported it. Players can also report a player or a guild for its name (reason `name`). A reporter has one open report per target; once staff decide it, a new report about the same target is a new round and the decided one is never rewritten (`UCOMPUTE.md` §2a). Triage is the same; nothing is renamed or removed automatically (`UCOMPUTE.md` §2).
 
+Each report on the staff desk carries Sentinel's suggestion (`SENTINEL.md`, ADR-0029): `flag` or `clear`, why, the evidence as ids (a name rule the current name breaks, the pre-screen's flag, the other open and upheld reports about the same thing) and the immutable policy version that produced it. Half of reports hold the verdict back for `EXPERIMENTS.md` S-01. It is a suggestion with no button: staff decide every report, and every decision (on the report, or by suspending or disbanding its guild or taking down its item) is recorded with the suggestion, whether it was shown and seen, and the thing as staff judged it. Closed lists show the version only. Pre-screen flags and refusals are stored the same way, with their version and no name.
+
 ```mermaid
 flowchart LR
   SUB["Participant submits report"] --> Q["Moderation queue (tenant)"]

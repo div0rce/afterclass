@@ -21,6 +21,7 @@ import { rivals } from './rivals.js';
 import { rps } from './rps.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
+import { sentinel } from './sentinel.js';
 import { social } from './social.js';
 import { sponsors } from './sponsors.js';
 import { staff } from './staff.js';
@@ -51,6 +52,7 @@ export function createPlatformRepository(db: Db) {
     rps: rps(db),
     schools: schools(db),
     scores: scores(db),
+    sentinel: sentinel(db),
     social: social(db),
     sponsors: sponsors(db),
     staff: staff(db),
@@ -89,6 +91,9 @@ export type { CouponRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthR
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
+export type { NewSuggestion, SentinelArmRow, SuggestionRow } from './sentinel.js';
+/** Sentinel's storage, exported only so its policy version hashes the evidence gathering in it (docs/SENTINEL.md §2). */
+export { sentinel as sentinelStore } from './sentinel.js';
 export type { FreezeResult, StreakRow } from './streaks.js';
 export type {
   DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,

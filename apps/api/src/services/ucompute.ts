@@ -41,6 +41,9 @@ const SCREEN_PROMPT = [
   '"flag" when a human should look. Otherwise "allow".',
 ].join(' ');
 
+/** The screen as data, for its policy version (docs/SENTINEL.md §2): a change to any of it is a new version. */
+export const SCREEN_POLICY = { prompt: SCREEN_PROMPT, categories: CATEGORIES, refusals: REFUSALS, timeoutMs: UCOMPUTE_TIMEOUT_MS, temperature: 0, maxTokens: 24 } as const;
+
 export interface UComputeOptions {
   readonly url: string;
   /** Catalog or store id of the chat model, `UCOMPUTE_CHAT_MODEL`. Both jobs need it, so there is no client without one. */
@@ -80,6 +83,16 @@ export class UCompute {
     this.holdoutPercent = opts.holdoutPercent ?? 50;
   }
 
+  /** The answer budget this instance runs with, the constant unless overridden: part of the pre-screen's policy version. */
+  get timeoutMs(): number {
+    return this.#opts.timeoutMs ?? UCOMPUTE_TIMEOUT_MS;
+  }
+
+  /** The chat model's id: part of the pre-screen's policy version. */
+  get chatModel(): string {
+    return this.#opts.chatModel;
+  }
+
   #count(metric: string, op: Op): void {
     const key = `${metric} ${op}`;
     this.#counts.set(key, (this.#counts.get(key) ?? 0) + 1);
@@ -93,7 +106,7 @@ export class UCompute {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(this.#opts.apiKey ? { authorization: `Bearer ${this.#opts.apiKey}` } : {}) },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(this.#opts.timeoutMs ?? UCOMPUTE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (!res.ok) throw new Error(`status ${res.status}`);
       return await res.json();
@@ -121,7 +134,7 @@ export class UCompute {
    * it never changes the name.
    */
   async screen(kind: ScreenKind, text: string): Promise<Screen> {
-    const answer = await this.#chat('screen', SCREEN_PROMPT, `${kind}: ${text}`, 24);
+    const answer = await this.#chat('screen', SCREEN_POLICY.prompt, `${kind}: ${text}`, SCREEN_POLICY.maxTokens);
     const parsed = answer === null ? null : parseScreen(answer);
     if (!parsed) {
       if (answer !== null) this.#count('fallbacks', 'screen');
