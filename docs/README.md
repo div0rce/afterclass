@@ -62,6 +62,7 @@ Architecture, contracts and engineering process.
 - [AUTHENTICATION.md](AUTHENTICATION.md): Authentication, Membership, Sessions & Roles
 - [ANALYTICS.md](ANALYTICS.md): Analytics
 - [UCOMPUTE.md](UCOMPUTE.md): UCompute sidecar
+- [SENTINEL.md](SENTINEL.md): Sentinel: staff triage on versioned policies
 - [TECH_BASELINE.md](TECH_BASELINE.md): Technology Baseline
 - [PERFORMANCE.md](PERFORMANCE.md): Performance Budgets & Scalability
 - [CODE_QUALITY.md](CODE_QUALITY.md): Code Quality & Architecture Fitness
@@ -122,3 +123,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0026-first-shadow.md](adr/0026-first-shadow.md): ADR-0026: FIRST in Shadow on Quad Activity, Offline, with No Sidecar Link Yet
 - [0027-rps-prediction-points.md](adr/0027-rps-prediction-points.md): ADR-0027: RPS Prediction Points Have No Value
 - [0028-where-the-ranking-runs.md](adr/0028-where-the-ranking-runs.md): ADR-0028: Where the Ranking Runs: in the API Process, not the UCompute Sidecar or a Batch Job
+- [0029-sentinel-staff-triage.md](adr/0029-sentinel-staff-triage.md): ADR-0029: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone

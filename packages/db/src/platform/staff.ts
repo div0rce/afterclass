@@ -66,19 +66,20 @@ export function staff(db: Db) {
    * File the automatic pre-screen's report about a newly chosen name. If the last one is still open,
    * it moves to the new name (new note and time): staff will judge the name they see. If staff already
    * decided it, that decision is kept as it was and the new name gets a report of its own, so each
-   * name's report and decision time stay readable (U-01, docs/UCOMPUTE.md §2a).
+   * name's report and decision time stay readable (U-01, docs/UCOMPUTE.md §2a). Returns the report's id.
    */
-  async function flagAutomatic(input: About & { tenantId: string; reason: string; note: string; now: Date }): Promise<void> {
+  async function flagAutomatic(input: About & { tenantId: string; reason: string; note: string; now: Date }): Promise<string | null> {
     const { now, ...data } = input;
     const last = await latest(input);
     if (last?.status === 'open') {
       await db.contentReport.update({ where: { id: last.id }, data: { reason: input.reason, note: input.note, createdAt: now } });
-      return;
+      return last.id;
     }
     try {
-      await db.contentReport.create({ data: { ...data, createdAt: now, round: (last?.round ?? -1) + 1 } });
+      return (await db.contentReport.create({ data: { ...data, createdAt: now, round: (last?.round ?? -1) + 1 }, select: { id: true } })).id;
     } catch (e) {
       if (!isUniqueViolation(e)) throw e; // a flag filed at the same moment got there first
+      return (await latest(input))?.id ?? null;
     }
   }
 
@@ -95,7 +96,7 @@ export function staff(db: Db) {
    * Close an open report, with its record, together. False (and no record) when it was not open:
    * already handled, or another university's.
    */
-  async function resolveReport(input: { tenantId: string; id: string; status: 'resolved' | 'dismissed'; byUserId: string; now: Date }): Promise<boolean> {
+  async function resolveReport(input: { tenantId: string; id: string; status: 'resolved' | 'dismissed'; byUserId: string; now: Date; sentinel?: Record<string, unknown> }): Promise<boolean> {
     return db.$transaction(async (tx) => {
       const res = await tx.contentReport.updateMany({
         where: { id: input.id, tenantId: input.tenantId, status: 'open' },
@@ -104,7 +105,7 @@ export function staff(db: Db) {
       if (res.count !== 1) return false;
       await audit(tx, {
         tenantId: input.tenantId, actorId: input.byUserId, action: input.status === 'resolved' ? 'report.resolve' : 'report.dismiss',
-        targetType: 'report', targetId: input.id, details: { label: 'a report' },
+        targetType: 'report', targetId: input.id, details: { label: 'a report', ...(input.sentinel ? { sentinel: input.sentinel } : {}) },
       });
       return true;
     });

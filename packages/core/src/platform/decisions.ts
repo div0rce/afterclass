@@ -201,4 +201,6 @@ export interface NextCardStat {
   readonly none: number;
   /** Still inside its 24-hour window. */
   readonly open: number;
+  /** The policy versions that produced these decisions (docs/SENTINEL.md §2), each a stored, immutable record. */
+  readonly policies: readonly string[];
 }

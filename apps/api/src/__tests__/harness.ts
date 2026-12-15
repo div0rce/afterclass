@@ -1,5 +1,6 @@
 // apps/api — shared setup for the platform integration tests: a real Postgres (the local/CI test
 // database), the real app, and synthetic accounts. Nothing here ever points at production.
+import { currentPolicies, type PolicyName } from '../platform/policies.js';
 import type { FastifyInstance } from 'fastify';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus } from '@quad/realtime';
@@ -107,6 +108,13 @@ export interface World {
 }
 
 export const SITE_URL = `http://${PLATFORM_HOST}`;
+
+/** The id of one of this server's policy versions, stored first (docs/SENTINEL.md §2), for rows a test writes itself. */
+export async function policyId(name: PolicyName): Promise<string> {
+  const rows = currentPolicies();
+  await platformRepo.sentinel.ensure(rows, new Date());
+  return rows.find((r) => r.name === name)?.id as string;
+}
 
 /** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
 /**

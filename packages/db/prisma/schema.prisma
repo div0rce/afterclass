@@ -38,6 +38,7 @@ model Tenant {
   exclusions        LeaderboardExclusion[]
   quadRules         QuadRules?
   rpsTournaments    RpsTournament[]
+  suggestions       ModerationSuggestion[]
 }
 
 model User {
@@ -646,6 +647,10 @@ model Decision {
   createdAt  DateTime  @map("created_at")
   outcome    String? // acted | none
   outcomeAt  DateTime? @map("outcome_at")
+  // The policy versions that produced it (docs/SENTINEL.md §2). A trigger refuses an insert with none, or
+  // with an id that is not in policy_versions. The default is the legacy version decisions stored before
+  // M18 carry (and an app rolled back past M18 keeps writing).
+  policyVersions String[] @default(["next-baseline@3bda3a1f2cfd"]) @map("policy_versions")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -653,6 +658,50 @@ model Decision {
   @@index([createdAt])
   @@index([tenantId, policy])
   @@map("decisions")
+}
+
+// One version of a moderation or decision policy (docs/SENTINEL.md §2, ADR-0029): the name rules, the
+// pre-screen's prompt and model, the what-next baseline, the offers policy, Quad Pulse and Sentinel's
+// triage. `id` is `<name>@<first 12 hex of hash>`, `hash` the SHA-256 of its canonical content. Written
+// the first time a server runs with that content; the database refuses UPDATE, DELETE and TRUNCATE.
+model PolicyVersion {
+  id            String   @id
+  name          String
+  hash          String
+  content       Json
+  effectiveFrom DateTime @map("effective_from")
+
+  suggestions ModerationSuggestion[]
+
+  @@unique([name, hash])
+  @@map("policy_versions")
+}
+
+// One moderation suggestion with its policy version and evidence pointers (docs/SENTINEL.md §3): an
+// automatic pre-screen flag or refusal, or Sentinel's triage of an open report. Ids, never player text.
+// The database refuses UPDATE and DELETE: a changed suggestion is a new row.
+model ModerationSuggestion {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  source        String // ucompute | sentinel
+  verdict       String // ucompute: flag | refuse; sentinel: flag | clear
+  // What a report would be filed against (player, guild or item, and its id). Null for a refused name,
+  // which was never saved.
+  subjectType   String?  @map("subject_type")
+  subjectId     String?  @map("subject_id")
+  reportId      String?  @map("report_id")
+  policyVersion String   @map("policy_version")
+  evidence      Json
+  // Sentinel only: S-01's arm, whether staff see the verdict. Null for the pre-screen.
+  shown         Boolean?
+  createdAt     DateTime @map("created_at")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  version PolicyVersion @relation(fields: [policyVersion], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, reportId, createdAt])
+  @@index([tenantId, subjectType, subjectId, createdAt])
+  @@map("moderation_suggestions")
 }
 
 // One exposure to a randomized holdout (docs/EXPERIMENTS.md): the player reached the point where the

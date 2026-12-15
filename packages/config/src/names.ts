@@ -34,6 +34,12 @@ export function rejectName(value: string): NameRejection | null {
   return BLOCKED_FRAGMENTS.some((f) => folded.includes(f)) ? 'blocked' : null;
 }
 
+/**
+ * The rules as data, for the policy version that records them (docs/SENTINEL.md §2): a change to either
+ * list, or to the code of `rejectName`, is a new version.
+ */
+export const NAME_RULES = { reserved: [...RESERVED], blocked: BLOCKED_FRAGMENTS } as const;
+
 export const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{3,24}$/;
 
 /** A username is 3-24 letters, digits, underscores or hyphens, and passes the name rules. */
