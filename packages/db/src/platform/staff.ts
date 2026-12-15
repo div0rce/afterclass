@@ -94,9 +94,10 @@ export function staff(db: Db) {
 
   /**
    * Close an open report, with its record, together. False (and no record) when it was not open:
-   * already handled, or another university's.
+   * already handled, or another university's. `details` go on the record: Sentinel's suggestion and the
+   * reported thing as staff judged it (docs/SENTINEL.md §4), and `via` when a guild or item action closed it.
    */
-  async function resolveReport(input: { tenantId: string; id: string; status: 'resolved' | 'dismissed'; byUserId: string; now: Date; sentinel?: Record<string, unknown> }): Promise<boolean> {
+  async function resolveReport(input: { tenantId: string; id: string; status: 'resolved' | 'dismissed'; byUserId: string; now: Date; details?: Record<string, unknown> }): Promise<boolean> {
     return db.$transaction(async (tx) => {
       const res = await tx.contentReport.updateMany({
         where: { id: input.id, tenantId: input.tenantId, status: 'open' },
@@ -105,19 +106,27 @@ export function staff(db: Db) {
       if (res.count !== 1) return false;
       await audit(tx, {
         tenantId: input.tenantId, actorId: input.byUserId, action: input.status === 'resolved' ? 'report.resolve' : 'report.dismiss',
-        targetType: 'report', targetId: input.id, details: { label: 'a report', ...(input.sentinel ? { sentinel: input.sentinel } : {}) },
+        targetType: 'report', targetId: input.id, details: { ...input.details, label: 'a report' },
       });
       return true;
     });
   }
 
-  /** Close every open report about one thing at once (it was taken down, or cleared). */
-  async function resolveReportsAbout(input: { tenantId: string; targetType: string; targetId: string; status: 'resolved' | 'dismissed'; byUserId: string; now: Date }): Promise<number> {
-    const res = await db.contentReport.updateMany({
-      where: { tenantId: input.tenantId, targetType: input.targetType, targetId: input.targetId, status: 'open' },
-      data: { status: input.status, resolvedByUserId: input.byUserId, resolvedAt: input.now },
+  /** One open report at this university, or null. */
+  async function openReport(tenantId: string, id: string): Promise<ContentReportRow | null> {
+    return db.contentReport.findFirst({
+      where: { id, tenantId, status: 'open' },
+      select: { id: true, targetType: true, targetId: true, reason: true, note: true, status: true, reporterUserId: true, createdAt: true },
     });
-    return res.count;
+  }
+
+  /** Every open report about one thing, oldest first: what a guild or item action answers. */
+  async function openReportsAbout(tenantId: string, targetType: string, targetId: string): Promise<ContentReportRow[]> {
+    return db.contentReport.findMany({
+      where: { tenantId, targetType, targetId, status: 'open' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, targetType: true, targetId: true, reason: true, note: true, status: true, reporterUserId: true, createdAt: true },
+    });
   }
 
   /** What staff did at this university, newest first. `before` continues from the last row of the previous page. */
@@ -137,5 +146,5 @@ export function staff(db: Db) {
     return new Map(rows.map((r) => [r.targetId, r._count._all]));
   }
 
-  return { report, flagAutomatic, reports, resolveReport, resolveReportsAbout, activity, openReportCounts, audit: (entry: StaffActionInput) => audit(db, entry) };
+  return { report, flagAutomatic, reports, resolveReport, openReport, openReportsAbout, activity, openReportCounts, audit: (entry: StaffActionInput) => audit(db, entry) };
 }

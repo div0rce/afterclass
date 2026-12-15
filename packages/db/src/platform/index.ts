@@ -92,6 +92,8 @@ export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
 export type { NewSuggestion, SentinelArmRow, SuggestionRow } from './sentinel.js';
+/** Sentinel's storage, exported only so its policy version hashes the evidence gathering in it (docs/SENTINEL.md §2). */
+export { sentinel as sentinelStore } from './sentinel.js';
 export type { FreezeResult, StreakRow } from './streaks.js';
 export type {
   DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,

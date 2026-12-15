@@ -77,7 +77,8 @@ export interface Decision {
   readonly candidates: readonly Candidate[];
 }
 
-const noAction: Candidate = { action: NO_ACTION, eligible: true, score: 0, why: 'always available' };
+/** Exported only so its policy version hashes it (docs/SENTINEL.md §2). */
+export const NO_ACTION_CANDIDATE: Candidate = { action: NO_ACTION, eligible: true, score: 0, why: 'always available' };
 
 /** Every action the card could show, each eligible or not, NO_ACTION last and always eligible. */
 export function generateCandidates(ctx: DecisionContext): Candidate[] {
@@ -107,11 +108,11 @@ export function generateCandidates(ctx: DecisionContext): Candidate[] {
       eligible: ctx.store === true,
       why: ctx.store ? 'the store is open' : 'the store gate is closed or nothing has a price',
     },
-    noAction,
+    NO_ACTION_CANDIDATE,
   ];
 }
 
-const rank = (a: NextAction): number => NEXT_ACTIONS.indexOf(a);
+export const nextActionRank = (a: NextAction): number => NEXT_ACTIONS.indexOf(a);
 
 /**
  * The baseline policy: the eligible candidate with the highest score, ties to the earlier action in
@@ -124,15 +125,15 @@ export function evaluate(ctx: DecisionContext, candidates: readonly Candidate[])
   // competes on its fixed score like any other candidate, so an offer never outranks territory or play.
   const offer = chooseOffer(eligible.map((c) => c.action).filter(isOfferAction), ctx.offers);
   const pool = eligible.filter((c) => !isOfferAction(c.action) || c.action === offer);
-  pool.push(noAction);
-  pool.sort((a, b) => b.score - a.score || rank(a.action) - rank(b.action));
+  pool.push(NO_ACTION_CANDIDATE);
+  pool.sort((a, b) => b.score - a.score || nextActionRank(a.action) - nextActionRank(b.action));
   return (pool[0] as Candidate).action;
 }
 
 /** The candidates and choice for a context, with NO_ACTION always among the candidates. */
 export function decide(ctx: DecisionContext): Omit<Decision, 'id'> {
   const generated = generateCandidates(ctx);
-  const candidates = generated.some((c) => c.action === NO_ACTION) ? generated : [...generated, noAction];
+  const candidates = generated.some((c) => c.action === NO_ACTION) ? generated : [...generated, NO_ACTION_CANDIDATE];
   const action = evaluate(ctx, candidates);
   // A decision that shows an offer also names the offer policy that picked it; O-01 reads arms by it.
   const policy = isOfferAction(action) ? `${BASELINE_POLICY}+${offerPolicyName(ctx.offers?.arm ?? null)}` : BASELINE_POLICY;

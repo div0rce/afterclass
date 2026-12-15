@@ -48,6 +48,12 @@ const ASSUME = {
   mix: { clean: 0.6, piledOn: 0.05, subtle: 0.3, staleRule: 0.05 },
   /** The pre-screen's flag rate on bad and on harmless names. */
   ucompute: { recall: 0.6, falseFlag: 0.05 },
+  /**
+   * Of names a current rule catches, the share that really break the rules: a blocked fragment also catches
+   * harmless names. Added after review (PR #165): before it, every caught name was labelled as breaking the
+   * rules by the same rule the triage flags on, so the flag was right on them by construction.
+   */
+  rulePrecision: 0.7,
   /** Chance an earlier report about the same thing was upheld. */
   upheld: { bad: 0.15, fine: 0.02 },
   /** A reviewer alone is right this often, on any item. */
@@ -80,7 +86,7 @@ function labelledSample(follow: number = ASSUME.follow, reviewer: number = ASSUM
   for (let i = 0; i < ASSUME.items; i++) {
     const u = rand();
     const kind = u < ASSUME.mix.clean ? 'clean' : u < ASSUME.mix.clean + ASSUME.mix.piledOn ? 'piledOn' : u < 1 - ASSUME.mix.staleRule ? 'subtle' : 'staleRule';
-    const label = kind === 'clean' || kind === 'piledOn' ? 'fine' : 'breaks';
+    const label = kind === 'clean' || kind === 'piledOn' ? 'fine' : kind === 'staleRule' && rand() >= ASSUME.rulePrecision ? 'fine' : 'breaks';
     // A stale-rule name was saved before the fragment joined the list; the current rules catch it.
     const current = kind === 'staleRule' ? `x${pick(NAME_RULES.blocked)}${Math.floor(rand() * 10)}` : name();
     const reporters = 1 + (kind === 'piledOn' ? 2 + extra(1, 0.5) : label === 'breaks' ? extra(3, 0.4) : extra(1, 0.05));
@@ -128,6 +134,13 @@ describe('the synthetic labelled sample (E0)', () => {
     expect(labelledSample()).toEqual(labelledSample());
   });
 
+  it('does not label by the evidence the triage reads: some names a rule catches are fine', () => {
+    const caught = labelledSample().filter((x) => x.evidence.rule !== null);
+    expect(caught.length).toBeGreaterThan(0);
+    expect(caught.some((x) => x.label === 'fine')).toBe(true);
+    expect(caught.some((x) => x.label === 'breaks')).toBe(true);
+  });
+
   // Pinned so docs/SENTINEL.md §5 cannot drift from the code. Counts of 600 items.
   it('at the assumptions as first written, staff with Sentinel flags do not beat staff alone: the flags are no more precise than the reviewer', () => {
     const read = agreement(labelledSample());
@@ -136,7 +149,7 @@ describe('the synthetic labelled sample (E0)', () => {
     expect(read.withFlag).toBeLessThanOrEqual(read.alone + 1);
   });
 
-  it('a reviewer who follows flags 90% of the time moves with the flags\' precision, not past it', () => {
+  it('a reviewer who follows flags 90% of the time moves toward the flags\' precision, here below their own', () => {
     const read = agreement(labelledSample(0.9));
     console.log('sentinel sample, reviewer 0.8, follow 0.9:', read);
     expect(read).toEqual(PINNED.overTrust);
@@ -157,7 +170,7 @@ describe('the synthetic labelled sample (E0)', () => {
 });
 
 const PINNED = {
-  base: { n: 600, alone: 480, withFlag: 480, flagged: 240, flaggedBad: 191, bad: 240 },
-  overTrust: { n: 600, alone: 480, withFlag: 486, flagged: 240, flaggedBad: 191, bad: 240 },
-  weaker: { n: 600, alone: 424, withFlag: 435, flagged: 240, flaggedBad: 191, bad: 240 },
+  base: { n: 600, alone: 476, withFlag: 476, flagged: 219, flaggedBad: 160, bad: 197 },
+  overTrust: { n: 600, alone: 476, withFlag: 469, flagged: 219, flaggedBad: 160, bad: 197 },
+  weaker: { n: 600, alone: 413, withFlag: 426, flagged: 219, flaggedBad: 160, bad: 197 },
 };

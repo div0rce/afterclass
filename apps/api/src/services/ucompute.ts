@@ -83,6 +83,11 @@ export class UCompute {
     this.holdoutPercent = opts.holdoutPercent ?? 50;
   }
 
+  /** The answer budget this instance runs with, the constant unless overridden: part of the pre-screen's policy version. */
+  get timeoutMs(): number {
+    return this.#opts.timeoutMs ?? UCOMPUTE_TIMEOUT_MS;
+  }
+
   /** The chat model's id: part of the pre-screen's policy version. */
   get chatModel(): string {
     return this.#opts.chatModel;
@@ -101,7 +106,7 @@ export class UCompute {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(this.#opts.apiKey ? { authorization: `Bearer ${this.#opts.apiKey}` } : {}) },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(this.#opts.timeoutMs ?? UCOMPUTE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (!res.ok) throw new Error(`status ${res.status}`);
       return await res.json();

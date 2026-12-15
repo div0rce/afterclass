@@ -2,12 +2,11 @@
 // shop item; moderators see the queue for their own university and act on it. Every staff action
 // needs a reason and is written to the append-only record of the thing it touched.
 import type { FastifyPluginAsync } from 'fastify';
-import { platform as contracts, type art } from '@quad/core';
-import type { ContentReportRow } from '@quad/db';
+import { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
 import { readCursor, nextCursor } from './economy.js';
-import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff, toCard } from './http.js';
-import { sentinelViews, type Shown } from './sentinel.js';
+import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff } from './http.js';
+import { prepareClose, presentReports, sentinelViews, type Judged } from './sentinel.js';
 
 const TARGETS: readonly contracts.ReportTarget[] = ['item', 'guild', 'player'];
 const REASONS: readonly contracts.ReportReason[] = ['name', 'abuse', 'impersonation', 'copyright', 'spam', 'other'];
@@ -18,54 +17,6 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
   // Per staff account: the desk reads a page at a time, and acts one thing at a time.
   const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
   const act = { preHandler: platform.limit('staff-act', 60, 60) };
-
-  /** Reports as the desk shows them: the reported thing itself goes along, so staff judge what they can see and not a name. */
-  async function present(rows: readonly ContentReportRow[]): Promise<Shown[]> {
-    const [cards, guilds] = await Promise.all([
-      repo.accounts.cards([...rows.map((r) => r.reporterUserId), ...rows.filter((r) => r.targetType === 'player').map((r) => r.targetId)]),
-      repo.guilds.byIds(rows.filter((r) => r.targetType === 'guild').map((r) => r.targetId)),
-    ]);
-    const out: Shown[] = [];
-    for (const r of rows) {
-      let target = r.targetId;
-      let label = r.targetId;
-      let name: string | null = null;
-      let shown: Pick<contracts.StaffReport, 'card' | 'guild' | 'item'> = {};
-      if (r.targetType === 'guild') {
-        const g = guilds.find((x) => x.id === r.targetId);
-        if (g) {
-          [target, label, name] = [g.slug, g.name, g.name];
-          shown = { guild: { name: g.name, ...(g.tag ? { tag: g.tag } : {}), ...(g.description ? { description: g.description } : {}), status: g.status } };
-        }
-      } else if (r.targetType === 'player') {
-        const card = cards.get(r.targetId);
-        if (card) {
-          [target, label, name] = [card.handle, `@${card.handle}`, card.handle];
-          shown = { card: toCard(card) };
-        }
-      } else {
-        const item = await repo.economy.getItem(r.targetId);
-        if (item) {
-          [label, name] = [item.name, item.name];
-          shown = {
-            item: {
-              kind: item.kind as art.ItemKind, name: item.name, ...(item.description ? { description: item.description } : {}), art: item.art as art.ItemArt,
-              status: item.status, source: item.source, ...(item.creatorHandle ? { creator: item.creatorHandle } : {}),
-            },
-          };
-        }
-      }
-      const reporter = cards.get(r.reporterUserId)?.handle;
-      out.push({
-        row: r, name,
-        report: {
-          id: r.id, targetType: r.targetType as contracts.ReportTarget, target, label, reason: r.reason as contracts.ReportReason,
-          ...(r.note ? { note: r.note } : {}), ...(reporter ? { reporter } : {}), at: r.createdAt.toISOString(), ...shown,
-        },
-      });
-    }
-    return out;
-  }
 
   return async (app) => {
     app.post('/api/v1/reports/content', report, async (request, reply) => {
@@ -97,10 +48,10 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireStaff(request, reply);
       if (!account) return reply;
       const status = query(request)['status'] === 'resolved' ? 'resolved' : query(request)['status'] === 'dismissed' ? 'dismissed' : 'open';
-      const shown = await present(await repo.staff.reports(account.tenantId, status, 100));
-      // Every report comes with Sentinel's suggestion and its policy version (docs/SENTINEL.md §4); an open
-      // one is triaged now if its evidence changed since the last suggestion.
-      const views = await sentinelViews(platform, account.tenantId, shown, status === 'open');
+      const shown = await presentReports(platform, await repo.staff.reports(account.tenantId, status, 100));
+      // Every report comes with Sentinel and its policy version (docs/SENTINEL.md §4); an open one is
+      // triaged now if its evidence changed since the last suggestion, and this viewer is noted as having seen it.
+      const views = await sentinelViews(platform, account.tenantId, account.userId, shown, status === 'open');
       noStore(reply);
       return reply.send({
         reports: shown.map(({ report }) => {
@@ -111,13 +62,21 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
     });
 
     // S-01's adjudication (docs/EXPERIMENTS.md): an admin's blind second look at decided reports. Each is
-    // shown as staff saw it, without how it was decided, by whom, or what Sentinel said.
+    // shown as staff judged it (the record taken at the decision, not the thing as it is now), without its
+    // status, how it was decided, by whom, or what Sentinel said, and never to an admin who saw it while open.
     app.get('/api/v1/staff/second-look', desk, async (request, reply) => {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
-      const shown = await present(await repo.sentinel.secondLookQueue(account.tenantId, account.userId, 20));
+      const rows = await repo.sentinel.secondLookQueue(account.tenantId, account.userId, 20);
+      const shown = await presentReports(platform, rows);
       noStore(reply);
-      return reply.send({ reports: shown.map(({ report }) => report) } satisfies contracts.StaffReportsResponse);
+      return reply.send({
+        // The report's own fields, then the thing as judged; nothing about it as it is now.
+        reports: shown.map(({ row, report: r }) => ({
+          id: r.id, targetType: r.targetType, reason: r.reason, at: r.at, ...(r.note ? { note: r.note } : {}), ...(r.reporter ? { reporter: r.reporter } : {}),
+          target: r.id, label: 'a report', ...((rows.find((x) => x.id === row.id)?.judged ?? {}) as Partial<Judged>),
+        })),
+      } satisfies contracts.StaffReportsResponse);
     });
 
     app.post('/api/v1/staff/second-look/:id', act, async (request, reply) => {
@@ -128,6 +87,7 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       const result = await repo.sentinel.secondLook({ tenantId: account.tenantId, reportId: param(request, 'id'), adminId: account.userId, label: look });
       if (result === 'not_found') return fail(reply, request, 404, 'NOT_FOUND', 'No decided report by that id.');
       if (result === 'own') return fail(reply, request, 409, 'CONFLICT', 'You decided this report. Another admin gives it a second look.');
+      if (result === 'seen') return fail(reply, request, 409, 'CONFLICT', 'You saw this report while it was open. Another admin gives it a second look.');
       if (result === 'done') return fail(reply, request, 409, 'CONFLICT', 'This report already had its second look.');
       return reply.send({ look });
     });
@@ -137,12 +97,10 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const status = body(request)['status'];
       if (status !== 'resolved' && status !== 'dismissed') return fail(reply, request, 422, 'VALIDATION_ERROR', 'A report is closed as "resolved" or "dismissed".');
-      const id = param(request, 'id');
-      // What Sentinel had suggested, and whether this decider could see it (S-01), goes on the record with the decision.
-      const latest = (await repo.sentinel.latestOnReports(account.tenantId, [id])).get(id);
-      const sentinel = latest ? { suggestion: latest.id, policy: latest.policyVersion, verdict: latest.verdict, shown: latest.shown } : undefined;
-      const closed = await repo.staff.resolveReport({ tenantId: account.tenantId, id, status, byUserId: account.userId, now: platform.now(), ...(sentinel ? { sentinel } : {}) });
-      if (!closed) return fail(reply, request, 404, 'NOT_FOUND', 'That report is not open.');
+      // What Sentinel had suggested, whether this decider saw it (S-01) and the thing as they judged it go on the record with the decision.
+      const open = await repo.staff.openReport(account.tenantId, param(request, 'id'));
+      const closed = open ? await (await prepareClose(platform, account.tenantId, account.userId, [open])).close(status) : 0;
+      if (closed !== 1) return fail(reply, request, 404, 'NOT_FOUND', 'That report is not open.');
       return reply.send({ status });
     });
 
@@ -187,16 +145,15 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       const slug = param(request, 'slug');
       const guild = await repo.guilds.bySlug(account.tenantId, slug);
       const now = platform.now();
+      // Acting on a guild answers the reports about it: each is recorded as this decision, the guild as it was before it.
+      const answers = guild && action !== 'restore' ? await prepareClose(platform, account.tenantId, account.userId, await repo.staff.openReportsAbout(account.tenantId, 'guild', guild.id), `guild.${action}`) : null;
       const result = !guild
         ? 'not_found'
         : action === 'disband'
           ? await repo.guilds.disband({ tenantId: account.tenantId, actorId: account.userId, slug, allow: () => true, reason, now, staffAction: 'guild.disband' })
           : await repo.guilds.setStatus({ tenantId: account.tenantId, actorId: account.userId, slug, status: action === 'suspend' ? 'suspended' : 'active', reason, staffAction: `guild.${action}` });
       if (result !== 'ok' || !guild) return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
-      // Acting on a guild answers the reports about it.
-      if (action !== 'restore') {
-        await repo.staff.resolveReportsAbout({ tenantId: account.tenantId, targetType: 'guild', targetId: guild.id, status: 'resolved', byUserId: account.userId, now });
-      }
+      await answers?.close('resolved');
       return reply.send({ ok: true });
     });
   };

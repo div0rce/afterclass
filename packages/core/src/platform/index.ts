@@ -525,9 +525,13 @@ export interface StaffReport {
   readonly at: string;
   /** The reported thing itself, so staff judge what they can see. Exactly one is present when it still exists. */
   readonly card?: PlayerCard;
-  readonly guild?: { readonly name: string; readonly tag?: string; readonly description?: string; readonly status: string };
-  readonly item?: { readonly kind: ItemKind; readonly name: string; readonly description?: string; readonly art: ItemArt; readonly status: string; readonly source: string; readonly creator?: string };
-  /** Sentinel's suggestion on an open report, with its policy version (docs/SENTINEL.md). Absent on a second look. */
+  /** `status` is absent on a second look: it would say how staff decided. */
+  readonly guild?: { readonly name: string; readonly tag?: string; readonly description?: string; readonly status?: string };
+  readonly item?: { readonly kind: ItemKind; readonly name: string; readonly description?: string; readonly art: ItemArt; readonly status?: string; readonly source: string; readonly creator?: string };
+  /**
+   * Sentinel on this report, with its policy version (docs/SENTINEL.md §4). On every report of the open and
+   * closed lists; a closed report shows the version only. Absent on a second look.
+   */
   readonly sentinel?: SentinelView;
 }
 

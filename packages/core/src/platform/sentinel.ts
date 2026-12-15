@@ -50,10 +50,13 @@ export function triage(e: SentinelEvidence): { verdict: SentinelVerdict; why: st
   return { verdict: why.length > 0 ? 'flag' : 'clear', why };
 }
 
-/** What the staff desk shows of Sentinel on one report. Held back (S-01): the version only, no verdict or evidence. */
+/**
+ * What the staff desk shows of Sentinel on one report. Held back (S-01), and on every closed report: the
+ * version only, no verdict or evidence, so nobody who may later give it a second look has seen the verdict.
+ */
 export interface SentinelView {
-  /** The stored suggestion. */
-  readonly id: string;
+  /** The stored suggestion. Absent only on a report decided before Sentinel, whose version is the legacy one. */
+  readonly id?: string;
   /** The policy version that produced it (`sentinel@<hash>`), always present. */
   readonly policy: string;
   readonly shown: boolean;

@@ -2,11 +2,11 @@
 // a new one, and the legacy version the migration stored is exactly the one the code names.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LEGACY_DECISIONS, POLICY_NAMES, canonical, currentPolicies, versionOf } from './policies.js';
+import { LEGACY_DECISIONS, LEGACY_REPORTS, POLICY_NAMES, canonical, currentPolicies, versionOf } from './policies.js';
 import { UCompute } from '../services/ucompute.js';
 
 const MIGRATION = readFileSync(new URL('../../../../packages/db/prisma/migrations/20261230090000_sentinel/migration.sql', import.meta.url), 'utf8');
-const sidecar = (chatModel: string) => new UCompute({ url: 'http://127.0.0.1:8192', chatModel });
+const sidecar = (chatModel: string, timeoutMs?: number) => new UCompute({ url: 'http://127.0.0.1:8192', chatModel, ...(timeoutMs ? { timeoutMs } : {}) });
 
 describe('a policy version', () => {
   it('is named by its policy and the start of a SHA-256 of its canonical content', () => {
@@ -29,21 +29,25 @@ describe('a policy version', () => {
     const prescreen = (m: string) => currentPolicies(sidecar(m)).find((p) => p.name === 'prescreen')?.id;
     expect(prescreen('chat-a')).toBe(prescreen('chat-a'));
     expect(prescreen('chat-b')).not.toBe(prescreen('chat-a'));
+    // So is the answer budget it actually runs with, when a setting overrides the constant.
+    expect(currentPolicies(sidecar('chat-a', 900)).find((p) => p.name === 'prescreen')?.id).not.toBe(prescreen('chat-a'));
     // Everything else does not depend on UCompute.
     expect(on.filter((p) => p.name !== 'prescreen')).toEqual(currentPolicies());
   });
 
   it('hashes the rules code of the @quad policies, so a logic change is a new version', () => {
-    for (const p of currentPolicies().filter((x) => x.name !== 'prescreen')) {
+    for (const p of currentPolicies(sidecar('chat-a'))) {
       expect((p.content as { code?: unknown }).code, p.name).toMatch(/^[0-9a-f]{64}$/);
     }
   });
 
-  it('pins the legacy version stored by the migration: same id, hash and content', () => {
+  it('pins the legacy versions stored by the migration: same id, hash and content', () => {
     expect(LEGACY_DECISIONS.id).toBe('next-baseline@3bda3a1f2cfd');
-    expect(MIGRATION).toContain(`'${LEGACY_DECISIONS.id}', 'next-baseline', '${LEGACY_DECISIONS.hash}'`);
-    const stored = /'(\{"legacy".*\})'::jsonb/.exec(MIGRATION)?.[1];
-    expect(JSON.parse(stored ?? 'null')).toEqual(LEGACY_DECISIONS.content);
+    for (const legacy of [LEGACY_DECISIONS, LEGACY_REPORTS]) {
+      const row = new RegExp(`'${legacy.id}', '${legacy.name}', '${legacy.hash}',\\s*'(\\{.*\\})'::jsonb`).exec(MIGRATION);
+      expect(row, legacy.id).not.toBeNull();
+      expect(JSON.parse(row?.[1] ?? 'null'), legacy.id).toEqual(legacy.content);
+    }
     // And it is the column's default, so a rolled-back app keeps writing resolvable decisions.
     expect(MIGRATION).toContain(`DEFAULT ARRAY['${LEGACY_DECISIONS.id}']`);
   });

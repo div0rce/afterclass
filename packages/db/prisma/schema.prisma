@@ -39,6 +39,7 @@ model Tenant {
   quadRules         QuadRules?
   rpsTournaments    RpsTournament[]
   suggestions       ModerationSuggestion[]
+  reportViews       ReportView[]
 }
 
 model User {
@@ -702,6 +703,20 @@ model ModerationSuggestion {
   @@index([tenantId, reportId, createdAt])
   @@index([tenantId, subjectType, subjectId, createdAt])
   @@map("moderation_suggestions")
+}
+
+// Which staff member saw which open report on the desk, first time only (docs/SENTINEL.md §5). An admin
+// never gives a second look to a report they saw while it was open.
+model ReportView {
+  reportId  String   @map("report_id")
+  userId    String   @map("user_id")
+  tenantId  String   @map("tenant_id")
+  createdAt DateTime @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([reportId, userId])
+  @@map("report_views")
 }
 
 // One exposure to a randomized holdout (docs/EXPERIMENTS.md): the player reached the point where the

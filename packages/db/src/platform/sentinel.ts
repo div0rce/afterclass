@@ -1,6 +1,6 @@
 // @quad/db — Sentinel's storage (docs/SENTINEL.md, ADR-0029): immutable policy versions, moderation
 // suggestions with their version and evidence pointers, admins' blind second looks, and S-01's read.
-// policy_versions refuses UPDATE, DELETE and TRUNCATE; moderation_suggestions refuses UPDATE and DELETE.
+// policy_versions and moderation_suggestions refuse UPDATE, DELETE and TRUNCATE.
 import type { Prisma } from '../generated/prisma/client.js';
 import { audit, type ContentReportRow } from './staff.js';
 import { realPlayer, type Db } from './shared.js';
@@ -102,27 +102,49 @@ export function sentinel(db: Db) {
     });
   }
 
+  /** Note that this staff member saw these open reports on the desk. Only the first time counts. */
+  async function viewed(tenantId: string, userId: string, reportIds: readonly string[], now: Date): Promise<void> {
+    if (reportIds.length === 0) return;
+    await db.reportView.createMany({ data: reportIds.map((reportId) => ({ reportId, userId, tenantId, createdAt: now })), skipDuplicates: true });
+  }
+
+  /** Whether this staff member saw this report on the open desk. */
+  async function hasViewed(reportId: string, userId: string): Promise<boolean> {
+    return (await db.reportView.findUnique({ where: { reportId_userId: { reportId, userId } }, select: { reportId: true } })) !== null;
+  }
+
   /**
-   * Decided reports at this campus waiting for a second look this admin may give: not decided by them, no
-   * second look yet. In a fixed order nobody picks (a hash of the id), so the sample is not chosen.
+   * Decided reports at this campus waiting for a second look this admin may give: decided with a record of
+   * the thing as staff judged it, not by this admin, not seen by them while open, no second look yet. Each
+   * row carries that record (`judged`), so the admin sees what staff saw, not what the thing became. In a
+   * fixed order nobody picks (a hash of the id), so the sample is not chosen.
    */
-  async function secondLookQueue(tenantId: string, adminId: string, limit: number): Promise<ContentReportRow[]> {
-    return db.$queryRaw<ContentReportRow[]>`
-      SELECT r.id, r.target_type AS "targetType", r.target_id AS "targetId", r.reason, r.note, r.status, r.reporter_user_id AS "reporterUserId", r.created_at AS "createdAt"
+  async function secondLookQueue(tenantId: string, adminId: string, limit: number): Promise<Array<ContentReportRow & { judged: unknown }>> {
+    return db.$queryRaw<Array<ContentReportRow & { judged: unknown }>>`
+      SELECT r.id, r.target_type AS "targetType", r.target_id AS "targetId", r.reason, r.note, r.status, r.reporter_user_id AS "reporterUserId", r.created_at AS "createdAt",
+        d.details->'judged' AS judged
       FROM content_reports r
+      JOIN LATERAL (
+        SELECT a.details FROM staff_actions a
+        WHERE a.action IN ('report.resolve', 'report.dismiss') AND a.target_type = 'report' AND a.target_id = r.id AND a.details ? 'judged'
+        ORDER BY a.created_at DESC, a.id DESC LIMIT 1
+      ) d ON true
       WHERE r.tenant_id = ${tenantId} AND r.status IN ('resolved', 'dismissed') AND r.resolved_by_user_id IS DISTINCT FROM ${adminId}
+        AND NOT EXISTS (SELECT 1 FROM report_views v WHERE v.report_id = r.id AND v.user_id = ${adminId})
         AND NOT EXISTS (SELECT 1 FROM staff_actions a WHERE a.action = 'report.second_look' AND a.target_type = 'report' AND a.target_id = r.id)
       ORDER BY md5(r.id), r.id
       LIMIT ${limit}`;
   }
 
-  /** Record a second look, once per report, never by the admin who decided it. */
-  async function secondLook(input: { tenantId: string; reportId: string; adminId: string; label: 'breaks' | 'fine' }): Promise<'ok' | 'not_found' | 'own' | 'done'> {
+  /** Record a second look, once per report, never by the admin who decided it or one who saw it while open. */
+  async function secondLook(input: { tenantId: string; reportId: string; adminId: string; label: 'breaks' | 'fine' }): Promise<'ok' | 'not_found' | 'own' | 'seen' | 'done'> {
     return db.$transaction(async (tx) => {
+      // One second look per report: two admins at the same moment wait for each other here, and the second finds the first.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`second-look:${input.reportId}`}))`;
       const report = await tx.contentReport.findFirst({ where: { id: input.reportId, tenantId: input.tenantId, status: { in: ['resolved', 'dismissed'] } }, select: { resolvedByUserId: true } });
       if (!report) return 'not_found';
       if (report.resolvedByUserId === input.adminId) return 'own';
-      // ponytail: check-then-insert; two admins at the same instant could both look. The read takes the first.
+      if (await tx.reportView.findUnique({ where: { reportId_userId: { reportId: input.reportId, userId: input.adminId } }, select: { reportId: true } })) return 'seen';
       if (await tx.staffAction.findFirst({ where: { action: 'report.second_look', targetType: 'report', targetId: input.reportId }, select: { id: true } })) return 'done';
       await audit(tx, { tenantId: input.tenantId, actorId: input.adminId, action: 'report.second_look', targetType: 'report', targetId: input.reportId, details: { label: 'a report', look: input.label } });
       return 'ok';
@@ -162,5 +184,5 @@ export function sentinel(db: Db) {
       GROUP BY 1 ORDER BY 1`;
   }
 
-  return { ensure, exist, suggest, latestOnReports, latestFlags, reportsAbout, secondLookQueue, secondLook, read };
+  return { ensure, exist, suggest, latestOnReports, latestFlags, reportsAbout, viewed, hasViewed, secondLookQueue, secondLook, read };
 }

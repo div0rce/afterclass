@@ -14,9 +14,11 @@
 // bump one. A server writes each version the first time it runs with it; that moment is its effective-from.
 import { createHash } from 'node:crypto';
 import { platform as contracts } from '@quad/core';
-import { HANDLE_PATTERN, NAME_RULES, isValidHandle, rejectName } from '@quad/config';
+import { HANDLE_PATTERN, NAME_RULES, foldName, isValidHandle, rejectName } from '@quad/config';
+import { sentinelStore } from '@quad/db';
 import type { Platform } from './platform.js';
-import { SCREEN_POLICY, type UCompute } from '../services/ucompute.js';
+import { prepareClose, sentinelViews, triageNow } from './sentinel.js';
+import { SCREEN_POLICY, UCompute, parseScreen } from '../services/ucompute.js';
 
 export const POLICY_NAMES = ['names', 'prescreen', 'next-baseline', 'offers', 'pulse', 'sentinel'] as const;
 export type PolicyName = (typeof POLICY_NAMES)[number];
@@ -36,6 +38,9 @@ export function canonical(value: unknown): string {
 }
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+// ponytail: the listed functions' own source text, not what they call. Each policy lists every function
+// of its own logic, private helpers exported for the purpose; a change in something they import from
+// elsewhere (a stdlib, Prisma) is not a new version. Hash the compiled modules if that ever matters.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- hashed by their source text only
 const code = (...fns: Function[]): string => sha256(fns.map(String).join('\n'));
 
@@ -55,19 +60,38 @@ export const LEGACY_DECISIONS = versionOf('next-baseline', {
   source: 'packages/core/src/platform/decisions.ts and offers.ts at 772c8d5 (ADR-0021, ADR-0023)',
 });
 
+/**
+ * Reports staff decided with no Sentinel suggestion: before M18, or by an app rolled back past it. The staff
+ * desk shows this version on them, so every decision it lists resolves to one. Pinned in the Sentinel
+ * migration and checked by `policies.test.ts`.
+ */
+export const LEGACY_REPORTS = versionOf('sentinel', {
+  legacy: true,
+  suggestion: null,
+  source: 'Decided on the staff desk by staff alone, without a Sentinel suggestion (before ADR-0029)',
+});
+
 /** Every policy this server runs, as versions. The pre-screen only when UCompute is on: its model is part of it. */
 export function currentPolicies(ucompute?: UCompute): PolicyVersionRow[] {
   const c = contracts;
   return [
-    versionOf('names', { reserved: NAME_RULES.reserved, blocked: NAME_RULES.blocked, handle: HANDLE_PATTERN.source, code: code(rejectName, isValidHandle) }),
-    ...(ucompute ? [versionOf('prescreen', { ...SCREEN_POLICY, model: ucompute.chatModel, holdoutPercent: ucompute.holdoutPercent })] : []),
-    versionOf('next-baseline', { policy: c.BASELINE_POLICY, actions: c.NEXT_ACTIONS, windowMs: c.ATTRIBUTION_WINDOW_MS, code: code(c.generateCandidates, c.evaluate, c.decide) }),
+    versionOf('names', { reserved: NAME_RULES.reserved, blocked: NAME_RULES.blocked, handle: HANDLE_PATTERN.source, code: code(rejectName, foldName, isValidHandle) }),
+    ...(ucompute
+      ? [versionOf('prescreen', { ...SCREEN_POLICY, timeoutMs: ucompute.timeoutMs, model: ucompute.chatModel, holdoutPercent: ucompute.holdoutPercent, code: code(UCompute, parseScreen) })]
+      : []),
+    versionOf('next-baseline', {
+      policy: c.BASELINE_POLICY, actions: c.NEXT_ACTIONS, windowMs: c.ATTRIBUTION_WINDOW_MS, noAction: c.NO_ACTION_CANDIDATE,
+      code: code(c.generateCandidates, c.evaluate, c.decide, c.nextActionRank, c.offerPolicyName),
+    }),
     versionOf('offers', {
       experiment: c.OFFERS_EXPERIMENT, rotationPercent: c.OFFERS_ROTATION_PERCENT, exploration: c.BANDIT_EXPLORATION, actions: c.OFFER_ACTIONS,
-      code: code(c.offerArm, c.enrolledArm, c.rotate, c.rotationTurn, c.banditPick, c.chooseOffer),
+      code: code(c.offerArm, c.enrolledArm, c.rotate, c.rotationTurn, c.banditPick, c.chooseOffer, c.seeded, c.offerPolicyName, c.fnv1a),
     }),
-    versionOf('pulse', { experiment: c.PULSE_EXPERIMENT, holdoutPercent: c.PULSE_HOLDOUT_PERCENT, join: c.PULSE_JOIN, shown: c.PULSE_SHOWN, code: code(c.pulseRegions, c.pulseArm) }),
-    versionOf('sentinel', { experiment: c.SENTINEL_EXPERIMENT, heldPercent: c.SENTINEL_HELD_PERCENT, reports: c.SENTINEL_REPORTS, code: code(c.triage, c.sentinelArm) }),
+    versionOf('pulse', { experiment: c.PULSE_EXPERIMENT, holdoutPercent: c.PULSE_HOLDOUT_PERCENT, join: c.PULSE_JOIN, shown: c.PULSE_SHOWN, code: code(c.pulseRegions, c.pulseArm, c.fnv1a) }),
+    versionOf('sentinel', {
+      experiment: c.SENTINEL_EXPERIMENT, heldPercent: c.SENTINEL_HELD_PERCENT, reports: c.SENTINEL_REPORTS,
+      code: code(c.triage, c.sentinelArm, c.fnv1a, triageNow, sentinelViews, prepareClose, sentinelStore),
+    }),
   ];
 }
 

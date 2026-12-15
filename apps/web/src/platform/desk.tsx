@@ -496,7 +496,7 @@ function ReportThing({ report }: { readonly report: platform.StaffReport }): Rea
           <span className="ad-shown-text">
             <strong>{item.name}</strong>
             <span className="ac-dim ac-small">
-              {KIND_LABEL[item.kind]} · {item.status === 'active' ? 'in the shop' : item.status} · {item.creator ? `drawn by @${item.creator}` : 'from the catalog'}
+              {KIND_LABEL[item.kind]} · {item.status === undefined ? '' : `${item.status === 'active' ? 'in the shop' : item.status} · `}{item.creator ? `drawn by @${item.creator}` : 'from the catalog'}
             </span>
             {item.description ? <span>{item.description}</span> : null}
           </span>
@@ -506,7 +506,7 @@ function ReportThing({ report }: { readonly report: platform.StaffReport }): Rea
           <strong>
             {guild.name} {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
           </strong>
-          <span className="ac-dim ac-small">Guild · {guild.status}</span>
+          <span className="ac-dim ac-small">Guild{guild.status ? ` · ${guild.status}` : ''}</span>
           {guild.description ? <span>{guild.description}</span> : null}
         </span>
       ) : card ? (
@@ -598,8 +598,8 @@ function Reports(): ReactElement {
 }
 
 /**
- * S-01's adjudication (docs/EXPERIMENTS.md): decided reports, each shown as staff saw it, without how it
- * was decided, by whom, or what Sentinel said. Never one this admin decided.
+ * S-01's adjudication (docs/EXPERIMENTS.md): decided reports, each shown as staff judged it, without its
+ * status, how it was decided, by whom, or what Sentinel said. Never one this admin decided or saw while open.
  */
 function SecondLook(): ReactElement {
   const queue = useApi<platform.StaffReportsResponse>('/api/v1/staff/second-look');
@@ -610,11 +610,11 @@ function SecondLook(): ReactElement {
   return (
     <Gate loading={queue.data === undefined} error={queue.error}>
       <p className="ac-dim ac-small">
-        Decided reports, picked in a fixed order, shown without the decision. Say whether the thing breaks the rules. Your answer is the label staff decisions are checked against; it changes nothing on the report.
+        Decided reports you did not see while they were open, picked in a fixed order, shown as staff judged them and without the decision. Say whether the thing breaks the rules. Your answer is the label staff decisions are checked against; it changes nothing on the report.
       </p>
       {list.length === 0 ? (
         <Empty icon="check" title="Nothing to look at">
-          Decided reports you did not decide yourself show up here.
+          Decided reports you neither decided nor saw while open show up here.
         </Empty>
       ) : (
         <ul className="ad-stack">

@@ -1,4 +1,4 @@
--- Additive: Sentinel, the staff triage helper (ADR-0029, docs/SENTINEL.md). Two new tables and one new column
+-- Additive: Sentinel, the staff triage helper (ADR-0029, docs/SENTINEL.md). Three new tables and one new column
 -- with a default; nothing existing changes meaning.
 
 -- Immutable, content-hashed versions of the moderation and decision policies. A version is written the
@@ -48,6 +48,12 @@ BEGIN
      OR EXISTS (SELECT 1 FROM unnest(NEW."policy_versions") AS v(id) WHERE NOT EXISTS (SELECT 1 FROM "policy_versions" p WHERE p."id" = v.id)) THEN
     RAISE EXCEPTION 'a decision needs at least one stored policy version';
   END IF;
+  -- The legacy version (the column's default) covers only the policies it names: a decision by any other
+  -- policy that arrives without versions is refused, not filed under the legacy one.
+  IF 'next-baseline@3bda3a1f2cfd' = ANY(NEW."policy_versions")
+     AND NEW."policy" NOT IN ('baseline-1', 'baseline-1+rotation', 'baseline-1+o01-bandit', 'baseline-1+o01-rotation') THEN
+    RAISE EXCEPTION 'a decision by policy % needs its own stored policy version, not the legacy one', NEW."policy";
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -89,3 +95,29 @@ ALTER TABLE "moderation_suggestions" ADD CONSTRAINT "moderation_suggestions_poli
 CREATE TRIGGER "moderation_suggestions_reject_update_delete"
 BEFORE UPDATE OR DELETE ON "moderation_suggestions"
 FOR EACH ROW EXECUTE FUNCTION "quad_reject_append_only_mutation"();
+
+CREATE TRIGGER "moderation_suggestions_reject_truncate"
+BEFORE TRUNCATE ON "moderation_suggestions"
+FOR EACH STATEMENT EXECUTE FUNCTION "quad_reject_append_only_mutation"();
+
+-- Reports staff decided with no Sentinel suggestion (before M18, or by an app rolled back past it) show
+-- this version on the staff desk. Content and hash are pinned in apps/api/src/platform/policies.ts
+-- (LEGACY_REPORTS) and checked by its test.
+INSERT INTO "policy_versions" ("id", "name", "hash", "content", "effective_from")
+SELECT 'sentinel@2d5c2b1cdd46', 'sentinel', '2d5c2b1cdd4607d0c3c129bd2b6f01f338774bbb6794ff0626354bed7095fdd5',
+       '{"legacy":true,"source":"Decided on the staff desk by staff alone, without a Sentinel suggestion (before ADR-0029)","suggestion":null}'::jsonb,
+       COALESCE((SELECT min("created_at") FROM "content_reports"), CURRENT_TIMESTAMP);
+
+-- Which staff member saw which open report on the desk, first time only. S-01's second look is never
+-- given by an admin who saw the report while it was open, in either arm, so the adjudicated label is
+-- blind to Sentinel's verdict and to the first look.
+CREATE TABLE "report_views" (
+    "report_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "tenant_id" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "report_views_pkey" PRIMARY KEY ("report_id", "user_id")
+);
+
+ALTER TABLE "report_views" ADD CONSTRAINT "report_views_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
