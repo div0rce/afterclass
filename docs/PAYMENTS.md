@@ -121,8 +121,9 @@ free becomes paid-only for anyone.
 ## 6. Entitlement and cancelling
 
 `isPlus(user)` (`apps/api/src/platform/plus.ts`, `repo.plus.isPlus`) is true when any of the player's
-subscriptions has status `active` or `trialing` **and** its current period ends after now. `past_due`,
-`unpaid`, `canceled`, `incomplete` and `paused` are not entitled. A cancelled subscription stays entitled
+subscriptions has status `active` or `trialing` **and** its current period ends after now, or is in the
+grace after a failed renewal (§6a). `unpaid`, `canceled`, `incomplete` and `paused` are not entitled, and
+neither is `past_due` once its grace has ended. A cancelled subscription stays entitled
 to the end of the month paid for, because Stripe keeps it `active` with `cancel_at_period_end` until then.
 
 **A ban ends the billing** (TERMS.md §6). A banned player can no longer sign in to reach the portal, so
@@ -135,6 +136,33 @@ tries again; if Stripe says it already ended, its current view is stored instead
 `/plus` page. `POST /api/v1/plus/portal` creates a Stripe Customer Portal session for the player's own
 customer and the browser goes there: cancel is two clicks, with no call, chat or email. The portal also
 changes the card and lists receipts. Buyers can also manage the subscription from Link.
+
+## 6a. A failed renewal: grace and reminders
+
+A renewal that fails is usually an expired or replaced card, not a player leaving. Stripe keeps the
+subscription `past_due` while it retries the card (§8 step 6). Meanwhile:
+
+- **Grace.** The first time the webhook stores a subscription as `past_due`, it dates the failure
+  (`past_due_since`). For **7 days** from then (`PLUS_GRACE_MS`, `@quad/core`) the player is still
+  entitled: the badge, the frame and no ads. No tickets are paid: the monthly grant still waits for a
+  paid invoice (§5.6). When Stripe's retry succeeds the status returns to `active`, the date is cleared
+  and the grant is paid. When the grace ends with no payment the player is no longer entitled, and the
+  subscription follows whatever Stripe does next.
+- **Told once in the app.** The same write files a `plus.payment_failed` notification, and `/plus` shows
+  the date the grace ends with the Manage subscription button under it (`me.paymentFailed`).
+- **Three emails.** The timed pass (`runPlusReminders`, every minute with the ban sweep) sends one when
+  the renewal fails, one on day 3 and one on day 6. Each says how many days of Afterclass+ are left,
+  counted from the failure, and has one button to `/plus`. A step is claimed in the database
+  (`reminders_sent`) before it is sent, so two servers or a repeated pass send it once. A pass that was
+  down for days sends only the latest step due, and nothing once the grace has ended. A send that fails
+  is logged and not retried. Load-test and banned accounts get none.
+- **A billing notice, not marketing.** The emails are about the reader's own subscription, so they
+  carry no unsubscribe link; they stop when the card is fixed or the subscription is cancelled, and
+  both are on the page the button opens (ADR-0015 rule 3).
+- **A second failure starts again.** Any status other than `past_due` clears the date and the count.
+
+Staff counts (§7) and MRR (`ANALYTICS.md` §13.7) are unchanged: a `past_due` subscription is counted
+as payment failing, not as subscribed, whether or not its grace is running.
 
 ## 7. Counts on the staff desk
 
@@ -167,6 +195,14 @@ Do it first in a **sandbox** (test mode), with test keys, then repeat in live mo
 4. **API key.** A secret key, or better a restricted key with write access to Checkout Sessions and
    Customer Portal sessions and read access to Subscriptions and Prices, into `STRIPE_SECRET_KEY`.
 5. Restart the API. Its log says `Afterclass+ is on (Stripe test mode).` (or `live mode`).
+6. **Failed payments** (Billing > Revenue recovery > Retries): leave **Smart Retries** on (Stripe's
+   default for new accounts is 8 tries within 2 weeks), and set what happens when every retry fails to
+   **cancel the subscription**, so a card that never works does not stay `past_due` for good. Under
+   Billing > Subscriptions and emails, leave **Send emails when card payments fail** **off**: Afterclass
+   sends its own three (§6a), and both on would mail the player twice.
+7. **Public details** (Settings > Business > Public details): the statement descriptor reads
+   `AFTERCLASS.LOL`, and the support email is `hello@afterclass.lol`. A charge a player does not
+   recognise becomes a dispute, and Stripe reviews an account above 0.75% disputes.
 
 **Test mode end to end:** with sandbox keys, subscribe on `/plus` with Stripe's test card
 `4242 4242 4242 4242`, any future date and any CVC; the page shows the subscription within seconds and
@@ -196,12 +232,17 @@ portal and webhook routes answer 503. Ticket and frame amounts are in the reward
   and with an unreadable price; the price follows Stripe; the 18+ refusal stores nothing; the attestation
   is stored with its time; signature refusals store nothing; replays of an event id and other events about
   the same period pay once; renewals pay again; a renewal whose invoice is still a draft pays nothing until
-  it is paid; a failed renewal pays nothing, is not entitled and refuses a second checkout; two events for one
+  it is paid; a failed renewal pays nothing and refuses a second checkout; it keeps Afterclass+ for seven days
+  and then loses it, files one notification, and sends its three emails once each on their days (the latest
+  one only after downtime, none after the grace, none once it recovers or is cancelled, none to a load-test
+  account, one from concurrent passes); two events for one
   subscription cannot leave the older read on top; a subscriber sees their own renewal price; a ban
   cancels the subscription and is retried through an outage; cancel
   keeps it to the period end; a late older event cannot revive a cancelled one; a Stripe outage is retried;
   load-test accounts cannot subscribe, are never paid and are never counted; the profile badge; the portal;
   staff counts.
+- `apps/api/src/platform/plus-reminders.test.ts`: which reminder is due at each moment, and the email
+  itself (days left counted from the failure, one button, no pressure wording, no list headers).
 - `apps/api/src/platform/store.test.ts`: season tier math, the prestige ladder, the season's dates and
   claim week, what each purchase grants, the exact one-time Checkout parameters, reading a session, which
   events go to the store, and `STRIPE_CATALOGUE_PRICES`.
