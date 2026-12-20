@@ -1252,6 +1252,10 @@
         ],
         "modules": [
           "makeDailyRoutes"
+        ],
+        "metadata": [
+          "(platform)/daily/opengraph-image.tsx",
+          "(platform)/daily/twitter-image.tsx"
         ]
       },
       "deployed": null
