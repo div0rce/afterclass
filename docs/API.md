@@ -367,7 +367,7 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | GET | `/api/v1/daily/results/{day}` | participant | own university | — | `DailyResult` (the caller's own game that day) | 401,404 | `DAILY` §3 |
 | GET | `/api/v1/daily/days/{day}` (`latest` for the last settled day) | participant | own university | — | `DailyDayView` (each prompt and the count behind each answer; no names) | 401,404 (not settled) | `DAILY` §7 |
 | GET | `/api/v1/daily/board` | participant | own university | `?scope=campus\|friends\|crew&day=` | `DailyBoard` | 401,404,422 | `DAILY` §7 |
-| GET | `/api/v1/staff/daily/prompts` | moderator | own university | — | `{prompts, daysLeft}` | 401,403,404 | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/prompts` | moderator | own university | — | `{prompts, bank}` (the bank counts approved prompts by kind and the days they fill) | 401,403,404,422 | `DAILY` §6 |
 | POST | `/api/v1/staff/daily/prompts` | admin | own university | `{prompts: DailyPromptDraft[]}` | `{ids}` (201) | 401,403,404,422 | `DAILY` §6 |
 | POST | `/api/v1/staff/daily/prompts/{id}/status` | admin | own university | `{status}` (draft, approved, retired) | `{status}` | 401,403,404,409 (`too_few_answers`),422 | `DAILY` §6 |
 | GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}` | 401,403,404 | `DAILY` §6 |
