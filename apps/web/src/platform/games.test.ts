@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
-import { isEarlyAccess, lineup, loadGames, withStatus } from './games';
+import { dailyGameEnabled, isEarlyAccess, lineup, loadGames, withStatus } from './games';
 import { countdownParts } from './countdown';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
@@ -180,5 +180,25 @@ describe('countdownParts', () => {
 
   it('stops at zero once the target passes', () => {
     expect(countdownParts(WEEK1, at(WEEK1) + 5000)).toEqual({ done: true, days: 0, hours: 0, minutes: 0, seconds: 0 });
+  });
+});
+
+describe('the daily game', () => {
+  it('takes no week in the release schedule', () => {
+    expect(loadGames(env).map((g) => g.id)).not.toContain('daily');
+    // The season is as long as it was: the daily game adds no week to it.
+    expect(Math.max(...loadGames(env).map((g) => g.week))).toBeGreaterThan(0);
+    expect(loadGames(env).every((g) => g.week > 0)).toBe(true);
+  });
+
+  it('is off until the games file turns it on, and stays off for a game that is not a daily one', () => {
+    expect(dailyGameEnabled('daily', env)).toBe(false);
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'games-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ daily: { enabled: true }, rps: { enabled: true } }));
+    expect(dailyGameEnabled('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(true);
+    expect(dailyGameEnabled('rps', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(false);
+    expect(dailyGameEnabled('nothing', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(false);
+    writeFileSync(file, JSON.stringify({ daily: { enabled: false } }));
+    expect(dailyGameEnabled('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(false);
   });
 });

@@ -32,6 +32,7 @@ export const PAGE_SURFACES = [
   { id: 'partners.media-kit', route: '/partners/media-kit' },
   { id: 'plus', route: '/plus' },
   { id: 'privacy', route: '/privacy' },
+  { id: 'daily', route: '/daily' },
   { id: 'rps', route: '/rps' },
   { id: 'rps.tournament', route: '/rps/[id]' },
   { id: 'schools', route: '/schools' },

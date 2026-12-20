@@ -1,0 +1,92 @@
+# The Daily Game
+
+Five prompts a day, the same five for everyone on a campus. A player has twenty seconds to type one answer to each. An answer scores by how few other players gave it: the rarest correct answer is worth the most. The day opens and closes at the campus's midnight, and each account gets one go.
+
+The game stays behind its game registry entry (`daily` in `packages/config/src/platform.ts`). The entry has no `enabled`, so the game is off in production until the games file turns it on with `{"daily": {"enabled": true}}`. While it is off, every route below answers `404` and the settle job does nothing. Its name on screen is "Campus Rarity"; the name is one string in the registry.
+
+Code:
+- `packages/core/src/daily/index.ts`: the rules and the API types. It is pure.
+- `apps/api/src/platform/daily.ts`: routes, the finish, and the settle job.
+- `packages/db/src/platform/daily.ts`: storage.
+- `apps/web/src/platform/daily.tsx`: the `/daily` room.
+
+## 1. A day
+
+1. The first request of a campus day picks the day's prompts: four approved fact prompts and one approved opinion prompt that have never run, oldest approval first, the opinion last. If the bank cannot fill a day, the day is closed and nothing is made up.
+2. `start` sends prompt 1 and starts its clock. The clock is the server's. The page shows a picture of it.
+3. An answer is taken until 20 seconds after the prompt was sent, plus 2 seconds for the network. A later answer counts as no answer.
+4. The next prompt is sent only by answering the last one. If a prompt times out with no answer, the next is held until the player asks for it, so nobody loses a prompt while the tab is in the background.
+5. After the fifth prompt the game is finished and shows a provisional score.
+6. At the campus's midnight the day settles: every answer is scored on the day's full count, and the score is final.
+
+Asking for the state again never restarts a clock, sends a later prompt, or shows a prompt twice with fresh time.
+
+## 2. Reading an answer
+
+The typed answer is lowercased, stripped of accents, punctuation, a leading "the" and extra spaces, and cut to 60 characters. It matches a listed answer when it equals the answer's name or one of its aliases. Otherwise it matches the single closest name or alias within a typo allowance: none under 5 characters, one under 9, two from there. A typo in a digit is never forgiven, and a typed answer equally close to two listed answers matches neither.
+
+An answer that matches nothing scores 0 and goes to the review queue (§6). The player is told it was not on the list.
+
+## 3. Scoring
+
+For a prompt answered by `n` counted players, an answer given by `c` of them is worth
+
+    points = round(10 + 90 × ln(n / c) / ln(n))
+
+so an answer everyone gave is worth 10 and an answer one player gave is worth 100. With 150 players, an answer 2 gave is worth 88, 10 gave 59 and 50 gave 30. One player alone scores 100. No answer, a late answer and an unlisted answer score 0. A day is worth at most 500.
+
+A player counts for a prompt once they have been sent it, whether or not they answered.
+
+**Provisional score.** Before the day settles, early counts are small, so a finished game is scored against a smoothed share: `(c + 20 × q) / (n + 20)`, where `q` is one over the number of listed answers. The first answer of the morning is therefore not called unique. The result page says the score is not final.
+
+**Settle.** One job (`runDaily`, every minute) settles each campus day that has ended. In one transaction under the day's lock it deletes unclaimed guest games, closes games left open, scores every answer with `settleDay`, stores each prompt's player count, answer counts, entropy and top answer's share, and marks the day settled. A day settles once. Paying the score is a second step read from what was stored, so a job that stops between the two is finished by the next run.
+
+`settleDay` is checked against an independent scorer over 400 generated days (`daily-settle.test.ts`) and again through the database (`platform-daily.integration.test.ts`).
+
+**Keeping a prompt.** A settled prompt is worth running again in spirit, as a model for new ones, when its answers spread to at least 3 bits of entropy and its top answer took under 40%. The measures are stored on the prompt for staff. No prompt is asked twice.
+
+## 4. What a game pays
+
+| When | Tickets | Ledger kind | Key |
+| --- | --- | --- | --- |
+| Finishing the day's game | 30 | `daily.play` | `dailygame:play:<day>` |
+| The day settles | up to 20, in proportion to the score out of 500, rounded down | `daily.score` | `dailygame:score:<day>` |
+
+Both amounts are in the reward table (`daily.play`, `daily.scoreMax`). A finished game is one play for the platform (`recordPlay`, game `daily`, score 1), so it counts toward the streak, the day's tasks and the active-player counts exactly once. The game's own points never enter season points or guild scores: its boards are read from the stored games.
+
+A game that was started and never finished is scored at the settle and shown on its player's record, and earns no play.
+
+## 5. Guests
+
+A visitor with no account may play today's five at a campus named in the link (`/daily?campus=<slug>`). There is no default campus. The game is stored under a hash of a random token that only the visitor's browser holds.
+
+- A guest game is never counted: not in a prompt's players, a board, a rank or any counter but `guest_started` and `guest_finished`.
+- It earns nothing.
+- If the visitor signs in with a campus account on the same campus day, the page claims the game for the account once. It is then counted, ranked and paid like any other. An account that has already played cannot claim one.
+- Unclaimed guest games are deleted when the day settles.
+
+A guest sees the day's prompts, so an account holder could look before playing a ranked game. Guest play is a product decision recorded in ADR-0029, with that cost stated.
+
+## 6. The prompt bank and the review queue
+
+Admins write prompts as drafts: a kind (fact or opinion), the text, and a list of answers, each with aliases. A draft is refused when two of its answers would read as the same answer. A prompt can be approved only with at least 12 answers. Approved prompts are asked in the order they were approved. The staff list says how many more days the bank can fill.
+
+Prompts never touch grief, health or named individuals. That is a rule for the people approving them; the code enforces the list size and nothing about the subject.
+
+**Review.** Every typed answer that matched nothing is grouped by prompt and text, with a count of players. Staff either dismiss it or accept it, as an alias of a listed answer or as a new answer. Accepting before the day settles re-reads every waiting answer on that prompt; the players it helps see "You were right. We added it." After the settle a decision changes the list for the record and no score.
+
+## 7. Boards and the campus's answers
+
+For a settled day:
+- `GET /api/v1/daily/board` ranks that day's scores for the campus, the viewer's friends, or the viewer's guild. Only players a board may show appear (`LEADERBOARDS.md`).
+- `GET /api/v1/daily/days/:day` gives each prompt and how many players gave each answer. Counts only: nobody's answer is shown by name.
+
+A share is the day, one square per prompt by its points (90+ 🟪, 70+ 🟦, 40+ 🟩, above 0 🟨, 0 ⬛), the score and, once settled, "Top N% at <campus>". It never contains an answer.
+
+## 8. What is counted
+
+One counter a day per campus and step, metric `daily` (`ANALYTICS.md` §13.1): `started`, `finished`, `shared`, `guest_started`, `guest_finished`, `claimed`, `synthetic`. A load-test account is scored as one more player against the real ones, appears on no board, is counted only under `synthetic`, and is paid nothing.
+
+## 9. Campus isolation and deletion
+
+Every prompt, day, game and count names its campus, and every read does too. A staff member of one campus gets `404` for another campus's prompt. A player's games and answers are deleted with their account (`PRIVACY.md`).

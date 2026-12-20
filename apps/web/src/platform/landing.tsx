@@ -105,7 +105,7 @@ function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readon
   );
 }
 
-export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now: number }) {
+export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: link to it above the week's game. */ readonly daily?: boolean }) {
   const { featured, next, games } = lineup;
   const hero = featured ?? next;
   const quad = games.find((g) => g.id === 'quad' && g.playable);
@@ -117,6 +117,17 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
         {/* Signed in: one "what next" card the server chose (ADR-0021), or nothing at all. */}
         {/* The hero carries the game slot's sponsor line, so the card never repeats it. */}
         <NextCard quadUrl={quad?.url ?? null} slotShown={Boolean(hero)} />
+
+        {daily ? (
+          <aside className="ac-campus" aria-label="Daily game">
+            <p>
+              <strong>Today&apos;s five are up.</strong> Five prompts, twenty seconds each. Say what nobody else will.
+            </p>
+            <Link className="ac-btn ac-btn--small" href="/daily">
+              Play today&apos;s five
+            </Link>
+          </aside>
+        ) : null}
 
         <main className="ac-main">
           {hero ? <Hero game={hero} now={now} /> : null}

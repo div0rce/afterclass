@@ -7,7 +7,7 @@
 // `@quad/config/games`, which the API's release alerts read too.
 import { withStatus, type GameDefinition, type ScheduledGame } from '@quad/config/games';
 
-export { launchAt, loadGames, releaseSlots, withStatus, type GameDefinition, type GameStatus, type ScheduledGame } from '@quad/config/games';
+export { dailyGameEnabled, launchAt, loadGames, releaseSlots, withStatus, type GameDefinition, type GameStatus, type ScheduledGame } from '@quad/config/games';
 
 /** In early access: playable before launch is set, so not "out" and not "released". */
 export function isEarlyAccess(g: ScheduledGame): boolean {

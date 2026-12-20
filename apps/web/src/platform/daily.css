@@ -1,0 +1,205 @@
+/* apps/web — the daily game's room (daily-*): one prompt card with its clock, the result with a
+   square per prompt, yesterday's answer splits and the standings. Buttons and inputs are the kit's. */
+
+.daily-card,
+.daily-result,
+.daily-split {
+  border-radius: 18px;
+  background: var(--deck);
+  padding: 18px 16px;
+}
+
+.daily-card {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+}
+
+.daily-step {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  color: var(--dim);
+  font-weight: 800;
+}
+
+.daily-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--room);
+  font-size: 1.25rem;
+}
+
+.daily-clock[data-low] {
+  color: #ff5c5c;
+}
+
+.daily-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--deck-2);
+  overflow: hidden;
+}
+
+.daily-bar span {
+  display: block;
+  height: 100%;
+  background: var(--room);
+  transition: width 250ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-bar span {
+    transition: none;
+  }
+}
+
+.daily-prompt {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.daily-label {
+  font-weight: 800;
+}
+
+.daily-input {
+  font-size: 1.125rem;
+  min-height: 48px;
+}
+
+.daily-card .ac-btn {
+  min-height: 48px;
+  justify-self: start;
+}
+
+.daily-result {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+}
+
+.daily-result p {
+  margin: 0;
+}
+
+.daily-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.daily-score strong {
+  font-size: 2.5rem;
+  line-height: 1;
+  color: var(--room);
+}
+
+.daily-squares {
+  font-size: 1.5rem;
+  letter-spacing: 2px;
+}
+
+.daily-answers,
+.daily-splits,
+.daily-split ul,
+.daily-board {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.daily-answers {
+  display: grid;
+  gap: 10px;
+}
+
+.daily-answers li {
+  display: grid;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--deck-2);
+}
+
+.daily-answer-prompt {
+  color: var(--dim);
+}
+
+.daily-answer-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.daily-keep {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 10px;
+  border-top: 1px solid var(--deck-2);
+}
+
+.daily-splits {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.daily-split h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+
+.daily-split ul {
+  display: grid;
+  gap: 6px;
+}
+
+.daily-split li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.daily-split-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--deck-2);
+}
+
+.daily-split-name,
+.daily-split-count {
+  position: relative;
+}
+
+.daily-split-count {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-board {
+  display: grid;
+  gap: 4px;
+  max-width: 560px;
+}
+
+.daily-board li {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr auto;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--deck);
+}
+
+.daily-board li[data-you] {
+  outline: 2px solid var(--room);
+}

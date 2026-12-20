@@ -65,7 +65,7 @@ function oracle(plays: readonly daily.StoredPlay[]): Map<string, number> {
 }
 
 describe('settleDay against the independent scorer', () => {
-  it(`gives every play the oracle's points over ${DAYS} seeded days`, () => {
+  it('gives every play the points an independent scorer gives, over every seeded day', () => {
     let checked = 0;
     for (let seed = 1; seed <= DAYS; seed++) {
       const plays = makeDay(seed);
