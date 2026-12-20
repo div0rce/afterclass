@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { campusOf, guestStore, seatQuery, secondsLeft, shareUrl } from './daily';
+import { answerNote, campusOf, guestStore, seatQuery, secondsLeft, shareUrl } from './daily';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { ROOMS, roomOfPath } from './rooms';
 
@@ -50,6 +50,21 @@ describe('the daily room: a visitor', () => {
     const url = shareUrl('https://afterclass.lol', 'rutgers');
     expect(url).toBe('https://afterclass.lol/daily?campus=rutgers');
     expect(campusOf(new URL(url).search)).toBe('rutgers');
+  });
+});
+
+describe('the daily room: what it says about one answer', () => {
+  const base = { position: 1, kind: 'fact', prompt: 'Name a campus.', typed: 'livi', answer: 'Livingston', unlisted: false, addedLate: false, points: 52 } as const;
+
+  it('gives the real count once the day is settled, and nothing before', () => {
+    expect(answerNote({ ...base, count: 3, players: 41 })).toBe('3 of 41 said this');
+    expect(answerNote(base)).toBe('');
+  });
+
+  it('says why an answer scored nothing', () => {
+    expect(answerNote({ ...base, typed: null, answer: null, points: 0 })).toBe('Time ran out.');
+    expect(answerNote({ ...base, answer: null, unlisted: true, points: 0 })).toMatch(/Not on the list/);
+    expect(answerNote({ ...base, addedLate: true })).toMatch(/added it/);
   });
 });
 

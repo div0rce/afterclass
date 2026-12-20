@@ -38,6 +38,7 @@ The games and the player-facing systems around them.
 - [EVENTS.md](EVENTS.md): Events
 - [RPS.md](RPS.md): RPS (brackets, spectating, free predictions)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
+- [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
 - [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue

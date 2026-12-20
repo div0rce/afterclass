@@ -7,6 +7,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
+import { DailyScene } from './daily-art';
 import { isEarlyAccess, type Lineup, type ScheduledGame } from './games';
 import { Countdown } from './landing-client';
 import { LiveNow } from './live-client';
@@ -119,14 +120,11 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
         <NextCard quadUrl={quad?.url ?? null} slotShown={Boolean(hero)} />
 
         {daily ? (
-          <aside className="ac-campus" aria-label="Daily game">
-            <p>
-              <strong>Today&apos;s five are up.</strong> Five prompts, twenty seconds each. Say what nobody else will.
-            </p>
-            <Link className="ac-btn ac-btn--small" href="/daily">
-              Play today&apos;s five
-            </Link>
-          </aside>
+          <Link className="ac-daily" href="/daily" aria-label="Play today's Daily">
+            <DailyScene />
+            <span className="ac-daily-name">Daily</span>
+            <span className="ac-daily-play">Play</span>
+          </Link>
         ) : null}
 
         <main className="ac-main">

@@ -1,17 +1,19 @@
 'use client';
 
 // apps/web — the daily game's room (docs/DAILY.md): today's five prompts one at a time on the
-// server's clock, the result with a square per prompt, what the campus said yesterday, and the boards.
+// server's clock, the result with a tile per prompt, what the campus said yesterday, and the boards.
+// Art first (docs/DESIGN.md): each screen is one picture, one number or one prompt, and one button.
 // The clock shown is a picture of the server's deadline: the server alone decides whether an answer
 // was in time. A visitor with no account can play at a campus named in the link; that game lives
 // under a token only this browser holds, and a campus account that signs in the same day keeps it.
 import './daily.css';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactElement } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { daily } from '@quad/core';
 import { api, useApi } from './api';
 import { usePlayer } from './player';
-import { Empty, Gate, Notice, Pills, Room, Section, SignInLink, Tickets } from './ui';
+import { DailyScene } from './daily-art';
+import { Gate, Notice, Pills, Section, SignInLink, Tickets, roomStyle } from './ui';
 
 type State = daily.DailyState;
 type Started = State & { readonly guestToken?: string };
@@ -97,45 +99,54 @@ function PromptCard({ prompt, busy, onAnswer }: { readonly prompt: daily.DailyPr
   };
 
   return (
-    <form className="daily-card" onSubmit={submit}>
-      <p className="daily-step">
-        <span>
-          {prompt.position} of {prompt.of}
-          {prompt.kind === 'opinion' ? ' · Opinion' : ''}
+    <form className="daily-stage" data-screen="play" data-low={left <= 5 ? '' : undefined} style={{ '--left': left / prompt.seconds } as CSSProperties} onSubmit={submit}>
+      <div className="daily-top">
+        <ol className="daily-dots" aria-label={`Prompt ${prompt.position} of ${prompt.of}`}>
+          {Array.from({ length: prompt.of }, (_, i) => (
+            <li key={i} data-state={i + 1 < prompt.position ? 'done' : i + 1 === prompt.position ? 'now' : 'next'} />
+          ))}
+        </ol>
+        <span className="daily-clock" role="timer" aria-label={`${left} seconds left`}>
+          {left}
         </span>
-        <span className="daily-clock" role="timer" aria-label={`${left} seconds left`} data-low={left <= 5 ? '' : undefined}>
-          {left}s
-        </span>
-      </p>
-      <div className="daily-bar" aria-hidden="true">
-        <span style={{ width: `${(100 * left) / prompt.seconds}%` }} />
       </div>
+      {prompt.kind === 'opinion' ? <p className="daily-tag">Opinion</p> : null}
       <h2 className="daily-prompt">{prompt.text}</h2>
-      <label className="daily-label" htmlFor="daily-answer">
-        Your answer
-      </label>
-      <input
-        id="daily-answer"
-        className="ac-input daily-input"
-        value={text}
-        onChange={(event) => {
-          typed.current = event.target.value;
-          setText(event.target.value);
-        }}
-        maxLength={daily.MAX_ANSWER_LENGTH}
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        enterKeyHint="send"
-        autoFocus
-        disabled={busy}
-      />
-      <button type="submit" className="ac-btn" disabled={busy || text.trim().length === 0}>
-        Lock it in
-      </button>
-      <p className="ac-small ac-dim">The fewer people who say it, the more it&apos;s worth. One answer, no going back.</p>
+      <div className="daily-entry">
+        <label className="ac-sr" htmlFor="daily-answer">
+          Your answer
+        </label>
+        <input
+          id="daily-answer"
+          className="daily-input"
+          value={text}
+          onChange={(event) => {
+            typed.current = event.target.value;
+            setText(event.target.value);
+          }}
+          maxLength={daily.MAX_ANSWER_LENGTH}
+          placeholder="Your answer"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="send"
+          autoFocus
+          disabled={busy}
+        />
+        <button type="submit" className="daily-key" disabled={busy || text.trim().length === 0}>
+          Lock in
+        </button>
+      </div>
     </form>
   );
+}
+
+/** What one answer came to, in a few words. */
+export function answerNote(a: daily.DailyAnswerView): string {
+  if (a.addedLate) return 'You were right. We added it.';
+  if (a.unlisted) return 'Not on the list yet. We check before midnight.';
+  if (a.typed === null) return 'Time ran out.';
+  return a.count !== undefined && a.players !== undefined ? `${a.count} of ${a.players} said this` : '';
 }
 
 function Result({ state, campusSlug, onShared }: { readonly state: State; readonly campusSlug: string; readonly onShared: () => void }): ReactElement | null {
@@ -162,76 +173,78 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
       setNote("Couldn't copy that. Select the result and copy it by hand.");
     }
   };
+  const placed = result.settled && result.rank !== undefined && result.topPercent !== undefined;
   return (
-    <Section title={`${dayLabel(result.day)} · ${result.settled ? 'Final' : 'So far'}`}>
-      <div className="daily-result">
-        <p className="daily-score">
+    <>
+      <section className="daily-stage" data-screen="done" aria-label={`Your result, ${dayLabel(result.day)}`}>
+        <p className="daily-total">
+          <span className="ac-sr">Score </span>
           <strong>{result.score}</strong>
-          <span className="daily-squares" aria-hidden="true">
-            {result.answers.map((a) => daily.square(a.points)).join('')}
-          </span>
         </p>
-        {result.settled && result.rank !== undefined && result.topPercent !== undefined ? (
-          <p>
-            #{result.rank} of {result.players} · Top {result.topPercent}% at {state.campus}
-          </p>
-        ) : state.guest ? null : (
-          <p className="ac-dim">
-            {result.players} {result.players === 1 ? 'player' : 'players'} so far. Scores are final at midnight, when everyone&apos;s answers are in.
-          </p>
-        )}
-        <ol className="daily-answers">
-          {result.answers.map((a) => (
-            <li key={a.position}>
-              <span className="daily-answer-prompt">{a.prompt}</span>
-              <span className="daily-answer-line">
-                <span>{a.answer ?? a.typed ?? 'No answer'}</span>
-                <strong>{a.points}</strong>
-              </span>
-              <span className="ac-small ac-dim">
-                {a.addedLate
-                  ? 'You were right. We added it.'
-                  : a.unlisted
-                    ? "Not on the list. We'll take a look before midnight."
-                    : a.typed === null
-                      ? 'Time ran out.'
-                      : a.count !== undefined && a.players !== undefined
-                        ? `${a.count} of ${a.players} said this`
-                        : ''}
-              </span>
+        <ol className="daily-tiles" aria-hidden="true">
+          {result.answers.map((a, i) => (
+            <li key={a.position} data-tier={daily.tier(a.points)} style={{ '--i': i } as CSSProperties}>
+              {a.points}
             </li>
           ))}
         </ol>
+        <p className="daily-place">
+          {placed ? (
+            <>
+              <strong>Top {result.topPercent}%</strong> at {state.campus} · #{result.rank} of {result.players}
+            </>
+          ) : state.guest ? (
+            <>{dayLabel(result.day)} · Guest game</>
+          ) : (
+            <>
+              {dayLabel(result.day)} · {result.players} {result.players === 1 ? 'player' : 'players'} so far · Final at midnight
+            </>
+          )}
+        </p>
         {state.guest ? (
           <div className="daily-keep">
-            <p>Playing as a guest: this score isn&apos;t kept or ranked. Sign in with your {state.campus} email today and it&apos;s yours.</p>
-            <SignInLink />
+            <p>Sign in with your {state.campus} email today to keep this score.</p>
+            <SignInLink className="daily-key" />
           </div>
         ) : (
-          <>
+          <div className="daily-keep">
+            <button type="button" className="daily-key" onClick={() => void share()}>
+              Share
+            </button>
             <p className="daily-paid">
-              <Tickets amount={result.tickets.play} sign /> for playing
+              <Tickets amount={result.tickets.play} sign />
               {result.tickets.score !== null ? (
                 <>
-                  {' · '}
-                  <Tickets amount={result.tickets.score} sign /> for your score
+                  {' + '}
+                  <Tickets amount={result.tickets.score} sign />
                 </>
               ) : (
-                <> · up to {state.pays.scoreMax} more at midnight</>
+                <> now · up to {state.pays.scoreMax} more at midnight</>
               )}
             </p>
-            <button type="button" className="ac-btn" onClick={() => void share()}>
-              Share result
-            </button>
             {note ? (
-              <p className="ac-small" role="status">
+              <p className="daily-small" role="status">
                 {note}
               </p>
             ) : null}
-          </>
+          </div>
         )}
-      </div>
-    </Section>
+      </section>
+      <ol className="daily-answers">
+        {result.answers.map((a) => (
+          <li key={a.position}>
+            <span className="daily-tile" data-tier={daily.tier(a.points)}>
+              {a.points}
+            </span>
+            <span className="daily-answer">
+              <strong>{a.answer ?? a.typed ?? 'No answer'}</strong>
+              <span>{a.prompt}</span>
+              {answerNote(a) ? <span>{answerNote(a)}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -264,9 +277,9 @@ function Yesterday(): ReactElement | null {
                   ))}
                 </ul>
               ) : (
-                <p className="ac-small ac-dim">Nobody landed an answer on the list.</p>
+                <p className="daily-small">Nobody landed an answer on the list.</p>
               )}
-              <p className="ac-small ac-dim">
+              <p className="daily-small">
                 {p.players} {p.players === 1 ? 'player' : 'players'}
                 {p.split.length > 5 ? ` · ${p.split.length - 5} more answers` : ''}
               </p>
@@ -286,7 +299,7 @@ function Yesterday(): ReactElement | null {
             ))}
           </ol>
         ) : board.data ? (
-          <p className="ac-dim">{scope === 'campus' ? 'Nobody is on this board yet.' : scope === 'friends' ? 'None of your friends played that day.' : 'Nobody in your guild played that day.'}</p>
+          <p className="daily-small">{scope === 'campus' ? 'Nobody is on this board yet.' : scope === 'friends' ? 'None of your friends played that day.' : 'Nobody in your guild played that day.'}</p>
         ) : null}
       </Section>
     </>
@@ -379,54 +392,76 @@ export function DailyRoom(): ReactElement {
   };
 
   const campusSlug = player ? player.university.slug : (campus ?? '');
-  const lede = 'Five prompts. Twenty seconds each. Say what nobody else will.';
   const signedOutNoCampus = player === null && !campus;
 
   return (
-    <Room room="daily" lede={lede}>
+    <div className="ac-room daily" style={roomStyle('daily')}>
+      <title>Daily · Afterclass</title>
       <Gate loading={player === undefined || !ready} error={error} signedOut={signedOutNoCampus}>
         {missing || !state || state.status === 'closed' ? (
-          <Empty icon="clock" title={missing ? "The daily game isn't open here yet" : 'No game today'}>
-            {missing ? 'It opens on your campus when it is released.' : 'Today has no prompts. Check back tomorrow.'}
-          </Empty>
+          <section className="daily-stage" data-screen="start">
+            <h1 className="daily-name">Daily</h1>
+            <DailyScene quiet />
+            <div className="daily-front">
+              <p className="daily-line">{missing ? 'Not open on this campus yet.' : 'No game today. Back tomorrow.'}</p>
+            </div>
+          </section>
         ) : (
           <>
-            {late ? <Notice tone="info">That one came in after the clock. It counts as no answer.</Notice> : null}
             {state.status === 'ready' ? (
-              <div className="daily-card daily-card--start">
-                <h2 className="daily-prompt">Today&apos;s five are up</h2>
-                <p>
-                  {state.prompts} prompts, {state.seconds} seconds each. One go a day, the same prompts for everyone at {state.campus}.
-                </p>
-                {state.guest ? (
-                  <p className="ac-small ac-dim">You&apos;re not signed in, so this game is a guest game: it isn&apos;t kept or ranked unless you sign in with a {state.campus} email today.</p>
-                ) : (
-                  <p className="ac-small ac-dim">
-                    Playing pays <Tickets amount={state.pays.play} />, and up to {state.pays.scoreMax} more for your score at midnight.
-                  </p>
-                )}
-                <button type="button" className="ac-btn" disabled={busy} onClick={() => void start()}>
-                  Start
-                </button>
-              </div>
-            ) : null}
+              <section className="daily-stage" data-screen="start">
+                <h1 className="daily-name">Daily</h1>
+                <DailyScene />
+                <div className="daily-front">
+                  <p className="daily-line">Say what nobody else says.</p>
+                  <ul className="daily-facts">
+                    <li>
+                      <strong>{state.prompts}</strong> prompts
+                    </li>
+                    <li>
+                      <strong>{state.seconds}</strong> seconds each
+                    </li>
+                    {state.guest ? null : (
+                      <li>
+                        <strong>
+                          <Tickets amount={state.pays.play} sign />
+                        </strong>{' '}
+                        to play
+                      </li>
+                    )}
+                  </ul>
+                  <button type="button" className="daily-key daily-key--big" disabled={busy} onClick={() => void start()}>
+                    Start
+                  </button>
+                  {state.guest ? <p className="daily-small">Guest game. Sign in with a {state.campus} email today to keep your score.</p> : null}
+                </div>
+              </section>
+            ) : (
+              <h1 className="ac-sr">Daily</h1>
+            )}
+            {late ? <Notice tone="info">That one came in after the clock. It counts as no answer.</Notice> : null}
             {state.status === 'playing' && state.prompt ? (
               <PromptCard key={state.prompt.position} prompt={state.prompt} busy={busy} onAnswer={(text) => void answer(state.prompt?.position ?? 0, text)} />
             ) : null}
             {state.status === 'playing' && !state.prompt ? (
-              <div className="daily-card daily-card--start">
-                <h2 className="daily-prompt">Time ran out on that one</h2>
-                <p>The next prompt starts its clock when you&apos;re ready.</p>
-                <button type="button" className="ac-btn" disabled={busy} onClick={() => void start()}>
-                  Next prompt
-                </button>
-              </div>
+              <section className="daily-stage" data-screen="play" data-low="" style={{ '--left': 0 } as CSSProperties}>
+                <div className="daily-top">
+                  <span />
+                  <span className="daily-clock">0</span>
+                </div>
+                <h2 className="daily-prompt">Time ran out.</h2>
+                <div className="daily-entry">
+                  <button type="button" className="daily-key" disabled={busy} onClick={() => void start()}>
+                    Next prompt
+                  </button>
+                </div>
+              </section>
             ) : null}
             {state.status === 'done' ? <Result state={state} campusSlug={campusSlug} onShared={() => void api('POST', '/api/v1/daily/shared')} /> : null}
             {player ? <Yesterday /> : null}
           </>
         )}
       </Gate>
-    </Room>
+    </div>
   );
 }

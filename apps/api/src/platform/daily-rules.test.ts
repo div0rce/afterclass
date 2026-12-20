@@ -141,6 +141,11 @@ describe('tickets, squares and the share text', () => {
     expect(daily.scoreTickets(9999, 20)).toBe(20);
   });
 
+  it('colors a tile by the same steps the shared squares use', () => {
+    expect([0, 1, 39, 40, 69, 70, 89, 90, 100].map(daily.tier)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4]);
+    expect([0, 20, 40, 70, 90].map(daily.square)).toEqual(['⬛', '🟨', '🟩', '🟦', '🟪']);
+  });
+
   it('shares squares, the score and the placing, and never an answer', () => {
     const text = daily.shareText({ dayLabel: 'Jan 19', points: [100, 72, 41, 10, 0], score: 223, topPercent: 12, campus: 'Rutgers' });
     expect(text).toBe('Afterclass Daily · Jan 19\n🟪🟦🟩🟨⬛ 223\nTop 12% at Rutgers');

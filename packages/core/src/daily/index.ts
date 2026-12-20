@@ -243,13 +243,20 @@ export function scoreTickets(score: number, most: number, prompts: number = PROM
 
 // ---- Sharing -------------------------------------------------------------------------------------
 
+/** How rare an answer was, from 0 (nothing) to 4 (almost nobody said it). The page colors a tile by it. */
+export function tier(points: number): 0 | 1 | 2 | 3 | 4 {
+  if (points >= 90) return 4;
+  if (points >= 70) return 3;
+  if (points >= 40) return 2;
+  if (points > 0) return 1;
+  return 0;
+}
+
+const SQUARES = ['⬛', '🟨', '🟩', '🟦', '🟪'] as const;
+
 /** One square per prompt, by what the answer was worth. */
 export function square(points: number): string {
-  if (points >= 90) return '🟪';
-  if (points >= 70) return '🟦';
-  if (points >= 40) return '🟩';
-  if (points > 0) return '🟨';
-  return '⬛';
+  return SQUARES[tier(points)];
 }
 
 /** The share of counted players a rank beats or ties, as "top N%": rank 1 of 200 is the top 1%. */

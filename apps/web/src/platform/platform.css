@@ -94,6 +94,73 @@ body:has(.ac-root) {
   font-weight: 800;
 }
 
+/* ---- Today's daily game: one band above the week's game, the crowd looking out of it -------------- */
+
+.ac-daily {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: var(--w);
+  min-height: clamp(120px, 13vw, 148px);
+  margin: 0 auto clamp(14px, 2.2vw, 28px);
+  padding: 16px clamp(16px, 2.6vw, 36px);
+  border-radius: clamp(18px, 2.4vw, 32px);
+  background: #7cf29a;
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+}
+
+.ac-daily .daily-scene {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: 58%;
+  height: 100%;
+  margin: 0;
+  aspect-ratio: auto;
+}
+
+.ac-daily-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2.2rem, 7vw, 4.6rem);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+
+.ac-daily-play {
+  padding: 0.62em 1.3em 0.7em;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1rem, 1.8vw, 1.4rem);
+  line-height: 1;
+  text-transform: uppercase;
+  box-shadow: 0 6px 0 var(--ink);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
+}
+
+.ac-daily:hover .ac-daily-play {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.ac-daily:active .ac-daily-play {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.ac-daily:focus-visible {
+  outline-offset: 4px;
+}
+
 /* ---- This week's game -------------------------------------------------------------------------- */
 
 .ac-hero {

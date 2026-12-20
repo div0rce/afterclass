@@ -90,3 +90,13 @@ One counter a day per campus and step, metric `daily` (`ANALYTICS.md` §13.1): `
 ## 9. Campus isolation and deletion
 
 Every prompt, day, game and count names its campus, and every read does too. A staff member of one campus gets `404` for another campus's prompt. A player's games and answers are deleted with their account (`PRIVACY.md`).
+
+## The page
+
+The page follows [DESIGN.md](DESIGN.md). Each state is one stage in the room's green:
+
+- **Start.** The name, the crowd (everyone saying the same thing, and one who is not) and one Start key.
+- **Playing.** The clock is the stage: the seconds left as a giant number, the field draining from the top, the whole stage red for the last five seconds. A box per prompt shows where the player is.
+- **Done.** The score as a giant number and a tile per prompt on a tray. A tile's color is the answer's tier (`daily.tier`), the same steps as the shared squares. Under the stage, one row per prompt: the tile, the answer and, once the day settles, how many said it.
+
+The homepage shows the game as one band with the same crowd while the game is on.
