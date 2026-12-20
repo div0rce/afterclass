@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { DailyRoom } from '@/platform/daily';
 
 const title = 'Afterclass Daily';
-const description = 'Five prompts, twenty seconds each. The fewer people on your campus who say your answer, the more it is worth.';
+const description = 'Five prompts, a few seconds each. The fewer people on your campus who say your answer, the more it is worth.';
 
 export const metadata: Metadata = {
   description,

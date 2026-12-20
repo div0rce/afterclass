@@ -10,8 +10,16 @@
 export const PROMPTS_PER_DAY = 5;
 /** Of those, how many ask for an opinion. The rest ask for a fact. */
 export const OPINION_PROMPTS_PER_DAY = 1;
-/** Seconds a player has for one prompt, kept by the server from the moment it sends the prompt. */
-export const SECONDS_PER_PROMPT = 20;
+/** Seconds a player has for one prompt, kept by the server from the moment it sends the prompt. An operator may set another length. */
+export const SECONDS_PER_PROMPT = 12;
+/** The shortest and longest clock an operator may set: enough to type an answer on a phone, never a wait. */
+export const MIN_SECONDS_PER_PROMPT = 5;
+export const MAX_SECONDS_PER_PROMPT = 60;
+
+/** The clock for one prompt from an operator's setting. Anything but a whole number in range is the default. */
+export function promptSeconds(setting: unknown): number {
+  return typeof setting === 'number' && Number.isInteger(setting) && setting >= MIN_SECONDS_PER_PROMPT && setting <= MAX_SECONDS_PER_PROMPT ? setting : SECONDS_PER_PROMPT;
+}
 /** How long after the deadline an answer still counts: the time a request spends on the network. */
 export const ANSWER_GRACE_MS = 2_000;
 /** Longest answer a player may type. */

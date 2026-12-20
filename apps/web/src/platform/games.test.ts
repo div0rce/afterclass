@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
-import { dailyGameEnabled, isEarlyAccess, lineup, loadGames, withStatus } from './games';
+import { dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, withStatus } from './games';
 import { countdownParts } from './countdown';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
@@ -200,5 +200,14 @@ describe('the daily game', () => {
     expect(dailyGameEnabled('nothing', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(false);
     writeFileSync(file, JSON.stringify({ daily: { enabled: false } }));
     expect(dailyGameEnabled('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(false);
+  });
+
+  it('gives each prompt twelve seconds unless the games file sets another clock', () => {
+    expect(dailyPromptSeconds('daily', env)).toBe(12);
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'games-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ daily: { enabled: true, seconds: 15 } }));
+    expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(15);
+    writeFileSync(file, JSON.stringify({ daily: { enabled: true, seconds: 1 } }));
+    expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(12);
   });
 });

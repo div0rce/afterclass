@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { daily } from '@quad/core';
-import { ANSWER_LIMIT_MS } from '../platform/daily.js';
+import { ANSWER_LIMIT_MS, PROMPT_SECONDS } from '../platform/daily.js';
 import { TENANT_ID, befriend, call, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'daily-')), 'games.json');
@@ -108,13 +108,13 @@ describe('playing a day', () => {
     await bank();
     const ana = await signIn(world, 'ana');
     const ready = await get(ana);
-    expect(ready).toMatchObject({ status: 'ready', day: DAY, prompts: 5, seconds: 20, guest: false, campus: 'Rutgers', pays: { play: 30, scoreMax: 20 } });
+    expect(ready).toMatchObject({ status: 'ready', day: DAY, prompts: 5, seconds: PROMPT_SECONDS, guest: false, campus: 'Rutgers', pays: { play: 30, scoreMax: 20 } });
     expect(ready.prompt).toBeUndefined();
     expect(ready.closesAt).toBe('2027-01-20T05:00:00.000Z');
 
     const first = (await start(ana)).body;
-    expect(first.prompt).toMatchObject({ position: 1, of: 5, kind: 'fact', text: 'Day 0 prompt 0: name one', seconds: 20 });
-    expect(first.prompt?.deadline).toBe(new Date(Date.parse(MORNING) + 20_000).toISOString());
+    expect(first.prompt).toMatchObject({ position: 1, of: 5, kind: 'fact', text: 'Day 0 prompt 0: name one', seconds: PROMPT_SECONDS });
+    expect(first.prompt?.deadline).toBe(new Date(Date.parse(MORNING) + PROMPT_SECONDS * 1000).toISOString());
     // Asking again never restarts the clock or sends a later prompt.
     world.clock.now += 5_000;
     expect((await start(ana)).body.prompt).toEqual(first.prompt);
@@ -181,7 +181,7 @@ describe('playing a day', () => {
     expect(await prisma.dailyPlay.count()).toBe(1);
     const back = (await start(ana)).body;
     expect(back.prompt).toMatchObject({ position: 2 });
-    expect(back.prompt?.deadline).toBe(new Date(world.clock.now + 20_000).toISOString());
+    expect(back.prompt?.deadline).toBe(new Date(world.clock.now + PROMPT_SECONDS * 1000).toISOString());
     // Walking away on the last prompt finishes the game when the page is next read.
     for (const position of [2, 3, 4]) await answer(ana, position, 'alpha');
     world.clock.now += 60_000;

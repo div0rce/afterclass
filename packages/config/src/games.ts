@@ -6,6 +6,7 @@
 // that fall on a LiveOps break are skipped (ADR-0018). Until AFTERCLASS_WEEK1_AT holds a real time,
 // launch is not set: no game has a date, none is released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
+import { daily } from '@quad/core';
 import { promoPushesAllowed } from './liveops.js';
 import { GAMES, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
@@ -35,7 +36,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 type Env = Record<string, string | undefined>;
 
 /** Per-game overrides an operator may set in the JSON file (keyed by game id). */
-type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>>;
+type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly seconds?: unknown };
 
 function validIso(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -151,4 +152,13 @@ export function dailyGameEnabled(id: string, env: Env = process.env): boolean {
   if (!seed) return false;
   const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));
   return (readOverrides(env)[id]?.enabled ?? seed.enabled ?? false) && offered;
+}
+
+/**
+ * Seconds a player has for one prompt of a daily game: the operator's `seconds` for it in
+ * AFTERCLASS_GAMES_FILE (`{ "daily": { "enabled": true, "seconds": 15 } }`), or the game's own default.
+ * Like every setting in that file it is read at request time and takes a restart to be safe to rely on.
+ */
+export function dailyPromptSeconds(id: string, env: Env = process.env): number {
+  return daily.promptSeconds(readOverrides(env)[id]?.seconds);
 }

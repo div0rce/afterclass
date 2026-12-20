@@ -146,6 +146,12 @@ describe('tickets, squares and the share text', () => {
     expect([0, 20, 40, 70, 90].map(daily.square)).toEqual(['⬛', '🟨', '🟩', '🟦', '🟪']);
   });
 
+  it('takes an operator clock only when it is a whole number of seconds in range', () => {
+    expect(daily.SECONDS_PER_PROMPT).toBe(12);
+    expect([5, 15, 60].map(daily.promptSeconds)).toEqual([5, 15, 60]);
+    expect([undefined, null, '15', 4, 61, 12.5, Number.NaN].map(daily.promptSeconds)).toEqual(Array(7).fill(12));
+  });
+
   it('shares squares, the score and the placing, and never an answer', () => {
     const text = daily.shareText({ dayLabel: 'Jan 19', points: [100, 72, 41, 10, 0], score: 223, topPercent: 12, campus: 'Rutgers' });
     expect(text).toBe('Afterclass Daily · Jan 19\n🟪🟦🟩🟨⬛ 223\nTop 12% at Rutgers');

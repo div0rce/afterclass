@@ -17,7 +17,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { daily as rules, platform as core } from '@quad/core';
 import { campusOffers, getTenantById, getTenantBySlug, listTenants, universityName } from '@quad/config';
-import { dailyGameEnabled } from '@quad/config/games';
+import { dailyGameEnabled, dailyPromptSeconds } from '@quad/config/games';
 import type { DailyCounts, DailyDayRow, DailyPromptFull, DailyRunRow, RunOwner } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff } from './http.js';
@@ -26,7 +26,9 @@ import { campusZone } from './streaks.js';
 
 export const DAILY_GAME = 'daily';
 /** How long the server takes an answer after sending a prompt: the prompt's time and the network's. */
-export const ANSWER_LIMIT_MS = rules.SECONDS_PER_PROMPT * 1000 + rules.ANSWER_GRACE_MS;
+/** Seconds for one prompt: the operator's setting, read once when the process starts so a clock never changes under a player. */
+export const PROMPT_SECONDS = dailyPromptSeconds('daily');
+export const ANSWER_LIMIT_MS = PROMPT_SECONDS * 1000 + rules.ANSWER_GRACE_MS;
 /** The counter the hit bar reads (docs/ANALYTICS.md §13.1): one per day, campus and step. Where, never who. */
 export const DAILY_METRIC = 'daily';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -150,7 +152,7 @@ export function createDaily(platform: Platform) {
       closesAt: core.nextMidnight(now, campusZone(seat.tenantId)).toISOString(),
       campus: campusName(seat.tenantId),
       prompts: rules.PROMPTS_PER_DAY,
-      seconds: rules.SECONDS_PER_PROMPT,
+      seconds: PROMPT_SECONDS,
       guest: seat.userId === null,
       pays: { play: platform.rewards.daily.play, scoreMax: platform.rewards.daily.scoreMax },
       ...extra,
@@ -172,7 +174,7 @@ export function createDaily(platform: Platform) {
     if (!open || overdue) return view(seat, dayRow.day, now, 'playing');
     const prompt = dayRow.prompts.find((p) => p.id === open.promptId);
     return view(seat, dayRow.day, now, 'playing', {
-      prompt: { position: open.position, of: dayRow.prompts.length, kind: prompt?.kind ?? 'fact', text: prompt?.text ?? '', deadline: new Date(open.servedAt.getTime() + rules.SECONDS_PER_PROMPT * 1000).toISOString(), seconds: rules.SECONDS_PER_PROMPT },
+      prompt: { position: open.position, of: dayRow.prompts.length, kind: prompt?.kind ?? 'fact', text: prompt?.text ?? '', deadline: new Date(open.servedAt.getTime() + PROMPT_SECONDS * 1000).toISOString(), seconds: PROMPT_SECONDS },
     });
   }
 

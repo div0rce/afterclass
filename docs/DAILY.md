@@ -1,6 +1,6 @@
 # The Daily Game
 
-Five prompts a day, the same five for everyone on a campus. A player has twenty seconds to type one answer to each. An answer scores by how few other players gave it: the rarest correct answer is worth the most. The day opens and closes at the campus's midnight, and each account gets one go.
+Five prompts a day, the same five for everyone on a campus. A player has twelve seconds to type one answer to each. An answer scores by how few other players gave it: the rarest correct answer is worth the most. The day opens and closes at the campus's midnight, and each account gets one go.
 
 The game stays behind its game registry entry (`daily` in `packages/config/src/platform.ts`). The entry has no `enabled`, so the game is off in production until the games file turns it on with `{"daily": {"enabled": true}}`. While it is off, every route below answers `404` and the settle job does nothing. Its name on screen is "Campus Rarity"; the name is one string in the registry.
 
@@ -14,7 +14,7 @@ Code:
 
 1. The first request of a campus day picks the day's prompts: four approved fact prompts and one approved opinion prompt that have never run, oldest approval first, the opinion last. If the bank cannot fill a day, the day is closed and nothing is made up.
 2. `start` sends prompt 1 and starts its clock. The clock is the server's. The page shows a picture of it.
-3. An answer is taken until 20 seconds after the prompt was sent, plus 2 seconds for the network. A later answer counts as no answer.
+3. An answer is taken until 12 seconds after the prompt was sent, plus 2 seconds for the network. A later answer counts as no answer. The 12 is a setting: `"seconds"` on the game's entry in `AFTERCLASS_GAMES_FILE` (`{ "daily": { "enabled": true, "seconds": 15 } }`), a whole number from 5 to 60, read when the API starts. Anything else is 12. The page takes the number from the API, so the two cannot disagree.
 4. The next prompt is sent only by answering the last one. If a prompt times out with no answer, the next is held until the player asks for it, so nobody loses a prompt while the tab is in the background.
 5. After the fifth prompt the game is finished and shows a provisional score.
 6. At the campus's midnight the day settles: every answer is scored on the day's full count, and the score is final.
