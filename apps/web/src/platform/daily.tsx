@@ -43,8 +43,11 @@ export function seatQuery(campus: string | null, token: string | null): string {
   return `?${q.toString()}`;
 }
 
-/** The link a result is shared with: the daily page at the player's campus. */
-export const shareUrl = (origin: string, campus: string): string => `${origin}/daily?campus=${encodeURIComponent(campus)}`;
+/**
+ * The link a result is shared with: the daily page at the player's campus, tagged so the visit counter
+ * (docs/ANALYTICS.md, Visit) can tell a visit that came from a shared result from any other.
+ */
+export const shareUrl = (origin: string, campus: string): string => `${origin}/daily?campus=${encodeURIComponent(campus)}&utm_source=daily&utm_medium=share`;
 
 function readToken(campus: string): string | null {
   try {

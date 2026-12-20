@@ -46,9 +46,9 @@ describe('the daily room: a visitor', () => {
     expect(guestStore('rutgers')).not.toBe(guestStore('other'));
   });
 
-  it('shares a link that opens the game at the campus', () => {
+  it('shares a link that opens the game at the campus and says it came from a share', () => {
     const url = shareUrl('https://afterclass.lol', 'rutgers');
-    expect(url).toBe('https://afterclass.lol/daily?campus=rutgers');
+    expect(url).toBe('https://afterclass.lol/daily?campus=rutgers&utm_source=daily&utm_medium=share');
     expect(campusOf(new URL(url).search)).toBe('rutgers');
   });
 });
