@@ -31,7 +31,7 @@ import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
 import { makeArchiveRoutes } from './routes/archives.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limit/rate-limiter.js';
-import { makeRateLimit } from './rate-limit/prehandler.js';
+import { isRateLimit, makeRateLimit } from './rate-limit/prehandler.js';
 import { toRole } from './auth/roles.js';
 import type { PlacementDeps } from './services/placement.js';
 import type { SessionStore } from './auth/session-store.js';
@@ -128,6 +128,8 @@ export interface BuildAppOptions {
   readonly placementRateLimit?: { readonly limit: number; readonly windowSec: number };
   /** Verify-endpoint budget per IP (anti-spam on magic-link request / anti-brute-force on confirm). */
   readonly authRateLimit?: { readonly limit: number; readonly windowSec: number };
+  /** Budget of every write that names none of its own (default `DEFAULT_WRITE_BUDGET`). */
+  readonly writeRateLimit?: { readonly limit: number; readonly windowSec: number };
   /** Report-filing budget per member (anti-spam). */
   readonly reportRateLimit?: { readonly limit: number; readonly windowSec: number };
   /**
@@ -145,6 +147,18 @@ export interface BuildAppOptions {
   readonly readinessChecks?: readonly ReadinessCheck[];
 }
 
+
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** The budget of a write that names none of its own: per account, or per address when signed out. */
+export const DEFAULT_WRITE_BUDGET = { limit: 120, windowSec: 60 } as const;
+
+/**
+ * Writes that run with no budget at all. Load-test sign-in: one runner signs in hundreds of accounts
+ * from one address, it is refused on every production host, and its 32+ character secret keeps
+ * everyone else out (routes/auth.ts).
+ */
+export const UNBUDGETED_WRITES: ReadonlySet<string> = new Set(['/api/v1/auth/synthetic']);
 
 /** How long a sign-in lasts unless configured otherwise. Absolute: it is not extended by use. */
 export const DEFAULT_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -191,6 +205,18 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   const reportRateLimit = makeRateLimit(limiter, { ...reportBudget, bucket: 'report' });
 
   const metrics = opts.metrics ?? new MetricsRegistry();
+
+  // No write goes without a budget. A route that changes something and names no budget of its own gets
+  // the shared one here, when it is registered, so a new route cannot forget (docs/SECURITY.md §15a).
+  const writeBudget = opts.writeRateLimit ?? DEFAULT_WRITE_BUDGET;
+  const writeRateLimit = makeRateLimit(limiter, { ...writeBudget, bucket: 'write' });
+  app.addHook('onRoute', (route) => {
+    const methods = Array.isArray(route.method) ? route.method : [route.method];
+    if (methods.every((method) => READ_METHODS.has(method))) return;
+    const own = route.preHandler === undefined ? [] : Array.isArray(route.preHandler) ? route.preHandler : [route.preHandler];
+    if (own.some(isRateLimit) || UNBUDGETED_WRITES.has(route.url)) return;
+    route.preHandler = [writeRateLimit, ...own];
+  });
 
   // @fastify/websocket installs a preClose hook. Register it before any child plugins so Fastify
   // does not propagate that same hook into every existing child context and close one WSS repeatedly.
