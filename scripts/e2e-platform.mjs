@@ -7,7 +7,8 @@
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
-//   and that a shared link to the homepage, an invite, a school or Quad unfurls into a PNG card
+//   a whole daily game played by a visitor with no account (when the daily game is on for the run)
+//   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
 // scripts/e2e-quad-gameplay.mjs, reachable on the platform root and the Quad subdomain of it
@@ -408,6 +409,44 @@ try {
   check('a confirmed address counts once, on the server', (await count()) === counted + 1);
   await go(page, schoolUrl);
   check('and the page shows what the server counted', (await until(tally, (t) => t === String(counted + 1))) === String(counted + 1));
+
+  // ---- The daily game: a visitor plays a whole game before signing in -----------------------------------
+  const dailyOpen = (await playerContext.request.get(`${WEB}/api/v1/daily?campus=rutgers`)).status() !== 404;
+  if (!dailyOpen) {
+    check('the daily game is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"daily":{"enabled":true}} on the API and the web app');
+  } else {
+    // A day's worth of approved prompts (four facts and an opinion), each with one listed answer, so
+    // today has a game whatever ran before.
+    for (let i = 1; i <= 5; i += 1) {
+      await sql("INSERT INTO daily_prompts(id, tenant_id, kind, text, status, approved_at) VALUES ($1, $2, $3, $4, 'approved', now() - make_interval(mins => $5))", [`e2e${run}p${i}`, TENANT, i === 5 ? 'opinion' : 'fact', `Browser check prompt ${i}: say "alpha".`, 10 - i]);
+      await sql('INSERT INTO daily_answers(id, prompt_id, label, aliases) VALUES ($1, $2, $3, $4)', [`e2e${run}a${i}`, `e2e${run}p${i}`, 'Alpha', ['alpha']]);
+    }
+    const guestContext = await browser.newContext({ viewport: SIZES.phone });
+    const guest = await guestContext.newPage();
+    guest.on('pageerror', (err) => errors.push(String(err)));
+    guest.setDefaultTimeout(10000);
+    await go(guest, `${WEB}/daily?campus=rutgers`);
+    await guest.getByRole('button', { name: 'Start' }).waitFor();
+    check('the daily game opens on its artwork, with one main heading', (await guest.locator('.daily-scene').count()) === 1 && (await guest.locator('h1').count()) === 1);
+    await shots(guest, 'daily-start');
+    await guest.getByRole('button', { name: 'Start' }).click();
+    for (let i = 1; i <= 5; i += 1) {
+      await guest.getByLabel(`Prompt ${i} of 5`).waitFor();
+      if (i === 1) await shots(guest, 'daily-prompt');
+      await guest.getByLabel('Your answer').fill(i === 5 ? 'something nobody listed' : 'alpha');
+      await guest.keyboard.press('Enter');
+    }
+    await guest.locator('.daily-total').waitFor();
+    const state = await json(guestContext, `/api/v1/daily?campus=rutgers&guest=${await guest.evaluate(() => window.localStorage.getItem('daily:guest:rutgers'))}`);
+    check('a guest finishes a game and sees the score the server holds', state.status === 'done' && (await text(guest.locator('.daily-total strong'))) === String(state.result.score), `${state.status} ${state.result?.score}`);
+    check('the result has a tile per prompt, and the unlisted answer scores nothing', (await guest.locator('.daily-tiles li').count()) === 5 && (await text(guest.locator('.daily-tiles li').nth(4))) === '0');
+    await shots(guest, 'daily-done');
+    await guest.reload();
+    await guest.locator('.daily-total').waitFor();
+    check('the result is still there after a reload', (await text(guest.locator('.daily-total strong'))) === String(state.result.score));
+    await unfurls(guestContext, `${WEB}/daily?campus=rutgers`);
+    await guestContext.close();
+  }
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   for (const url of [`${WEB}/`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
