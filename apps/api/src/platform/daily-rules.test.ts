@@ -147,9 +147,10 @@ describe('tickets, squares and the share text', () => {
   });
 
   it('takes an operator clock only when it is a whole number of seconds in range', () => {
-    expect(daily.SECONDS_PER_PROMPT).toBe(12);
+    expect(daily.SECONDS_PER_PROMPT).toBe(10);
+    expect([5, 10, 20, 60].map(daily.lowSeconds)).toEqual([2, 3, 6, 18]);
     expect([5, 15, 60].map(daily.promptSeconds)).toEqual([5, 15, 60]);
-    expect([undefined, null, '15', 4, 61, 12.5, Number.NaN].map(daily.promptSeconds)).toEqual(Array(7).fill(12));
+    expect([undefined, null, '15', 4, 61, 12.5, Number.NaN].map(daily.promptSeconds)).toEqual(Array(7).fill(10));
   });
 
   it('shares squares, the score and the placing, and never an answer', () => {

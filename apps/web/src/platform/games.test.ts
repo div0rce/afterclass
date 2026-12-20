@@ -202,12 +202,12 @@ describe('the daily game', () => {
     expect(dailyGameEnabled('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(false);
   });
 
-  it('gives each prompt twelve seconds unless the games file sets another clock', () => {
-    expect(dailyPromptSeconds('daily', env)).toBe(12);
+  it('gives each prompt ten seconds unless the games file sets another clock', () => {
+    expect(dailyPromptSeconds('daily', env)).toBe(10);
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'games-')), 'games.json');
     writeFileSync(file, JSON.stringify({ daily: { enabled: true, seconds: 15 } }));
     expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(15);
     writeFileSync(file, JSON.stringify({ daily: { enabled: true, seconds: 1 } }));
-    expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(12);
+    expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(10);
   });
 });

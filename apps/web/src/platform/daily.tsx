@@ -102,7 +102,7 @@ function PromptCard({ prompt, busy, onAnswer }: { readonly prompt: daily.DailyPr
   };
 
   return (
-    <form className="daily-stage" data-screen="play" data-low={left <= 5 ? '' : undefined} style={{ '--left': left / prompt.seconds } as CSSProperties} onSubmit={submit}>
+    <form className="daily-stage" data-screen="play" data-low={left <= daily.lowSeconds(prompt.seconds) ? '' : undefined} style={{ '--left': left / prompt.seconds } as CSSProperties} onSubmit={submit}>
       <div className="daily-top">
         <ol className="daily-dots" aria-label={`Prompt ${prompt.position} of ${prompt.of}`}>
           {Array.from({ length: prompt.of }, (_, i) => (

@@ -246,7 +246,7 @@
   box-shadow: 0 6px 0 var(--shade);
 }
 
-/* ---- Play: the clock is the stage. It drains from the top and turns red for the last five. -------- */
+/* ---- Play: the clock is the stage. It drains from the top and turns red for its last three tenths. -------- */
 
 .daily-stage[data-screen='play'] {
   min-height: clamp(400px, 58vh, 540px);
