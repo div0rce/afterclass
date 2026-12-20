@@ -36,6 +36,11 @@ export interface GameSeed {
   readonly minPlayers?: number;
   /** A game played on the platform root at this path (RPS: '/rps'), not on a subdomain of its own. */
   readonly path?: string;
+  /**
+   * A daily game is played every day and is not part of the weekly lineup: it has no week, no release
+   * slot and no cover on the landing page, and it is never "the current game" a guild's week scores.
+   */
+  readonly cadence?: 'weekly' | 'daily';
   /** When players are asked to come at once, in campus time. */
   readonly liveWindows?: readonly platform.LiveWindowRule[];
 }
@@ -52,16 +57,21 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
   { id: 'hitman', slug: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', week: 5 },
   { id: 'button', slug: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", week: 6 },
+  // The daily game (docs/DAILY.md). Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'daily', slug: 'daily', name: 'CAMPUS RARITY', tagline: 'Say what nobody else will.', week: 0, cadence: 'daily', path: '/daily' },
 ];
+
+/** The weekly lineup: every game but the daily ones. */
+export const WEEKLY_GAMES: readonly GameSeed[] = GAMES.filter((g) => g.cadence !== 'daily');
 
 /** A university's own name. Tenant titles name its Quad ("Rutgers Quad"); the platform says "Rutgers". */
 export function universityName(config: Pick<tenant.TenantConfig, 'publicTitle'>): string {
   return config.publicTitle.replace(/\s+Quad$/i, '');
 }
 
-/** The game that is live now: the latest enabled one in the lineup. */
+/** The game that is live now: the latest enabled one in the weekly lineup. */
 export function currentGame(): GameSeed {
-  return GAMES.findLast((g) => g.enabled) ?? (GAMES[0] as GameSeed);
+  return WEEKLY_GAMES.findLast((g) => g.enabled) ?? (WEEKLY_GAMES[0] as GameSeed);
 }
 
 export function getGame(id: string): GameSeed | undefined {

@@ -1,0 +1,461 @@
+// The daily game through the real app and database (docs/DAILY.md): the release flag, a day played over
+// HTTP on the server's clock, one go per account, the settle at the campus's midnight checked against
+// an independent scorer, what a game pays and that it pays once, guests (never counted, deleted at the
+// settle unless claimed), load-test accounts kept out of the counts, a late-added answer, the boards,
+// and one campus never seeing another's game.
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { daily } from '@quad/core';
+import { ANSWER_LIMIT_MS } from '../platform/daily.js';
+import { TENANT_ID, befriend, call, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+
+const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'daily-')), 'games.json');
+writeFileSync(gamesFile, JSON.stringify({ daily: { enabled: true } }));
+const release = (on: boolean): void => {
+  if (on) process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+  else delete process.env['AFTERCLASS_GAMES_FILE'];
+};
+
+// 10:00 on Tuesday Jan 19, 2027 in New York (the campus clock), and 01:00 the next morning.
+const MORNING = '2027-01-19T15:00:00.000Z';
+const DAY = '2027-01-19';
+const NEXT_NIGHT = Date.parse('2027-01-20T06:00:00.000Z');
+
+let world: World;
+let staff: Player;
+
+/** `days` days of approved prompts: four facts and an opinion each, every one listing answers "<n> alpha" to "<n> mike". */
+const NAMES = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima', 'mike'];
+async function bank(days = 1, tenantId = TENANT_ID): Promise<void> {
+  const drafts: daily.DailyPromptDraft[] = [];
+  for (let d = 0; d < days; d++) {
+    for (let i = 0; i < 5; i++) drafts.push({ kind: i === 4 ? 'opinion' : 'fact', text: `Day ${d} prompt ${i}: name one`, answers: NAMES.map((n) => ({ label: `${n} station`, aliases: [n] })) });
+  }
+  const ids = await platformRepo.daily.createPrompts(tenantId, drafts, staff.userId);
+  // Approval times a millisecond apart, so the bank is asked in the order it was written.
+  for (const [i, id] of ids.entries()) await platformRepo.daily.setStatus(tenantId, id, 'approved', staff.userId, new Date(Date.parse(MORNING) - 100_000 + i));
+}
+
+type State = daily.DailyState & { guestToken?: string };
+const get = async (p: Player | null, q = ''): Promise<State> => (await call<State>(world, p, 'GET', `/api/v1/daily${q}`)).body;
+const start = (p: Player | null, payload: Record<string, unknown> = {}) => call<State>(world, p, 'POST', '/api/v1/daily/start', payload);
+const answer = (p: Player | null, position: number, text: string, extra: Record<string, unknown> = {}) =>
+  call<daily.DailyAnswerResponse>(world, p, 'POST', '/api/v1/daily/answer', { position, text, ...extra });
+
+/** Play the whole day as `p`, giving `answers[i]` to prompt i+1 ('' is no answer). Returns the finished state. */
+async function playDay(p: Player | null, answers: readonly string[], extra: Record<string, unknown> = {}): Promise<State> {
+  const begun = await start(p, extra);
+  expect(begun.status, begun.raw).toBe(200);
+  const who = begun.body.guestToken ? { ...extra, guest: begun.body.guestToken } : extra;
+  let state: State = begun.body;
+  for (const [i, text] of answers.entries()) {
+    expect(state.prompt?.position).toBe(i + 1);
+    const res = await answer(p, i + 1, text, who);
+    expect(res.status, res.raw).toBe(200);
+    state = res.body.state;
+  }
+  return { ...state, ...(begun.body.guestToken ? { guestToken: begun.body.guestToken } : {}) };
+}
+
+const settle = async (): Promise<void> => {
+  world.clock.now = NEXT_NIGHT;
+  await world.app.runDaily?.();
+};
+const balance = async (p: Player): Promise<number> => (await platformRepo.economy.wallet(p.userId)).balance;
+const ledger = (p: Player, kind: string) => prisma.ledgerEntry.findMany({ where: { userId: p.userId, kind } });
+
+beforeEach(async () => {
+  await world?.app.close();
+  await reset();
+  await seedWorld();
+  release(true);
+  // A session that outlasts the night, so a player can read yesterday's result after the settle.
+  world = await makeWorld({ at: MORNING, sessionTtlSeconds: 7 * 24 * 60 * 60 });
+  staff = await signIn(world, 'staffer');
+  await promote(staff, 'admin');
+});
+afterEach(() => release(false));
+afterAll(async () => {
+  await world?.app.close();
+  await prisma.$disconnect();
+});
+
+describe('the release flag', () => {
+  it('answers 404 on every route and settles nothing while the game is off', async () => {
+    await bank();
+    release(false);
+    const ana = await signIn(world, 'ana');
+    for (const [method, url] of [['GET', '/api/v1/daily'], ['POST', '/api/v1/daily/start'], ['POST', '/api/v1/daily/answer'], ['POST', '/api/v1/daily/claim'], ['POST', '/api/v1/daily/shared'], ['GET', `/api/v1/daily/results/${DAY}`], ['GET', '/api/v1/daily/days/latest'], ['GET', '/api/v1/daily/board']] as const) {
+      expect((await call(world, ana, method, url, method === 'POST' ? { position: 1, text: 'x', guest: 'a'.repeat(32) } : undefined)).status, url).toBe(404);
+    }
+    expect((await call(world, null, 'GET', '/api/v1/daily?campus=rutgers')).status).toBe(404);
+    await settle();
+    expect(await prisma.dailyDay.count()).toBe(0);
+  });
+
+  it('is closed, with nothing made up, when the bank cannot fill a day', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await get(ana)).status).toBe('closed');
+    expect((await start(ana)).body.status).toBe('closed');
+    expect(await prisma.dailyDay.count()).toBe(0);
+  });
+});
+
+describe('playing a day', () => {
+  it('sends one prompt at a time on the server clock, reads each answer, and finishes with a provisional score', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    const ready = await get(ana);
+    expect(ready).toMatchObject({ status: 'ready', day: DAY, prompts: 5, seconds: 20, guest: false, campus: 'Rutgers', pays: { play: 30, scoreMax: 20 } });
+    expect(ready.prompt).toBeUndefined();
+    expect(ready.closesAt).toBe('2027-01-20T05:00:00.000Z');
+
+    const first = (await start(ana)).body;
+    expect(first.prompt).toMatchObject({ position: 1, of: 5, kind: 'fact', text: 'Day 0 prompt 0: name one', seconds: 20 });
+    expect(first.prompt?.deadline).toBe(new Date(Date.parse(MORNING) + 20_000).toISOString());
+    // Asking again never restarts the clock or sends a later prompt.
+    world.clock.now += 5_000;
+    expect((await start(ana)).body.prompt).toEqual(first.prompt);
+    expect((await get(ana)).prompt).toEqual(first.prompt);
+    // A later prompt cannot be answered before it is sent.
+    expect((await answer(ana, 2, 'alpha')).status).toBe(409);
+
+    const one = await answer(ana, 1, '  The ALPHA station! ');
+    expect(one.body).toMatchObject({ matched: 'alpha station', late: false });
+    expect(one.body.state.prompt).toMatchObject({ position: 2, text: 'Day 0 prompt 1: name one' });
+    // The same prompt cannot be answered twice.
+    expect((await answer(ana, 1, 'bravo')).status).toBe(409);
+
+    expect((await answer(ana, 2, 'bravo sttion')).body.matched).toBe('bravo station'); // a typo
+    expect((await answer(ana, 3, 'the moon')).body.matched).toBeNull(); // unlisted
+    expect((await answer(ana, 4, '')).body.matched).toBeNull(); // gave up
+    const last = await answer(ana, 5, 'mike');
+    expect(last.body.state.status).toBe('done');
+    const result = last.body.state.result as daily.DailyResult;
+    expect(result.settled).toBe(false);
+    expect(result.answers.map((a) => [a.position, a.kind, a.answer, a.typed, a.unlisted])).toEqual([
+      [1, 'fact', 'alpha station', 'alpha station', false],
+      [2, 'fact', 'bravo station', 'bravo sttion', false],
+      [3, 'fact', null, 'moon', true],
+      [4, 'fact', null, null, false],
+      [5, 'opinion', 'mike station', 'mike', false],
+    ]);
+    // Provisional: alone on a list of 13, smoothed as if 20 more had played. Never the settled 100.
+    const alone = daily.provisionalPoints(1, 1, daily.expectedShare(13));
+    expect(result.answers.map((a) => a.points)).toEqual([alone, alone, 0, 0, alone]);
+    expect(result.score).toBe(3 * alone);
+    expect(alone).toBeLessThan(100);
+    expect(result.tickets).toEqual({ play: 30, score: null });
+    expect(result.share).toBe(`Afterclass Daily · Jan 19\n${daily.square(alone).repeat(2)}⬛⬛${daily.square(alone)} ${3 * alone}`);
+    expect(result.rank).toBeUndefined();
+
+    // One go a day: starting again changes nothing.
+    expect((await start(ana)).body.result).toEqual(result);
+    expect(await prisma.dailyRun.count()).toBe(1);
+  });
+
+  it('counts an answer that arrives after the deadline as no answer, and moves on', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    await start(ana);
+    world.clock.now += ANSWER_LIMIT_MS; // the last moment still in time
+    expect((await answer(ana, 1, 'alpha')).body).toMatchObject({ matched: 'alpha station', late: false });
+    world.clock.now += ANSWER_LIMIT_MS + 1;
+    const late = await answer(ana, 2, 'alpha');
+    expect(late.body).toMatchObject({ matched: null, late: true });
+    expect(late.body.state.prompt?.position).toBe(3);
+    const plays = await prisma.dailyPlay.findMany({ orderBy: { position: 'asc' } });
+    expect(plays.map((p) => [p.position, p.typed, p.answerId === null])).toEqual([[1, 'alpha', false], [2, null, true], [3, null, true]]);
+  });
+
+  it('holds the next prompt until the player asks for it when one timed out with no answer', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    await start(ana);
+    world.clock.now += 60_000; // walked away
+    const away = await get(ana);
+    expect(away.status).toBe('playing');
+    expect(away.prompt).toBeUndefined(); // reading the page starts no clock
+    expect(await prisma.dailyPlay.count()).toBe(1);
+    const back = (await start(ana)).body;
+    expect(back.prompt).toMatchObject({ position: 2 });
+    expect(back.prompt?.deadline).toBe(new Date(world.clock.now + 20_000).toISOString());
+    // Walking away on the last prompt finishes the game when the page is next read.
+    for (const position of [2, 3, 4]) await answer(ana, position, 'alpha');
+    world.clock.now += 60_000;
+    const done = await get(ana);
+    expect(done.status).toBe('done');
+    expect(done.result?.answers.map((a) => a.answer)).toEqual([null, 'alpha station', 'alpha station', 'alpha station', null]);
+  });
+
+  it('pays 30 tickets for playing once, counts one play toward the streak, and counts the steps', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    const before = await balance(ana);
+    await playDay(ana, ['alpha', 'bravo', 'charlie', 'delta', 'echo']);
+    await start(ana);
+    await get(ana);
+    expect((await ledger(ana, 'daily.play')).map((e) => e.delta)).toEqual([30]);
+    expect(await balance(ana)).toBeGreaterThanOrEqual(before + 30);
+    const streak = await call<{ current: number; todayScore: number }>(world, ana, 'GET', '/api/v1/streak');
+    expect(streak.body).toMatchObject({ current: 1, todayScore: 1 });
+    expect(await prisma.gameDay.findMany({ where: { userId: ana.userId, gameId: 'daily' }, select: { score: true } })).toEqual([{ score: 1 }]);
+    expect((await call(world, ana, 'POST', '/api/v1/daily/shared')).status).toBe(204);
+    const counters = await prisma.dailyCounter.findMany({ where: { metric: 'daily' }, orderBy: { key: 'asc' } });
+    expect(counters.map((c) => [c.key, c.n])).toEqual([['finished', 1], ['shared', 1], ['started', 1]]);
+  });
+});
+
+describe('settling at the campus midnight', () => {
+  it('scores every play as the independent scorer does, ranks the day, pays the score once and measures the prompts', async () => {
+    await bank();
+    const names = ['ana', 'ben', 'cyd', 'dee', 'eli', 'fay'];
+    const players: Player[] = [];
+    for (const n of names) players.push(await signIn(world, n));
+    // What each types for the five prompts. Fay walks away after two.
+    const typed: string[][] = [
+      ['alpha', 'alpha', 'alpha', 'alpha', 'alpha'],
+      ['alpha', 'bravo', 'alpha', 'bravo', 'alpha'],
+      ['alpha', 'charlie', 'zzz', 'alpha', 'bravo'],
+      ['bravo', 'delta', '', 'alpha', 'alpha'],
+      ['alpha', 'echo', 'alpha', 'alpha', 'charlie'],
+      ['mike', 'mike'],
+    ];
+    for (const [i, p] of players.entries()) await playDay(p, typed[i] as string[]);
+    expect((await get(players[5] as Player)).status).toBe('playing');
+
+    // Before midnight nothing settles.
+    await world.app.runDaily?.();
+    expect((await prisma.dailyDay.findFirstOrThrow()).settledAt).toBeNull();
+
+    await settle();
+    const day = await prisma.dailyDay.findFirstOrThrow();
+    expect(day.settledAt).not.toBeNull();
+    expect(day.players).toBe(6);
+
+    // The oracle, from the answers typed: per prompt, the players sent it and how many gave each answer.
+    // Answering a prompt sends the next, so Fay was sent the third and is one of its players.
+    const want = players.map((_, i) =>
+      [0, 1, 2, 3, 4].map((q) => {
+        const mine = typed[i]?.[q];
+        if (mine === undefined || mine === '' || mine === 'zzz') return 0;
+        const sent = typed.filter((t) => t.length >= q).length;
+        const same = typed.filter((t) => t[q] === mine).length;
+        return sent === 1 ? 100 : Math.round(10 + (90 * (Math.log2(sent) - Math.log2(same))) / Math.log2(sent));
+      }),
+    );
+    for (const [i, p] of players.entries()) {
+      const res = await call<daily.DailyResult>(world, p, 'GET', `/api/v1/daily/results/${DAY}`);
+      expect(res.status, res.raw).toBe(200);
+      const sentTo = Math.min(5, (typed[i] as string[]).length + 1);
+      expect(res.body.settled).toBe(true);
+      expect(res.body.answers.map((a) => a.points), names[i]).toEqual((want[i] as number[]).slice(0, sentTo));
+      const score = (want[i] as number[]).reduce((a, b) => a + b, 0);
+      expect(res.body.score).toBe(score);
+      expect(res.body.players).toBe(6);
+      expect(res.body.rank).toBe(1 + want.filter((w) => w.reduce((a, b) => a + b, 0) > score).length);
+      expect(res.body.topPercent).toBe(daily.topPercent(res.body.rank as number, 6));
+      expect(res.body.share).toContain(`Top ${res.body.topPercent}% at Rutgers`);
+      // Tickets for the score: in proportion to 500, paid once, and the result says what it paid.
+      const tickets = Math.floor((20 * score) / 500);
+      expect(res.body.tickets.score).toBe(tickets);
+      expect((await ledger(p, 'daily.score')).map((e) => e.delta)).toEqual(tickets > 0 ? [tickets] : []);
+    }
+    // Ana's first answer: 4 of the 6 sent prompt 1 said alpha.
+    const ana = (await call<daily.DailyResult>(world, players[0] as Player, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect(ana.answers[0]).toMatchObject({ answer: 'alpha station', count: 4, players: 6 });
+    // Fay never finished: no play and no tickets for playing, but her two answers are scored.
+    expect(await ledger(players[5] as Player, 'daily.play')).toEqual([]);
+    expect(await prisma.gameDay.count({ where: { userId: (players[5] as Player).userId } })).toBe(0);
+
+    // Settling again changes and pays nothing.
+    const paidBefore = await prisma.ledgerEntry.count({ where: { kind: 'daily.score' } });
+    await world.app.runDaily?.();
+    expect(await prisma.ledgerEntry.count({ where: { kind: 'daily.score' } })).toBe(paidBefore);
+
+    // Each prompt's measured spread is stored for the keep-or-retire rule.
+    const first = await prisma.dailyPrompt.findFirstOrThrow({ where: { text: 'Day 0 prompt 0: name one' } });
+    expect(first.players).toBe(6);
+    expect(first.topShare).toBeCloseTo(4 / 6, 10);
+    expect(first.entropyBits).toBeCloseTo(daily.entropyBits([4, 1, 1]), 10);
+
+    // What the campus said: counts by answer, no names.
+    const said = await call<daily.DailyDayView>(world, players[1] as Player, 'GET', '/api/v1/daily/days/latest');
+    expect(said.body.day).toBe(DAY);
+    expect(said.body.players).toBe(6);
+    expect(said.body.prompts[0]).toEqual({ position: 1, kind: 'fact', text: 'Day 0 prompt 0: name one', players: 6, split: [{ answer: 'alpha station', count: 4 }, { answer: 'bravo station', count: 1 }, { answer: 'mike station', count: 1 }] });
+    expect(JSON.stringify(said.body)).not.toMatch(/ana|ben|fay/);
+
+    // The boards: the campus, friends and crew, by score then username.
+    const campus = await call<daily.DailyBoard>(world, players[0] as Player, 'GET', '/api/v1/daily/board');
+    const totals = names.map((n, i) => ({ n, score: (want[i] as number[]).reduce((a, b) => a + b, 0) })).sort((a, b) => b.score - a.score || a.n.localeCompare(b.n));
+    expect(campus.body.rows.map((r) => [r.handle, r.score])).toEqual(totals.map((t) => [t.n, t.score]));
+    expect(campus.body.you).toMatchObject({ handle: 'ana', you: true });
+    await befriend(world, players[0] as Player, players[1] as Player);
+    const friends = await call<daily.DailyBoard>(world, players[0] as Player, 'GET', '/api/v1/daily/board?scope=friends');
+    expect(friends.body.rows.map((r) => r.handle).sort()).toEqual(['ana', 'ben']);
+    expect((await call<daily.DailyBoard>(world, players[0] as Player, 'GET', '/api/v1/daily/board?scope=crew')).body.rows).toEqual([]);
+    expect((await call(world, players[0] as Player, 'GET', '/api/v1/daily/board?scope=world')).status).toBe(422);
+  });
+
+  it('asks five new prompts the next day and never repeats one', async () => {
+    await bank(2);
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha']);
+    await settle();
+    const tomorrow = await start(ana);
+    expect(tomorrow.body.day).toBe('2027-01-20');
+    expect(tomorrow.body.prompt?.text).toBe('Day 1 prompt 0: name one');
+    const days = await prisma.dailyDay.findMany({ orderBy: { day: 'asc' } });
+    expect(new Set(days.flatMap((d) => d.promptIds)).size).toBe(10);
+    // A streak of two needs today's game finished too.
+    for (const position of [1, 2, 3, 4, 5]) await answer(ana, position, 'bravo');
+    expect((await call<{ current: number }>(world, ana, 'GET', '/api/v1/streak')).body.current).toBe(2);
+    expect((await ledger(ana, 'daily.play')).length).toBe(2);
+  });
+
+  it('scores an answer added to the list before the day settles, and says so', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    await playDay(ana, ['the annex', 'alpha', 'alpha', 'alpha', 'alpha']);
+    await playDay(ben, ['annex', 'alpha', 'alpha', 'alpha', 'nonsense']);
+    const queue = await call<{ reviews: daily.DailyReviewRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews');
+    expect(queue.body.reviews.map((r) => [r.typed, r.players, r.prompt])).toEqual([['annex', 2, 'Day 0 prompt 0: name one'], ['nonsense', 1, 'Day 0 prompt 4: name one']]);
+    const promptId = queue.body.reviews[0]?.promptId as string;
+    // A player cannot decide a review.
+    expect((await call(world, ana, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'annex', label: 'Annex' })).status).toBe(403);
+    const added = await call<{ accepted: boolean; rescored: number }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'annex', label: 'Annex' });
+    expect(added.body).toEqual({ accepted: true, rescored: 2 });
+    const dismissed = await call<{ accepted: boolean }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId: queue.body.reviews[1]?.promptId, typed: 'nonsense' });
+    expect(dismissed.body.accepted).toBe(false);
+    expect((await call<{ reviews: unknown[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews')).body.reviews).toEqual([]);
+    await settle();
+    const res = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect(res.answers[0]).toMatchObject({ answer: 'Annex', addedLate: true, unlisted: false, points: 10, count: 2, players: 2 });
+    const bens = (await call<daily.DailyResult>(world, ben, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect(bens.answers[4]).toMatchObject({ answer: null, unlisted: true, points: 0 });
+  });
+});
+
+describe('guests and load-test accounts', () => {
+  it('lets a guest play, counts them nowhere, and deletes the run at the settle', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha']);
+    // No campus named: there is no default campus.
+    expect((await call(world, null, 'GET', '/api/v1/daily')).status).toBe(404);
+    expect((await get(null, '?campus=rutgers')).status).toBe('ready');
+    const guest = await playDay(null, ['alpha', 'bravo', 'alpha', 'alpha', 'alpha'], { campus: 'rutgers' });
+    expect(guest.guestToken).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(guest).toMatchObject({ status: 'done', guest: true });
+    expect(guest.result?.tickets).toEqual({ play: 0, score: null });
+    // The token is kept only as a hash.
+    const stored = await prisma.dailyRun.findFirstOrThrow({ where: { userId: null } });
+    expect(stored.guestKey).not.toContain(guest.guestToken as string);
+    // The guest is in no count: Ana is still the only player.
+    expect((await get(ana)).result?.players).toBe(1);
+    expect((await get(null, `?campus=rutgers&guest=${guest.guestToken}`)).result?.score).toBe(guest.result?.score);
+    await settle();
+    expect(await prisma.dailyRun.count({ where: { userId: null } })).toBe(0);
+    expect((await prisma.dailyDay.findFirstOrThrow()).players).toBe(1);
+    expect((await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body.answers.map((a) => a.points)).toEqual([100, 100, 100, 100, 100]);
+    const counters = await prisma.dailyCounter.findMany({ where: { metric: 'daily', key: { startsWith: 'guest' } }, orderBy: { key: 'asc' } });
+    expect(counters.map((c) => [c.key, c.n])).toEqual([['guest_finished', 1], ['guest_started', 1]]);
+  });
+
+  it('gives a guest game to the campus account that claims it, once, and then counts and pays it', async () => {
+    await bank();
+    const guest = await playDay(null, ['alpha', 'bravo', 'charlie', 'delta', 'echo'], { campus: 'rutgers' });
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    expect((await call(world, ana, 'POST', '/api/v1/daily/claim', { guest: 'b'.repeat(32) })).status).toBe(404);
+    expect((await call(world, ana, 'POST', '/api/v1/daily/claim', { guest: 'short' })).status).toBe(422);
+    const claimed = await call<State>(world, ana, 'POST', '/api/v1/daily/claim', { guest: guest.guestToken });
+    expect(claimed.status, claimed.raw).toBe(200);
+    expect(claimed.body).toMatchObject({ status: 'done', guest: false });
+    expect(claimed.body.result?.players).toBe(1);
+    expect((await ledger(ana, 'daily.play')).map((e) => e.delta)).toEqual([30]);
+    // The token is spent, and an account that has played cannot take a second game.
+    expect((await call(world, ben, 'POST', '/api/v1/daily/claim', { guest: guest.guestToken })).status).toBe(404);
+    const second = await playDay(null, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha'], { campus: 'rutgers' });
+    expect((await call(world, ana, 'POST', '/api/v1/daily/claim', { guest: second.guestToken })).status).toBe(409);
+    await settle();
+    expect((await prisma.dailyDay.findFirstOrThrow()).players).toBe(1);
+    expect((await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body.score).toBe(500);
+  });
+
+  it('scores a load-test account against the real players, and counts and pays it nothing', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    const bot = await signIn(world, 'bot');
+    await prisma.user.update({ where: { id: bot.userId }, data: { isSynthetic: true } });
+    await playDay(bot, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha']);
+    await playDay(ana, ['alpha', 'bravo', 'bravo', 'bravo', 'bravo']);
+    expect((await get(ana)).result?.players).toBe(1);
+    await settle();
+    expect((await prisma.dailyDay.findFirstOrThrow()).players).toBe(1);
+    expect((await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body.score).toBe(500);
+    expect(await ledger(bot, 'daily.play')).toEqual([]);
+    expect(await ledger(bot, 'daily.score')).toEqual([]);
+    expect((await call<daily.DailyBoard>(world, ana, 'GET', '/api/v1/daily/board')).body.rows.map((r) => r.handle)).toEqual(['ana']);
+    expect(await prisma.dailyCounter.findMany({ where: { metric: 'daily', key: 'finished' }, select: { n: true } })).toEqual([{ n: 1 }]);
+  });
+});
+
+describe('the prompt bank', () => {
+  const draft = (text: string, answers = NAMES): daily.DailyPromptDraft => ({ kind: 'fact', text, answers: answers.map((n) => ({ label: n })) });
+
+  it('takes drafts from an admin, approves only a prompt with enough answers, and says how many days are left', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await call(world, ana, 'POST', '/api/v1/staff/daily/prompts', { prompts: [draft('Name a bus route here')] })).status).toBe(403);
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/prompts', { prompts: [draft('Hi')] })).status).toBe(422);
+    const made = await call<{ ids: string[] }>(world, staff, 'POST', '/api/v1/staff/daily/prompts', { prompts: [draft('Name a bus route here'), draft('Name a dining hall here', NAMES.slice(0, 5))] });
+    expect(made.status, made.raw).toBe(201);
+    const [full, thin] = made.body.ids as [string, string];
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${full}/status`, { status: 'approved' })).status).toBe(200);
+    const refused = await call<{ error: { details: { reason: string } } }>(world, staff, 'POST', `/api/v1/staff/daily/prompts/${thin}/status`, { status: 'approved' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.details.reason).toBe('too_few_answers');
+    const list = await call<{ prompts: daily.DailyPromptRow[]; bank: { fact: number; opinion: number; draft: number; days: number } }>(world, staff, 'GET', '/api/v1/staff/daily/prompts');
+    expect(list.body.prompts.map((p) => [p.text, p.status, p.keep])).toEqual([['Name a bus route here', 'approved', null], ['Name a dining hall here', 'draft', null]]);
+    expect(list.body.bank).toEqual({ fact: 1, opinion: 0, draft: 1, days: 0 });
+    // A draft is never asked.
+    expect((await get(ana)).status).toBe('closed');
+  });
+});
+
+describe('campus isolation', () => {
+  it("keeps one campus's prompts, counts and boards from another's", async () => {
+    await bank();
+    await outsider('otto');
+    const otherStaff = await prisma.user.findFirstOrThrow({ where: { publicHandle: 'otto' } });
+    await platformRepo.daily.createPrompts('ten_other', [{ kind: 'fact', text: 'Other campus prompt', answers: NAMES.map((n) => ({ label: n })) }], otherStaff.id);
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha']);
+    const list = await call<{ prompts: daily.DailyPromptRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/prompts');
+    expect(list.body.prompts.map((p) => p.text)).not.toContain('Other campus prompt');
+    const theirs = await prisma.dailyPrompt.findFirstOrThrow({ where: { tenantId: 'ten_other' } });
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${theirs.id}/status`, { status: 'approved' })).status).toBe(404);
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId: theirs.id, typed: 'x', label: 'X' })).status).toBe(404);
+    await settle();
+    expect(await platformRepo.daily.scores('ten_other', DAY)).toEqual([]);
+  });
+
+  it('deletes a player\'s games and answers with their account', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ['alpha', 'the moon', 'alpha', 'alpha', 'alpha']);
+    // The ticket history is kept for good (docs/PRIVACY.md), so the account row is deleted the way an
+    // erasure does it: inside one transaction, with the kept tables' checks put off.
+    const rules = await prisma.$queryRaw<{ table: string; rule: string }[]>`
+      SELECT c.conrelid::regclass::text AS "table", c.confdeltype::text AS rule FROM pg_constraint c
+      WHERE c.contype = 'f' AND c.conrelid::regclass::text IN ('daily_runs', 'daily_plays') AND c.confrelid::regclass::text IN ('"User"', 'daily_runs')
+      ORDER BY 1`;
+    expect(rules).toEqual([{ table: 'daily_plays', rule: 'c' }, { table: 'daily_runs', rule: 'c' }]);
+    await prisma.dailyRun.deleteMany({ where: { userId: ana.userId } });
+    expect(await prisma.dailyPlay.count()).toBe(0);
+  });
+});

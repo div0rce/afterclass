@@ -7,7 +7,7 @@
 // launch is not set: no game has a date, none is released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
 import { promoPushesAllowed } from './liveops.js';
-import { GAMES } from './platform.js';
+import { GAMES, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
 
 export type GameStatus = 'upcoming' | 'live' | 'ended' | 'archived';
@@ -95,12 +95,12 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
   const week1 = launchAt(env);
   const parent = env['AFTERCLASS_PLATFORM_HOST']?.trim() || 'afterclass.lol';
   const overrides = readOverrides(env);
-  const slots = week1 === null ? [] : releaseSlots(week1, Math.max(0, ...GAMES.map((g) => g.week)));
+  const slots = week1 === null ? [] : releaseSlots(week1, Math.max(0, ...WEEKLY_GAMES.map((g) => g.week)));
   // A campus may list the games it offers (none listed: all of them). A game that no active
   // campus offers is not playable from here, whatever its dates say.
   const campuses = listTenants().filter((t) => t.status === 'active');
   const offered = (id: string): boolean => campuses.some((t) => !t.games || t.games.includes(id));
-  return GAMES.map((seed) => {
+  return WEEKLY_GAMES.map((seed) => {
     const o = overrides[seed.id] ?? {};
     // An operator's pinned date wins, even inside a break: that is a deliberate choice.
     const releaseAt = week1 === null ? null : validIso(o.releaseAt) ?? new Date(slots[seed.week - 1] as number).toISOString();
@@ -139,4 +139,16 @@ export function withStatus(games: readonly GameDefinition[], now: number): reado
     const early = g.releaseAt === null && status === 'upcoming';
     return { ...g, status, playable: g.enabled && (status === 'live' || status === 'ended' || early) };
   });
+}
+
+/**
+ * Whether a daily game is on: enabled by its registry entry or by an operator in AFTERCLASS_GAMES_FILE
+ * (`{ "daily": { "enabled": true } }`), and offered by at least one active campus. A daily game has no
+ * release date: turning it on is a config change and a restart, like launching a week.
+ */
+export function dailyGameEnabled(id: string, env: Env = process.env): boolean {
+  const seed = GAMES.find((g) => g.id === id && g.cadence === 'daily');
+  if (!seed) return false;
+  const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));
+  return (readOverrides(env)[id]?.enabled ?? seed.enabled ?? false) && offered;
 }

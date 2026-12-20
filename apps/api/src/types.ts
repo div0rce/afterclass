@@ -17,6 +17,8 @@ declare module 'fastify' {
     runReleaseAlerts?: () => Promise<void>;
     /** Apply RPS deadlines that are due (docs/RPS.md §3). */
     runRps?: () => Promise<void>;
+    /** Settle daily-game days that have ended, and pay their scores (docs/DAILY.md §4). */
+    runDaily?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */
