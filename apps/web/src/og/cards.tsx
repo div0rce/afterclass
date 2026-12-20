@@ -9,6 +9,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
 import { RIVAL_CELLS, WORDMARK_CELLS } from '@/platform/covers';
 import { gridPng } from './canvas-art';
+import { DailyScene } from '@/platform/daily-art';
 
 export const CARD = { width: 1200, height: 630 } as const;
 
@@ -105,6 +106,19 @@ export async function homeCard({ invited = false }: { readonly invited?: boolean
           <Sticker>New game every week.</Sticker>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The daily game's link preview: its name over the crowd, on its own green. */
+export function dailyCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#7cf29a', position: 'relative' }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 30 }}>
+        <DailyScene width={1200} height={600} />
+      </div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 28, fontSize: 160, lineHeight: 1, letterSpacing: -6, color: INK }}>DAILY</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', right: 56, top: 56, padding: '12px 22px 16px', borderRadius: 14, fontSize: 32, lineHeight: 1, color: '#fff', background: INK }}>AFTERCLASS</div>
     </div>
   );
 }
