@@ -402,13 +402,16 @@ export function DailyRoom(): ReactElement {
       <title>Daily · Afterclass</title>
       <Gate loading={player === undefined || !ready} error={error} signedOut={signedOutNoCampus}>
         {missing || !state || state.status === 'closed' ? (
-          <section className="daily-stage" data-screen="start">
-            <h1 className="daily-name">Daily</h1>
-            <DailyScene quiet />
-            <div className="daily-front">
-              <p className="daily-line">{missing ? 'Not open on this campus yet.' : 'No game today. Back tomorrow.'}</p>
-            </div>
-          </section>
+          <>
+            <section className="daily-stage" data-screen="start">
+              <h1 className="daily-name">Daily</h1>
+              <DailyScene quiet />
+              <div className="daily-front">
+                <p className="daily-line">{missing ? 'Not open on this campus yet.' : 'No game today. Back tomorrow.'}</p>
+              </div>
+            </section>
+            {player && !missing ? <Yesterday /> : null}
+          </>
         ) : (
           <>
             {state.status === 'ready' ? (

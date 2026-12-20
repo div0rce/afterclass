@@ -12,7 +12,13 @@
   --shade: color-mix(in srgb, var(--room) 62%, #000);
   --spent: color-mix(in srgb, var(--room) 45%, #fff);
 
+  /* One column that can shrink: a wide child (the standings' filter pills) must wrap, not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
+}
+
+.daily .ac-section-head {
+  flex-wrap: wrap;
 }
 
 .daily > * {
