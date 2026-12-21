@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 // Defensive response headers on every web route (the API sets its own; the edge proxy doesn't add
 // them for the web route). frame-ancestors 'none' + X-Frame-Options block clickjacking; nosniff stops
 // MIME sniffing; Referrer-Policy/Permissions-Policy minimise leakage; HSTS is honoured over HTTPS.
-// (A full script/style CSP needs per-request nonces with Next's inline runtime; frame-ancestors is the
-// safe, high-value subset that can't break hydration.)
+// The script policy needs a nonce per response, so it is set in src/proxy.ts (docs/SECURITY.md §15b);
+// frame-ancestors here also covers the paths the proxy does not see.
 const SECURITY_HEADERS = [
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
