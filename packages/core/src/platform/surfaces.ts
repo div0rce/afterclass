@@ -36,6 +36,7 @@ export const PAGE_SURFACES = [
   { id: 'privacy', route: '/privacy' },
   { id: 'drop', route: '/d/[code]' },
   { id: 'daily', route: '/daily' },
+  { id: 'feed', route: '/feed' },
   { id: 'rps', route: '/rps' },
   { id: 'rps.tournament', route: '/rps/[id]' },
   { id: 'schools', route: '/schools' },

@@ -1288,6 +1288,33 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "feed",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The spring plan's first surface: what the campus did since you last looked, public by handle (ADR-0030). It is the reason to open the app before playing and the place every other feature is seen. It costs two small tables and writes nothing until a game is played; the first weeks read the caught-up rate (feed/caught_up over feed/opened) against the hit bar on Feb 15.",
+      "evidence": [
+        {
+          "file": "docs/FEED.md",
+          "has": "The feed is public to a campus"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-feed.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/feed-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "feed"
+        ],
+        "modules": [
+          "makeFeedRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

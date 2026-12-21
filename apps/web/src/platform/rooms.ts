@@ -23,6 +23,7 @@ export const ROOMS = {
   events: { href: '/events', label: 'Events', icon: 'flag', color: '#ff7a1a', ink: INK },
   drop: { href: '/d', label: 'Drop', icon: 'flag', color: '#ff9d4d', ink: INK },
   daily: { href: '/daily', label: 'Daily', icon: 'clock', color: '#7cf29a', ink: INK },
+  feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },

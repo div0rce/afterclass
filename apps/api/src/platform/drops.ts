@@ -2,14 +2,15 @@
 // signed-in account of the drop's campus claims it once while its window is open and gets its item.
 //
 // The code is public by design (it is on a sticker), so it proves nothing but that someone has seen it:
-// one claim per account is the limit, and a photo of the code works as well as the sticker. Nothing
-// here says where a person is to anyone else: the page and the staff desk show counts, never names.
+// one claim per account is the limit, and a photo of the code works as well as the sticker. The page
+// and the staff desk show counts, never names; the feed names who found a drop an hour after the claim.
 // There is no release flag. A campus has drops only once an admin makes one.
 import { randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { drops as rules, platform as contracts, type art } from '@quad/core';
 import { getTenantById, universityName } from '@quad/config';
 import type { DropRow } from '@quad/db';
+import { noteFeed } from './feed-events.js';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff } from './http.js';
 import { moneyOpen } from './money-gates.js';
@@ -90,6 +91,8 @@ export function makeDropsRoutes(platform: Platform): FastifyPluginAsync {
       if (claimed.created && !(await repo.accounts.isSynthetic(account.userId))) {
         await repo.growth.count(contracts.localDay(now, campusZone(account.tenantId)), account.tenantId, DROPS_METRIC, 'claimed');
       }
+      // The campus reads about it an hour on (docs/FEED.md): that someone found it, never that they are there.
+      if (claimed.created) await noteFeed(platform, { tenantId: account.tenantId, kind: 'drop.claimed', actorUserId: account.userId, ref: drop.id, at: now });
       const shown = await view(drop, account, now);
       if (!shown) return fail(reply, request, 404, 'NOT_FOUND', "That code isn't a drop.");
       noStore(reply);
