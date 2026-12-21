@@ -36,7 +36,7 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
    | Kind | Knockout 1.0, daily finished 0.7, drop found 0.7 |
 
 5. **The cap.** 12 cards at most, the Today card included, then "You're caught up".
-6. **Caught up is a fact.** The page tells the server when the last card has been on screen (`POST /api/v1/feed/seen`), and the next catch-up starts there. It never moves back.
+6. **Caught up is a fact.** The page tells the server when the last card has been on screen (`POST /api/v1/feed/seen` with the `until` the feed gave), and the next catch-up starts at that time, not at the time of the call: news that came while the page sat open is still new. It never moves back.
 
 The order is `feed.catchUp` in `@quad/core`: a pure function, so the same events give the same cards on a reload.
 
@@ -47,7 +47,7 @@ The order is `feed.catchUp` in `@quad/core`: a pure function, so the same events
 3. **Load-test accounts**, accounts that are not active, and accounts without a handle.
 4. **A deleted account.** Its events are deleted with it.
 
-A drop is shown **an hour after the claim**, by the drop's name and item, never its place. A card says someone found it; it never says where anyone is now.
+A drop is shown **an hour after the claim**, by the drop's name and item, never its place. A card says someone found it; it never says where anyone is now. For the catch-up window a drop counts from the hour it could be shown, so one claimed just before a reader caught up still reaches them.
 
 ## 5. What is not here
 
@@ -67,7 +67,7 @@ Two counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `f
 | Route | Who | Does |
 |---|---|---|
 | `GET /api/v1/feed` | Anyone at a campus | The cards (`feed.FeedResponse`). `?campus=<slug>` for a visitor |
-| `POST /api/v1/feed/seen` | Account | Marks the catch-up read. 204 |
+| `POST /api/v1/feed/seen` | Account | `{ "until" }`: marks the catch-up read up to the time the feed gave. 204 |
 | `PUT /api/v1/feed/me` | Account | `{ "hidden": true \| false }` |
 
 ## 8. Tests

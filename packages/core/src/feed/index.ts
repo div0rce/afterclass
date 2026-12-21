@@ -169,6 +169,8 @@ export interface FeedResponse {
   readonly cards: readonly FeedCard[];
   /** The start of what the cards cover. */
   readonly since: string;
+  /** The end of what the cards cover. Sent back with "caught up", so news that came later is not marked read. */
+  readonly until: string;
   /** The reader has asked not to be named on anyone's feed. Null when signed out. */
   readonly hidden: boolean | null;
 }

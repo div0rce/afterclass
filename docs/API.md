@@ -391,8 +391,8 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `hidden`) | 404 (no campus named),429 | `FEED` §1–§4 |
-| POST | `/api/v1/feed/seen` | account | self | — | 204 | 401,429 | `FEED` §3.6 |
+| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`) | 404 (no campus named),429 | `FEED` §1–§4 |
+| POST | `/api/v1/feed/seen` | account | self | `{until?}` | 204 | 401,422,429 | `FEED` §3.6 |
 | PUT | `/api/v1/feed/me` | account | self | `{hidden}` | `{hidden}` | 401,422,429 | `FEED` §4.1 |
 
 ### 12.4 Afterclass: workshop

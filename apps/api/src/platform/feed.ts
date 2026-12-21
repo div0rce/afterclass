@@ -52,7 +52,7 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
       const prefs = userId ? await repo.feed.prefs(userId) : null;
       const from = rules.since(prefs?.seenAt ?? null, now);
       const [rows, reader, first] = await Promise.all([
-        repo.feed.recent({ tenantId, since: from, until: now, readerId: userId, limit: READ_LIMIT }),
+        repo.feed.recent({ tenantId, since: from, until: now, readerId: userId, limit: READ_LIMIT, dropDelayMs: rules.DROP_DELAY_MS }),
         readerOf(userId, tenantId),
         today(tenantId, userId, now),
       ]);
@@ -65,9 +65,11 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
         if (e.subjectId) people.add(e.subjectId);
       }
       const cards = await repo.accounts.cards([...people]);
+      // The feed names players by handle only (ADR-0030): a display name can be a real name, so it is never sent.
       const card = (id: string): contracts.PlayerCard | null => {
         const row = cards.get(id);
-        return row ? toCard(row) : null;
+        if (!row) return null;
+        return toCard({ ...row, displayName: null });
       };
 
       const out: rules.FeedCard[] = [first];
@@ -95,7 +97,7 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
         await repo.growth.count(contracts.localDay(now, campusZone(tenantId)), tenantId, FEED_METRIC, 'opened').catch((err: unknown) => platform.warn('a feed counter failed', err));
       }
       noStore(reply);
-      return reply.send({ cards: out, since: from.toISOString(), hidden: prefs ? prefs.hidden : null } satisfies rules.FeedResponse);
+      return reply.send({ cards: out, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null } satisfies rules.FeedResponse);
     });
 
     // The reader reached "You're caught up": the next catch-up starts here.
@@ -103,7 +105,11 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const now = platform.now();
-      await repo.feed.seen(account.userId, now);
+      // The reader caught up with the feed they were sent, not with whatever happened since it loaded.
+      const raw = body(request)['until'];
+      const sent = typeof raw === 'string' ? Date.parse(raw) : NaN;
+      if (raw !== undefined && Number.isNaN(sent)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'until is the time the feed gave.');
+      await repo.feed.seen(account.userId, new Date(Math.min(now.getTime(), Number.isNaN(sent) ? now.getTime() : sent)), now);
       if (!(await repo.accounts.isSynthetic(account.userId))) await repo.growth.count(contracts.localDay(now, campusZone(account.tenantId)), account.tenantId, FEED_METRIC, 'caught_up');
       return reply.status(204).send();
     });

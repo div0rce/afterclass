@@ -91,8 +91,9 @@ function People({ people, count }: { readonly people: readonly platform.PlayerCa
   );
 }
 
-function Card({ card, now }: { readonly card: Exclude<feed.FeedCard, feed.TodayCard>; readonly now: number }): ReactElement {
-  const { room, href } = ROOM_OF[card.kind];
+function Card({ card, now, campus }: { readonly card: Exclude<feed.FeedCard, feed.TodayCard>; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus: string | null }): ReactElement {
+  const { room } = ROOM_OF[card.kind];
+  const href = campus && card.kind === 'daily.finished' ? `${ROOM_OF[card.kind].href}?campus=${campus}` : ROOM_OF[card.kind].href;
   return (
     <article className="fd-card" data-kind={card.kind} data-close={card.closeness} style={roomStyle(room)}>
       <div className="fd-art" aria-hidden="true">
@@ -128,7 +129,7 @@ function Card({ card, now }: { readonly card: Exclude<feed.FeedCard, feed.TodayC
 }
 
 /** The end of the catch-up. Seeing it is what "caught up" means, so that is when the server is told. */
-function CaughtUp({ signedIn, quiet }: { readonly signedIn: boolean; readonly quiet: boolean }): ReactElement {
+function CaughtUp({ signedIn, quiet, until }: { readonly signedIn: boolean; readonly quiet: boolean; /** The end of what this feed covered. */ readonly until: string }): ReactElement {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -136,11 +137,11 @@ function CaughtUp({ signedIn, quiet }: { readonly signedIn: boolean; readonly qu
     const seen = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       seen.disconnect();
-      void api('POST', '/api/v1/feed/seen', {});
+      void api('POST', '/api/v1/feed/seen', { until });
     }, { threshold: 0.6 });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [signedIn]);
+  }, [signedIn, until]);
   return (
     <section ref={ref} className="fd-card fd-end" style={roomStyle('feed')}>
       <div className="fd-art" aria-hidden="true">
@@ -168,26 +169,40 @@ function HideMe({ hidden }: { readonly hidden: boolean }): ReactElement {
   );
 }
 
+/** One reader's feed. It is mounted afresh when the reader changes, so nothing of the last one is left on screen. */
+function Reading({ signedIn, campus }: { readonly signedIn: boolean; readonly campus: string | null }): ReactElement {
+  const loaded = useApi<feed.FeedResponse>(`/api/v1/feed${!signedIn && campus ? `?campus=${campus}` : ''}`);
+  const [now] = useState(() => Date.now());
+  const data = loaded.data ?? null;
+  const visitor = signedIn ? null : campus;
+  return (
+    // A visitor whose link names no campus has no feed to read: there is no default campus.
+    <Gate loading={loaded.data === undefined && loaded.status !== 404} error={loaded.status === 404 ? '' : loaded.error} signedOut={!signedIn && loaded.status === 404}>
+      {data ? (
+        <>
+          {data.cards.map((card) => (card.kind === 'today' ? <Today key={card.id} card={card} campus={visitor} /> : <Card key={card.id} card={card} now={now} campus={visitor} />))}
+          <CaughtUp signedIn={signedIn} quiet={data.cards.length <= 1} until={data.until} />
+          {data.hidden === null ? null : <HideMe hidden={data.hidden} />}
+        </>
+      ) : null}
+    </Gate>
+  );
+}
+
 export function FeedRoom(): ReactElement {
   const { player } = usePlayer();
   const campus = campusOf(useSearchParams().toString());
-  // Wait until we know who is looking, so a signed-in player never sees a visitor's feed flash by.
-  const loaded = useApi<feed.FeedResponse>(player === undefined ? null : `/api/v1/feed${!player && campus ? `?campus=${campus}` : ''}`);
-  const [now] = useState(() => Date.now());
-  const data = loaded.data ?? null;
   return (
     <div className="ac-room fd" style={roomStyle('feed')}>
       <h1 className="ac-sr">Feed</h1>
-      {/* A visitor whose link names no campus has no feed to read: there is no default campus. */}
-      <Gate loading={player === undefined || (loaded.data === undefined && loaded.status !== 404)} error={loaded.status === 404 ? '' : loaded.error} signedOut={!player && loaded.status === 404}>
-        {data ? (
-          <>
-            {data.cards.map((card) => (card.kind === 'today' ? <Today key={card.id} card={card} campus={player ? null : campus} /> : <Card key={card.id} card={card} now={now} />))}
-            <CaughtUp signedIn={Boolean(player)} quiet={data.cards.length <= 1} />
-            {data.hidden === null ? null : <HideMe hidden={data.hidden} />}
-          </>
-        ) : null}
-      </Gate>
+      {/* Wait until we know who is looking, so a signed-in player never sees a visitor's feed flash by. */}
+      {player === undefined ? (
+        <Gate loading error="">
+          {null}
+        </Gate>
+      ) : (
+        <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} />
+      )}
     </div>
   );
 }

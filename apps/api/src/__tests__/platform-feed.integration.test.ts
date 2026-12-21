@@ -56,6 +56,7 @@ describe('the feed', () => {
     await promote(cat, 'admin');
     const made = await call<{ code: string }>(world, cat, 'POST', '/api/v1/staff/drops', { name: 'The George St drop', place: 'Counter at 12 George St', itemId: ITEM, startsAt: at(-1).toISOString(), endsAt: at(48).toISOString() });
     expect(made.status, made.raw).toBe(201);
+    expect((await call(world, ben, 'PATCH', '/api/v1/account', { displayName: 'Benjamin Real' })).status).toBe(200);
     expect((await call(world, ben, 'POST', `/api/v1/drops/${made.body.code}/claim`, {})).status).toBe(201);
     // Claiming twice records it once.
     expect((await call(world, ben, 'POST', `/api/v1/drops/${made.body.code}/claim`, {})).status).toBe(200);
@@ -68,6 +69,15 @@ describe('the feed', () => {
     expect(card).toMatchObject({ kind: 'drop.claimed', count: 1, closeness: 'campus', drop: { name: 'The George St drop', item: { name: 'George St pin' } } });
     expect(card?.kind === 'drop.claimed' ? card.people.map((p) => p.handle) : []).toEqual(['ben']);
     expect(later.raw).not.toContain('12 George St');
+    // By handle only: a display name can be a real name, and the feed never sends one.
+    expect(later.raw).not.toContain('Benjamin');
+    // Catching up before the hour is over does not lose it: it counts from when it could be shown.
+    const dan = await signIn(world, 'dan');
+    world.clock.now -= HOUR;
+    expect(kinds(await read(dan))).toEqual(['today']);
+    expect((await call(world, dan, 'POST', '/api/v1/feed/seen', {})).status).toBe(204);
+    world.clock.now += HOUR;
+    expect(kinds(await read(dan))).toEqual(['today', 'drop.claimed']);
     // A visitor reads the same public card.
     expect(kinds(await read(null, '?campus=rutgers'))).toEqual(['today', 'drop.claimed']);
   });
@@ -137,7 +147,15 @@ describe('the feed', () => {
     await knockout(cat, ben, 'm2', 0.5);
     expect(kinds(await read(ana))).toEqual(['today', 'knockout.rps']);
     expect(await counter('caught_up')).toBe(1);
-    expect(await counter('opened')).toBe(4);
+
+    // Catching up covers the feed that was sent, not what happened while it sat open.
+    const open = await read(ben);
+    world.clock.now += HOUR;
+    await knockout(ana, cat, 'm3', 1.75);
+    expect((await call(world, ben, 'POST', '/api/v1/feed/seen', { until: open.body.until })).status).toBe(204);
+    expect(kinds(await read(ben))).toEqual(['today', 'knockout.rps']);
+    expect((await call(world, ben, 'POST', '/api/v1/feed/seen', { until: 'soon' })).status).toBe(422);
+    expect(await counter('opened')).toBe(6);
   });
 
   it('forgets a player\'s events with their account', async () => {

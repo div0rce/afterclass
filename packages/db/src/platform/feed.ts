@@ -40,11 +40,13 @@ export function feed(db: Db) {
   }
 
   /**
-   * A campus's events in (since, until], newest first, that `readerId` may see. `limit` bounds the
+   * A campus's events that became visible in (since, until], newest first, that `readerId` may see. `limit` bounds the
    * read; the catch-up folds and ranks what comes back.
    */
-  function recent(input: { tenantId: string; since: Date; until: Date; readerId: string | null; limit: number }): Promise<FeedEventRow[]> {
+  function recent(input: { tenantId: string; since: Date; until: Date; readerId: string | null; limit: number; dropDelayMs?: number }): Promise<FeedEventRow[]> {
     const { tenantId, since, until, readerId, limit } = input;
+    // A claimed drop counts from when it may be shown, so one claimed just before a reader caught up is not lost to them.
+    const visible = Prisma.sql`(e.at + CASE WHEN e.kind = 'drop.claimed' THEN ${input.dropDelayMs ?? 0} * INTERVAL '1 millisecond' ELSE INTERVAL '0' END)`;
     const unblocked = readerId === null
       ? Prisma.sql`TRUE`
       : Prisma.sql`NOT EXISTS (
@@ -54,7 +56,7 @@ export function feed(db: Db) {
     return db.$queryRaw<FeedEventRow[]>`
       SELECT e.id, e.kind, e.actor_user_id AS "actorUserId", e.subject_user_id AS "subjectUserId", e.ref, e.round, e.at
       FROM feed_events e
-      WHERE e.tenant_id = ${tenantId} AND e.at > ${since} AND e.at <= ${until}
+      WHERE e.tenant_id = ${tenantId} AND ${visible} > ${since} AND ${visible} <= ${until}
         AND ${nameable('e.actor_user_id')}
         AND (e.subject_user_id IS NULL OR ${nameable('e.subject_user_id')})
         AND ${unblocked}
@@ -75,10 +77,10 @@ export function feed(db: Db) {
     return row ?? { seenAt: null, hidden: false };
   }
 
-  /** The reader reached the end of the catch-up at `now`. It never moves back. */
-  async function seen(userId: string, now: Date): Promise<void> {
+  /** The reader reached the end of a catch-up that covered up to `until`. It never moves back. */
+  async function seen(userId: string, until: Date, now: Date): Promise<void> {
     await db.$executeRaw`
-      INSERT INTO feed_prefs (user_id, seen_at, hidden, updated_at) VALUES (${userId}, ${now}, false, ${now})
+      INSERT INTO feed_prefs (user_id, seen_at, hidden, updated_at) VALUES (${userId}, ${until}, false, ${now})
       ON CONFLICT (user_id) DO UPDATE SET seen_at = GREATEST(COALESCE(feed_prefs.seen_at, EXCLUDED.seen_at), EXCLUDED.seen_at), updated_at = EXCLUDED.updated_at`;
   }
 
