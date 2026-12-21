@@ -1,8 +1,10 @@
 // @quad/db — the Afterclass platform repository: everything shared by every game.
 // Game-specific storage (Quad's canvas, event log and projection) stays in `repositories/`.
+import type { daily as dailyRules } from '@quad/core';
 import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
+import { daily } from './daily.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -34,6 +36,7 @@ export function createPlatformRepository(db: Db) {
     accounts: accounts(db),
     ambassadors: ambassadors(db),
     catalogue: catalogue(db),
+    daily: daily(db),
     decisions: decisions(db),
     economy: economy(db),
     experiments: experiments(db),
@@ -68,6 +71,9 @@ export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { ReleaseRecipient } from './releases.js';
 export type { RpsChanges, RpsEntryRow, RpsMatchRow, RpsRepository, RpsTournamentRow } from './rps.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
+/** How a day's stored plays are scored: @quad/core `daily.settleDay`, passed to `daily.settle`. */
+export type DailyScorer = typeof dailyRules.settleDay;
+export type { DailyBankRow, DailyCounts, DailyDayRow, DailyPlayRow, DailyPromptFull, DailyRepository, DailyRunRow, RunOwner, SettledRun } from './daily.js';
 export type { ChangedCellRow, DecisionCount, NewDecision } from './decisions.js';
 export type { ArmReturn, NewExposure, OfferArmRow, PrescreenArmRow } from './experiments.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';

@@ -289,6 +289,9 @@ jobs:
       AFTERCLASS_PLATFORM_HOST: afterclass.localhost
       QUAD_COOKIE_INSECURE: "1"
       API_PROXY_ORIGIN: http://127.0.0.1:3001
+      # The daily game is off by default; the browser suite plays it, so this run turns it on.
+      AFTERCLASS_GAMES_FILE: ${{ github.workspace }}/scripts/e2e-games.json
+      E2E_REQUIRE_DAILY: "1"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:

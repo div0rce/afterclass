@@ -21,6 +21,13 @@ export interface RewardsConfig {
     /** Most tickets a player can earn from placing in one UTC day. */
     readonly dailyCap: number;
   };
+  /** The daily game (docs/DAILY.md §5). */
+  readonly daily: {
+    /** Tickets for finishing the day's game. */
+    readonly play: number;
+    /** Most tickets the settled score adds: this much for a perfect score, in proportion below it. */
+    readonly scoreMax: number;
+  };
   readonly onboarding: number;
   readonly tutorial: number;
   readonly phoneVerified: number;
@@ -133,6 +140,7 @@ export interface RewardsConfig {
 
 export const DEFAULT_REWARDS: RewardsConfig = {
   quad: { placement: 5, firstOfDay: 20, dailyCap: 150 },
+  daily: { play: 30, scoreMax: 20 },
   onboarding: 150,
   tutorial: 50,
   phoneVerified: 50,

@@ -230,6 +230,16 @@
       "note": "Platform homepage. Signed in, it is also where the what-next card decides (ADR-0021)."
     },
     {
+      "id": "daily",
+      "kind": "page",
+      "route": "/daily",
+      "file": "apps/web/src/app/(platform)/daily/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The daily game: today's five prompts, the result, yesterday's answer counts and boards (docs/DAILY.md). Shut until the game is released."
+    },
+    {
       "id": "rps",
       "kind": "page",
       "route": "/rps",

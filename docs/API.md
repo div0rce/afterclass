@@ -353,6 +353,26 @@ Brackets of rock, paper, scissors with commit-reveal moves, a spectator stream a
 
 No RPS route moves, buys, grants or redeems prediction points (ADR-0027).
 
+### 12.3b Afterclass: the daily game
+
+Five prompts a day, scored by how rare each answer is and settled at the campus's midnight (`DAILY.md`). Until the game is on at the campus, every route answers `404`. A signed-in player plays at their own campus. A visitor names a campus by slug (`campus`) and holds a guest token (`guest`, 32 URL-safe characters, minted by `start`); there is no default campus.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/daily` | participant, or a visitor with `?campus=` (and `&guest=`) | own or named university | — | `DailyState` (closed, ready, playing with the open prompt, or done with the result) | 404,429 | `DAILY` §1 |
+| POST | `/api/v1/daily/start` | participant, or a visitor with `{campus, guest?}` | own or named university | — | `DailyState`, plus `guestToken` when a visitor's game was just made | 404,429 | `DAILY` §1, §5 |
+| POST | `/api/v1/daily/answer` | participant, or a visitor with `{campus, guest}` | own or named university | `{position, text}` | `DailyAnswerResponse` (the listed answer it was read as, whether it was late, the next state) | 404,409 (`not_open`: not the open prompt),422,429 | `DAILY` §1–§2 |
+| POST | `/api/v1/daily/claim` | participant | own university | `{guest}` | `DailyState` | 401,404 (no guest game today),409 (already played),422 | `DAILY` §5 |
+| POST | `/api/v1/daily/shared` | participant | own university | — | 204 | 401,404 | `DAILY` §8 |
+| GET | `/api/v1/daily/results/{day}` | participant | own university | — | `DailyResult` (the caller's own game that day) | 401,404 | `DAILY` §3 |
+| GET | `/api/v1/daily/days/{day}` (`latest` for the last settled day) | participant | own university | — | `DailyDayView` (each prompt and the count behind each answer; no names) | 401,404 (not settled) | `DAILY` §7 |
+| GET | `/api/v1/daily/board` | participant | own university | `?scope=campus\|friends\|crew&day=` | `DailyBoard` | 401,404,422 | `DAILY` §7 |
+| GET | `/api/v1/staff/daily/prompts` | moderator | own university | — | `{prompts, bank}` (the bank counts approved prompts by kind and the days they fill) | 401,403,404,422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts` | admin | own university | `{prompts: DailyPromptDraft[]}` | `{ids}` (201) | 401,403,404,422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts/{id}/status` | admin | own university | `{status}` (draft, approved, retired) | `{status}` | 401,403,404,409 (`too_few_answers`),422 | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}` | 401,403,404 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,422 | `DAILY` §6 |
+
 ### 12.4 Afterclass: workshop
 
 Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.

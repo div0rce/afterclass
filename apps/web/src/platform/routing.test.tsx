@@ -55,6 +55,20 @@ describe('Landing', () => {
   const gameHrefs = (html: string) => hrefs(html.slice(html.indexOf('<main'), html.indexOf('</main>')));
   const escaped = (text: string) => text.replaceAll("'", '&#x27;');
 
+  it('links to the daily game only while it is on, and never puts it among the weekly games', () => {
+    const now = WEEK1 + 3600_000;
+    const off = render(now);
+    expect(hrefs(off)).not.toContain('/daily');
+    const on = renderToStaticMarkup(
+      <Shell fonts="">
+        <Landing lineup={lineup(games, now)} now={now} daily />
+      </Shell>,
+    );
+    expect(hrefs(on)).toContain('/daily');
+    expect(gameHrefs(on)).toEqual(gameHrefs(off));
+    expect(games.map((g) => g.id)).not.toContain('daily');
+  });
+
   it('opens with the name and the promise', () => {
     const html = render(WEEK1 + 3600_000);
     expect(html).toMatch(/<h1 class="ac-bar-name"><a class="ac-bar-mark" href="\/">Afterclass<\/a><\/h1>/);

@@ -58,6 +58,7 @@ import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
+import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
@@ -306,6 +307,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const rpsGame = createRps(platform);
     app.decorate('runRps', rpsGame.sweep);
     await app.register(makeRpsRoutes(platform, rpsGame));
+    // The daily game (docs/DAILY.md): behind its game registry entry; the listener settles ended days each minute.
+    const dailyGame = createDaily(platform);
+    app.decorate('runDaily', dailyGame.sweep);
+    await app.register(makeDailyRoutes(platform, dailyGame));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
     // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing

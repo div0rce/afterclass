@@ -6,7 +6,7 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { resolveCurrentTenant } from '@/lib/tenant';
 import { isPlatformHost } from '@/platform/host';
-import { lineup, loadGames } from '@/platform/games';
+import { dailyGameEnabled, lineup, loadGames } from '@/platform/games';
 import { Landing } from '@/platform/landing';
 import { INVITED } from '@/og/invited';
 import { schemeFor, siteOrigins } from '@/platform/routes';
@@ -52,5 +52,5 @@ export default async function RootPage({ searchParams }: Props) {
   // Game links follow the address this page was reached on (scheme and port included).
   const host = head.get('host') ?? '';
   const site = siteOrigins(host, schemeFor(host, head.get('x-forwarded-proto')));
-  return <Landing lineup={lineup(loadGames(process.env, site.game, site.platform), now)} now={now} />;
+  return <Landing lineup={lineup(loadGames(process.env, site.game, site.platform), now)} now={now} daily={dailyGameEnabled('daily')} />;
 }
