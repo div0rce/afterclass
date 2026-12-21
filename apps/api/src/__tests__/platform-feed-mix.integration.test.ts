@@ -51,11 +51,23 @@ describe('the feed mix', () => {
     expect(Date.parse(empty.body.opensAt ?? '')).toBeGreaterThan(Date.parse(NOW));
   });
 
+  it('offers a pixel only while there is a canvas that takes one', async () => {
+    const open = kinds(await mix(ana));
+    await prisma.canvas.updateMany({ data: { status: 'frozen' } });
+    world.clock.now += 24 * 3600_000;
+    // Whether Quad is on in this world or not, a frozen canvas never gives a pixel card.
+    expect(kinds(await mix(ana))).not.toContain('pixel');
+    expect(open.filter((k) => k !== 'pixel')).toEqual([]);
+  });
+
   it('shows where the reader stands on the real board, next to a player who may be named', async () => {
     await played(ana, 12);
     await played(ben, 15);
     await played(cat, 40);
+    expect((await call(world, ben, 'PATCH', '/api/v1/account', { displayName: 'Benjamin Real' })).status).toBe(200);
     const res = await mix(ana);
+    // By handle only: a display name is never sent.
+    expect(res.raw).not.toContain('Benjamin');
     const card = res.body.cards.find((c) => c.kind === 'board');
     expect(card).toMatchObject({ kind: 'board', rank: 3, score: 12, gap: 3, ahead: false, other: { handle: 'ben' } });
     // The leader sees the lead over the next one down.

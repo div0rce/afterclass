@@ -1,6 +1,7 @@
 // The endless mix's rules (docs/FEED.md §7), on the pure functions in @quad/core.
 import { describe, expect, it } from 'vitest';
 import { feed, platform } from '@quad/core';
+import { mergeRewards } from './rewards.js';
 
 const all: feed.Candidate[] = [
   { kind: 'pixel', item: 'p' }, { kind: 'board', item: 'b' }, { kind: 'earlier', item: 'e' }, { kind: 'crew', item: 'c' },
@@ -139,5 +140,19 @@ describe('the mix: who learns, and when', () => {
     expect(feed.situationOf(23, 30)).toBe('night-old');
     expect(feed.situationOf(5, 7)).toBe('night-old');
     expect(feed.situationOf(6, 0)).toBe('day-new');
+  });
+});
+
+describe('the mix: the day learning starts is a setting', () => {
+  it('takes a real day written YYYYMMDD, or 0 for never', () => {
+    expect(mergeRewards({}).feed.learnFrom).toBe(20270201);
+    expect(mergeRewards({ feed: { learnFrom: 20270301 } }).feed.learnFrom).toBe(20270301);
+    expect(mergeRewards({ feed: { learnFrom: 0 } }).feed.learnFrom).toBe(0);
+  });
+
+  it('keeps the default for anything that is not a day', () => {
+    for (const bad of [20270231, 20271301, 2027, -1, 1.5, '20270301', null]) {
+      expect(mergeRewards({ feed: { learnFrom: bad } }).feed.learnFrom).toBe(20270201);
+    }
   });
 });

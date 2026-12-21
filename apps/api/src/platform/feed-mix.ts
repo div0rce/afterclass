@@ -63,6 +63,8 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
   async function pixelReady(tenantId: string, userId: string, now: Date): Promise<boolean> {
     const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
     if (!(quad?.playable ?? false) || !campusOffers(tenantId, 'quad')) return false;
+    // An ended game stays open to look at. A pixel is only ready when there is a canvas that takes one.
+    if (!(await platform.quad.findCurrentCanvas(tenantId))) return false;
     const { lastPlacedAt } = await repo.decisions.observeHome({ tenantId, userId });
     return lastPlacedAt === null || now.getTime() - lastPlacedAt.getTime() >= cooldown.COOLDOWN_MAX_MINUTES * 60_000;
   }
@@ -88,9 +90,10 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     if (!other) return null;
     const row = (await repo.accounts.cards([other.id])).get(other.id);
     if (!row) return null;
+    // By handle only, as every feed card is (ADR-0030): a display name can be a real name.
     return {
       kind: 'board', item: `${board.id}:${weekStart(now).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
-      card: { kind: 'board', board: { id: board.id, name: board.name, unit: board.unit }, rank: own.rank, score: own.score, gap: Math.abs(other.score - own.score), ahead: at === 0, other: toCard(row) },
+      card: { kind: 'board', board: { id: board.id, name: board.name, unit: board.unit }, rank: own.rank, score: own.score, gap: Math.abs(other.score - own.score), ahead: at === 0, other: toCard({ ...row, displayName: null }) },
     };
   }
 

@@ -61,7 +61,7 @@ Below "You're caught up" the scroll carries on with things to do, for a signed-i
 
 | Kind | What it is | Starting rate | Worth | Shown again |
 |---|---|---|---|---|
-| `pixel` | "Your pixel is ready": Quad is open at the campus and the longest cooldown has passed since the player's last pixel | 25% | 1.0 | 1 card in any 10 |
+| `pixel` | "Your pixel is ready": Quad is open at the campus with a canvas that takes pixels, and the longest cooldown has passed since the player's last pixel | 25% | 1.0 | 1 card in any 10 |
 | `board` | The player's place on this week's Quad board and the player next to them: "3 pixels behind @ben" | 15% | 0.8 | Once a day per board |
 | `earlier` | News from before the catch-up's window, up to two weeks old, drawn as the catch-up draws it | 10% | 0.3 | Once |
 | `crew` | A guild with an open seat, busiest this week first, for a player who is in none | 10% | 0.6 | A guild once in 3 days |
