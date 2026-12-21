@@ -42,6 +42,7 @@ model Tenant {
   dailyDays         DailyDay[]
   dailyRuns         DailyRun[]
   drops             Drop[]
+  feedEvents FeedEvent[]
 }
 
 model User {
@@ -107,6 +108,9 @@ model User {
   rivalNotices      RivalNotice[]
   sponsorCoupons    SponsorCouponCode[]
   dropClaims        DropClaim[]
+  feedActs          FeedEvent[]          @relation("feedActor")
+  feedMentions      FeedEvent[]          @relation("feedSubject")
+  feedPref          FeedPref?
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -1913,4 +1917,38 @@ model DropClaim {
   @@id([dropId, userId])
   @@index([userId])
   @@map("drop_claims")
+}
+
+// The feed (docs/FEED.md): one row per thing that happened that a campus may read about. Append-only.
+// The unique key makes a writer safe to repeat. Deleted with the account of anyone in it.
+model FeedEvent {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  kind          String
+  actorUserId   String   @map("actor_user_id")
+  subjectUserId String?  @map("subject_user_id")
+  ref           String
+  round         Int?
+  at            DateTime
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor   User   @relation("feedActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+  subject User?  @relation("feedSubject", fields: [subjectUserId], references: [id], onDelete: Cascade)
+
+  @@unique([kind, actorUserId, ref])
+  @@index([tenantId, at])
+  @@index([subjectUserId])
+  @@map("feed_events")
+}
+
+// One player's feed settings: when they last caught up, and whether they asked not to be named.
+model FeedPref {
+  userId    String    @id @map("user_id")
+  seenAt    DateTime? @map("seen_at")
+  hidden    Boolean   @default(false)
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("feed_prefs")
 }

@@ -385,6 +385,16 @@ A code on a sticker that gives a dated item, once per account (`DROPS.md`).
 | POST | `/api/v1/staff/drops` | admin | own university | `NewDropCommand` | `{id, code, path, state}` (201) | 401,403,409,422 | `DROPS` §4 |
 | POST | `/api/v1/staff/drops/{id}/end` | admin | own university | — | `{state}` | 401,403,404,409 (already ended) | `DROPS` §4 |
 
+### 12.3d Afterclass: the feed
+
+What a campus did since the reader last looked, public by handle (`FEED.md`, ADR-0030).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `hidden`) | 404 (no campus named),429 | `FEED` §1–§4 |
+| POST | `/api/v1/feed/seen` | account | self | — | 204 | 401,429 | `FEED` §3.6 |
+| PUT | `/api/v1/feed/me` | account | self | `{hidden}` | `{hidden}` | 401,422,429 | `FEED` §4.1 |
+
 ### 12.4 Afterclass: workshop
 
 Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.

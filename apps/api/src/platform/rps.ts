@@ -20,6 +20,7 @@ import type { RpsChanges, RpsMatchRow, RpsTournamentRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount, requireStaff } from './http.js';
 import { drawOrder } from './bracket.js';
+import { noteFeed } from './feed-events.js';
 import { recordPlay } from './play.js';
 
 export const sha256: rps.Digest = (text) => createHash('sha256').update(text).digest('hex');
@@ -234,6 +235,9 @@ export async function afterStep(platform: Platform, hub: RpsHub, tournamentId: s
       for (const userId of [m.seatA, m.seatB]) {
         if (userId) await recordPlay(platform, { tenantId: t.tenantId, userId, gameId: 'rps', instanceId: t.id, key: `rps:${m.id}:${userId}`, score: 1, at: m.finishedAt ?? platform.now() });
       }
+      // A match with a winner and a loser is a knockout the campus reads about.
+      const [winner, loser] = m.winnerSeat === 0 ? [m.seatA, m.seatB] : m.winnerSeat === 1 ? [m.seatB, m.seatA] : [null, null];
+      if (winner && loser) await noteFeed(platform, { tenantId: t.tenantId, kind: 'knockout.rps', actorUserId: winner, subjectUserId: loser, ref: m.id, round: m.round, at: m.finishedAt ?? platform.now() });
     }
   } catch (err) {
     platform.warn('rps: a follow-up to a step failed', err);

@@ -1,0 +1,121 @@
+// apps/api — the feed (docs/FEED.md): what happened on a campus since the reader last looked.
+//
+// The feed is public to a campus (ADR-0030): a signed-in player of that campus, or a visitor who
+// names it, reads the same events by handle. What differs per reader is the order (their own news,
+// then friends, then their guild) and who is left out (anyone they have a block with). A player who
+// turned on "hide me" is named on nobody's feed. Every card is folded from stored rows.
+import type { FastifyPluginAsync } from 'fastify';
+import { feed as rules, platform as contracts, type art } from '@quad/core';
+import { getTenantBySlug } from '@quad/config';
+import type { FeedEventRow } from '@quad/db';
+import type { Platform } from './platform.js';
+import { dailyOpen } from './daily.js';
+import { body, fail, noStore, query, requireAccount, toCard } from './http.js';
+import { campusZone } from './streaks.js';
+
+/** The counter the hit bar reads (docs/ANALYTICS.md §13.1): feed opened and caught up, per campus day. */
+export const FEED_METRIC = 'feed';
+/** Events read for one catch-up. A week of a pilot campus is far below it; past it the oldest are left out. */
+const READ_LIMIT = 500;
+
+const asEvent = (row: FeedEventRow): rules.FeedEvent | null =>
+  rules.isKind(row.kind) ? { id: row.id, kind: row.kind, at: row.at, actorId: row.actorUserId, subjectId: row.subjectUserId, ref: row.ref } : null;
+
+export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
+  const { repo } = platform;
+  const read = { preHandler: platform.limit('feed', 120, 60) };
+  const write = { preHandler: platform.limit('feed-write', 60, 60) };
+
+  async function readerOf(userId: string | null, tenantId: string): Promise<rules.Reader> {
+    if (userId === null) return rules.STRANGER;
+    const [friends, crew] = await Promise.all([repo.social.friendIds(tenantId, userId), repo.feed.crewOf(userId)]);
+    return { userId, friends: new Set(friends), crew: new Set(crew) };
+  }
+
+  async function today(tenantId: string, userId: string | null, now: Date): Promise<rules.TodayCard> {
+    const day = contracts.localDay(now, campusZone(tenantId));
+    const open = dailyOpen(tenantId);
+    if (userId === null) return { id: 'today', kind: 'today', daily: open ? 'open' : 'off', streak: 0 };
+    const [run, streak] = await Promise.all([open ? repo.daily.run(tenantId, day, { userId }) : null, repo.streaks.get(userId)]);
+    return { id: 'today', kind: 'today', daily: !open ? 'off' : run?.finishedAt ? 'done' : 'open', streak: contracts.viewStreak(streak, day, platform.rewards.retention).current };
+  }
+
+  return async (app) => {
+    app.get('/api/v1/feed', read, async (request, reply) => {
+      const account = request.account ?? null;
+      const named = typeof query(request)['campus'] === 'string' ? getTenantBySlug(query(request)['campus'] as string) : undefined;
+      // There is no default campus: a visitor's feed is the campus of the site they are on or the one they name.
+      const tenantId = account?.tenantId ?? request.tenant?.id ?? (named?.status === 'active' ? named.id : undefined);
+      if (!tenantId) return fail(reply, request, 404, 'NOT_FOUND', 'Name a campus to read its feed.');
+      const now = platform.now();
+      const userId = account?.userId ?? null;
+      const prefs = userId ? await repo.feed.prefs(userId) : null;
+      const from = rules.since(prefs?.seenAt ?? null, now);
+      const [rows, reader, first] = await Promise.all([
+        repo.feed.recent({ tenantId, since: from, until: now, readerId: userId, limit: READ_LIMIT }),
+        readerOf(userId, tenantId),
+        today(tenantId, userId, now),
+      ]);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const folds = rules.catchUp(rows.flatMap((r) => asEvent(r) ?? []), reader, now);
+
+      const people = new Set<string>();
+      for (const f of folds) for (const e of f.events.slice(0, f.kind === 'knockout.rps' ? 1 : rules.NAMED_MAX)) {
+        people.add(e.actorId);
+        if (e.subjectId) people.add(e.subjectId);
+      }
+      const cards = await repo.accounts.cards([...people]);
+      const card = (id: string): contracts.PlayerCard | null => {
+        const row = cards.get(id);
+        return row ? toCard(row) : null;
+      };
+
+      const out: rules.FeedCard[] = [first];
+      for (const f of folds) {
+        const newest = f.events[0] as rules.FeedEvent;
+        const base = { id: `${f.kind}:${f.ref}:${f.closeness}:${newest.id}`, at: f.at.toISOString(), closeness: f.closeness };
+        if (f.kind === 'knockout.rps') {
+          const winner = card(newest.actorId);
+          const loser = newest.subjectId ? card(newest.subjectId) : null;
+          if (winner && loser) out.push({ ...base, kind: f.kind, winner, loser, round: byId.get(newest.id)?.round ?? 1 });
+          continue;
+        }
+        const named = f.events.slice(0, rules.NAMED_MAX).flatMap((e) => card(e.actorId) ?? []);
+        if (named.length === 0) continue;
+        if (f.kind === 'daily.finished') {
+          out.push({ ...base, kind: f.kind, day: f.ref, people: named, count: f.events.length });
+        } else {
+          const drop = await repo.drops.byId(tenantId, f.ref);
+          if (!drop) continue;
+          const item = await repo.economy.getItem(drop.itemId);
+          out.push({ ...base, kind: f.kind, drop: { name: drop.name, item: item ? { name: item.name, art: item.art as art.ItemArt } : null }, people: named, count: f.events.length });
+        }
+      }
+      if (userId === null || !(await repo.accounts.isSynthetic(userId))) {
+        await repo.growth.count(contracts.localDay(now, campusZone(tenantId)), tenantId, FEED_METRIC, 'opened').catch((err: unknown) => platform.warn('a feed counter failed', err));
+      }
+      noStore(reply);
+      return reply.send({ cards: out, since: from.toISOString(), hidden: prefs ? prefs.hidden : null } satisfies rules.FeedResponse);
+    });
+
+    // The reader reached "You're caught up": the next catch-up starts here.
+    app.post('/api/v1/feed/seen', write, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const now = platform.now();
+      await repo.feed.seen(account.userId, now);
+      if (!(await repo.accounts.isSynthetic(account.userId))) await repo.growth.count(contracts.localDay(now, campusZone(account.tenantId)), account.tenantId, FEED_METRIC, 'caught_up');
+      return reply.status(204).send();
+    });
+
+    // "Hide me from the feed": on, no card on anyone's feed names this player. They are still counted and ranked.
+    app.put('/api/v1/feed/me', write, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const hidden = body(request)['hidden'];
+      if (typeof hidden !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'hidden is true or false.');
+      await repo.feed.setHidden(account.userId, hidden);
+      return reply.send({ hidden } satisfies rules.FeedPrefs);
+    });
+  };
+}

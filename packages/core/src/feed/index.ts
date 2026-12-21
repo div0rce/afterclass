@@ -1,0 +1,179 @@
+// @quad/core — the feed (docs/FEED.md): what happened on campus since a player last looked.
+// Pure: the order of the catch-up, how like events fold into one card, and the types the API sends.
+//
+// The feed is public to a campus (ADR-0030): a card names players by handle. Every card is built from
+// a stored event, so every count on it is a count of rows (ADR-0015).
+import type { ItemArt } from '../art/index.js';
+import type { PlayerCard } from '../platform/index.js';
+
+/** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
+export const KINDS = ['daily.finished', 'drop.claimed', 'knockout.rps'] as const;
+export type FeedKind = (typeof KINDS)[number];
+export const isKind = (value: string): value is FeedKind => (KINDS as readonly string[]).includes(value);
+
+/** How near an event is to the reader: about them, a friend, someone in their guild, or anyone on campus. */
+export const CLOSENESS = { you: 4, friend: 3, crew: 2, campus: 1 } as const;
+export type Closeness = keyof typeof CLOSENESS;
+
+/** How much a kind of news counts against another of the same age and closeness. */
+export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps': 1, 'daily.finished': 0.7, 'drop.claimed': 0.7 };
+
+/** News loses half its weight every this many hours. */
+export const HALF_LIFE_HOURS = 12;
+/** The catch-up reaches back to the last visit, and never further than this. */
+export const WINDOW_DAYS = 7;
+/** Cards before "You're caught up", the Today card included. */
+export const CATCH_UP_MAX = 12;
+/**
+ * A claimed drop is shown this long after the claim. The card then says someone was there, never that
+ * they are there now.
+ */
+export const DROP_DELAY_MS = 60 * 60 * 1000;
+/** Handles a folded card names before it says "and N more". */
+export const NAMED_MAX = 3;
+
+/** One stored event, as the ranking reads it. */
+export interface FeedEvent {
+  readonly id: string;
+  readonly kind: FeedKind;
+  readonly at: Date;
+  /** Who did it. */
+  readonly actorId: string;
+  /** Who it was done to, when the kind has one (the player knocked out). */
+  readonly subjectId: string | null;
+  /** What it was about: the campus day, the drop, the match. Events of one kind and ref fold together. */
+  readonly ref: string;
+}
+
+/** Who the reader is, for closeness. A signed-out reader is close to nobody. */
+export interface Reader {
+  readonly userId: string | null;
+  readonly friends: ReadonlySet<string>;
+  readonly crew: ReadonlySet<string>;
+}
+
+export const STRANGER: Reader = { userId: null, friends: new Set(), crew: new Set() };
+
+/** How close one event is to the reader: the nearest of the people in it. */
+export function closenessOf(event: Pick<FeedEvent, 'actorId' | 'subjectId'>, reader: Reader): Closeness {
+  const people = event.subjectId ? [event.actorId, event.subjectId] : [event.actorId];
+  if (reader.userId !== null && people.includes(reader.userId)) return 'you';
+  if (people.some((p) => reader.friends.has(p))) return 'friend';
+  if (people.some((p) => reader.crew.has(p))) return 'crew';
+  return 'campus';
+}
+
+/** A card's place in the catch-up: closeness × freshness × kind. Higher is earlier. */
+export function score(kind: FeedKind, closeness: Closeness, at: Date, now: Date): number {
+  const hours = Math.max(0, now.getTime() - at.getTime()) / 3_600_000;
+  return CLOSENESS[closeness] * 0.5 ** (hours / HALF_LIFE_HOURS) * KIND_WEIGHT[kind];
+}
+
+/** The earliest moment the catch-up covers: the last visit, or the window's edge when that is older or unknown. */
+export function since(lastSeen: Date | null, now: Date): Date {
+  const edge = now.getTime() - WINDOW_DAYS * 86_400_000;
+  return new Date(Math.max(edge, lastSeen?.getTime() ?? edge));
+}
+
+/** Whether an event may be shown yet. Only a drop waits. */
+export const shownBy = (event: Pick<FeedEvent, 'kind' | 'at'>, now: Date): boolean =>
+  event.kind !== 'drop.claimed' || now.getTime() - event.at.getTime() >= DROP_DELAY_MS;
+
+/** Events that became one card: same kind, same thing, same closeness. Newest first. */
+export interface Fold {
+  readonly kind: FeedKind;
+  readonly ref: string;
+  readonly closeness: Closeness;
+  readonly events: readonly FeedEvent[];
+  readonly at: Date;
+  readonly score: number;
+}
+
+/** A knockout is one match and stands alone; the other kinds fold by what they were about. */
+const foldKey = (e: FeedEvent, closeness: Closeness): string => (e.kind === 'knockout.rps' ? `${e.kind}|${e.id}` : `${e.kind}|${e.ref}|${closeness}`);
+
+/**
+ * The catch-up: the events a reader may see, folded and ordered, `limit` cards at most. What happened
+ * to the reader comes first whatever its age; the rest go by score. A folded card takes the score of
+ * its freshest event. Ties go to the newer card, then to the id, so the same
+ * events always give the same order.
+ */
+export function catchUp(events: readonly FeedEvent[], reader: Reader, now: Date, limit: number = CATCH_UP_MAX - 1): Fold[] {
+  const groups = new Map<string, { kind: FeedKind; ref: string; closeness: Closeness; events: FeedEvent[] }>();
+  for (const e of events) {
+    if (!shownBy(e, now)) continue;
+    const closeness = closenessOf(e, reader);
+    const key = foldKey(e, closeness);
+    const group = groups.get(key);
+    if (group) group.events.push(e);
+    else groups.set(key, { kind: e.kind, ref: e.ref, closeness, events: [e] });
+  }
+  const folds: Fold[] = [];
+  for (const g of groups.values()) {
+    g.events.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? -1 : 1));
+    const newest = g.events[0] as FeedEvent;
+    folds.push({ ...g, at: newest.at, score: score(g.kind, g.closeness, newest.at, now) });
+  }
+  const mine = (f: Fold): number => (f.closeness === 'you' ? 1 : 0);
+  folds.sort((a, b) => mine(b) - mine(a) || b.score - a.score || b.at.getTime() - a.at.getTime() || ((a.events[0] as FeedEvent).id < (b.events[0] as FeedEvent).id ? -1 : 1));
+  return folds.slice(0, Math.max(0, limit));
+}
+
+// ---- What the API sends ----
+
+interface CardBase {
+  /** Stable for the same card on a reload. */
+  readonly id: string;
+  readonly at: string;
+  readonly closeness: Closeness;
+}
+
+/** Always first: today's game and the reader's streak. */
+export interface TodayCard {
+  readonly id: 'today';
+  readonly kind: 'today';
+  /** The daily game: not offered here, waiting to be played, or done for the day. */
+  readonly daily: 'off' | 'open' | 'done';
+  /** Days in a row, from the stored streak. Zero when signed out or none. */
+  readonly streak: number;
+}
+
+/** "@ana, @sam and 4 more finished today's five." `count` is every player in the fold. */
+export interface DailyCard extends CardBase {
+  readonly kind: 'daily.finished';
+  readonly day: string;
+  readonly people: readonly PlayerCard[];
+  readonly count: number;
+}
+
+/** "@sam found the George St drop." The drop's name, never its address or the hour. */
+export interface DropCard extends CardBase {
+  readonly kind: 'drop.claimed';
+  readonly drop: { readonly name: string; readonly item: { readonly name: string; readonly art: ItemArt } | null };
+  readonly people: readonly PlayerCard[];
+  readonly count: number;
+}
+
+/** "@jay knocked @mo out in round 2." */
+export interface KnockoutCard extends CardBase {
+  readonly kind: 'knockout.rps';
+  readonly winner: PlayerCard;
+  readonly loser: PlayerCard;
+  readonly round: number;
+}
+
+export type FeedCard = TodayCard | DailyCard | DropCard | KnockoutCard;
+
+/** GET /api/v1/feed */
+export interface FeedResponse {
+  readonly cards: readonly FeedCard[];
+  /** The start of what the cards cover. */
+  readonly since: string;
+  /** The reader has asked not to be named on anyone's feed. Null when signed out. */
+  readonly hidden: boolean | null;
+}
+
+/** PUT /api/v1/feed/me */
+export interface FeedPrefs {
+  readonly hidden: boolean;
+}

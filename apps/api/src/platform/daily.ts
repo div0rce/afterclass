@@ -21,6 +21,7 @@ import { dailyGameEnabled, dailyPromptSeconds } from '@quad/config/games';
 import type { DailyCounts, DailyDayRow, DailyPromptFull, DailyRunRow, RunOwner } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff } from './http.js';
+import { noteFeed } from './feed-events.js';
 import { recordPlay } from './play.js';
 import { campusZone } from './streaks.js';
 
@@ -95,6 +96,7 @@ export function createDaily(platform: Platform) {
     if (run.userId === null) return;
     // One play a day: a finished game is one point on the day, like one Burst is one play (docs/DAILY.md §5).
     await recordPlay(platform, { tenantId: run.tenantId, userId: run.userId, gameId: DAILY_GAME, instanceId: run.day.slice(0, 7), key: `daily:${run.id}`, score: 1, at: now });
+    await noteFeed(platform, { tenantId: run.tenantId, kind: 'daily.finished', actorUserId: run.userId, ref: run.day, at: now });
     if (!isCounted) return;
     count(run.day, run.tenantId, 'finished');
     const tickets = platform.rewards.daily.play;
