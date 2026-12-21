@@ -12,7 +12,7 @@ const PUBLIC = {
 
 /** A player's own rooms, sign-in and staff pages: nothing a search result should point at. */
 const PRIVATE = {
-  platform: ['/api/', '/admin', '/settings', '/notifications', '/you', '/start', '/signin', '/locker', '/friends', '/invite', '/unsubscribe', '/schools/confirm', '/schools/unsubscribe'],
+  platform: ['/api/', '/admin', '/settings', '/notifications', '/you', '/start', '/signin', '/locker', '/friends', '/invite', '/unsubscribe', '/schools/confirm', '/schools/unsubscribe', '/d/'],
   game: ['/api/', '/moderation'],
 } as const;
 
