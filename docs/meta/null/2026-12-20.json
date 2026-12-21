@@ -1248,7 +1248,8 @@
       ],
       "covers": {
         "surfaces": [
-          "daily"
+          "daily",
+          "desk.daily"
         ],
         "modules": [
           "makeDailyRoutes"
