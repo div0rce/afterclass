@@ -115,6 +115,10 @@ Rock paper scissors, played in the card. A player picks a hand of three throws a
 - **20 hands a day for each player** (`quick.perDay` in the rewards file, at most 50; 0 turns the quick match off). The mix offers one card for each hand left. At zero the card says "That's every hand for today".
 - **Nothing is paid and nothing is staked.** A quick match gives no tickets, no points and no place on a board.
 
+### 7.7 One card to a screen
+
+The feed page is a reel: each card is the height of the screen between the bar and the tab bar, and the page scrolls inside itself with a stop on every card (`scroll-snap`), so a swipe always lands on the next card and never between two. One push of a mouse wheel or trackpad turns one card. The arrow keys, Page Up and Page Down do the same. On a phone a card runs edge to edge; on a wide screen the reel is a column in the middle. The mix asks for its next cards two cards before the reader reaches the last one, so the next card is there when they swipe. Games are played in the card: a quick match never leaves the feed. With "reduce motion" on, a wheel turn jumps to the next card without the slide.
+
 ## 8. What it stores
 
 | Table | Holds | Kept |

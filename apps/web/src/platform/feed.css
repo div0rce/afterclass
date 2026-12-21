@@ -2,16 +2,36 @@
    the game it is about, led by the players' avatars or the item on an ink shelf lit from the upper
    left, with one line under it. Type comes in three sizes (big, line, small); gaps are multiples of 4. */
 
+/* One card to a screen, like a reel: the feed scrolls inside itself and every swipe stops on the
+   next card. Its height is the screen left between the bar and the tab bar (--fd-h, set by the page). */
+html:has(.fd) {
+  overflow: hidden;
+}
+
 .fd {
   --shade: color-mix(in srgb, var(--room) 58%, #000);
 
   grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
   justify-items: center;
-  gap: 16px;
+  gap: 0;
+  height: var(--fd-h, 80svh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+
+.fd::-webkit-scrollbar {
+  display: none;
+}
+
+.fd:focus-visible {
+  outline: none;
 }
 
 .fd > * {
-  width: min(100%, 560px);
+  width: min(100%, 480px);
 }
 
 .fd-card {
@@ -21,15 +41,44 @@
   isolation: isolate;
   display: grid;
   gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: center;
-  min-height: min(72svh, 560px);
-  padding: clamp(20px, 4vw, 40px);
-  border-radius: clamp(18px, 2.4vw, 32px);
+  box-sizing: border-box;
+  height: var(--fd-h, 80svh);
+  padding: clamp(16px, 4vw, 32px);
   background: var(--room);
   color: var(--room-ink);
   text-align: center;
   overflow: hidden;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* On a phone the card is the screen, edge to edge. */
+@media (max-width: 559px) {
+  .fd {
+    margin-inline: calc(-1 * var(--pad));
+  }
+}
+
+/* A card is a whole screen, so on a tall one the art takes more of it. */
+@media (min-height: 700px) {
+  .fd-art {
+    min-height: clamp(176px, calc(var(--fd-h, 80svh) * 0.36), 300px);
+  }
+
+  .fd-art > * {
+    zoom: 1.15;
+  }
+}
+
+/* On a wide screen the reel is a column in the middle, and each card keeps its corners. */
+@media (min-width: 560px) {
+  .fd-card {
+    border: 8px solid var(--night);
+    border-radius: 40px;
+  }
 }
 
 .fd-card :focus-visible {
@@ -46,7 +95,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: min(100%, 360px);
+  box-sizing: border-box;
+  width: min(100% - 12px, 372px);
   min-height: 176px;
   margin: 0 12px 12px 0;
   padding: 24px;
@@ -217,7 +267,6 @@
 }
 
 .fd-end {
-  min-height: 240px;
   background: var(--deck);
   color: var(--paper);
 }
@@ -379,16 +428,12 @@
 }
 
 .fd-more-mark {
-  height: 4px;
+  height: 1px;
 }
 
 .fd-retry {
   justify-self: center;
   width: auto;
-}
-
-.fd-join {
-  min-height: 320px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -411,7 +456,8 @@
 /* The quick match: two hands, throw against throw. Each throw is a tile; the one that took its
    throw wears the room's color. */
 .fd-hands {
-  gap: 16px;
+  gap: 12px;
+  padding: 16px;
   color: var(--paper);
 }
 
@@ -421,7 +467,7 @@
 
 .fd-row {
   display: grid;
-  grid-template-columns: repeat(3, 72px);
+  grid-template-columns: repeat(3, 64px);
   gap: 12px;
   margin: 0;
   padding: 0;
