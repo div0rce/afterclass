@@ -1,8 +1,12 @@
-# Afterclass
+<p align="center"><img src="docs/readme/banner.svg" alt="Afterclass" width="100%"></p>
 
 A weekly games platform for college students: verified school accounts, no pay-to-win, and each campus is a tenant in configuration, not in code. The first game is **Quad**, a shared campus-wide pixel canvas with one cooldown that is the same for everyone. Site: [afterclass.lol](https://afterclass.lol).
 
 **The hard part.** Many players write to one canvas at once, and every client has to converge on the same picture. Each placement is appended to an event log and applied to the live projection in a single Postgres transaction, then fanned out over WebSockets through Redis pub/sub. Because the log is the source of truth, a finished canvas can be archived and replayed move by move, and moderation is a compensating event, never a delete.
+
+## How it works
+
+<p align="center"><img src="docs/readme/how-it-works.svg" alt="Animated diagram, step by step: 1. You tap a cell and pick a color. 2. The API checks your cooldown. Same for everyone. 3. One transaction: append the event, update the canvas. 4. Redis fans it out. Every screen on campus updates. 5. It&#x27;s all events, so a canvas replays move by move. 6. Playing earns tickets. No cash value, just cosmetics." width="720"></p>
 
 ## Highlights
 
@@ -12,7 +16,9 @@ A weekly games platform for college students: verified school accounts, no pay-t
 - **5 CI jobs gate every merge**, including a job that builds the production Docker images and runs browser E2E against them. The quality job also runs a differential replay check: 20,000 seeded command streams through the real rules and an independent reference model, with a shrinker that reduces any mismatch to a minimal case.
 - **17 architecture decision records** in [`docs/adr/`](docs/adr/).
 
-![Quad: the shared campus pixel canvas, desktop layout](docs/evidence/quad-mobile/after-desktop.png)
+<p align="center"><img src="docs/evidence/quad-mobile/after-desktop.png" alt="Quad, the shared campus pixel canvas, on a laptop" width="70%"> <img src="docs/evidence/quad-mobile/after-phone-placed.png" alt="Quad on a phone right after placing a pixel" width="24%"></p>
+
+<p align="center"><sub>Quad on a laptop and a phone, on a local stack with test accounts. Not live traffic.</sub></p>
 
 ## Architecture
 
