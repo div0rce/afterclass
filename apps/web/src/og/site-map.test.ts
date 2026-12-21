@@ -26,6 +26,8 @@ describe('siteFor', () => {
     expect(site?.kind).toBe('game');
     expect(site?.open).toEqual(['/canvas', '/archives', '/policy']);
     expect(site?.closed).toContain('/moderation');
+    // A game host can serve the account pages itself, so it closes those too.
+    for (const path of ['/signin', '/settings', '/admin', '/api/']) expect(site?.closed).toContain(path);
   });
 
   it('never lists a private page as public', () => {

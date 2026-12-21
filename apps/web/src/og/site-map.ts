@@ -10,11 +10,13 @@ const PUBLIC = {
   game: ['/canvas', '/archives', '/policy'],
 } as const;
 
-/** A player's own rooms, sign-in and staff pages: nothing a search result should point at. */
-const PRIVATE = {
-  platform: ['/api/', '/admin', '/settings', '/notifications', '/you', '/start', '/signin', '/locker', '/friends', '/invite', '/unsubscribe', '/schools/confirm', '/schools/unsubscribe', '/d/'],
-  game: ['/api/', '/moderation'],
-} as const;
+/**
+ * A player's own rooms, sign-in and staff pages: nothing a search result should point at. A game host
+ * can serve the account pages too (a school on its own domain keeps them on that host), so it closes
+ * the same list plus its own.
+ */
+const ACCOUNT = ['/api/', '/admin', '/settings', '/notifications', '/you', '/start', '/signin', '/locker', '/friends', '/invite', '/unsubscribe', '/schools/confirm', '/schools/unsubscribe', '/d/'] as const;
+const PRIVATE = { platform: ACCOUNT, game: [...ACCOUNT, '/moderation'] } as const;
 
 export type Site = { readonly kind: 'platform' | 'game'; readonly origin: string; readonly open: readonly string[]; readonly closed: readonly string[] };
 
