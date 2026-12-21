@@ -1,0 +1,52 @@
+# Working in this repository
+
+Short rules for anyone, person or agent, changing Afterclass. The long versions are linked; when this file and a doc disagree, the doc wins and this file gets fixed.
+
+## What this is
+
+Afterclass is a campus arcade: one account, a new game every week. Quad (a shared pixel canvas) is the first game. One Next.js app serves two kinds of host: the platform root (Afterclass) and a game host per campus (Quad). The repository is public.
+
+- `apps/api`: Fastify API. `apps/web`: Next.js app (`src/proxy.ts` is the middleware). `packages/core`: shared rules and contracts. `packages/db`: Prisma and Postgres. `packages/config`: hosts and tenants.
+- The docs in `docs/` are the source of truth ([index](docs/README.md)). Read the owning doc before changing a feature, and change it in the same PR.
+
+## Before you write code
+
+1. Find the owning doc: [FRONTEND.md](docs/FRONTEND.md) for pages, [API.md](docs/API.md) for routes, [SECURITY.md](docs/SECURITY.md), [PAYMENTS.md](docs/PAYMENTS.md), [TESTING.md](docs/TESTING.md).
+2. A page or anything a player sees follows [DESIGN.md](docs/DESIGN.md): art first, few words, the Afterclass look, every state designed.
+3. A thing the product will not do is in [NON_GOALS.md](docs/NON_GOALS.md). Changing one takes an ADR in `docs/adr/`.
+
+## Rules that are never bent
+
+- No secrets, credentials or production data anywhere in the repository, including tests, logs and snapshots.
+- The server decides. A page never trusts its own state for a price, a balance, a role or a result; every write is checked again in the API and has a rate limit ([SECURITY.md](docs/SECURITY.md) §15a).
+- Page scripts run only with the per-response nonce ([SECURITY.md](docs/SECURITY.md) §15b). No inline handlers, no third-party script tags.
+- Money follows ADR-0015: real numbers only, no fake scarcity, no paid chance, easy cancel, labeled ads. `pnpm check:copy` reads player-facing copy for it.
+- Payments are decided by Stripe webhooks, never by a redirect or the browser ([PAYMENTS.md](docs/PAYMENTS.md)).
+- No hardcoded campus. No person's real name in the product.
+- Commits and PR text carry no tool or authorship attribution and no co-author trailers ([CONTRIBUTING.md](CONTRIBUTING.md)).
+- Never skip, disable or weaken a test or a check to get green.
+
+## How a change lands
+
+1. Branch from `main`. One thing per branch.
+2. Write the tests [TESTING.md](docs/TESTING.md) asks for. Update the docs in the same PR.
+3. Run what you touched, then the gates:
+   - `pnpm check` (lint, typecheck, unit tests, build)
+   - `pnpm --filter api test:integration` when the database or realtime path changed (needs Postgres and Redis)
+   - `pnpm check:meta`, `check:null`, `check:copy`, `check:docs-index`, `check:migrations`, `check:invariants`
+   - the browser suites when a page changed: `pnpm test:e2e:platform`, `pnpm test:e2e:quad`, `pnpm test:e2e:layout` (the header of each script has the stack recipe)
+4. Open a PR from the template with the commands you ran and their real results. Squash merge once `verify` is green and the branch is up to date.
+5. Merging does not deploy. A deploy is a separate, deliberate step ([DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+
+## Things that bite
+
+- **Stylesheets are global.** Every sheet a player has loaded stays on the page. Give a new sheet its own class prefix; `apps/web/src/stylesheets.test.ts` fails when two sheets style one class.
+- **A new page is walked for fit the day it is added.** A path with a `[part]` needs an entry in `PARTS` in `scripts/e2e-layout.mjs`. Art meant to bleed opts out with `data-layout="free"`.
+- **A new page, route module, env var or metadata route** must be named in `docs/meta/surfaces.json` or the latest review in `docs/meta/null/`; `pnpm check:meta` and `check:null` say which.
+- **Migrations are additive** and checked by `pnpm check:migrations`.
+- **Two hosts, one app.** Anything that builds an address reads the host it was asked on and trusts it only if it is a host we serve (`isTrustedHost`).
+- **A local Redis started from the repo root** writes `dump.rdb` there. It is ignored; never commit it.
+
+## Reporting
+
+Say what you ran and what it printed. If a step was skipped or failed, say so. Never report a result that was not run.
