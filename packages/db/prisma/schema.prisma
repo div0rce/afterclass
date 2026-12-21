@@ -41,6 +41,7 @@ model Tenant {
   dailyPrompts      DailyPrompt[]
   dailyDays         DailyDay[]
   dailyRuns         DailyRun[]
+  drops             Drop[]
 }
 
 model User {
@@ -105,6 +106,7 @@ model User {
   streak            Streak?
   rivalNotices      RivalNotice[]
   sponsorCoupons    SponsorCouponCode[]
+  dropClaims        DropClaim[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -606,6 +608,7 @@ model SponsorPlacement {
 
   sponsor Sponsor             @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
   codes   SponsorCouponCode[]
+  drops   Drop[]
 
   @@index([slot, status, endsAt])
   @@map("sponsor_placements")
@@ -781,6 +784,7 @@ model Item {
 
   creator  User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
   owners   InventoryItem[]
+  drops    Drop[]
   listings MarketListing[]
 
   @@index([status, kind])
@@ -1866,4 +1870,47 @@ model DailyPlay {
   @@id([runId, position])
   @@index([promptId, answerId])
   @@map("daily_plays")
+}
+
+// A drop (docs/DROPS.md): a code at a real place that gives each account of its campus one dated item
+// while its window is open. `code` is printed in public, so it is stored as it is. A drop may point at
+// a sponsor placement whose coupon is offered beside the claim. `ended_at` is set when staff end it early.
+model Drop {
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  code            String    @unique
+  name            String
+  place           String
+  itemId          String    @map("item_id")
+  placementId     String?   @map("placement_id")
+  startsAt        DateTime  @map("starts_at")
+  endsAt          DateTime  @map("ends_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdByUserId String    @map("created_by_user_id")
+  endedAt         DateTime? @map("ended_at")
+  endedByUserId   String?   @map("ended_by_user_id")
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  item      Item              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  placement SponsorPlacement? @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  claims    DropClaim[]
+
+  @@index([tenantId, startsAt])
+  @@map("drops")
+}
+
+// One account's claim of one drop: at most one, for good. Deleted with the account; the item it gave
+// stays in the inventory under that table's own rules.
+model DropClaim {
+  dropId    String   @map("drop_id")
+  userId    String   @map("user_id")
+  tenantId  String   @map("tenant_id")
+  claimedAt DateTime @map("claimed_at")
+
+  drop Drop @relation(fields: [dropId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([dropId, userId])
+  @@index([userId])
+  @@map("drop_claims")
 }

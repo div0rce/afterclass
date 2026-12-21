@@ -448,6 +448,37 @@ try {
     await guestContext.close();
   }
 
+  // ---- Drops: staff make a code and its sticker, a player scans it and claims once ---------------------------
+  await go(staff, `${WEB}/admin/drops`);
+  await staff.getByLabel('Name on the sticker').fill(`Browser drop ${run}`);
+  await staff.getByLabel('Where it is').fill('The table by the door');
+  const given = (await json(staffContext, '/api/v1/staff/drops')).items[0];
+  await staff.getByLabel(/Item it gives/).selectOption(given.id);
+  await staff.getByRole('button', { name: 'Make the code' }).click();
+  const sticker = staff.locator('.dd-drop', { hasText: `Browser drop ${run}` });
+  await sticker.waitFor();
+  const dropMade = (await json(staffContext, '/api/v1/staff/drops')).drops.find((d) => d.name === `Browser drop ${run}`);
+  check('a new drop shows as a sticker with a QR code and its code in letters', (await sticker.locator('svg.ac-qr').count()) === 1 && (await text(sticker.locator('.dd-sticker-letters span'))).replace(/\s/g, '').toLowerCase() === dropMade.code, dropMade.code);
+  await shots(staff, 'desk-drops');
+  // A scan opens a new tab, which is when a visit is counted and its tags come off the address.
+  const scan = await playerContext.newPage();
+  scan.on('pageerror', (err) => errors.push(String(err)));
+  scan.setDefaultTimeout(10000);
+  await go(scan, `${WEB}/d/${dropMade.code}?utm_source=qr&utm_medium=sticker&utm_campaign=${dropMade.code}`);
+  await scan.getByRole('button', { name: 'Claim' }).waitFor();
+  check('the scan page is the item, with one main heading and no tags left in the address', (await scan.locator('.drop-item').count()) === 1 && (await scan.locator('h1').count()) === 1 && !(await until(async () => scan.url(), (u) => !u.includes('utm_'))).includes('utm_'), scan.url());
+  await shots(scan, 'drop-live');
+  await scan.getByRole('button', { name: 'Claim' }).click();
+  await scan.locator('.drop-yours').waitFor();
+  const dropMine = await json(playerContext, `/api/v1/drops/${dropMade.code}`);
+  check('claiming once gives the item, and the page shows the count the server holds', dropMine.mine !== null && dropMine.claimed === 1 && (await text(scan.locator('.drop-stamp span'))) === '1 claimed', JSON.stringify({ mine: dropMine.mine, claimed: dropMine.claimed }));
+  check('a second claim changes nothing', (await playerContext.request.post(`${WEB}/api/v1/drops/${dropMade.code}/claim`, { data: {} })).status() === 200 && (await json(playerContext, `/api/v1/drops/${dropMade.code}`)).claimed === 1);
+  await shots(scan, 'drop-mine');
+  await go(scan, `${WEB}/d/n0tadr0p0000`);
+  await scan.getByRole('heading', { name: 'Not a drop' }).waitFor();
+  check('a code that is not a drop says so and leads on', (await scan.getByRole('link', { name: "See what's on" }).count()) === 1);
+  await scan.close();
+
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   for (const url of [`${WEB}/`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
 

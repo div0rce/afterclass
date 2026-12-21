@@ -1259,6 +1259,34 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "drops",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The spring plan's launch codes: a sticker at a shop or a club table gives a dated item once per account, which is the first thing a new student does off the phone and the first thing a shop can host. Nothing is live until an admin makes a code, so it costs nothing until then; the first weeks read claims per drop and new visitors per sticker against the hit bar on Feb 15.",
+      "evidence": [
+        {
+          "file": "docs/DROPS.md",
+          "has": "One claim per account and drop"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-drops.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/drops-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "drop",
+          "desk.drops"
+        ],
+        "modules": [
+          "makeDropsRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

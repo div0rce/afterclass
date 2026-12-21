@@ -1,0 +1,178 @@
+/* The staff Drops room: each drop is its sticker. The sticker is drawn once and used on screen and on paper. */
+
+.dd-list {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dd-drop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+@media (min-width: 640px) {
+  .dd-drop {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+}
+
+.dd-drop[data-state='ended'] .dd-sticker {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.dd-facts {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.dd-count {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.dd-count strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.dd-where,
+.dd-when {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dd-when {
+  opacity: 0.75;
+}
+
+.dd-picked {
+  width: 96px;
+  height: 96px;
+  align-self: end;
+}
+
+/* ---- The sticker ---------------------------------------------------------------------------------- */
+
+.dd-sticker {
+  --sticker: #ff9d4d;
+  --sticker-ink: #0b0d1c;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: 100%;
+  max-width: 260px;
+  padding: 16px;
+  border: 4px solid var(--sticker-ink);
+  border-radius: 20px;
+  background: var(--sticker);
+  color: var(--sticker-ink);
+  text-align: center;
+  box-shadow: 8px 8px 0 var(--sticker-ink);
+}
+
+.dd-sticker p {
+  margin: 0;
+}
+
+/* The wordmark and the day the drop opens. */
+.dd-sticker-stamp span {
+  text-transform: uppercase;
+}
+
+.dd-sticker-stamp {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.625rem;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.dd-sticker-code {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 4px solid var(--sticker-ink);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.dd-sticker-code .ac-qr {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dd-sticker-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  line-height: 1;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.dd-sticker-how {
+  font-weight: 800;
+}
+
+.dd-sticker-letters {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.dd-sticker-letters span {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.04em;
+}
+
+/* ---- Paper: only the sheet prints, two stickers across, two down ----------------------------------- */
+
+.dd-sheet {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .dd-sheet,
+  .dd-sheet * {
+    visibility: visible;
+  }
+
+  .dd-sheet {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(2, 3.5in);
+    gap: 0.25in;
+    justify-content: center;
+    align-content: start;
+    padding: 0.25in;
+    background: #fff;
+  }
+
+  .dd-sheet .dd-sticker {
+    max-width: none;
+    break-inside: avoid;
+    box-shadow: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

@@ -5,6 +5,7 @@ import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
 import { daily } from './daily.js';
+import { drops } from './drops.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -37,6 +38,7 @@ export function createPlatformRepository(db: Db) {
     ambassadors: ambassadors(db),
     catalogue: catalogue(db),
     daily: daily(db),
+    drops: drops(db),
     decisions: decisions(db),
     economy: economy(db),
     experiments: experiments(db),
@@ -100,3 +102,4 @@ export type {
   DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
   TextSwitches, TextVerdict, VerificationCheck, VerificationStart,
 } from './texts.js';
+export type { DropRow, DropsRepository, NewDrop } from './drops.js';

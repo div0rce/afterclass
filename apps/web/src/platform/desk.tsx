@@ -283,6 +283,7 @@ const DOORS: readonly Door[] = [
   { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'shield', room: 'schools' },
   { key: 'ambassadors', href: '/admin/ambassadors', label: 'Ambassadors', what: 'Applications to be a campus ambassador, and who is one.', icon: 'crown', room: 'ambassadors', admin: true },
   { key: 'sponsors', href: '/admin/sponsors', label: 'Sponsors', what: 'Presented-by lines: write one, approve another admin’s, see the counts.', icon: 'star', room: 'shop', admin: true },
+  { key: 'drops', href: '/admin/drops', label: 'Drops', what: 'Codes on stickers: make one, print it, see who claimed.', icon: 'flag', room: 'drop' },
   { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },
   { key: 'liveops', href: '/admin/liveops', label: 'LiveOps', what: 'The term calendar and what happens on each date.', icon: 'clock', room: 'events' },
   { key: 'money', href: '/admin/money', label: 'Money gates', what: 'What may sell. One admin records evidence, another approves.', icon: 'lock', room: 'plus', admin: true },

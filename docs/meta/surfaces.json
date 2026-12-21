@@ -230,6 +230,16 @@
       "note": "Platform homepage. Signed in, it is also where the what-next card decides (ADR-0021)."
     },
     {
+      "id": "drop",
+      "kind": "page",
+      "route": "/d/[code]",
+      "file": "apps/web/src/app/(platform)/d/[code]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The page a drop's printed code opens: the item, the real claim count, one claim per account, and a sponsor's labelled offer (docs/DROPS.md)."
+    },
+    {
       "id": "daily",
       "kind": "page",
       "route": "/daily",
@@ -326,6 +336,15 @@
       "kind": "page",
       "route": "/admin/sponsors",
       "file": "apps/web/src/app/(platform)/admin/sponsors/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.drops",
+      "kind": "page",
+      "route": "/admin/drops",
+      "file": "apps/web/src/app/(platform)/admin/drops/page.tsx",
       "events": [
         "page_view"
       ]

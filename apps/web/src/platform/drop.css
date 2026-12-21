@@ -1,0 +1,224 @@
+/* apps/web — the page a drop's code opens (drop-*). Art first (docs/DESIGN.md): one stage in the
+   room's orange with the item on a plinth, its date stamp, its name and one key. A sponsor's offer sits
+   under the stage and is labelled. Type comes in four sizes; gaps are multiples of 4. */
+
+.drop {
+  --shade: color-mix(in srgb, var(--room) 58%, #000);
+
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.drop > * {
+  width: min(100%, 560px);
+}
+
+.drop-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  padding: clamp(20px, 4vw, 40px);
+  border-radius: clamp(18px, 2.4vw, 32px);
+  background: var(--room);
+  color: var(--room-ink);
+  text-align: center;
+  overflow: hidden;
+}
+
+.drop-stage :focus-visible {
+  outline-color: var(--room-ink);
+}
+
+.drop-stage[data-state='ended'],
+.drop-stage[data-state='upcoming'],
+.drop-stage[data-state='none'] {
+  background: var(--deck-2);
+  color: var(--paper);
+}
+
+/* The stamp: the date this item carries for good, and how many accounts hold one. */
+.drop-stamp {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  width: 100%;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+/* The plinth: an ink block the item stands on, lit from the upper left. */
+.drop-plinth {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(72%, 280px);
+  aspect-ratio: 1;
+  margin: 8px 12px 20px 0;
+  border-radius: 24px;
+  background: var(--ink);
+  box-shadow: 12px 12px 0 var(--shade);
+}
+
+.drop-stage[data-state='ended'] .drop-plinth,
+.drop-stage[data-state='upcoming'] .drop-plinth,
+.drop-stage[data-state='none'] .drop-plinth {
+  box-shadow: 12px 12px 0 var(--night);
+}
+
+.drop-item {
+  display: grid;
+  width: 72%;
+  aspect-ratio: 1;
+}
+
+.drop-stage[data-state='ended'] .drop-item,
+.drop-stage[data-state='upcoming'] .drop-item {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.drop-missing {
+  color: var(--dim);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 6rem;
+  line-height: 1;
+}
+
+.drop-yours {
+  position: absolute;
+  right: -20px;
+  bottom: 16px;
+  padding: 8px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  text-transform: uppercase;
+  transform: rotate(-8deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drop-stage[data-state='live'] .drop-item {
+    animation: drop-float 2.8s ease-in-out infinite;
+  }
+
+  .drop-yours {
+    animation: drop-stamp 320ms cubic-bezier(0.2, 0.9, 0.3, 1.5) both;
+  }
+}
+
+@keyframes drop-float {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes drop-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-8deg) scale(2.2);
+  }
+}
+
+.drop .drop-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  /* Ten letters fit a line on a phone. A longer word shrinks the name; it never breaks mid-word. */
+  font-size: calc(clamp(2rem, 9vw, 3.5rem) * min(1, 10 / var(--longest, 1)));
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.drop-line {
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.drop-status {
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.drop-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 0 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--room-ink);
+  color: #fff;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 0 var(--shade);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.drop-key:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--shade);
+}
+
+.drop-key:active {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.drop-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* The way on from a drop that cannot be claimed: quieter than a claim, still a full-size target. */
+.drop-key--quiet {
+  min-height: 48px;
+  padding: 0 24px;
+  border: 2px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+.drop-key--quiet:hover,
+.drop-key--quiet:active {
+  transform: none;
+  box-shadow: none;
+  background: rgb(255 255 255 / 0.12);
+}
+
+/* ---- A sponsor's offer, under the stage and labelled ---------------------------------------------- */
+
+.drop-offer {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.drop-code strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+}
