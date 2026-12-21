@@ -250,6 +250,16 @@
       "note": "The daily game: today's five prompts, the result, yesterday's answer counts and boards (docs/DAILY.md). Shut until the game is released."
     },
     {
+      "id": "feed",
+      "kind": "page",
+      "route": "/feed",
+      "file": "apps/web/src/app/(platform)/feed/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, ending at \"You're caught up\" (docs/FEED.md)."
+    },
+    {
       "id": "rps",
       "kind": "page",
       "route": "/rps",

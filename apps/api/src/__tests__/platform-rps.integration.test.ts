@@ -156,6 +156,10 @@ describe('a tournament', () => {
     }
     // Each played match counts as a play of RPS for both players.
     expect((await platformRepo.progress.gamesPlayed(x.userId)).find((g) => g.gameId === 'rps')).toBeDefined();
+    // Each knockout is recorded for the feed once: the winner, the player knocked out, and the round (docs/FEED.md §2).
+    const knockouts = await prisma.feedEvent.findMany({ where: { kind: 'knockout.rps' }, orderBy: { round: 'asc' }, select: { round: true, actorUserId: true, subjectUserId: true } });
+    expect(knockouts.map((k) => k.round)).toEqual([1, 1, 2]);
+    expect(knockouts[2]).toEqual({ round: 2, actorUserId: x.userId, subjectUserId: y.userId });
   });
 
   it('never stores a move before both players commit, and refuses a reveal that does not match', async () => {

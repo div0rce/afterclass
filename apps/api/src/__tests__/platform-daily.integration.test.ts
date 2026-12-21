@@ -202,6 +202,8 @@ describe('playing a day', () => {
     const streak = await call<{ current: number; todayScore: number }>(world, ana, 'GET', '/api/v1/streak');
     expect(streak.body).toMatchObject({ current: 1, todayScore: 1 });
     expect(await prisma.gameDay.findMany({ where: { userId: ana.userId, gameId: 'daily' }, select: { score: true } })).toEqual([{ score: 1 }]);
+    // The campus reads that she finished, once (docs/FEED.md §2).
+    expect(await prisma.feedEvent.findMany({ where: { kind: 'daily.finished' }, select: { actorUserId: true } })).toEqual([{ actorUserId: ana.userId }]);
     expect((await call(world, ana, 'POST', '/api/v1/daily/shared')).status).toBe(204);
     const counters = await prisma.dailyCounter.findMany({ where: { metric: 'daily' }, orderBy: { key: 'asc' } });
     expect(counters.map((c) => [c.key, c.n])).toEqual([['finished', 1], ['shared', 1], ['started', 1]]);

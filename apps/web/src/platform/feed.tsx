@@ -1,0 +1,208 @@
+'use client';
+
+// apps/web — the feed (docs/FEED.md): what the campus did since you last looked. Art first
+// (docs/DESIGN.md): every card is one stage in the color of the game it is about, led by the players'
+// own avatars or the item, with one line under it. The feed is public to a campus; a card names
+// players by handle. The last card says you are caught up, which is true: reaching it is what moves
+// the start of the next catch-up.
+import './feed.css';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import type { feed, platform } from '@quad/core';
+import { api, useApi } from './api';
+import { campusOf } from './daily';
+import { Avatar, ItemArt, Sprite } from './pixels';
+import { usePlayer } from './player';
+import type { RoomKey } from './rooms';
+import { Gate, roomStyle } from './ui';
+
+/** "@ana, @ben and 4 more": the people a card names, and how many it does not. `count` is everyone. */
+export function namesLine(people: readonly Pick<platform.PlayerCard, 'handle'>[], count: number): string {
+  const names = people.map((p) => `@${p.handle}`);
+  const more = Math.max(0, count - names.length);
+  if (more > 0) return `${names.join(', ')} and ${more.toLocaleString('en-US')} more`;
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** How long ago, in the fewest words: "now", "5m", "3h", "2d". */
+export function ago(iso: string, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / (60 * 24))}d`;
+}
+
+/** The one line under a card's art. */
+export function lineOf(card: Exclude<feed.FeedCard, feed.TodayCard>): string {
+  if (card.kind === 'knockout.rps') return `@${card.winner.handle} knocked out @${card.loser.handle} in round ${card.round}`;
+  if (card.kind === 'drop.claimed') return `${namesLine(card.people, card.count)} found ${card.drop.name}`;
+  return `${namesLine(card.people, card.count)} finished the daily five`;
+}
+
+/** The room a card borrows its color from, and where tapping it goes. */
+export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: RoomKey; readonly href: string }>> = {
+  today: { room: 'daily', href: '/daily' },
+  'daily.finished': { room: 'daily', href: '/daily' },
+  'drop.claimed': { room: 'drop', href: '/locker' },
+  'knockout.rps': { room: 'rps', href: '/rps' },
+};
+
+function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
+  const href = card.daily === 'off' ? '/' : campus ? `/daily?campus=${campus}` : '/daily';
+  return (
+    <article className="fd-card fd-today" data-state={card.daily} style={roomStyle('daily')}>
+      <div className="fd-art" aria-hidden="true">
+        <ol className="fd-five">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <li key={i} />
+          ))}
+        </ol>
+        {card.daily === 'done' ? (
+          <span className="fd-stamp">Done</span>
+        ) : null}
+      </div>
+      {card.streak > 0 ? (
+        <p className="fd-big">
+          Day {card.streak.toLocaleString('en-US')}
+        </p>
+      ) : null}
+      <h2 className="fd-line">{card.daily === 'done' ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
+      {card.daily === 'done' ? null : (
+        <Link className="fd-key" href={href}>
+          {card.daily === 'open' ? 'Play' : 'Open the arcade'}
+        </Link>
+      )}
+    </article>
+  );
+}
+
+function People({ people, count }: { readonly people: readonly platform.PlayerCard[]; readonly count: number }): ReactElement {
+  const more = count - people.length;
+  return (
+    <div className="fd-people">
+      {people.map((p) => (
+        <Avatar key={p.handle} card={p} size={96} />
+      ))}
+      {more > 0 ? <span className="fd-more">+{more.toLocaleString('en-US')}</span> : null}
+    </div>
+  );
+}
+
+function Card({ card, now, campus }: { readonly card: Exclude<feed.FeedCard, feed.TodayCard>; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus: string | null }): ReactElement {
+  const { room } = ROOM_OF[card.kind];
+  const href = campus && card.kind === 'daily.finished' ? `${ROOM_OF[card.kind].href}?campus=${campus}` : ROOM_OF[card.kind].href;
+  return (
+    <article className="fd-card" data-kind={card.kind} data-close={card.closeness} style={roomStyle(room)}>
+      <div className="fd-art" aria-hidden="true">
+        {card.kind === 'knockout.rps' ? (
+          <div className="fd-versus">
+            <Avatar card={card.winner} size={128} />
+            <span className="fd-out">
+              <Avatar card={card.loser} size={96} />
+              <span className="fd-stamp">Out</span>
+            </span>
+          </div>
+        ) : null}
+        {card.kind === 'drop.claimed' ? (
+          <div className="fd-found">
+            {card.drop.item ? (
+              <span className="fd-plinth">
+                <ItemArt art={card.drop.item.art} />
+              </span>
+            ) : null}
+            <People people={card.people} count={card.count} />
+          </div>
+        ) : null}
+        {card.kind === 'daily.finished' ? <People people={card.people} count={card.count} /> : null}
+      </div>
+      <h2 className="fd-line">
+        <Link href={href}>{lineOf(card)}</Link>
+      </h2>
+      <p className="fd-when">
+        <time dateTime={card.at}>{ago(card.at, now)}</time>
+      </p>
+    </article>
+  );
+}
+
+/** The end of the catch-up. Seeing it is what "caught up" means, so that is when the server is told. */
+function CaughtUp({ signedIn, quiet, until }: { readonly signedIn: boolean; readonly quiet: boolean; /** The end of what this feed covered. */ readonly until: string }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !signedIn) return;
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      void api('POST', '/api/v1/feed/seen', { until });
+    }, { threshold: 0.6 });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [signedIn, until]);
+  return (
+    <section ref={ref} className="fd-card fd-end" style={roomStyle('feed')}>
+      <div className="fd-art" aria-hidden="true">
+        <Sprite name="check" size="100%" />
+      </div>
+      <h2 className="fd-line">{quiet ? 'Nothing new yet.' : "You're caught up."}</h2>
+    </section>
+  );
+}
+
+function HideMe({ hidden }: { readonly hidden: boolean }): ReactElement {
+  const [on, setOn] = useState(hidden);
+  const [busy, setBusy] = useState(false);
+  const flip = async (): Promise<void> => {
+    setBusy(true);
+    const res = await api<feed.FeedPrefs>('PUT', '/api/v1/feed/me', { hidden: !on });
+    setBusy(false);
+    if (res.ok && res.data) setOn(res.data.hidden);
+  };
+  return (
+    <button type="button" className="fd-hide" role="switch" aria-checked={on} disabled={busy} onClick={() => void flip()}>
+      <span className="fd-knob" aria-hidden="true" />
+      Hide me from the feed
+    </button>
+  );
+}
+
+/** One reader's feed. It is mounted afresh when the reader changes, so nothing of the last one is left on screen. */
+function Reading({ signedIn, campus }: { readonly signedIn: boolean; readonly campus: string | null }): ReactElement {
+  const loaded = useApi<feed.FeedResponse>(`/api/v1/feed${!signedIn && campus ? `?campus=${campus}` : ''}`);
+  const [now] = useState(() => Date.now());
+  const data = loaded.data ?? null;
+  const visitor = signedIn ? null : campus;
+  return (
+    // A visitor whose link names no campus has no feed to read: there is no default campus.
+    <Gate loading={loaded.data === undefined && loaded.status !== 404} error={loaded.status === 404 ? '' : loaded.error} signedOut={!signedIn && loaded.status === 404}>
+      {data ? (
+        <>
+          {data.cards.map((card) => (card.kind === 'today' ? <Today key={card.id} card={card} campus={visitor} /> : <Card key={card.id} card={card} now={now} campus={visitor} />))}
+          <CaughtUp signedIn={signedIn} quiet={data.cards.length <= 1} until={data.until} />
+          {data.hidden === null ? null : <HideMe hidden={data.hidden} />}
+        </>
+      ) : null}
+    </Gate>
+  );
+}
+
+export function FeedRoom(): ReactElement {
+  const { player } = usePlayer();
+  const campus = campusOf(useSearchParams().toString());
+  return (
+    <div className="ac-room fd" style={roomStyle('feed')}>
+      <h1 className="ac-sr">Feed</h1>
+      {/* Wait until we know who is looking, so a signed-in player never sees a visitor's feed flash by. */}
+      {player === undefined ? (
+        <Gate loading error="">
+          {null}
+        </Gate>
+      ) : (
+        <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} />
+      )}
+    </div>
+  );
+}
