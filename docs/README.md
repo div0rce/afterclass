@@ -37,6 +37,7 @@ The games and the player-facing systems around them.
 - [ECONOMY.md](ECONOMY.md): The Ticket Economy
 - [EVENTS.md](EVENTS.md): Events
 - [RPS.md](RPS.md): RPS (brackets, spectating, free predictions)
+- [DROPS.md](DROPS.md): Drops (a code on a sticker, one claim per account, a dated item)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
