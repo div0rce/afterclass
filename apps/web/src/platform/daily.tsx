@@ -12,7 +12,7 @@ import { useSearchParams } from 'next/navigation';
 import { daily } from '@quad/core';
 import { api, useApi } from './api';
 import { usePlayer } from './player';
-import { DailyScene } from './daily-art';
+import { AskScene, DailyScene } from './daily-art';
 import { Gate, Notice, Pills, Section, SignInLink, Tickets, roomStyle } from './ui';
 
 type State = daily.DailyState;
@@ -113,8 +113,11 @@ function PromptCard({ prompt, busy, onAnswer }: { readonly prompt: daily.DailyPr
           {left}
         </span>
       </div>
-      {prompt.kind === 'opinion' ? <p className="daily-tag">Opinion</p> : null}
-      <h2 className="daily-prompt">{prompt.text}</h2>
+      <div className="daily-ask">
+        {prompt.kind === 'opinion' ? <p className="daily-tag">Opinion</p> : null}
+        <h2 className="daily-prompt">{prompt.text}</h2>
+      </div>
+      {/* The answer box is the player's speech bubble: its tail points at them in the crowd below. */}
       <div className="daily-entry">
         <label className="ac-sr" htmlFor="daily-answer">
           Your answer
@@ -140,6 +143,7 @@ function PromptCard({ prompt, busy, onAnswer }: { readonly prompt: daily.DailyPr
           Lock in
         </button>
       </div>
+      <AskScene />
     </form>
   );
 }
@@ -191,6 +195,8 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
             </li>
           ))}
         </ol>
+        <DailyScene />
+        <div className="daily-front">
         <p className="daily-place">
           {placed ? (
             <>
@@ -232,6 +238,7 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
             ) : null}
           </div>
         )}
+        </div>
       </section>
       <ol className="daily-answers">
         {result.answers.map((a) => (
@@ -461,10 +468,11 @@ export function DailyRoom(): ReactElement {
                     Next prompt
                   </button>
                 </div>
+                <AskScene />
               </section>
             ) : null}
             {state.status === 'done' ? <Result state={state} campusSlug={campusSlug} onShared={() => void api('POST', '/api/v1/daily/shared')} /> : null}
-            {player ? <Yesterday /> : null}
+            {player && state.status !== 'playing' ? <Yesterday /> : null}
           </>
         )}
       </Gate>
