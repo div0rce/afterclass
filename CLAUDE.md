@@ -43,7 +43,7 @@ Afterclass is a campus arcade: one account, a new game every week. Quad (a share
 - **Stylesheets are global.** Every sheet a player has loaded stays on the page. Give a new sheet its own class prefix; `apps/web/src/stylesheets.test.ts` fails when two sheets style one class.
 - **A new page is walked for fit the day it is added.** A path with a `[part]` needs an entry in `PARTS` in `scripts/e2e-layout.mjs`. Art meant to bleed opts out with `data-layout="free"`.
 - **A new page, route module, env var or metadata route** must be named in `docs/meta/surfaces.json` or the latest review in `docs/meta/null/`; `pnpm check:meta` and `check:null` say which.
-- **Migrations are additive** and checked by `pnpm check:migrations`.
+- **Migrations are additive** and checked by `pnpm check:migrations`. Number a new one after the newest on `main`, and renumber it if `main` gains one first.
 - **Two hosts, one app.** Anything that builds an address reads the host it was asked on and trusts it only if it is a host we serve (`isTrustedHost`).
 - **A local Redis started from the repo root** writes `dump.rdb` there. It is ignored; never commit it.
 
