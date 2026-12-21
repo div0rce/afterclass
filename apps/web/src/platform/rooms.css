@@ -93,7 +93,20 @@
   }
 
   .ac-bar-mark {
-    font-size: clamp(0.9rem, 3.9vw, 1.3rem);
+    font-size: clamp(0.7rem, 3.2vw, 1.3rem);
+  }
+
+  /* Signed in, four things share the row with the name: they close up so the whole name still shows. */
+  .ac-bar {
+    column-gap: 8px;
+  }
+
+  .ac-bar-end {
+    gap: 5px;
+  }
+
+  .ac-bar-tix {
+    padding: 0 10px;
   }
 }
 
@@ -735,6 +748,13 @@ textarea.ac-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Beside a tag the name is the part that shortens; the tag stays whole. */
+.ac-player-name > :not(.ac-tag) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ac-player-sub {

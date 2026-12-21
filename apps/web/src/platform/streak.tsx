@@ -37,7 +37,7 @@ function UntilMidnight({ endsAt, onEnd, seconds = true }: { readonly endsAt: str
   }, [t.done, onEnd]);
   const hours = t.days * 24 + t.hours;
   return (
-    <time className="st-clock" dateTime={endsAt} aria-label={`${hours} hours ${t.minutes} minutes left today`}>
+    <time className="sk-clock" dateTime={endsAt} aria-label={`${hours} hours ${t.minutes} minutes left today`}>
       {hours}h {pad(t.minutes)}m{seconds ? <span aria-hidden="true"> {pad(t.seconds)}s</span> : null}
     </time>
   );
@@ -55,9 +55,9 @@ function standing(s: platform.StreakResponse): string {
 
 function Freezes({ held, max }: { readonly held: number; readonly max: number }): ReactElement {
   return (
-    <span className="st-freezes" aria-label={`${held} of ${max} freezes held`}>
+    <span className="sk-freezes" aria-label={`${held} of ${max} freezes held`}>
       {Array.from({ length: max }, (_, i) => (
-        <span key={i} className={i < held ? 'st-pip st-pip--on' : 'st-pip'} aria-hidden="true">
+        <span key={i} className={i < held ? 'sk-pip sk-pip--on' : 'sk-pip'} aria-hidden="true">
           <Sprite name="snow" size={16} />
         </span>
       ))}
@@ -67,15 +67,15 @@ function Freezes({ held, max }: { readonly held: number; readonly max: number })
 
 function Dailies({ s }: { readonly s: platform.StreakResponse }): ReactElement {
   return (
-    <ul className="st-dailies">
+    <ul className="sk-dailies">
       {s.dailies.map((d) => (
-        <li key={d.id} className={d.done ? 'st-daily st-daily--done' : 'st-daily'}>
-          <span className="st-daily-check" aria-hidden="true">
+        <li key={d.id} className={d.done ? 'sk-daily sk-daily--done' : 'sk-daily'}>
+          <span className="sk-daily-check" aria-hidden="true">
             {d.done ? <Sprite name="check" size={16} /> : null}
           </span>
-          <span className="st-daily-text">
+          <span className="sk-daily-text">
             <span>{d.label}</span>
-            <span className="st-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.progress} of ${d.goal}`}>
+            <span className="sk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.progress} of ${d.goal}`}>
               <span style={{ width: `${(100 * d.progress) / d.goal}%` }} />
             </span>
             <span className="ac-dim ac-small">
@@ -95,26 +95,26 @@ export function StreakCard(): ReactElement | null {
   const s = streak.data;
   if (!s) return null;
   return (
-    <section className="ac-card st-card" aria-labelledby="st-title">
+    <section className="ac-card sk-card" aria-labelledby="sk-title">
       <SurfaceView id="card.streak" />
-      <div className="st-head">
-        <span className={s.current > 0 ? 'st-flame st-flame--lit' : 'st-flame'} aria-hidden="true">
+      <div className="sk-head">
+        <span className={s.current > 0 ? 'sk-flame sk-flame--lit' : 'sk-flame'} aria-hidden="true">
           <Sprite name="flame" size={40} />
         </span>
         <div>
-          <h2 id="st-title" className="st-count">
+          <h2 id="sk-title" className="sk-count">
             {s.current} {s.current === 1 ? 'day' : 'days'}
           </h2>
           <p className="ac-dim ac-small">Streak · best {s.best}</p>
         </div>
-        <div className="st-held">
+        <div className="sk-held">
           <Freezes held={s.freezes} max={s.maxFreezes} />
           <Link className="ac-dim ac-small" href="/shop#freezes">
             {s.freezes < s.maxFreezes ? 'Get a freeze' : 'Freezes full'}
           </Link>
         </div>
       </div>
-      <p className="st-standing">{standing(s)}</p>
+      <p className="sk-standing">{standing(s)}</p>
       {/* The freeze rule stands beside the freezes, never folded away: they are spent without asking. */}
       <p className="ac-dim ac-small">{s.freezeRule}</p>
       {s.comebackDue ? (
@@ -122,14 +122,14 @@ export function StreakCard(): ReactElement | null {
           Welcome back. Your first play today pays <Tickets amount={s.comebackTickets} />.
         </Notice>
       ) : null}
-      <div className="st-today">
+      <div className="sk-today">
         <h3>Today&apos;s dailies</h3>
         <span className="ac-dim ac-small">
           Ends in <UntilMidnight endsAt={s.endsAt} onEnd={streak.reload} />
         </span>
       </div>
       <Dailies s={s} />
-      <details className="st-rules">
+      <details className="sk-rules">
         <summary>All the rules</summary>
         <ul>
           {s.rules.map((r) => (
@@ -189,11 +189,11 @@ export function StreakFlame(): ReactElement | null {
   if (!s) return null;
   const on = s.current > 0;
   return (
-    <Link className={on ? 'st-top st-top--lit' : 'st-top'} href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
+    <Link className={on ? 'sk-top sk-top--lit' : 'sk-top'} href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
       <svg width="28" height="33" viewBox="0 0 11 13" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
         <path d={runs(on ? FLAME : FLAME_EDGE, (ch) => ch === '#')} fill="currentColor" />
       </svg>
-      <span className="st-top-n" aria-hidden="true">
+      <span className="sk-top-n" aria-hidden="true">
         {s.current}
       </span>
     </Link>
@@ -224,18 +224,18 @@ export function FreezeOffer({ onBought }: { readonly onBought: () => void }): Re
   }
 
   return (
-    <div id="freezes" className="ac-card st-offer">
-      <span className="st-offer-art" aria-hidden="true">
+    <div id="freezes" className="ac-card sk-offer">
+      <span className="sk-offer-art" aria-hidden="true">
         <Sprite name="snow" size={44} />
       </span>
-      <div className="st-offer-text">
+      <div className="sk-offer-text">
         <h3>Streak freeze</h3>
         <p className="ac-dim ac-small">
           Covers one missed day, used automatically on your next play. Hold up to {s.maxFreezes}. A long streak earns them too. Tickets only, never money.
         </p>
         <Freezes held={s.freezes} max={s.maxFreezes} />
       </div>
-      <div className="st-offer-buy">
+      <div className="sk-offer-buy">
         {full ? (
           <span className="ac-dim ac-small">You hold {s.maxFreezes}, the most.</span>
         ) : confirming ? (

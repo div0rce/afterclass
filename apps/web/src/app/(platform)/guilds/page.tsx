@@ -190,7 +190,7 @@ export default function GuildsPage(): ReactElement {
                         <GuildEmblem emblem={guild.emblem} size={44} />
                         <span className="ac-player-text">
                           <span className="ac-player-name">
-                            {guild.name}
+                            <span>{guild.name}</span>
                             {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
                           </span>
                           <span className="ac-player-sub">

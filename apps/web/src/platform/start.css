@@ -186,6 +186,8 @@
   gap: 6px;
   /* Two lines held open, so nothing below jumps as the message changes. */
   min-height: 2.6em;
+  /* A 24-letter name with no spaces still breaks inside the screen. */
+  overflow-wrap: anywhere;
 }
 
 .st-hint .ac-sprite {
