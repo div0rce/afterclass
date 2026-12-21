@@ -105,4 +105,4 @@ export type {
   TextSwitches, TextVerdict, VerificationCheck, VerificationStart,
 } from './texts.js';
 export type { DropRow, DropsRepository, NewDrop } from './drops.js';
-export type { FeedEventRow, FeedRepository, NewFeedEvent } from './feed.js';
+export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';

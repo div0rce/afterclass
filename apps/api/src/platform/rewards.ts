@@ -136,6 +136,11 @@ export interface RewardsConfig {
     /** Hours before the same two players can be paired again. */
     readonly duoRepeatHours: number;
   };
+  /** The feed's endless mix (docs/FEED.md §7). */
+  readonly feed: {
+    /** The campus day learning turns on for half of players, as a number: 20270201. Zero: the starting table for everyone. */
+    readonly learnFrom: number;
+  };
 }
 
 export const DEFAULT_REWARDS: RewardsConfig = {
@@ -201,6 +206,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   },
   schools: { reviewThreshold: 100 },
   pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
+  feed: { learnFrom: 20270201 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -228,6 +234,15 @@ function overlay<T>(base: T, patch: unknown): T {
   return out as T;
 }
 
+/** `feed.learnFrom` as given: 0 (never) or a real calendar day written YYYYMMDD. Anything else is null. */
+function learnDay(raw: unknown): number | null {
+  if (raw === 0) return 0;
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 20000101 || raw > 99991231) return null;
+  const [y, m, d] = [Math.floor(raw / 10000), Math.floor(raw / 100) % 100, raw % 100];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? raw : null;
+}
+
 export function mergeRewards(patch: unknown): RewardsConfig {
   const merged = overlay(DEFAULT_REWARDS, patch);
   return {
@@ -250,6 +265,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     schools: { reviewThreshold: Math.max(1, merged.schools.reviewThreshold) },
     // A wait of zero would time everyone out at once; more than 50 suggestions is a directory, not a suggestion.
     pairing: { ...merged.pairing, suggestions: Math.min(50, merged.pairing.suggestions), duoWaitSeconds: Math.max(10, merged.pairing.duoWaitSeconds) },
+    // A day, not an amount: the overlay's ceiling for amounts would refuse every real date.
+    feed: { learnFrom: learnDay(isRecord(patch) && isRecord(patch['feed']) ? patch['feed']['learnFrom'] : undefined) ?? DEFAULT_REWARDS.feed.learnFrom },
   };
 }
 

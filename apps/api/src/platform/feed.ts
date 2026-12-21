@@ -21,16 +21,57 @@ const READ_LIMIT = 500;
 const asEvent = (row: FeedEventRow): rules.FeedEvent | null =>
   rules.isKind(row.kind) ? { id: row.id, kind: row.kind, at: row.at, actorId: row.actorUserId, subjectId: row.subjectUserId, ref: row.ref } : null;
 
+export const asFeedEvent = asEvent;
+
+/** Who the reader is to everyone else: their friends and the players in their guild. */
+export async function readerOf(platform: Platform, userId: string | null, tenantId: string): Promise<rules.Reader> {
+  if (userId === null) return rules.STRANGER;
+  const [friends, crew] = await Promise.all([platform.repo.social.friendIds(tenantId, userId), platform.repo.feed.crewOf(userId)]);
+  return { userId, friends: new Set(friends), crew: new Set(crew) };
+}
+
+/** The cards for folded news, in the folds' order. A fold whose people or drop are gone gives no card. */
+export async function newsCards(platform: Platform, tenantId: string, folds: readonly rules.Fold[], byId: ReadonlyMap<string, FeedEventRow>): Promise<rules.NewsCard[]> {
+  const { repo } = platform;
+  const people = new Set<string>();
+  for (const f of folds) for (const e of f.events.slice(0, f.kind === 'knockout.rps' ? 1 : rules.NAMED_MAX)) {
+    people.add(e.actorId);
+    if (e.subjectId) people.add(e.subjectId);
+  }
+  const cards = await repo.accounts.cards([...people]);
+  // The feed names players by handle only (ADR-0030): a display name can be a real name, so it is never sent.
+  const card = (id: string): contracts.PlayerCard | null => {
+    const row = cards.get(id);
+    return row ? toCard({ ...row, displayName: null }) : null;
+  };
+  const out: rules.NewsCard[] = [];
+  for (const f of folds) {
+    const newest = f.events[0] as rules.FeedEvent;
+    const base = { id: `${f.kind}:${f.ref}:${f.closeness}:${newest.id}`, at: f.at.toISOString(), closeness: f.closeness };
+    if (f.kind === 'knockout.rps') {
+      const winner = card(newest.actorId);
+      const loser = newest.subjectId ? card(newest.subjectId) : null;
+      if (winner && loser) out.push({ ...base, kind: f.kind, winner, loser, round: byId.get(newest.id)?.round ?? 1 });
+      continue;
+    }
+    const named = f.events.slice(0, rules.NAMED_MAX).flatMap((e) => card(e.actorId) ?? []);
+    if (named.length === 0) continue;
+    if (f.kind === 'daily.finished') {
+      out.push({ ...base, kind: f.kind, day: f.ref, people: named, count: f.events.length });
+    } else {
+      const drop = await repo.drops.byId(tenantId, f.ref);
+      if (!drop) continue;
+      const item = await repo.economy.getItem(drop.itemId);
+      out.push({ ...base, kind: f.kind, drop: { name: drop.name, item: item ? { name: item.name, art: item.art as art.ItemArt } : null }, people: named, count: f.events.length });
+    }
+  }
+  return out;
+}
+
 export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
   const read = { preHandler: platform.limit('feed', 120, 60) };
   const write = { preHandler: platform.limit('feed-write', 60, 60) };
-
-  async function readerOf(userId: string | null, tenantId: string): Promise<rules.Reader> {
-    if (userId === null) return rules.STRANGER;
-    const [friends, crew] = await Promise.all([repo.social.friendIds(tenantId, userId), repo.feed.crewOf(userId)]);
-    return { userId, friends: new Set(friends), crew: new Set(crew) };
-  }
 
   async function today(tenantId: string, userId: string | null, now: Date): Promise<rules.TodayCard> {
     const day = contracts.localDay(now, campusZone(tenantId));
@@ -53,51 +94,18 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
       const from = rules.since(prefs?.seenAt ?? null, now);
       const [rows, reader, first] = await Promise.all([
         repo.feed.recent({ tenantId, since: from, until: now, readerId: userId, limit: READ_LIMIT, dropDelayMs: rules.DROP_DELAY_MS }),
-        readerOf(userId, tenantId),
+        readerOf(platform, userId, tenantId),
         today(tenantId, userId, now),
       ]);
       const byId = new Map(rows.map((r) => [r.id, r]));
       const folds = rules.catchUp(rows.flatMap((r) => asEvent(r) ?? []), reader, now);
 
-      const people = new Set<string>();
-      for (const f of folds) for (const e of f.events.slice(0, f.kind === 'knockout.rps' ? 1 : rules.NAMED_MAX)) {
-        people.add(e.actorId);
-        if (e.subjectId) people.add(e.subjectId);
-      }
-      const cards = await repo.accounts.cards([...people]);
-      // The feed names players by handle only (ADR-0030): a display name can be a real name, so it is never sent.
-      const card = (id: string): contracts.PlayerCard | null => {
-        const row = cards.get(id);
-        if (!row) return null;
-        return toCard({ ...row, displayName: null });
-      };
-
-      const out: rules.FeedCard[] = [first];
-      for (const f of folds) {
-        const newest = f.events[0] as rules.FeedEvent;
-        const base = { id: `${f.kind}:${f.ref}:${f.closeness}:${newest.id}`, at: f.at.toISOString(), closeness: f.closeness };
-        if (f.kind === 'knockout.rps') {
-          const winner = card(newest.actorId);
-          const loser = newest.subjectId ? card(newest.subjectId) : null;
-          if (winner && loser) out.push({ ...base, kind: f.kind, winner, loser, round: byId.get(newest.id)?.round ?? 1 });
-          continue;
-        }
-        const named = f.events.slice(0, rules.NAMED_MAX).flatMap((e) => card(e.actorId) ?? []);
-        if (named.length === 0) continue;
-        if (f.kind === 'daily.finished') {
-          out.push({ ...base, kind: f.kind, day: f.ref, people: named, count: f.events.length });
-        } else {
-          const drop = await repo.drops.byId(tenantId, f.ref);
-          if (!drop) continue;
-          const item = await repo.economy.getItem(drop.itemId);
-          out.push({ ...base, kind: f.kind, drop: { name: drop.name, item: item ? { name: item.name, art: item.art as art.ItemArt } : null }, people: named, count: f.events.length });
-        }
-      }
+      const out: rules.FeedCard[] = [first, ...(await newsCards(platform, tenantId, folds, byId))];
       if (userId === null || !(await repo.accounts.isSynthetic(userId))) {
         await repo.growth.count(contracts.localDay(now, campusZone(tenantId)), tenantId, FEED_METRIC, 'opened').catch((err: unknown) => platform.warn('a feed counter failed', err));
       }
       noStore(reply);
-      return reply.send({ cards: out, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null } satisfies rules.FeedResponse);
+      return reply.send({ cards: out, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null, tailor: prefs ? prefs.tailor : null } satisfies rules.FeedResponse);
     });
 
     // The reader reached "You're caught up": the next catch-up starts here.
@@ -115,13 +123,19 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
     });
 
     // "Hide me from the feed": on, no card on anyone's feed names this player. They are still counted and ranked.
+    // "Don't tailor my feed": off, the mix below the line reads the campus's counts and not this player's.
     app.put('/api/v1/feed/me', write, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      const hidden = body(request)['hidden'];
-      if (typeof hidden !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'hidden is true or false.');
-      await repo.feed.setHidden(account.userId, hidden);
-      return reply.send({ hidden } satisfies rules.FeedPrefs);
+      const { hidden, tailor } = body(request);
+      const bad = (v: unknown): boolean => v !== undefined && typeof v !== 'boolean';
+      if (bad(hidden) || bad(tailor) || (hidden === undefined && tailor === undefined)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', 'hidden and tailor are each true or false.');
+      }
+      if (typeof hidden === 'boolean') await repo.feed.setHidden(account.userId, hidden);
+      if (typeof tailor === 'boolean') await repo.feed.setTailor(account.userId, tailor);
+      const now = await repo.feed.prefs(account.userId);
+      return reply.send({ hidden: now.hidden, tailor: now.tailor } satisfies rules.FeedPrefs);
     });
   };
 }

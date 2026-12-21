@@ -1,0 +1,264 @@
+// apps/api — the feed's endless mix (docs/FEED.md §7): the cards below "You're caught up".
+//
+//   GET  /api/v1/feed/mix            the next cards for the signed-in player's campus day. `?from=<slot>`
+//                                    carries on from a slot; without it the mix starts at the first card
+//                                    of today the player has not seen.
+//   POST /api/v1/feed/mix/:id        what the player did with one card: time on screen, done, "show less".
+//   POST /api/v1/feed/reset          "Reset my feed": every "show less" is lifted.
+//
+// A slot of a player's campus day is filled once and stored, so a page that loads again gets the same
+// cards and nothing is reshuffled. Which kind fills a slot is `pickSlot` in @quad/core; this file reads
+// the facts it decides from and builds the card. Every card is something that exists now: a board the
+// player is on, a guild with a seat, news that happened. When nothing is left the mix says so.
+import type { FastifyPluginAsync } from 'fastify';
+import { cooldown, feed as rules, platform as contracts } from '@quad/core';
+import { campusOffers, currentGame } from '@quad/config';
+import { loadGames, withStatus } from '@quad/config/games';
+import type { FeedEventRow, FeedShowRow } from '@quad/db';
+import type { Platform } from './platform.js';
+import { asFeedEvent, newsCards, readerOf } from './feed.js';
+import { body, fail, intParam, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
+import { guildSummaries } from './guilds.js';
+import { rank } from './ranking.js';
+import { BOARDS } from './scores.js';
+import { campusZone } from './streaks.js';
+
+const DAY_MS = 86_400_000;
+/** The counter the Feb 15 read uses (docs/ANALYTICS.md §13.1): mix cards seen and done, per campus day. */
+export const MIX_METRIC = 'feed_mix';
+/** The board a board card reads: this week's pixels on Quad. */
+const BOARD_ID = 'quad.placed';
+/** Guilds considered for one crew card. */
+const CREW_POOL = 20;
+/** News read for "Earlier this week". */
+const EARLIER_LIMIT = 300;
+
+const hourIn = (at: Date, timeZone: string): number =>
+  Number(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: 'numeric' }).format(at));
+
+const learnFromDay = (n: number): string | null => {
+  const s = String(Math.trunc(n));
+  return /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null;
+};
+
+/** The timed pass: what players were shown more than SHOWN_KEEP_DAYS ago is deleted. */
+export async function sweepFeed(platform: Platform): Promise<void> {
+  const now = platform.now();
+  await platform.repo.feed.sweep(new Date(now.getTime() - rules.SHOWN_KEEP_DAYS * DAY_MS), now);
+}
+
+/** One thing a slot could show, with what is needed to build its card. */
+type Source =
+  | { kind: 'pixel'; item: string; known: false }
+  | { kind: 'board'; item: string; known: boolean; card: Omit<rules.BoardMixCard, 'id' | 'slot'> }
+  | { kind: 'earlier'; item: string; known: boolean; card: Omit<rules.EarlierMixCard, 'id' | 'slot'> }
+  | { kind: 'crew'; item: string; known: false; card: Omit<rules.CrewMixCard, 'id' | 'slot'> };
+
+export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
+  const { repo } = platform;
+  const read = { preHandler: platform.limit('feed-mix', 120, 60) };
+  const write = { preHandler: platform.limit('feed-mix-write', 240, 60) };
+
+  /** "Your pixel is ready": Quad is open at the campus and the longest cooldown has passed since the last pixel. */
+  async function pixelReady(tenantId: string, userId: string, now: Date): Promise<boolean> {
+    const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
+    if (!(quad?.playable ?? false) || !campusOffers(tenantId, 'quad')) return false;
+    // An ended game stays open to look at. A pixel is only ready when there is a canvas that takes one.
+    if (!(await platform.quad.findCurrentCanvas(tenantId))) return false;
+    const { lastPlacedAt } = await repo.decisions.observeHome({ tenantId, userId });
+    return lastPlacedAt === null || now.getTime() - lastPlacedAt.getTime() >= cooldown.COOLDOWN_MAX_MINUTES * 60_000;
+  }
+
+  /** The reader's place on this week's board and the player next to them, when both may be named. */
+  async function boardMoment(tenantId: string, reader: rules.Reader, now: Date): Promise<Source | null> {
+    const board = BOARDS.find((b) => b.id === BOARD_ID);
+    const userId = reader.userId;
+    if (!board || userId === null) return null;
+    const all = await board.scores(platform, tenantId, 'week');
+    const keys = await repo.scores.eligible(tenantId, board.id, all.map((r) => r.id));
+    const ranked = rank(all.flatMap((r) => {
+      const key = keys.get(r.id);
+      return key ? [{ ...r, key }] : [];
+    }));
+    const at = ranked.findIndex((r) => r.id === userId);
+    const own = ranked[at];
+    if (!own) return null;
+    // The next one up; for the leader, the next one down. Nobody the reader has a block with, nobody hidden.
+    const others = at > 0 ? ranked.slice(0, at).reverse() : ranked.slice(1);
+    const [blocked, hidden] = await Promise.all([repo.social.blockedWith(userId), repo.feed.hiddenAmong(others.slice(0, 20).map((r) => r.id))]);
+    const other = others.slice(0, 20).find((r) => !blocked.has(r.id) && !hidden.has(r.id));
+    if (!other) return null;
+    const row = (await repo.accounts.cards([other.id])).get(other.id);
+    if (!row) return null;
+    // By handle only, as every feed card is (ADR-0030): a display name can be a real name.
+    return {
+      kind: 'board', item: `${board.id}:${weekStart(now).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
+      card: { kind: 'board', board: { id: board.id, name: board.name, unit: board.unit }, rank: own.rank, score: own.score, gap: Math.abs(other.score - own.score), ahead: at === 0, other: toCard({ ...row, displayName: null }) },
+    };
+  }
+
+  /** News from before the catch-up's window, newest and nearest first, as cards. */
+  async function earlier(tenantId: string, reader: rules.Reader, seenAt: Date | null, now: Date): Promise<Source[]> {
+    const until = rules.since(seenAt, now);
+    const since = new Date(now.getTime() - rules.WINDOW_DAYS * 2 * DAY_MS);
+    if (until.getTime() <= since.getTime()) return [];
+    const rows = await repo.feed.recent({ tenantId, since, until, readerId: reader.userId, limit: EARLIER_LIMIT });
+    const byId = new Map<string, FeedEventRow>(rows.map((r) => [r.id, r]));
+    const folds = rules.catchUp(rows.flatMap((r) => asFeedEvent(r) ?? []), reader, now, CREW_POOL);
+    const cards = await newsCards(platform, tenantId, folds, byId);
+    return cards.map((news) => ({ kind: 'earlier', item: news.id, known: news.closeness === 'friend' || news.closeness === 'crew', card: { kind: 'earlier', news } }));
+  }
+
+  /** Guilds with an open seat, for a reader who is in none. */
+  async function crews(tenantId: string, userId: string, now: Date): Promise<Source[]> {
+    if (await repo.guilds.membership(tenantId, userId)) return [];
+    const { maxMembers, scoreTop, scoreMemberCap } = platform.rewards.guild;
+    const open = (await repo.pairing.openGuilds(tenantId, userId, maxMembers, CREW_POOL)).slice(0, CREW_POOL);
+    if (open.length === 0) return [];
+    const [rows, scores] = await Promise.all([
+      repo.guilds.byIds(open.map((g) => g.id)),
+      repo.guilds.scores(tenantId, currentGame().id, weekStart(now), scoreTop, scoreMemberCap),
+    ]);
+    const summaries = await guildSummaries(platform, rows, scores);
+    // Busiest this week first, so the card is a guild that is playing.
+    return open
+      .flatMap((g) => {
+        const guild = summaries.get(g.id);
+        return guild ? [{ id: g.id, guild }] : [];
+      })
+      .sort((a, b) => b.guild.weekScore - a.guild.weekScore || (a.guild.slug < b.guild.slug ? -1 : 1))
+      .map(({ id, guild }): Source => ({ kind: 'crew', item: id, known: false, card: { kind: 'crew', guild } }));
+  }
+
+  return async (app) => {
+    app.get('/api/v1/feed/mix', read, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const { tenantId, userId } = account;
+      const now = platform.now();
+      const zone = campusZone(tenantId);
+      const day = contracts.localDay(now, zone);
+
+      const [profile, prefs, history, muted, reader] = await Promise.all([
+        repo.accounts.get(userId),
+        repo.feed.prefs(userId),
+        repo.feed.shows(userId, new Date(now.getTime() - rules.SHOWN_KEEP_DAYS * DAY_MS)),
+        repo.feed.mutes(userId, now),
+        readerOf(platform, userId, tenantId),
+      ]);
+      const joined = profile?.joinedAt ?? now;
+      const situation = rules.situationOf(hourIn(now, zone), (now.getTime() - joined.getTime()) / DAY_MS);
+      const arm = rules.learnArm(userId, day, learnFromDay(platform.rewards.feed.learnFrom));
+
+      const today = new Map<number, FeedShowRow>(history.filter((h) => h.day === day).map((h) => [h.slot, h]));
+      const slots = [...today.keys()];
+      const firstUnseen = [...today.values()].filter((h) => h.shownAt === null).map((h) => h.slot).sort((a, b) => a - b)[0];
+      const from = query(request)['from'] !== undefined
+        ? intParam(query(request)['from'], 0, 0, 100_000)
+        : firstUnseen ?? (slots.length > 0 ? Math.max(...slots) + 1 : 0);
+
+      // What could be shown, read once. A kind's list is in the order its items would be shown.
+      const [pixel, board, old, open, campus, mine] = await Promise.all([
+        pixelReady(tenantId, userId, now),
+        boardMoment(tenantId, reader, now),
+        earlier(tenantId, reader, prefs.seenAt, now),
+        crews(tenantId, userId, now),
+        repo.feed.campusCounts(tenantId, situation),
+        repo.feed.myCounts(userId, situation, rules.LESS_SHOWINGS),
+      ]);
+      const sources: Source[] = [...(board ? [board] : []), ...old, ...open];
+      const byKey = new Map(sources.map((s) => [`${s.kind}:${s.item}`, s]));
+
+      // Seen is seen: an item is not shown again inside its kind's time, and never twice in one day.
+      const used = new Set<string>();
+      for (const h of history) {
+        if (!rules.isMixKind(h.kind)) continue;
+        const fresh = now.getTime() - h.servedAt.getTime() < rules.MIX[h.kind].againDays * DAY_MS;
+        if (h.day === day || (fresh && h.shownAt !== null)) used.add(`${h.kind}:${h.item}`);
+      }
+      const counts = (m: ReadonlyMap<string, rules.Counts>): rules.KindCounts => Object.fromEntries([...m].filter(([k]) => rules.isMixKind(k)));
+      const less = new Set(muted.filter(rules.isMixKind));
+
+      const build = (row: FeedShowRow): rules.MixCard | null => {
+        const base = { id: row.id, slot: row.slot };
+        if (row.kind === 'pixel') return pixel ? { ...base, kind: 'pixel' } : null;
+        const source = byKey.get(`${row.kind}:${row.item}`);
+        return source && source.kind !== 'pixel' ? { ...base, ...source.card } : null;
+      };
+
+      const cards: rules.MixCard[] = [];
+      let next: number | null = from + rules.MIX_PAGE;
+      for (let slot = from; slot < from + rules.MIX_PAGE; slot++) {
+        let row = today.get(slot);
+        if (!row) {
+          const candidates: rules.Candidate[] = [];
+          if (pixel) candidates.push({ kind: 'pixel', item: `${day}:${slot}` });
+          for (const kind of ['board', 'earlier', 'crew'] as const) {
+            const first = sources.find((s) => s.kind === kind && !used.has(`${s.kind}:${s.item}`));
+            if (first) candidates.push({ kind, item: first.item, known: first.known });
+          }
+          const placed = [...today.values()].filter((h) => h.slot < slot && rules.isMixKind(h.kind)).sort((a, b) => a.slot - b.slot);
+          const missedToday: Partial<Record<rules.MixKind, number>> = {};
+          for (const h of placed) if (h.shownAt !== null && h.doneAt === null) missedToday[h.kind as rules.MixKind] = (missedToday[h.kind as rules.MixKind] ?? 0) + 1;
+          const pick = rules.pickSlot({
+            slot, seed: rules.slotSeed(userId, day, slot), candidates,
+            before: placed.map((h) => ({ kind: h.kind as rules.MixKind, known: h.known })),
+            campus: counts(campus), mine: counts(mine), missedToday, less, arm, tailor: prefs.tailor,
+          });
+          if (!pick) {
+            next = null;
+            break;
+          }
+          row = await repo.feed.serve({
+            tenantId, userId, day, slot, kind: pick.candidate.kind, item: pick.candidate.item, known: pick.candidate.known ?? false,
+            random: pick.random, arm, situation, now,
+          });
+          today.set(slot, row);
+        }
+        used.add(`${row.kind}:${row.item}`);
+        // A card the player already saw is not sent again when the mix carries on from an unseen one before it.
+        if (row.shownAt !== null && query(request)['from'] === undefined) continue;
+        const card = build(row);
+        // A stored card whose subject is gone (the guild filled, the cooldown started) is skipped; its slot stays taken.
+        if (card) cards.push(card);
+      }
+      noStore(reply);
+      return reply.send({
+        cards, next, opensAt: next === null ? contracts.nextMidnight(now, zone).toISOString() : null,
+      } satisfies rules.MixResponse);
+    });
+
+    app.post('/api/v1/feed/mix/:id', write, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const { ms, done, less } = body(request);
+      const bad = (v: unknown): boolean => v !== undefined && typeof v !== 'boolean';
+      if ((ms !== undefined && (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0)) || bad(done) || bad(less)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', 'ms is a number of milliseconds; done and less are true or false.');
+      }
+      const now = platform.now();
+      const onScreen = Math.min(rules.DWELL_MAX_MS, Math.round(typeof ms === 'number' ? ms : 0));
+      const counted = !(await repo.accounts.isSynthetic(account.userId));
+      const result = await repo.feed.mark({
+        id: param(request, 'id'), userId: account.userId, now, ms: onScreen,
+        seen: onScreen >= rules.SHOWN_MS, done: done === true, less: less === true, counted,
+      });
+      if (!result) return fail(reply, request, 404, 'NOT_FOUND', 'No such card.');
+      if (result.less && rules.isMixKind(result.kind)) await repo.feed.mute(account.userId, result.kind, new Date(now.getTime() + rules.LESS_DAYS * DAY_MS));
+      if (counted) {
+        const day = contracts.localDay(now, campusZone(account.tenantId));
+        const count = (key: string): Promise<unknown> => repo.growth.count(day, account.tenantId, MIX_METRIC, key).catch((err: unknown) => platform.warn('a feed counter failed', err));
+        if (result.seen) await count('shown');
+        if (result.done) await count('done');
+      }
+      return reply.status(204).send();
+    });
+
+    app.post('/api/v1/feed/reset', write, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      await repo.feed.unmute(account.userId);
+      return reply.status(204).send();
+    });
+  };
+}

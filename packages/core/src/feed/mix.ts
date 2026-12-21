@@ -1,0 +1,220 @@
+// @quad/core — the endless mix (docs/FEED.md §7): what the feed shows below "You're caught up".
+//
+// Every card below the line is something to do. Which kind takes the next slot is one pure function
+// of stored counts and a seeded generator: the same player, campus day and slot give the same card.
+// News above the line has a right order and is ranked by a fixed rule; things to do have none, so
+// this is where the feed learns, from what the campus and the player actually do.
+import { fnv1a } from '../platform/pulse.js';
+import { seeded } from '../platform/offers.js';
+
+/** The kinds of card the mix can show. A kind with nothing to show on a campus is simply never picked. */
+export const MIX_KINDS = ['said', 'match', 'pixel', 'room', 'board', 'earlier', 'crew', 'hint'] as const;
+export type MixKind = (typeof MIX_KINDS)[number];
+export const isMixKind = (value: unknown): value is MixKind => typeof value === 'string' && (MIX_KINDS as readonly string[]).includes(value);
+
+export interface MixSpec {
+  /** The share of showings that end in the card's own thing being done: a guess, until real counts replace it. */
+  readonly rate: number;
+  /** How much one done of this kind is worth against another. */
+  readonly worth: number;
+  /** The card is a game played in place (a vote, a match, a pixel). */
+  readonly playable: boolean;
+  /** One item is not shown again inside this many days. Zero: the kind carries its own rule. */
+  readonly againDays: number;
+}
+
+/** The starting table (docs/FEED.md §7.1). The rates only decide the order until a campus has its own counts. */
+export const MIX: Readonly<Record<MixKind, MixSpec>> = {
+  said: { rate: 0.3, worth: 0.6, playable: true, againDays: 90 },
+  match: { rate: 0.25, worth: 1, playable: true, againDays: 0 },
+  pixel: { rate: 0.25, worth: 1, playable: true, againDays: 0 },
+  room: { rate: 0.2, worth: 0.8, playable: false, againDays: 3 },
+  board: { rate: 0.15, worth: 0.8, playable: false, againDays: 1 },
+  earlier: { rate: 0.1, worth: 0.3, playable: false, againDays: 90 },
+  crew: { rate: 0.1, worth: 0.6, playable: false, againDays: 3 },
+  hint: { rate: 0.1, worth: 0.6, playable: false, againDays: 1 },
+};
+
+/** The starting rate counts as this many showings on a campus. */
+export const CAMPUS_PRIOR = 50;
+/** The campus rate counts as this many showings for one player. */
+export const PLAYER_PRIOR = 20;
+/** One slot in this many is picked at random among the kinds allowed there, and recorded as random. */
+export const RANDOM_EVERY = 10;
+/** A kind shown today and not done counts this much less, each time, until campus midnight. */
+export const FATIGUE = 0.7;
+/** "Show less" halves a kind for this many days, and counts as this many showings with nothing done. */
+export const LESS_DAYS = 14;
+export const LESS_FACTOR = 0.5;
+export const LESS_SHOWINGS = 2;
+/** A pixel card takes at most one slot in this many. */
+export const PIXEL_EVERY = 10;
+/** Rows of what a player was shown are deleted after this many days (docs/PRIVACY.md §5). */
+export const SHOWN_KEEP_DAYS = 90;
+/** A card counts as shown once half of it was on screen this long. */
+export const SHOWN_MS = 1000;
+/** Cards sent per request. */
+export const MIX_PAGE = 6;
+/** The longest time on screen stored for one card. */
+export const DWELL_MAX_MS = 120_000;
+
+/** Counts are kept apart by time of day and by how new the player is. */
+export const SITUATIONS = ['day-new', 'day-old', 'night-new', 'night-old'] as const;
+export type Situation = (typeof SITUATIONS)[number];
+/** Night runs from this campus hour to the morning one. */
+export const NIGHT_FROM = 20;
+export const NIGHT_UNTIL = 6;
+/** A player is new for this many days after joining. */
+export const NEW_DAYS = 7;
+
+export function situationOf(campusHour: number, daysSinceJoined: number): Situation {
+  const night = campusHour >= NIGHT_FROM || campusHour < NIGHT_UNTIL;
+  return `${night ? 'night' : 'day'}-${daysSinceJoined < NEW_DAYS ? 'new' : 'old'}`;
+}
+
+export interface Counts {
+  readonly shown: number;
+  readonly done: number;
+}
+export type KindCounts = Readonly<Partial<Record<MixKind, Counts>>>;
+const NONE: Counts = { shown: 0, done: 0 };
+
+/** Done ÷ shown for a kind on a campus, started from the table as if it had been shown CAMPUS_PRIOR times. */
+export function campusRate(kind: MixKind, campus: Counts = NONE): number {
+  const done = Math.min(campus.done, campus.shown);
+  return (MIX[kind].rate * CAMPUS_PRIOR + done) / (CAMPUS_PRIOR + campus.shown);
+}
+
+/** The spread of what one player's rate could be: the campus rate as PLAYER_PRIOR showings, plus their own. */
+export function playerSpread(kind: MixKind, campus: Counts = NONE, mine: Counts = NONE): { a: number; b: number } {
+  const rate = campusRate(kind, campus);
+  const done = Math.min(mine.done, mine.shown);
+  return { a: rate * PLAYER_PRIOR + done, b: (1 - rate) * PLAYER_PRIOR + (mine.shown - done) };
+}
+
+/** A standard normal draw (Box-Muller) from a uniform generator. */
+function normal(random: () => number): number {
+  const u = Math.max(random(), Number.MIN_VALUE);
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random());
+}
+
+/** A Gamma(shape, 1) draw (Marsaglia and Tsang), for shape > 0. */
+function gamma(shape: number, random: () => number): number {
+  if (shape < 1) return gamma(shape + 1, random) * Math.pow(Math.max(random(), Number.MIN_VALUE), 1 / shape);
+  const d = shape - 1 / 3;
+  const c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    const x = normal(random);
+    const v = Math.pow(1 + c * x, 3);
+    if (v <= 0) continue;
+    const u = Math.max(random(), Number.MIN_VALUE);
+    if (Math.log(u) < 0.5 * x * x + d - d * v + d * Math.log(v)) return d * v;
+  }
+}
+
+/** A Beta(a, b) draw: a rate between 0 and 1, near a / (a + b) when a + b is large and wide when it is small. */
+export function drawBeta(a: number, b: number, random: () => number): number {
+  const x = gamma(a, random);
+  const y = gamma(b, random);
+  return x + y > 0 ? x / (x + y) : 0.5;
+}
+
+/** The generator for one slot: fixed by the player, the campus day and the slot. */
+export const slotSeed = (userId: string, day: string, slot: number): number => fnv1a(`feed-mix:${userId}:${day}:${slot}`);
+
+/** Half of players learn from the first day learning is on; the rest stay on the starting table, so the effect is measured. */
+export const LEARN_ARMS = ['learned', 'start'] as const;
+export type LearnArm = (typeof LEARN_ARMS)[number];
+export function learnArm(userId: string, day: string, learnFrom: string | null): LearnArm {
+  if (learnFrom === null || day < learnFrom) return 'start';
+  return fnv1a(`feed-learn:${userId}`) % 2 === 0 ? 'learned' : 'start';
+}
+
+/** Something a slot could show: a kind and the one item of it that would be shown. */
+export interface Candidate {
+  readonly kind: MixKind;
+  /** Names the item for "seen is seen": a board, a crew, a fold of news. */
+  readonly item: string;
+  /** The card is about a friend or someone in the reader's guild. */
+  readonly known?: boolean;
+}
+
+export interface MixInput {
+  readonly slot: number;
+  readonly seed: number;
+  /** At most one candidate per kind: the item of that kind that would be shown next. */
+  readonly candidates: readonly Candidate[];
+  /** The kinds already placed this campus day, in slot order, and whether each was about someone known. */
+  readonly before: ReadonlyArray<{ readonly kind: MixKind; readonly known: boolean }>;
+  readonly campus: KindCounts;
+  readonly mine: KindCounts;
+  /** Showings of each kind today that were not done. */
+  readonly missedToday: Readonly<Partial<Record<MixKind, number>>>;
+  /** Kinds the player asked to see less of. */
+  readonly less: ReadonlySet<MixKind>;
+  /** `start`: the starting table decides. `learned`: a draw from the counts. */
+  readonly arm: LearnArm;
+  /** False: "Don't tailor my feed". The player's own counts are left out. */
+  readonly tailor: boolean;
+}
+
+export interface MixPick {
+  readonly candidate: Candidate;
+  /** The slot was a random one: an unbiased read of the kind, kept apart when rates are compared. */
+  readonly random: boolean;
+}
+
+const lastN = <T>(xs: readonly T[], n: number): T[] => (n <= 0 ? [] : xs.slice(-n));
+
+/** The variety rules (docs/FEED.md §7.4) that say whether a kind may take the next slot at all. */
+export function allowedKinds(candidates: readonly Candidate[], before: MixInput['before']): Candidate[] {
+  const last = before[before.length - 1]?.kind;
+  let pool = candidates.filter((c) => {
+    if (c.kind === last) return false; // never two of a kind together
+    if (lastN(before, 5).filter((b) => b.kind === c.kind).length >= 2) return false; // at most two in any six
+    if (c.kind === 'pixel' && lastN(before, PIXEL_EVERY - 1).some((b) => b.kind === 'pixel')) return false;
+    return true;
+  });
+  // At least one card in every three is a game played in place, when one may be shown.
+  const dry = before.length >= 2 && lastN(before, 2).every((b) => !MIX[b.kind].playable);
+  if (dry && pool.some((c) => MIX[c.kind].playable)) pool = pool.filter((c) => MIX[c.kind].playable);
+  // One card in every five is about someone the reader knows, when there is one.
+  const strangers = before.length >= 4 && lastN(before, 4).every((b) => !b.known);
+  if (strangers && pool.some((c) => c.known)) pool = pool.filter((c) => c.known);
+  return pool;
+}
+
+/** The score of one kind for a slot: its rate (drawn or from the table) × its worth × its fatigue. */
+export function scoreOf(kind: MixKind, input: Pick<MixInput, 'campus' | 'mine' | 'missedToday' | 'less' | 'arm' | 'tailor'>, random: () => number): number {
+  let rate: number;
+  if (input.arm === 'start') rate = MIX[kind].rate;
+  else {
+    const { a, b } = playerSpread(kind, input.campus[kind], input.tailor ? input.mine[kind] : NONE);
+    rate = drawBeta(a, b, random);
+  }
+  const fatigue = Math.pow(FATIGUE, input.missedToday[kind] ?? 0) * (input.less.has(kind) ? LESS_FACTOR : 1);
+  return rate * MIX[kind].worth * fatigue;
+}
+
+/**
+ * The card for one slot, or null when the rules leave nothing to show. Kinds are scored in a fixed
+ * order, so the result never depends on the order the candidates came in.
+ */
+export function pickSlot(input: MixInput): MixPick | null {
+  const pool = allowedKinds(input.candidates, input.before).sort((x, y) => MIX_KINDS.indexOf(x.kind) - MIX_KINDS.indexOf(y.kind));
+  if (pool.length === 0) return null;
+  const random = seeded(input.seed);
+  if (input.slot % RANDOM_EVERY === RANDOM_EVERY - 1) {
+    return { candidate: pool[Math.floor(random() * pool.length)] as Candidate, random: true };
+  }
+  let best = pool[0] as Candidate;
+  let top = -1;
+  for (const c of pool) {
+    const s = scoreOf(c.kind, input, random);
+    if (s > top) {
+      top = s;
+      best = c;
+    }
+  }
+  return { candidate: best, random: false };
+}
