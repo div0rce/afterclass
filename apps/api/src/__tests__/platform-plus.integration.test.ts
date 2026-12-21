@@ -218,10 +218,10 @@ describe('the webhook', () => {
     const sub = subscribe(ana);
     await updated(sub);
     world.clock.now += 30 * DAY + 60_000;
-    // The renewal's payment failed: past due, no longer a subscriber, nothing paid.
+    // The renewal's payment failed: past due, kept on through the grace (§6a), nothing paid.
     const late = subscribe(ana, { status: 'past_due', currentPeriodStart: sub.currentPeriodEnd, currentPeriodEnd: new Date(sub.currentPeriodEnd.getTime() + 30 * DAY) });
     await deliver('invoice.payment_failed', { object: 'invoice', subscription: sub.id });
-    expect((await page(ana)).body.me).toMatchObject({ plus: false, status: 'past_due' });
+    expect((await page(ana)).body.me).toMatchObject({ plus: true, status: 'past_due' });
     expect(await granted(ana)).toBe(1);
     // Stripe retried and it went through: that period pays once.
     subscribe(ana, { currentPeriodStart: late.currentPeriodStart, currentPeriodEnd: late.currentPeriodEnd });
@@ -328,7 +328,7 @@ describe('entitlement, managing and counts', () => {
     await updated(sub);
     subscribe(ana, { status: 'past_due' });
     await updated(sub);
-    expect((await page(ana)).body.me).toMatchObject({ plus: false, status: 'past_due', billing: true });
+    expect((await page(ana)).body.me).toMatchObject({ plus: true, status: 'past_due', billing: true });
     expect((await checkout(ana)).status).toBe(409);
     expect(stripe.checkouts).toHaveLength(0);
     subscribe(ana, { status: 'canceled' });
@@ -408,3 +408,189 @@ describe('entitlement, managing and counts', () => {
     expect((await call(world, mod, 'GET', '/api/v1/staff/plus')).status).toBe(403);
   });
 });
+
+describe('a failed renewal: grace and reminders (docs/PAYMENTS.md §6a)', () => {
+  const sweep = () => (world.app as unknown as { runPlusSweep: () => Promise<void> }).runPlusSweep();
+  const badge = async (viewer: Player) => (await call<platform.PlayerProfile>(world, viewer, 'GET', '/api/v1/players/ana')).body.plus;
+  const reminders = () => world.mail.messages.filter((m) => m.subject.includes('Afterclass+'));
+
+  /** Ana subscribed a month ago and her renewal just failed. */
+  async function failRenewal(): Promise<StripeSubscription> {
+    const sub = subscribe(ana);
+    await updated(sub);
+    world.clock.now += 30 * DAY + 60_000;
+    const late = subscribe(ana, { status: 'past_due', currentPeriodStart: sub.currentPeriodEnd, currentPeriodEnd: new Date(sub.currentPeriodEnd.getTime() + 30 * DAY), latestInvoicePaid: false });
+    await deliver('invoice.payment_failed', { object: 'invoice', subscription: sub.id });
+    return late;
+  }
+
+  it('keeps Afterclass+ for seven days from the failure, shows the date, and stops after it', async () => {
+    const ben = await signIn(world, 'ben');
+    await failRenewal();
+    const failedAt = world.clock.now;
+    const me = (await page(ana)).body.me;
+    expect(me).toMatchObject({ plus: true, status: 'past_due', billing: true });
+    expect(me.paymentFailed).toEqual({ since: new Date(failedAt).toISOString(), graceEnds: new Date(failedAt + 7 * DAY).toISOString() });
+    expect(await badge(ben)).toBe(true);
+    // Another event about the same failure does not move the date.
+    world.clock.now += 2 * DAY;
+    await updated(stripe.subs.get('sub_ana') as StripeSubscription);
+    expect((await page(ana)).body.me.paymentFailed?.since).toBe(new Date(failedAt).toISOString());
+    world.clock.now = failedAt + 7 * DAY - 1000;
+    expect((await page(ana)).body.me.plus).toBe(true);
+    world.clock.now = failedAt + 7 * DAY;
+    expect((await page(ana)).body.me).toMatchObject({ plus: false, status: 'past_due', billing: true });
+    expect(await badge(ben)).toBeUndefined();
+    // No tickets were paid for the unpaid month at any point.
+    expect(await granted(ana)).toBe(1);
+  });
+
+  it('tells the player once in the app, however many events mention the failure', async () => {
+    const late = await failRenewal();
+    await updated(late);
+    await deliver('invoice.payment_failed', { object: 'invoice', subscription: late.id });
+    const notes = await prisma.notification.findMany({ where: { userId: ana.userId, type: 'plus.payment_failed' } });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.data).toEqual({ graceEnds: new Date(world.clock.now + 7 * DAY).toISOString() });
+  });
+
+  it('emails at the failure, on day 3 and on day 6, once each, with the days left counted from the failure', async () => {
+    await failRenewal();
+    const failedAt = world.clock.now;
+    await sweep();
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+    const address = (await prisma.user.findUniqueOrThrow({ where: { id: ana.userId }, select: { email: true } })).email;
+    expect(reminders()[0]).toMatchObject({ to: address, subject: 'Your Afterclass+ payment did not go through' });
+    expect(reminders()[0]?.text).toContain('You keep Afterclass+ for 7 more days');
+    expect(reminders()[0]?.text).toContain(`http://${PLATFORM_HOST}/plus`);
+    expect(reminders()[0]?.headers).toBeUndefined();
+    world.clock.now = failedAt + 3 * DAY - 60_000;
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+    world.clock.now = failedAt + 3 * DAY;
+    await sweep();
+    await sweep();
+    expect(reminders()).toHaveLength(2);
+    expect(reminders()[1]?.text).toContain('You keep Afterclass+ for 4 more days');
+    world.clock.now = failedAt + 6 * DAY;
+    await sweep();
+    await sweep();
+    expect(reminders()).toHaveLength(3);
+    expect(reminders()[2]?.subject).toBe('Your Afterclass+ stops soon: your card still needs updating');
+    expect(reminders()[2]?.text).toContain('You keep Afterclass+ for 1 more day ');
+    world.clock.now = failedAt + 8 * DAY;
+    await sweep();
+    expect(reminders()).toHaveLength(3);
+  });
+
+  it('a pass that was down for days sends the one email due, and none once the grace is over', async () => {
+    await failRenewal();
+    const failedAt = world.clock.now;
+    world.clock.now = failedAt + 4 * DAY;
+    await sweep();
+    expect(reminders().map((m) => m.subject)).toEqual(['Your Afterclass+ payment still has not gone through']);
+    world.clock.now = failedAt + 6 * DAY + 60_000;
+    await sweep();
+    expect(reminders()).toHaveLength(2);
+
+    await fresh();
+    await failRenewal();
+    world.clock.now += 7 * DAY;
+    await sweep();
+    expect(reminders()).toHaveLength(0);
+  });
+
+  it('stops when the retry goes through, pays that month, and a later failure starts over', async () => {
+    const late = await failRenewal();
+    await sweep();
+    world.clock.now += DAY;
+    subscribe(ana, { currentPeriodStart: late.currentPeriodStart, currentPeriodEnd: late.currentPeriodEnd });
+    await deliver('invoice.paid', { object: 'invoice', parent: { subscription_details: { subscription: late.id } } });
+    const me = (await page(ana)).body.me;
+    expect(me).toMatchObject({ plus: true, status: 'active' });
+    expect(me.paymentFailed).toBeUndefined();
+    expect(await granted(ana)).toBe(2);
+    world.clock.now += 5 * DAY;
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+    // The month after, it fails again: a new grace, a new notification, a new first email.
+    world.clock.now = late.currentPeriodEnd.getTime() + 60_000;
+    subscribe(ana, { status: 'past_due', currentPeriodStart: late.currentPeriodEnd, currentPeriodEnd: new Date(late.currentPeriodEnd.getTime() + 30 * DAY), latestInvoicePaid: false });
+    await deliver('invoice.payment_failed', { object: 'invoice', subscription: late.id });
+    expect((await page(ana)).body.me.paymentFailed?.since).toBe(new Date(world.clock.now).toISOString());
+    await sweep();
+    expect(reminders().map((m) => m.subject)).toEqual(['Your Afterclass+ payment did not go through', 'Your Afterclass+ payment did not go through']);
+    expect(await prisma.notification.count({ where: { userId: ana.userId, type: 'plus.payment_failed' } })).toBe(2);
+  });
+
+  it('stops when the player cancels, and never mails a load-test account', async () => {
+    const late = await failRenewal();
+    subscribe(ana, { ...late, status: 'canceled' });
+    await updated(late);
+    await sweep();
+    expect(reminders()).toHaveLength(0);
+    expect((await page(ana)).body.me).toMatchObject({ plus: false, billing: false });
+
+    await fresh();
+    await failRenewal();
+    await prisma.user.update({ where: { id: ana.userId }, data: { isSynthetic: true } });
+    await sweep();
+    expect(reminders()).toHaveLength(0);
+  });
+
+  it('stops once the player schedules a cancellation, as the email promises', async () => {
+    const late = await failRenewal();
+    const failedAt = world.clock.now;
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+    subscribe(ana, { ...late, cancelAtPeriodEnd: true });
+    await updated(late);
+    world.clock.now = failedAt + 3 * DAY;
+    await sweep();
+    world.clock.now = failedAt + 6 * DAY;
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+  });
+
+  it('an event about the same failure after an email does not send that email again', async () => {
+    const late = await failRenewal();
+    await sweep();
+    await updated(late);
+    await deliver('invoice.payment_failed', { object: 'invoice', subscription: late.id });
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+    expect((await prisma.plusSubscription.findUniqueOrThrow({ where: { id: late.id }, select: { remindersSent: true } })).remindersSent).toBe(1);
+  });
+
+  it('older failures waiting for their next email do not crowd a new failure out of the batch', async () => {
+    const ben = await signIn(world, 'ben');
+    await failRenewal();
+    await sweep();
+    world.clock.now += DAY;
+    const benSub = subscribe(ben, { status: 'past_due', latestInvoicePaid: false });
+    await deliver('invoice.payment_failed', { object: 'invoice', subscription: benSub.id });
+    const due = await platformRepo.plus.remindersDue(new Date(world.clock.now), 1);
+    expect(due.map((r) => [r.userId, r.step])).toEqual([[ben.userId, 0]]);
+  });
+
+  it('a mail outage loses that one email and nothing else: the next step still goes out', async () => {
+    await failRenewal();
+    const failedAt = world.clock.now;
+    world.mail.failing = true;
+    await sweep();
+    world.mail.failing = false;
+    await sweep();
+    expect(reminders()).toHaveLength(0);
+    world.clock.now = failedAt + 3 * DAY;
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+  });
+
+  it('two passes at once send one email', async () => {
+    await failRenewal();
+    await Promise.all([sweep(), sweep(), sweep()]);
+    expect(reminders()).toHaveLength(1);
+  });
+});
+

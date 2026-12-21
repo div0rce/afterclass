@@ -203,7 +203,8 @@ export default function TermsPage(): React.ReactElement {
             you.
           </li>
           <li>
-            <strong>Failed payments.</strong> If a renewal payment fails, Stripe tries again over the following days.
+            <strong>Failed payments.</strong> If a renewal payment fails, Stripe tries again over the following days and
+            we email you so you can update your card. You keep Afterclass+ for 7 days while it retries. After that
             Afterclass+ is paused until a payment goes through, and ends if none does. Nothing extra is charged for a
             retry.
           </li>

@@ -2,6 +2,7 @@
 // are a copy the webhook keeps in step, so the API can answer "is this player a subscriber" without
 // calling Stripe. Money never moves here: Stripe Checkout takes it, and the only thing this file pays
 // out is tickets, through the ledger, once per paid billing period.
+import { platform as rules } from '@quad/core';
 import type { Db, Tx } from './shared.js';
 import { realPlayer } from './shared.js';
 import { applyLedger, grantItem } from './economy.js';
@@ -19,6 +20,19 @@ export interface PlusSubscriptionRow {
   /** What it renews at, as Stripe has it; null if Stripe did not say. */
   readonly amountCents: number | null;
   readonly currency: string | null;
+}
+
+/** A stored subscription, with the failed renewal it is in the middle of, if any. */
+export type StoredSubscription = PlusSubscriptionRow & { readonly pastDueSince: Date | null };
+
+/** A failed renewal whose next reminder email is due. */
+export interface PlusReminder {
+  readonly subscriptionId: string;
+  readonly userId: string;
+  readonly email: string;
+  readonly failedAt: Date;
+  /** Its place in `PLUS_REMINDER_MS`: 0 is the first email. */
+  readonly step: number;
 }
 
 /**
@@ -61,8 +75,12 @@ export const BILLABLE = ['active', 'trialing', 'past_due', 'unpaid', 'paused'];
 export const entitled = (row: Pick<PlusSubscriptionRow, 'status' | 'currentPeriodEnd'> | null, now: Date): boolean =>
   !!row && ENTITLED.includes(row.status) && row.currentPeriodEnd > now;
 
+/** In the grace after a failed renewal (docs/PAYMENTS.md §6a): Stripe is retrying and Afterclass+ stays on. */
+export const inGrace = (row: Pick<StoredSubscription, 'status' | 'pastDueSince'> | null, now: Date): boolean =>
+  !!row && row.status === 'past_due' && !!row.pastDueSince && rules.plusGraceEnds(row.pastDueSince) > now;
+
 const SELECT = {
-  id: true, userId: true, customerId: true, status: true, currentPeriodStart: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, amountCents: true, currency: true,
+  id: true, userId: true, customerId: true, status: true, currentPeriodStart: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, amountCents: true, currency: true, pastDueSince: true,
 } as const;
 
 /** How long one refresh may hold its subscription's lock: Stripe answers in well under this. */
@@ -77,11 +95,22 @@ const REFRESH_TIMEOUT_MS = 20_000;
 async function write(tx: Tx, sub: PaidSubscription, perks: PlusPerks, now: Date): Promise<'stored' | 'unknown_user'> {
   const user = await tx.user.findUnique({ where: { id: sub.userId }, select: { isSynthetic: true } });
   if (!user) return 'unknown_user';
+  // A failed renewal is dated from the first time it is seen past due, and that date holds while
+  // Stripe retries. Any other status clears it, so the next failure starts a new grace and new emails.
+  const before = await tx.plusSubscription.findUnique({ where: { id: sub.id }, select: { status: true, pastDueSince: true } });
+  const pastDue = sub.status === 'past_due';
+  const failing = pastDue && before?.status === 'past_due' && before.pastDueSince;
   const data = {
     userId: sub.userId, customerId: sub.customerId, status: sub.status, currentPeriodStart: sub.currentPeriodStart, currentPeriodEnd: sub.currentPeriodEnd,
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd, amountCents: sub.amountCents, currency: sub.currency, updatedAt: now,
+    pastDueSince: failing ? before.pastDueSince : pastDue ? now : null,
   };
-  await tx.plusSubscription.upsert({ where: { id: sub.id }, create: { id: sub.id, ...data }, update: data });
+  // While the same failure is retried the reminder count is left alone, not written back: a sweep
+  // may claim a reminder between the read above and this write, and its count must not move backward.
+  await tx.plusSubscription.upsert({
+    where: { id: sub.id }, create: { id: sub.id, ...data, remindersSent: 0 }, update: failing ? data : { ...data, remindersSent: 0 },
+  });
+  if (pastDue && !failing && !user.isSynthetic) await notify(tx, sub.userId, 'plus.payment_failed', { graceEnds: rules.plusGraceEnds(now).toISOString() });
   if (sub.status !== 'active' || !sub.latestInvoicePaid || !entitled(sub, now) || user.isSynthetic) return 'stored';
   const paid = perks.tickets > 0 && (await applyLedger(tx, {
     userId: sub.userId, delta: perks.tickets, kind: 'plus.grant', idempotencyKey: `plus:grant:${sub.id}:${sub.currentPeriodStart.toISOString()}`,
@@ -95,13 +124,51 @@ async function write(tx: Tx, sub: PaidSubscription, perks: PlusPerks, now: Date)
 
 export function plus(db: Db) {
   /** The player's most recently updated subscription, ended or not. */
-  async function latest(userId: string): Promise<PlusSubscriptionRow | null> {
+  async function latest(userId: string): Promise<StoredSubscription | null> {
     return db.plusSubscription.findFirst({ where: { userId }, orderBy: { updatedAt: 'desc' }, select: SELECT });
   }
 
-  /** `isPlus`: any subscription of theirs is paid up and in its period. */
+  /** `isPlus`: any subscription of theirs is paid up and in its period, or in the grace after a failed renewal. */
   async function isPlus(userId: string, now: Date): Promise<boolean> {
-    return (await db.plusSubscription.count({ where: { userId, status: { in: ENTITLED }, currentPeriodEnd: { gt: now } } })) > 0;
+    const graceFrom = new Date(now.getTime() - rules.PLUS_GRACE_MS);
+    return (await db.plusSubscription.count({
+      where: { userId, OR: [{ status: { in: ENTITLED }, currentPeriodEnd: { gt: now } }, { status: 'past_due', pastDueSince: { gt: graceFrom } }] },
+    })) > 0;
+  }
+
+  /**
+   * Failed renewals with a reminder email due (`plusReminderDue`), oldest failure first. Only rows
+   * with a step due now are selected, so renewals waiting for their next email never fill the batch.
+   * A player who has scheduled a cancellation gets no more. Load-test and banned accounts get none:
+   * a ban cancels the subscription on the same pass.
+   */
+  async function remindersDue(now: Date, limit = 50): Promise<PlusReminder[]> {
+    const rows = await db.plusSubscription.findMany({
+      where: {
+        status: 'past_due', cancelAtPeriodEnd: false, pastDueSince: { gt: new Date(now.getTime() - rules.PLUS_GRACE_MS) },
+        OR: rules.PLUS_REMINDER_MS.map((at, step) => ({ remindersSent: { lte: step }, pastDueSince: { lte: new Date(now.getTime() - at) } })),
+        user: { isSynthetic: false, memberships: { none: { status: 'banned' } } },
+      },
+      select: { id: true, userId: true, pastDueSince: true, remindersSent: true, user: { select: { email: true } } },
+      orderBy: { pastDueSince: 'asc' },
+      take: limit,
+    });
+    return rows.flatMap((r) => {
+      const step = r.pastDueSince ? rules.plusReminderDue(r.pastDueSince, r.remindersSent, now) : null;
+      return step === null || !r.pastDueSince ? [] : [{ subscriptionId: r.id, userId: r.userId, email: r.user.email, failedAt: r.pastDueSince, step }];
+    });
+  }
+
+  /**
+   * Take one reminder before it is sent: true for exactly one caller, and only while that failure is
+   * still being retried. Counting it first means a crash after the send never mails twice.
+   */
+  async function claimReminder(reminder: Pick<PlusReminder, 'subscriptionId' | 'failedAt' | 'step'>): Promise<boolean> {
+    const res = await db.plusSubscription.updateMany({
+      where: { id: reminder.subscriptionId, status: 'past_due', cancelAtPeriodEnd: false, pastDueSince: reminder.failedAt, remindersSent: { lte: reminder.step } },
+      data: { remindersSent: reminder.step + 1 },
+    });
+    return res.count === 1;
   }
 
   /** Record that the player confirmed they are 18 or older, now. */
@@ -192,5 +259,5 @@ export function plus(db: Db) {
         AND (${tenantId}::text IS NULL OR EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = s.user_id AND m."tenantId" = ${tenantId}))`;
   }
 
-  return { latest, billing, isPlus, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
+  return { latest, billing, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
 }
