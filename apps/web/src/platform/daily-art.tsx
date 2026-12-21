@@ -28,10 +28,11 @@ function same(x: number, y: number, r: number, fill: string, look: number): Reac
 }
 
 /** The one who says something else: brighter, a little taller, with a star nobody else has. */
-function odd(x: number, y: number, r: number): ReactElement {
+function odd(x: number, y: number, r: number, say = true): ReactElement {
   return (
     <g transform={`translate(${x} ${y})`}>
       <g className="daily-a-odd">
+        {say ? (
         <g className="daily-a-say">
           <rect x={-r * 1.1 + 5} y={-r * 3.3 + 5} width={r * 2.2} height={r * 1.7} rx={r * 0.4} fill={INK} />
           <rect x={-r * 1.1} y={-r * 3.3} width={r * 2.2} height={r * 1.7} rx={r * 0.4} fill="#fff" stroke={INK} strokeWidth="4" />
@@ -46,6 +47,7 @@ function odd(x: number, y: number, r: number): ReactElement {
             strokeLinejoin="round"
           />
         </g>
+        ) : null}
         <circle r={r} fill={ODD} stroke={INK} strokeWidth="4" />
         <path d={`M${-r} 0V${r * 8}H${r}V0`} fill={ODD} stroke={INK} strokeWidth="4" />
         <path d={`M${-r + 2} 0H${r - 2}`} stroke={ODD} strokeWidth="6" />
@@ -69,6 +71,41 @@ export function DailyScene({ quiet = false, width, height }: { readonly quiet?: 
       {BACK.map((x) => same(x, 196, 30, FAR, x < 328 ? 1 : -1))}
       {FRONT.map((x) => same(x, 268, 42, INK, x < 328 ? 1 : -1))}
       {quiet ? same(328, 268, 42, INK, 0) : odd(328, 248, 44)}
+    </svg>
+  );
+}
+
+/** One of the crowd with nothing to say yet: a head and two eyes turned up toward the prompt. */
+function waiting(x: number, y: number, r: number, fill: string, look: number): ReactElement {
+  const eye = r * 0.26;
+  return (
+    <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
+      <circle r={r} fill={fill} />
+      <path d={`M${-r} 0V${r * 8}H${r}V0Z`} fill={fill} />
+      <circle cx={-r * 0.36} cy={-r * 0.16} r={eye} fill="#fff" />
+      <circle cx={r * 0.36} cy={-r * 0.16} r={eye} fill="#fff" />
+      <circle cx={-r * 0.36 + look * eye * 0.4} cy={-r * 0.16 - eye * 0.4} r={eye * 0.5} fill={INK} />
+      <circle cx={r * 0.36 + look * eye * 0.4} cy={-r * 0.16 - eye * 0.4} r={eye * 0.5} fill={INK} />
+    </g>
+  );
+}
+
+const ASK_BACK = Array.from({ length: 13 }, (_, i) => 40 + i * 92);
+const ASK_FRONT = [-8, 216, 328, 440, 552, 664, 776, 888, 1000, 1112, 1224];
+/** Where the player stands in the play scene, in the scene's own units from its left edge. */
+export const ASK_YOU = 110;
+
+/**
+ * The scene under a prompt: the campus waiting, and the player among them, whose speech bubble is
+ * the answer box above. It is cut from the left at a fixed scale, so the player stands at the same
+ * place on every screen and the bubble's tail points at them.
+ */
+export function AskScene(): ReactElement {
+  return (
+    <svg className="daily-crowd" viewBox="0 120 1200 180" preserveAspectRatio="xMinYMax slice" aria-hidden="true" focusable="false">
+      {ASK_BACK.map((x) => waiting(x, 196, 30, FAR, x < ASK_YOU ? 1 : -1))}
+      {ASK_FRONT.map((x) => waiting(x, 268, 42, INK, x < ASK_YOU ? 1 : -1))}
+      {odd(ASK_YOU, 250, 44, false)}
     </svg>
   );
 }
