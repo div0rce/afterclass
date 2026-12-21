@@ -1,28 +1,15 @@
 'use client';
 
 // apps/web — the quick match card (docs/FEED.md §7.6): three throws picked in place, locked, and
-// judged against another player's stored hand. The art is the two hands, throw against throw; the
-// one line under it says how it went. When no hand was there to meet, the card says the hand waits.
+// judged against another player's stored hand. Before the throw the scene is somebody across the
+// counter; after it, it is them, by avatar, and the two hands throw against throw. When no hand was
+// there to meet, the card says the hand waits.
 import { useState, type ReactElement } from 'react';
-import { rps, type feed, type quick } from '@quad/core';
+import { rps, type feed, type platform, type quick } from '@quad/core';
 import { api } from './api';
-import { Avatar, runs } from './pixels';
+import { MatchScene, Throw } from './feed-art';
 
-/** The three throws, drawn in the icon family's 9x9 grid. */
-const THROW: Readonly<Record<rps.Move, readonly string[]>> = {
-  rock: ['.........', '..####...', '.######..', '########.', '####.####', '#########', '#########', '.#######.', '..#####..'],
-  paper: ['.######..', '.#....##.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#.###.#.', '.#.....#.', '.#.....#.', '.#######.'],
-  scissors: ['.#.....#.', '.##...##.', '..##.##..', '...###...', '....#....', '...###...', '.##.#.##.', '#.#...#.#', '.##...##.'],
-};
 const NAME: Readonly<Record<rps.Move, string>> = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
-
-function Throw({ move }: { readonly move: rps.Move }): ReactElement {
-  return (
-    <svg className="fd-throw" viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-      <path d={runs(THROW[move], (ch) => ch === '#')} fill="currentColor" />
-    </svg>
-  );
-}
 
 /** "You beat @sam, 2 to 1" / "@sam beat you, 2 to 1" / "Level with @sam, 1 to 1". */
 export function matchLine(result: Extract<quick.QuickResponse, { state: 'played' }>): string {
@@ -42,7 +29,15 @@ export function leftLine(left: number): string {
 /** Which side took one throw: the mark each tile wears. */
 const took = (mine: rps.Move, theirs: rps.Move): 'mine' | 'theirs' | 'none' => (rps.beats(mine, theirs) ? 'mine' : rps.beats(theirs, mine) ? 'theirs' : 'none');
 
-export function Match({ card, onDone }: { readonly card: feed.MatchMixCard; /** The hand was locked: the card's own thing was done. */ readonly onDone: () => void }): ReactElement {
+export interface MatchView {
+  readonly scene: ReactElement;
+  readonly info: ReactElement;
+  /** The other player, once there is one, for the card's rail. */
+  readonly opponent: platform.PlayerCard | null;
+}
+
+/** The two halves of a quick match card: what stands in the scene, and what is under it. */
+export function useMatch(card: feed.MatchMixCard, onDone: () => void): MatchView {
   const [hand, setHand] = useState<readonly rps.Move[]>([]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<quick.QuickResponse | null>(null);
@@ -60,44 +55,49 @@ export function Match({ card, onDone }: { readonly card: feed.MatchMixCard; /** 
   };
 
   if (result) {
-    const theirs = result.state === 'played' ? result.theirs : null;
-    return (
-      <>
-        <div className="fd-art fd-hands" data-state={result.state}>
-          {result.state === 'played' && theirs ? (
-            <>
-              <Avatar card={result.opponent} size={48} />
-              <ol className="fd-row">
-                {theirs.map((move, i) => (
-                  <li key={i} data-took={took(result.mine[i] as rps.Move, move) === 'theirs'}>
-                    <Throw move={move} />
-                    <span className="ac-sr">{NAME[move]}</span>
-                  </li>
-                ))}
-              </ol>
-            </>
+    const played = result.state === 'played' ? result : null;
+    return {
+      opponent: played?.opponent ?? null,
+      scene: (
+        <>
+          <MatchScene opponent={played?.opponent ?? null} mood={played ? (played.score.outcome === 'lost' ? 'glad' : played.score.outcome === 'won' ? 'out' : 'plain') : 'plain'} />
+          {played ? (
+            <ol className="fd-hand fd-theirs">
+              {played.theirs.map((move, i) => (
+                <li key={i} data-took={took(played.mine[i] as rps.Move, move) === 'theirs'}>
+                  <Throw move={move} />
+                </li>
+              ))}
+            </ol>
           ) : null}
-          <ol className="fd-row fd-mine">
+        </>
+      ),
+      info: (
+        <>
+          <ol className="fd-hand fd-mine">
             {result.mine.map((move, i) => (
-              <li key={i} data-took={theirs ? took(move, theirs[i] as rps.Move) === 'mine' : false}>
+              <li key={i} data-took={played ? took(move, played.theirs[i] as rps.Move) === 'mine' : false}>
                 <Throw move={move} />
                 <span className="ac-sr">{NAME[move]}</span>
               </li>
             ))}
           </ol>
-        </div>
-        <h2 className="fd-line" role="status">
-          {result.state === 'played' ? matchLine(result) : 'Locked in. The next player meets it.'}
-        </h2>
-        <p className="fd-when">{leftLine(result.left)}</p>
-      </>
-    );
+          {played ? <p className="ac-sr">{`@${played.opponent.handle} threw ${played.theirs.map((move) => NAME[move]).join(', ')}`}</p> : null}
+          <h2 className="fd-line" role="status">
+            {played ? matchLine(played) : 'Locked in. The next player meets it.'}
+          </h2>
+          <p className="fd-sub">{leftLine(result.left)}</p>
+        </>
+      ),
+    };
   }
 
-  return (
-    <>
-      <div className="fd-art fd-hands">
-        <ol className="fd-row fd-mine">
+  return {
+    opponent: null,
+    scene: <MatchScene opponent={null} />,
+    info: (
+      <>
+        <ol className="fd-hand fd-mine">
           {[0, 1, 2].map((i) => {
             const move = hand[i];
             return (
@@ -111,22 +111,22 @@ export function Match({ card, onDone }: { readonly card: feed.MatchMixCard; /** 
             );
           })}
         </ol>
-      </div>
-      <h2 className="fd-line">{error ?? 'Pick three throws.'}</h2>
-      {hand.length < 3 ? (
-        <div className="fd-throws">
-          {rps.MOVES.map((move) => (
-            <button key={move} type="button" className="fd-pick" onClick={() => setHand([...hand, move])} aria-label={NAME[move]}>
-              <Throw move={move} />
-            </button>
-          ))}
-        </div>
-      ) : (
-        <button type="button" className="fd-key" disabled={busy} onClick={() => void lock()}>
-          Throw
-        </button>
-      )}
-      <p className="fd-when">{leftLine(card.left)}</p>
-    </>
-  );
+        <h2 className="fd-line">{error ?? 'Pick three throws.'}</h2>
+        {hand.length < 3 ? (
+          <div className="fd-throws">
+            {rps.MOVES.map((move) => (
+              <button key={move} type="button" className="fd-pick" onClick={() => setHand([...hand, move])} aria-label={NAME[move]}>
+                <Throw move={move} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button type="button" className="fd-key" disabled={busy} onClick={() => void lock()}>
+            Throw
+          </button>
+        )}
+        <p className="fd-sub">{leftLine(card.left)}</p>
+      </>
+    ),
+  };
 }

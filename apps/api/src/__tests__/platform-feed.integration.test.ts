@@ -43,7 +43,7 @@ describe('the feed', () => {
   it('always opens on the Today card, and needs a campus when signed out', async () => {
     const mine = await read(ana);
     expect(mine.status, mine.raw).toBe(200);
-    expect(mine.body.cards).toEqual([{ id: 'today', kind: 'today', daily: expect.stringMatching(/^(off|open)$/), streak: 0 }]);
+    expect(mine.body.cards).toEqual([{ id: 'today', kind: 'today', daily: expect.stringMatching(/^(off|open)$/), streak: 0, result: null }]);
     expect(mine.body.hidden).toBe(false);
     expect((await read(null)).status).toBe(404);
     const guest = await read(null, '?campus=rutgers');

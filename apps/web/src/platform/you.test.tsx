@@ -55,7 +55,7 @@ describe('the You hub', () => {
 describe('the way to You', () => {
   it('is a plain link from the avatar and the last tab, never a menu', () => {
     player = ada('participant');
-    pathname = '/shop';
+    pathname = '/feed';
     const bar = renderToStaticMarkup(<BarEnd />);
     const tabs = renderToStaticMarkup(<TabBar />);
     expect(bar).toContain('href="/you"');
@@ -78,8 +78,8 @@ describe('the way to You', () => {
     player = ada('participant');
     const lit = (html: string): boolean => tab(html, '/you').includes('aria-current');
     // Written out, not read from rooms.ts, so a wrong list there fails here.
-    const hub = ['locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'schools', 'terms', 'privacy'];
-    const tabOnly = ['guilds', 'events', 'notifications']; // the bar lights these itself, or the bell does
+    const hub = ['shop', 'scores', 'friends', 'guilds', 'events', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'schools', 'terms', 'privacy'];
+    const tabOnly = ['notifications']; // the bell lights itself
     for (const key of Object.keys(ROOMS)) {
       if (key === 'you') continue;
       for (const path of [ROOMS[key as keyof typeof ROOMS].href, `${ROOMS[key as keyof typeof ROOMS].href}/nested`]) {

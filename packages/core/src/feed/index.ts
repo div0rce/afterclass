@@ -4,6 +4,7 @@
 // The feed is public to a campus (ADR-0030): a card names players by handle. Every card is built from
 // a stored event, so every count on it is a count of rows (ADR-0015).
 import type { ItemArt } from '../art/index.js';
+import type { DailySplitRow } from '../daily/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
@@ -146,6 +147,42 @@ export interface TodayCard {
   readonly daily: 'off' | 'open' | 'done';
   /** Days in a row, from the stored streak. Zero when signed out or none. */
   readonly streak: number;
+  /** The reader's own game today once it is done: the score so far and the points of each prompt, in order. */
+  readonly result: { readonly score: number; readonly points: readonly number[] } | null;
+}
+
+/** "Yesterday, settled": the reader's own game on the latest settled day, on the full count. */
+export interface SettledCard {
+  readonly id: string;
+  readonly kind: 'settled';
+  readonly day: string;
+  /** The day is the campus day before today. A campus can skip days, so the latest settled day may be older. */
+  readonly yesterday: boolean;
+  readonly score: number;
+  /** The points of each prompt, in order. */
+  readonly points: readonly number[];
+  /** Counted players that day, the reader's place among them and the "top N%" it makes. */
+  readonly players: number;
+  readonly rank: number | null;
+  readonly topPercent: number | null;
+}
+
+/** Answers a "what the campus said" card shows before it says how many more there were. */
+export const SAID_MAX = 4;
+
+/** "What the campus said": how the latest settled day's opinion prompt split. Counts, never names. */
+export interface SaidCard {
+  readonly id: string;
+  readonly kind: 'said';
+  readonly day: string;
+  readonly yesterday: boolean;
+  readonly prompt: string;
+  /** Counted players who were sent the prompt. */
+  readonly players: number;
+  /** The most given answers, most first, SAID_MAX at most. */
+  readonly split: readonly DailySplitRow[];
+  /** Listed answers somebody gave that `split` leaves out. */
+  readonly more: number;
 }
 
 /** "@ana, @sam and 4 more finished today's five." `count` is every player in the fold. */
@@ -188,7 +225,9 @@ export interface QuickCard extends CardBase {
 
 /** A card of news: something that happened, by handle. */
 export type NewsCard = DailyCard | DropCard | KnockoutCard | QuickCard;
-export type FeedCard = TodayCard | NewsCard;
+/** The reader's own game and the campus's answers: drawn from the daily game's settled rows, not from events. */
+export type DailyNewsCard = SettledCard | SaidCard;
+export type FeedCard = TodayCard | DailyNewsCard | NewsCard;
 
 /** GET /api/v1/feed */
 export interface FeedResponse {

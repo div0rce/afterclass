@@ -15,6 +15,9 @@ import { StreakCard } from '@/platform/streak';
 import { Section, SignInLink, roomStyle } from '@/platform/ui';
 
 const YOURS: ReadonlyArray<readonly [RoomKey, string]> = [
+  ['shop', 'Spend your tickets'],
+  ['scores', 'The boards of every game'],
+  ['friends', 'The people you play with'],
   ['locker', 'What you own and wear'],
   ['achievements', 'Badges and points'],
   ['invite', 'Your link and what it earned'],

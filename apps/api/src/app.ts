@@ -316,7 +316,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('runDaily', dailyGame.sweep);
     await app.register(makeDailyRoutes(platform, dailyGame));
     await app.register(makeDropsRoutes(platform));
-    await app.register(makeFeedRoutes(platform));
+    await app.register(makeFeedRoutes(platform, dailyGame));
     await app.register(makeFeedMixRoutes(platform));
     await app.register(makeQuickRoutes(platform));
     await app.register(makeNextRoutes(platform));

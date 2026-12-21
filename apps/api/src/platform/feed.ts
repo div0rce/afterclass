@@ -9,7 +9,7 @@ import { feed as rules, platform as contracts, type art } from '@quad/core';
 import { getTenantBySlug } from '@quad/config';
 import type { FeedEventRow } from '@quad/db';
 import type { Platform } from './platform.js';
-import { dailyOpen } from './daily.js';
+import { dailyOpen, type DailyGame } from './daily.js';
 import { body, fail, noStore, query, requireAccount, toCard } from './http.js';
 import { campusZone } from './streaks.js';
 
@@ -93,7 +93,7 @@ export async function newsCards(platform: Platform, tenantId: string, folds: rea
   return out;
 }
 
-export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
+export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPluginAsync {
   const { repo } = platform;
   const read = { preHandler: platform.limit('feed', 120, 60) };
   const write = { preHandler: platform.limit('feed-write', 60, 60) };
@@ -101,9 +101,42 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
   async function today(tenantId: string, userId: string | null, now: Date): Promise<rules.TodayCard> {
     const day = contracts.localDay(now, campusZone(tenantId));
     const open = dailyOpen(tenantId);
-    if (userId === null) return { id: 'today', kind: 'today', daily: open ? 'open' : 'off', streak: 0 };
-    const [run, streak] = await Promise.all([open ? repo.daily.run(tenantId, day, { userId }) : null, repo.streaks.get(userId)]);
-    return { id: 'today', kind: 'today', daily: !open ? 'off' : run?.finishedAt ? 'done' : 'open', streak: contracts.viewStreak(streak, day, platform.rewards.retention).current };
+    if (userId === null) return { id: 'today', kind: 'today', daily: open ? 'open' : 'off', streak: 0, result: null };
+    const [mine, streak] = await Promise.all([open ? game.resultOn(tenantId, userId, day) : null, repo.streaks.get(userId)]);
+    return {
+      id: 'today', kind: 'today', daily: !open ? 'off' : mine ? 'done' : 'open', streak: contracts.viewStreak(streak, day, platform.rewards.retention).current,
+      result: mine ? { score: mine.score, points: mine.answers.map((a) => a.points) } : null,
+    };
+  }
+
+  /**
+   * The latest settled day as two cards: the reader's own game on the full count, and how the campus
+   * split on that day's opinion prompt. Either is left out when there is nothing stored to draw it from.
+   */
+  async function settled(tenantId: string, userId: string | null, now: Date): Promise<rules.DailyNewsCard[]> {
+    if (!dailyOpen(tenantId)) return [];
+    const today = contracts.localDay(now, campusZone(tenantId));
+    const day = await repo.daily.lastSettled(tenantId, today);
+    // Older than the catch-up's window: it is not news any more.
+    if (!day || Date.parse(`${day}T00:00:00Z`) < now.getTime() - (rules.WINDOW_DAYS + 1) * 86_400_000) return [];
+    const [dayRow, mine] = await Promise.all([repo.daily.openDay(tenantId, day, false), userId ? game.resultOn(tenantId, userId, day) : null]);
+    if (!dayRow?.settledAt) return [];
+    const yesterday = day === new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const out: rules.DailyNewsCard[] = [];
+    if (mine?.settled) {
+      out.push({ id: `settled:${day}`, kind: 'settled', day, yesterday, score: mine.score, points: mine.answers.map((a) => a.points), players: mine.players, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
+    }
+    const opinion = dayRow.prompts.find((p) => p.kind === 'opinion');
+    const field = opinion ? (await repo.daily.counts(tenantId, day)).get(opinion.id) : undefined;
+    if (opinion && field && field.players > 0) {
+      const split = opinion.answers
+        .flatMap((a) => ((field.answers.get(a.id) ?? 0) > 0 ? [{ answer: a.label, count: field.answers.get(a.id) as number }] : []))
+        .sort((a, b) => b.count - a.count || a.answer.localeCompare(b.answer));
+      if (split.length > 0) {
+        out.push({ id: `said:${day}`, kind: 'said', day, yesterday, prompt: opinion.text, players: field.players, split: split.slice(0, rules.SAID_MAX), more: Math.max(0, split.length - rules.SAID_MAX) });
+      }
+    }
+    return out;
   }
 
   return async (app) => {
@@ -117,15 +150,17 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
       const userId = account?.userId ?? null;
       const prefs = userId ? await repo.feed.prefs(userId) : null;
       const from = rules.since(prefs?.seenAt ?? null, now);
-      const [rows, reader, first] = await Promise.all([
+      const [rows, reader, first, daily] = await Promise.all([
         repo.feed.recent({ tenantId, since: from, until: now, readerId: userId, limit: READ_LIMIT, dropDelayMs: rules.DROP_DELAY_MS }),
         readerOf(platform, userId, tenantId),
         today(tenantId, userId, now),
+        settled(tenantId, userId, now),
       ]);
       const byId = new Map(rows.map((r) => [r.id, r]));
-      const folds = rules.catchUp(rows.flatMap((r) => asEvent(r) ?? []), reader, now);
+      // The cap counts every card: today, the settled day's two, then the news.
+      const folds = rules.catchUp(rows.flatMap((r) => asEvent(r) ?? []), reader, now, rules.CATCH_UP_MAX - 1 - daily.length);
 
-      const out: rules.FeedCard[] = [first, ...(await newsCards(platform, tenantId, folds, byId, userId))];
+      const out: rules.FeedCard[] = [first, ...daily, ...(await newsCards(platform, tenantId, folds, byId, userId))];
       if (userId === null || !(await repo.accounts.isSynthetic(userId))) {
         await repo.growth.count(contracts.localDay(now, campusZone(tenantId)), tenantId, FEED_METRIC, 'opened').catch((err: unknown) => platform.warn('a feed counter failed', err));
       }

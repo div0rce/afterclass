@@ -1,9 +1,9 @@
 // The words on a feed card (docs/FEED.md §3): who it names, how many it does not, and how long ago.
 import { describe, expect, it } from 'vitest';
 import type { feed, platform, quick } from '@quad/core';
-import { ROOM_OF, ago, lineOf, namesLine } from './feed';
+import { ROOM_OF, ago, endsLine, lineOf, namesLine, placeLine, settledLine } from './feed';
 import { leftLine, matchLine } from './feed-match';
-import { MIX_ROOM, boardLine, seatsLine, until } from './feed-mix';
+import { MIX_ROOM, boardLine, drawn, seatsLine, until } from './feed-mix';
 import { ROOMS } from './rooms';
 
 const who = (...handles: string[]) => handles.map((handle) => ({ handle }));
@@ -102,5 +102,45 @@ describe('the quick match card', () => {
     expect(lineOf({ ...base, closeness: 'you', people, count: 2, matches: 3, you: { won: 2, lost: 1 } })).toBe('You won 2 of 3 quick matches');
     expect(lineOf({ ...base, closeness: 'you', people: [ben], count: 1, matches: 1, you: { won: 0, lost: 1 } })).toBe('You lost a quick match');
     expect(lineOf({ ...base, closeness: 'you', people, count: 2, matches: 2, you: { won: 2, lost: 0 } })).toBe('You won 2 quick matches');
+  });
+});
+
+describe('feed: the settled day', () => {
+  it('leads with the best true thing the stored result can say', () => {
+    const y = { day: '2027-01-19', yesterday: true, players: 40 };
+    expect(settledLine({ ...y, rank: 1, topPercent: 1 })).toBe('You topped the campus yesterday');
+    expect(settledLine({ ...y, rank: 7, topPercent: 18 })).toBe('Top 18% on campus yesterday');
+    expect(settledLine({ ...y, rank: null, topPercent: null })).toBe("Yesterday's five are settled");
+    // A campus that skipped days: the card names the day it is about.
+    const old = { day: '2027-01-16', yesterday: false, players: 40 };
+    expect(settledLine({ ...old, rank: 1, topPercent: 1 })).toBe('You topped the campus on Jan 16');
+    expect(settledLine({ ...old, rank: null, topPercent: null })).toBe('The five on Jan 16 are settled');
+  });
+  it('gives the place out of the real count, or nothing when no rank was stored', () => {
+    expect(placeLine({ rank: 4, players: 1231 })).toBe('#4 of 1,231 players');
+    expect(placeLine({ rank: 1, players: 1 })).toBe('#1 of 1 player');
+    expect(placeLine({ rank: null, players: 31 })).toBe('');
+  });
+});
+
+describe("feed: this week's game", () => {
+  const now = Date.parse('2027-01-20T18:00:00Z');
+  it('counts down to the stored end and says nothing without one', () => {
+    expect(endsLine('2027-01-23T18:00:00Z', now)).toBe('Ends in 3 days');
+    expect(endsLine('2027-01-21T19:00:00Z', now)).toBe('Ends in 1 day');
+    expect(endsLine('2027-01-20T23:30:00Z', now)).toBe('Ends in 5h');
+    expect(endsLine('2027-01-20T18:20:00Z', now)).toBe('Ends within the hour');
+    expect(endsLine('2027-01-20T17:00:00Z', now)).toBe('');
+    expect(endsLine(null, now)).toBe('');
+  });
+});
+
+describe('feed mix: one open match at a time', () => {
+  const match = (id: string, slot: number): feed.MixCard => ({ id, slot, kind: 'match', left: 5 });
+  const pixel: feed.MixCard = { id: 'p', slot: 2, kind: 'pixel' };
+  it('holds a match that would follow one not thrown yet, and shows it once that one is', () => {
+    const cards = [match('a', 0), match('b', 1), pixel, match('c', 3)];
+    expect(drawn(cards, new Set()).map((c) => c.id)).toEqual(['a', 'p', 'c']);
+    expect(drawn(cards, new Set(['a'])).map((c) => c.id)).toEqual(['a', 'b', 'p', 'c']);
   });
 });
