@@ -82,6 +82,7 @@ export function useMatch(card: feed.MatchMixCard, onDone: () => void): MatchView
               </li>
             ))}
           </ol>
+          {played ? <p className="ac-sr">{`@${played.opponent.handle} threw ${played.theirs.map((move) => NAME[move]).join(', ')}`}</p> : null}
           <h2 className="fd-line" role="status">
             {played ? matchLine(played) : 'Locked in. The next player meets it.'}
           </h2>

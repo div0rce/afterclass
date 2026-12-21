@@ -29,6 +29,7 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
 2. **Then the settled day.** While the daily game is on and the latest settled day is inside the window, two cards follow, each only when there is something stored to draw it from:
    - `settled`: the reader's own game on the full count (score, the five points, rank, players), for a reader who played that day. "You topped the campus yesterday", "Top 18% on campus yesterday".
    - `said`: how the campus split on that day's opinion prompt: the prompt, the four most given answers with their real counts, and how many more answers there were. A visitor sees it too. A settled day is never played again from the feed.
+   Both carry `yesterday`: whether the day is the campus day before today. A campus can skip a day, so the latest settled day may be older; the card then names its date ("on Jan 16") and never says "yesterday".
 3. **This week's game.** The page adds one card for the featured game when it can be played now (the game registry, `src/platform/games.ts`), with its cover and, when the game has a stored end, how long is left. It is not sent by the API and takes no place in the cap.
 4. **The window** runs from the reader's last catch-up to now, and never more than 7 days back.
 5. **Folding.** Events of one kind about one thing, at the same closeness, are one card: "@ana, @ben and 4 more finished the daily five". The count is the number of events in the fold. A card names 3 handles at most. A knockout is never folded.

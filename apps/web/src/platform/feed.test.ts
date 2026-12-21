@@ -107,9 +107,14 @@ describe('the quick match card', () => {
 
 describe('feed: the settled day', () => {
   it('leads with the best true thing the stored result can say', () => {
-    expect(settledLine({ rank: 1, topPercent: 1, players: 40 })).toBe('You topped the campus yesterday');
-    expect(settledLine({ rank: 7, topPercent: 18, players: 40 })).toBe('Top 18% on campus yesterday');
-    expect(settledLine({ rank: null, topPercent: null, players: 40 })).toBe("Yesterday's five are settled");
+    const y = { day: '2027-01-19', yesterday: true, players: 40 };
+    expect(settledLine({ ...y, rank: 1, topPercent: 1 })).toBe('You topped the campus yesterday');
+    expect(settledLine({ ...y, rank: 7, topPercent: 18 })).toBe('Top 18% on campus yesterday');
+    expect(settledLine({ ...y, rank: null, topPercent: null })).toBe("Yesterday's five are settled");
+    // A campus that skipped days: the card names the day it is about.
+    const old = { day: '2027-01-16', yesterday: false, players: 40 };
+    expect(settledLine({ ...old, rank: 1, topPercent: 1 })).toBe('You topped the campus on Jan 16');
+    expect(settledLine({ ...old, rank: null, topPercent: null })).toBe('The five on Jan 16 are settled');
   });
   it('gives the place out of the real count, or nothing when no rank was stored', () => {
     expect(placeLine({ rank: 4, players: 1231 })).toBe('#4 of 1,231 players');

@@ -156,6 +156,8 @@ export interface SettledCard {
   readonly id: string;
   readonly kind: 'settled';
   readonly day: string;
+  /** The day is the campus day before today. A campus can skip days, so the latest settled day may be older. */
+  readonly yesterday: boolean;
   readonly score: number;
   /** The points of each prompt, in order. */
   readonly points: readonly number[];
@@ -173,6 +175,7 @@ export interface SaidCard {
   readonly id: string;
   readonly kind: 'said';
   readonly day: string;
+  readonly yesterday: boolean;
   readonly prompt: string;
   /** Counted players who were sent the prompt. */
   readonly players: number;

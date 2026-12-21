@@ -125,12 +125,16 @@ describe('the day on the feed', () => {
     expect(cards[0]).toMatchObject({ kind: 'today', daily: 'open', result: null });
     const own = cards.find((c) => c.kind === 'settled');
     const mine = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
-    expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
+    expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, yesterday: true, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
     // The opinion prompt, by real counts: both said "echo".
-    expect(cards.find((c) => c.kind === 'said')).toEqual({ id: `said:${DAY}`, kind: 'said', day: DAY, prompt: 'Day 0 prompt 4: name one', players: 2, split: [{ answer: 'echo station', count: 2 }], more: 0 });
+    expect(cards.find((c) => c.kind === 'said')).toEqual({ id: `said:${DAY}`, kind: 'said', day: DAY, yesterday: true, prompt: 'Day 0 prompt 4: name one', players: 2, split: [{ answer: 'echo station', count: 2 }], more: 0 });
     // Someone who did not play, and a visitor, get the campus card and no score of their own.
     expect((await read(cat)).map((c) => c.kind)).toEqual(['today', 'said', 'daily.finished']);
     expect((await read(null, '?campus=rutgers')).map((c) => c.kind)).toEqual(['today', 'said', 'daily.finished']);
+
+    // Two days on with no game between, the same cards say so and name no "yesterday".
+    world.clock.now += 2 * 24 * 3600_000;
+    expect((await read(cat)).find((c) => c.kind === 'said')).toMatchObject({ day: DAY, yesterday: false });
 
     // Once the game is off the feed says nothing about it.
     release(false);

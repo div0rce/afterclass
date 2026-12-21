@@ -63,11 +63,17 @@ export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: Ro
   said: { room: 'daily', href: '/daily' },
 };
 
+/** "yesterday", or "on Dec 18" when the campus skipped days and the latest settled day is older. */
+export function whenLine(card: { readonly day: string; readonly yesterday: boolean }): string {
+  if (card.yesterday) return 'yesterday';
+  return `on ${new Date(`${card.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
+}
+
 /** "Top 12% on campus" / "4th of 31" said short, from the settled day's stored rank. */
-export function settledLine(card: Pick<feed.SettledCard, 'rank' | 'topPercent' | 'players'>): string {
-  if (card.rank === 1) return 'You topped the campus yesterday';
-  if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}% on campus yesterday`;
-  return "Yesterday's five are settled";
+export function settledLine(card: Pick<feed.SettledCard, 'rank' | 'topPercent' | 'players' | 'day' | 'yesterday'>): string {
+  if (card.rank === 1) return `You topped the campus ${whenLine(card)}`;
+  if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}% on campus ${whenLine(card)}`;
+  return card.yesterday ? "Yesterday's five are settled" : `The five ${whenLine(card)} are settled`;
 }
 
 /** "#4 of 31 players". Empty when the day stored no rank. */
@@ -189,7 +195,7 @@ function Said({ card }: { readonly card: feed.SaidCard }): ReactElement {
     >
       <h2 className="fd-line">{card.prompt}</h2>
       <p className="fd-sub">
-        {card.players.toLocaleString('en-US')} {card.players === 1 ? 'player' : 'players'} yesterday{card.more > 0 ? `, ${card.more.toLocaleString('en-US')} more ${card.more === 1 ? 'answer' : 'answers'}` : ''}
+        {card.players.toLocaleString('en-US')} {card.players === 1 ? 'player' : 'players'} {whenLine(card)}{card.more > 0 ? `, ${card.more.toLocaleString('en-US')} more ${card.more === 1 ? 'answer' : 'answers'}` : ''}
       </p>
     </Card>
   );

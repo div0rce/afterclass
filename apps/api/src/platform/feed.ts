@@ -115,14 +115,16 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
    */
   async function settled(tenantId: string, userId: string | null, now: Date): Promise<rules.DailyNewsCard[]> {
     if (!dailyOpen(tenantId)) return [];
-    const day = await repo.daily.lastSettled(tenantId, contracts.localDay(now, campusZone(tenantId)));
+    const today = contracts.localDay(now, campusZone(tenantId));
+    const day = await repo.daily.lastSettled(tenantId, today);
     // Older than the catch-up's window: it is not news any more.
     if (!day || Date.parse(`${day}T00:00:00Z`) < now.getTime() - (rules.WINDOW_DAYS + 1) * 86_400_000) return [];
     const [dayRow, mine] = await Promise.all([repo.daily.openDay(tenantId, day, false), userId ? game.resultOn(tenantId, userId, day) : null]);
     if (!dayRow?.settledAt) return [];
+    const yesterday = day === new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
     const out: rules.DailyNewsCard[] = [];
     if (mine?.settled) {
-      out.push({ id: `settled:${day}`, kind: 'settled', day, score: mine.score, points: mine.answers.map((a) => a.points), players: mine.players, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
+      out.push({ id: `settled:${day}`, kind: 'settled', day, yesterday, score: mine.score, points: mine.answers.map((a) => a.points), players: mine.players, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
     }
     const opinion = dayRow.prompts.find((p) => p.kind === 'opinion');
     const field = opinion ? (await repo.daily.counts(tenantId, day)).get(opinion.id) : undefined;
@@ -131,7 +133,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
         .flatMap((a) => ((field.answers.get(a.id) ?? 0) > 0 ? [{ answer: a.label, count: field.answers.get(a.id) as number }] : []))
         .sort((a, b) => b.count - a.count || a.answer.localeCompare(b.answer));
       if (split.length > 0) {
-        out.push({ id: `said:${day}`, kind: 'said', day, prompt: opinion.text, players: field.players, split: split.slice(0, rules.SAID_MAX), more: Math.max(0, split.length - rules.SAID_MAX) });
+        out.push({ id: `said:${day}`, kind: 'said', day, yesterday, prompt: opinion.text, players: field.players, split: split.slice(0, rules.SAID_MAX), more: Math.max(0, split.length - rules.SAID_MAX) });
       }
     }
     return out;
