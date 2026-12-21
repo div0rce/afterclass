@@ -53,23 +53,76 @@ A drop is shown **an hour after the claim**, by the drop's name and item, never 
 
 No following, no comments, no reactions, no free text. A card holds handles, a drop's name and numbers. There is nothing a player can write, so there is nothing to moderate beyond the handle rules that already apply.
 
-## 6. What it stores
+## 7. The endless mix
+
+Below "You're caught up" the scroll carries on with things to do, for a signed-in player. News has a right order and is ranked by the fixed rule in §3. Things to do have none, so this part learns from what the campus and the player do.
+
+### 7.1 The cards
+
+| Kind | What it is | Starting rate | Worth | Shown again |
+|---|---|---|---|---|
+| `pixel` | "Your pixel is ready": Quad is open at the campus with a canvas that takes pixels, and the longest cooldown has passed since the player's last pixel | 25% | 1.0 | 1 card in any 10 |
+| `board` | The player's place on this week's Quad board and the player next to them: "3 pixels behind @ben" | 15% | 0.8 | Once a day per board |
+| `earlier` | News from before the catch-up's window, up to two weeks old, drawn as the catch-up draws it | 10% | 0.3 | Once |
+| `crew` | A guild with an open seat, busiest this week first, for a player who is in none | 10% | 0.6 | A guild once in 3 days |
+
+The table in `packages/core/src/feed/mix.ts` also holds `said`, `match`, `room` and `hint` (the campus vote, the quick match, a room to visit, a drop hint). They have no card yet, so they are never picked. Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
+
+### 7.2 What counts
+
+- **Shown:** at least half the card was on screen for one second.
+- **Done:** the player tapped the card's own thing (the key, or the news).
+- **Show less:** on every card. It halves that kind for the player for 14 days and counts as two showings with nothing done. "Reset my feed" lifts every one.
+
+Time on screen is stored with each card (the longest reported, at most two minutes).
+
+### 7.3 The score
+
+For each kind, counts of shown and done are kept for the campus and read for the player, apart for four situations: day or night (night is 8 pm to 6 am, campus time) and new or not (the first 7 days).
+
+1. **Campus rate:** done ÷ shown, started from the table as if the kind had been shown 50 times.
+2. **The player's spread:** the campus rate counted as 20 showings, plus their own. With "Tailor my feed" off, their own are left out.
+3. **A draw:** a rate drawn from that spread (Thompson sampling on a Beta spread), so a kind barely shown sometimes wins and is found out.
+4. **Score:** the draw × worth × fatigue. Fatigue is 0.7 for each time the kind was shown today and not done, and 0.5 under "show less".
+
+One slot in ten is picked at random among the kinds allowed there and stored as random, for an unbiased read. The generator is seeded by player, campus day and slot, and a slot is stored once filled, so a page that loads again gets the same cards.
+
+**Learning is off until `feed.learnFrom`** in the reward table (20270201: Feb 1, 2027). Before that day, and for half of players from it (by a fixed hash of the account), the starting rates decide and nothing is drawn. Each stored card carries its arm, `learned` or `start`, so the two can be compared (`EXPERIMENTS.md` M-01).
+
+### 7.4 Variety
+
+Fixed rules, checked before the score:
+
+- Two cards of one kind never sit together, and at most 2 of a kind are in any 6.
+- After two cards with nothing to play, the next is a game played in place when one may be shown.
+- After four cards about nobody the reader knows, the next is about a friend or guildmate when there is one.
+- An item is never shown twice inside its "shown again" time.
+
+When the rules leave no card, the mix ends: "That's everything for today", with the time until the campus day turns over. It never repeats a card to look endless.
+
+## 8. What it stores
 
 | Table | Holds | Kept |
 |---|---|---|
 | `feed_events` | Campus, kind, the player, the player it was done to (knockouts), what it was about, the round, the time | Until either account is deleted |
-| `feed_prefs` | Per player: when they last caught up, and the hide-me switch | Until the account is deleted |
+| `feed_prefs` | Per player: when they last caught up, the hide-me switch and the tailor switch | Until the account is deleted |
+| `feed_shows` | Per player: each card the mix sent (campus day, slot, kind, item, arm, situation), whether it was seen, done or turned down, and the time on screen | 90 days, or until the account is deleted |
+| `feed_mutes` | Per player: a kind under "show less", and until when | Until it lapses, is reset, or the account is deleted |
+| `feed_counts` | Per campus, kind and situation: shown and done. No account on it. Load-test accounts add nothing | Kept |
 
-Two counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/opened` and `feed/caught_up`. Their ratio is the hit bar's caught-up rate.
+Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/opened`, `feed/caught_up`, `feed_mix/shown` and `feed_mix/done`.
 
-## 7. API
+## 9. API
 
 | Route | Who | Does |
 |---|---|---|
 | `GET /api/v1/feed` | Anyone at a campus | The cards (`feed.FeedResponse`). `?campus=<slug>` for a visitor |
 | `POST /api/v1/feed/seen` | Account | `{ "until" }`: marks the catch-up read up to the time the feed gave. 204 |
-| `PUT /api/v1/feed/me` | Account | `{ "hidden": true \| false }` |
+| `PUT /api/v1/feed/me` | Account | `{ "hidden"?: boolean, "tailor"?: boolean }`. Answers both as they stand |
+| `GET /api/v1/feed/mix` | Account | The next cards (`feed.MixResponse`). `?from=<slot>` carries on; without it, from the first card of today not yet seen. `next: null` with `opensAt` when nothing is left |
+| `POST /api/v1/feed/mix/:id` | Account, own card | `{ "ms"?, "done"?, "less"? }` (`feed.MixMark`). 204 |
+| `POST /api/v1/feed/reset` | Account | Lifts every "show less". 204 |
 
-## 8. Tests
+## 10. Tests
 
-`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/__tests__/platform-feed.integration.test.ts` (the real app and database) and `apps/web/src/platform/feed.test.ts` (the words on a card).
+`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns), `apps/api/src/__tests__/platform-feed.integration.test.ts` and `platform-feed-mix.integration.test.ts` (the real app and database) and `apps/web/src/platform/feed.test.ts` (the words on a card).

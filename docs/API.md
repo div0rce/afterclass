@@ -391,9 +391,12 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`) | 404 (no campus named),429 | `FEED` §1–§4 |
+| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`, `tailor`) | 404 (no campus named),429 | `FEED` §1–§4 |
 | POST | `/api/v1/feed/seen` | account | self | `{until?}` | 204 | 401,422,429 | `FEED` §3.6 |
-| PUT | `/api/v1/feed/me` | account | self | `{hidden}` | `{hidden}` | 401,422,429 | `FEED` §4.1 |
+| PUT | `/api/v1/feed/me` | account | self | `{hidden?, tailor?}` | `{hidden, tailor}` | 401,422,429 | `FEED` §4, §7.3 |
+| GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
+| POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |
+| POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
 
 ### 12.4 Afterclass: workshop
 

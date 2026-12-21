@@ -29,6 +29,37 @@ const nameable = (column: string): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM "User" u WHERE u.id = ${Prisma.raw(column)} AND NOT u."isSynthetic" AND u.status = 'active' AND u."publicHandle" IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM feed_prefs p WHERE p.user_id = u.id AND p.hidden))`;
 
+/** One card the mix sent one player. */
+export interface FeedShowRow {
+  readonly id: string;
+  readonly day: string;
+  readonly slot: number;
+  readonly kind: string;
+  readonly item: string;
+  readonly known: boolean;
+  readonly random: boolean;
+  readonly servedAt: Date;
+  readonly shownAt: Date | null;
+  readonly doneAt: Date | null;
+  readonly lessAt: Date | null;
+}
+
+export interface NewFeedShow {
+  readonly tenantId: string;
+  readonly userId: string;
+  readonly day: string;
+  readonly slot: number;
+  readonly kind: string;
+  readonly item: string;
+  readonly known: boolean;
+  readonly random: boolean;
+  readonly arm: string;
+  readonly situation: string;
+  readonly now: Date;
+}
+
+const SHOW = { id: true, day: true, slot: true, kind: true, item: true, known: true, random: true, servedAt: true, shownAt: true, doneAt: true, lessAt: true } as const;
+
 export function feed(db: Db) {
   /** Record that something happened. False when this event was already recorded. */
   async function add(event: NewFeedEvent): Promise<boolean> {
@@ -72,9 +103,9 @@ export function feed(db: Db) {
     return rows.map((r) => r.user_id);
   }
 
-  async function prefs(userId: string): Promise<{ seenAt: Date | null; hidden: boolean }> {
-    const row = await db.feedPref.findUnique({ where: { userId }, select: { seenAt: true, hidden: true } });
-    return row ?? { seenAt: null, hidden: false };
+  async function prefs(userId: string): Promise<{ seenAt: Date | null; hidden: boolean; tailor: boolean }> {
+    const row = await db.feedPref.findUnique({ where: { userId }, select: { seenAt: true, hidden: true, tailor: true } });
+    return row ?? { seenAt: null, hidden: false, tailor: true };
   }
 
   /** The reader reached the end of a catch-up that covered up to `until`. It never moves back. */
@@ -88,7 +119,96 @@ export function feed(db: Db) {
     await db.feedPref.upsert({ where: { userId }, create: { userId, hidden }, update: { hidden } });
   }
 
-  return { add, recent, crewOf, prefs, seen, setHidden };
+  /** Which of these players asked not to be named on the feed. */
+  async function hiddenAmong(userIds: readonly string[]): Promise<Set<string>> {
+    if (userIds.length === 0) return new Set();
+    const rows = await db.feedPref.findMany({ where: { userId: { in: [...userIds] }, hidden: true }, select: { userId: true } });
+    return new Set(rows.map((r) => r.userId));
+  }
+
+  async function setTailor(userId: string, tailor: boolean): Promise<void> {
+    await db.feedPref.upsert({ where: { userId }, create: { userId, tailor }, update: { tailor } });
+  }
+
+  /** What the mix sent a player since `since`, oldest first. */
+  function shows(userId: string, since: Date): Promise<FeedShowRow[]> {
+    return db.feedShow.findMany({ where: { userId, servedAt: { gte: since } }, orderBy: [{ servedAt: 'asc' }, { slot: 'asc' }], select: SHOW });
+  }
+
+  /** Store the card that takes a slot. A slot is filled once: a second writer gets the first one's card back. */
+  async function serve(input: NewFeedShow): Promise<FeedShowRow> {
+    const { now, ...data } = input;
+    await db.feedShow.createMany({ data: [{ ...data, servedAt: now }], skipDuplicates: true });
+    return db.feedShow.findUniqueOrThrow({ where: { userId_day_slot: { userId: input.userId, day: input.day, slot: input.slot } }, select: SHOW });
+  }
+
+  /**
+   * What the player did with one of their own cards. Seen, done and "show less" are each stored the
+   * first time only, and the campus count moves with that first time when `counted`. Time on screen
+   * only grows. Null when the card is not theirs.
+   */
+  async function mark(input: { id: string; userId: string; now: Date; ms: number; seen: boolean; done: boolean; less: boolean; counted: boolean }): Promise<{ kind: string; seen: boolean; done: boolean; less: boolean } | null> {
+    return db.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<Array<{ tenant_id: string; kind: string; situation: string; shown_at: Date | null; done_at: Date | null; less_at: Date | null }>>`
+        SELECT tenant_id, kind, situation, shown_at, done_at, less_at FROM feed_shows WHERE id = ${input.id} AND user_id = ${input.userId} FOR UPDATE`;
+      if (!row) return null;
+      const done = input.done && row.done_at === null;
+      // A card that was done or turned down was seen.
+      const seen = (input.seen || input.done || input.less) && row.shown_at === null;
+      const less = input.less && row.less_at === null;
+      await tx.$executeRaw`
+        UPDATE feed_shows SET
+          shown_at = CASE WHEN ${seen} THEN ${input.now} ELSE shown_at END,
+          done_at = CASE WHEN ${done} THEN ${input.now} ELSE done_at END,
+          less_at = CASE WHEN ${less} THEN ${input.now} ELSE less_at END,
+          ms = GREATEST(ms, ${input.ms})
+        WHERE id = ${input.id}`;
+      if (input.counted && (seen || done)) {
+        await tx.$executeRaw`
+          INSERT INTO feed_counts (tenant_id, kind, situation, shown, done) VALUES (${row.tenant_id}, ${row.kind}, ${row.situation}, ${seen ? 1 : 0}, ${done ? 1 : 0})
+          ON CONFLICT (tenant_id, kind, situation) DO UPDATE SET shown = feed_counts.shown + EXCLUDED.shown, done = feed_counts.done + EXCLUDED.done`;
+      }
+      return { kind: row.kind, seen, done, less };
+    });
+  }
+
+  /** A campus's counts per kind of card in one situation. */
+  async function campusCounts(tenantId: string, situation: string): Promise<Map<string, { shown: number; done: number }>> {
+    const rows = await db.feedCount.findMany({ where: { tenantId, situation }, select: { kind: true, shown: true, done: true } });
+    return new Map(rows.map((r) => [r.kind, { shown: r.shown, done: r.done }]));
+  }
+
+  /** One player's own counts per kind in one situation. A "show less" counts as `lessShowings` showings in all. */
+  async function myCounts(userId: string, situation: string, lessShowings: number): Promise<Map<string, { shown: number; done: number }>> {
+    const rows = await db.$queryRaw<Array<{ kind: string; shown: number; done: number }>>`
+      SELECT kind,
+        (count(shown_at) + count(less_at) * ${lessShowings - 1})::int AS shown,
+        count(done_at)::int AS done
+      FROM feed_shows WHERE user_id = ${userId} AND situation = ${situation} GROUP BY kind`;
+    return new Map(rows.map((r) => [r.kind, { shown: r.shown, done: r.done }]));
+  }
+
+  /** The kinds a player asked to see less of, still in force at `now`. */
+  async function mutes(userId: string, now: Date): Promise<string[]> {
+    return (await db.feedMute.findMany({ where: { userId, until: { gt: now } }, select: { kind: true } })).map((r) => r.kind);
+  }
+
+  async function mute(userId: string, kind: string, until: Date): Promise<void> {
+    await db.feedMute.upsert({ where: { userId_kind: { userId, kind } }, create: { userId, kind, until }, update: { until } });
+  }
+
+  /** "Reset my feed": every "show less" is lifted. */
+  async function unmute(userId: string): Promise<void> {
+    await db.feedMute.deleteMany({ where: { userId } });
+  }
+
+  /** The timed pass: rows of what players were shown before `before` are deleted, and lapsed mutes with them. */
+  async function sweep(before: Date, now: Date): Promise<number> {
+    await db.feedMute.deleteMany({ where: { until: { lte: now } } });
+    return (await db.feedShow.deleteMany({ where: { servedAt: { lt: before } } })).count;
+  }
+
+  return { add, recent, crewOf, prefs, seen, setHidden, hiddenAmong, setTailor, shows, serve, mark, campusCounts, myCounts, mutes, mute, unmute, sweep };
 }
 
 export type FeedRepository = ReturnType<typeof feed>;

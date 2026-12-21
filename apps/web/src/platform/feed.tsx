@@ -12,6 +12,7 @@ import { useSearchParams } from 'next/navigation';
 import type { feed, platform } from '@quad/core';
 import { api, useApi } from './api';
 import { campusOf } from './daily';
+import { Mix } from './feed-mix';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
@@ -91,11 +92,11 @@ function People({ people, count }: { readonly people: readonly platform.PlayerCa
   );
 }
 
-function Card({ card, now, campus }: { readonly card: Exclude<feed.FeedCard, feed.TodayCard>; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus: string | null }): ReactElement {
-  const { room } = ROOM_OF[card.kind];
+/** What a card of news shows: its art, its one line and how long ago. */
+export function News({ card, now, campus = null }: { readonly card: feed.NewsCard; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus?: string | null }): ReactElement {
   const href = campus && card.kind === 'daily.finished' ? `${ROOM_OF[card.kind].href}?campus=${campus}` : ROOM_OF[card.kind].href;
   return (
-    <article className="fd-card" data-kind={card.kind} data-close={card.closeness} style={roomStyle(room)}>
+    <>
       <div className="fd-art" aria-hidden="true">
         {card.kind === 'knockout.rps' ? (
           <div className="fd-versus">
@@ -124,6 +125,14 @@ function Card({ card, now, campus }: { readonly card: Exclude<feed.FeedCard, fee
       <p className="fd-when">
         <time dateTime={card.at}>{ago(card.at, now)}</time>
       </p>
+    </>
+  );
+}
+
+function Card({ card, now, campus }: { readonly card: feed.NewsCard; readonly now: number; readonly campus: string | null }): ReactElement {
+  return (
+    <article className="fd-card" data-kind={card.kind} data-close={card.closeness} style={roomStyle(ROOM_OF[card.kind].room)}>
+      <News card={card} now={now} campus={campus} />
     </article>
   );
 }
@@ -152,25 +161,45 @@ function CaughtUp({ signedIn, quiet, until }: { readonly signedIn: boolean; read
   );
 }
 
-function HideMe({ hidden }: { readonly hidden: boolean }): ReactElement {
-  const [on, setOn] = useState(hidden);
+/** One of the reader's own switches. `label` says what is true when it is on. */
+function Switch({ name, on, label }: { readonly name: keyof feed.FeedPrefs; readonly on: boolean; readonly label: string }): ReactElement {
+  const [value, setValue] = useState(on);
   const [busy, setBusy] = useState(false);
   const flip = async (): Promise<void> => {
     setBusy(true);
-    const res = await api<feed.FeedPrefs>('PUT', '/api/v1/feed/me', { hidden: !on });
+    const res = await api<feed.FeedPrefs>('PUT', '/api/v1/feed/me', { [name]: !value });
     setBusy(false);
-    if (res.ok && res.data) setOn(res.data.hidden);
+    if (res.ok && res.data) setValue(res.data[name]);
   };
   return (
-    <button type="button" className="fd-hide" role="switch" aria-checked={on} disabled={busy} onClick={() => void flip()}>
+    <button type="button" className="fd-hide" role="switch" aria-checked={value} disabled={busy} onClick={() => void flip()}>
       <span className="fd-knob" aria-hidden="true" />
-      Hide me from the feed
+      {label}
     </button>
   );
 }
 
+/** The reader's feed settings, folded away under the line they have just reached. */
+function Settings({ hidden, tailor }: { readonly hidden: boolean; readonly tailor: boolean }): ReactElement {
+  const [reset, setReset] = useState(false);
+  const clear = async (): Promise<void> => {
+    const res = await api('POST', '/api/v1/feed/reset', {});
+    if (res.ok) setReset(true);
+  };
+  return (
+    <details className="fd-set">
+      <summary>Feed settings</summary>
+      <Switch name="hidden" on={hidden} label="Hide me from the feed" />
+      <Switch name="tailor" on={tailor} label="Tailor my feed to what I play" />
+      <button type="button" className="fd-reset" disabled={reset} onClick={() => void clear()}>
+        {reset ? 'Feed reset' : 'Reset my feed'}
+      </button>
+    </details>
+  );
+}
+
 /** One reader's feed. It is mounted afresh when the reader changes, so nothing of the last one is left on screen. */
-function Reading({ signedIn, campus }: { readonly signedIn: boolean; readonly campus: string | null }): ReactElement {
+function Reading({ signedIn, campus, quadUrl }: { readonly signedIn: boolean; readonly campus: string | null; readonly quadUrl: string | null }): ReactElement {
   const loaded = useApi<feed.FeedResponse>(`/api/v1/feed${!signedIn && campus ? `?campus=${campus}` : ''}`);
   const [now] = useState(() => Date.now());
   const data = loaded.data ?? null;
@@ -182,14 +211,27 @@ function Reading({ signedIn, campus }: { readonly signedIn: boolean; readonly ca
         <>
           {data.cards.map((card) => (card.kind === 'today' ? <Today key={card.id} card={card} campus={visitor} /> : <Card key={card.id} card={card} now={now} campus={visitor} />))}
           <CaughtUp signedIn={signedIn} quiet={data.cards.length <= 1} until={data.until} />
-          {data.hidden === null ? null : <HideMe hidden={data.hidden} />}
+          {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
+          {signedIn ? (
+            <Mix quadUrl={quadUrl} renderNews={(news) => <News card={news} now={now} />} newsRoom={(news) => ROOM_OF[news.kind].room} />
+          ) : (
+            <section className="fd-card fd-join" style={roomStyle('account')}>
+              <div className="fd-art" aria-hidden="true">
+                <Sprite name="pad" size={96} />
+              </div>
+              <h2 className="fd-line">Keep scrolling with an account.</h2>
+              <Link className="fd-key" href="/signin?next=/feed">
+                Sign in
+              </Link>
+            </section>
+          )}
         </>
       ) : null}
     </Gate>
   );
 }
 
-export function FeedRoom(): ReactElement {
+export function FeedRoom({ quadUrl = null }: { /** Where Quad is played, when it is open. */ readonly quadUrl?: string | null }): ReactElement {
   const { player } = usePlayer();
   const campus = campusOf(useSearchParams().toString());
   return (
@@ -201,7 +243,7 @@ export function FeedRoom(): ReactElement {
           {null}
         </Gate>
       ) : (
-        <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} />
+        <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} quadUrl={quadUrl} />
       )}
     </div>
   );
