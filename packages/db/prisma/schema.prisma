@@ -479,6 +479,10 @@ model PlusSubscription {
   // What this subscription renews at, as Stripe has it (a price change for new subscribers leaves it alone).
   amountCents        Int?     @map("amount_cents")
   currency           String?
+  // When the renewal payment now being retried first failed; null whenever the status is not past_due.
+  pastDueSince       DateTime? @map("past_due_since")
+  // How many failed-payment emails went out for this failure (docs/PAYMENTS.md §6a).
+  remindersSent      Int       @default(0) @map("reminders_sent")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @default(now()) @map("updated_at")
 
@@ -486,6 +490,7 @@ model PlusSubscription {
 
   @@index([userId, updatedAt])
   @@index([customerId])
+  @@index([pastDueSince])
   @@map("plus_subscriptions")
 }
 

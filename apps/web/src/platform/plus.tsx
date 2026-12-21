@@ -126,15 +126,20 @@ function Mine({ data }: { readonly data: Page }): ReactElement {
         <span className="plus-badge">
           <Sprite name="plus" size={16} /> Plus
         </span>
-        <h2 className="plus-h">{me.plus ? 'You have Afterclass+' : !me.billing ? 'Your Afterclass+ ended' : me.status === 'paused' ? 'Your Afterclass+ is paused' : 'Your renewal did not go through'}</h2>
+        <h2 className="plus-h">{me.paymentFailed ? 'Your renewal did not go through' : me.plus ? 'You have Afterclass+' : !me.billing ? 'Your Afterclass+ ended' : me.status === 'paused' ? 'Your Afterclass+ is paused' : 'Your renewal did not go through'}</h2>
       </div>
-      {me.plus && !me.cancelAtPeriodEnd ? (
+      {me.paymentFailed && me.plus ? (
+        <Notice tone="bad">
+          Your card was declined. You keep Afterclass+ until <b>{dateOf(me.paymentFailed.graceEnds)}</b> while Stripe tries it again. Update your card in Manage subscription to stay subscribed.
+        </Notice>
+      ) : null}
+      {me.plus && !me.paymentFailed && !me.cancelAtPeriodEnd ? (
         <p>
           Renews on <b>{end}</b>
           {me.price ? ` at ${platform.formatPrice(me.price.amountCents, me.price.currency)}` : ''}, plus any sales tax. Cancel before then and you will not be charged again.
         </p>
       ) : null}
-      {me.plus && me.cancelAtPeriodEnd ? (
+      {me.plus && !me.paymentFailed && me.cancelAtPeriodEnd ? (
         <p>
           Cancelled. It will not renew. You keep Plus until <b>{end}</b>.
         </p>

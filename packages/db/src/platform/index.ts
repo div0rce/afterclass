@@ -92,7 +92,7 @@ export type { DuoRow, PlaySignals } from './pairing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';
 export type { CheckoutState, PurchaseGrant, PurchaseRow, ReserveResult, SeasonTrackTier, SettleResult } from './catalogue.js';
-export type { PlusCounts, PlusPerks, PlusSubscriptionRow } from './plus.js';
+export type { PlusCounts, PlusPerks, PlusReminder, PlusSubscriptionRow, StoredSubscription } from './plus.js';
 export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';

@@ -70,6 +70,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'ambassador.removed': (d) => ({ room: 'ambassadors', text: `Your ambassadorship for ${termName(d)} was ended by staff`, href: '/ambassadors' }),
   'ambassador.signup': (d) => ({ room: 'ambassadors', icon: 'crown', text: `A student you brought played${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/ambassadors' }),
   'plus.grant': (d) => ({ room: 'plus', icon: 'plus', text: `Your Afterclass+ month is paid${d['item'] ? `. You got ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/plus' }),
+  'plus.payment_failed': () => ({ room: 'plus', icon: 'plus', text: 'Your Afterclass+ payment did not go through. Update your card to keep it', href: '/plus' }),
   // The store (docs/PAYMENTS.md §11): what a payment bought, and what a refund or dispute took back.
   'catalogue.paid': (d) => ({
     room: 'store',

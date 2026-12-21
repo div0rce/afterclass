@@ -134,7 +134,8 @@ no single pixel does.
   charged by mistake (twice, after cancelling, or for a month Afterclass+ didn't work), email
   **hello@afterclass.lol** within 30 days and we refund it through Stripe. Nothing here limits refund rights
   the law gives you.
-- **Failed payments.** If a renewal payment fails, Stripe tries again over the following days. Afterclass+
+- **Failed payments.** If a renewal payment fails, Stripe tries again over the following days and we email
+  you so you can update your card. You keep Afterclass+ for 7 days while it retries. After that Afterclass+
   is paused until a payment goes through, and ends if none does. Nothing extra is charged for a retry.
 - **If it ends on our side.** If we stop offering Afterclass+, or close Afterclass, we cancel every
   subscription so nothing renews and refund the unused part of the current month. If we ban your account
