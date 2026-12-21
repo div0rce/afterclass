@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { feed } from '@quad/core';
 import { ROOM_OF, ago, lineOf, namesLine } from './feed';
+import { MIX_ROOM, boardLine, seatsLine, until } from './feed-mix';
 import { ROOMS } from './rooms';
 
 const who = (...handles: string[]) => handles.map((handle) => ({ handle }));
@@ -43,5 +44,33 @@ describe('feed: the line under a card', () => {
       expect(ROOMS[room]).toBeDefined();
       expect(href.startsWith('/')).toBe(true);
     }
+  });
+});
+
+describe('feed mix: the words on a card', () => {
+  const board = { id: 'quad.placed', name: 'Pixels placed', unit: 'pixels' };
+  const other = { handle: 'ben' } as feed.BoardMixCard['other'];
+
+  it('says how far the next player is, with the unit in the singular for one', () => {
+    expect(boardLine({ gap: 3, ahead: false, other, board })).toBe('3 pixels behind @ben');
+    expect(boardLine({ gap: 1, ahead: false, other, board })).toBe('1 pixel behind @ben');
+    expect(boardLine({ gap: 1250, ahead: true, other, board })).toBe('1,250 pixels ahead of @ben');
+    expect(boardLine({ gap: 0, ahead: false, other, board })).toBe('Level with @ben');
+  });
+
+  it('counts open seats from the guild\'s real size', () => {
+    expect(seatsLine({ members: 4, capacity: 8 })).toBe('4 open seats');
+    expect(seatsLine({ members: 7, capacity: 8 })).toBe('1 open seat');
+  });
+
+  it('says when the campus day turns over in hours, then minutes', () => {
+    const now = Date.parse('2027-01-20T18:00:00Z');
+    expect(until('2027-01-21T05:00:00Z', now)).toBe('in 11h');
+    expect(until('2027-01-20T18:20:00Z', now)).toBe('in 20m');
+    expect(until('2027-01-20T17:00:00Z', now)).toBe('in 1m');
+  });
+
+  it('gives every kind of card a room that exists', () => {
+    for (const room of Object.values(MIX_ROOM)) expect(ROOMS[room]).toBeDefined();
   });
 });

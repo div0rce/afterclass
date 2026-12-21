@@ -1315,6 +1315,31 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "feed-mix",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The scroll below the catch-up line: things to do, picked by fixed variety rules and rates that start from a table. It is what turns one visit's catch-up into a session. It costs three small tables, one of them per-player rows deleted after 90 days. Learning stays off until Feb 1 and then runs for half of players, so its effect is read against the starting table on Feb 15 (EXPERIMENTS.md M-01).",
+      "evidence": [
+        {
+          "file": "docs/FEED.md",
+          "has": "It never repeats a card to look endless"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-feed-mix.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/feed-mix-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [],
+        "modules": [
+          "makeFeedMixRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

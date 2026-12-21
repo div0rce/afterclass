@@ -136,6 +136,11 @@ export interface RewardsConfig {
     /** Hours before the same two players can be paired again. */
     readonly duoRepeatHours: number;
   };
+  /** The feed's endless mix (docs/FEED.md §7). */
+  readonly feed: {
+    /** The campus day learning turns on for half of players, as a number: 20270201. Zero: the starting table for everyone. */
+    readonly learnFrom: number;
+  };
 }
 
 export const DEFAULT_REWARDS: RewardsConfig = {
@@ -201,6 +206,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   },
   schools: { reviewThreshold: 100 },
   pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
+  feed: { learnFrom: 20270201 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
