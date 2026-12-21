@@ -2,19 +2,19 @@
    are the tokens in platform.css: the flame burns in ticket gold, a held freeze is ice blue, and a
    finished daily turns the good green. */
 
-.st-card {
+.sk-card {
   --ice: #51e9f4;
   box-shadow: inset 0 -5px 0 var(--ticket);
 }
 
-.st-head {
+.sk-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 10px 14px;
 }
 
-.st-flame {
+.sk-flame {
   display: grid;
   place-items: center;
   width: 64px;
@@ -24,12 +24,12 @@
   color: var(--dim);
 }
 
-.st-flame--lit {
+.sk-flame--lit {
   background: color-mix(in srgb, var(--ticket) 18%, var(--deck-2));
   color: var(--ticket);
 }
 
-.st-count {
+.sk-count {
   font-family: var(--font-display), 'Arial Black', sans-serif;
   font-size: clamp(2rem, 7vw, 2.8rem);
   font-weight: 400;
@@ -37,7 +37,7 @@
   letter-spacing: -0.02em;
 }
 
-.st-held {
+.sk-held {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
@@ -45,12 +45,12 @@
   gap: 10px;
 }
 
-.st-freezes {
+.sk-freezes {
   display: inline-flex;
   gap: 6px;
 }
 
-.st-pip {
+.sk-pip {
   display: grid;
   place-items: center;
   width: 30px;
@@ -60,18 +60,18 @@
   color: var(--line);
 }
 
-.st-pip--on {
+.sk-pip--on {
   border: 2px solid var(--ice, #51e9f4);
   background: color-mix(in srgb, var(--ice, #51e9f4) 16%, transparent);
   color: var(--ice, #51e9f4);
 }
 
-.st-standing {
+.sk-standing {
   font-weight: 800;
   text-wrap: balance;
 }
 
-.st-today {
+.sk-today {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -79,13 +79,13 @@
   gap: 4px 12px;
 }
 
-.st-clock {
+.sk-clock {
   color: var(--paper);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
-.st-dailies {
+.sk-dailies {
   display: grid;
   gap: 8px;
   margin: 0;
@@ -93,7 +93,7 @@
   list-style: none;
 }
 
-.st-daily {
+.sk-daily {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -103,7 +103,7 @@
   background: var(--deck-2);
 }
 
-.st-daily-check {
+.sk-daily-check {
   display: grid;
   place-items: center;
   width: 26px;
@@ -112,20 +112,20 @@
   border-radius: 8px;
 }
 
-.st-daily--done .st-daily-check {
+.sk-daily--done .sk-daily-check {
   border-color: var(--good);
   background: var(--good);
   color: var(--ink);
 }
 
-.st-daily-text {
+.sk-daily-text {
   display: grid;
   gap: 5px;
   min-width: 0;
   font-weight: 700;
 }
 
-.st-bar {
+.sk-bar {
   display: block;
   height: 8px;
   border-radius: 999px;
@@ -133,23 +133,23 @@
   overflow: hidden;
 }
 
-.st-bar > span {
+.sk-bar > span {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--ticket);
 }
 
-.st-daily--done .st-bar > span {
+.sk-daily--done .sk-bar > span {
   background: var(--good);
 }
 
-.st-rules summary {
+.sk-rules summary {
   font-weight: 800;
   cursor: pointer;
 }
 
-.st-rules ul {
+.sk-rules ul {
   display: grid;
   gap: 6px;
   margin: 8px 0 0;
@@ -160,7 +160,7 @@
 
 /* ---- Top bar: the flame, with the day count inside --------------------------------------------- */
 
-.st-top {
+.sk-top {
   position: relative;
   display: grid;
   place-items: center;
@@ -172,11 +172,11 @@
   text-decoration: none;
 }
 
-.st-top--lit {
+.sk-top--lit {
   color: var(--ticket);
 }
 
-.st-top-n {
+.sk-top-n {
   position: absolute;
   left: 0;
   right: 0;
@@ -189,13 +189,13 @@
   text-align: center;
 }
 
-.st-top--lit .st-top-n {
+.sk-top--lit .sk-top-n {
   color: var(--ink);
 }
 
 /* ---- Shop: the freeze counter -------------------------------------------------------------------- */
 
-.st-offer {
+.sk-offer {
   --ice: #51e9f4;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -203,7 +203,7 @@
   box-shadow: inset 0 -5px 0 var(--ice);
 }
 
-.st-offer-art {
+.sk-offer-art {
   display: grid;
   place-items: center;
   width: 72px;
@@ -213,13 +213,13 @@
   color: var(--ice);
 }
 
-.st-offer-text {
+.sk-offer-text {
   display: grid;
   gap: 6px;
   min-width: 0;
 }
 
-.st-offer-buy {
+.sk-offer-buy {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -227,27 +227,27 @@
   gap: 10px;
 }
 
-.st-offer > .ac-notice,
-.st-offer > [role='status'] {
+.sk-offer > .ac-notice,
+.sk-offer > [role='status'] {
   grid-column: 1 / -1;
 }
 
 @media (min-width: 860px) {
-  .st-head {
+  .sk-head {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .st-held {
+  .sk-held {
     grid-column: auto;
     flex-direction: column;
     align-items: flex-end;
   }
 
-  .st-offer {
+  .sk-offer {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .st-offer-buy {
+  .sk-offer-buy {
     grid-column: auto;
   }
 }

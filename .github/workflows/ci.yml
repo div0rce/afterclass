@@ -337,6 +337,11 @@ jobs:
       - name: Afterclass platform suite
         run: E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:platform
 
+      # After the platform suite: it leaves streaks, tickets, friends and events behind, so pages are
+      # walked with something on them.
+      - name: Every page fits its screen
+        run: E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:layout
+
       - name: Stack logs
         if: failure()
         run: tail -n 200 api.log web.log edge.log

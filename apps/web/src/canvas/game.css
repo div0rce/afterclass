@@ -254,17 +254,18 @@ html:has(.quad-game) {
 /* At a desk the rail's top bar carries the live light, the cell under the cursor and the zoom. */
 .quad-dock-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 6px 8px;
 }
 .quad-dock-bar > * {
   flex: none;
 }
-/* The readout is the part that gives, so the zoom buttons never leave the rail. */
+/* The readout has a line of its own under the light and the zoom: beside them the rail cut it to "(--". */
 .quad-dock-bar > .quad-coordinate-readout {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+  order: 1;
+  flex: 1 0 100%;
   font-size: 10px;
   white-space: nowrap;
   color: var(--ink);
