@@ -1,0 +1,77 @@
+/* apps/web — the page for an address nothing lives at (app/not-found.tsx): an arcade machine that is
+   out of order on Afterclass, an empty cell on a Quad board. Classes here start with `lost-`. */
+
+.lost-room {
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  padding: clamp(24px, 6vh, 64px) 0 48px;
+  text-align: center;
+}
+
+.lost-art {
+  display: block;
+  width: min(72vw, 320px);
+  height: auto;
+}
+
+.lost-room h1 {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+/* The screen flickers like a machine left on overnight; it holds still when motion is unwelcome. */
+.lost-screen {
+  animation: lost-flicker 3.2s steps(1) infinite;
+}
+
+@keyframes lost-flicker {
+  0%,
+  92%,
+  96%,
+  100% {
+    opacity: 1;
+  }
+
+  94%,
+  98% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lost-screen {
+    animation: none;
+  }
+}
+
+/* ---- On a Quad board -------------------------------------------------------------------------- */
+
+.lost-quad {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  padding: 32px 16px 48px;
+  text-align: center;
+}
+
+.lost-quad .lost-art {
+  width: min(80vw, 368px);
+  border: var(--border-structural) solid var(--ink);
+  box-shadow: var(--shadow-board);
+  background: var(--surface);
+}
+
+.lost-quad h1 {
+  margin: 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(14px, 4vw, 20px);
+  line-height: 1.4;
+}
