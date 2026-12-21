@@ -19,8 +19,16 @@ export interface RateLimitOptions {
   readonly by?: 'ip' | ((request: FastifyRequest) => string | null);
 }
 
+/** Every preHandler this module has made, so a route can be asked whether it has a budget. */
+const made = new WeakSet<object>();
+
+/** True for a preHandler made by `makeRateLimit`. */
+export function isRateLimit(handler: unknown): boolean {
+  return typeof handler === 'function' && made.has(handler);
+}
+
 export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
-  return async function rateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const handler = async function rateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { by } = opts;
     const subject = by === 'ip' ? request.ip : by ? by(request) : (request.account?.userId ?? request.ip);
     if (subject === null) return;
@@ -45,4 +53,6 @@ export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
       await reply.status(429).send(body);
     }
   };
+  made.add(handler);
+  return handler;
 }

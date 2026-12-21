@@ -42,3 +42,6 @@ Thumbs.db
 .claude/
 .vercel
 .env*
+
+# A local Redis started from the repo root writes its snapshot here.
+dump.rdb
