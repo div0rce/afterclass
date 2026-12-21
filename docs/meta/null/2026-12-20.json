@@ -1362,6 +1362,31 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "quick-match",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The one card the scroll can always offer: three throws against another real player's stored hand, so the feed has something to play when nothing else is due. It replaces replaying old daily prompts, which was turned down. It costs two small tables deleted after 90 days and one write route. No bot, no stake, no payout. Whether it keeps a session going is read with the mix on Feb 15.",
+      "evidence": [
+        {
+          "file": "docs/FEED.md",
+          "has": "The other side is always a real player"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-quick.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/quick-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [],
+        "modules": [
+          "makeQuickRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

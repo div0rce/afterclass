@@ -7,7 +7,7 @@ import type { ItemArt } from '../art/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
-export const KINDS = ['daily.finished', 'drop.claimed', 'knockout.rps'] as const;
+export const KINDS = ['daily.finished', 'drop.claimed', 'knockout.rps', 'quick.won'] as const;
 export type FeedKind = (typeof KINDS)[number];
 export const isKind = (value: string): value is FeedKind => (KINDS as readonly string[]).includes(value);
 
@@ -16,7 +16,7 @@ export const CLOSENESS = { you: 4, friend: 3, crew: 2, campus: 1 } as const;
 export type Closeness = keyof typeof CLOSENESS;
 
 /** How much a kind of news counts against another of the same age and closeness. */
-export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps': 1, 'daily.finished': 0.7, 'drop.claimed': 0.7 };
+export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps': 1, 'daily.finished': 0.7, 'drop.claimed': 0.7, 'quick.won': 0.4 };
 
 /** News loses half its weight every this many hours. */
 export const HALF_LIFE_HOURS = 12;
@@ -89,8 +89,18 @@ export interface Fold {
   readonly score: number;
 }
 
-/** A knockout is one match and stands alone; the other kinds fold by what they were about. */
-const foldKey = (e: FeedEvent, closeness: Closeness): string => (e.kind === 'knockout.rps' ? `${e.kind}|${e.id}` : `${e.kind}|${e.ref}|${closeness}`);
+/** A quick match's ref is its campus day and its id, "2027-01-19:<id>". */
+export const quickRef = (day: string, matchId: string): string => `${day}:${matchId}`;
+export const quickDay = (ref: string): string => ref.slice(0, 10);
+
+/**
+ * A knockout is one match and stands alone; a day's quick matches are one card; the other kinds fold
+ * by what they were about.
+ */
+function foldKey(e: FeedEvent, closeness: Closeness): string {
+  if (e.kind === 'knockout.rps') return `${e.kind}|${e.id}`;
+  return `${e.kind}|${e.kind === 'quick.won' ? quickDay(e.ref) : e.ref}|${closeness}`;
+}
 
 /**
  * The catch-up: the events a reader may see, folded and ordered, `limit` cards at most. What happened
@@ -106,7 +116,7 @@ export function catchUp(events: readonly FeedEvent[], reader: Reader, now: Date,
     const key = foldKey(e, closeness);
     const group = groups.get(key);
     if (group) group.events.push(e);
-    else groups.set(key, { kind: e.kind, ref: e.ref, closeness, events: [e] });
+    else groups.set(key, { kind: e.kind, ref: e.kind === 'quick.won' ? quickDay(e.ref) : e.ref, closeness, events: [e] });
   }
   const folds: Fold[] = [];
   for (const g of groups.values()) {
@@ -162,8 +172,22 @@ export interface KnockoutCard extends CardBase {
   readonly round: number;
 }
 
+/**
+ * "@ana, @sam and 2 more won quick matches." One card for a campus day. `count` is every player the
+ * card is about and `matches` the matches in it. For the reader's own matches the players are the
+ * ones they met and `you` is how those went.
+ */
+export interface QuickCard extends CardBase {
+  readonly kind: 'quick.won';
+  readonly day: string;
+  readonly people: readonly PlayerCard[];
+  readonly count: number;
+  readonly matches: number;
+  readonly you: { readonly won: number; readonly lost: number } | null;
+}
+
 /** A card of news: something that happened, by handle. */
-export type NewsCard = DailyCard | DropCard | KnockoutCard;
+export type NewsCard = DailyCard | DropCard | KnockoutCard | QuickCard;
 export type FeedCard = TodayCard | NewsCard;
 
 /** GET /api/v1/feed */
@@ -221,7 +245,13 @@ export interface CrewMixCard extends MixBase {
   readonly guild: GuildSummary;
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard;
+/** A quick match to play in place. `left` is the hands the reader may still lock today. */
+export interface MatchMixCard extends MixBase {
+  readonly kind: 'match';
+  readonly left: number;
+}
+
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | MatchMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {

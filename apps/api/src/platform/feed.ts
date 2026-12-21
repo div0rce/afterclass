@@ -30,13 +30,29 @@ export async function readerOf(platform: Platform, userId: string | null, tenant
   return { userId, friends: new Set(friends), crew: new Set(crew) };
 }
 
+/**
+ * The players a day's quick matches card names, newest first, each once: the winners, or for the
+ * reader's own matches the players they met.
+ */
+function quickPeople(fold: rules.Fold, readerId: string | null): string[] {
+  const mine = fold.closeness === 'you' && readerId !== null;
+  const ids = fold.events.map((e) => (mine && e.actorId === readerId ? e.subjectId : e.actorId)).filter((id): id is string => id !== null);
+  return [...new Set(ids)];
+}
+
 /** The cards for folded news, in the folds' order. A fold whose people or drop are gone gives no card. */
-export async function newsCards(platform: Platform, tenantId: string, folds: readonly rules.Fold[], byId: ReadonlyMap<string, FeedEventRow>): Promise<rules.NewsCard[]> {
+export async function newsCards(platform: Platform, tenantId: string, folds: readonly rules.Fold[], byId: ReadonlyMap<string, FeedEventRow>, readerId: string | null = null): Promise<rules.NewsCard[]> {
   const { repo } = platform;
   const people = new Set<string>();
-  for (const f of folds) for (const e of f.events.slice(0, f.kind === 'knockout.rps' ? 1 : rules.NAMED_MAX)) {
-    people.add(e.actorId);
-    if (e.subjectId) people.add(e.subjectId);
+  for (const f of folds) {
+    if (f.kind === 'quick.won') {
+      for (const id of quickPeople(f, readerId).slice(0, rules.NAMED_MAX)) people.add(id);
+      continue;
+    }
+    for (const e of f.events.slice(0, f.kind === 'knockout.rps' ? 1 : rules.NAMED_MAX)) {
+      people.add(e.actorId);
+      if (e.subjectId) people.add(e.subjectId);
+    }
   }
   const cards = await repo.accounts.cards([...people]);
   // The feed names players by handle only (ADR-0030): a display name can be a real name, so it is never sent.
@@ -52,6 +68,15 @@ export async function newsCards(platform: Platform, tenantId: string, folds: rea
       const winner = card(newest.actorId);
       const loser = newest.subjectId ? card(newest.subjectId) : null;
       if (winner && loser) out.push({ ...base, kind: f.kind, winner, loser, round: byId.get(newest.id)?.round ?? 1 });
+      continue;
+    }
+    if (f.kind === 'quick.won') {
+      const everyone = quickPeople(f, readerId);
+      const met = everyone.slice(0, rules.NAMED_MAX).flatMap((id) => card(id) ?? []);
+      if (met.length === 0) continue;
+      const mine = f.closeness === 'you' && readerId !== null;
+      const won = f.events.filter((e) => e.actorId === readerId).length;
+      out.push({ ...base, kind: f.kind, day: f.ref, people: met, count: everyone.length, matches: f.events.length, you: mine ? { won, lost: f.events.length - won } : null });
       continue;
     }
     const named = f.events.slice(0, rules.NAMED_MAX).flatMap((e) => card(e.actorId) ?? []);
@@ -100,7 +125,7 @@ export function makeFeedRoutes(platform: Platform): FastifyPluginAsync {
       const byId = new Map(rows.map((r) => [r.id, r]));
       const folds = rules.catchUp(rows.flatMap((r) => asEvent(r) ?? []), reader, now);
 
-      const out: rules.FeedCard[] = [first, ...(await newsCards(platform, tenantId, folds, byId))];
+      const out: rules.FeedCard[] = [first, ...(await newsCards(platform, tenantId, folds, byId, userId))];
       if (userId === null || !(await repo.accounts.isSynthetic(userId))) {
         await repo.growth.count(contracts.localDay(now, campusZone(tenantId)), tenantId, FEED_METRIC, 'opened').catch((err: unknown) => platform.warn('a feed counter failed', err));
       }

@@ -141,6 +141,11 @@ export interface RewardsConfig {
     /** The campus day learning turns on for half of players, as a number: 20270201. Zero: the starting table for everyone. */
     readonly learnFrom: number;
   };
+  /** The quick match in the feed (docs/FEED.md §7.6). */
+  readonly quick: {
+    /** Hands one player may lock in a campus day. Zero: the quick match is off. */
+    readonly perDay: number;
+  };
 }
 
 export const DEFAULT_REWARDS: RewardsConfig = {
@@ -207,6 +212,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   schools: { reviewThreshold: 100 },
   pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
   feed: { learnFrom: 20270201 },
+  quick: { perDay: 20 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -266,6 +272,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     // A wait of zero would time everyone out at once; more than 50 suggestions is a directory, not a suggestion.
     pairing: { ...merged.pairing, suggestions: Math.min(50, merged.pairing.suggestions), duoWaitSeconds: Math.max(10, merged.pairing.duoWaitSeconds) },
     // A day, not an amount: the overlay's ceiling for amounts would refuse every real date.
+    // More than fifty hands a day is a grind, not a filler.
+    quick: { perDay: Math.min(50, merged.quick.perDay) },
     feed: { learnFrom: learnDay(isRecord(patch) && isRecord(patch['feed']) ? patch['feed']['learnFrom'] : undefined) ?? DEFAULT_REWARDS.feed.learnFrom },
   };
 }
