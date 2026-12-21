@@ -75,13 +75,15 @@ describe('Landing', () => {
     expect(html).toContain('New game every week.');
   });
 
-  it('carries the same rooms as every other page, for visitors too', () => {
+  it('carries the same three tabs as every other page, for visitors too', () => {
     const html = render(WEEK1 + 3600_000);
     const bar = html.slice(html.indexOf('<nav class="ac-nav"'), html.indexOf('</nav>'));
-    for (const room of ['/shop', '/scores', '/friends', '/guilds', '/events']) expect(bar).toContain(`href="${room}"`);
-    expect(bar).toContain('aria-current="page"'); // Games is lit on the homepage
+    expect(bar).toContain('href="/feed"');
+    for (const room of ['/shop', '/scores', '/friends', '/guilds', '/events']) expect(bar).not.toContain(`href="${room}"`);
+    expect(bar).toContain('aria-current="page"'); // the arcade is lit on the homepage
     const tabs = html.slice(html.indexOf('<nav class="ac-tabs"'));
-    for (const label of ['Games', 'Shop', 'Scores', 'Friends', 'You']) expect(tabs).toContain(label);
+    for (const label of ['Feed', 'Arcade', 'You']) expect(tabs).toContain(label);
+    for (const label of ['Shop', 'Scores', 'Friends']) expect(tabs).not.toContain(label);
     expect(tabs).toContain('href="/you"'); // visitors reach every other room from the You hub
   });
 

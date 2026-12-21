@@ -4,18 +4,25 @@
 // something to do. Cards come a few at a time as the reader nears the end. Each card reports how long
 // it was on screen and whether its own thing was done, which is all the feed learns from. When there
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
-import type { feed } from '@quad/core';
+import type { feed, platform } from '@quad/core';
 import { api } from './api';
-import { Match } from './feed-match';
-import { Avatar, Sprite } from './pixels';
+import { BoardScene, PixelScene, QuietScene } from './feed-art';
+import { Card, NIGHT } from './feed-card';
+import { useMatch } from './feed-match';
+import { Sprite } from './pixels';
 import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
-import { roomStyle } from './ui';
 
 /** The room a mix card borrows its color from. */
 export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', match: 'rps' };
+
+/** Quad's own red, for the card about its canvas. */
+const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
+
+/** Empty pages of the mix read in a row before the page waits for the reader to move again. */
+const EMPTY_PAGES = 6;
 
 const n = (value: number): string => value.toLocaleString('en-US');
 
@@ -38,6 +45,21 @@ export function until(iso: string, now: number): string {
   return minutes >= 60 ? `in ${Math.round(minutes / 60)}h` : `in ${minutes}m`;
 }
 
+/**
+ * The cards to draw, of the cards the mix has sent. A quick match nobody has thrown yet holds back
+ * the match right behind it: two of the same empty card in a row is one card twice. The held one is
+ * drawn once the match before it has been thrown. `played` holds the ids of matches the reader has thrown.
+ */
+export function drawn(cards: readonly feed.MixCard[], played: ReadonlySet<string>): feed.MixCard[] {
+  const out: feed.MixCard[] = [];
+  for (const card of cards) {
+    const last = out[out.length - 1];
+    if (card.kind === 'match' && last?.kind === 'match' && !played.has(last.id)) continue;
+    out.push(card);
+  }
+  return out;
+}
+
 /** Tell the server what happened to a card. `keepalive` lets it finish when the tap leaves the page. */
 function report(id: string, mark: feed.MixMark): void {
   void fetch(`/api/v1/feed/mix/${encodeURIComponent(id)}`, {
@@ -45,11 +67,22 @@ function report(id: string, mark: feed.MixMark): void {
   }).catch(() => undefined);
 }
 
+interface SlotProps {
+  readonly card: feed.MixCard;
+  readonly room: RoomKey;
+  readonly word?: string;
+  readonly scene: ReactNode;
+  readonly people?: readonly platform.PlayerCard[];
+  readonly onLess: () => void;
+  readonly style?: CSSProperties;
+  readonly children: ReactNode;
+}
+
 /**
  * One card's frame: it times itself while at least half of it is on screen, reports once it has
  * been seen for a second and again when it leaves, and carries "Show less".
  */
-function Slot({ card, room, onLess, children }: { readonly card: feed.MixCard; readonly room: RoomKey; readonly onLess: () => void; readonly children: ReactNode }): ReactElement {
+function Slot({ card, room, word, scene, people, onLess, style, children }: SlotProps): ReactElement {
   const ref = useRef<HTMLElement>(null);
   const clock = useRef({ since: 0, total: 0, sent: 0 });
   useEffect(() => {
@@ -90,79 +123,51 @@ function Slot({ card, room, onLess, children }: { readonly card: feed.MixCard; r
     report(card.id, { done: true, ms: Math.round(c.total + (c.since ? performance.now() - c.since : 0)) });
   };
   return (
-    <article ref={ref} className="fd-card fd-mix" data-kind={card.kind} style={roomStyle(room)} onClickCapture={tapped}>
+    <Card
+      cardRef={ref}
+      room={room}
+      kind={card.kind}
+      scene={scene}
+      onClickCapture={tapped}
+      {...(word ? { word } : {})}
+      {...(style ? { style } : {})}
+      {...(people ? { people } : {})}
+      tool={
+        <button type="button" className="fd-tool" onClick={onLess} aria-label="Show less like this" title="Show less like this">
+          <Sprite name="cross" size={20} />
+        </button>
+      }
+    >
       {children}
-      <button type="button" className="fd-less" onClick={onLess}>
-        Show less
-      </button>
-    </article>
+    </Card>
   );
 }
 
-function Body({ card, quadUrl }: { readonly card: feed.MixCard; readonly quadUrl: string | null }): ReactElement | null {
-  if (card.kind === 'match') return <Match card={card} onDone={() => report(card.id, { done: true })} />;
-  if (card.kind === 'pixel') {
-    if (!quadUrl) return null;
-    return (
-      <>
-        <div className="fd-art" aria-hidden="true">
-          <ol className="fd-grid">
-            {Array.from({ length: 25 }, (_, i) => (
-              <li key={i} />
-            ))}
-          </ol>
-        </div>
-        <h2 className="fd-line">Your pixel is ready.</h2>
-        <a className="fd-key" href={new URL('/canvas', quadUrl).toString()} data-done>
-          Place it
-        </a>
-      </>
-    );
-  }
-  if (card.kind === 'board') {
-    return (
-      <>
-        <div className="fd-art" aria-hidden="true">
-          <div className="fd-versus">
-            <Avatar card={card.other} size={112} />
-            <Sprite name="trophy" size={64} />
-          </div>
-        </div>
-        <p className="fd-big">#{n(card.rank)}</p>
-        <h2 className="fd-line">{boardLine(card)}</h2>
-        <Link className="fd-key" href="/scores" data-done>
-          See the board
-        </Link>
-      </>
-    );
-  }
-  if (card.kind === 'crew') {
-    return (
-      <>
-        <div className="fd-art" aria-hidden="true">
-          <GuildEmblem emblem={card.guild.emblem} size={128} />
-        </div>
-        <h2 className="fd-line">{card.guild.name}</h2>
-        <p className="fd-when">{seatsLine(card.guild)}</p>
-        <Link className="fd-key" href={`/guilds/${encodeURIComponent(card.guild.slug)}`} data-done>
-          Meet them
-        </Link>
-      </>
-    );
-  }
-  return null;
+function MatchSlot({ card, onLess, onPlayed }: { readonly card: feed.MatchMixCard; readonly onLess: () => void; readonly onPlayed: () => void }): ReactElement {
+  const match = useMatch(card, () => {
+    report(card.id, { done: true });
+    onPlayed();
+  });
+  return (
+    <Slot card={card} room="rps" word="Quick match" scene={match.scene} onLess={onLess} {...(match.opponent ? { people: [match.opponent] } : {})}>
+      {match.info}
+    </Slot>
+  );
 }
 
 /**
  * The scroll below the line. `renderNews` draws a card of news the way the catch-up does, so
  * "Earlier this week" looks like what it is.
  */
-export function Mix({ quadUrl, renderNews, newsRoom }: {
+export type NewsFrame = (parts: Omit<SlotProps, 'card' | 'onLess'>) => ReactElement;
+
+export function Mix({ quadUrl, renderNews }: {
   readonly quadUrl: string | null;
-  readonly renderNews: (news: feed.NewsCard) => ReactElement;
-  readonly newsRoom: (news: feed.NewsCard) => RoomKey;
+  /** A card of older news, drawn as the catch-up draws it, inside the frame it is given. */
+  readonly renderNews: (news: feed.NewsCard, frame: NewsFrame) => ReactElement;
 }): ReactElement {
   const [cards, setCards] = useState<readonly feed.MixCard[]>([]);
+  const [played, setPlayed] = useState<ReadonlySet<string>>(new Set());
   const [end, setEnd] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const next = useRef<number | undefined>(undefined);
@@ -173,22 +178,37 @@ export function Mix({ quadUrl, renderNews, newsRoom }: {
   const load = useCallback(async (): Promise<void> => {
     if (busy.current) return;
     busy.current = true;
-    const res = await api<feed.MixResponse>('GET', `/api/v1/feed/mix${next.current === undefined ? '' : `?from=${next.current}`}`);
-    busy.current = false;
-    if (!res.ok || !res.data) {
-      setFailed(true);
-      return;
+    // A page can come back empty with more behind it (every card on it was seen on an earlier visit),
+    // so keep asking until there is a card to draw or the mix says it is over.
+    for (let page = 0; page < EMPTY_PAGES; page += 1) {
+      const res = await api<feed.MixResponse>('GET', `/api/v1/feed/mix${next.current === undefined ? '' : `?from=${next.current}`}`);
+      if (!res.ok || !res.data) {
+        busy.current = false;
+        setFailed(true);
+        return;
+      }
+      const data = res.data;
+      setFailed(false);
+      setCards((have) => [...have, ...data.cards.filter((c) => !have.some((h) => h.id === c.id))]);
+      if (data.next === null) {
+        setEnd(data.opensAt ?? '');
+        break;
+      }
+      next.current = data.next;
+      if (data.cards.length > 0) break;
     }
-    const data = res.data;
-    setFailed(false);
-    setCards((have) => [...have, ...data.cards.filter((c) => !have.some((h) => h.id === c.id))]);
-    if (data.next === null) setEnd(data.opensAt ?? '');
-    else next.current = data.next;
+    busy.current = false;
   }, []);
+
+  const usable = cards.filter((card) => card.kind !== 'pixel' || quadUrl !== null);
+  const shown = drawn(usable, played);
+  // The reel ends on a match nobody has thrown with another held behind it: there is more, and it comes when the match is thrown.
+  const last = shown[shown.length - 1];
+  const held = shown.length < usable.length && last?.kind === 'match' && !played.has(last.id);
 
   useEffect(() => {
     const el = more.current;
-    if (!el || end !== null || failed) return;
+    if (!el || end !== null || failed || held) return;
     // Ask for more two cards before the reader reaches the end, so the next card is there when they swipe.
     // The feed scrolls inside itself, so "near" is measured against the feed, not the window.
     const near = new IntersectionObserver((entries) => {
@@ -196,7 +216,7 @@ export function Mix({ quadUrl, renderNews, newsRoom }: {
     }, { root: el.closest('.fd'), rootMargin: '200% 0px' });
     near.observe(el);
     return () => near.disconnect();
-  }, [load, end, failed, cards.length]);
+  }, [load, end, failed, held, cards.length]);
 
   const less = (card: feed.MixCard): void => {
     report(card.id, { less: true });
@@ -205,34 +225,57 @@ export function Mix({ quadUrl, renderNews, newsRoom }: {
 
   return (
     <>
-      {cards.map((card) =>
-        card.kind === 'earlier' ? (
-          <Slot key={card.id} card={card} room={newsRoom(card.news)} onLess={() => less(card)}>
-            <div className="fd-earlier" data-done>
-              <p className="fd-tag">Earlier</p>
-              {renderNews(card.news)}
-            </div>
+      {shown.map((card) => {
+        const onLess = (): void => less(card);
+        if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} onPlayed={() => setPlayed((have) => new Set(have).add(card.id))} />;
+        if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} {...parts} />);
+        if (card.kind === 'pixel') {
+          return (
+            <Slot key={card.id} card={card} room="games" word="Quad" scene={<PixelScene />} onLess={onLess} style={QUAD}>
+              <h2 className="fd-line">Your pixel is ready.</h2>
+              <a className="fd-key" href={quadUrl ? new URL('/canvas', quadUrl).toString() : '/'} data-done>
+                Place it
+              </a>
+            </Slot>
+          );
+        }
+        if (card.kind === 'board') {
+          return (
+            <Slot key={card.id} card={card} room="scores" word={`#${n(card.rank)}`} scene={<BoardScene other={card.other} ahead={card.ahead} />} people={[card.other]} onLess={onLess}>
+              <h2 className="fd-line">{boardLine(card)}</h2>
+              <p className="fd-sub">
+                #{n(card.rank)} on {card.board.name}
+              </p>
+              <Link className="fd-key" href="/scores" data-done>
+                See the board
+              </Link>
+            </Slot>
+          );
+        }
+        return (
+          <Slot key={card.id} card={card} room="guilds" word="Crew" scene={<span className="fd-emblem"><GuildEmblem emblem={card.guild.emblem} size={160} /></span>} onLess={onLess}>
+            <h2 className="fd-line">{card.guild.name}</h2>
+            <p className="fd-sub">{seatsLine(card.guild)}</p>
+            <Link className="fd-key" href={`/guilds/${encodeURIComponent(card.guild.slug)}`} data-done>
+              Meet them
+            </Link>
           </Slot>
-        ) : card.kind === 'pixel' && !quadUrl ? null : (
-          <Slot key={card.id} card={card} room={MIX_ROOM[card.kind]} onLess={() => less(card)}>
-            <Body card={card} quadUrl={quadUrl} />
-          </Slot>
-        ),
-      )}
-      {end === null && !failed ? <div ref={more} className="fd-more-mark" aria-hidden="true" /> : null}
+        );
+      })}
+      {end === null && !failed && !held ? <div ref={more} className="fd-more-mark" aria-hidden="true" /> : null}
       {failed ? (
-        <button type="button" className="fd-key fd-retry" onClick={() => void load()}>
-          Try again
-        </button>
+        <Card room="feed" kind="retry" style={NIGHT} scene={<QuietScene />}>
+          <h2 className="fd-line">The rest did not load.</h2>
+          <button type="button" className="fd-key" onClick={() => void load()}>
+            Try again
+          </button>
+        </Card>
       ) : null}
-      {end !== null ? (
-        <section className="fd-card fd-end" style={roomStyle('feed')}>
-          <div className="fd-art" aria-hidden="true">
-            <Sprite name="clock" size="100%" />
-          </div>
+      {end !== null && !held ? (
+        <Card room="feed" kind="end" style={NIGHT} word="Tomorrow" scene={<QuietScene tomorrow />}>
           <h2 className="fd-line">That&apos;s everything for today.</h2>
-          {end ? <p className="fd-when">A new day starts {until(end, now)}</p> : null}
-        </section>
+          {end ? <p className="fd-sub">A new day starts {until(end, now)}</p> : null}
+        </Card>
       ) : null}
     </>
   );

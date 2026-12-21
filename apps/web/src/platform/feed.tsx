@@ -1,22 +1,24 @@
 'use client';
 
-// apps/web — the feed (docs/FEED.md): what the campus did since you last looked. Art first
-// (docs/DESIGN.md): every card is one stage in the color of the game it is about, led by the players'
-// own avatars or the item, with one line under it. The feed is public to a campus; a card names
-// players by handle. The last card says you are caught up, which is true: reaching it is what moves
-// the start of the next catch-up.
+// apps/web — the feed (docs/FEED.md): what the campus did since you last looked, one card to a
+// screen. Art first (docs/DESIGN.md): every card is a scene in the color of the game it is about,
+// with the players it names drawn into it, one line under it and one thing to press. The feed is
+// public to a campus; a card names players by handle. The card that says you are caught up is true:
+// reaching it is what moves the start of the next catch-up.
 import './feed.css';
-import { useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { feed, platform } from '@quad/core';
 import { api, useApi } from './api';
 import { campusOf } from './daily';
-import { Mix } from './feed-mix';
-import { Avatar, ItemArt, Sprite } from './pixels';
+import { COVERS } from './covers';
+import { DropScene, FinishedScene, JoinScene, KnockoutScene, QuietScene, TodayScene, WonScene } from './feed-art';
+import { Card, NIGHT } from './feed-card';
+import { Mix, type NewsFrame } from './feed-mix';
+import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
-import { Gate, roomStyle } from './ui';
 
 /** "@ana, @ben and 4 more": the people a card names, and how many it does not. `count` is everyone. */
 export function namesLine(people: readonly Pick<platform.PlayerCard, 'handle'>[], count: number): string {
@@ -37,7 +39,7 @@ export function ago(iso: string, now: number): string {
 }
 
 /** The one line under a card's art. */
-export function lineOf(card: Exclude<feed.FeedCard, feed.TodayCard>): string {
+export function lineOf(card: feed.NewsCard): string {
   if (card.kind === 'knockout.rps') return `@${card.winner.handle} knocked out @${card.loser.handle} in round ${card.round}`;
   if (card.kind === 'quick.won') {
     const some = (count: number): string => (count === 1 ? 'a quick match' : `${count.toLocaleString('en-US')} quick matches`);
@@ -57,92 +59,193 @@ export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: Ro
   'drop.claimed': { room: 'drop', href: '/locker' },
   'knockout.rps': { room: 'rps', href: '/rps' },
   'quick.won': { room: 'rps', href: null },
+  settled: { room: 'daily', href: '/daily' },
+  said: { room: 'daily', href: '/daily' },
 };
+
+/** "Top 12% on campus" / "4th of 31" said short, from the settled day's stored rank. */
+export function settledLine(card: Pick<feed.SettledCard, 'rank' | 'topPercent' | 'players'>): string {
+  if (card.rank === 1) return 'You topped the campus yesterday';
+  if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}% on campus yesterday`;
+  return "Yesterday's five are settled";
+}
+
+/** "#4 of 31 players". Empty when the day stored no rank. */
+export function placeLine(card: Pick<feed.SettledCard, 'rank' | 'players'>): string {
+  if (card.rank === null) return '';
+  return `#${card.rank.toLocaleString('en-US')} of ${card.players.toLocaleString('en-US')} ${card.players === 1 ? 'player' : 'players'}`;
+}
+
+/** "Ends in 3 days" / "Ends today" / "Ends in 5h", from the game's stored end. Empty when it has none or it has passed. */
+export function endsLine(endsAt: string | null, now: number): string {
+  if (!endsAt) return '';
+  const hours = (Date.parse(endsAt) - now) / 3_600_000;
+  if (!(hours > 0)) return '';
+  if (hours < 1) return 'Ends within the hour';
+  if (hours < 24) return `Ends in ${Math.floor(hours)}h`;
+  const days = Math.floor(hours / 24);
+  return `Ends in ${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** This week's game, as the feed's page hands it over: only a game that can be played now. */
+export interface WeekGame {
+  readonly id: string;
+  readonly name: string;
+  readonly tagline: string;
+  readonly url: string;
+  readonly endsAt: string | null;
+}
+
+const POINT_TIER = (p: number): string => (p >= 70 ? 'top' : p >= 40 ? 'mid' : p > 0 ? 'low' : 'none');
+
+/** The five tiles of one game, each with its points. */
+function Tiles({ points }: { readonly points: readonly number[] }): ReactElement {
+  return (
+    <ol className="fd-tiles" aria-label="Points for each prompt">
+      {points.map((p, i) => (
+        <li key={i} data-tier={POINT_TIER(p)}>
+          {p.toLocaleString('en-US')}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 
 function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
   const href = card.daily === 'off' ? '/' : campus ? `/daily?campus=${campus}` : '/daily';
+  const done = card.daily === 'done';
   return (
-    <article className="fd-card fd-today" data-state={card.daily} style={roomStyle('daily')}>
-      <div className="fd-art" aria-hidden="true">
-        <ol className="fd-five">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <li key={i} />
-          ))}
-        </ol>
-        {card.daily === 'done' ? (
-          <span className="fd-stamp">Done</span>
-        ) : null}
-      </div>
-      {card.streak > 0 ? (
-        <p className="fd-big">
-          Day {card.streak.toLocaleString('en-US')}
-        </p>
-      ) : null}
-      <h2 className="fd-line">{card.daily === 'done' ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
-      {card.daily === 'done' ? null : (
+    <Card
+      room="daily"
+      kind="today"
+      data-state={card.daily}
+      word="Daily"
+      scene={
+        <>
+          <TodayScene done={done} points={card.result?.points ?? null} />
+          {card.streak > 0 ? (
+            <span className="fd-tag">
+              <Sprite name="flame" size={20} />
+              Day {card.streak.toLocaleString('en-US')}
+            </span>
+          ) : null}
+        </>
+      }
+    >
+      <h2 className="fd-line">{done ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
+      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : null}
+      {done ? null : (
         <Link className="fd-key" href={href}>
           {card.daily === 'open' ? 'Play' : 'Open the arcade'}
         </Link>
       )}
-    </article>
+    </Card>
   );
 }
 
-function People({ people, count }: { readonly people: readonly platform.PlayerCard[]; readonly count: number }): ReactElement {
-  const more = count - people.length;
+/** Yesterday's game on the full count: the score is the art. */
+function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
   return (
-    <div className="fd-people">
-      {people.map((p) => (
-        <Avatar key={p.handle} card={p} size={96} />
-      ))}
-      {more > 0 ? <span className="fd-more">+{more.toLocaleString('en-US')}</span> : null}
-    </div>
+    <Card
+      room="daily"
+      kind="settled"
+      sceneRead
+      scene={
+        <div className="fd-score">
+          <p className="fd-num">{card.score.toLocaleString('en-US')}</p>
+          <Tiles points={card.points} />
+        </div>
+      }
+    >
+      <h2 className="fd-line">{settledLine(card)}</h2>
+      {placeLine(card) ? <p className="fd-sub">{placeLine(card)}</p> : null}
+      <Link className="fd-key" href="/daily">
+        See the answers
+      </Link>
+    </Card>
   );
 }
 
-/** What a card of news shows: its art, its one line and how long ago. */
-export function News({ card, now, campus = null }: { readonly card: feed.NewsCard; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus?: string | null }): ReactElement {
+/** What the campus said: one bar for each answer, as long as its share. */
+function Said({ card }: { readonly card: feed.SaidCard }): ReactElement {
+  const top = card.split[0]?.count ?? 1;
+  return (
+    <Card
+      room="daily"
+      kind="said"
+      word="Said"
+      sceneRead
+      scene={
+        <ol className="fd-split">
+          {card.split.map((row) => (
+            <li key={row.answer} style={{ '--share': row.count / top } as CSSProperties}>
+              <span className="fd-bar">{row.answer}</span>
+              <span className="fd-count">{row.count.toLocaleString('en-US')}</span>
+            </li>
+          ))}
+        </ol>
+      }
+    >
+      <h2 className="fd-line">{card.prompt}</h2>
+      <p className="fd-sub">
+        {card.players.toLocaleString('en-US')} {card.players === 1 ? 'player' : 'players'} yesterday{card.more > 0 ? `, ${card.more.toLocaleString('en-US')} more ${card.more === 1 ? 'answer' : 'answers'}` : ''}
+      </p>
+    </Card>
+  );
+}
+
+/** This week's game, on its own cover. */
+function Week({ game, now }: { readonly game: WeekGame; readonly now: number }): ReactElement | null {
+  const cover = COVERS[game.id];
+  if (!cover) return null;
+  const ends = endsLine(game.endsAt, now);
+  return (
+    <Card room="games" kind="week" style={{ '--room': cover.color, '--room-ink': cover.ink ?? '#fff' } as CSSProperties} scene={<span className="fd-cover"><cover.Art /></span>}>
+      <h2 className="fd-line">{game.tagline}</h2>
+      {ends ? <p className="fd-sub">{ends}</p> : null}
+      <a className="fd-key" href={game.url}>
+        Play {game.name}
+      </a>
+    </Card>
+  );
+}
+
+/** The scene, the word behind it and the players of one card of news. */
+function newsParts(card: feed.NewsCard): { readonly word: string; readonly scene: ReactElement; readonly people: readonly platform.PlayerCard[] } {
+  if (card.kind === 'knockout.rps') return { word: `Round ${card.round}`, scene: <KnockoutScene winner={card.winner} loser={card.loser} />, people: [card.winner, card.loser] };
+  if (card.kind === 'drop.claimed') {
+    return { word: 'Found', scene: <DropScene people={card.people} count={card.count}>{card.drop.item ? <ItemArt art={card.drop.item.art} /> : null}</DropScene>, people: card.people };
+  }
+  if (card.kind === 'quick.won') return { word: card.you ? 'You' : 'Won', scene: <WonScene people={card.people} count={card.count} />, people: card.people };
+  return { word: 'Five', scene: <FinishedScene people={card.people} count={card.count} />, people: card.people };
+}
+
+/** A card of news: its scene, its one line and how long ago. `frame` is the card it is drawn in. */
+export function News({ card, now, campus = null, frame }: { readonly card: feed.NewsCard; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus?: string | null; readonly frame?: NewsFrame }): ReactElement {
   const to = ROOM_OF[card.kind].href;
   const href = to !== null && campus && card.kind === 'daily.finished' ? `${to}?campus=${campus}` : to;
-  return (
+  const parts = newsParts(card);
+  const room = ROOM_OF[card.kind].room;
+  const info = (
     <>
-      <div className="fd-art" aria-hidden="true">
-        {card.kind === 'knockout.rps' ? (
-          <div className="fd-versus">
-            <Avatar card={card.winner} size={128} />
-            <span className="fd-out">
-              <Avatar card={card.loser} size={96} />
-              <span className="fd-stamp">Out</span>
-            </span>
-          </div>
-        ) : null}
-        {card.kind === 'drop.claimed' ? (
-          <div className="fd-found">
-            {card.drop.item ? (
-              <span className="fd-plinth">
-                <ItemArt art={card.drop.item.art} />
-              </span>
-            ) : null}
-            <People people={card.people} count={card.count} />
-          </div>
-        ) : null}
-        {card.kind === 'daily.finished' || card.kind === 'quick.won' ? <People people={card.people} count={card.count} /> : null}
-      </div>
       <h2 className="fd-line">
-        {href === null ? lineOf(card) : <Link href={href}>{lineOf(card)}</Link>}
+        {href === null ? lineOf(card) : (
+          <Link href={href} data-done>
+            {lineOf(card)}
+          </Link>
+        )}
       </h2>
-      <p className="fd-when">
+      <p className="fd-sub">
         <time dateTime={card.at}>{ago(card.at, now)}</time>
       </p>
     </>
   );
-}
-
-function Card({ card, now, campus }: { readonly card: feed.NewsCard; readonly now: number; readonly campus: string | null }): ReactElement {
+  if (frame) return frame({ room, ...parts, children: info });
   return (
-    <article className="fd-card" data-kind={card.kind} data-close={card.closeness} style={roomStyle(ROOM_OF[card.kind].room)}>
-      <News card={card} now={now} campus={campus} />
-    </article>
+    <Card room={room} kind={card.kind} data-close={card.closeness} {...parts}>
+      {info}
+    </Card>
   );
 }
 
@@ -161,13 +264,10 @@ function CaughtUp({ signedIn, quiet, until, children }: { readonly signedIn: boo
     return () => seen.disconnect();
   }, [signedIn, until]);
   return (
-    <section ref={ref} className="fd-card fd-end" style={roomStyle('feed')}>
-      <div className="fd-art" aria-hidden="true">
-        <Sprite name="check" size="100%" />
-      </div>
+    <Card cardRef={ref} room="feed" kind="caught" style={NIGHT} scene={<QuietScene />}>
       <h2 className="fd-line">{quiet ? 'Nothing new yet.' : "You're caught up."}</h2>
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -208,49 +308,96 @@ function Settings({ hidden, tailor }: { readonly hidden: boolean; readonly tailo
   );
 }
 
+/** A card standing in while the feed loads: the frame of a card, with nothing on it yet. */
+function Waiting(): ReactElement {
+  return (
+    <Card room="feed" kind="waiting" style={NIGHT} scene={null} aria-busy="true">
+      <p className="ac-sr" role="status">
+        Loading the feed
+      </p>
+      <span className="fd-ghost" />
+      <span className="fd-ghost fd-ghost--key" />
+    </Card>
+  );
+}
+
 /** One reader's feed. It is mounted afresh when the reader changes, so nothing of the last one is left on screen. */
-function Reading({ signedIn, campus, quadUrl }: { readonly signedIn: boolean; readonly campus: string | null; readonly quadUrl: string | null }): ReactElement {
+function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boolean; readonly campus: string | null; readonly quadUrl: string | null; readonly week: WeekGame | null }): ReactElement {
   const loaded = useApi<feed.FeedResponse>(`/api/v1/feed${!signedIn && campus ? `?campus=${campus}` : ''}`);
   const [now] = useState(() => Date.now());
   const data = loaded.data ?? null;
   const visitor = signedIn ? null : campus;
+  // A visitor whose link names no campus has no feed to read: there is no default campus.
+  if (!signedIn && loaded.status === 404) {
+    return (
+      <Card room="account" kind="join" word="Afterclass" scene={<JoinScene />}>
+        <h2 className="fd-line">Sign in to read your campus.</h2>
+        <Link className="fd-key" href="/signin?next=/feed">
+          Sign in
+        </Link>
+      </Card>
+    );
+  }
+  if (loaded.data === undefined) return <Waiting />;
+  if (!data) {
+    return (
+      <Card room="feed" kind="retry" style={NIGHT} scene={<QuietScene />}>
+        <h2 className="fd-line">The feed did not load.</h2>
+        <button type="button" className="fd-key" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </Card>
+    );
+  }
+  const [first, ...rest] = data.cards;
+  const own = rest.filter((c): c is feed.DailyNewsCard => c.kind === 'settled' || c.kind === 'said');
+  const news = rest.filter((c): c is feed.NewsCard => c.kind !== 'settled' && c.kind !== 'said' && c.kind !== 'today');
   return (
-    // A visitor whose link names no campus has no feed to read: there is no default campus.
-    <Gate loading={loaded.data === undefined && loaded.status !== 404} error={loaded.status === 404 ? '' : loaded.error} signedOut={!signedIn && loaded.status === 404}>
-      {data ? (
-        <>
-          {data.cards.map((card) => (card.kind === 'today' ? <Today key={card.id} card={card} campus={visitor} /> : <Card key={card.id} card={card} now={now} campus={visitor} />))}
-          <CaughtUp signedIn={signedIn} quiet={data.cards.length <= 1} until={data.until}>
-            {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
-          </CaughtUp>
-          {signedIn ? (
-            <Mix quadUrl={quadUrl} renderNews={(news) => <News card={news} now={now} />} newsRoom={(news) => ROOM_OF[news.kind].room} />
-          ) : (
-            <section className="fd-card fd-join" style={roomStyle('account')}>
-              <div className="fd-art" aria-hidden="true">
-                <Sprite name="pad" size={96} />
-              </div>
-              <h2 className="fd-line">Keep scrolling with an account.</h2>
-              <Link className="fd-key" href="/signin?next=/feed">
-                Sign in
-              </Link>
-            </section>
-          )}
-        </>
-      ) : null}
-    </Gate>
+    <>
+      {first?.kind === 'today' ? <Today card={first} campus={visitor} /> : null}
+      {own.map((card) => (card.kind === 'settled' ? <Settled key={card.id} card={card} /> : <Said key={card.id} card={card} />))}
+      {week ? <Week game={week} now={now} /> : null}
+      {news.map((card) => (
+        <News key={card.id} card={card} now={now} campus={visitor} />
+      ))}
+      <CaughtUp signedIn={signedIn} quiet={news.length === 0 && own.length === 0} until={data.until}>
+        {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
+      </CaughtUp>
+      {signedIn ? (
+        <Mix quadUrl={quadUrl} renderNews={(card, frame) => <News key={card.id} card={card} now={now} frame={frame} />} />
+      ) : (
+        <Card room="account" kind="join" word="Play" scene={<JoinScene />}>
+          <h2 className="fd-line">Keep scrolling with an account.</h2>
+          <Link className="fd-key" href="/signin?next=/feed">
+            Sign in
+          </Link>
+        </Card>
+      )}
+    </>
   );
 }
 
 /** One push of a wheel or trackpad turns one card; pushes inside this time belong to the same turn. */
 const WHEEL_MS = 600;
+/** A finger that travelled this far meant to turn the card. */
+const FLICK_PX = 48;
+/** How long the reel is given to settle by itself after a finger lifts. */
+const FLICK_SETTLE_MS = 360;
 
 /**
- * The height left for the feed between the bar above it and the tab bar below (phones), kept in
- * `--fd-h`. The feed is one card to a screen, so it has to know the screen it has.
+ * The reel: the height left for the feed between the bar above it and the tab bar below (phones),
+ * kept in `--fd-h`, and one card to a turn of the wheel or a press of a key. A swipe needs no help:
+ * the scroll stops on every card by itself.
  */
-function useScreen(): RefObject<HTMLDivElement | null> {
+function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void; readonly at: { readonly first: boolean; readonly last: boolean } } {
   const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState({ first: true, last: false });
+  const turn = useCallback((by: 1 | -1): void => {
+    const el = ref.current;
+    if (!el) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollBy({ top: by * el.clientHeight, behavior: calm ? 'auto' : 'smooth' });
+  }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -262,42 +409,95 @@ function useScreen(): RefObject<HTMLDivElement | null> {
     };
     fit();
     window.addEventListener('resize', fit);
-    // A swipe stops on the next card by itself. A mouse wheel or trackpad moves in small steps that
-    // would fall back to the same card, so one push of the wheel is one card.
+    const where = (): void => setAt({ first: el.scrollTop < 8, last: el.scrollTop + el.clientHeight > el.scrollHeight - 8 });
+    where();
+    el.addEventListener('scroll', where, { passive: true });
+    // The cards arrive after the reel does, and the last card changes as more load.
+    const grown = new MutationObserver(where);
+    grown.observe(el, { childList: true });
+    // A mouse wheel or trackpad moves in small steps that would fall back to the same card, so one
+    // push of the wheel is one card.
     let turning = 0;
     const wheel = (event: WheelEvent): void => {
       if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
       event.preventDefault();
       if (Math.abs(event.deltaY) < 8 || event.timeStamp - turning < WHEEL_MS) return;
       turning = event.timeStamp;
-      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollBy({ top: Math.sign(event.deltaY) * el.clientHeight, behavior: calm ? 'auto' : 'smooth' });
+      turn(event.deltaY > 0 ? 1 : -1);
     };
     el.addEventListener('wheel', wheel, { passive: false });
+    // A swipe stops on the next card by itself. A short flick can fall back to the card it began on;
+    // when a finger travelled far enough to mean it and the reel is back where it started, turn it.
+    let began: { y: number; card: number } | null = null;
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const card = (): number => Math.round(el.scrollTop / Math.max(1, el.clientHeight));
+    const touchStart = (event: TouchEvent): void => {
+      clearTimeout(settle);
+      const touch = event.touches[0];
+      began = touch && event.touches.length === 1 ? { y: touch.clientY, card: card() } : null;
+    };
+    const touchEnd = (event: TouchEvent): void => {
+      const touch = event.changedTouches[0];
+      const from = began;
+      began = null;
+      if (!touch || !from) return;
+      const dy = touch.clientY - from.y;
+      if (Math.abs(dy) < FLICK_PX) return;
+      settle = setTimeout(() => {
+        if (card() === from.card && Math.abs(el.scrollTop - from.card * el.clientHeight) < 4) turn(dy < 0 ? 1 : -1);
+      }, FLICK_SETTLE_MS);
+    };
+    el.addEventListener('touchstart', touchStart, { passive: true });
+    el.addEventListener('touchend', touchEnd, { passive: true });
+    const key = (event: KeyboardEvent): void => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      // Keys pressed inside a control belong to it: a switch takes Space, a list of throws the arrows.
+      if (event.target instanceof HTMLElement && event.target !== el && event.target.closest('button, a, input, summary, [role="switch"]') && event.key === ' ') return;
+      const by = event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === 'j' || (event.key === ' ' && !event.shiftKey) ? 1 : event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'k' || (event.key === ' ' && event.shiftKey) ? -1 : 0;
+      if (by === 0) return;
+      event.preventDefault();
+      turn(by);
+    };
+    el.addEventListener('keydown', key);
     return () => {
       window.removeEventListener('resize', fit);
+      el.removeEventListener('scroll', where);
       el.removeEventListener('wheel', wheel);
+      el.removeEventListener('touchstart', touchStart);
+      el.removeEventListener('touchend', touchEnd);
+      el.removeEventListener('keydown', key);
+      clearTimeout(settle);
+      grown.disconnect();
     };
-  }, []);
-  return ref;
+  }, [turn]);
+  return { ref, turn, at };
 }
 
-export function FeedRoom({ quadUrl = null }: { /** Where Quad is played, when it is open. */ readonly quadUrl?: string | null }): ReactElement {
+export function FeedRoom({ quadUrl = null, week = null }: { /** Where Quad is played, when it is open. */ readonly quadUrl?: string | null; /** This week's game, when one can be played now. */ readonly week?: WeekGame | null }): ReactElement {
   const { player } = usePlayer();
   const campus = campusOf(useSearchParams().toString());
-  const screen = useScreen();
+  const { ref, turn, at } = useReel();
   return (
-    // One card to a screen: the feed scrolls inside itself and stops on every card.
-    <div ref={screen} className="ac-room fd" style={roomStyle('feed')} role="region" aria-label="Feed" tabIndex={0}>
-      <h1 className="ac-sr">Feed</h1>
-      {/* Wait until we know who is looking, so a signed-in player never sees a visitor's feed flash by. */}
-      {player === undefined ? (
-        <Gate loading error="">
-          {null}
-        </Gate>
-      ) : (
-        <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} quadUrl={quadUrl} />
-      )}
+    <div className="fd-room">
+      {/* One card to a screen: the feed scrolls inside itself and stops on every card. */}
+      <div ref={ref} className="fd" role="region" aria-label="Feed" tabIndex={0}>
+        <h1 className="ac-sr">Feed</h1>
+        {/* Wait until we know who is looking, so a signed-in player never sees a visitor's feed flash by. */}
+        {player === undefined ? <Waiting /> : <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} quadUrl={quadUrl} week={week} />}
+      </div>
+      {/* On a wide screen there is no swipe: two keys beside the reel turn it. */}
+      <div className="fd-turn">
+        <button type="button" onClick={() => turn(-1)} disabled={at.first} aria-label="Previous card">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <button type="button" onClick={() => turn(1)} disabled={at.last} aria-label="Next card">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }

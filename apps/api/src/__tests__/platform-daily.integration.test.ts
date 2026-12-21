@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { daily } from '@quad/core';
+import { daily, type feed } from '@quad/core';
 import { ANSWER_LIMIT_MS, PROMPT_SECONDS } from '../platform/daily.js';
 import { TENANT_ID, befriend, call, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
@@ -100,6 +100,41 @@ describe('the release flag', () => {
     expect((await get(ana)).status).toBe('closed');
     expect((await start(ana)).body.status).toBe('closed');
     expect(await prisma.dailyDay.count()).toBe(0);
+  });
+});
+
+describe('the day on the feed', () => {
+  const read = async (p: Player | null, q = ''): Promise<feed.FeedCard[]> => (await call<feed.FeedResponse>(world, p, 'GET', `/api/v1/feed${q}`)).body.cards;
+
+  it('shows your five on the Today card, then the settled day and how the campus split', async () => {
+    await bank(2);
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    const cat = await signIn(world, 'cat');
+    expect((await read(ana))[0]).toMatchObject({ kind: 'today', daily: 'open', result: null });
+    await playDay(ana, ['alpha', 'bravo', 'charlie', 'delta', 'echo']);
+    await playDay(ben, ['alpha', 'alpha', 'alpha', 'alpha', 'echo']);
+    const today = (await read(ana))[0];
+    expect(today).toMatchObject({ kind: 'today', daily: 'done' });
+    expect(today?.kind === 'today' ? today.result?.points.length : 0).toBe(5);
+    // Nothing is settled yet, so there is nothing to say about a finished day.
+    expect((await read(ana)).map((c) => c.kind)).not.toContain('settled');
+
+    await settle();
+    const cards = await read(ana);
+    expect(cards[0]).toMatchObject({ kind: 'today', daily: 'open', result: null });
+    const own = cards.find((c) => c.kind === 'settled');
+    const mine = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
+    // The opinion prompt, by real counts: both said "echo".
+    expect(cards.find((c) => c.kind === 'said')).toEqual({ id: `said:${DAY}`, kind: 'said', day: DAY, prompt: 'Day 0 prompt 4: name one', players: 2, split: [{ answer: 'echo station', count: 2 }], more: 0 });
+    // Someone who did not play, and a visitor, get the campus card and no score of their own.
+    expect((await read(cat)).map((c) => c.kind)).toEqual(['today', 'said', 'daily.finished']);
+    expect((await read(null, '?campus=rutgers')).map((c) => c.kind)).toEqual(['today', 'said', 'daily.finished']);
+
+    // Once the game is off the feed says nothing about it.
+    release(false);
+    expect((await read(ana)).map((c) => c.kind)).not.toContain('said');
   });
 });
 

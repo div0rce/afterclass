@@ -25,10 +25,14 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
 
 ## 3. The catch-up
 
-1. **Today first.** The first card is always today's daily game for this reader (waiting, done, or not offered at this campus) with their streak from the stored streak.
-2. **The window** runs from the reader's last catch-up to now, and never more than 7 days back.
-3. **Folding.** Events of one kind about one thing, at the same closeness, are one card: "@ana, @ben and 4 more finished the daily five". The count is the number of events in the fold. A card names 3 handles at most. A knockout is never folded.
-4. **Order.** What happened to the reader comes first, whatever its age. The rest are ordered by closeness × freshness × kind:
+1. **Today first.** The first card is always today's daily game for this reader (waiting, done, or not offered at this campus) with their streak from the stored streak. Once they have played, it carries their five points and the provisional score, as the daily game stored them.
+2. **Then the settled day.** While the daily game is on and the latest settled day is inside the window, two cards follow, each only when there is something stored to draw it from:
+   - `settled`: the reader's own game on the full count (score, the five points, rank, players), for a reader who played that day. "You topped the campus yesterday", "Top 18% on campus yesterday".
+   - `said`: how the campus split on that day's opinion prompt: the prompt, the four most given answers with their real counts, and how many more answers there were. A visitor sees it too. A settled day is never played again from the feed.
+3. **This week's game.** The page adds one card for the featured game when it can be played now (the game registry, `src/platform/games.ts`), with its cover and, when the game has a stored end, how long is left. It is not sent by the API and takes no place in the cap.
+4. **The window** runs from the reader's last catch-up to now, and never more than 7 days back.
+5. **Folding.** Events of one kind about one thing, at the same closeness, are one card: "@ana, @ben and 4 more finished the daily five". The count is the number of events in the fold. A card names 3 handles at most. A knockout is never folded.
+6. **Order.** What happened to the reader comes first, whatever its age. The rest are ordered by closeness × freshness × kind:
 
    | Factor | Values |
    |---|---|
@@ -36,8 +40,8 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
    | Freshness | Halves every 12 hours |
    | Kind | Knockout 1.0, daily finished 0.7, drop found 0.7 |
 
-5. **The cap.** 12 cards at most, the Today card included, then "You're caught up".
-6. **Caught up is a fact.** The page tells the server when the last card has been on screen (`POST /api/v1/feed/seen` with the `until` the feed gave), and the next catch-up starts at that time, not at the time of the call: news that came while the page sat open is still new. It never moves back.
+7. **The cap.** 12 cards at most from the API, the Today card and the settled day's cards included, then "You're caught up".
+8. **Caught up is a fact.** The page tells the server when the last card has been on screen (`POST /api/v1/feed/seen` with the `until` the feed gave), and the next catch-up starts at that time, not at the time of the call: news that came while the page sat open is still new. It never moves back.
 
 The order is `feed.catchUp` in `@quad/core`: a pure function, so the same events give the same cards on a reload.
 
@@ -117,7 +121,11 @@ Rock paper scissors, played in the card. A player picks a hand of three throws a
 
 ### 7.7 One card to a screen
 
-The feed page is a reel: each card is the height of the screen between the bar and the tab bar, and the page scrolls inside itself with a stop on every card (`scroll-snap`), so a swipe always lands on the next card and never between two. One push of a mouse wheel or trackpad turns one card. The arrow keys, Page Up and Page Down do the same. On a phone a card runs edge to edge; on a wide screen the reel is a column in the middle. The mix asks for its next cards two cards before the reader reaches the last one, so the next card is there when they swipe. Games are played in the card: a quick match never leaves the feed. With "reduce motion" on, a wheel turn jumps to the next card without the slide.
+The feed page is a reel: each card is the height of the screen between the bar and the tab bar, and the page scrolls inside itself with a stop on every card (`scroll-snap`, `scroll-snap-stop: always`), so a swipe always lands on the next card and never between two or two cards on. One push of a mouse wheel or trackpad turns one card. The arrow keys, Page Up, Page Down, Space, J and K do the same, and on a wide screen two keys beside the reel turn it. A short flick that travelled far enough to mean it and fell back to the card it began on is turned to the next card. On a phone a card runs edge to edge; on a wide screen the reel is a column in the middle. The page itself cannot scroll on `/feed` and shows no footer there: the screen is the whole page. The mix asks for its next cards two cards before the reader reaches the last one, so the next card is there when they swipe, and keeps asking while the server has slots left but sent no card. Games are played in the card: a quick match never leaves the feed, and the next quick match is held back until the one before it is thrown, so two open matches never sit together. With "reduce motion" on, a turn jumps to the next card without the slide.
+
+### 7.8 What a card looks like
+
+Every card is a drawn scene in the color of the game it is about, standing on an ink counter that carries one line, at most one small line and at most one key (`DESIGN.md`). The scene is drawn in code from what the card is about (`src/platform/feed-art.tsx`): the players named are drawn from their handles, a knockout shows the winner and the player who is out, a drop shows the item found, the settled day shows the score and its five points, the campus split shows real bars, this week's game shows its cover, a quick match shows the player met and both hands once it is judged. The poster word behind the scene ("Daily", "Said", "Out") is artwork. The players a card names are links on its top edge, to their profiles. Nothing on a card is a number or a name the API did not send.
 
 ## 8. What it stores
 
@@ -137,7 +145,7 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 
 | Route | Who | Does |
 |---|---|---|
-| `GET /api/v1/feed` | Anyone at a campus | The cards (`feed.FeedResponse`). `?campus=<slug>` for a visitor |
+| `GET /api/v1/feed` | Anyone at a campus | The cards (`feed.FeedResponse`): `today`, then `settled` and `said` when there are any, then the news. `?campus=<slug>` for a visitor |
 | `POST /api/v1/feed/seen` | Account | `{ "until" }`: marks the catch-up read up to the time the feed gave. 204 |
 | `PUT /api/v1/feed/me` | Account | `{ "hidden"?: boolean, "tailor"?: boolean }`. Answers both as they stand |
 | `GET /api/v1/feed/mix` | Account | The next cards (`feed.MixResponse`). `?from=<slot>` carries on; without it, from the first card of today not yet seen. `next: null` with `opensAt` when nothing is left |
@@ -147,4 +155,4 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 
 ## 10. Tests
 
-`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database) and `apps/web/src/platform/feed.test.ts` (the words on a card).
+`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result) and `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time).

@@ -1,8 +1,9 @@
 'use client';
 
-// apps/web — the frame around every Afterclass room: the wordmark, the rooms, your tickets and you.
-// On a phone the rooms move to a tab bar under your thumb. Everything that is yours (and every room
-// the bar has no space for) is on one page, /you, that the You tab and your avatar both open: no menus.
+// apps/web — the frame around every Afterclass room: the wordmark, the tabs, your tickets and you.
+// There are three places to be: the feed (what happened), the arcade (what to play) and you. On a
+// phone they are a tab bar under your thumb. Every other room is on one page, /you, that the You tab
+// and your avatar both open: no menus.
 import type { ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -13,11 +14,14 @@ import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
-const BAR: readonly RoomKey[] = ['games', 'shop', 'scores', 'friends', 'guilds', 'events'];
-const TABS: readonly RoomKey[] = ['games', 'shop', 'scores', 'friends'];
+const BAR: readonly RoomKey[] = ['feed', 'games'];
+const TABS: readonly RoomKey[] = ['feed', 'games'];
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start'];
+// The feed is one card to a screen and scrolls inside itself: nothing sits below it, so the page
+// itself has nowhere to scroll to.
+const REEL = ['/feed'];
 
 type Current = { 'aria-current'?: 'page' | 'true' };
 
@@ -115,7 +119,7 @@ function Frame({ children, home }: { readonly children: ReactNode; readonly home
     <>
       <TopBar focused={focused} home={home} />
       {home ? children : <main className="ac-page">{children}</main>}
-      {focused ? null : <SiteFoot />}
+      {focused || REEL.includes(pathname) ? null : <SiteFoot />}
       {focused ? null : <TabBar />}
     </>
   );

@@ -14,7 +14,7 @@ export interface RoomDef {
 const INK = '#0b0d1c';
 
 export const ROOMS = {
-  games: { href: '/', label: 'Games', icon: 'pad', color: '#f7f4ea', ink: INK },
+  games: { href: '/', label: 'Arcade', icon: 'pad', color: '#f7f4ea', ink: INK },
   shop: { href: '/shop', label: 'Shop', icon: 'ticket', color: '#ffd635', ink: INK },
   locker: { href: '/locker', label: 'Locker', icon: 'chest', color: '#51e9f4', ink: INK },
   scores: { href: '/scores', label: 'Scores', icon: 'trophy', color: '#2743ff', ink: '#fff' },
@@ -45,10 +45,10 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
-/** Rooms reached from the You hub. On a phone the You tab stays lit in them. */
-export const TAB_YOU: readonly RoomKey[] = ['locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
-/** On wide screens Guilds, Events and the bell light themselves, so the avatar leaves them alone. */
-export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'guilds' && k !== 'events' && k !== 'notifications');
+/** Rooms reached from the You hub: every room but the feed and the arcade. The You tab stays lit in them. */
+export const TAB_YOU: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
+/** The bell lights itself, so the avatar leaves it alone. */
+export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'notifications');
 
 /** The room a path belongs to, for lighting the right tab. */
 export function roomOfPath(pathname: string): RoomKey | null {

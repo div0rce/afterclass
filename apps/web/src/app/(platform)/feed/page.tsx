@@ -26,10 +26,14 @@ export default async function FeedPage() {
   const head = await headers();
   const host = head.get('host') ?? '';
   const site = siteOrigins(host, schemeFor(host, head.get('x-forwarded-proto')));
-  const quad = lineup(loadGames(process.env, site.game, site.platform), requestTime()).games.find((g) => g.id === 'quad' && g.playable);
+  const games = lineup(loadGames(process.env, site.game, site.platform), requestTime());
+  const quad = games.games.find((g) => g.id === 'quad' && g.playable);
+  // This week's game is a card of its own, only while it can be played.
+  const on = games.featured?.playable ? games.featured : null;
+  const week = on ? { id: on.id, name: on.name, tagline: on.tagline, url: on.url, endsAt: on.endsAt } : null;
   return (
     <Suspense fallback={<p className="ac-loading" role="status">Loading…</p>}>
-      <FeedRoom quadUrl={quad?.url ?? null} />
+      <FeedRoom quadUrl={quad?.url ?? null} week={week} />
     </Suspense>
   );
 }
