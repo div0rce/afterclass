@@ -155,10 +155,12 @@ subscription `past_due` while it retries the card (§8 step 6). Meanwhile:
   counted from the failure, and has one button to `/plus`. A step is claimed in the database
   (`reminders_sent`) before it is sent, so two servers or a repeated pass send it once. A pass that was
   down for days sends only the latest step due, and nothing once the grace has ended. A send that fails
-  is logged and not retried. Load-test and banned accounts get none.
+  is logged and not retried. Load-test and banned accounts get none. Only subscriptions with a step due
+  now are read, so renewals waiting for day 3 or day 6 never crowd a new failure out of a pass.
 - **A billing notice, not marketing.** The emails are about the reader's own subscription, so they
   carry no unsubscribe link; they stop when the card is fixed or the subscription is cancelled, and
-  both are on the page the button opens (ADR-0015 rule 3).
+  both are on the page the button opens (ADR-0015 rule 3). Cancelled includes a cancellation set for
+  the end of the period (`cancel_at_period_end`): no email is selected or claimed after it.
 - **A second failure starts again.** Any status other than `past_due` clears the date and the count.
 
 Staff counts (§7) and MRR (`ANALYTICS.md` §13.7) are unchanged: a `past_due` subscription is counted

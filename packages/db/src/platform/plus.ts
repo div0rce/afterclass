@@ -97,16 +97,19 @@ async function write(tx: Tx, sub: PaidSubscription, perks: PlusPerks, now: Date)
   if (!user) return 'unknown_user';
   // A failed renewal is dated from the first time it is seen past due, and that date holds while
   // Stripe retries. Any other status clears it, so the next failure starts a new grace and new emails.
-  const before = await tx.plusSubscription.findUnique({ where: { id: sub.id }, select: { status: true, pastDueSince: true, remindersSent: true } });
+  const before = await tx.plusSubscription.findUnique({ where: { id: sub.id }, select: { status: true, pastDueSince: true } });
   const pastDue = sub.status === 'past_due';
   const failing = pastDue && before?.status === 'past_due' && before.pastDueSince;
   const data = {
     userId: sub.userId, customerId: sub.customerId, status: sub.status, currentPeriodStart: sub.currentPeriodStart, currentPeriodEnd: sub.currentPeriodEnd,
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd, amountCents: sub.amountCents, currency: sub.currency, updatedAt: now,
     pastDueSince: failing ? before.pastDueSince : pastDue ? now : null,
-    remindersSent: failing ? before.remindersSent : 0,
   };
-  await tx.plusSubscription.upsert({ where: { id: sub.id }, create: { id: sub.id, ...data }, update: data });
+  // While the same failure is retried the reminder count is left alone, not written back: a sweep
+  // may claim a reminder between the read above and this write, and its count must not move backward.
+  await tx.plusSubscription.upsert({
+    where: { id: sub.id }, create: { id: sub.id, ...data, remindersSent: 0 }, update: failing ? data : { ...data, remindersSent: 0 },
+  });
   if (pastDue && !failing && !user.isSynthetic) await notify(tx, sub.userId, 'plus.payment_failed', { graceEnds: rules.plusGraceEnds(now).toISOString() });
   if (sub.status !== 'active' || !sub.latestInvoicePaid || !entitled(sub, now) || user.isSynthetic) return 'stored';
   const paid = perks.tickets > 0 && (await applyLedger(tx, {
@@ -134,13 +137,16 @@ export function plus(db: Db) {
   }
 
   /**
-   * Failed renewals with a reminder email due (`plusReminderDue`), oldest failure first. Load-test and
-   * banned accounts get none: a ban cancels the subscription on the same pass.
+   * Failed renewals with a reminder email due (`plusReminderDue`), oldest failure first. Only rows
+   * with a step due now are selected, so renewals waiting for their next email never fill the batch.
+   * A player who has scheduled a cancellation gets no more. Load-test and banned accounts get none:
+   * a ban cancels the subscription on the same pass.
    */
   async function remindersDue(now: Date, limit = 50): Promise<PlusReminder[]> {
     const rows = await db.plusSubscription.findMany({
       where: {
-        status: 'past_due', pastDueSince: { gt: new Date(now.getTime() - rules.PLUS_GRACE_MS) }, remindersSent: { lt: rules.PLUS_REMINDER_MS.length },
+        status: 'past_due', cancelAtPeriodEnd: false, pastDueSince: { gt: new Date(now.getTime() - rules.PLUS_GRACE_MS) },
+        OR: rules.PLUS_REMINDER_MS.map((at, step) => ({ remindersSent: { lte: step }, pastDueSince: { lte: new Date(now.getTime() - at) } })),
         user: { isSynthetic: false, memberships: { none: { status: 'banned' } } },
       },
       select: { id: true, userId: true, pastDueSince: true, remindersSent: true, user: { select: { email: true } } },
@@ -159,7 +165,7 @@ export function plus(db: Db) {
    */
   async function claimReminder(reminder: Pick<PlusReminder, 'subscriptionId' | 'failedAt' | 'step'>): Promise<boolean> {
     const res = await db.plusSubscription.updateMany({
-      where: { id: reminder.subscriptionId, status: 'past_due', pastDueSince: reminder.failedAt, remindersSent: { lte: reminder.step } },
+      where: { id: reminder.subscriptionId, status: 'past_due', cancelAtPeriodEnd: false, pastDueSince: reminder.failedAt, remindersSent: { lte: reminder.step } },
       data: { remindersSent: reminder.step + 1 },
     });
     return res.count === 1;

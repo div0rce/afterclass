@@ -539,6 +539,41 @@ describe('a failed renewal: grace and reminders (docs/PAYMENTS.md §6a)', () => 
     expect(reminders()).toHaveLength(0);
   });
 
+  it('stops once the player schedules a cancellation, as the email promises', async () => {
+    const late = await failRenewal();
+    const failedAt = world.clock.now;
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+    subscribe(ana, { ...late, cancelAtPeriodEnd: true });
+    await updated(late);
+    world.clock.now = failedAt + 3 * DAY;
+    await sweep();
+    world.clock.now = failedAt + 6 * DAY;
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+  });
+
+  it('an event about the same failure after an email does not send that email again', async () => {
+    const late = await failRenewal();
+    await sweep();
+    await updated(late);
+    await deliver('invoice.payment_failed', { object: 'invoice', subscription: late.id });
+    await sweep();
+    expect(reminders()).toHaveLength(1);
+    expect((await prisma.plusSubscription.findUniqueOrThrow({ where: { id: late.id }, select: { remindersSent: true } })).remindersSent).toBe(1);
+  });
+
+  it('older failures waiting for their next email do not crowd a new failure out of the batch', async () => {
+    const ben = await signIn(world, 'ben');
+    await failRenewal();
+    await sweep();
+    world.clock.now += DAY;
+    const benSub = subscribe(ben, { status: 'past_due', latestInvoicePaid: false });
+    await deliver('invoice.payment_failed', { object: 'invoice', subscription: benSub.id });
+    const due = await platformRepo.plus.remindersDue(new Date(world.clock.now), 1);
+    expect(due.map((r) => [r.userId, r.step])).toEqual([[ben.userId, 0]]);
+  });
+
   it('a mail outage loses that one email and nothing else: the next step still goes out', async () => {
     await failRenewal();
     const failedAt = world.clock.now;
