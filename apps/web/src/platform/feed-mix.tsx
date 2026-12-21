@@ -8,13 +8,14 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactEl
 import Link from 'next/link';
 import type { feed } from '@quad/core';
 import { api } from './api';
+import { Match } from './feed-match';
 import { Avatar, Sprite } from './pixels';
 import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 import { roomStyle } from './ui';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', match: 'rps' };
 
 const n = (value: number): string => value.toLocaleString('en-US');
 
@@ -99,6 +100,7 @@ function Slot({ card, room, onLess, children }: { readonly card: feed.MixCard; r
 }
 
 function Body({ card, quadUrl }: { readonly card: feed.MixCard; readonly quadUrl: string | null }): ReactElement | null {
+  if (card.kind === 'match') return <Match card={card} onDone={() => report(card.id, { done: true })} />;
   if (card.kind === 'pixel') {
     if (!quadUrl) return null;
     return (

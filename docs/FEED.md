@@ -19,6 +19,7 @@ One row in `feed_events` per thing that happened, written by the game after it h
 | `daily.finished` | An account finishes the day's five | The campus day |
 | `drop.claimed` | An account claims a drop for the first time | The drop |
 | `knockout.rps` | A bracket match ends with a winner | The match, with the round and the player knocked out |
+| `quick.won` | A quick match (§7.6) ends with a winner. A draw writes nothing | The campus day and the match, with the player who lost |
 
 A guest's game and a load-test account's play write nothing. A new kind is one entry in `@quad/core` `feed.KINDS`, one writer and one card.
 
@@ -65,8 +66,9 @@ Below "You're caught up" the scroll carries on with things to do, for a signed-i
 | `board` | The player's place on this week's Quad board and the player next to them: "3 pixels behind @ben" | 15% | 0.8 | Once a day per board |
 | `earlier` | News from before the catch-up's window, up to two weeks old, drawn as the catch-up draws it | 10% | 0.3 | Once |
 | `crew` | A guild with an open seat, busiest this week first, for a player who is in none | 10% | 0.6 | A guild once in 3 days |
+| `match` | A quick match played in the card (§7.6), while the player has hands left today | 25% | 1.0 | One card for each hand left |
 
-The table in `packages/core/src/feed/mix.ts` also holds `said`, `match`, `room` and `hint` (the campus vote, the quick match, a room to visit, a drop hint). They have no card yet, so they are never picked. Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
+The table in `packages/core/src/feed/mix.ts` also holds `said`, `room` and `hint` (the campus vote, a room to visit, a drop hint). They have no card yet, so they are never picked. Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
 
 ### 7.2 What counts
 
@@ -98,7 +100,20 @@ Fixed rules, checked before the score:
 - After four cards about nobody the reader knows, the next is about a friend or guildmate when there is one.
 - An item is never shown twice inside its "shown again" time.
 
+The quick match is the filler: when these rules leave no other card, a quick match takes the slot, for as long as the player has hands left today. No other kind is repeated to fill a slot.
+
 When the rules leave no card, the mix ends: "That's everything for today", with the time until the campus day turns over. It never repeats a card to look endless.
+
+### 7.6 The quick match
+
+Rock paper scissors, played in the card. A player picks a hand of three throws and locks it (`POST /api/v1/quick`). It is judged at once, throw against throw, against the hand another player of the campus locked earlier; the hand that takes more throws wins, and the same number is a draw. The rules are `judge` in `packages/core/src/quick/index.ts`.
+
+- **The other side is always a real player.** There is no bot and no made-up hand. The hand met is the newest stored hand of another player who is active, has a handle, is not a load-test account, has not turned on "Hide me from the feed" and has no block with the player either way. A hand nobody has met yet goes first.
+- **When no hand is there to meet, the card says so.** The player's hand is stored and waits; the next player who locks one meets it. Nothing is shown as a result until there is one.
+- **A stored hand is met once by each player.** A player who has seen a hand never meets it again, so nobody can learn a hand and come back to beat it. A player's newest hand is the one others meet.
+- **A match somebody won is news** (`quick.won`, §2), by handle. A campus day's quick matches fold into one card: "@ana, @ben and 2 more won quick matches". The reader's own fold into another, which comes first: "You won 2 of 3 quick matches", with the players they met. This is how a player whose hand was waiting hears how it went.
+- **20 hands a day for each player** (`quick.perDay` in the rewards file, at most 50; 0 turns the quick match off). The mix offers one card for each hand left. At zero the card says "That's every hand for today".
+- **Nothing is paid and nothing is staked.** A quick match gives no tickets, no points and no place on a board.
 
 ## 8. What it stores
 
@@ -109,6 +124,8 @@ When the rules leave no card, the mix ends: "That's everything for today", with 
 | `feed_shows` | Per player: each card the mix sent (campus day, slot, kind, item, arm, situation), whether it was seen, done or turned down, and the time on screen | 90 days, or until the account is deleted |
 | `feed_mutes` | Per player: a kind under "show less", and until when | Until it lapses, is reset, or the account is deleted |
 | `feed_counts` | Per campus, kind and situation: shown and done. No account on it. Load-test accounts add nothing | Kept |
+| `quick_plays` | Per player: each hand locked (campus day, three throws, time) | 90 days, or until the account is deleted |
+| `quick_matches` | Each match: the two players, the two hands, how it went, the time | 90 days, or until either account is deleted |
 
 Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/opened`, `feed/caught_up`, `feed_mix/shown` and `feed_mix/done`.
 
@@ -122,7 +139,8 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 | `GET /api/v1/feed/mix` | Account | The next cards (`feed.MixResponse`). `?from=<slot>` carries on; without it, from the first card of today not yet seen. `next: null` with `opensAt` when nothing is left |
 | `POST /api/v1/feed/mix/:id` | Account, own card | `{ "ms"?, "done"?, "less"? }` (`feed.MixMark`). 204 |
 | `POST /api/v1/feed/reset` | Account | Lifts every "show less". 204 |
+| `POST /api/v1/quick` | Account | `{ "moves": [three throws] }`. Locks a hand and answers how it went (`quick.QuickResponse`): `played` with both hands, the other player and the score, or `waiting`. 404 when off, 409 when today's hands are used, 422 for anything that is not three throws |
 
 ## 10. Tests
 
-`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns), `apps/api/src/__tests__/platform-feed.integration.test.ts` and `platform-feed-mix.integration.test.ts` (the real app and database) and `apps/web/src/platform/feed.test.ts` (the words on a card).
+`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database) and `apps/web/src/platform/feed.test.ts` (the words on a card).

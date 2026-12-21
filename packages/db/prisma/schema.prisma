@@ -45,6 +45,8 @@ model Tenant {
   feedEvents FeedEvent[]
   feedShows  FeedShow[]
   feedCounts FeedCount[]
+  quickPlays   QuickPlay[]
+  quickMatches QuickMatch[]
 }
 
 model User {
@@ -115,6 +117,9 @@ model User {
   feedPref          FeedPref?
   feedShows         FeedShow[]
   feedMutes         FeedMute[]
+  quickPlays        QuickPlay[]
+  quickChallenges   QuickMatch[]         @relation("quickChallenger")
+  quickDefences     QuickMatch[]         @relation("quickDefender")
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -2014,4 +2019,49 @@ model FeedMute {
 
   @@id([userId, kind])
   @@map("feed_mutes")
+}
+
+// One hand a player locked in a quick match (docs/FEED.md §7.6): three throws, one letter each.
+// A player's newest hand is the one other players meet. Deleted after 90 days and with the account.
+model QuickPlay {
+  id       String   @id @default(cuid())
+  tenantId String   @map("tenant_id")
+  userId   String   @map("user_id")
+  day      String
+  moves    String
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, at])
+  @@index([userId, day])
+  @@index([at])
+  @@map("quick_plays")
+}
+
+// One quick match: the challenger's new hand against the hand the defender had stored. `outcome`
+// is the challenger's. A player meets one stored hand once, so a hand they have seen is never met again.
+model QuickMatch {
+  id               String   @id @default(cuid())
+  tenantId         String   @map("tenant_id")
+  day              String
+  challengerUserId String   @map("challenger_user_id")
+  defenderUserId   String   @map("defender_user_id")
+  challengerPlayId String   @map("challenger_play_id")
+  defenderPlayId   String   @map("defender_play_id")
+  challengerMoves  String   @map("challenger_moves")
+  defenderMoves    String   @map("defender_moves")
+  outcome          String
+  at               DateTime
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  challenger User   @relation("quickChallenger", fields: [challengerUserId], references: [id], onDelete: Cascade)
+  defender   User   @relation("quickDefender", fields: [defenderUserId], references: [id], onDelete: Cascade)
+
+  @@unique([challengerUserId, defenderPlayId])
+  @@unique([challengerPlayId])
+  @@index([defenderPlayId])
+  @@index([at])
+  @@map("quick_matches")
 }

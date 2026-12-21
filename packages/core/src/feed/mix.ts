@@ -175,6 +175,9 @@ export function allowedKinds(candidates: readonly Candidate[], before: MixInput[
     if (c.kind === 'pixel' && lastN(before, PIXEL_EVERY - 1).some((b) => b.kind === 'pixel')) return false;
     return true;
   });
+  // The quick match is the filler: when the rules leave nothing else, it takes the slot, so the
+  // scroll carries on for as long as the player has hands left to lock.
+  if (pool.length === 0) return candidates.filter((c) => c.kind === 'match');
   // At least one card in every three is a game played in place, when one may be shown.
   const dry = before.length >= 2 && lastN(before, 2).every((b) => !MIX[b.kind].playable);
   if (dry && pool.some((c) => MIX[c.kind].playable)) pool = pool.filter((c) => MIX[c.kind].playable);

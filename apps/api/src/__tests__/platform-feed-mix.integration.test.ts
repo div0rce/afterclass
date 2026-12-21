@@ -29,7 +29,8 @@ beforeEach(async () => {
   await world?.app.close();
   await reset();
   await seedWorld();
-  world = await makeWorld({ at: NOW, sessionTtlSeconds: 60 * 24 * 3600 });
+  // The quick match is off here, so these tests are about every other kind; it has its own file.
+  world = await makeWorld({ at: NOW, sessionTtlSeconds: 60 * 24 * 3600, rewards: { quick: { perDay: 0 } } });
   ana = await signIn(world, 'ana');
   ben = await signIn(world, 'ben');
   cat = await signIn(world, 'cat');

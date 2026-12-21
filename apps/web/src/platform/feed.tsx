@@ -39,16 +39,24 @@ export function ago(iso: string, now: number): string {
 /** The one line under a card's art. */
 export function lineOf(card: Exclude<feed.FeedCard, feed.TodayCard>): string {
   if (card.kind === 'knockout.rps') return `@${card.winner.handle} knocked out @${card.loser.handle} in round ${card.round}`;
+  if (card.kind === 'quick.won') {
+    const some = (count: number): string => (count === 1 ? 'a quick match' : `${count.toLocaleString('en-US')} quick matches`);
+    if (!card.you) return `${namesLine(card.people, card.count)} won ${card.matches === 1 ? 'a quick match' : 'quick matches'}`;
+    if (card.you.won === 0) return `You lost ${some(card.matches)}`;
+    if (card.you.lost === 0) return `You won ${some(card.matches)}`;
+    return `You won ${card.you.won.toLocaleString('en-US')} of ${card.matches.toLocaleString('en-US')} quick matches`;
+  }
   if (card.kind === 'drop.claimed') return `${namesLine(card.people, card.count)} found ${card.drop.name}`;
   return `${namesLine(card.people, card.count)} finished the daily five`;
 }
 
 /** The room a card borrows its color from, and where tapping it goes. */
-export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: RoomKey; readonly href: string }>> = {
+export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: RoomKey; /** Null: the card leads nowhere, it is played in the feed. */ readonly href: string | null }>> = {
   today: { room: 'daily', href: '/daily' },
   'daily.finished': { room: 'daily', href: '/daily' },
   'drop.claimed': { room: 'drop', href: '/locker' },
   'knockout.rps': { room: 'rps', href: '/rps' },
+  'quick.won': { room: 'rps', href: null },
 };
 
 function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
@@ -94,7 +102,8 @@ function People({ people, count }: { readonly people: readonly platform.PlayerCa
 
 /** What a card of news shows: its art, its one line and how long ago. */
 export function News({ card, now, campus = null }: { readonly card: feed.NewsCard; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus?: string | null }): ReactElement {
-  const href = campus && card.kind === 'daily.finished' ? `${ROOM_OF[card.kind].href}?campus=${campus}` : ROOM_OF[card.kind].href;
+  const to = ROOM_OF[card.kind].href;
+  const href = to !== null && campus && card.kind === 'daily.finished' ? `${to}?campus=${campus}` : to;
   return (
     <>
       <div className="fd-art" aria-hidden="true">
@@ -117,10 +126,10 @@ export function News({ card, now, campus = null }: { readonly card: feed.NewsCar
             <People people={card.people} count={card.count} />
           </div>
         ) : null}
-        {card.kind === 'daily.finished' ? <People people={card.people} count={card.count} /> : null}
+        {card.kind === 'daily.finished' || card.kind === 'quick.won' ? <People people={card.people} count={card.count} /> : null}
       </div>
       <h2 className="fd-line">
-        <Link href={href}>{lineOf(card)}</Link>
+        {href === null ? lineOf(card) : <Link href={href}>{lineOf(card)}</Link>}
       </h2>
       <p className="fd-when">
         <time dateTime={card.at}>{ago(card.at, now)}</time>

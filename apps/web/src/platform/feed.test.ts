@@ -1,7 +1,8 @@
 // The words on a feed card (docs/FEED.md §3): who it names, how many it does not, and how long ago.
 import { describe, expect, it } from 'vitest';
-import type { feed } from '@quad/core';
+import type { feed, platform, quick } from '@quad/core';
 import { ROOM_OF, ago, lineOf, namesLine } from './feed';
+import { leftLine, matchLine } from './feed-match';
 import { MIX_ROOM, boardLine, seatsLine, until } from './feed-mix';
 import { ROOMS } from './rooms';
 
@@ -42,7 +43,8 @@ describe('feed: the line under a card', () => {
   it('gives every kind of card a room that exists', () => {
     for (const { room, href } of Object.values(ROOM_OF)) {
       expect(ROOMS[room]).toBeDefined();
-      expect(href.startsWith('/')).toBe(true);
+      // A card played in the feed leads nowhere.
+      if (href !== null) expect(href.startsWith('/')).toBe(true);
     }
   });
 });
@@ -72,5 +74,33 @@ describe('feed mix: the words on a card', () => {
 
   it('gives every kind of card a room that exists', () => {
     for (const room of Object.values(MIX_ROOM)) expect(ROOMS[room]).toBeDefined();
+  });
+});
+
+describe('the quick match card', () => {
+  const ben = { handle: 'ben', displayName: null, avatar: null, frame: null } as unknown as platform.PlayerCard;
+  const played = (mine: number, theirs: number, outcome: quick.Outcome): Extract<quick.QuickResponse, { state: 'played' }> =>
+    ({ state: 'played', mine: ['rock', 'rock', 'rock'], theirs: ['paper', 'rock', 'scissors'], opponent: ben, score: { mine, theirs, outcome }, left: 3 });
+
+  it('says who won and by how many throws, winner first', () => {
+    expect(matchLine(played(2, 1, 'won'))).toBe('You beat @ben, 2 to 1');
+    expect(matchLine(played(0, 3, 'lost'))).toBe('@ben beat you, 3 to 0');
+    expect(matchLine(played(1, 1, 'drew'))).toBe('Level with @ben, 1 to 1');
+  });
+
+  it('counts the hands left in the singular and says when there are none', () => {
+    expect(leftLine(20)).toBe('20 hands left today');
+    expect(leftLine(1)).toBe('1 hand left today');
+    expect(leftLine(0)).toBe("That's every hand for today");
+  });
+
+  it("folds a day's quick matches into one line", () => {
+    const base = { id: 'q', at: '2027-01-20T12:00:00.000Z', kind: 'quick.won' as const, day: '2027-01-20' };
+    const people = [ben, { ...ben, handle: 'ana' }];
+    expect(lineOf({ ...base, closeness: 'campus', people, count: 4, matches: 6, you: null })).toBe('@ben, @ana and 2 more won quick matches');
+    expect(lineOf({ ...base, closeness: 'campus', people: [ben], count: 1, matches: 1, you: null })).toBe('@ben won a quick match');
+    expect(lineOf({ ...base, closeness: 'you', people, count: 2, matches: 3, you: { won: 2, lost: 1 } })).toBe('You won 2 of 3 quick matches');
+    expect(lineOf({ ...base, closeness: 'you', people: [ben], count: 1, matches: 1, you: { won: 0, lost: 1 } })).toBe('You lost a quick match');
+    expect(lineOf({ ...base, closeness: 'you', people, count: 2, matches: 2, you: { won: 2, lost: 0 } })).toBe('You won 2 quick matches');
   });
 });
