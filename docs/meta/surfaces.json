@@ -341,6 +341,15 @@
       ]
     },
     {
+      "id": "desk.daily",
+      "kind": "page",
+      "route": "/admin/daily",
+      "file": "apps/web/src/app/(platform)/admin/daily/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "desk.drops",
       "kind": "page",
       "route": "/admin/drops",

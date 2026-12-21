@@ -71,6 +71,8 @@ A guest sees the day's prompts, so an account holder could look before playing a
 
 Admins write prompts as drafts: a kind (fact or opinion), the text, and a list of answers, each with aliases. A draft is refused when two of its answers would read as the same answer. A prompt can be approved only with at least 12 answers. Approved prompts are asked in the order they were approved. The staff list says how many more days the bank can fill.
 
+The staff page is `/admin/daily` (`apps/web/src/platform/desk-daily.tsx`). It opens on the bank as a strip of days, filled as far as the approved prompts reach, with the launch bar (20 days, the plan's 100 prompts) marked. Under it are the review queue and the prompts by status. A new prompt is typed with its answers one a line and other spellings after a bar (`Busch Dining Hall | busch`); the form runs `draftProblem` before it sends. A moderator reads the bank and decides reviews; writing, approving and retiring are an admin's. Retiring asks first.
+
 Prompts never touch grief, health or named individuals. That is a rule for the people approving them; the code enforces the list size and nothing about the subject.
 
 **Review.** Every typed answer that matched nothing is grouped by prompt and text, with a count of players. Staff either dismiss it or accept it, as an alias of a listed answer or as a new answer. Accepting before the day settles re-reads every waiting answer on that prompt; the players it helps see "You were right. We added it." After the settle a decision changes the list for the record and no score.
