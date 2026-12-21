@@ -7,6 +7,7 @@ import { ambassadors } from './ambassadors.js';
 import { daily } from './daily.js';
 import { drops } from './drops.js';
 import { feed } from './feed.js';
+import { quick } from './quick.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -41,6 +42,7 @@ export function createPlatformRepository(db: Db) {
     daily: daily(db),
     drops: drops(db),
     feed: feed(db),
+    quick: quick(db),
     decisions: decisions(db),
     economy: economy(db),
     experiments: experiments(db),
@@ -106,3 +108,4 @@ export type {
 } from './texts.js';
 export type { DropRow, DropsRepository, NewDrop } from './drops.js';
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
+export type { QuickLocked, QuickRepository } from './quick.js';

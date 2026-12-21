@@ -6,7 +6,7 @@
 // players by handle. The last card says you are caught up, which is true: reaching it is what moves
 // the start of the next catch-up.
 import './feed.css';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { feed, platform } from '@quad/core';
@@ -39,16 +39,24 @@ export function ago(iso: string, now: number): string {
 /** The one line under a card's art. */
 export function lineOf(card: Exclude<feed.FeedCard, feed.TodayCard>): string {
   if (card.kind === 'knockout.rps') return `@${card.winner.handle} knocked out @${card.loser.handle} in round ${card.round}`;
+  if (card.kind === 'quick.won') {
+    const some = (count: number): string => (count === 1 ? 'a quick match' : `${count.toLocaleString('en-US')} quick matches`);
+    if (!card.you) return `${namesLine(card.people, card.count)} won ${card.matches === 1 ? 'a quick match' : 'quick matches'}`;
+    if (card.you.won === 0) return `You lost ${some(card.matches)}`;
+    if (card.you.lost === 0) return `You won ${some(card.matches)}`;
+    return `You won ${card.you.won.toLocaleString('en-US')} of ${card.matches.toLocaleString('en-US')} quick matches`;
+  }
   if (card.kind === 'drop.claimed') return `${namesLine(card.people, card.count)} found ${card.drop.name}`;
   return `${namesLine(card.people, card.count)} finished the daily five`;
 }
 
 /** The room a card borrows its color from, and where tapping it goes. */
-export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: RoomKey; readonly href: string }>> = {
+export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: RoomKey; /** Null: the card leads nowhere, it is played in the feed. */ readonly href: string | null }>> = {
   today: { room: 'daily', href: '/daily' },
   'daily.finished': { room: 'daily', href: '/daily' },
   'drop.claimed': { room: 'drop', href: '/locker' },
   'knockout.rps': { room: 'rps', href: '/rps' },
+  'quick.won': { room: 'rps', href: null },
 };
 
 function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
@@ -94,7 +102,8 @@ function People({ people, count }: { readonly people: readonly platform.PlayerCa
 
 /** What a card of news shows: its art, its one line and how long ago. */
 export function News({ card, now, campus = null }: { readonly card: feed.NewsCard; readonly now: number; /** A visitor's campus, kept on the link so the room they land in knows it. */ readonly campus?: string | null }): ReactElement {
-  const href = campus && card.kind === 'daily.finished' ? `${ROOM_OF[card.kind].href}?campus=${campus}` : ROOM_OF[card.kind].href;
+  const to = ROOM_OF[card.kind].href;
+  const href = to !== null && campus && card.kind === 'daily.finished' ? `${to}?campus=${campus}` : to;
   return (
     <>
       <div className="fd-art" aria-hidden="true">
@@ -117,10 +126,10 @@ export function News({ card, now, campus = null }: { readonly card: feed.NewsCar
             <People people={card.people} count={card.count} />
           </div>
         ) : null}
-        {card.kind === 'daily.finished' ? <People people={card.people} count={card.count} /> : null}
+        {card.kind === 'daily.finished' || card.kind === 'quick.won' ? <People people={card.people} count={card.count} /> : null}
       </div>
       <h2 className="fd-line">
-        <Link href={href}>{lineOf(card)}</Link>
+        {href === null ? lineOf(card) : <Link href={href}>{lineOf(card)}</Link>}
       </h2>
       <p className="fd-when">
         <time dateTime={card.at}>{ago(card.at, now)}</time>
@@ -138,7 +147,7 @@ function Card({ card, now, campus }: { readonly card: feed.NewsCard; readonly no
 }
 
 /** The end of the catch-up. Seeing it is what "caught up" means, so that is when the server is told. */
-function CaughtUp({ signedIn, quiet, until }: { readonly signedIn: boolean; readonly quiet: boolean; /** The end of what this feed covered. */ readonly until: string }): ReactElement {
+function CaughtUp({ signedIn, quiet, until, children }: { readonly signedIn: boolean; readonly quiet: boolean; /** The end of what this feed covered. */ readonly until: string; /** The reader's feed settings, on the card they have just reached. */ readonly children?: ReactNode }): ReactElement {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -157,6 +166,7 @@ function CaughtUp({ signedIn, quiet, until }: { readonly signedIn: boolean; read
         <Sprite name="check" size="100%" />
       </div>
       <h2 className="fd-line">{quiet ? 'Nothing new yet.' : "You're caught up."}</h2>
+      {children}
     </section>
   );
 }
@@ -179,7 +189,7 @@ function Switch({ name, on, label }: { readonly name: keyof feed.FeedPrefs; read
   );
 }
 
-/** The reader's feed settings, folded away under the line they have just reached. */
+/** The reader's feed settings, folded away on the card they have just reached. */
 function Settings({ hidden, tailor }: { readonly hidden: boolean; readonly tailor: boolean }): ReactElement {
   const [reset, setReset] = useState(false);
   const clear = async (): Promise<void> => {
@@ -210,8 +220,9 @@ function Reading({ signedIn, campus, quadUrl }: { readonly signedIn: boolean; re
       {data ? (
         <>
           {data.cards.map((card) => (card.kind === 'today' ? <Today key={card.id} card={card} campus={visitor} /> : <Card key={card.id} card={card} now={now} campus={visitor} />))}
-          <CaughtUp signedIn={signedIn} quiet={data.cards.length <= 1} until={data.until} />
-          {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
+          <CaughtUp signedIn={signedIn} quiet={data.cards.length <= 1} until={data.until}>
+            {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
+          </CaughtUp>
           {signedIn ? (
             <Mix quadUrl={quadUrl} renderNews={(news) => <News card={news} now={now} />} newsRoom={(news) => ROOM_OF[news.kind].room} />
           ) : (
@@ -231,11 +242,53 @@ function Reading({ signedIn, campus, quadUrl }: { readonly signedIn: boolean; re
   );
 }
 
+/** One push of a wheel or trackpad turns one card; pushes inside this time belong to the same turn. */
+const WHEEL_MS = 600;
+
+/**
+ * The height left for the feed between the bar above it and the tab bar below (phones), kept in
+ * `--fd-h`. The feed is one card to a screen, so it has to know the screen it has.
+ */
+function useScreen(): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = (): void => {
+      const tabs = document.querySelector<HTMLElement>('.ac-tabs');
+      const below = tabs && getComputedStyle(tabs).display !== 'none' ? tabs.offsetHeight : 0;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.setProperty('--fd-h', `${Math.max(320, window.innerHeight - top - below)}px`);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    // A swipe stops on the next card by itself. A mouse wheel or trackpad moves in small steps that
+    // would fall back to the same card, so one push of the wheel is one card.
+    let turning = 0;
+    const wheel = (event: WheelEvent): void => {
+      if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      if (Math.abs(event.deltaY) < 8 || event.timeStamp - turning < WHEEL_MS) return;
+      turning = event.timeStamp;
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollBy({ top: Math.sign(event.deltaY) * el.clientHeight, behavior: calm ? 'auto' : 'smooth' });
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      window.removeEventListener('resize', fit);
+      el.removeEventListener('wheel', wheel);
+    };
+  }, []);
+  return ref;
+}
+
 export function FeedRoom({ quadUrl = null }: { /** Where Quad is played, when it is open. */ readonly quadUrl?: string | null }): ReactElement {
   const { player } = usePlayer();
   const campus = campusOf(useSearchParams().toString());
+  const screen = useScreen();
   return (
-    <div className="ac-room fd" style={roomStyle('feed')}>
+    // One card to a screen: the feed scrolls inside itself and stops on every card.
+    <div ref={screen} className="ac-room fd" style={roomStyle('feed')} role="region" aria-label="Feed" tabIndex={0}>
       <h1 className="ac-sr">Feed</h1>
       {/* Wait until we know who is looking, so a signed-in player never sees a visitor's feed flash by. */}
       {player === undefined ? (

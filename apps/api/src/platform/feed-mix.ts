@@ -11,7 +11,7 @@
 // the facts it decides from and builds the card. Every card is something that exists now: a board the
 // player is on, a guild with a seat, news that happened. When nothing is left the mix says so.
 import type { FastifyPluginAsync } from 'fastify';
-import { cooldown, feed as rules, platform as contracts } from '@quad/core';
+import { cooldown, feed as rules, platform as contracts, quick } from '@quad/core';
 import { campusOffers, currentGame } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { FeedEventRow, FeedShowRow } from '@quad/db';
@@ -19,6 +19,7 @@ import type { Platform } from './platform.js';
 import { asFeedEvent, newsCards, readerOf } from './feed.js';
 import { body, fail, intParam, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildSummaries } from './guilds.js';
+import { quickPerDay } from './quick.js';
 import { rank } from './ranking.js';
 import { BOARDS } from './scores.js';
 import { campusZone } from './streaks.js';
@@ -105,7 +106,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     const rows = await repo.feed.recent({ tenantId, since, until, readerId: reader.userId, limit: EARLIER_LIMIT });
     const byId = new Map<string, FeedEventRow>(rows.map((r) => [r.id, r]));
     const folds = rules.catchUp(rows.flatMap((r) => asFeedEvent(r) ?? []), reader, now, CREW_POOL);
-    const cards = await newsCards(platform, tenantId, folds, byId);
+    const cards = await newsCards(platform, tenantId, folds, byId, reader.userId);
     return cards.map((news) => ({ kind: 'earlier', item: news.id, known: news.closeness === 'friend' || news.closeness === 'crew', card: { kind: 'earlier', news } }));
   }
 
@@ -158,8 +159,10 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         : firstUnseen ?? (slots.length > 0 ? Math.max(...slots) + 1 : 0);
 
       // What could be shown, read once. A kind's list is in the order its items would be shown.
-      const [pixel, board, old, open, campus, mine] = await Promise.all([
+      const [pixel, hands, board, old, open, campus, mine] = await Promise.all([
         pixelReady(tenantId, userId, now),
+        // Hands the player may still lock today in a quick match. Zero when it is off.
+        quickPerDay(platform) > 0 ? repo.quick.playedOn(userId, day).then((played) => quick.handsLeft(quickPerDay(platform), played)) : 0,
         boardMoment(tenantId, reader, now),
         earlier(tenantId, reader, prefs.seenAt, now),
         crews(tenantId, userId, now),
@@ -182,6 +185,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       const build = (row: FeedShowRow): rules.MixCard | null => {
         const base = { id: row.id, slot: row.slot };
         if (row.kind === 'pixel') return pixel ? { ...base, kind: 'pixel' } : null;
+        if (row.kind === 'match') return hands > 0 ? { ...base, kind: 'match', left: hands } : null;
         const source = byKey.get(`${row.kind}:${row.item}`);
         return source && source.kind !== 'pixel' ? { ...base, ...source.card } : null;
       };
@@ -193,6 +197,9 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         if (!row) {
           const candidates: rules.Candidate[] = [];
           if (pixel) candidates.push({ kind: 'pixel', item: `${day}:${slot}` });
+          // One quick match card for each hand left, the cards already waiting unseen counted in.
+          const waiting = [...today.values()].filter((h) => h.kind === 'match' && h.shownAt === null).length;
+          if (hands - waiting > 0) candidates.push({ kind: 'match', item: `${day}:${slot}` });
           for (const kind of ['board', 'earlier', 'crew'] as const) {
             const first = sources.find((s) => s.kind === kind && !used.has(`${s.kind}:${s.item}`));
             if (first) candidates.push({ kind, item: first.item, known: first.known });
