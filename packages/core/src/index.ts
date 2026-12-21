@@ -16,3 +16,4 @@ export * as platform from './platform/index.js';
 export * as gameplay from './gameplay/index.js';
 export * as rps from './rps/index.js';
 export * as daily from './daily/index.js';
+export * as drops from './drops/index.js';

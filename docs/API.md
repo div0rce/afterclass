@@ -373,6 +373,18 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}` | 401,403,404 | `DAILY` §6 |
 | POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,422 | `DAILY` §6 |
 
+### 12.3c Afterclass: drops
+
+A code on a sticker that gives a dated item, once per account (`DROPS.md`).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/drops/{code}` | anyone | the drop's university | — | `DropView` (`blocked` says why the caller cannot claim) | 404,429 | `DROPS` §1, §3 |
+| POST | `/api/v1/drops/{code}/claim` | participant | own university | — | `DropClaimResponse` (201 when this request made the claim, 200 when it was already made) | 401,404 (not a drop on your campus),409 (not open),429 | `DROPS` §2 |
+| GET | `/api/v1/staff/drops` | moderator | own university | `?limit=` (1 to 200, default 100) | `StaffDropsResponse` `{drops, items}` | 401,403 | `DROPS` §4 |
+| POST | `/api/v1/staff/drops` | admin | own university | `NewDropCommand` | `{id, code, path, state}` (201) | 401,403,409,422 | `DROPS` §4 |
+| POST | `/api/v1/staff/drops/{id}/end` | admin | own university | — | `{state}` | 401,403,404,409 (already ended) | `DROPS` §4 |
+
 ### 12.4 Afterclass: workshop
 
 Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.
