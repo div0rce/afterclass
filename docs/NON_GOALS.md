@@ -31,12 +31,7 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Why:** Comments recreate chat's moderation/harassment problems and clutter the artifact.
 **Anti-backdoor:** no "reactions with text," "pixel captions by others," "annotations," or "discussion" surfaces. (Read-only attribution/history is **not** a comment, see scope note below.)
 
-### `NG-SOCIAL-GRAPH`: No following, feeds or audiences
-**Excluded:** follow/followers, subscriptions to users, activity feeds, and anything that gives one player an audience.
-**Why:** One-way following shifts focus from the game to interpersonal status and creates new harassment vectors.
-**Allowed since the Afterclass platform (ADR-0011):** a mutual **friends list** and **guilds** on the Afterclass account, shared by every game. Both sides agree to a friendship; either can end it or block the other; nobody is "online now"; a friend sees the game you last played, by day, only if you chose to share it. A guild is a roster, an emblem and a score, with no chat (`NG-CHAT` still holds).
-**Amended by ADR-0016:** opt-in **course guilds**, created from the university's course catalogue. A player joins one only by choosing it and can leave at any time; membership is never inferred from contacts, location, email or enrollment records. A course guild is a guild like any other: no chat, no feed, no suggestions.
-**Anti-backdoor:** no "follow this artist," "favorite a user," "notify me when X places," no feed of what friends did, and no friend suggestions built from contact lists or location. (Leaderboards rank *activity*, not relationships, and are fine.)
+> `NG-SOCIAL-GRAPH` (no following, feeds or audiences) was removed by ADR-0030. The campus feed is `FEED.md`; friends and guilds are ADR-0011 and ADR-0016.
 
 ---
 
