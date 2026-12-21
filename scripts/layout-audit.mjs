@@ -3,7 +3,7 @@
 //
 //   sideways   the page scrolls sideways
 //   offscreen  something a player reads or presses reaches past the edge of the screen
-//   spills     text is wider or taller than the box it sits in, so it runs out of it or is cut off
+//   spills     text is wider or taller than the box it sits in (or a parent that hides overflow), so it is cut off
 //   overlaps   two pieces of text sit on top of each other
 //
 // "No sideways scroll" alone misses most of these: a heading pushed out of its column, clipped by a
@@ -136,7 +136,26 @@ export function auditInPage() {
     if (s.display === 'inline' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) continue;
     // spills: the words need more room than their box has. An ellipsis, a line clamp or a scroller is a decision.
     const decided = s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none' || ['auto', 'scroll'].includes(s.overflowX) || ['auto', 'scroll'].includes(s.overflowY);
-    if (!decided && el.scrollWidth - el.clientWidth > SLACK) problems.push(`spills: ${name(el)} needs ${el.scrollWidth}px and has ${el.clientWidth}px`);
+    if (!decided && el.scrollWidth - el.clientWidth > SLACK) {
+      problems.push(`spills: ${name(el)} needs ${el.scrollWidth}px and has ${el.clientWidth}px`);
+      continue;
+    }
+    // The same downwards: a box of fixed height that hides lines it has no room for. Measured on the words
+    // (a tight display line's letter box always pokes past its line), against this box and each parent
+    // that hides or clips what passes its bottom edge.
+    if (decided) continue;
+    const low = Math.max(...ink.map((r) => r.bottom));
+    const high = Math.min(...ink.map((r) => r.top));
+    for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      const ps = styleOf(p);
+      if (['auto', 'scroll'].includes(ps.overflowY) || ps.webkitLineClamp !== 'none') break;
+      if (ps.overflowY !== 'hidden' && ps.overflowY !== 'clip') continue;
+      const c = p.getBoundingClientRect();
+      if (low > c.bottom + 3 || high < c.top - 3) {
+        problems.push(`spills: ${name(el)} is ${Math.round(Math.max(low - c.bottom, c.top - high))}px taller than ${p === el ? 'its own box' : name(p).split(' ')[0]}, which hides the rest`);
+        break;
+      }
+    }
   }
 
   // overlaps: the ink of two pieces of text shares space. Measured on the text itself (a Range), so

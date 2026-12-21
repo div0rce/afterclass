@@ -74,6 +74,7 @@ function check(name, ok, detail = '') {
   if (!ok) failed += 1;
   if (!ok || process.env.E2E_VERBOSE) console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `\n       ${detail}` : ''}`);
 }
+let phones = 0;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home';
 
@@ -98,6 +99,18 @@ async function signIn(browser, handle, named) {
   if (named) {
     const set = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
     if (set.status() !== 200) throw new Error(`username: ${set.status()} ${await set.text()}`);
+    // Where the stack can text a code (TEXTS_DEV_LOG=1), first run cannot end without a verified number.
+    const prefs = await (await context.request.get(`${WEB}/api/v1/notifications/preferences`)).json();
+    if (prefs.available === true && !prefs.phone?.verified) {
+      phones += 1;
+      const sent = readFileSync(API_LOG, 'utf8').length;
+      const number = `(201) 555-${String((Date.now() + phones) % 10000).padStart(4, '0')}`;
+      const texted = await context.request.post(`${WEB}/api/v1/account/phone`, { data: { phone: number } });
+      if (texted.status() >= 300) throw new Error(`phone: ${texted.status()} ${await texted.text()}`);
+      const code = await fromLog(sent, /\[texts\][^\n]*?\b(\d{6})\b/g);
+      const verified = await context.request.post(`${WEB}/api/v1/account/phone/verify`, { data: { code } });
+      if (verified.status() >= 300) throw new Error(`phone code: ${verified.status()} ${await verified.text()}`);
+    }
     const done = await context.request.post(`${WEB}/api/v1/account/onboarding/complete`, { data: {} });
     if (done.status() !== 200) throw new Error(`first run: ${done.status()} ${await done.text()}`);
   }
@@ -158,8 +171,16 @@ try {
   // A page nobody made: the not-found screen.
   if (!ONLY) {
     const page = await guest.newPage();
-    await open(page, `${WEB}/no-such-page-${run}`);
-    await fits(page, 'a missing page');
+    // On Afterclass an unknown top-level address goes home (routes.ts); one under a real room is a 404.
+    const lost = await page.goto(`${WEB}/u/no-such/page-${run}`);
+    check('a missing Afterclass page answers 404', lost?.status() === 404, `status ${lost?.status()} at ${page.url()}`);
+    await fits(page, 'a missing Afterclass page');
+    // The same on the game host, which /canvas leads to.
+    await page.goto(`${WEB}/canvas`);
+    const game = new URL(page.url()).origin;
+    const gone = await page.goto(`${game}/no-such-page-${run}`);
+    check('a missing Quad page answers 404', gone?.status() === 404, `status ${gone?.status()} at ${page.url()}`);
+    await fits(page, 'a missing Quad page');
     await page.close();
   }
 
