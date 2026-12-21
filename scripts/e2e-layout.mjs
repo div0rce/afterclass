@@ -173,14 +173,20 @@ try {
     const page = await guest.newPage();
     // On Afterclass an unknown top-level address goes home (routes.ts); one under a real room is a 404.
     const lost = await page.goto(`${WEB}/u/no-such/page-${run}`);
-    check('a missing Afterclass page answers 404', lost?.status() === 404, `status ${lost?.status()} at ${page.url()}`);
+    check('a missing Afterclass page answers 404 with the drawn page', lost?.status() === 404 && (await page.locator('.lost-room svg').count()) === 1, `status ${lost?.status()} at ${page.url()}`);
     await fits(page, 'a missing Afterclass page');
     // The same on the game host, which /canvas leads to.
     await page.goto(`${WEB}/canvas`);
     const game = new URL(page.url()).origin;
     const gone = await page.goto(`${game}/no-such-page-${run}`);
-    check('a missing Quad page answers 404', gone?.status() === 404, `status ${gone?.status()} at ${page.url()}`);
+    check('a missing Quad page answers 404 with the drawn page', gone?.status() === 404 && (await page.locator('.lost-quad svg').count()) === 1, `status ${gone?.status()} at ${page.url()}`);
     await fits(page, 'a missing Quad page');
+    for (const [name, origin] of [['Afterclass', WEB], ['Quad', game]]) {
+      const robots = await page.request.get(`${origin}/robots.txt`);
+      const map = await page.request.get(`${origin}/sitemap.xml`);
+      const text = await robots.text();
+      check(`${name} serves robots.txt and a sitemap`, robots.status() === 200 && text.includes(`Sitemap: ${origin}/sitemap.xml`) && text.includes('Disallow: /api/') && map.status() === 200 && (await map.text()).includes(`<loc>${origin}/`), `robots ${robots.status()}, sitemap ${map.status()}`);
+    }
     await page.close();
   }
 

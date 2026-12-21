@@ -1169,6 +1169,28 @@
       }
     },
     {
+      "id": "crawler-files",
+      "kind": "feature",
+      "decision": "build",
+      "because": "A search engine needs to be told which pages are public and which are a player's own rooms or the staff desk; without robots.txt and a sitemap it guesses, and sign-in and settings pages end up in results. Both are answered per host from one short list and cost nothing to keep.",
+      "evidence": [
+        {
+          "file": "docs/FRONTEND.md",
+          "has": "### 4c. What crawlers are told, and the page for a missing address"
+        },
+        {
+          "file": "apps/web/src/og/site-map.ts",
+          "has": "A host we do"
+        }
+      ],
+      "covers": {
+        "metadata": [
+          "robots.ts",
+          "sitemap.ts"
+        ]
+      }
+    },
+    {
       "id": "first-shadow",
       "kind": "integration",
       "decision": "test",

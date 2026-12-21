@@ -113,6 +113,14 @@ A link texted or posted anywhere unfurls into a card, and every tab and search r
 
 ---
 
+### 4c. What crawlers are told, and the page for a missing address
+
+- **One list, three files.** `src/og/site-map.ts` holds, for each kind of host, the pages anyone can read signed out and the prefixes that are a player's own rooms, sign-in or staff pages. `app/robots.ts` (`/robots.txt`) allows the site, disallows those prefixes and names the sitemap; `app/sitemap.ts` (`/sitemap.xml`) lists only the public pages; `app/llms.txt/route.ts` (`/llms.txt`) says in plain text what the site is and links the same pages. Each answers for the host that asked (Afterclass on the platform root, Quad on a game host), with `https` on any public host. A host we do not serve gets `Disallow: /`, an empty sitemap and a 404 for `llms.txt`, so a forged Host header never becomes an address. Invite links (`/r/...`) stay open so their previews unfurl. The proxy lets the three files through untouched (`src/proxy.ts` matcher).
+- **Adding a page.** A new public page worth finding goes in `PUBLIC`; a new signed-in or staff area goes in `PRIVATE`. `src/og/site-map.test.ts` fails if a page is in both.
+- **A missing address** (`app/not-found.tsx`, drawings in `src/lost/lost.tsx`, styles `src/lost/lost.css`, classes `lost-*`) answers 404 with `noindex` and a drawn page in the host's own look: inside the Afterclass shell, an arcade machine whose screen reads 404 under a taped "out of order" note; on a game host, a Quad board whose pixels spell 404 around one unplaced cell. One line of words and one button back (the games, or the canvas). On the platform root an unknown top-level address still redirects home (`routes.ts`); the 404 is what an address under a real room shows.
+- **A room that breaks** (`app/(platform)/error.tsx`) stays inside the Afterclass shell and shows the same machine reading OOPS, one line and a Try again button that redraws the room. Only the error's server digest is logged in the browser, never its message.
+- **Tests.** `src/lost/lost.test.tsx` (the letters stay inside the machine's screen; each page has one heading, a described drawing and one way on); `src/og/site-map.test.ts` (hosts, https, no page both public and private, forged hosts); `scripts/e2e-layout.mjs` opens the missing page on both hosts (status 404, the drawing present, fits at three sizes) and fetches `robots.txt` and `sitemap.xml` on both.
+
 ## 5. Component Hierarchy (Architecture Level)
 
 A logical hierarchy (not an exhaustive prop list). The canvas page is the critical surface.
