@@ -301,7 +301,7 @@ function Who({ entrant }: { readonly entrant: Entrant }): ReactElement {
       </span>
       <span className="ac-player-text">
         <span className="ac-player-name">
-          {entrant.guild.name}
+          <span>{entrant.guild.name}</span>
           {entrant.guild.tag ? (
             <span className="ac-tag" title="Guild tag">
               {entrant.guild.tag}

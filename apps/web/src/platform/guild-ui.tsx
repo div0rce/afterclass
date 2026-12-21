@@ -234,7 +234,7 @@ export function GuildRow({ guild, note }: { readonly guild: platform.GuildSummar
       <GuildEmblem emblem={guild.emblem} size={48} />
       <span className="ac-player-text">
         <span className="ac-player-name">
-          {guild.name}
+          <span>{guild.name}</span>
           {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
         </span>
         <span className="ac-player-sub">
