@@ -4,7 +4,7 @@
 // The feed is public to a campus (ADR-0030): a card names players by handle. Every card is built from
 // a stored event, so every count on it is a count of rows (ADR-0015).
 import type { ItemArt } from '../art/index.js';
-import type { PlayerCard } from '../platform/index.js';
+import type { GuildSummary, PlayerCard } from '../platform/index.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
 export const KINDS = ['daily.finished', 'drop.claimed', 'knockout.rps'] as const;
@@ -162,7 +162,9 @@ export interface KnockoutCard extends CardBase {
   readonly round: number;
 }
 
-export type FeedCard = TodayCard | DailyCard | DropCard | KnockoutCard;
+/** A card of news: something that happened, by handle. */
+export type NewsCard = DailyCard | DropCard | KnockoutCard;
+export type FeedCard = TodayCard | NewsCard;
 
 /** GET /api/v1/feed */
 export interface FeedResponse {
@@ -173,9 +175,68 @@ export interface FeedResponse {
   readonly until: string;
   /** The reader has asked not to be named on anyone's feed. Null when signed out. */
   readonly hidden: boolean | null;
+  /** The mix below the line may learn from what this reader does. Null when signed out. */
+  readonly tailor: boolean | null;
 }
 
-/** PUT /api/v1/feed/me */
+/** PUT /api/v1/feed/me: either switch, or both. The answer is both as they now stand. */
 export interface FeedPrefs {
   readonly hidden: boolean;
+  readonly tailor: boolean;
 }
+
+interface MixBase {
+  /** Names this showing: what the reader did with the card is reported against it. */
+  readonly id: string;
+  readonly slot: number;
+}
+
+/** "Your pixel is ready": Quad is open and the reader's cooldown is over. */
+export interface PixelMixCard extends MixBase {
+  readonly kind: 'pixel';
+}
+
+/** "2 behind @sam": the reader's place on a real board and the player next to them. */
+export interface BoardMixCard extends MixBase {
+  readonly kind: 'board';
+  readonly board: { readonly id: string; readonly name: string; readonly unit: string };
+  readonly rank: number;
+  readonly score: number;
+  /** Points between the reader and `other`. */
+  readonly gap: number;
+  /** True: the reader is ahead of `other` (they lead the board). False: `other` is the next one up. */
+  readonly ahead: boolean;
+  readonly other: PlayerCard;
+}
+
+/** News from before the catch-up's window. */
+export interface EarlierMixCard extends MixBase {
+  readonly kind: 'earlier';
+  readonly news: NewsCard;
+}
+
+/** A guild with an open seat, for a reader who is in none. */
+export interface CrewMixCard extends MixBase {
+  readonly kind: 'crew';
+  readonly guild: GuildSummary;
+}
+
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard;
+
+/** GET /api/v1/feed/mix */
+export interface MixResponse {
+  readonly cards: readonly MixCard[];
+  /** The slot to ask for next. Null when there is nothing more to show today. */
+  readonly next: number | null;
+  /** Set with `next: null`: when the campus day turns over and there is more. */
+  readonly opensAt: string | null;
+}
+
+/** POST /api/v1/feed/mix/:id: what the reader did with one card. */
+export interface MixMark {
+  /** Time on screen so far, in ms. */
+  readonly ms?: number;
+  readonly done?: boolean;
+  readonly less?: boolean;
+}
+export * from './mix.js';

@@ -109,7 +109,7 @@ describe('the feed', () => {
 
     // Hide me: off every feed, including as the one knocked out.
     expect((await call(world, cat, 'PUT', '/api/v1/feed/me', { hidden: 'yes' })).status).toBe(422);
-    expect((await call<feed.FeedPrefs>(world, cat, 'PUT', '/api/v1/feed/me', { hidden: true })).body).toEqual({ hidden: true });
+    expect((await call<feed.FeedPrefs>(world, cat, 'PUT', '/api/v1/feed/me', { hidden: true })).body).toEqual({ hidden: true, tailor: true });
     expect((await read(cat)).body.hidden).toBe(true);
     expect(kinds(await read(ana))).toEqual(['today']);
     expect(kinds(await read(null, '?campus=rutgers'))).toEqual(['today']);

@@ -43,6 +43,8 @@ model Tenant {
   dailyRuns         DailyRun[]
   drops             Drop[]
   feedEvents FeedEvent[]
+  feedShows  FeedShow[]
+  feedCounts FeedCount[]
 }
 
 model User {
@@ -111,6 +113,8 @@ model User {
   feedActs          FeedEvent[]          @relation("feedActor")
   feedMentions      FeedEvent[]          @relation("feedSubject")
   feedPref          FeedPref?
+  feedShows         FeedShow[]
+  feedMutes         FeedMute[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -1946,9 +1950,68 @@ model FeedPref {
   userId    String    @id @map("user_id")
   seenAt    DateTime? @map("seen_at")
   hidden    Boolean   @default(false)
+  // False: "Don't tailor my feed". The mix then reads the campus's counts only.
+  tailor    Boolean   @default(true)
   updatedAt DateTime  @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("feed_prefs")
+}
+
+// One card the endless mix sent a player (docs/FEED.md §7): which kind and item took which slot of
+// their campus day, whether it was seen, done or turned down, and how long it was on screen.
+// Deleted 90 days after it was sent, and with the account.
+model FeedShow {
+  id        String    @id @default(cuid())
+  tenantId  String    @map("tenant_id")
+  userId    String    @map("user_id")
+  day       String
+  slot      Int
+  kind      String
+  item      String
+  known     Boolean   @default(false)
+  random    Boolean   @default(false)
+  arm       String
+  situation String
+  servedAt  DateTime  @map("served_at")
+  shownAt   DateTime? @map("shown_at")
+  doneAt    DateTime? @map("done_at")
+  lessAt    DateTime? @map("less_at")
+  ms        Int       @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day, slot])
+  @@index([userId, servedAt])
+  @@index([servedAt])
+  @@map("feed_shows")
+}
+
+// A campus's counts for one kind of card in one situation: how often it was seen and how often done.
+// Real players only. No player is named here, so it outlives the rows it was counted from.
+model FeedCount {
+  tenantId  String @map("tenant_id")
+  kind      String
+  situation String
+  shown     Int    @default(0)
+  done      Int    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, kind, situation])
+  @@map("feed_counts")
+}
+
+// "Show less" of one kind of card, until a date.
+model FeedMute {
+  userId String   @map("user_id")
+  kind   String
+  until  DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, kind])
+  @@map("feed_mutes")
 }
