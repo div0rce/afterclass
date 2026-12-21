@@ -550,7 +550,7 @@ flowchart LR
 
 ## 18. Rate Limiting & Abuse Posture (API Level)
 
-- **Edge rate limiting** per identity and per IP on all endpoints, stricter on write/auth endpoints (`B1`); `429 RATE_LIMITED` on breach.
+- **Edge rate limiting** per identity and per IP on all endpoints, stricter on write/auth endpoints (`B1`); `429 RATE_LIMITED` on breach. Every write has a budget: its own, or the shared 120 a minute per account (`SECURITY.md` §15a).
 - **What a budget is counted against**: a signed-in request's budget belongs to the account's university; a signed-out one is counted per address across the whole platform. The host a request was sent to never picks the bucket, so asking through another host does not start a fresh budget. Reads of guild pages and edits to the account carry budgets like every write.
 - **Cooldown is separate** from rate limiting, it's the fairness throttle on placement (`429 COOLDOWN_ACTIVE`), not an abuse control. The placement budget (240 requests a minute per account by default, shared by the power-up commands) is the only limit on a Land Rush, whose placements are otherwise unlimited (`GAMEPLAY.md` §6); it answers `429 RATE_LIMITED`.
 - **Abuse hooks** (bot signals, suspicious patterns) sit at the boundary; specifics + thresholds are owned by `SECURITY.md` (`P-ABUSE-*`).
