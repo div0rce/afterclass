@@ -55,6 +55,10 @@ async function main(): Promise<void> {
   // (one early return, no query) while RPS is not released.
   const runRps = app.runRps;
   if (runRps) every(1_000, 'rps', runRps);
+  // The daily game settles a campus day once it has ended (docs/DAILY.md §4). Late is harmless: a day
+  // settles from its stored plays whenever this runs. One early return while the game is not enabled.
+  const runDaily = app.runDaily;
+  if (runDaily) every(60_000, 'daily', runDaily);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

@@ -7,6 +7,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS } from './covers';
+import { DailyScene } from './daily-art';
 import { isEarlyAccess, type Lineup, type ScheduledGame } from './games';
 import { Countdown } from './landing-client';
 import { LiveNow } from './live-client';
@@ -105,7 +106,7 @@ function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readon
   );
 }
 
-export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now: number }) {
+export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: link to it above the week's game. */ readonly daily?: boolean }) {
   const { featured, next, games } = lineup;
   const hero = featured ?? next;
   const quad = games.find((g) => g.id === 'quad' && g.playable);
@@ -117,6 +118,14 @@ export function Landing({ lineup, now }: { readonly lineup: Lineup; readonly now
         {/* Signed in: one "what next" card the server chose (ADR-0021), or nothing at all. */}
         {/* The hero carries the game slot's sponsor line, so the card never repeats it. */}
         <NextCard quadUrl={quad?.url ?? null} slotShown={Boolean(hero)} />
+
+        {daily ? (
+          <Link className="ac-daily" href="/daily" aria-label="Play today's Daily">
+            <DailyScene />
+            <span className="ac-daily-name">Daily</span>
+            <span className="ac-daily-play">Play</span>
+          </Link>
+        ) : null}
 
         <main className="ac-main">
           {hero ? <Hero game={hero} now={now} /> : null}

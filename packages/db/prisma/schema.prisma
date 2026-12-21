@@ -38,6 +38,9 @@ model Tenant {
   exclusions        LeaderboardExclusion[]
   quadRules         QuadRules?
   rpsTournaments    RpsTournament[]
+  dailyPrompts      DailyPrompt[]
+  dailyDays         DailyDay[]
+  dailyRuns         DailyRun[]
 }
 
 model User {
@@ -150,6 +153,7 @@ model User {
   rpsSeatsA         RpsMatch[]           @relation("rpsSeatA")
   rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
   rpsPredictions    RpsPrediction[]
+  dailyRuns         DailyRun[]
 
   @@index([identityKey])
 }
@@ -1750,4 +1754,116 @@ model RpsPrediction {
   @@id([matchId, userId])
   @@index([userId, createdAt])
   @@map("rps_predictions")
+}
+
+// The daily game (docs/DAILY.md, ADR-0029): five prompts a day, the same for everyone on a campus.
+// A prompt has a list of answers a typed one is matched to; a day names its five prompts; a run is one
+// player's (or one guest's) game on one day; a play is that run's go at one prompt. Points are worked
+// out from the stored plays by @quad/core `daily`, provisionally at the finish and for good when the
+// campus day ends. A guest's run belongs to nobody until a campus account claims it, and an unclaimed
+// one is deleted when the day settles.
+model DailyPrompt {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  kind        String
+  text        String
+  status      String    @default("draft")
+  createdBy   String?   @map("created_by")
+  approvedBy  String?   @map("approved_by")
+  approvedAt  DateTime? @map("approved_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  /// The last campus day it ran on, and what that day measured (entropy of the answers given, the top
+  /// answer's share, counted players). Null until it has run.
+  lastDay     DateTime? @map("last_day") @db.Date
+  players     Int?
+  entropyBits Float?    @map("entropy_bits")
+  topShare    Float?    @map("top_share")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  answers DailyAnswer[]
+  plays   DailyPlay[]
+
+  @@index([tenantId, status, kind, lastDay])
+  @@map("daily_prompts")
+}
+
+model DailyAnswer {
+  id        String   @id @default(cuid())
+  promptId  String   @map("prompt_id")
+  label     String
+  aliases   String[] @default([])
+  createdAt DateTime @default(now()) @map("created_at")
+
+  prompt DailyPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  plays  DailyPlay[]
+
+  @@index([promptId])
+  @@map("daily_answers")
+}
+
+model DailyDay {
+  tenantId  String    @map("tenant_id")
+  day       DateTime  @db.Date
+  /// The day's prompt ids, in the order they are asked.
+  promptIds String[]  @map("prompt_ids")
+  createdAt DateTime  @default(now()) @map("created_at")
+  settledAt DateTime? @map("settled_at")
+  /// Counted players, set when the day settles.
+  players   Int?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, day])
+  @@index([settledAt])
+  @@map("daily_days")
+}
+
+model DailyRun {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  day         DateTime  @db.Date
+  userId      String?   @map("user_id")
+  /// sha256 of a guest's token, until a campus account claims the run. Exactly one of user and guest is set.
+  guestKey    String?   @map("guest_key")
+  startedAt   DateTime  @default(now()) @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  provisional Int?
+  settled     Int?
+  /// Tickets paid for the settled score, so the result can say what it paid.
+  scorePaid   Int?      @map("score_paid")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plays  DailyPlay[]
+
+  @@unique([tenantId, day, userId])
+  @@unique([guestKey])
+  @@index([tenantId, day, settled])
+  @@map("daily_runs")
+}
+
+model DailyPlay {
+  runId       String    @map("run_id")
+  /// 1-based place of the prompt in the day.
+  position    Int
+  promptId    String    @map("prompt_id")
+  servedAt    DateTime  @map("served_at")
+  answeredAt  DateTime? @map("answered_at")
+  /// What was typed, as compared (normalized). Null for no answer in time.
+  typed       String?
+  answerId    String?   @map("answer_id")
+  /// Typed and unlisted when played, then added to the list before the day settled.
+  addedLate   Boolean   @default(false) @map("added_late")
+  /// A person has looked at this unlisted answer (added or dismissed).
+  reviewedAt  DateTime? @map("reviewed_at")
+  provisional Int?
+  settled     Int?
+
+  run    DailyRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  prompt DailyPrompt  @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  answer DailyAnswer? @relation(fields: [answerId], references: [id], onDelete: SetNull)
+
+  @@id([runId, position])
+  @@index([promptId, answerId])
+  @@map("daily_plays")
 }

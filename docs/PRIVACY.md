@@ -38,6 +38,7 @@ not your school, and we have no access to your education records.
 | **The duo queue** (off on every school today): that you are waiting, for which game, and since when; and, for each pair made, the two players, the game and when | Pairing two players for a duo mode, with no repeat of a pair for a day | The player you are paired with sees your card. A place in the queue is deleted when you are paired, leave, are suspended or banned, or within a minute after the wait time ends; a pair record is deleted within a minute after the no-repeat window (24 hours) has passed |
 | **Event entries**: your entry, seed, score, rank and bracket results, any staff note on your entry, and, for an invite-only event, which access code you entered with (a record of the code, never the code itself) | Events and brackets. The access code record is how a code counts its uses and lets you back in after withdrawing | Signed-in players at your school. A staff note: only you and staff. Which code you used: only the operator; staff see only how many times each code was used |
 | **RPS**: tournaments you join, your seat and the moves you reveal in each match, and the winner you call on other matches (right or wrong) | Playing and judging matches, and your prediction record | Your moves: the other player and watchers at your school once each round closes. Your calls and their accuracy: only you |
+| **The daily game**: for each day you play, the answer you typed to each prompt, when you were sent it and when you answered, the listed answer it was read as, and your score. If you play without an account: the same, under a one-way hash of a random token that stays in your browser, with nothing that says who you are | Scoring the day by how many players gave each answer, the day's boards, and paying tickets | Your score and rank: on that day's board, to the people a board may show you to. Your answers: only you. Everyone at your school sees how many players gave each answer, never who. A game played without an account is counted nowhere and is deleted at midnight unless you sign in that day and keep it |
 | **Your scores in every game** (points per day and per season, first and last played), your ranks, and for each campus day you played any game, the time of your first and last play that day | Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2): daily, weekly and monthly active players, and how many players come back from one game's release week to the next, and toward the totals on the public partners page (see the sponsor row below) | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
 | **Invites**: your invite code, who invited you, whom you invited, when they joined through your link, and whether they played | Invite rewards, and growth measurement (see §2) | You see the cards of players you invited, when they joined through your link and whether they played. You see who invited you. Invite counts appear on the signed-in Invites scoreboard |
 | **Campus ambassador applications**: the term, the reason you wrote when you applied, its status (waiting, approved, declined or ended), when you applied and when staff decided, and which staff member decided | The ambassador program (see `AMBASSADORS.md`) | Your reason: only you, and admins at your school. That you are an ambassador this term: a badge on your profile, seen by whoever can see your profile, and your card and count of students who played on your school's ambassador board, seen by signed-in players at your school. Your link opens, sign-ups and the certificate: only you, and admins at your school |
@@ -165,7 +166,8 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
 
 Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
 last few Quad placements, the secret that opens an RPS move until you reveal it (for as long as the tab is open), which tutorials you've seen, an unsent Workshop draft, your step in account
-setup, and, for as long as a tab is open, that it already counted as a visit. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
+setup, and, for as long as a tab is open, that it already counted as a visit. One thing kept there is sent: if you play the daily game
+without an account, a random token for that game, so the game can be found again and kept if you sign in that day. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
 
 ## 5. How long we keep it
 
@@ -197,6 +199,9 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
 - **RPS tournaments, your entries, each match's move log and the bracket:** permanently. They are the
   record of results other players depend on, and a stored match is replayed from its log to check it.
   **Your RPS predictions and their accuracy:** kept with your account, and deleted with it.
+- **Your daily games and the answers you typed:** kept with your account, and deleted with it. The
+  count of players behind each answer stays, with nothing that names you. A game played without an
+  account is deleted when its day ends.
 - **"Looking for a guild":** only while it is on. Turning it off deletes it at once.
 - **The duo queue:** a place in it until you are paired, leave or time out (deleted within a minute
   of timing out, whether or not you come back); a pair for the 24-hour no-repeat window, then deleted.
@@ -250,7 +255,7 @@ setup, and, for as long as a tab is open, that it already counted as a visit. (F
   - cancel your Afterclass+ subscription at Stripe, so nothing renews;
   - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
     found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador
-    applications, your sponsor coupon codes, your RPS predictions, and your 18+ confirmation;
+    applications, your sponsor coupon codes, your RPS predictions, your daily games and the answers you typed, and your 18+ confirmation;
   - remove you from friends and your guild, take down your open market listings, and delete your
     "looking for a guild" flag and any place in the duo queue;
   - replace your handle, display name and bio with an anonymous label, everywhere they appear, except

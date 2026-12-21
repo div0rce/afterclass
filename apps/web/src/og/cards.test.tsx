@@ -45,6 +45,13 @@ describe('link previews', () => {
     expect(state.asked).toEqual([]);
   });
 
+  it('the daily game answers its own card, drawn without asking the API', async () => {
+    state.host = PLATFORM;
+    const { default: image, size } = await import('@/app/(platform)/daily/opengraph-image');
+    expect(await png(await image(), 'daily')).toEqual({ ...size, type: 'image/png' });
+    expect(state.asked).toEqual([]);
+  });
+
   it('a game host answers Quad with its live canvas', async () => {
     state.host = QUAD;
     state.api.set('/api/v1/canvas/current', { id: 'cv', term: 'Pilot', status: 'active', width: 256, height: 256, palette: 'default' });
