@@ -22,6 +22,7 @@ export const ROOMS = {
   guilds: { href: '/guilds', label: 'Guilds', icon: 'banner', color: '#0fa697', ink: INK },
   events: { href: '/events', label: 'Events', icon: 'flag', color: '#ff7a1a', ink: INK },
   drop: { href: '/d', label: 'Drop', icon: 'flag', color: '#ff9d4d', ink: INK },
+  hunt: { href: '/hunt', label: 'The Hunt', icon: 'flag', color: '#19c2a0', ink: INK },
   daily: { href: '/daily', label: 'Daily', icon: 'clock', color: '#7cf29a', ink: INK },
   feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },

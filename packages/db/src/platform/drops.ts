@@ -23,6 +23,7 @@ export interface DropRow {
   readonly rareOneIn: number | null;
   /** The highest tap counter taken from this drop's tag. 0 before its first tap. */
   readonly tagCounter: number;
+  readonly hint: string | null;
 }
 
 export interface SeasonRow {
@@ -68,9 +69,10 @@ export interface NewDrop {
   readonly seasonId?: string | null;
   readonly rareItemId?: string | null;
   readonly rareOneIn?: number | null;
+  readonly hint?: string | null;
 }
 
-const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, startsAt: true, endsAt: true, endedAt: true, kind: true, seasonId: true, rareItemId: true, rareOneIn: true, tagCounter: true } as const;
+const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, startsAt: true, endsAt: true, endedAt: true, kind: true, seasonId: true, rareItemId: true, rareOneIn: true, tagCounter: true, hint: true } as const;
 const SEASON = { id: true, tenantId: true, name: true, bonusItemId: true, hunt: true, startsAt: true, endsAt: true, settledAt: true, result: true } as const;
 
 /**
@@ -199,6 +201,21 @@ export function drops(db: Db) {
     return new Map(rows.map((r) => [r.drop_id, r.n]));
   }
 
+  /**
+   * The hints of a campus's drops that can be found now: open, not ended, and with a hint staff wrote.
+   * With `exceptUserId`, the ones that account has not claimed. For the feed's hint card (docs/FEED.md);
+   * a hint says what to look for and never where.
+   */
+  async function liveHints(tenantId: string, now: Date, exceptUserId?: string): Promise<{ dropId: string; name: string; hint: string }[]> {
+    const rows = await db.drop.findMany({
+      where: { tenantId, hint: { not: null }, endedAt: null, startsAt: { lte: now }, endsAt: { gt: now }, ...(exceptUserId ? { claims: { none: { userId: exceptUserId } } } : {}) },
+      orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
+      take: 50,
+      select: { id: true, name: true, hint: true },
+    });
+    return rows.map((r) => ({ dropId: r.id, name: r.name, hint: r.hint as string }));
+  }
+
   // ---- Seasons (docs/DROPS.md §9) ----
 
   const createSeason = (input: NewSeason): Promise<SeasonRow> => {
@@ -301,7 +318,7 @@ export function drops(db: Db) {
     return new Map(rows.map((r) => [r.drop_id, r.n]));
   }
 
-  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, takeTap, hold, holdOpen, rareCounts, createSeason, seasonById, listSeasons, huntOverlaps, seasonNow, spots, spotCounts, foundIn, hasSet, fullSets, seasonFinds, crewFinds, settle, huntResult };
+  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, liveHints, takeTap, hold, holdOpen, rareCounts, createSeason, seasonById, listSeasons, huntOverlaps, seasonNow, spots, spotCounts, foundIn, hasSet, fullSets, seasonFinds, crewFinds, settle, huntResult };
 }
 
 export type DropsRepository = ReturnType<typeof drops>;

@@ -4,7 +4,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { drops } from '@quad/core';
 import { rotatingCode, signTap, tagKeys } from '../platform/drop-tags.js';
-import { TENANT_ID, call, makeWorld, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { TENANT_ID, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 // A Monday, 10:00 on the campus clock.
 const NOW = '2027-02-15T15:00:00.000Z';
@@ -189,6 +189,30 @@ describe('a tag drop', () => {
     expect((await make()).status).toBe(201);
     const desk = await call<drops.StaffDropsResponse>(world, dean, 'GET', '/api/v1/staff/drops');
     expect(desk.body.signed).toBe(false);
+  });
+});
+
+describe('a hint', () => {
+  it('is a line staff may write, read back only for drops that can still be found', async () => {
+    expect((await make({ hint: 7 })).status).toBe(422);
+    // Like a name, a hint that runs long is cut at its limit.
+    const long = (await make({ name: 'Long', hint: 'x'.repeat(200), startsAt: at(2), endsAt: at(4) })).body;
+    expect((await prisma.drop.findUniqueOrThrow({ where: { id: long.id } })).hint).toHaveLength(80);
+    const steam = (await make({ hint: '  Behind something that steams. ' })).body;
+    await make({ name: 'No hint' });
+    await make({ name: 'Later', hint: 'Not yet.', startsAt: at(2), endsAt: at(4) });
+    const gone = (await make({ name: 'Gone', hint: 'Too late.' })).body;
+    await call(world, dean, 'POST', `/api/v1/staff/drops/${gone.id}/end`, {});
+    const now = new Date(world.clock.now);
+    expect(await platformRepo.drops.liveHints(TENANT_ID, now)).toEqual([{ dropId: steam.id, name: 'Easton Ave', hint: 'Behind something that steams.' }]);
+    await claim(ana, steam.code);
+    expect(await platformRepo.drops.liveHints(TENANT_ID, now, ana.userId)).toEqual([]);
+    expect(await platformRepo.drops.liveHints(TENANT_ID, now, ben.userId)).toHaveLength(1);
+    expect(await platformRepo.drops.liveHints('ten_elsewhere', now)).toEqual([]);
+    world.clock.now += 25 * HOUR;
+    expect(await platformRepo.drops.liveHints(TENANT_ID, new Date(world.clock.now))).toEqual([]);
+    // The page a player sees never carries the hint or the place of another spot.
+    expect(JSON.stringify((await see(ben, steam.code)).body)).not.toContain('steams');
   });
 });
 

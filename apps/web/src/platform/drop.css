@@ -104,6 +104,71 @@
   transform: rotate(-8deg);
 }
 
+/* The rare colour's stamp is the ink side of the same stamp. */
+.drop-yours[data-rare='true'] {
+  border-color: #fff;
+  background: var(--ink);
+  color: #fff;
+}
+
+/* The rare colour a claim may roll: the item itself, small, beside its odds. */
+.drop-rare {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-align: left;
+}
+
+.drop-rare-item {
+  display: grid;
+  flex: none;
+  width: 44px;
+  aspect-ratio: 1;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ink);
+}
+
+/* The set: every spot's item in a row. A found one is in colour; the rest are shapes still to find.
+   The bonus stands last, ringed, and lights when the set is whole. */
+.drop-set {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: inherit;
+  text-decoration: none;
+}
+
+.drop-set-spot {
+  display: grid;
+  width: 36px;
+  aspect-ratio: 1;
+}
+
+.drop-set-spot[data-found='false'] {
+  filter: brightness(0) invert(1);
+  opacity: 0.22;
+}
+
+.drop-set-bonus {
+  box-sizing: content-box;
+  margin-left: 4px;
+  padding: 4px;
+  border: 2px dashed rgb(255 255 255 / 0.4);
+  border-radius: 12px;
+}
+
+.drop-set-bonus[data-found='true'] {
+  border: 2px solid #fff;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .drop-stage[data-state='live'] .drop-item {
     animation: drop-float 2.8s ease-in-out infinite;

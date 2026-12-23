@@ -39,8 +39,11 @@ export interface GameSeed {
   /**
    * A daily game is played every day and is not part of the weekly lineup: it has no week, no release
    * slot and no cover on the landing page, and it is never "the current game" a guild's week scores.
+   *
+   * A staged game runs in the week staff open it for (The Hunt: when an admin makes its season), so
+   * it has no release slot of its own either.
    */
-  readonly cadence?: 'weekly' | 'daily';
+  readonly cadence?: 'weekly' | 'daily' | 'staged';
   /** When players are asked to come at once, in campus time. */
   readonly liveWindows?: readonly platform.LiveWindowRule[];
 }
@@ -55,15 +58,16 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2, path: '/rps' },
   { id: 'sixdegrees', slug: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', week: 3 },
   { id: 'outbreak', slug: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", week: 4 },
-  // The Hunt (docs/DROPS.md §11): a week of tags to find around campus. Played on the platform root.
-  { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 5, path: '/hunt' },
+  { id: 'hitman', slug: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', week: 5 },
   { id: 'button', slug: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", week: 6 },
   // The daily game (docs/DAILY.md). Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'daily', slug: 'daily', name: 'CAMPUS RARITY', tagline: 'Say what nobody else will.', week: 0, cadence: 'daily', path: '/daily' },
+  // The Hunt (docs/DROPS.md §11): a Monday-to-Friday week of tags to find. Its week is the one staff open it for.
+  { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', path: '/hunt' },
 ];
 
-/** The weekly lineup: every game but the daily ones. */
-export const WEEKLY_GAMES: readonly GameSeed[] = GAMES.filter((g) => g.cadence !== 'daily');
+/** The weekly lineup: every game that has a release slot. */
+export const WEEKLY_GAMES: readonly GameSeed[] = GAMES.filter((g) => g.cadence === undefined || g.cadence === 'weekly');
 
 /** A university's own name. Tenant titles name its Quad ("Rutgers Quad"); the platform says "Rutgers". */
 export function universityName(config: Pick<tenant.TenantConfig, 'publicTitle'>): string {

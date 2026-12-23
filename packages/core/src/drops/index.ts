@@ -32,6 +32,8 @@ export function dropState(drop: { readonly startsAt: Date; readonly endsAt: Date
 
 export const NAME_MAX = 60;
 export const PLACE_MAX = 80;
+/** A hint for the feed: what to look for, never where. */
+export const HINT_MAX = 80;
 /** The longest a drop may stay open. A dated item is from a time, not for ever. */
 export const MAX_DAYS = 120;
 
@@ -241,6 +243,7 @@ export interface StaffDropRow {
   readonly tagTemplate: string | null;
   /** Taps a tag has signed so far, from its own counter. */
   readonly taps: number | null;
+  readonly hint: string | null;
 }
 
 export interface StaffSeasonRow {
@@ -307,6 +310,7 @@ export interface NewDropCommand {
   readonly seasonId?: string;
   readonly rareItemId?: string;
   readonly rareOneIn?: number;
+  readonly hint?: string;
 }
 
 export interface NewSeasonCommand {

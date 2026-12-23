@@ -237,7 +237,27 @@
       "events": [
         "page_view"
       ],
-      "note": "The page a drop's printed code opens: the item, the real claim count, one claim per account, and a sponsor's labelled offer (docs/DROPS.md)."
+      "note": "The page a drop's printed code, tag or rotating code opens: the item, the real claim count, one claim per account, the rare colour with its odds, the season's set, and a sponsor's labelled offer (docs/DROPS.md)."
+    },
+    {
+      "id": "drops",
+      "kind": "page",
+      "route": "/drops",
+      "file": "apps/web/src/app/(platform)/drops/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus's season of drops: each spot's item, found or still to find, and the bonus for the set (docs/DROPS.md §9)."
+    },
+    {
+      "id": "hunt",
+      "kind": "page",
+      "route": "/hunt",
+      "file": "apps/web/src/app/(platform)/hunt/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The Hunt, a weekly game: one week of tags to find, crews by finds, and the stored Friday result (docs/DROPS.md §11)."
     },
     {
       "id": "daily",

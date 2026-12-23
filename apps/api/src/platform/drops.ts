@@ -252,6 +252,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
           rare: rare && r.rareOneIn ? { oneIn: r.rareOneIn, itemId: rare.id, name: rare.name, found: rares.get(r.id) ?? 0 } : null,
           tagTemplate: r.kind === 'tag' ? rules.tagTemplate(platform.siteUrl, r.code) : null,
           taps: r.kind === 'tag' ? r.tagCounter : null,
+          hint: r.hint,
         });
       }
       const items = (await repo.drops.givable(account.tenantId)).map(itemOf);
@@ -330,6 +331,9 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
         if (!placement || !placement.coupon || (placement.tenantId !== null && placement.tenantId !== account.tenantId)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'placementId names a sponsor placement of this campus that has a coupon.');
         placementId = placement.id;
       }
+      // A hint is optional; one that is given has to be words.
+      const hint = input['hint'] === undefined || input['hint'] === null || input['hint'] === '' ? null : cleanText(input['hint'], rules.HINT_MAX);
+      if (input['hint'] && !hint) return fail(reply, request, 422, 'VALIDATION_ERROR', 'A hint is a line of words.');
       const kind = input['kind'] === undefined ? 'code' : input['kind'];
       if (!rules.isDropKind(kind)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'kind is code, tag or rotating.');
       if (kind !== 'code' && !secret) return fail(reply, request, 503, 'INTERNAL', 'This server has no key to check taps with, so it can only make printed codes.');
@@ -355,7 +359,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       }
       // A code is 60 random bits; a clash with a stored one is drawn again.
       for (let tries = 0; tries < 5; tries++) {
-        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, startsAt, endsAt, byUserId: account.userId, kind, seasonId, rareItemId: rare?.itemId ?? null, rareOneIn: rare?.oneIn ?? null });
+        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, startsAt, endsAt, byUserId: account.userId, kind, seasonId, rareItemId: rare?.itemId ?? null, rareOneIn: rare?.oneIn ?? null, hint });
         if (row) return reply.status(201).send({ id: row.id, code: row.code, path: `/d/${row.code}`, state: rules.dropState(row, now), kind, ...(kind === 'tag' ? { tagTemplate: rules.tagTemplate(platform.siteUrl, row.code) } : {}) });
       }
       return fail(reply, request, 409, 'CONFLICT', "Couldn't make a code. Try again.");

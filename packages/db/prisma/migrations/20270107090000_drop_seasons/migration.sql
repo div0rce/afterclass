@@ -7,7 +7,8 @@ ALTER TABLE "drops"
     ADD COLUMN "rare_item_id" TEXT,
     ADD COLUMN "rare_one_in" INTEGER,
     ADD COLUMN "tag_uid" TEXT,
-    ADD COLUMN "tag_counter" INTEGER NOT NULL DEFAULT 0;
+    ADD COLUMN "tag_counter" INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN "hint" TEXT;
 
 ALTER TABLE "drops"
     ADD CONSTRAINT "drops_kind_check" CHECK ("kind" IN ('code', 'tag', 'rotating')),

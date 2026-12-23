@@ -1944,6 +1944,8 @@ model Drop {
   // A tag's own id, kept from its first signed tap, and the highest tap counter the server has taken.
   tagUid          String?   @map("tag_uid")
   tagCounter      Int       @default(0) @map("tag_counter")
+  // A line staff wrote for the feed's hint card: what to look for, never where.
+  hint            String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item      Item              @relation(fields: [itemId], references: [id], onDelete: Restrict)
