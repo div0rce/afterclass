@@ -6,7 +6,7 @@
 // The reel moves on by itself a moment after a card is played, unless the reader has turned that off.
 import './feed-fx.css';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { feel, pref, setPref, useCalm, usePref } from './feed-juice';
+import { feel, isCalm, pref, setPref, useCalm, usePref } from './feed-juice';
 import { Sprite } from './pixels';
 
 /** The marks a run is counted toward. Past the last, every tenth. */
@@ -51,6 +51,11 @@ export function ReelRun({ reel, turn, children }: { readonly reel: RefObject<HTM
   const score = useCallback((how: 'right' | 'wrong' | 'level'): void => {
     if (how === 'level') {
       feel('tap');
+      return;
+    }
+    // On the calm reel a result is still felt, but no run is counted, so no mark is ever reached.
+    if (isCalm()) {
+      feel(how);
       return;
     }
     count.current = how === 'right' ? count.current + 1 : 0;
