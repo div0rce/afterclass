@@ -4,21 +4,24 @@
 // something to do. Cards come a few at a time as the reader nears the end. Each card reports how long
 // it was on screen and whether its own thing was done, which is all the feed learns from. When there
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
 import { api } from './api';
 import { BoardScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen } from './feed-stored';
+import { CALL_WORD, CallScene, callLine, callOutcome } from './feed-call';
 import { Card, NIGHT } from './feed-card';
+import { feel } from './feed-juice';
 import { useMatch } from './feed-match';
+import { AdvanceLine, ReelSwitches, useAdvance, useReelRun } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Sprite } from './pixels';
 import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily' };
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -79,6 +82,14 @@ interface SlotProps {
   readonly people?: readonly platform.PlayerCard[];
   readonly onLess: () => void;
   readonly style?: CSSProperties;
+  /** The card's own element, when the card moves the reel on after it is played. */
+  readonly cardRef?: RefObject<HTMLElement | null>;
+  /** The reel is waiting to move on from this card. */
+  readonly going?: boolean;
+  /** A sticker on the scene: "Caught up", on the first card below the news. */
+  readonly tag?: string | undefined;
+  /** Where a played card stands, for its styles. */
+  readonly state?: string;
   readonly children: ReactNode;
 }
 
@@ -86,8 +97,9 @@ interface SlotProps {
  * One card's frame: it times itself while at least half of it is on screen, reports once it has
  * been seen for a second and again when it leaves, and carries "Show less".
  */
-function Slot({ card, room, word, scene, sceneRead = false, people, onLess, style, children }: SlotProps): ReactElement {
-  const ref = useRef<HTMLElement>(null);
+function Slot({ card, room, word, scene, sceneRead = false, people, onLess, style, cardRef, going = false, tag, state, children }: SlotProps): ReactElement {
+  const own = useRef<HTMLElement>(null);
+  const ref = cardRef ?? own;
   const clock = useRef({ since: 0, total: 0, sent: 0 });
   useEffect(() => {
     const el = ref.current;
@@ -131,44 +143,96 @@ function Slot({ card, room, word, scene, sceneRead = false, people, onLess, styl
       cardRef={ref}
       room={room}
       kind={card.kind}
-      scene={scene}
+      scene={
+        <>
+          {scene}
+          {tag ? <span className="fd-tag fx-tag">{tag}</span> : null}
+        </>
+      }
       sceneRead={sceneRead}
       onClickCapture={tapped}
+      {...(state ? { 'data-state': state } : {})}
       {...(word ? { word } : {})}
       {...(style ? { style } : {})}
       {...(people ? { people } : {})}
       tool={
-        <button type="button" className="fd-tool" onClick={onLess} aria-label="Show less like this" title="Show less like this">
-          <Sprite name="cross" size={20} />
-        </button>
+        <>
+          <button type="button" className="fd-tool" onClick={onLess} aria-label="Show less like this" title="Show less like this">
+            <Sprite name="cross" size={20} />
+          </button>
+          <ReelSwitches />
+        </>
       }
     >
+      <AdvanceLine going={going} />
       {children}
     </Card>
   );
 }
 
-function MatchSlot({ card, onLess, onPlayed }: { readonly card: feed.MatchMixCard; readonly onLess: () => void; readonly onPlayed: () => void }): ReactElement {
-  const match = useMatch(card, () => {
+function MatchSlot({ card, onLess, onPlayed, tag }: { readonly card: feed.MatchMixCard; readonly onLess: () => void; readonly onPlayed: () => void; readonly tag?: string | undefined }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  const { score } = useReelRun();
+  const advance = useAdvance(ref);
+  const match = useMatch(card, (result) => {
     report(card.id, { done: true });
+    // A hand that waits has no result yet, so it neither carries a run on nor ends it.
+    score(result.state !== 'played' || result.score.outcome === 'drew' ? 'level' : result.score.outcome === 'won' ? 'right' : 'wrong');
     onPlayed();
+    advance.go();
   });
   return (
-    <Slot card={card} room="rps" word="Quick match" scene={match.scene} onLess={onLess} {...(match.opponent ? { people: [match.opponent] } : {})}>
+    <Slot card={card} room="rps" word="Quick match" scene={match.scene} onLess={onLess} cardRef={ref} going={advance.going} tag={tag} {...(match.opponent ? { people: [match.opponent] } : {})}>
       {match.info}
     </Slot>
   );
 }
 
 /** A settled split to vote on in place. The tap on an answer's key is the card's own thing. */
-function SaidSlot({ card, onLess, line }: { readonly card: feed.SaidMixCard; readonly onLess: () => void; readonly line: string }): ReactElement {
-  const said = useSaid(card.said);
+function SaidSlot({ card, onLess, line, tag }: { readonly card: feed.SaidMixCard; readonly onLess: () => void; readonly line: string; readonly tag?: string | undefined }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  const advance = useAdvance(ref);
+  const said = useSaid(card.said, () => {
+    feel('tap');
+    advance.go();
+  });
   return (
-    <Slot card={card} room="daily" word="Said" sceneRead scene={<SaidSplit said={said} canVote />} onLess={onLess}>
+    <Slot card={card} room="daily" word="Said" sceneRead scene={<SaidSplit said={said} canVote />} onLess={onLess} cardRef={ref} going={advance.going} tag={tag}>
       <h2 className="fd-line">{card.said.prompt}</h2>
       <p className="fd-sub" aria-live="polite">
         {said.failed ? 'That did not save. Tap again.' : backedLine(said.split, said.mine) ?? line}
       </p>
+    </Slot>
+  );
+}
+
+/**
+ * "Call it": one tap says which of two answers more of the campus gave. The counts came with the
+ * card, so it answers at once; the tap is reported as the card's own thing by the frame.
+ */
+function CallSlot({ card, onLess, tag }: { readonly card: feed.CallMixCard; readonly onLess: () => void; readonly tag?: string | undefined }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  const { score, next } = useReelRun();
+  const advance = useAdvance(ref);
+  const [picked, setPicked] = useState<string | null>(null);
+  const outcome = picked === null ? 'open' : callOutcome(card, picked);
+  const pick = (id: string): void => {
+    if (picked !== null) return;
+    setPicked(id);
+    score(callOutcome(card, id) === 'right' ? 'right' : 'wrong');
+    advance.go();
+  };
+  return (
+    <Slot card={card} room="daily" word={CALL_WORD[outcome]} sceneRead scene={<CallScene card={card} picked={picked} onPick={pick} />} onLess={onLess} cardRef={ref} going={advance.going} tag={tag} state={outcome}>
+      <h2 className="fd-line">{card.prompt}</h2>
+      <p className="fd-sub" role="status">
+        {picked === null ? 'Which did more players say?' : callLine(card, picked)}
+      </p>
+      {picked !== null && !advance.going ? (
+        <button type="button" className="fd-key" onClick={next}>
+          Next
+        </button>
+      ) : null}
     </Slot>
   );
 }
@@ -179,8 +243,10 @@ function SaidSlot({ card, onLess, line }: { readonly card: feed.SaidMixCard; rea
  */
 export type NewsFrame = (parts: Omit<SlotProps, 'card' | 'onLess'>) => ReactElement;
 
-export function Mix({ quadUrl, saidLine, renderNews }: {
+export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
   readonly quadUrl: string | null;
+  /** A sticker for the first card below the news: the catch-up is behind the reader. */
+  readonly firstTag?: string;
   /** The small line of a split, said as the catch-up says it. */
   readonly saidLine: (card: feed.SaidCard) => string;
   /** A card of older news, drawn as the catch-up draws it, inside the frame it is given. */
@@ -245,14 +311,16 @@ export function Mix({ quadUrl, saidLine, renderNews }: {
 
   return (
     <>
-      {shown.map((card) => {
+      {shown.map((card, at) => {
         const onLess = (): void => less(card);
-        if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} onPlayed={() => setPlayed((have) => new Set(have).add(card.id))} />;
-        if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} line={saidLine(card.said)} />;
-        if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} {...parts} />);
+        const tag = at === 0 ? firstTag : undefined;
+        if (card.kind === 'call') return <CallSlot key={card.id} card={card} onLess={onLess} tag={tag} />;
+        if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} tag={tag} onPlayed={() => setPlayed((have) => new Set(have).add(card.id))} />;
+        if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} tag={tag} line={saidLine(card.said)} />;
+        if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} tag={tag} {...parts} />);
         if (card.kind === 'pixel') {
           return (
-            <Slot key={card.id} card={card} room="games" word="Quad" scene={<PixelScene />} onLess={onLess} style={QUAD}>
+            <Slot key={card.id} card={card} room="games" word="Quad" scene={<PixelScene />} onLess={onLess} tag={tag} style={QUAD}>
               <h2 className="fd-line">Your pixel is ready.</h2>
               <a className="fd-key" href={quadUrl ? new URL('/canvas', quadUrl).toString() : '/arcade'} data-done>
                 Place it
@@ -262,7 +330,7 @@ export function Mix({ quadUrl, saidLine, renderNews }: {
         }
         if (card.kind === 'board') {
           return (
-            <Slot key={card.id} card={card} room="scores" word={`#${n(card.rank)}`} scene={<BoardScene other={card.other} ahead={card.ahead} />} people={[card.other]} onLess={onLess}>
+            <Slot key={card.id} card={card} room="scores" word={`#${n(card.rank)}`} scene={<BoardScene other={card.other} ahead={card.ahead} />} people={[card.other]} onLess={onLess} tag={tag}>
               <h2 className="fd-line">{boardLine(card)}</h2>
               <p className="fd-sub">
                 #{n(card.rank)} on {card.board.name}
@@ -275,7 +343,7 @@ export function Mix({ quadUrl, saidLine, renderNews }: {
         }
         if (card.kind === 'event') {
           return (
-            <Slot key={card.id} card={card} room="events" scene={<EventScene {...eventPage(card.event.startsAt)} />} onLess={onLess}>
+            <Slot key={card.id} card={card} room="events" scene={<EventScene {...eventPage(card.event.startsAt)} />} onLess={onLess} tag={tag}>
               <h2 className="fd-line">{card.event.title}</h2>
               <p className="fd-sub">{eventWhen(card.event.startsAt)}</p>
               <Link className="fd-key" href={`/events/${encodeURIComponent(card.event.slug)}`} data-done>
@@ -285,7 +353,7 @@ export function Mix({ quadUrl, saidLine, renderNews }: {
           );
         }
         return (
-          <Slot key={card.id} card={card} room="guilds" word="Crew" scene={<span className="fd-emblem"><GuildEmblem emblem={card.guild.emblem} size={160} /></span>} onLess={onLess}>
+          <Slot key={card.id} card={card} room="guilds" word="Crew" scene={<span className="fd-emblem"><GuildEmblem emblem={card.guild.emblem} size={160} /></span>} onLess={onLess} tag={tag}>
             <h2 className="fd-line">{card.guild.name}</h2>
             <p className="fd-sub">{seatsLine(card.guild)}</p>
             <Link className="fd-key" href={`/guilds/${encodeURIComponent(card.guild.slug)}`} data-done>
