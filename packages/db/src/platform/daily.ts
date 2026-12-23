@@ -175,11 +175,12 @@ export function daily(db: Db) {
     });
   }
 
-  async function listPrompts(tenantId: string, status: contracts.PromptStatus | null, limit: number): Promise<DailyBankRow[]> {
+  async function listPrompts(tenantId: string, status: contracts.PromptStatus | null, limit: number, skip = 0): Promise<DailyBankRow[]> {
     const rows = await db.dailyPrompt.findMany({
       where: { tenantId, ...(status ? { status } : {}) },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: limit,
+      skip,
       select: { id: true, kind: true, text: true, status: true, lastDay: true, players: true, entropyBits: true, topShare: true, checked: true, answers: { select: { id: true, label: true, aliases: true }, orderBy: { createdAt: 'asc' } } },
     });
     return rows.map(bankRow);
@@ -248,10 +249,12 @@ export function daily(db: Db) {
    * (`limitMs`) has run out, and send the next prompt when none is open and some are left. A prompt
    * still inside its time is left alone, so asking twice never restarts a clock.
    */
-  async function advance(input: { tenantId: string; day: string; owner: RunOwner; promptIds: readonly string[]; now: Date; limitMs: number }): Promise<DailyRunRow> {
+  /** `created` says this call made the run: of two starts at once, one made it and the other found it. */
+  async function advance(input: { tenantId: string; day: string; owner: RunOwner; promptIds: readonly string[]; now: Date; limitMs: number }): Promise<DailyRunRow & { readonly created: boolean }> {
     const { tenantId, day, owner, promptIds, now, limitMs } = input;
     return db.$transaction(async (tx) => {
       let found = await tx.dailyRun.findFirst({ where: ownerWhere(tenantId, day, owner), select: { id: true } });
+      const created = !found;
       if (!found) {
         try {
           found = await tx.dailyRun.create({ data: { tenantId, day: asDate(day), startedAt: now, ...('userId' in owner ? { userId: owner.userId } : { guestKey: owner.guestKey }) }, select: { id: true } });
@@ -263,16 +266,16 @@ export function daily(db: Db) {
       }
       await lockRun(tx, found.id);
       const current = toRun(await tx.dailyRun.findUniqueOrThrow({ where: { id: found.id }, select: RUN_SELECT }));
-      if (current.finishedAt) return current;
+      if (current.finishedAt) return { ...current, created };
       const open = current.plays.find((p) => p.answeredAt === null);
-      if (open && now.getTime() <= open.servedAt.getTime() + limitMs) return current;
+      if (open && now.getTime() <= open.servedAt.getTime() + limitMs) return { ...current, created };
       if (open) await tx.dailyPlay.update({ where: { runId_position: { runId: current.id, position: open.position } }, data: { answeredAt: new Date(open.servedAt.getTime() + limitMs) } });
       const next = current.plays.length + 1;
       const promptId = promptIds[next - 1];
       if (promptId !== undefined) await tx.dailyPlay.create({ data: { runId: current.id, position: next, promptId, servedAt: now } });
-      return toRun(await tx.dailyRun.findUniqueOrThrow({ where: { id: current.id }, select: RUN_SELECT }));
+      return { ...toRun(await tx.dailyRun.findUniqueOrThrow({ where: { id: current.id }, select: RUN_SELECT })), created };
     }).catch(async (err: unknown) => {
-      if (err instanceof StartRace) return advance(input);
+      if (err instanceof StartRace) return { ...(await advance(input)), created: false };
       throw err;
     });
   }
@@ -478,16 +481,19 @@ export function daily(db: Db) {
    * Decide an unlisted answer. Dismissed: marked looked-at, nothing else. Accepted: it becomes a new
    * listed answer (`label`) or another spelling of one (`answerId`), and every play of it on a day that
    * has not settled is matched to it, so it is scored when that day settles. Returns how many plays
-   * that was, or null when the prompt or answer is not this campus's.
+   * that was, null when the prompt or answer is not this campus's, or `full` when that answer already
+   * holds as many spellings as a draft may (so the bank still saves and comes back in whole).
    */
-  async function review(input: { tenantId: string; promptId: string; typed: string; accept: { answerId: string } | { label: string } | null; now: Date }): Promise<number | null> {
+  async function review(input: { tenantId: string; promptId: string; typed: string; accept: { answerId: string } | { label: string } | null; now: Date }): Promise<number | 'full' | null> {
     const { tenantId, promptId, typed, accept, now } = input;
     return db.$transaction(async (tx) => {
       if (!(await tx.dailyPrompt.findFirst({ where: { id: promptId, tenantId }, select: { id: true } }))) return null;
       let answerId: string | null = null;
       if (accept && 'answerId' in accept) {
-        const res = await tx.dailyAnswer.updateMany({ where: { id: accept.answerId, promptId }, data: { aliases: { push: typed } } });
-        if (res.count === 0) return null;
+        const held = await tx.$queryRaw<Array<{ n: number }>>`SELECT cardinality(aliases)::int AS n FROM daily_answers WHERE id = ${accept.answerId} AND prompt_id = ${promptId} FOR UPDATE`;
+        if (held[0] === undefined) return null;
+        if (held[0].n >= contracts.MAX_ALIASES) return 'full';
+        await tx.dailyAnswer.update({ where: { id: accept.answerId }, data: { aliases: { push: typed } } });
         answerId = accept.answerId;
       } else if (accept) {
         answerId = (await tx.dailyAnswer.create({ data: { promptId, label: accept.label, aliases: accept.label === typed ? [] : [typed] }, select: { id: true } })).id;

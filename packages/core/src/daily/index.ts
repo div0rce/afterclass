@@ -470,6 +470,12 @@ export function asDraft(p: { readonly kind: PromptKind; readonly text: string; r
   return { kind: p.kind, text: p.text, answers: p.answers.map((a) => (a.aliases.length > 0 ? { label: a.label, aliases: [...a.aliases] } : { label: a.label })) };
 }
 
+/** Most prompts one saved bank holds: about three years of days. */
+export const BANK_MOST = 5000;
+
+/** Most other spellings one listed answer holds, in a draft and after the review queue has added to it. */
+export const MAX_ALIASES = 20;
+
 /** Why a draft cannot be saved, or null. Two listed answers must never read as the same answer. */
 export function draftProblem(draft: DailyPromptDraft): string | null {
   if (draft.kind !== 'fact' && draft.kind !== 'opinion') return 'kind is "fact" or "opinion".';
@@ -481,7 +487,7 @@ export function draftProblem(draft: DailyPromptDraft): string | null {
     const label = typeof answer.label === 'string' ? answer.label.trim() : '';
     if (label.length === 0 || label.length > MAX_ANSWER_LENGTH) return `An answer is 1 to ${MAX_ANSWER_LENGTH} characters.`;
     const aliases = answer.aliases ?? [];
-    if (!Array.isArray(aliases) || aliases.length > 20 || aliases.some((a) => typeof a !== 'string' || a.length > MAX_ANSWER_LENGTH)) return `"${label}" has a bad alias list.`;
+    if (!Array.isArray(aliases) || aliases.length > MAX_ALIASES || aliases.some((a) => typeof a !== 'string' || a.length > MAX_ANSWER_LENGTH)) return `"${label}" has a bad alias list.`;
     for (const spelling of [label, ...aliases]) {
       const key = normalize(spelling);
       if (key.length === 0) return `"${spelling}" has nothing to match once punctuation is dropped.`;

@@ -501,6 +501,14 @@ describe('settling at the campus midnight', () => {
     const dismissed = await call<{ accepted: boolean }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId: queue.body.reviews[1]?.promptId, typed: 'nonsense' });
     expect(dismissed.body.accepted).toBe(false);
     expect((await call<{ reviews: unknown[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews')).body.reviews).toEqual([]);
+    // An answer holds as many spellings as a draft may, so the bank can always be saved and brought back in.
+    const annex = await prisma.dailyAnswer.findFirstOrThrow({ where: { promptId, label: 'Annex' } });
+    await prisma.dailyAnswer.update({ where: { id: annex.id }, data: { aliases: Array.from({ length: daily.MAX_ALIASES - 1 }, (_, i) => `annex ${i}`) } });
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'anx', answerId: annex.id })).status).toBe(200);
+    const full = await call<{ error: { details: { reason: string } } }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'annx', answerId: annex.id });
+    expect([full.status, full.body.error.details.reason]).toEqual([409, 'full']);
+    expect((await prisma.dailyAnswer.findUniqueOrThrow({ where: { id: annex.id } })).aliases).toHaveLength(daily.MAX_ALIASES);
+    await prisma.dailyAnswer.update({ where: { id: annex.id }, data: { aliases: ['annex'] } });
     await settle();
     const res = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
     expect(res.answers[0]).toMatchObject({ answer: 'Annex', addedLate: true, unlisted: false, points: 10, count: 2, players: 2 });
@@ -662,6 +670,11 @@ describe('games begun from a tagged link', () => {
     await start(null, { campus: 'rutgers' });
     const bySource = async (): Promise<Array<[string, number]>> => (await prisma.dailyCounter.findMany({ where: { metric: 'daily_source' }, orderBy: { key: 'asc' } })).map((c) => [c.key, c.n]);
     expect(await bySource()).toEqual([['daily/share', 2], ['qr/sticker', 1]]);
+    // Two starts of one game at the same moment are one game from one link.
+    const dee = await signIn(world, 'dee');
+    await Promise.all([start(dee, { source: 'chalk', medium: 'quad' }), start(dee, { source: 'chalk', medium: 'quad' })]);
+    expect(await bySource()).toEqual([['chalk/quad', 1], ['daily/share', 2], ['qr/sticker', 1]]);
+    await prisma.dailyCounter.deleteMany({ where: { metric: 'daily_source', key: 'chalk/quad' } });
     // A load-test account's game says nothing about where it came from.
     const bot = await signIn(world, 'loadbot');
     await prisma.user.update({ where: { id: bot.userId }, data: { isSynthetic: true } });
@@ -672,7 +685,7 @@ describe('games begun from a tagged link', () => {
     expect((await call(world, ana, 'GET', '/api/v1/staff/daily/days')).status).toBe(403);
     const days = await call<{ days: daily.DailyDayCounts[] }>(world, staff, 'GET', '/api/v1/staff/daily/days');
     expect(days.status, days.raw).toBe(200);
-    expect(days.body.days).toEqual([{ day: DAY, steps: { guest_started: 3, started: 3, synthetic: 1 }, sources: { 'daily/share': 2, 'qr/sticker': 1 } }]);
+    expect(days.body.days).toEqual([{ day: DAY, steps: { guest_started: 3, started: 4, synthetic: 1 }, sources: { 'daily/share': 2, 'qr/sticker': 1 } }]);
   });
 });
 
@@ -734,6 +747,11 @@ describe('the entropy check and the proven bank', () => {
     expect(file.body.prompts.map((d) => d.text)).toEqual(onlyProven.body.prompts.map((p) => p.text));
     expect(file.body.prompts.every((d) => daily.draftProblem(d) === null)).toBe(true);
     expect(JSON.stringify(file.body)).not.toMatch(/"id"|entropy|players/);
+    // A request of drafts has room for a long list: this one is past the API's 16 KiB default.
+    const long: daily.DailyPromptDraft = { kind: 'fact', text: 'Name a room number in the long hall', answers: Array.from({ length: 400 }, (_, i) => ({ label: `Room number ${1000 + i} in the long hall`, aliases: [`hall room ${1000 + i}`] })) };
+    expect(JSON.stringify({ prompts: [long] }).length).toBeGreaterThan(16 * 1024);
+    expect(daily.draftProblem(long)).toBeNull();
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/prompts', { prompts: [long] })).status).toBe(201);
 
     // Staff may still retire a proven prompt; it then leaves the bank.
     expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/status`, { status: 'retired' })).status).toBe(200);

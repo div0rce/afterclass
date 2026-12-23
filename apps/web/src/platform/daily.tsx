@@ -76,16 +76,24 @@ function keepSource(search: string): void {
   }
 }
 
-/** The kept tags, once: a second game in this tab did not come from that link. */
-function takeSource(): { readonly source?: string; readonly medium?: string } {
+/** The kept tags. They stay until a start succeeds (`dropSource`), so a start that failed and is tried again still says where it came from. */
+function readSource(): { readonly source?: string; readonly medium?: string } {
   try {
     const raw = window.sessionStorage.getItem(SOURCE_STORE);
     if (!raw) return {};
-    window.sessionStorage.removeItem(SOURCE_STORE);
     const from = JSON.parse(raw) as { source?: unknown; medium?: unknown };
     return typeof from.source === 'string' ? linkSource(`utm_source=${encodeURIComponent(from.source)}${typeof from.medium === 'string' ? `&utm_medium=${encodeURIComponent(from.medium)}` : ''}`) ?? {} : {};
   } catch {
     return {};
+  }
+}
+
+/** A game began: a second game in this tab did not come from that link. */
+function dropSource(): void {
+  try {
+    window.sessionStorage.removeItem(SOURCE_STORE);
+  } catch {
+    // Storage is off: nothing was kept.
   }
 }
 
@@ -466,12 +474,13 @@ export function DailyRoom(): ReactElement {
   const start = async (): Promise<void> => {
     setBusy(true);
     setLate(false);
-    const res = await api<Started>('POST', '/api/v1/daily/start', { ...who, ...takeSource() });
+    const res = await api<Started>('POST', '/api/v1/daily/start', { ...who, ...readSource() });
     setBusy(false);
     if (!res.ok || !res.data) {
       setError(res.message);
       return;
     }
+    dropSource();
     if (campus && res.data.guestToken) {
       writeToken(campus, res.data.guestToken);
       setToken(res.data.guestToken);

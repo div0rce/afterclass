@@ -59,14 +59,27 @@ export function ranLine(p: Pick<daily.DailyPromptRow, 'lastDay' | 'players' | 'e
 /** The bar a prompt's day is held to, in the words the page prints once. */
 export const CHECK_RULE = `Passes at ${daily.KEEP_ENTROPY_BITS} bits or more with the top answer under ${Math.round(daily.KEEP_TOP_SHARE * 100)}%, once ${daily.KEEP_MIN_GIVEN} listed answers are in.`;
 
-/** Most prompts a bank file holds, which is the most the save writes, and how many go to the API in one request. */
-export const BANK_MOST = 500;
+/** Most prompts a bank file holds (the most the save writes), and what one request of drafts may be: 200 drafts and well under the route's 1 MiB. */
+export const BANK_MOST = daily.BANK_MOST;
 export const BANK_BATCH = 200;
+export const BANK_BATCH_BYTES = 600_000;
 
-/** A bank as the requests that bring it in: the API takes 200 drafts at a time. */
-export function batches<T>(list: readonly T[], size = BANK_BATCH): T[][] {
+/** A bank as the requests that bring it in, in order: each within the API's count of drafts and its room for a request. */
+export function batches<T>(list: readonly T[], size = BANK_BATCH, bytes = BANK_BATCH_BYTES): T[][] {
   const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  let part: T[] = [];
+  let held = 0;
+  for (const item of list) {
+    const weight = new TextEncoder().encode(JSON.stringify(item)).length + 1;
+    if (part.length > 0 && (part.length >= size || held + weight > bytes)) {
+      out.push(part);
+      part = [];
+      held = 0;
+    }
+    part.push(item);
+    held += weight;
+  }
+  if (part.length > 0) out.push(part);
   return out;
 }
 

@@ -38,6 +38,9 @@ export const DAILY_METRIC = 'daily';
  * is never free text.
  */
 export const DAILY_SOURCE_METRIC = 'daily_source';
+/** Room for a request of drafts, and how many proven prompts the bank is read at a time. */
+const DRAFTS_BODY_BYTES = 1024 * 1024;
+const PROVEN_PAGE = 500;
 export const DAILY_SOURCES: readonly string[] = ['daily', 'qr', 'chalk', 'invite'];
 
 /** The counter key for a game begun from a tagged link, or null when the tags are not ones we count. */
@@ -215,9 +218,8 @@ export function createDaily(platform: Platform) {
     const day = today(seat.tenantId, now);
     const dayRow = dailyOpen(seat.tenantId) ? await repo.daily.openDay(seat.tenantId, day, true) : null;
     if (!dayRow) return view(seat, day, now, 'closed');
-    const before = await repo.daily.run(seat.tenantId, day, seat.owner);
     const run = await repo.daily.advance({ tenantId: seat.tenantId, day, owner: seat.owner, promptIds: dayRow.prompts.map((p) => p.id), now, limitMs: ANSWER_LIMIT_MS });
-    if (!before) {
+    if (run.created) {
       const step = seat.userId === null ? 'guest_started' : (await counted(run)) ? 'started' : 'synthetic';
       count(day, seat.tenantId, step);
       // Where the game came from, when its link said: a load-test game says nothing.
@@ -459,7 +461,9 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       });
     });
 
-    app.post('/api/v1/staff/daily/prompts', act, async (request, reply) => {
+    // A draft lists up to 400 answers with their spellings, so drafts need more room than the API's
+    // 16 KiB default: this route takes 1 MiB. The page sends a bank in requests that fit (docs/DAILY.md §6).
+    app.post('/api/v1/staff/daily/prompts', { ...act, bodyLimit: DRAFTS_BODY_BYTES }, async (request, reply) => {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
       const drafts = body(request)['prompts'];
@@ -494,9 +498,15 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
     app.get('/api/v1/staff/daily/proven', desk, async (request, reply) => {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
-      const rows = await repo.daily.listPrompts(account.tenantId, 'proven', 500);
+      const rows: Awaited<ReturnType<typeof repo.daily.listPrompts>> = [];
+      // The whole bank, read a page at a time: a year of days proves more prompts than one page holds.
+      for (;;) {
+        const page = await repo.daily.listPrompts(account.tenantId, 'proven', PROVEN_PAGE, rows.length);
+        rows.push(...page);
+        if (page.length < PROVEN_PAGE || rows.length >= rules.BANK_MOST) break;
+      }
       noStore(reply);
-      return reply.send({ prompts: rows.map(rules.asDraft) });
+      return reply.send({ prompts: rows.slice(0, rules.BANK_MOST).map(rules.asDraft) });
     });
 
     // Use a proven prompt again: a new draft with the same text and answers. It is a new prompt, so it
@@ -553,6 +563,7 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       }
       const rescored = await repo.daily.review({ tenantId: account.tenantId, promptId, typed, accept: answerId ? { answerId } : label ? { label } : null, now: platform.now() });
       if (rescored === null) return fail(reply, request, 404, 'NOT_FOUND', 'No such prompt or answer.');
+      if (rescored === 'full') return fail(reply, request, 409, 'CONFLICT', `That answer already has ${rules.MAX_ALIASES} spellings, the most one holds.`, { reason: 'full' });
       return reply.send({ accepted: Boolean(answerId || label), rescored });
     });
   };

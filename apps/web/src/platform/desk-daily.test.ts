@@ -51,8 +51,8 @@ describe('a saved bank', () => {
     expect(readBank('not json')).toEqual({ problem: 'That file is not a saved bank.' });
     expect(readBank('null')).toEqual({ problem: 'That file holds no prompts.' });
     expect(readBank(JSON.stringify({ prompts: [] }))).toEqual({ problem: 'That file holds no prompts.' });
-    expect(readBank(JSON.stringify({ prompts: Array(BANK_MOST).fill(prompt) }))).toMatchObject({ prompts: { length: 500 } });
-    expect(readBank(JSON.stringify({ prompts: Array(BANK_MOST + 1).fill(prompt) }))).toEqual({ problem: 'A bank file holds at most 500 prompts.' });
+    expect(readBank(JSON.stringify({ prompts: Array(501).fill(prompt) }))).toMatchObject({ prompts: { length: 501 } });
+    expect(readBank(JSON.stringify({ prompts: Array(BANK_MOST + 1).fill(prompt) }))).toEqual({ problem: 'A bank file holds at most 5000 prompts.' });
     expect(readBank(JSON.stringify({ prompts: [prompt, { ...prompt, text: 'Hi' }] }))).toEqual({ problem: 'Prompt 2: A prompt is 8 to 140 characters.' });
     expect(readBank(JSON.stringify({ prompts: [prompt, 7] }))).toEqual({ problem: 'Prompt 2: It is not a prompt.' });
   });
@@ -67,10 +67,20 @@ describe('a day of the game in counts', () => {
 
 describe('bringing a saved bank in', () => {
   it('sends a full bank as requests the API takes, in order and with nothing lost', () => {
-    const all = Array.from({ length: BANK_MOST }, (_, i) => i);
+    const all = Array.from({ length: 500 }, (_, i) => i);
     const parts = batches(all);
     expect(parts.map((p) => p.length)).toEqual([200, 200, 100]);
     expect(parts.flat()).toEqual(all);
     expect(batches([1, 2, 3])).toEqual([[1, 2, 3]]);
+    expect(batches([])).toEqual([]);
+  });
+
+  it('keeps every request within the room the API gives one, whatever the drafts weigh', () => {
+    const heavy = { text: 'é'.repeat(50) };
+    const weight = new TextEncoder().encode(JSON.stringify(heavy)).length + 1;
+    const parts = batches(Array(10).fill(heavy), 200, weight * 3);
+    expect(parts.map((p) => p.length)).toEqual([3, 3, 3, 1]);
+    // One draft heavier than the room still goes, alone: the API answers for it.
+    expect(batches([heavy, heavy], 200, 10).map((p) => p.length)).toEqual([1, 1]);
   });
 });
