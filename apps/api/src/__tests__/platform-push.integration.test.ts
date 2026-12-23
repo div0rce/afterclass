@@ -6,7 +6,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { daily, push } from '@quad/core';
 import type { PushOutcome, PushTargetKeys, PushTransport } from '../platform/push/transport.js';
 import { TENANT_ID, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
@@ -25,7 +25,10 @@ class CapturePush implements PushTransport {
   readonly publicKey = `B${'k'.repeat(86)}`;
   readonly sent: Array<{ endpoint: string; message: Record<string, string>; ttlSeconds: number; topic?: string }> = [];
   answer: (endpoint: string) => PushOutcome = () => 'sent';
+  /** Runs as each push is handed over, before the answer: what the world looked like at that moment. */
+  before: () => Promise<void> = async () => undefined;
   async send(target: PushTargetKeys, payload: string, options: { ttlSeconds: number; topic?: string }): Promise<PushOutcome> {
+    await this.before();
     this.sent.push({ endpoint: target.endpoint, message: JSON.parse(payload) as Record<string, string>, ...options });
     return this.answer(target.endpoint);
   }
@@ -34,6 +37,7 @@ class CapturePush implements PushTransport {
 let world: World;
 let service: CapturePush;
 let staff: Player;
+let logged: string[];
 
 const device = (name: string): push.SubscribeCommand => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } });
 const state = async (p: Player): Promise<push.PushState> => (await call<push.PushState>(world, p, 'GET', '/api/v1/push')).body;
@@ -65,7 +69,8 @@ const settle = async (at = NEXT_NIGHT): Promise<void> => {
 async function open(withPush = true, admin = 'staffer'): Promise<void> {
   await world?.app.close();
   service = new CapturePush();
-  world = await makeWorld({ at: MORNING, sessionTtlSeconds: 7 * 24 * 60 * 60, ...(withPush ? { pushTransport: service } : {}) });
+  logged = [];
+  world = await makeWorld({ logs: logged, at: MORNING, sessionTtlSeconds: 7 * 24 * 60 * 60, ...(withPush ? { pushTransport: service } : {}) });
   staff = await signIn(world, admin);
   await promote(staff, 'admin');
 }
@@ -98,6 +103,27 @@ describe('without keys', () => {
     expect(await prisma.pushSend.count()).toBe(0);
     // Off is never refused.
     expect((await turnOff(ana)).status).toBe(200);
+  });
+
+  it('still shows a subscription kept from before, and still turns it off', async () => {
+    await open(false, 'staffer2');
+    const ana = await signIn(world, 'ana');
+    const kept = device('from-before');
+    await prisma.pushSubscription.create({ data: { userId: ana.userId, endpoint: kept.endpoint, p256dh: kept.keys.p256dh, auth: kept.keys.auth } });
+    expect(await state(ana)).toEqual({ available: false, publicKey: null, on: true, earned: false });
+    const off = await turnOff(ana);
+    expect(off.status).toBe(200);
+    expect(off.body.on).toBe(false);
+    expect(await prisma.pushSubscription.count()).toBe(0);
+  });
+
+  it('prunes the cap on its own clock, with no game on', async () => {
+    delete process.env['AFTERCLASS_GAMES_FILE'];
+    await open(true, 'staffer2');
+    const ana = await signIn(world, 'ana');
+    await prisma.pushSend.create({ data: { userId: ana.userId, day: '2026-12-01', kind: 'daily.settled', createdAt: new Date('2026-12-01T06:00:00.000Z') } });
+    await world.app.runDaily?.();
+    expect(await prisma.pushSend.count()).toBe(0);
   });
 });
 
@@ -247,6 +273,25 @@ describe('the settle', () => {
     expect(left.map((r) => r.sentAt !== null)).toEqual([true, false]);
   });
 
+  it('pays every score before the first push leaves, and says so when a push service refuses', async () => {
+    await bank(3);
+    const players = [await signIn(world, 'ana'), await signIn(world, 'ben'), await signIn(world, 'cal')];
+    for (const [i, p] of players.entries()) {
+      await playDay(p, ALL);
+      await turnOn(p, device(`phone-${i}`));
+    }
+    const unpaidAtSend: number[] = [];
+    service.before = async () => void unpaidAtSend.push((await platformRepo.daily.unpaid(TENANT_ID)).length);
+    service.answer = (endpoint) => (endpoint.endsWith('phone-0') ? 'failed' : 'sent');
+    await settle();
+    expect(unpaidAtSend).toEqual([0, 0, 0]);
+    // The refused one is in the log by kind and count, never by address.
+    const said = logged.filter((line) => line.includes('did not take'));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('daily.settled');
+    expect(said[0]).not.toContain('fcm.googleapis.com');
+  });
+
   it('never throws out of the settle when the push service does', async () => {
     await bank(3);
     const ana = await signIn(world, 'ana');
@@ -289,7 +334,8 @@ describe('an installed app', () => {
   it('is counted for the campus day, where and never who', async () => {
     const ana = await signIn(world, 'ana');
     expect((await call(world, ana, 'POST', '/api/v1/app/installed')).status).toBe(204);
-    expect(await prisma.dailyCounter.findMany({ where: { metric: 'app' }, select: { tenantId: true, key: true, n: true } })).toEqual([{ tenantId: TENANT_ID, key: 'installed', n: 1 }]);
+    // The counter is written beside the answer, not before it.
+    await vi.waitFor(async () => expect(await prisma.dailyCounter.findMany({ where: { metric: 'app' }, select: { tenantId: true, key: true, n: true } })).toEqual([{ tenantId: TENANT_ID, key: 'installed', n: 1 }]));
   });
 });
 

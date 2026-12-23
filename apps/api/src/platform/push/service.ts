@@ -10,6 +10,7 @@ import type { PushTransport } from './transport.js';
 export const PUSH_TTL_SECONDS = 12 * 3600;
 /** The day's cap is a day's: its rows are kept this long, then pruned. */
 const SEND_KEEP_DAYS = 14;
+const PRUNE_EVERY_MS = 3600_000;
 
 export interface PushDeps {
   readonly repo: PlatformRepository;
@@ -26,7 +27,9 @@ export function createPush({ repo, transport, now, warn }: PushDeps) {
   };
 
   async function state(userId: string): Promise<rules.PushState> {
-    if (!transport) return { available: false, publicKey: null, on: false, earned: false };
+    // Without keys nothing new is offered, but a subscription kept from before is still reported, so
+    // its owner can still see it and turn it off.
+    if (!transport) return { available: false, publicKey: null, on: await repo.push.isOn(userId), earned: false };
     const [on, earned] = await Promise.all([repo.push.isOn(userId), repo.push.earned(userId)]);
     return { available: true, publicKey: transport.publicKey, on, earned };
   }
@@ -63,15 +66,19 @@ export function createPush({ repo, transport, now, warn }: PushDeps) {
       const at = now();
       if (!(await repo.push.take(input.userId, input.day, input.kind, at))) return 'capped';
       const payload = rules.payloadOf(input.message);
-      let sent = false;
-      for (const target of targets) {
-        const outcome = await transport.send(target, payload, { ttlSeconds: PUSH_TTL_SECONDS, topic: input.message.tag });
-        if (outcome === 'gone') await repo.push.forget(target.id);
-        if (outcome === 'sent') {
-          sent = true;
-          await repo.push.delivered(target.id, at);
-        }
-      }
+      // A player's devices are sent to together: one that does not answer holds up none of the others.
+      const outcomes = await Promise.all(
+        targets.map(async (target) => {
+          const outcome = await transport.send(target, payload, { ttlSeconds: PUSH_TTL_SECONDS, topic: input.message.tag }).catch((): 'failed' => 'failed');
+          if (outcome === 'gone') await repo.push.forget(target.id);
+          if (outcome === 'sent') await repo.push.delivered(target.id, at);
+          return outcome;
+        }),
+      );
+      const sent = outcomes.includes('sent');
+      const failed = outcomes.filter((o) => o === 'failed').length;
+      // How many and of what kind, never where to or what it said.
+      if (failed > 0) warn(`a push service did not take a ${input.kind} push (${failed} of ${outcomes.length} devices)`);
       if (sent) count(input.day, input.tenantId, 'push_sent');
       return sent ? 'sent' : 'failed';
     } catch (err) {
@@ -80,8 +87,13 @@ export function createPush({ repo, transport, now, warn }: PushDeps) {
     }
   }
 
+  /** Drop the cap's old rows. Asked on every daily pass, whether or not a game is on; does the work once an hour. */
+  let prunedAt = Number.NEGATIVE_INFINITY;
   async function prune(): Promise<void> {
-    await repo.push.prune(new Date(now().getTime() - SEND_KEEP_DAYS * 86_400_000));
+    const at = now().getTime();
+    if (at - prunedAt < PRUNE_EVERY_MS) return;
+    prunedAt = at;
+    await repo.push.prune(new Date(at - SEND_KEEP_DAYS * 86_400_000));
   }
 
   return { available: transport !== undefined, state, subscribe, off, notify, prune, count };

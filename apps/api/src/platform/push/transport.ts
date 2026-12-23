@@ -63,8 +63,11 @@ export function encryptPayload(
 export function vapidKey(publicKey: string, privateKey: string): KeyObject | null {
   try {
     const point = b64(publicKey);
-    const d = b64(privateKey);
-    if (point.length !== 65 || point[0] !== 4 || d.length !== 32) return null;
+    const raw = b64(privateKey);
+    if (point.length !== 65 || point[0] !== 4 || raw.length === 0 || raw.length > 32) return null;
+    // A private key is a number: one that starts with a zero byte is often written a byte short
+    // (about one pair in 256). It is the same key, so it is read at its full width.
+    const d = Buffer.concat([Buffer.alloc(32 - raw.length), raw]);
     const check = createECDH('prime256v1');
     check.setPrivateKey(d);
     if (!check.getPublicKey().equals(point)) return null;

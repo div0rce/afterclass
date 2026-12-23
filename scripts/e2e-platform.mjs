@@ -489,9 +489,11 @@ try {
       let permission = 'default';
       Object.defineProperty(window.Notification, 'permission', { get: () => permission });
       window.Notification.requestPermission = async () => (permission = 'granted');
-      const subscription = { endpoint: made.endpoint, toJSON: () => made, unsubscribe: async () => true };
-      window.PushManager.prototype.subscribe = async () => subscription;
-      window.PushManager.prototype.getSubscription = async () => null;
+      // Kept across page loads the way a browser keeps a subscription.
+      const KEPT = 'e2e-push-kept';
+      const subscription = { endpoint: made.endpoint, toJSON: () => made, unsubscribe: async () => (window.sessionStorage.removeItem(KEPT), true) };
+      window.PushManager.prototype.subscribe = async () => (window.sessionStorage.setItem(KEPT, '1'), subscription);
+      window.PushManager.prototype.getSubscription = async () => (window.sessionStorage.getItem(KEPT) ? subscription : null);
     }, device);
     await go(result, `${WEB}/daily`);
     const ask = result.locator('.pw-ask--key');

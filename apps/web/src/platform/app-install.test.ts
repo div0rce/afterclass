@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isAppleTouch, keyBytes, supportOf, turnOff, turnOn } from './app-install';
+import { isAppleTouch, keyBytes, subscribedHere, supportOf, turnOff, turnOn } from './app-install';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const IPAD_AS_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
@@ -107,6 +107,15 @@ describe('turning push on and off', () => {
     expect((await turnOff()).ok).toBe(true);
     expect((page.fetch.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe('DELETE');
     expect(page.subscription.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('knows whether this browser is one of the devices, whatever the account says', async () => {
+    const page = setup();
+    expect(await subscribedHere()).toBe(false);
+    page.give();
+    expect(await subscribedHere()).toBe(true);
+    vi.stubGlobal('navigator', {});
+    expect(await subscribedHere()).toBe(false);
   });
 
   it('leaves this browser alone when the server did not turn it off', async () => {

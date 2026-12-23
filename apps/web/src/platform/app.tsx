@@ -10,7 +10,7 @@ import './app.css';
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { push } from '@quad/core';
 import { api, useApi } from './api';
-import { BLOCKED_LINE, INSTALLED_KEY, isStandalone, pushSupport, turnOff, turnOn, WORKER_PATH, type PushSupport } from './app-install';
+import { BLOCKED_LINE, INSTALLED_KEY, isStandalone, pushSupport, subscribedHere, turnOff, turnOn, WORKER_PATH, type PushSupport } from './app-install';
 import { SurfaceView } from './surface-view';
 import { Notice, Section } from './ui';
 
@@ -73,15 +73,33 @@ function useSupport(): PushSupport | null {
   return useSyncExternalStore(never, pushSupport, () => null);
 }
 
-function usePush(): { state: push.PushState | null; set: (next: push.PushState | null) => void } {
+/**
+ * The account's push state from the server, and whether this browser is one of its devices (`here`,
+ * null until the browser has answered). The two differ on a second device, which gets its own key.
+ */
+function usePush(): { state: push.PushState | null; here: boolean | null; set: (next: push.PushState | null, here: boolean) => void } {
   const loaded = useApi<push.PushState>('/api/v1/push');
-  const [changed, set] = useState<push.PushState | null>(null);
+  const [changed, setChanged] = useState<push.PushState | null>(null);
+  const [here, setHere] = useState<boolean | null>(null);
   const state = changed ?? loaded.data ?? null;
+  useEffect(() => {
+    let live = true;
+    void subscribedHere().then((is) => {
+      if (live) setHere((known) => known ?? is);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const set = (next: push.PushState | null, isHere: boolean): void => {
+    setChanged(next);
+    setHere(isHere);
+  };
   // A browser with push on keeps its worker current: the file may have changed since it was installed.
   useEffect(() => {
     if (state?.on && 'serviceWorker' in navigator) void navigator.serviceWorker.register(WORKER_PATH, { scope: '/' }).catch(() => undefined);
   }, [state?.on]);
-  return { state, set };
+  return { state, here, set };
 }
 
 /** A bell, drawn like the rest: flat shapes, ink outline. It swings once when push comes on. */
@@ -118,12 +136,13 @@ function InstallSteps(): ReactElement {
  */
 export function PushAsk(): ReactElement | null {
   const support = useSupport();
-  const { state, set } = usePush();
+  const { state, here, set } = usePush();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [justOn, setJustOn] = useState(false);
-  if (!state?.available || !state.publicKey || !state.earned || support === null || support === 'none') return null;
-  if (state.on) {
+  if (!state?.available || !state.publicKey || !state.earned || support === null || support === 'none' || here === null) return null;
+  // On for the account and in this browser: nothing left to ask. On elsewhere only: this one is still offered.
+  if (state.on && here) {
     return justOn ? (
       <p className="pw-ask pw-ask--on" role="status">
         <Bell on />
@@ -152,7 +171,7 @@ export function PushAsk(): ReactElement | null {
     setBusy(false);
     if (result.ok) {
       setJustOn(true);
-      set(result.state);
+      set(result.state, true);
     } else setNote(result.message);
   };
   return (
@@ -175,25 +194,28 @@ export function PushAsk(): ReactElement | null {
 /** Settings: the push switch (off in one tap, on every device) and how to put Afterclass on a Home Screen. */
 export function AppSettings(): ReactElement | null {
   const support = useSupport();
-  const { state, set } = usePush();
+  const { state, here, set } = usePush();
   const install = useSyncExternalStore(watchOffer, () => offer, () => null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ readonly tone: 'good' | 'bad'; readonly text: string } | null>(null);
   if (support === null || !state) return null;
   const canInstall = install !== null;
   const showSteps = support === 'install';
-  const showSwitch = state.available && (state.on || support === 'ready' || support === 'blocked');
+  // Off is always there for an account with push on, even when the server has no keys just now.
+  const showSwitch = state.on || (state.available && (support === 'ready' || support === 'blocked'));
+  // On for the account, on another device: this one can join without the others being turned off.
+  const canJoin = state.available && state.on && here === false && support === 'ready' && state.publicKey !== null;
   if (!showSwitch && !canInstall && !showSteps) return null;
 
   const flip = async (on: boolean): Promise<void> => {
     setBusy(true);
     if (on && state.publicKey) {
       const result = await turnOn(state.publicKey);
-      if (result.ok) set(result.state);
+      if (result.ok) set(result.state, true);
       setNote(result.ok ? { tone: 'good', text: 'On. One a day at most.' } : result.message ? { tone: 'bad', text: result.message } : null);
     } else {
       const result = await turnOff();
-      if (result.ok) set(result.state);
+      if (result.ok && result.state) set(result.state, false);
       setNote(result.ok ? { tone: 'good', text: 'Off on every device.' } : { tone: 'bad', text: result.message });
     }
     setBusy(false);
@@ -219,6 +241,13 @@ export function AppSettings(): ReactElement | null {
               <small>{detail}</small>
             </span>
           </label>
+        ) : null}
+        {canJoin ? (
+          <div className="ac-actions">
+            <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void flip(true)}>
+              Turn on for this device too
+            </button>
+          </div>
         ) : null}
         {showSteps ? <InstallSteps /> : null}
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}

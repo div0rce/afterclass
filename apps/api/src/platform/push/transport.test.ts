@@ -81,6 +81,17 @@ describe("the server's signature", () => {
     expect(vapidKey(a.publicKey, '')).toBeNull();
   });
 
+  it('takes a private key written a byte short, which one pair in 256 is', () => {
+    const pair = createECDH('prime256v1');
+    do pair.generateKeys();
+    while (pair.getPrivateKey().length === 32);
+    const key = vapidKey(pair.getPublicKey().toString('base64url'), pair.getPrivateKey().toString('base64url'));
+    expect(key).not.toBeNull();
+    const [head, claims, signature] = vapidToken(key as NonNullable<typeof key>, 'https://fcm.googleapis.com', 'mailto:hello@afterclass.example', new Date()).split('.') as [string, string, string];
+    const publicJwk = { kty: 'EC', crv: 'P-256', x: pair.getPublicKey().subarray(1, 33).toString('base64url'), y: pair.getPublicKey().subarray(33).toString('base64url') };
+    expect(verify('sha256', Buffer.from(`${head}.${claims}`), { key: createPublicKey({ key: publicJwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'))).toBe(true);
+  });
+
   it('names the push service, a contact and an end within a day, and verifies against the public key', () => {
     const keys = serverKeys();
     const key = vapidKey(keys.publicKey, keys.privateKey);

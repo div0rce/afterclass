@@ -515,7 +515,11 @@ score settled. Code: `packages/core/src/push/` (rules and words), `apps/api/src/
   finished a game.
 - **Off in one tap.** The switch under App in Settings turns push off on every device at once
   (`DELETE /api/v1/push` deletes the account's subscriptions), then unsubscribes this browser. Off
-  is never refused, with or without keys configured.
+  is never refused, with or without keys configured: if the keys are taken away, an account that
+  had push on still sees its switch, on, and can turn it off.
+- **Each device asks for itself.** "On" is the account's. A second browser or phone is still
+  offered the key on a finished game, and Settings has "Turn on for this device too"; adding one
+  removes none of the others (five at most).
 - **No old news.** Only the day that just ended is announced. A day settled late (after an outage)
   sends nothing. A push waits 12 hours at the push service for a phone that is off, then is dropped.
 - **Who is skipped.** A load-test account, a game that was not counted, and a player with push off.
@@ -537,9 +541,13 @@ player signs in once more there.
 
 No SDK. `transport.ts` encrypts the message for the one browser (RFC 8291, `aes128gcm`), signs the
 request with the server's key pair (VAPID, RFC 8292) and posts it with `fetch`. `404` or `410` means
-the browser dropped the subscription, and its row is deleted. Any other failure is logged and not
-retried: the day's row is already taken, so a retry could not send twice, and a late "your score
-settled" is worth less than none.
+the browser dropped the subscription, and its row is deleted. Any other failure is logged (the kind
+and how many devices, never an address or the words) and not retried: the day's row is already
+taken, so a retry could not send twice, and a late "your score settled" is worth less than none.
+
+Pushes never hold up money. The daily pass settles and pays every campus first, then tells the
+players of the day that just ended, eight at a time, each player's devices together. A push service
+gets ten seconds to answer. A day's scores are read once for all of its players.
 
 A subscription's endpoint is an address the browser gives us, and the server posts to it, so it is
 checked when stored and again when sent (`endpointProblem`): `https`, no port, and a host that is
@@ -552,7 +560,7 @@ the server call an address of someone's choosing (`SECURITY.md` §15c).
 | Table | Holds | Kept |
 | --- | --- | --- |
 | `push_subscriptions` | Per browser: the account, the endpoint and the two keys the browser made for it, when it was added and last sent to | Until push is turned off, the browser drops it, or the account is deleted. Five per account; the oldest goes when a sixth is added |
-| `push_sends` | Per account and campus day: that the day's one push was taken, and its kind | 14 days, pruned as days settle. Deleted with the account |
+| `push_sends` | Per account and campus day: that the day's one push was taken, and its kind | 14 days, pruned at most once an hour by the daily pass whether or not a game is on. Deleted with the account |
 
 The words of a push are not stored. The push service carries them encrypted and cannot read them.
 
@@ -580,7 +588,9 @@ Make the pair once and keep it: changing it silently ends every subscription mad
   means no transport.
 - `apps/api/src/__tests__/platform-push.integration.test.ts`: refused before a first result, on and
   off, one push per player for a settled day with the result page's own score and placing, none on a later pass and no second kind the same day, nothing for a day
-  settled late, a gone browser is forgotten, five devices at most, rows deleted with the account.
+  settled late, a gone browser is forgotten, five devices at most, rows deleted with the account,
+  every score paid before the first push leaves, a refusal logged without an address, a kept
+  subscription shown and turned off without keys, and the prune running with no game on.
 - `apps/web/src/platform/app-install.test.ts`, `apps/web/src/app/manifest.test.ts`,
   `scripts/e2e-platform.mjs` (the manifest and its icons answer, the worker registers under the
   page policy, the ask appears only on a finished game, on and off in one tap each).

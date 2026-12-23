@@ -74,6 +74,20 @@ export async function turnOn(publicKey: string): Promise<TurnedOn> {
   }
 }
 
+/**
+ * Whether this browser holds a subscription of its own. The server's `on` is the account's: on a
+ * laptop says nothing about this phone, which is still offered its own key.
+ */
+export async function subscribedHere(): Promise<boolean> {
+  try {
+    if (!('serviceWorker' in navigator)) return false;
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    return (await registration?.pushManager?.getSubscription()) != null;
+  } catch {
+    return false;
+  }
+}
+
 /** Off: the server forgets every device first, then this browser drops its own subscription. */
 export async function turnOff(): Promise<{ readonly ok: boolean; readonly state: push.PushState | null; readonly message: string }> {
   const res = await api<push.PushState>('DELETE', '/api/v1/push');

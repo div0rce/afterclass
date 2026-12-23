@@ -6,4 +6,4 @@ import { createECDH } from 'node:crypto';
 
 const pair = createECDH('prime256v1');
 pair.generateKeys();
-process.stdout.write(`PUSH_VAPID_PUBLIC_KEY=${pair.getPublicKey().toString('base64url')}\nPUSH_VAPID_PRIVATE_KEY=${pair.getPrivateKey().toString('base64url')}\n`);
+process.stdout.write(`PUSH_VAPID_PUBLIC_KEY=${pair.getPublicKey().toString('base64url')}\nPUSH_VAPID_PRIVATE_KEY=${Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32).toString('base64url')}\n`);
