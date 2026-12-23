@@ -79,7 +79,10 @@
   text-align: center;
 }
 
+/* Claimed: the ticket grows to hold the whole code on one line. */
 .fsp-ticket[data-claimed] {
+  width: max-content;
+  max-width: calc(100% - 32px);
   background: var(--paper);
   rotate: 0deg;
 }
