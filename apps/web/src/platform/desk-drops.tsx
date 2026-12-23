@@ -8,7 +8,7 @@
 // the screen a staff phone holds up. Seasons (§9) and The Hunt (§11) are made here too.
 import './admin.css';
 import './desk-drops.css';
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { drops } from '@quad/core';
 import { api, useApi } from './api';
 import { DeskRoom, useAsk } from './desk';
@@ -124,15 +124,20 @@ function Rotating({ drop, origin, onClose }: { readonly drop: drops.StaffDropRow
     };
   }, [drop.id]);
   const left = code ? secondsLeft(code.turnsAt, now) : 0;
+  // A real modal dialog: focus stays on this screen, the desk under it cannot be reached, Escape closes it.
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
   return (
-    <div className="dd-rotating" role="dialog" aria-modal="true" aria-label={`The code for ${drop.name}`}>
+    <dialog ref={ref} className="dd-rotating" aria-label={`The code for ${drop.name}`} onClose={onClose}>
       <p className="dd-rotating-name">{drop.name}</p>
       <div className="dd-rotating-code">{code ? <Qr text={drops.rotatingUrl(origin, drop.code, code.code)} label={`The code for ${drop.name}, for the next ${left} seconds`} /> : null}</div>
       {error ? <Notice tone="bad">{error}</Notice> : <p className="dd-rotating-left">{code ? `New code in ${left}s` : 'Loading…'}</p>}
-      <button type="button" className="ac-btn ac-btn--paper" onClick={onClose} autoFocus>
+      <button type="button" className="ac-btn ac-btn--paper" onClick={() => ref.current?.close()} autoFocus>
         Done
       </button>
-    </div>
+    </dialog>
   );
 }
 
