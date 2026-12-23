@@ -3,7 +3,7 @@
 // pixels painted over. Each is read from the rows that already hold it and says only what they say.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { feed } from '@quad/core';
-import { TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { PLATFORM_HOST, TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -110,6 +110,16 @@ describe('an event coming up', () => {
     expect(await card(ana, 'event')).toBeUndefined();
     const slug = await make();
     expect(await card(ana, 'event')).toEqual({ id: `event:${slug}`, kind: 'event', slug, title: 'Pixel Rush', startsAt: TIMES.startsAt, open: true });
+    // Below the catch-up the same event is a card of the mix, in the place a crew with a seat would take.
+    const mixed: feed.MixCard[] = [];
+    for (let from = 0, pages = 0; pages < 8; pages++) {
+      const page = (await call<feed.MixResponse>(world, ana, 'GET', `/api/v1/feed/mix?from=${from}`)).body;
+      mixed.push(...page.cards);
+      if (page.next === null) break;
+      from = page.next;
+    }
+    expect(mixed.find((c) => c.kind === 'event')).toMatchObject({ kind: 'event', event: { slug, title: 'Pixel Rush', open: true } });
+    expect(mixed.filter((c) => c.kind === 'event')).toHaveLength(1);
     world.clock.now = Date.parse(at(60));
     expect(await card(ana, 'event')).toMatchObject({ slug, open: false });
     // Started: it is not coming up any more.
@@ -134,12 +144,15 @@ describe("the reader's crew on the week's board", () => {
     await play(ana, 10);
     await play(ben, 40);
     const mine = await card(ana, 'standing');
-    expect(mine).toMatchObject({ id: 'standing:2027-01-18', kind: 'standing', rank: 2, of: 2, guild: { slug: 'night-owls', name: 'Night Owls', weekScore: 10 } });
+    expect(mine).toMatchObject({ id: 'standing:2027-01-18', kind: 'standing', gameId: 'quad', rank: 2, of: 2, guild: { slug: 'night-owls', name: 'Night Owls', weekScore: 10 } });
     expect(await card(ben, 'standing')).toMatchObject({ rank: 1, of: 2, guild: { slug: 'day-shift' } });
     // In a crew with no score, in no crew, and signed out: no card.
     expect(await card(cat, 'standing')).toBeUndefined();
     expect(await card(admin, 'standing')).toBeUndefined();
     expect(await card(null, 'standing', '?campus=rutgers')).toBeUndefined();
+    // A suspended crew holds no place, as on the guild board.
+    await prisma.guild.updateMany({ where: { slug: 'day-shift' }, data: { status: 'suspended' } });
+    expect(await card(ana, 'standing')).toMatchObject({ rank: 1, of: 1 });
   });
 });
 
@@ -166,6 +179,10 @@ describe('Quad', () => {
     expect(painted).toEqual([1, 2, 3]);
     expect(film.body.palette[0]).toBe('');
     expect(film.body.palette.slice(1).every((c) => /^#[0-9a-f]{6}$/i.test(c))).toBe(true);
+    // The campus can come from the session, so no shared cache may keep it; the reader's browser does.
+    const again = await world.app.inject({ method: 'GET', url: '/api/v1/feed/timelapse/F26?campus=rutgers', headers: { host: PLATFORM_HOST } });
+    expect(again.headers['cache-control']).toBe('private, max-age=86400, immutable');
+    expect(again.json()).toEqual(film.body);
     expect((await call(world, cat, 'GET', '/api/v1/feed/timelapse/NOPE')).status).toBe(404);
     expect((await call(world, null, 'GET', '/api/v1/feed/timelapse/F26')).status).toBe(404);
     // Caught up after it ended: it is not news twice.

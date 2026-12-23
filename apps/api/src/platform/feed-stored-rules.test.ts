@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { feed } from '@quad/core';
 
-const { CAMPUS_KINDS, YOURS_KINDS, canvasPart, isStoredCard, timelapseSeqs, TIMELAPSE_FRAMES } = feed;
+const { CAMPUS_KINDS, YOURS_KINDS, canvasPart, friendsBeaten, isStoredCard, rarestAnswer, timelapseSeqs, TIMELAPSE_FRAMES } = feed;
 type FeedCard = feed.FeedCard;
 
 describe('the part of a canvas', () => {
@@ -43,5 +43,18 @@ describe('stored kinds', () => {
     expect(isStoredCard({ kind: 'territory' } as FeedCard)).toBe(true);
     expect(isStoredCard({ kind: 'today' } as FeedCard)).toBe(false);
     expect(isStoredCard({ kind: 'knockout.rps' } as FeedCard)).toBe(false);
+  });
+});
+
+describe("a settled game's own facts", () => {
+  it('finds the scored answer the fewest players gave, the earliest on a tie', () => {
+    expect(rarestAnswer([{ answer: 'A', points: 20, count: 9 }, { answer: 'B', points: 80, count: 2 }, { answer: 'C', points: 80, count: 2 }])).toEqual({ answer: 'B', count: 2 });
+  });
+  it('ignores answers that did not score, were not listed, or have no count yet', () => {
+    expect(rarestAnswer([{ answer: null, points: 0, count: 1 }, { answer: 'A', points: 0, count: 1 }, { answer: 'B', points: 40 }])).toBeNull();
+  });
+  it('counts the friends a score beats, and says nothing with no friends', () => {
+    expect(friendsBeaten(300, [100, 300, 301, 20])).toEqual({ beat: 2, of: 4 });
+    expect(friendsBeaten(300, [])).toBeNull();
   });
 });

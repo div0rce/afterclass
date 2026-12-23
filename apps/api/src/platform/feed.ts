@@ -155,10 +155,15 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
     const [mine, said] = await Promise.all([userId ? game.resultOn(tenantId, userId, day) : null, saidOf(platform, tenantId, day, today, userId)]);
     const yours: rules.YoursCard[] = [];
     if (mine?.settled) {
-      yours.push({ id: `settled:${day}`, kind: 'settled', day, yesterday, score: mine.score, points: mine.answers.map((a) => a.points), players: mine.players, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
+      // Friends who played that day, the load-test and blocked left out as on every board.
+      const [pool, friendIds, blocked] = userId ? await Promise.all([repo.daily.scores(tenantId, day), repo.social.friendIds(tenantId, userId), repo.social.blockedWith(userId)]) : [[], [], new Set<string>()];
+      const friends = new Set(friendIds);
+      const others = pool.filter((r) => friends.has(r.id) && !blocked.has(r.id)).map((r) => r.score);
+      yours.push({ id: `settled:${day}`, kind: 'settled', day, yesterday, score: mine.score, points: mine.answers.map((a) => a.points), players: mine.players, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null, rare: rules.rarestAnswer(mine.answers), friends: rules.friendsBeaten(mine.score, others) });
       const added = addedCard(day, yesterday, mine.answers);
       if (added) yours.push(added);
-      const same = await stored.shared(input, day, yesterday);
+      // Its own catch: a failed read of who agreed must not take the reader's result with it.
+      const same = await stored.shared(input, day, yesterday).catch(() => null);
       if (same) yours.push(same);
     }
     return { yours, said };

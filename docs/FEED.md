@@ -25,7 +25,7 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
 
 ## 3. The catch-up
 
-1. **Today first.** The first card is always today's daily game for this reader (waiting, done, or not offered at this campus) with their streak from the stored streak. Once they have played, it carries their five points and the provisional score, as the daily game stored them.
+1. **Today first.** The first card is always today's daily game for this reader (waiting, done, or not offered at this campus) with their streak from the stored streak. Waiting, it says so with the streak: "Today's five are up. Day 6 of your streak." Once they have played, it carries their five points and the provisional score, as the daily game stored them.
 2. **Then what is stored.** After Today come the stored cards (§3a): what happened to the reader, then what the whole campus is told. None of them is an event in `feed_events`; each is read from the rows that already hold the thing, at the moment the feed is read.
 3. **This week's game.** The page adds one card for the featured game when it can be played now (the game registry, `src/platform/games.ts`), after the reader's own cards: its cover, how long is left when the game has a stored end, and where the reader's crew stands on the week's board when it has a score ("Ends in 3 days. Night Owls #2 of 7"). It is not sent by the API and takes no place in the cap.
 4. **The window** runs from the reader's last catch-up to now, and never more than 7 days back.
@@ -36,7 +36,7 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
    |---|---|
    | Closeness | You 4, a friend 3, someone in your guild 2, the campus 1 |
    | Freshness | Halves every 12 hours |
-   | Kind | Knockout 1.0, daily finished 0.7, drop found 0.7 |
+   | Kind | Knockout 1.0, drop found 0.7, campus counts (who finished the daily five, who won quick matches) 0.5 |
 
 7. **The cap.** 12 cards at most from the API, then "You're caught up". Today is one; the stored cards take at most 8, the reader's own before the campus's, so 3 places are always left for news.
 8. **Caught up is a fact.** The page tells the server when the last card has been on screen (`POST /api/v1/feed/seen` with the `until` the feed gave), and the next catch-up starts at that time, not at the time of the call: news that came while the page sat open is still new. It never moves back.
@@ -51,11 +51,11 @@ In this order. Each is left out when there is nothing stored to draw it from, an
 
 | Card | Says | Read from |
 |---|---|---|
-| `settled` | The reader's own game on the full count (score, the five points, rank, players). "You topped the campus yesterday", "Top 18% on campus yesterday" | The latest settled day inside the window, for a reader who played it |
+| `settled` | The reader's own game on the full count (score, the five points, rank, players), their rarest scored answer and how many gave it ("You were 1 of 3 who said Annex"), and how many of the friends who played they outscored ("You beat 4 of 6 friends"). The place rides on the scene ("Top 18%"). With no scored answer the line is the place: "You topped the campus yesterday", "Top 18% on campus yesterday" | The latest settled day inside the window, for a reader who played it |
 | `territory` | "You lost the top-left of Quad", then "12 pixels, 3 painters": the reader's cells on the current canvas that another player painted over since they last caught up, and the ninth of the canvas the middle of them falls in | Quad Pulse's changed-cells query (ADR-0022). The card only counts; the canvas shows where, so the P-01 holdout still reads clean |
 | `added` | "You were right. We added it.", with the answer and its points: the first answer the reader typed that was not on the list, was added before the day settled, and scored | The settled result's `addedLate` answers (`DAILY.md` §6) |
 | `shared` | "You and @sam both said Livi": up to three players who gave the reader's answer to the settled day's opinion prompt, friends first, then the reader's crew, then whoever answered first, and how many did in all. Only for the opinion prompt, never a fact prompt | `daily_plays` of that day. It names nobody §4 keeps unnamed; with nobody left to name there is no card |
-| `standing` | "Night Owls is #2 of 7 crews this week": the reader's guild among the guilds with a score this week, ties sharing a place | The guild board's own scores (`GUILDS.md`). The page draws it on This week's card, and as its own card only when no game of the week is on |
+| `standing` | "Night Owls is #2 of 7 crews this week": the reader's guild among the guilds with a score this week, ties sharing a place | The guild board's own scores (`GUILDS.md`), active guilds only, with the game they are scored in (`gameId`). The page draws it on This week's card when that card is the same game, and as its own card otherwise |
 
 **The campus's** (a visitor sees them too):
 
@@ -68,7 +68,9 @@ In this order. Each is left out when there is nothing stored to draw it from, an
 
 `settled`, `added`, `shared` and `said` carry `yesterday`: whether the day is the campus day before today. A campus can skip a day, so the latest settled day may be older; the card then names its date ("on Jan 16") and never says "yesterday". A settled day is never played again from the feed.
 
-**The timelapse** (`GET /api/v1/feed/timelapse/:term`, `feed.TimelapseResponse`) is the archived canvas at up to 12 evenly spaced moments of its own event log, the last being how the week ended; a week with fewer placements shows each one. A frame is one byte a cell (an index into the response's palette, 0 for empty), and a canvas wider than 128 cells is sampled by a whole step. It is public to its campus like the archive it is read from, and cached for a day because a finished week never changes. The card holds on the finished canvas between plays; with reduced motion it shows only that.
+An `added` or `shared` card about a day older than yesterday carries that date as its poster word ("Jan 15").
+
+**The timelapse** (`GET /api/v1/feed/timelapse/:term`, `feed.TimelapseResponse`) is the archived canvas at up to 12 evenly spaced moments of its own event log, the last being how the week ended; a week with fewer placements shows each one. A frame is one byte a cell (an index into the response's palette, 0 for empty), and a canvas wider than 128 cells is sampled by a whole step. It is public to its campus like the archive it is read from. A finished week never changes, so the API makes a film once and keeps the newest few in memory, and the reader's browser keeps it for a day (`Cache-Control: private`: the campus can come from the session, so a shared cache never holds one). The card holds on the finished canvas between plays; with reduced motion it shows only that.
 
 **A staff note** is the only text on the feed a person typed. An admin writes it for their own campus from the LiveOps desk (`/admin/liveops`): one line of at most 80 characters, an optional link that must be a page of this site (never another site), and a window of at most 14 days. Too long is refused, not cut. Players see one note at a time, the newest showing; an admin can take one down, and every note and both actions are kept (`staff_actions`: `feed.note`, `feed.note.end`). A note outlives the account that wrote it. With a note or an event, a player who knows nobody still has five cards on day two: Today, the settled day, what the campus said, this week, and one of those.
 
@@ -98,8 +100,8 @@ Below "You're caught up" the scroll carries on with things to do, for a signed-i
 | `pixel` | "Your pixel is ready": Quad is open at the campus with a canvas that takes pixels, and the longest cooldown has passed since the player's last pixel | 25% | 1.0 | 1 card in any 10 |
 | `board` | The player's place on this week's Quad board and the player next to them: "3 pixels behind @ben" | 15% | 0.8 | Once a day per board |
 | `earlier` | News from before the catch-up's window, up to two weeks old, drawn as the catch-up draws it | 10% | 0.3 | Once |
-| `crew` | A guild with an open seat, busiest this week first, for a player who is in none | 10% | 0.6 | A guild once in 3 days |
-| `match` | A quick match played in the card (§7.6), while the player has hands left today | 25% | 1.0 | One card for each hand left |
+| `crew` | "Crew or event": a guild with an open seat, busiest this week first, for a player who is in none; or a published event that starts inside a week, the soonest first (sent as a card of kind `event`). The two take turns and share the kind's counts | 10% | 0.6 | A guild or an event once in 3 days |
+| `match` | A quick match played in the card (§7.6), while the player has hands left today | 25% | 1.0 | 3 a day, more only when no other card is left |
 | `said` | A settled split of the last 14 days the player has not upvoted on, voted on in the card (§7.9). The most evenly split first | 30% | 0.6 | Each split once |
 
 The table in `packages/core/src/feed/mix.ts` also holds `room` and `hint` (a room to visit, a drop hint). They have no card yet, so they are never picked. Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
@@ -133,8 +135,9 @@ Fixed rules, checked before the score:
 - After two cards with nothing to play, the next is a game played in place when one may be shown.
 - After four cards about nobody the reader knows, the next is about a friend or guildmate when there is one.
 - An item is never shown twice inside its "shown again" time.
+- A quick match takes at most 3 slots a day (`MATCH_A_DAY`) while any other card can be shown.
 
-The quick match is the filler: when these rules leave no other card, a quick match takes the slot, for as long as the player has hands left today. No other kind is repeated to fill a slot.
+The quick match is the filler: when these rules leave no other card, a quick match takes the slot, past its three a day, for as long as the player has hands left today. No other kind is repeated to fill a slot.
 
 When the rules leave no card, the mix ends: "That's everything for today", with the time until the campus day turns over. It never repeats a card to look endless.
 

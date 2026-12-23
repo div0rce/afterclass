@@ -86,6 +86,26 @@ export function settledLine(card: Pick<feed.SettledCard, 'rank' | 'topPercent' |
   return card.yesterday ? "Yesterday's five are settled" : `The five ${whenLine(card)} are settled`;
 }
 
+/** "You were 1 of 3 who said Annex": the reader's rarest scored answer. Empty when none scored. */
+export function rareLine(card: Pick<feed.SettledCard, 'rare'>): string {
+  if (!card.rare) return '';
+  return card.rare.count === 1 ? `Only you said ${card.rare.answer}` : `You were 1 of ${card.rare.count.toLocaleString('en-US')} who said ${card.rare.answer}`;
+}
+
+/** "You beat 4 of 6 friends". Empty when no friend played. */
+export function friendsLine(card: Pick<feed.SettledCard, 'friends'>): string {
+  if (!card.friends) return '';
+  const { beat, of } = card.friends;
+  return `You beat ${beat.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} ${of === 1 ? 'friend' : 'friends'}`;
+}
+
+/** "Top 9%" / "#4": the reader's place, short enough for a tag on the scene. */
+export function placeTag(card: Pick<feed.SettledCard, 'rank' | 'topPercent'>): string {
+  if (card.rank === 1) return '#1';
+  if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}%`;
+  return card.rank === null ? '' : `#${card.rank.toLocaleString('en-US')}`;
+}
+
 /** "#4 of 31 players". Empty when the day stored no rank. */
 export function placeLine(card: Pick<feed.SettledCard, 'rank' | 'players'>): string {
   if (card.rank === null) return '';
@@ -150,7 +170,7 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
       }
     >
       <h2 className="fd-line">{done ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
-      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : null}
+      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : card.daily === 'open' && card.streak > 0 ? <p className="fd-sub">Day {card.streak.toLocaleString('en-US')} of your streak.</p> : null}
       {done ? null : (
         <Link className="fd-key" href={href}>
           {card.daily === 'open' ? 'Play' : 'Open the arcade'}
@@ -160,22 +180,30 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
   );
 }
 
-/** Yesterday's game on the full count: the score is the art. */
+/**
+ * Yesterday's game on the full count: the score is the art. The line is what made it the reader's
+ * own (their rarest answer), the small line is who they beat; the place rides on the scene.
+ */
 function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
+  const rare = rareLine(card);
+  const sub = friendsLine(card) || (rare ? settledLine(card) : placeLine(card));
   return (
     <Card
       room="daily"
       kind="settled"
       sceneRead
       scene={
-        <div className="fd-score">
-          <p className="fd-num">{card.score.toLocaleString('en-US')}</p>
-          <Tiles points={card.points} />
-        </div>
+        <>
+          <div className="fd-score">
+            <p className="fd-num">{card.score.toLocaleString('en-US')}</p>
+            <Tiles points={card.points} />
+          </div>
+          {rare && placeTag(card) ? <span className="fd-tag">{placeTag(card)}</span> : null}
+        </>
       }
     >
-      <h2 className="fd-line">{settledLine(card)}</h2>
-      {placeLine(card) ? <p className="fd-sub">{placeLine(card)}</p> : null}
+      <h2 className="fd-line">{rare || settledLine(card)}</h2>
+      {sub ? <p className="fd-sub">{sub}</p> : null}
       <Link className="fd-key" href="/daily">
         See the answers
       </Link>
@@ -371,7 +399,7 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
       <Said key={card.id} card={card} signedIn={signedIn} />
     ) : card.kind === 'standing' ? (
       // This week's card carries the crew's standing; on its own only when no game of the week is on.
-      week ? null : <Standing key={card.id} card={card} />
+      week && week.id === card.gameId ? null : <Standing key={card.id} card={card} />
     ) : (
       <Stored key={card.id} card={card} quadUrl={quadUrl} campus={visitor} />
     );

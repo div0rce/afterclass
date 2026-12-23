@@ -139,7 +139,7 @@ export function feed(db: Db) {
    * prompt of a campus day: their ids in the order they answered, and how many there were. Null when
    * the reader gave no listed answer to one.
    */
-  async function sameOpinion(tenantId: string, day: string, readerId: string, limit: number): Promise<{ answer: string; userIds: string[]; count: number } | null> {
+  async function sameOpinion(tenantId: string, day: string, readerId: string, limit: number, near: { readonly friends: readonly string[]; readonly crew: readonly string[] } = { friends: [], crew: [] }): Promise<{ answer: string; userIds: string[]; count: number } | null> {
     const [mine] = await db.$queryRaw<Array<{ answerId: string; label: string }>>`
       SELECT p.answer_id AS "answerId", a.label
       FROM daily_plays p
@@ -159,7 +159,7 @@ export function feed(db: Db) {
         AND NOT EXISTS (
           SELECT 1 FROM blocks b
           WHERE (b.blocker_user_id = ${readerId} AND b.blocked_user_id = r.user_id) OR (b.blocked_user_id = ${readerId} AND b.blocker_user_id = r.user_id))
-      ORDER BY p.answered_at ASC NULLS LAST, r.user_id ASC
+      ORDER BY (CASE WHEN r.user_id = ANY(${[...near.friends]}::text[]) THEN 0 WHEN r.user_id = ANY(${[...near.crew]}::text[]) THEN 1 ELSE 2 END) ASC, p.answered_at ASC NULLS LAST, r.user_id ASC
       LIMIT ${limit}`;
     const [total] = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n

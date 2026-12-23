@@ -17,6 +17,8 @@ import { body, cleanText, fail, noStore, param, query, requireStaff, toCard, wee
 const DAY_MS = 86_400_000;
 /** An event is news from this long before it starts. */
 const EVENT_AHEAD_DAYS = 7;
+/** Films kept in memory: a campus shows one result card at a time. */
+const FILMS_KEPT = 8;
 /** Players read to find three who may be named on a "you both said" card. */
 const SHARED_POOL = 60;
 /** Notes the desk lists. */
@@ -91,7 +93,8 @@ export function storedCards(platform: Platform) {
   /** Players who gave the reader's answer to a settled day's opinion prompt: the nearest three who may be named. */
   async function shared({ tenantId, userId, reader }: StoredInput, day: string, yesterday: boolean): Promise<rules.SharedCard | null> {
     if (userId === null) return null;
-    const same = await repo.feed.sameOpinion(tenantId, day, userId, SHARED_POOL);
+    // Friends, then crewmates, are put first where the rows are limited, so a friend who answered late is still found.
+    const same = await repo.feed.sameOpinion(tenantId, day, userId, SHARED_POOL, { friends: [...reader.friends], crew: [...reader.crew] });
     if (!same || same.userIds.length === 0) return null;
     const near = (id: string): number => (reader.friends.has(id) ? 0 : reader.crew.has(id) ? 1 : 2);
     // A stable sort, so among equals the first to answer comes first.
@@ -111,11 +114,15 @@ export function storedCards(platform: Platform) {
     const member = await repo.guilds.membership(tenantId, userId);
     if (!member) return null;
     const { scoreTop, scoreMemberCap } = platform.rewards.guild;
-    const scores = await repo.guilds.scores(tenantId, currentGame().id, weekStart(now), scoreTop, scoreMemberCap);
+    const game = currentGame().id;
+    const all = await repo.guilds.scores(tenantId, game, weekStart(now), scoreTop, scoreMemberCap);
+    // As the guild board ranks: a suspended guild holds no place.
+    const active = new Set((await repo.guilds.byIds([...all.keys()])).filter((g) => g.status === 'active').map((g) => g.id));
+    const scores = new Map([...all].filter(([id]) => active.has(id)));
     const place = standingOf(member.guildId, scores);
     if (!place) return null;
     const guild = (await guildSummaries(platform, await repo.guilds.byIds([member.guildId]), scores)).get(member.guildId);
-    return guild ? { id: `standing:${weekStart(now).toISOString().slice(0, 10)}`, kind: 'standing', guild, ...place } : null;
+    return guild ? { id: `standing:${weekStart(now).toISOString().slice(0, 10)}`, kind: 'standing', gameId: game, guild, ...place } : null;
   }
 
   /** A week of Quad archived inside the window, with its stored totals. */
@@ -135,19 +142,24 @@ export function storedCards(platform: Platform) {
     return { id: `result:${archive.term}`, kind: 'result', game: 'quad', term: archive.term, placements: stats.totalPlacements, players: stats.participants, top, at: archive.archivedAt.toISOString() };
   }
 
-  /** The next published event of the campus that starts inside a week. */
-  async function event({ tenantId, now }: StoredInput): Promise<rules.EventCard | null> {
-    const soon = (await repo.events.list(tenantId, false))
+  /** Published events of the campus that start inside a week, the soonest first. */
+  async function events({ tenantId, now }: Pick<StoredInput, 'tenantId' | 'now'>): Promise<rules.EventCard[]> {
+    return (await repo.events.list(tenantId, false))
       .filter((e) => e.status === 'published' && e.startsAt.getTime() > now.getTime() && e.startsAt.getTime() <= now.getTime() + EVENT_AHEAD_DAYS * DAY_MS)
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || (a.slug < b.slug ? -1 : 1))[0];
-    return soon ? { id: `event:${soon.slug}`, kind: 'event', slug: soon.slug, title: soon.title, startsAt: soon.startsAt.toISOString(), open: eventState(soon, now) === 'registration' } : null;
+      .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime() || (x.slug < y.slug ? -1 : 1))
+      .map((e) => ({ id: `event:${e.slug}`, kind: 'event', slug: e.slug, title: e.title, startsAt: e.startsAt.toISOString(), open: eventState(e, now) === 'registration' }));
+  }
+
+  /** The next of them: the catch-up's event card. */
+  async function event(input: StoredInput): Promise<rules.EventCard | null> {
+    return (await events(input))[0] ?? null;
   }
 
   async function notes({ tenantId, now }: StoredInput): Promise<rules.NoteCard[]> {
     return (await repo.feed.openNotes(tenantId, now, rules.NOTES_SHOWN)).map((n) => ({ id: `note:${n.id}`, kind: 'note', line: n.line, href: n.href, at: n.startsAt.toISOString() }));
   }
 
-  return { territory, shared, standing, result, event, notes };
+  return { territory, shared, standing, result, event, events, notes };
 }
 
 /** One moment of a canvas as a timelapse frame: a byte for each kept cell, numbered into `palette` as colors are met. */
@@ -169,6 +181,8 @@ export function packFrame(width: number, height: number, step: number, cells: Re
 /** A finished week's timelapse, for the result card. Public to its campus, like the archive it is read from. */
 export function makeTimelapseRoutes(platform: Platform): FastifyPluginAsync {
   const read = { preHandler: platform.limit('feed-film', 60, 60) };
+  /** Finished films by archive, the newest few. */
+  const films = new Map<string, rules.TimelapseResponse>();
   return async (app) => {
     app.get('/api/v1/feed/timelapse/:term', read, async (request, reply) => {
       const named = typeof query(request)['campus'] === 'string' ? getTenantBySlug(query(request)['campus'] as string) : undefined;
@@ -177,18 +191,22 @@ export function makeTimelapseRoutes(platform: Platform): FastifyPluginAsync {
       const archive = tenantId ? await platform.quad.findArchiveByTerm(tenantId, term) : null;
       const meta = tenantId && archive ? await platform.quad.getReplayMeta(tenantId, term) : null;
       if (!tenantId || !archive || !meta || meta.eventCount === 0) return fail(reply, request, 404, 'NOT_FOUND', 'No finished week by that name.');
+      // The film is chosen by the reader's campus, which a session can decide: never a shared cache's to keep.
+      void reply.header('Cache-Control', 'private, max-age=86400, immutable');
+      const kept = films.get(archive.id);
+      if (kept) return reply.send(kept);
       const key = listTenants().find((t) => t.id === tenantId)?.palette ?? 'default';
       const step = Math.max(1, Math.ceil(Math.max(archive.width, archive.height) / rules.TIMELAPSE_SIDE));
       const palette = [''];
       const frames: string[] = [];
-      // One at a time: each is a fold of the log, and a film is asked for once and then kept by the browser.
+      // One at a time: each is a fold of the log. A finished week never changes, so the film is made once and kept.
       for (const seq of rules.timelapseSeqs(meta.fromSeq, meta.toSeq)) {
         const at = await platform.quad.reconstructAt(archive.id, seq);
         frames.push(packFrame(archive.width, archive.height, step, at.cells, palette, (color) => colorHexForValue(key, color)));
       }
       const film: rules.TimelapseResponse = { term, width: Math.ceil(archive.width / step), height: Math.ceil(archive.height / step), palette, frames };
-      // A finished week never changes.
-      void reply.header('Cache-Control', 'public, max-age=86400, immutable');
+      if (films.size >= FILMS_KEPT) films.delete(films.keys().next().value as string);
+      films.set(archive.id, film);
       return reply.send(film);
     });
   };

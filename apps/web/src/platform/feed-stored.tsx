@@ -3,11 +3,10 @@
 // apps/web — the feed's stored cards (docs/FEED.md §3a): what happened to the reader and what the
 // whole campus is told. Each is one scene, one line, at most one small line and one key, like every
 // other card; the words are worked out here from the stored numbers and nothing else.
-import { useEffect, useRef, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
 import { AddedScene, DropScene, EventScene, NoteScene, ResultScene, SharedScene, TerritoryScene } from './feed-art';
-import { useApi } from './api';
 import { Card } from './feed-card';
 import { GuildEmblem } from './social';
 
@@ -92,7 +91,20 @@ const HOLD = 6;
 /** A finished week played back: the canvas filling in, then holding on how it ended. */
 function Film({ term, campus }: { readonly term: string; readonly campus: string | null }): ReactElement {
   const ref = useRef<HTMLCanvasElement>(null);
-  const film = useApi<feed.TimelapseResponse>(`/api/v1/feed/timelapse/${encodeURIComponent(term)}${campus ? `?campus=${encodeURIComponent(campus)}` : ''}`).data;
+  const [film, setFilm] = useState<feed.TimelapseResponse | null>(null);
+  useEffect(() => {
+    let live = true;
+    // Asked for plainly, not through `api()`: that helper never keeps a response, and a finished week's film is kept by the browser for a day.
+    fetch(`/api/v1/feed/timelapse/${encodeURIComponent(term)}${campus ? `?campus=${encodeURIComponent(campus)}` : ''}`, { credentials: 'include' })
+      .then((res) => (res.ok ? (res.json() as Promise<feed.TimelapseResponse>) : null))
+      .then((body) => {
+        if (live && body && Array.isArray(body.frames)) setFilm(body);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [term, campus]);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
@@ -129,11 +141,18 @@ function Film({ term, campus }: { readonly term: string; readonly campus: string
   return <canvas ref={ref} className="fd-film" width={1} height={1} />;
 }
 
+const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** "Dec 18" on a card about a day older than yesterday, so the reader can tell which day it is about. Nothing for yesterday. */
+export function dayWord(card: { readonly day: string; readonly yesterday: boolean }): { word?: string } {
+  return card.yesterday ? {} : { word: DAY.format(new Date(`${card.day}T00:00:00Z`)) };
+}
+
 export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclude<feed.StoredCard, feed.SettledCard | feed.SaidCard | feed.StandingCard>; readonly quadUrl: string | null; /** A visitor's campus. */ readonly campus?: string | null }): ReactElement {
   if (card.kind === 'territory') {
     const canvas = quadUrl ? new URL('/canvas', quadUrl).toString() : null;
     return (
-      <Card room="games" kind="territory" style={{ '--room': '#2743ff', '--room-ink': '#fff' } as CSSProperties} scene={<TerritoryScene cells={card.cells} where={card.where} />}>
+      <Card room="games" kind="territory" style={{ '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties} scene={<TerritoryScene cells={card.cells} where={card.where} />}>
         <h2 className="fd-line">{territoryLine(card)}</h2>
         <p className="fd-sub">{territorySub(card)}</p>
         {canvas ? (
@@ -146,7 +165,7 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
   }
   if (card.kind === 'added') {
     return (
-      <Card room="daily" kind="added" scene={<AddedScene />}>
+      <Card room="daily" kind="added" {...dayWord(card)} scene={<AddedScene />}>
         <h2 className="fd-line">You were right. We added it.</h2>
         <p className="fd-sub">
           {card.answer}, +{n(card.points)}
@@ -160,7 +179,7 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
   if (card.kind === 'shared') {
     const first = card.people[0];
     return (
-      <Card room="daily" kind="shared" people={card.people} scene={<SharedScene people={card.people} />}>
+      <Card room="daily" kind="shared" {...dayWord(card)} people={card.people} scene={<SharedScene people={card.people} />}>
         <h2 className="fd-line">{sharedLine(card)}</h2>
         {first ? (
           <Link className="fd-key" href={`/u/${first.handle}`}>
@@ -173,7 +192,7 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
   if (card.kind === 'result') {
     const href = archiveHref(quadUrl, card.term);
     return (
-      <Card room="games" kind="result" style={{ '--room': '#2743ff', '--room-ink': '#fff' } as CSSProperties} people={card.top ? [card.top.player] : []} scene={<ResultScene film={<Film term={card.term} campus={campus} />} />}>
+      <Card room="games" kind="result" style={{ '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties} people={card.top ? [card.top.player] : []} scene={<ResultScene film={<Film term={card.term} campus={campus} />} />}>
         <h2 className="fd-line">{resultLine(card)}</h2>
         {card.top ? (
           <p className="fd-sub">
@@ -193,7 +212,7 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
       <Card room="events" kind="event" scene={<EventScene {...eventPage(card.startsAt)} />}>
         <h2 className="fd-line">{card.title}</h2>
         <p className="fd-sub">{eventWhen(card.startsAt)}</p>
-        <Link className="fd-key" href={`/events/${card.slug}`}>
+        <Link className="fd-key" href={`/events/${encodeURIComponent(card.slug)}`}>
           {card.open ? 'Sign up' : 'See it'}
         </Link>
       </Card>

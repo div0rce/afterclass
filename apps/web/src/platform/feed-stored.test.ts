@@ -1,6 +1,6 @@
 // The stored cards' words (docs/FEED.md §3a): each line is worked out from the card's own numbers.
 import { describe, expect, it } from 'vitest';
-import { archiveHref, eventPage, eventWhen, paintFrame, resultLine, sharedLine, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
+import { archiveHref, dayWord, eventPage, eventWhen, paintFrame, resultLine, sharedLine, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
 import { noteState } from './desk-notes';
 
 const who = (handle: string) => ({ handle });
@@ -22,6 +22,13 @@ describe('a shared moment', () => {
     // One may be named, three more are counted.
     expect(sharedLine({ people: [who('sam')], count: 4, answer: 'Livi' })).toBe('You, @sam and 3 more said Livi');
     expect(sharedLine({ people: [], count: 0, answer: 'Livi' })).toBe('');
+  });
+});
+
+describe('a card about an older day', () => {
+  it('carries its date, and yesterday carries none', () => {
+    expect(dayWord({ day: '2027-01-18', yesterday: true })).toEqual({});
+    expect(dayWord({ day: '2027-01-15', yesterday: false })).toEqual({ word: 'Jan 15' });
   });
 });
 

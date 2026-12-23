@@ -125,7 +125,12 @@ describe('the day on the feed', () => {
     expect(cards[0]).toMatchObject({ kind: 'today', daily: 'open', result: null });
     const own = cards.find((c) => c.kind === 'settled');
     const mine = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
-    expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, yesterday: true, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
+    expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, yesterday: true, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null, rare: { answer: 'bravo station', count: 1 }, friends: null });
+    // Friends who played are counted on it, by the two stored scores.
+    await befriend(world, ana, ben);
+    const bens = (await call<daily.DailyResult>(world, ben, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect((await read(ana)).find((c) => c.kind === 'settled')).toMatchObject({ friends: { beat: mine.score > bens.score ? 1 : 0, of: 1 } });
+    expect((await read(ben)).find((c) => c.kind === 'settled')).toMatchObject({ friends: { beat: bens.score > mine.score ? 1 : 0, of: 1 }, rare: { answer: 'alpha station', count: 1 } });
     // The opinion prompt, by real counts: both said "echo".
     expect(cards.find((c) => c.kind === 'said')).toEqual({ id: `said:${DAY}`, kind: 'said', day: DAY, yesterday: true, prompt: 'Day 0 prompt 4: name one', players: 2, split: [{ id: expect.any(String) as string, answer: 'echo station', count: 2, votes: 0 }], more: 0, mine: null });
     // Someone who did not play, and a visitor, get the campus card and no score of their own.

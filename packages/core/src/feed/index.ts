@@ -17,7 +17,7 @@ export const CLOSENESS = { you: 4, friend: 3, crew: 2, campus: 1 } as const;
 export type Closeness = keyof typeof CLOSENESS;
 
 /** How much a kind of news counts against another of the same age and closeness. */
-export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps': 1, 'daily.finished': 0.7, 'drop.claimed': 0.7, 'quick.won': 0.4 };
+export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps': 1, 'drop.claimed': 0.7, 'daily.finished': 0.5, 'quick.won': 0.5 };
 
 /** News loses half its weight every this many hours. */
 export const HALF_LIFE_HOURS = 12;
@@ -165,6 +165,25 @@ export interface SettledCard {
   readonly players: number;
   readonly rank: number | null;
   readonly topPercent: number | null;
+  /** The reader's scored answer the fewest counted players gave, and how many gave it (the reader among them). */
+  readonly rare: { readonly answer: string; readonly count: number } | null;
+  /** Friends who played that day, and how many of them the reader outscored. Null when none played. */
+  readonly friends: { readonly beat: number; readonly of: number } | null;
+}
+
+/** The rarest of a settled game's scored answers: the fewest players, then the earliest prompt. */
+export function rarestAnswer(answers: ReadonlyArray<{ readonly answer: string | null; readonly points: number; readonly count?: number }>): { answer: string; count: number } | null {
+  let best: { answer: string; count: number } | null = null;
+  for (const a of answers) {
+    if (a.answer === null || a.points <= 0 || a.count === undefined || a.count < 1) continue;
+    if (best === null || a.count < best.count) best = { answer: a.answer, count: a.count };
+  }
+  return best;
+}
+
+/** How many of some friends' scores a score beats. Null when no friend played. */
+export function friendsBeaten(score: number, friends: readonly number[]): { beat: number; of: number } | null {
+  return friends.length === 0 ? null : { beat: friends.filter((f) => f < score).length, of: friends.length };
 }
 
 /** Answers a "what the campus said" card shows before it says how many more there were. */
@@ -339,6 +358,8 @@ export interface EventCard {
 export interface StandingCard {
   readonly id: string;
   readonly kind: 'standing';
+  /** The game whose scores rank the guilds this week. */
+  readonly gameId: string;
   readonly guild: GuildSummary;
   readonly rank: number;
   /** Guilds with a score this week. */
@@ -460,7 +481,13 @@ export interface SaidMixCard extends MixBase {
   readonly said: SaidCard;
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | MatchMixCard | SaidMixCard;
+/** An event coming up. It shares the crew card's place in the mix ("crew or event"): its counts, its worth and its once in three days. */
+export interface EventMixCard extends MixBase {
+  readonly kind: 'event';
+  readonly event: EventCard;
+}
+
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {

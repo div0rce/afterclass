@@ -1,7 +1,7 @@
 // The words on a feed card (docs/FEED.md §3): who it names, how many it does not, and how long ago.
 import { describe, expect, it } from 'vitest';
 import type { feed, platform, quick } from '@quad/core';
-import { ROOM_OF, ago, endsLine, lineOf, namesLine, placeLine, saidLine, settledLine } from './feed';
+import { ROOM_OF, ago, endsLine, friendsLine, lineOf, namesLine, placeLine, placeTag, rareLine, saidLine, settledLine } from './feed';
 import { backedLine, upLabel } from './feed-said';
 import { leftLine, matchLine } from './feed-match';
 import { MIX_ROOM, boardLine, drawn, seatsLine, until } from './feed-mix';
@@ -176,5 +176,24 @@ describe('feed: where the tabs point', () => {
     expect(roomOfPath('/')).toBe('games');
     expect(roomOfPath('/arcade')).toBe('games');
     expect(roomOfPath('/feed')).toBe('feed');
+  });
+});
+
+describe("the settled card's own facts", () => {
+  it('says how rare the rarest answer was', () => {
+    expect(rareLine({ rare: { answer: 'Annex', count: 3 } })).toBe('You were 1 of 3 who said Annex');
+    expect(rareLine({ rare: { answer: 'Annex', count: 1 } })).toBe('Only you said Annex');
+    expect(rareLine({ rare: null })).toBe('');
+  });
+  it('says how many friends were beaten', () => {
+    expect(friendsLine({ friends: { beat: 4, of: 6 } })).toBe('You beat 4 of 6 friends');
+    expect(friendsLine({ friends: { beat: 0, of: 1 } })).toBe('You beat 0 of 1 friend');
+    expect(friendsLine({ friends: null })).toBe('');
+  });
+  it('puts the place on a tag', () => {
+    expect(placeTag({ rank: 1, topPercent: 1 })).toBe('#1');
+    expect(placeTag({ rank: 19, topPercent: 9 })).toBe('Top 9%');
+    expect(placeTag({ rank: 19, topPercent: null })).toBe('#19');
+    expect(placeTag({ rank: null, topPercent: null })).toBe('');
   });
 });
