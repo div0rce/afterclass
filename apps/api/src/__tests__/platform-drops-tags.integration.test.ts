@@ -149,8 +149,9 @@ describe('a tag drop', () => {
     expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await prisma.dropClaim.count()).toBe(1);
     // The same account sending its claim twice at once is told it worked both times.
-    const twice = await tap(ben, code, signed(code, 7));
-    const same = await Promise.all([claim(ben, code, twice.body.hold), claim(ben, code, twice.body.hold)]);
+    const cy = await signIn(world, 'cyrus');
+    const twice = await tap(cy, code, signed(code, 7));
+    const same = await Promise.all([claim(cy, code, twice.body.hold), claim(cy, code, twice.body.hold)]);
     expect(same.map((r) => r.status).sort()).toEqual([200, 201]);
     expect(await prisma.dropClaim.count()).toBe(2);
     // A hold of one drop claims no other.
@@ -374,6 +375,8 @@ describe('a season', () => {
     expect((await call(world, dean, 'POST', `/api/v1/staff/drops/${george.id}/end`, {})).status).toBe(200);
     expect(await owns(ana)).toEqual(['pin-easton', 'pin-set']);
     expect(await owns(ben)).toEqual([]);
+    // A set finished this way is counted like one finished by a claim.
+    expect((await prisma.dailyCounter.aggregate({ where: { metric: 'drops', key: 'set' }, _sum: { n: true } }))._sum.n).toBe(1);
     expect((await see(ana, easton.code)).body.set).toMatchObject({ spots: [{ name: 'Easton Ave', found: true }], bonus: { earned: true } });
     expect((await claim(ben, easton.code)).body.setDone).toBe(true);
   });

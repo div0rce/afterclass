@@ -25,10 +25,12 @@ if (!secret || secret.length < 32) stop('AFTERCLASS_HASH_SECRET is not set (32 c
 const keys = tagKeys(secret, code);
 const link = drops.tagTemplate(origin, code);
 
+// Where each placeholder starts. The 16 zeros of c= are looked for after `&c=`: the 32 zeros of e= hold 16 too.
+const { e: eAt, c: cAt } = drops.tagHoles(link);
 if (flag === '--tap') {
   if (!uid || !/^[0-9a-f]{14}$/i.test(uid) || !/^\d+$/.test(counter ?? '')) stop('--tap takes a tag id (14 hex characters) and a counter.');
   const tap = signTap(keys, { uid: uid.toLowerCase(), counter: Number(counter) });
-  console.log(link.replace(drops.TAG_E_HOLE, tap.e).replace(drops.TAG_C_HOLE, tap.c));
+  console.log(`${link.slice(0, eAt)}${tap.e}${link.slice(eAt + drops.TAG_E_HOLE.length, cAt)}${tap.c}${link.slice(cAt + drops.TAG_C_HOLE.length)}`);
 } else {
   console.log(
     [
@@ -36,8 +38,8 @@ if (flag === '--tap') {
       '',
       'Secure Dynamic Messaging on the NDEF file (NTAG 424 DNA, NXP AN12196):',
       '  UID mirror and read counter: on, encrypted (PICC data)',
-      `  PICC data goes where e= has its 32 zeros (character ${link.indexOf(drops.TAG_E_HOLE)} of the link)`,
-      `  The MAC goes where c= has its 16 zeros (character ${link.indexOf(drops.TAG_C_HOLE)} of the link)`,
+      `  PICC data goes where e= has its 32 zeros (character ${eAt} of the link)`,
+      `  The MAC goes where c= has its 16 zeros (character ${cAt} of the link)`,
       '  MAC input starts at the MAC itself (nothing else is signed)',
       '  SDM meta read key: key 1. SDM file read key: key 2. Counter limit: off.',
       '',

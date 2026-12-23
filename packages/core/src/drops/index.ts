@@ -289,6 +289,13 @@ export const TAG_C_HOLE = '0'.repeat(16);
 export function tagTemplate(origin: string, code: string): string {
   return `${origin.replace(/\/+$/, '')}/d/${code}?e=${TAG_E_HOLE}&c=${TAG_C_HOLE}`;
 }
+/**
+ * Where each placeholder starts in a tag's link, counted from 0: what a tag writer is told. The 16
+ * zeros of `c` are found after `&c=`, because the 32 zeros of `e` hold 16 zeros too.
+ */
+export function tagHoles(link: string): { readonly e: number; readonly c: number } {
+  return { e: link.indexOf('?e=') + 3, c: link.indexOf('&c=') + 3 };
+}
 /** The link a rotating code's QR opens. */
 export function rotatingUrl(origin: string, code: string, rotating: string): string {
   return `${origin.replace(/\/+$/, '')}/d/${code}?r=${rotating}`;

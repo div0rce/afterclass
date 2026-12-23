@@ -389,8 +389,13 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       if (!account) return reply;
       const id = param(request, 'id');
       if (!(await repo.drops.byId(account.tenantId, id))) return fail(reply, request, 404, 'NOT_FOUND', 'No such drop.');
-      const done = await repo.drops.end({ tenantId: account.tenantId, id, byUserId: account.userId, now: platform.now() });
-      if (!done) return fail(reply, request, 409, 'CONFLICT', 'It has already ended.');
+      const now = platform.now();
+      const paid = await repo.drops.end({ tenantId: account.tenantId, id, byUserId: account.userId, now });
+      if (!paid) return fail(reply, request, 409, 'CONFLICT', 'It has already ended.');
+      // Sets this finished are counted like a set finished by a claim: real accounts only.
+      for (const userId of paid) {
+        if (!(await repo.accounts.isSynthetic(userId))) await repo.growth.count(contracts.localDay(now, campusZone(account.tenantId)), account.tenantId, DROPS_METRIC, 'set');
+      }
       return reply.send({ state: 'ended' });
     });
   };

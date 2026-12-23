@@ -101,3 +101,16 @@ describe('a season and The Hunt', () => {
     expect(drops.huntWeekProblem(1, 5, 12)).not.toBeNull();
   });
 });
+
+describe('a tag\'s link', () => {
+  it('tells the writer where each placeholder starts, and never puts both in the same place', () => {
+    const link = drops.tagTemplate('https://afterclass.lol/', 'abcdefghjkmn');
+    const at = drops.tagHoles(link);
+    expect(link.slice(at.e, at.e + 32)).toBe(drops.TAG_E_HOLE);
+    expect(link.slice(at.c, at.c + 16)).toBe(drops.TAG_C_HOLE);
+    expect(link.slice(at.e - 3, at.e)).toBe('?e=');
+    expect(link.slice(at.c - 3, at.c)).toBe('&c=');
+    expect(at.c).toBe(at.e + 32 + 3);
+    expect(link.length).toBe(at.c + 16);
+  });
+});

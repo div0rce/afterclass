@@ -152,16 +152,18 @@ export function drops(db: Db) {
       select: { id: true, kind: true, name: true, rarity: true, art: true },
     });
 
-  /** End a drop now. False when it is not this campus's or was already ended. */
-  async function end(input: { tenantId: string; id: string; byUserId: string; now: Date }): Promise<boolean> {
+  /**
+   * End a drop now. Null when it is not this campus's or was already ended; otherwise the accounts
+   * that were paid their set's bonus because this spot left the set (none for a drop in no season).
+   */
+  async function end(input: { tenantId: string; id: string; byUserId: string; now: Date }): Promise<string[] | null> {
     const done = await db.$transaction(async (tx) => {
       const row = await tx.drop.findFirst({ where: { id: input.id, tenantId: input.tenantId }, select: { season: { select: { id: true, bonusItemId: true } } } });
       if (row?.season) await lockSeason(tx, row.season.id);
       const res = await tx.drop.updateMany({ where: { id: input.id, tenantId: input.tenantId, endedAt: null }, data: { endedAt: input.now, endedByUserId: input.byUserId } });
-      if (res.count !== 1) return false;
+      if (res.count !== 1) return null;
       // A spot staff ended leaves its season's set, so whoever holds the rest now holds all of it.
-      if (row?.season) await completeSets(tx, row.season, input.now);
-      return true;
+      return row?.season ? completeSets(tx, row.season, input.now) : [];
     });
     await purgeHolds(db, input.now);
     return done;
@@ -358,6 +360,9 @@ export function drops(db: Db) {
   async function settleHunts(tenantId: string, now: Date): Promise<void> {
     const due = await db.dropSeason.findMany({ where: { tenantId, hunt: true, settledAt: null, endsAt: { lte: now } }, orderBy: [{ endsAt: 'asc' }, { id: 'asc' }], take: 20, select: { id: true } });
     for (const { id } of due) {
+      // A claim made in the week's last moment may still be saving. Claims hold the season's lock, so
+      // taking it once waits for them, and the counts below include every claim the week accepted.
+      await db.$transaction((tx) => lockSeason(tx, id));
       const { finders, finds } = await seasonFinds(id);
       const [top] = await crewFinds(id, 1);
       const sets = (await fullSets([id])).get(id) ?? 0;
