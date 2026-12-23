@@ -505,7 +505,8 @@ export function daily(db: Db) {
         await tx.dailyAnswer.update({ where: { id: accept.answerId }, data: { aliases: { push: typed } } });
         answerId = accept.answerId;
       } else if (accept) {
-        await tx.$executeRaw`SELECT 1 FROM daily_prompts WHERE id = ${promptId} FOR UPDATE`;
+        // A lock of its own for the count: the prompt's row is the settle's to lock, after the plays.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`daily-answers:${promptId}`}, 0))`;
         if ((await tx.dailyAnswer.count({ where: { promptId } })) >= contracts.MAX_ANSWERS) return 'full';
         answerId = (await tx.dailyAnswer.create({ data: { promptId, label: accept.label, aliases: accept.label === typed ? [] : [typed] }, select: { id: true } })).id;
       }
