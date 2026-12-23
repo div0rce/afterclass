@@ -180,13 +180,20 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
   );
 }
 
+/** The settled card's small line: who the reader beat, on which day when it was not yesterday; else the day's line or the place. */
+export function settledSub(card: feed.SettledCard, rare: boolean): string {
+  const friends = friendsLine(card);
+  if (friends) return card.yesterday ? friends : `${friends} ${whenLine(card)}`;
+  return rare ? settledLine(card) : placeLine(card);
+}
+
 /**
  * Yesterday's game on the full count: the score is the art. The line is what made it the reader's
  * own (their rarest answer), the small line is who they beat; the place rides on the scene.
  */
 function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
   const rare = rareLine(card);
-  const sub = friendsLine(card) || (rare ? settledLine(card) : placeLine(card));
+  const sub = settledSub(card, rare !== '');
   return (
     <Card
       room="daily"
