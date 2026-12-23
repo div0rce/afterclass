@@ -9,7 +9,7 @@ describe('userMenuItems', () => {
     expect(items.map((i) => i.key)).toEqual(['profile', 'friends', 'guilds', 'shop', 'settings', 'signout']);
     expect(items[0]).toMatchObject({ label: 'Profile', href: '/u/mira7' });
     expect(items[1]).toMatchObject({ label: 'Friends', href: '/friends' });
-    expect(items[2]).toMatchObject({ label: 'Guilds', href: '/guilds' });
+    expect(items[2]).toMatchObject({ label: 'Crews', href: '/guilds' });
     expect(items[4]).toMatchObject({ label: 'Settings', href: '/settings' });
     const signout = items.at(-1);
     expect(signout).toMatchObject({ label: 'Sign out', separated: true, destructive: true });

@@ -278,12 +278,12 @@ try {
 
   // ---- Guilds: start one, invite a friend, its Progress -------------------------------------------------
   await go(page, `${WEB}/guilds`);
-  await page.getByRole('button', { name: 'Start a guild' }).first().click();
+  await page.getByRole('button', { name: 'Start a crew' }).first().click();
   const sheet = page.locator('dialog[open]');
   await sheet.getByLabel('Name').fill(`Night ${run}`);
   await sheet.getByLabel('Tag').fill(run.slice(-5).toUpperCase());
   await shots(page, 'guild-new');
-  await sheet.getByRole('button', { name: 'Start the guild' }).click();
+  await sheet.getByRole('button', { name: 'Start the crew' }).click();
   await page.waitForURL(/\/guilds\/[^/]+$/);
   const guildUrl = page.url();
   check('a guild starts and opens its page', true, guildUrl);
@@ -297,7 +297,7 @@ try {
   check('Progress shows the weekly challenge and the streak', progressText.includes('challenge') && /Streak/.test(progressText));
   await shots(page, 'guild');
   await page.locator('.ac-crest-actions .ac-more').click();
-  await page.getByRole('button', { name: 'Edit guild' }).click();
+  await page.getByRole('button', { name: 'Edit crew' }).click();
   await page.getByRole('button', { name: 'Design the emblem' }).click();
   const locked = await page.locator('dialog[open] .ac-pick--locked .ac-pick-lock').allInnerTexts();
   check('locked emblem colors show the level that unlocks them', locked.length > 0 && locked.every((l) => /^L\d+$/.test(l.trim())), locked.join(' '));
@@ -377,7 +377,7 @@ try {
   // ---- The staff desk and its rooms ------------------------------------------------------------------------
   await go(staff, `${WEB}/admin`);
   const doors = await staff.locator('.ad-door').allInnerTexts();
-  check('the desk has its rooms, Guilds and the Quad rules door among them', doors.some((d) => d.includes('Guilds')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
+  check('the desk has its rooms, Crews and the Quad rules door among them', doors.some((d) => d.includes('Crews')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
   await shots(staff, 'desk');
   for (const room of ['reports', 'guilds', 'events', 'tickets', 'scores', 'schools', 'texts', 'activity']) {
     await go(staff, `${WEB}/admin/${room}`);

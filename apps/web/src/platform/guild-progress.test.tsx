@@ -45,12 +45,12 @@ describe('guild progress', () => {
   it('shows colors above the guild level as locked, with the level that unlocks them', () => {
     const emblem = { shape: 'shield', fg: '#f7f4ea', bg: '#0fa697', pattern: 'stripes' } as const;
     const low = renderToStaticMarkup(<EmblemPicker value={emblem} onChange={() => undefined} level={1} />);
-    expect(low).toContain('Bronze, unlocks at guild level 3');
-    expect(low).toContain('Royal, unlocks at guild level 5');
+    expect(low).toContain('Bronze, unlocks at crew level 3');
+    expect(low).toContain('Royal, unlocks at crew level 5');
     // Visible on the swatch too, not only in a tooltip a phone never shows.
     expect([...low.matchAll(/L(\d)<\/small>/g)].map((m) => m[1])).toEqual(['3', '3', '5', '5', '3', '3', '5', '5']);
     const mid = renderToStaticMarkup(<EmblemPicker value={emblem} onChange={() => undefined} level={3} />);
     expect(mid).not.toContain('Bronze, unlocks');
-    expect(mid).toContain('Royal, unlocks at guild level 5');
+    expect(mid).toContain('Royal, unlocks at crew level 5');
   });
 });
