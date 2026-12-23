@@ -483,7 +483,8 @@ export function draftProblem(draft: DailyPromptDraft): string | null {
   if (text.length < 8 || text.length > 140) return 'A prompt is 8 to 140 characters.';
   if (!Array.isArray(draft.answers) || draft.answers.length < 2 || draft.answers.length > 400) return 'A prompt lists 2 to 400 answers.';
   const seen = new Map<string, string>();
-  for (const answer of draft.answers) {
+  for (const answer of draft.answers as ReadonlyArray<DailyPromptDraft['answers'][number] | null>) {
+    if (answer === null || typeof answer !== 'object') return 'An answer is { label, aliases }.';
     const label = typeof answer.label === 'string' ? answer.label.trim() : '';
     if (label.length === 0 || label.length > MAX_ANSWER_LENGTH) return `An answer is 1 to ${MAX_ANSWER_LENGTH} characters.`;
     const aliases = answer.aliases ?? [];
@@ -506,6 +507,8 @@ export interface DailyReviewRow {
   readonly typed: string;
   readonly players: number;
   readonly day: string;
+  /** The prompt's listed answers, to add the typed one to as another spelling. */
+  readonly answers: ReadonlyArray<{ readonly id: string; readonly label: string }>;
 }
 
 /** How deep the approved bank is: days of play left at the current rate, by the scarcer kind. */

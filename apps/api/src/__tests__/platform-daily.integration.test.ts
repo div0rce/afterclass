@@ -493,6 +493,8 @@ describe('settling at the campus midnight', () => {
     await playDay(ben, ['annex', 'alpha', 'alpha', 'alpha', 'nonsense']);
     const queue = await call<{ reviews: daily.DailyReviewRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews');
     expect(queue.body.reviews.map((r) => [r.typed, r.players, r.prompt])).toEqual([['annex', 2, 'Day 0 prompt 0: name one'], ['nonsense', 1, 'Day 0 prompt 4: name one']]);
+    // Each row carries its prompt's listed answers, to add the typed one to as another spelling.
+    expect(queue.body.reviews[0]?.answers.map((a) => a.label)).toEqual(NAMES.map((n) => `${n} station`));
     const promptId = queue.body.reviews[0]?.promptId as string;
     // A player cannot decide a review.
     expect((await call(world, ana, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'annex', label: 'Annex' })).status).toBe(403);
@@ -705,8 +707,11 @@ describe('the entropy check and the proven bank', () => {
     expect(rows[0]?.entropyBits).toBeGreaterThanOrEqual(daily.KEEP_ENTROPY_BITS);
     expect(rows[1]).toMatchObject({ entropyBits: 0, topShare: 1 });
 
-    const list = await call<{ prompts: daily.DailyPromptRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/prompts');
+    const list = await call<{ prompts: daily.DailyPromptRow[]; counts: Record<string, number> }>(world, staff, 'GET', '/api/v1/staff/daily/prompts');
     expect(list.body.prompts.map((p) => p.check)).toEqual(['proven', 'retired', 'thin', 'proven', 'proven']);
+    // The counts are of the whole bank, whatever one list shows: a one-row list still says three are proven.
+    expect(list.body.counts).toEqual({ draft: 0, approved: 1, proven: 3, retired: 1 });
+    expect((await call<{ prompts: unknown[]; counts: Record<string, number> }>(world, staff, 'GET', '/api/v1/staff/daily/prompts?limit=1')).body).toMatchObject({ prompts: { length: 1 }, counts: { proven: 3 } });
     const onlyProven = await call<{ prompts: daily.DailyPromptRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/prompts?status=proven');
     expect(onlyProven.body.prompts.map((p) => p.text)).toEqual(['Day 0 prompt 0: name one', 'Day 0 prompt 3: name one', 'Day 0 prompt 4: name one']);
 

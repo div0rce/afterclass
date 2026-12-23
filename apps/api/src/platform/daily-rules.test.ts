@@ -222,6 +222,10 @@ describe('tickets, squares and the share text', () => {
 });
 
 describe('draftProblem', () => {
+  it('names an answer that is not an answer, and never throws on a list of nothing', () => {
+    expect(daily.draftProblem({ kind: 'fact', text: 'Name a dining hall on campus', answers: [null, null] } as unknown as daily.DailyPromptDraft)).toBe('An answer is { label, aliases }.');
+  });
+
   const ok: daily.DailyPromptDraft = { kind: 'fact', text: 'Name a building on Busch', answers: [{ label: 'Hill Center', aliases: ['hill'] }, { label: 'ARC' }] };
 
   it('accepts a well-formed draft', () => {

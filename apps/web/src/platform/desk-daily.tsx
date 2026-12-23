@@ -21,8 +21,13 @@ interface Bank {
 }
 interface PromptsResponse {
   readonly prompts: readonly daily.DailyPromptRow[];
+  /** The whole bank by status, whatever the list shows of it. */
+  readonly counts: Readonly<Record<daily.PromptStatus, number>>;
   readonly bank: Bank;
 }
+
+/** Most prompts one tab lists. The counts and the saved file cover the whole bank. */
+export const LIST_MOST = 500;
 
 /** Days of prompts the launch asks for before the game is turned on (the plan: 100 prompts, five a day). */
 export const BANK_GOAL_DAYS = 20;
@@ -186,7 +191,7 @@ function NewPrompt({ onMade }: { readonly onMade: () => void }): ReactElement {
   );
 }
 
-function Reviews({ prompts }: { readonly prompts: readonly daily.DailyPromptRow[] }): ReactElement {
+function Reviews(): ReactElement {
   const queue = useApi<{ reviews: readonly daily.DailyReviewRow[] }>('/api/v1/staff/daily/reviews');
   const { busy, said, act } = useAct(queue.reload);
   const [alias, setAlias] = useState<Readonly<Record<string, string>>>({});
@@ -203,7 +208,7 @@ function Reviews({ prompts }: { readonly prompts: readonly daily.DailyPromptRow[
           <ul className="dy-list">
             {rows.map((r) => {
               const key = `${r.promptId}:${r.typed}`;
-              const listed = prompts.find((p) => p.id === r.promptId)?.answers ?? [];
+              const listed = r.answers;
               return (
                 <li key={key} className="dy-review">
                   <p className="dy-typed">
@@ -352,13 +357,18 @@ function BankFile({ proven, onMade }: { readonly proven: number; readonly onMade
 function DailyDesk(): ReactElement {
   const { player } = usePlayer();
   const admin = player?.role === 'admin';
-  const list = useApi<PromptsResponse>('/api/v1/staff/daily/prompts');
+  const [show, setShow] = useState<daily.PromptStatus>('draft');
+  // Each tab asks for its own status, so a long bank of one kind never crowds another out of the list.
+  const list = useApi<PromptsResponse>(`/api/v1/staff/daily/prompts?status=${show}&limit=${LIST_MOST}`);
   const { busy, said, act } = useAct(list.reload);
   const { ask, dialog } = useAsk();
-  const [show, setShow] = useState<daily.PromptStatus>('draft');
-  const data = list.data;
+  // The last answer stays up while another tab loads, so the page does not blink.
+  const [kept, setKept] = useState<PromptsResponse | null>(null);
+  if (list.data && list.data !== kept) setKept(list.data);
+  const data = list.data ?? kept ?? undefined;
+  const turning = list.data === undefined && list.error === '';
   const shown = data?.prompts.filter((p) => p.status === show) ?? [];
-  const count = (s: daily.PromptStatus): number => data?.prompts.filter((p) => p.status === s).length ?? 0;
+  const count = (s: daily.PromptStatus): number => data?.counts[s] ?? 0;
   const setStatus = (p: daily.DailyPromptRow, status: daily.PromptStatus, done: string): unknown => act(p.id, 'POST', `/api/v1/staff/daily/prompts/${seg(p.id)}/status`, { status }, done);
 
   return (
@@ -368,7 +378,7 @@ function DailyDesk(): ReactElement {
           <>
             <BankMeter bank={data.bank} />
             <Section title="Answers to review">
-              <Reviews prompts={data.prompts} />
+              <Reviews />
             </Section>
             <Section title="Prompts">
               <div className="dy-tabs" role="group" aria-label="Show prompts by status">
@@ -384,7 +394,12 @@ function DailyDesk(): ReactElement {
                   {admin ? <BankFile proven={count('proven')} onMade={list.reload} /> : null}
                 </>
               ) : null}
-              {shown.length === 0 ? (
+              {!turning && count(show) > shown.length && shown.length > 0 ? (
+                <p className="ac-hint">
+                  The first {shown.length.toLocaleString('en-US')} of {count(show).toLocaleString('en-US')}.
+                </p>
+              ) : null}
+              {shown.length === 0 && turning ? null : shown.length === 0 ? (
                 <Empty icon="pencil" title={`No ${STATUS_LABEL[show].toLowerCase()} prompts`}>
                   {show === 'draft' ? (admin ? 'Write one below.' : 'An admin writes them.') : show === 'proven' ? 'A prompt lands here when its day passes the check.' : 'Nothing here yet.'}
                 </Empty>

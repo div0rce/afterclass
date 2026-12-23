@@ -55,6 +55,7 @@ describe('a saved bank', () => {
     expect(readBank(JSON.stringify({ prompts: Array(BANK_MOST + 1).fill(prompt) }))).toEqual({ problem: 'A bank file holds at most 5000 prompts.' });
     expect(readBank(JSON.stringify({ prompts: [prompt, { ...prompt, text: 'Hi' }] }))).toEqual({ problem: 'Prompt 2: A prompt is 8 to 140 characters.' });
     expect(readBank(JSON.stringify({ prompts: [prompt, 7] }))).toEqual({ problem: 'Prompt 2: It is not a prompt.' });
+    expect(readBank(JSON.stringify({ prompts: [{ ...prompt, answers: [null, null] }] }))).toEqual({ problem: 'Prompt 1: An answer is { label, aliases }.' });
   });
 });
 

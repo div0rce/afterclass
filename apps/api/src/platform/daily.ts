@@ -453,10 +453,11 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       const q = query(request);
       const status = q['status'];
       if (status !== undefined && !['draft', 'approved', 'proven', 'retired'].includes(status)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'status is draft, approved, proven or retired.');
-      const [rows, bank] = await Promise.all([repo.daily.listPrompts(account.tenantId, (status as rules.PromptStatus | undefined) ?? null, intParam(q['limit'], 200, 1, 500)), repo.daily.bank(account.tenantId)]);
+      const [rows, bank, counts] = await Promise.all([repo.daily.listPrompts(account.tenantId, (status as rules.PromptStatus | undefined) ?? null, intParam(q['limit'], 200, 1, 500)), repo.daily.bank(account.tenantId), repo.daily.statusCounts(account.tenantId)]);
       noStore(reply);
       return reply.send({
         prompts: rows,
+        counts,
         bank: { ...bank, days: rules.daysOfPrompts(bank) },
       });
     });

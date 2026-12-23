@@ -466,7 +466,7 @@ export function daily(db: Db) {
 
   /** Unlisted answers nobody has looked at, most players first. Guests' are left out: only a campus account's answer is worth a person's time. */
   async function reviews(tenantId: string, limit: number): Promise<contracts.DailyReviewRow[]> {
-    return db.$queryRaw<contracts.DailyReviewRow[]>`
+    const rows = await db.$queryRaw<Array<Omit<contracts.DailyReviewRow, 'answers'>>>`
       SELECT p.prompt_id AS "promptId", q.text AS prompt, p.typed, count(DISTINCT r.user_id)::int AS players, to_char(max(r.day), 'YYYY-MM-DD') AS day
       FROM daily_plays p
       JOIN daily_runs r ON r.id = p.run_id AND r.user_id IS NOT NULL
@@ -475,6 +475,15 @@ export function daily(db: Db) {
       GROUP BY p.prompt_id, q.text, p.typed
       ORDER BY players DESC, max(r.day) DESC, p.typed
       LIMIT ${limit}`;
+    const listed = await db.dailyAnswer.findMany({ where: { promptId: { in: [...new Set(rows.map((r) => r.promptId))] } }, orderBy: { createdAt: 'asc' }, select: { id: true, label: true, promptId: true } });
+    return rows.map((r) => ({ ...r, answers: listed.filter((a) => a.promptId === r.promptId).map((a) => ({ id: a.id, label: a.label })) }));
+  }
+
+  /** How many prompts this campus holds in each status: the whole bank, whatever a list shows of it. */
+  async function statusCounts(tenantId: string): Promise<Record<contracts.PromptStatus, number>> {
+    const rows = await db.dailyPrompt.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } });
+    const of = (status: contracts.PromptStatus): number => rows.find((r) => r.status === status)?._count._all ?? 0;
+    return { draft: of('draft'), approved: of('approved'), proven: of('proven'), retired: of('retired') };
   }
 
   /**
@@ -510,7 +519,7 @@ export function daily(db: Db) {
     });
   }
 
-  return { createPrompts, reuse, listPrompts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, standing, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
+  return { createPrompts, reuse, listPrompts, statusCounts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, standing, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
 }
 
 class StartRace extends Error {}
