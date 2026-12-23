@@ -1,6 +1,6 @@
 # ADR-0018: A Break-Aware Release Schedule, and One Alert per Release
 
-- **Status:** **Accepted** · **Date:** 2026-12 · **Deciders:** Product owner (plan approved 2026-12-06, milestone M4) · **Linked docs:** `docs/LIVEOPS.md`, `docs/NOTIFICATIONS.md` §13, `docs/MULTI_TENANCY.md` §12a, `docs/PRIVACY.md`, ADR-0015
+- **Status:** **Accepted**, amended by ADR-0031 (weeks open on Mondays and close on Fridays; a game can run again) · **Date:** 2026-12 · **Deciders:** Product owner (plan approved 2026-12-06, milestone M4) · **Linked docs:** `docs/LIVEOPS.md`, `docs/NOTIFICATIONS.md` §13, `docs/MULTI_TENANCY.md` §12a, `docs/PRIVACY.md`, ADR-0015
 
 ## 1. Context
 

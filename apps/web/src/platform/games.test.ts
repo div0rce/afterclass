@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
-import { dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, withStatus } from './games';
+import { dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, weekSlots, withStatus } from './games';
 import { countdownParts } from './countdown';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
@@ -13,18 +13,32 @@ const at = (iso: string) => Date.parse(iso);
 const DAY = 86_400_000;
 
 describe('loadGames', () => {
-  it('schedules a game a week, skipping the weeks of winter break, each game running one week', () => {
+  it('opens Week 01 at launch and every later week on a Monday at campus midnight, skipping winter break', () => {
     const games = loadGames(env);
-    expect(games.map((g) => [g.id, g.week, g.releaseAt])).toEqual([
-      ['quad', 1, '2026-12-01T22:00:00.000Z'],
-      ['rps', 2, '2026-12-08T22:00:00.000Z'],
-      ['sixdegrees', 3, '2026-12-15T22:00:00.000Z'],
-      ['outbreak', 4, '2026-12-22T22:00:00.000Z'],
-      // Dec 29, Jan 5 and Jan 12 are winter break: skipped, and the lineup waits for spring classes.
-      ['hitman', 5, '2027-01-19T22:00:00.000Z'],
-      ['button', 6, '2027-01-26T22:00:00.000Z'],
+    expect(games.map((g) => [g.id, g.week, g.releaseAt, g.endsAt])).toEqual([
+      // Launch is a Tuesday at 5 pm; the week closes when Friday ends on campus (05:00Z is midnight in New York).
+      ['quad', 1, '2026-12-01T22:00:00.000Z', '2026-12-05T05:00:00.000Z'],
+      ['rps', 2, '2026-12-07T05:00:00.000Z', '2026-12-12T05:00:00.000Z'],
+      ['bracket', 3, '2026-12-14T05:00:00.000Z', '2026-12-19T05:00:00.000Z'],
+      // Week 4 (Dec 21) is the re-run week. Dec 28 to Jan 18 are winter break: skipped, and the lineup waits.
+      ['hunt', 5, '2027-01-25T05:00:00.000Z', '2027-01-30T05:00:00.000Z'],
     ]);
-    games.forEach((g) => expect(at(g.endsAt!) - at(g.releaseAt!)).toBe(7 * DAY));
+  });
+
+  it('follows the spring plan from a Jan 19 launch: Jan 25, Feb 1, Feb 8, Feb 15, and no week in spring recess', () => {
+    const day = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: RUTGERS_NB_2026_27.timeZone }).format(new Date(ms));
+    const slots = weekSlots(at('2027-01-19T05:00:00Z'), 9);
+    expect(slots.map((s) => day(s.startsAt))).toEqual(['2027-01-19', '2027-01-25', '2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22', '2027-03-01', '2027-03-08', '2027-03-22']);
+    // Every week closes as its Friday ends: the last day in it is a Friday.
+    for (const s of slots) expect(new Date(s.endsAt - 1).toLocaleDateString('en-US', { timeZone: RUTGERS_NB_2026_27.timeZone, weekday: 'long' })).toBe('Friday');
+  });
+
+  it('runs a launch on a weekend through the following Friday, and starts Week 02 the Monday after', () => {
+    const day = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: RUTGERS_NB_2026_27.timeZone }).format(new Date(ms));
+    for (const launch of ['2027-01-23T17:00:00Z', '2027-01-24T17:00:00Z']) {
+      const [one, two] = weekSlots(at(launch), 2);
+      expect([day(one!.endsAt - 1), day(two!.startsAt)]).toEqual(['2027-01-29', '2027-02-01']);
+    }
   });
 
   it('puts no release inside the Rutgers winter break', () => {
@@ -35,9 +49,23 @@ describe('loadGames', () => {
     const localDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: RUTGERS_NB_2026_27.timeZone }).format(new Date(iso));
     // Every Week 01 a Tuesday from Nov to Jan, so each lands a different set of weeks on the break.
     for (let week1 = at('2026-11-03T22:00:00Z'); week1 <= at('2027-01-12T22:00:00Z'); week1 += 7 * DAY) {
-      const days = loadGames({ ...env, AFTERCLASS_WEEK1_AT: new Date(week1).toISOString() }).map((g) => localDay(g.releaseAt!));
+      // Week 01 is wherever the operator put it; every week after it is the schedule's own.
+      const days = loadWeeks({ ...env, AFTERCLASS_WEEK1_AT: new Date(week1).toISOString() }).slice(1).map((w) => localDay(w.startsAt!));
       for (const day of days) expect(day > lastFinal && day < spring.startsOn, `${day} is in winter break`).toBe(false);
     }
+  });
+
+  it('keeps a re-run week open until an operator names its game, and takes only a registered weekly game', () => {
+    expect(loadWeeks(env).map((w) => [w.week, w.gameId, w.rerun])).toEqual([[1, 'quad', false], [2, 'rps', false], [3, 'bracket', false], [4, null, true], [5, 'hunt', false]]);
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ schedule: { 4: 'rps', 6: 'quad', 7: 'daily', 8: 'nope', 3: 'quad' } }));
+    const weeks = loadWeeks({ ...env, AFTERCLASS_GAMES_FILE: file });
+    // Week 3 stays the bracket's own; the daily game and an unknown id fill nothing.
+    expect(weeks.map((w) => [w.week, w.gameId, w.rerun])).toEqual([[1, 'quad', false], [2, 'rps', false], [3, 'bracket', false], [4, 'rps', true], [5, 'hunt', false], [6, 'quad', true]]);
+    const rps = loadGames({ ...env, AFTERCLASS_GAMES_FILE: file }).find((g) => g.id === 'rps')!;
+    expect(rps.runs.map((r) => [r.week, r.releaseAt])).toEqual([[2, '2026-12-07T05:00:00.000Z'], [4, '2026-12-21T05:00:00.000Z']]);
+    // The schedule entry is not a game: the registry is as long as it was.
+    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: file })).toHaveLength(4);
   });
 
   it('enables only Quad by default', () => {
@@ -45,7 +73,7 @@ describe('loadGames', () => {
   });
 
   it('puts each game on its own subdomain of the platform host', () => {
-    expect(loadGames(env).map((g) => g.url)).toContain('https://sixdegrees.afterclass.lol');
+    expect(loadGames(env).map((g) => g.url)).toContain('https://quad.afterclass.lol');
   });
 
   it('links a game played on the platform root (RPS) to its page there, not a subdomain', () => {
@@ -83,11 +111,12 @@ describe('loadGames', () => {
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
     writeFileSync(file, JSON.stringify({ rps: { releaseAt: '2026-12-09T22:00:00Z', enabled: true } }));
     const rps = loadGames({ ...env, AFTERCLASS_GAMES_FILE: file }).find((g) => g.id === 'rps')!;
-    expect(rps).toMatchObject({ releaseAt: '2026-12-09T22:00:00.000Z', endsAt: '2026-12-16T22:00:00.000Z', enabled: true });
+    // A pinned start with no pinned end runs five days, as a Monday to Friday week does.
+    expect(rps).toMatchObject({ releaseAt: '2026-12-09T22:00:00.000Z', endsAt: '2026-12-14T22:00:00.000Z', enabled: true });
   });
 
   it('ignores an unreadable games file', () => {
-    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: '/nonexistent/games.json' })).toHaveLength(6);
+    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: '/nonexistent/games.json' })).toHaveLength(4);
   });
 
   it('does not offer a game that no active campus lists', () => {
@@ -113,10 +142,10 @@ describe('withStatus / lineup', () => {
   });
 
   it('never makes a disabled game playable, even after its release date', () => {
-    const later = at(WEEK1) + 20 * DAY; // past RPS and Six Degrees release dates
+    const later = at(WEEK1) + 20 * DAY; // past the RPS and bracket release dates
     const byId = Object.fromEntries(withStatus(loadGames(env), later).map((g) => [g.id, g]));
     expect(byId['rps']).toMatchObject({ status: 'upcoming', playable: false });
-    expect(byId['sixdegrees']).toMatchObject({ status: 'upcoming', playable: false });
+    expect(byId['bracket']).toMatchObject({ status: 'upcoming', playable: false });
     expect(byId['quad']).toMatchObject({ status: 'ended', playable: true });
   });
 
@@ -130,12 +159,38 @@ describe('withStatus / lineup', () => {
     const games = loadGames(env).map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g));
     const l = lineup(games, at(WEEK1) + 7 * DAY + 1);
     expect(l.featured?.id).toBe('rps');
-    expect(l.next?.id).toBe('sixdegrees');
+    expect(l.next?.id).toBe('bracket');
   });
 
   it('skips a delayed (disabled, past-date) game when picking the next release', () => {
     const l = lineup(loadGames(env), at(WEEK1) + 8 * DAY); // Dec 9: RPS date passed but RPS still disabled
-    expect(l.next?.id).toBe('sixdegrees');
+    expect(l.next?.id).toBe('bracket');
+  });
+
+  it('is live again in a re-run week and ended between its weeks, playable throughout', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ schedule: { 4: 'quad' } }));
+    const games = loadGames({ ...env, AFTERCLASS_GAMES_FILE: file });
+    const quadAt = (iso: string) => withStatus(games, at(iso)).find((g) => g.id === 'quad')!;
+    expect(quadAt('2026-12-03T12:00:00Z')).toMatchObject({ status: 'live', playable: true, run: { week: 1 } });
+    // The Saturday after week 1: over, still open, and week 4 is the one ahead.
+    expect(quadAt('2026-12-05T12:00:00Z')).toMatchObject({ status: 'ended', playable: true, run: { week: 4 } });
+    expect(quadAt('2026-12-22T12:00:00Z')).toMatchObject({ status: 'live', playable: true, run: { week: 4 } });
+    expect(quadAt('2026-12-27T12:00:00Z')).toMatchObject({ status: 'ended', playable: true, run: null });
+  });
+
+  it('lists the weeks ahead soonest first, four at most, and the games already played latest first', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ rps: { enabled: true }, bracket: { enabled: true }, schedule: { 4: 'rps', 6: 'quad', 7: 'rps', 8: 'quad', 9: 'rps' } }));
+    const e = { ...env, AFTERCLASS_GAMES_FILE: file };
+    const early = lineup(loadGames(e), at('2026-12-02T12:00:00Z'), loadWeeks(e));
+    expect(early.coming.map((w) => [w.week, w.game?.id, w.rerun])).toEqual([[2, 'rps', false], [3, 'bracket', false], [4, 'rps', true], [5, 'hunt', false]]);
+    expect(early.past).toEqual([]);
+    // Tuesday of week 4: RPS is back and featured, the bracket and Quad are behind it, the bracket more recently.
+    const later = lineup(loadGames(e), at('2026-12-22T12:00:00Z'), loadWeeks(e));
+    expect(later.featured?.id).toBe('rps');
+    expect(later.past.map((g) => g.id)).toEqual(['bracket', 'quad']);
+    expect(later.coming.map((w) => w.week)).toEqual([5, 6, 7, 8]);
   });
 
   it('honors an archived override', () => {
@@ -160,6 +215,12 @@ describe('before launch is set', () => {
     expect(l.featured?.id).toBe('quad');
     expect(l.games.filter((g) => g.playable).map((g) => g.id)).toEqual(['quad']);
     expect(l.games.filter(isEarlyAccess).map((g) => g.id)).toEqual(['quad']);
+  });
+
+  it('names the weeks ahead by number, with no date, and calls nothing played', () => {
+    const l = lineup(games, at(WEEK1) + DAY, loadWeeks({ AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' }));
+    expect(l.coming.map((w) => [w.week, w.startsAt])).toEqual([[2, null], [3, null], [4, null], [5, null]]);
+    expect(l.past).toEqual([]);
   });
 
   it('turns early access into a normal release once launch is set', () => {
