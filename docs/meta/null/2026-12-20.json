@@ -1335,6 +1335,10 @@
         ],
         "modules": [
           "makeFeedRoutes"
+        ],
+        "metadata": [
+          "(platform)/feed/opengraph-image.tsx",
+          "(platform)/feed/twitter-image.tsx"
         ]
       },
       "deployed": null
