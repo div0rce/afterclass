@@ -89,7 +89,7 @@ There is no write endpoint for a score. Responses carry usernames and cosmetics 
 | --- | --- |
 | `pixel_events` | The truth for Quad. Never read by a board request |
 | `game_days` | One row per player, game and UTC day with that day's points. Written by `recordPlay`. Read by everything that is not a weekly board: events, the rivalry, tickets, day-N return |
-| `campus_days` | The same tally keyed on the **campus's** day, written in the same statement. The weekly boards read this one (`campus: true` on the window), so the week turns at the campus's Monday midnight. Migration `20270106090000_launch_details`, additive, backfilled from `game_days` |
+| `campus_days` | The same tally keyed on the **campus's** day, written in the same statement. The weekly boards read this one (`campus: true` on the window), so the week turns at the campus's Monday midnight. Migration `20270114090000_launch_details`, additive, backfilled from `game_days` |
 | `game_participation` | One row per player, game and instance. `score` is the season tally, added in migration `20261207090000_scores` and backfilled from `pixel_events` |
 | `pixels` | The current canvas; `quad.standing` groups it by owner |
 | `leaderboard_exclusions` | Staff removals; gains `lifted_by_user_id` and `lift_reason` |
