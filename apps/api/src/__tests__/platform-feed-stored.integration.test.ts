@@ -133,7 +133,12 @@ describe("the reader's crew on the week's board", () => {
     await give(owner, 100);
     expect((await call(world, owner, 'POST', '/api/v1/guilds', { name, tag })).status).toBe(201);
   };
-  const play = (p: Player, score: number) => prisma.gameDay.create({ data: { userId: p.userId, gameId: 'quad', day: new Date('2027-01-19T00:00:00.000Z'), tenantId: TENANT_ID, score } });
+  // Both day tallies, as a play writes them: the crew standing reads the campus one.
+  const play = async (p: Player, score: number) => {
+    const data = { userId: p.userId, gameId: 'quad', day: new Date('2027-01-19T00:00:00.000Z'), tenantId: TENANT_ID, score };
+    await prisma.gameDay.create({ data });
+    await prisma.campusDay.create({ data });
+  };
 
   it('says where it stands among the crews that scored, and nothing when it has no score', async () => {
     await found(ana, 'Night Owls', 'OWL');
