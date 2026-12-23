@@ -56,6 +56,8 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
   // but the first is ahead: Week 1 is the game already in early access.
   const coming = weeks
     .filter((w) => (w.startsAt === null ? w.week > 1 : Date.parse(w.startsAt) > now))
+    // A pinned date can move a week past the one after it: the soonest opening comes first.
+    .sort((a, b) => (a.startsAt === null || b.startsAt === null ? a.week - b.week : Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.week - b.week))
     .slice(0, WEEKS_AHEAD)
     .map((w): ComingWeek => ({ week: w.week, startsAt: w.startsAt, game: w.gameId ? byId.get(w.gameId) ?? null : null, rerun: w.rerun }));
   const past = scheduled

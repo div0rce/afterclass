@@ -212,6 +212,16 @@ describe('withStatus / lineup', () => {
     expect(lineup(loadGames(e), at('2026-12-08T12:00:00Z'), loadWeeks(e)).coming[0]).toMatchObject({ week: 2, startsAt: '2026-12-09T05:00:00.000Z' });
   });
 
+  it('lists a week moved past the next one after it, and never brings a game back before its first week', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ rps: { enabled: true, releaseAt: '2026-12-16T05:00:00.000Z' }, schedule: { 4: 'hunt' } }));
+    const e = { ...env, AFTERCLASS_GAMES_FILE: file };
+    const l = lineup(loadGames(e), at('2026-12-02T12:00:00Z'), loadWeeks(e));
+    expect(l.coming.map((w) => w.week)).toEqual([3, 2, 4, 5]);
+    // The Hunt first runs in week 5, so week 4 stays a re-run week with no game named.
+    expect(l.coming[2]).toMatchObject({ week: 4, game: null, rerun: true });
+  });
+
   it('honors an archived override', () => {
     const games = loadGames(env).map((g) => (g.id === 'quad' ? { ...g, status: 'archived' as const } : g));
     expect(withStatus(games, at(WEEK1) + DAY)[0]).toMatchObject({ status: 'archived', playable: false });

@@ -142,8 +142,9 @@ function scheduleOverrides(env: Env): ReadonlyMap<number, string> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [key, id] of Object.entries(raw as Record<string, unknown>)) {
     const week = Number(key);
-    // Only a registered weekly game can run; a typo leaves the week unfilled rather than broken.
-    if (Number.isInteger(week) && week >= 1 && week <= 52 && typeof id === 'string' && WEEKLY_GAMES.some((g) => g.id === id)) out.set(week, id);
+    // Only a registered weekly game can run, and only after its own first week: a game cannot come
+    // back before it has come out. A typo leaves the week unfilled rather than broken.
+    if (Number.isInteger(week) && week >= 1 && week <= 52 && typeof id === 'string' && WEEKLY_GAMES.some((g) => g.id === id && g.week < week)) out.set(week, id);
   }
   return out;
 }
