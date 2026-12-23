@@ -21,6 +21,11 @@ export interface Payments {
    * `starter`, `season` and `drop:<item id>`. A product with no price here is not on sale.
    */
   readonly prices?: Readonly<Record<string, string>>;
+  /**
+   * How sales tax is handled on a shop's invoice, `STRIPE_SPONSOR_INVOICE_TAX` (`none` or `stripe`).
+   * It has no default: unset, no shop can be invoiced (docs/SPONSORS.md §12.4).
+   */
+  readonly sponsorTax?: 'none' | 'stripe';
 }
 
 export interface Platform {

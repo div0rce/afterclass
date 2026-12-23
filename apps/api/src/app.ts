@@ -64,6 +64,7 @@ import { makeDropsRoutes } from './platform/drops.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
+import { makeFeedSponsorRoutes, sweepSponsorShows } from './platform/feed-sponsor.js';
 import { makeQuickRoutes, sweepQuick } from './platform/quick.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
@@ -323,6 +324,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeFeedMixRoutes(platform));
     await app.register(makeFeedNoteRoutes(platform));
     await app.register(makeTimelapseRoutes(platform));
+    await app.register(makeFeedSponsorRoutes(platform));
     await app.register(makeQuickRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
@@ -335,6 +337,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await purgeCoupons(events);
       await sweepDecisions(events);
       await sweepFeed(events);
+      await sweepSponsorShows(events);
       await sweepQuick(events);
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.

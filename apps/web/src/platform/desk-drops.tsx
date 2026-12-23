@@ -52,10 +52,11 @@ function Sticker({ drop, origin }: { readonly drop: drops.StaffDropRow; readonly
   );
 }
 
-function NewDrop({ items, onMade }: { readonly items: readonly drops.DropItem[]; readonly onMade: () => void }): ReactElement {
+function NewDrop({ items, shops, onMade }: { readonly items: readonly drops.DropItem[]; readonly shops: drops.StaffDropsResponse['shops']; readonly onMade: () => void }): ReactElement {
   const [name, setName] = useState('');
   const [place, setPlace] = useState('');
   const [itemId, setItemId] = useState('');
+  const [shopId, setShopId] = useState('');
   const [startsAt, setStartsAt] = useState(() => toField(new Date()));
   const [endsAt, setEndsAt] = useState(() => toField(new Date(Date.now() + 7 * 86_400_000)));
   const [error, setError] = useState('');
@@ -68,7 +69,7 @@ function NewDrop({ items, onMade }: { readonly items: readonly drops.DropItem[];
         e.preventDefault();
         setBusy(true);
         setError('');
-        const body: drops.NewDropCommand = { name, place, itemId, startsAt: toIso(startsAt), endsAt: toIso(endsAt) };
+        const body: drops.NewDropCommand = { name, place, itemId, startsAt: toIso(startsAt), endsAt: toIso(endsAt), ...(shopId ? { sponsorId: shopId } : {}) };
         void api('POST', '/api/v1/staff/drops', body).then((res) => {
           setBusy(false);
           if (!res.ok) return setError(res.message);
@@ -101,6 +102,19 @@ function NewDrop({ items, onMade }: { readonly items: readonly drops.DropItem[];
         <div className="dd-picked" aria-hidden="true">
           <ItemArt art={picked.art} />
         </div>
+      ) : null}
+      {shops.length > 0 ? (
+        <label className="ac-field">
+          <span>Shop it sits in (its visits go on the shop&apos;s report)</span>
+          <select className="ac-input" value={shopId} onChange={(e) => setShopId(e.target.value)}>
+            <option value="">No shop</option>
+            {shops.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
       ) : null}
       <label className="ac-field">
         <span>Opens</span>
@@ -172,6 +186,7 @@ function DropsDesk(): ReactElement {
                         </p>
                         <p className="dd-where">
                           {d.item.name} · {d.place}
+                          {d.shop ? ` · ${d.shop.name}` : ''}
                         </p>
                         <p className="dd-when">{windowLine(d.startsAt, d.endsAt)}</p>
                         <div className="ac-actions">
@@ -208,7 +223,7 @@ function DropsDesk(): ReactElement {
             </Section>
             {admin ? (
               <Section title="New code">
-                {data.items.length === 0 ? <p className="ac-hint">There is no earned-only collectible to give yet. Add one to the catalog first.</p> : <NewDrop items={data.items} onMade={list.reload} />}
+                {data.items.length === 0 ? <p className="ac-hint">There is no earned-only collectible to give yet. Add one to the catalog first.</p> : <NewDrop items={data.items} shops={data.shops} onMade={list.reload} />}
               </Section>
             ) : null}
             {sheet ? (
