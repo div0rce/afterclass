@@ -36,12 +36,11 @@ export function callLine(card: Pick<feed.CallMixCard, 'sides'>, picked: string):
 
 /** A number that runs up to its value once it is shown. With reduced motion it is just there. */
 function CountUp({ to }: { readonly to: number }): ReactElement {
-  const [shown, setShown] = useState(0);
+  // Drawn only after a tap, so the browser is there to ask.
+  const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [shown, setShown] = useState(still ? to : 0);
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setShown(to);
-      return;
-    }
+    if (still) return;
     const start = performance.now();
     let frame = 0;
     const step = (now: number): void => {
@@ -51,8 +50,8 @@ function CountUp({ to }: { readonly to: number }): ReactElement {
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [to]);
-  return <>{n(shown)}</>;
+  }, [to, still]);
+  return <>{n(still ? to : shown)}</>;
 }
 
 /** The two answers as two blocks on the counter. Each is the key that calls it. */

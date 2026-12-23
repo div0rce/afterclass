@@ -6,7 +6,7 @@
 // The reel moves on by itself a moment after a card is played, unless the reader has turned that off.
 import './feed-fx.css';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { feel, setPref, usePref } from './feed-juice';
+import { feel, pref, setPref, usePref } from './feed-juice';
 import { Sprite } from './pixels';
 
 /** The marks a run is counted toward. Past the last, every tenth. */
@@ -96,36 +96,33 @@ export function useAdvance(card: RefObject<HTMLElement | null>): { readonly go: 
   const auto = usePref('auto');
   const [going, setGoing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const stop = useCallback((): void => {
-    clearTimeout(timer.current);
-    setGoing(false);
-  }, []);
-  const go = useCallback((): void => {
+  const go = (): void => {
     const el = card.current;
     if (!el || !auto || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     clearTimeout(timer.current);
     setGoing(true);
     timer.current = setTimeout(() => {
       setGoing(false);
-      if (card.current && resting(card.current)) next();
+      // The switch may have been turned off, or the reel turned by hand, while the line ran.
+      if (pref('auto') && card.current && resting(card.current)) next();
     }, AUTO_MS);
-  }, [auto, card, next, resting]);
+  };
   useEffect(() => {
     const el = card.current;
     if (!going || !el) return;
     // The touch that played the card is over by now; any touch after it means "wait".
-    const wait = (): void => stop();
+    const wait = (): void => {
+      clearTimeout(timer.current);
+      setGoing(false);
+    };
     const arm = setTimeout(() => el.addEventListener('pointerdown', wait), 120);
     return () => {
       clearTimeout(arm);
       el.removeEventListener('pointerdown', wait);
     };
-  }, [going, card, stop]);
+  }, [going, card]);
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    if (!auto) stop();
-  }, [auto, stop]);
-  return { go, going };
+  return { go, going: going && auto };
 }
 
 /** The line that fills while the reel waits to move on. */

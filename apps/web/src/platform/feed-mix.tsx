@@ -135,7 +135,7 @@ function Slot({ card, room, word, scene, sceneRead = false, people, onLess, styl
       seen.disconnect();
       clearTimeout(timer);
     };
-  }, [card.id]);
+  }, [card.id, ref]);
   // A tap on the card's own thing (anything inside `data-done`) is what "done" means.
   const tapped = (event: MouseEvent<HTMLElement>): void => {
     if (!(event.target instanceof Element) || !event.target.closest('[data-done]')) return;
