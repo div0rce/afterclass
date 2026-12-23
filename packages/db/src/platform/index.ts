@@ -106,6 +106,6 @@ export type {
   DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
   TextSwitches, TextVerdict, VerificationCheck, VerificationStart,
 } from './texts.js';
-export type { DropRow, DropsRepository, NewDrop } from './drops.js';
+export type { CrewFinds, DropRow, DropsRepository, NewDrop, NewSeason, SeasonRow } from './drops.js';
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';

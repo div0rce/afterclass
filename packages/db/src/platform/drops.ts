@@ -1,9 +1,10 @@
-// @quad/db — drops (docs/DROPS.md): the codes staff make, and one claim per account and drop. Every
+// @quad/db — drops (docs/DROPS.md): the codes and tags staff make, one claim per account and drop, the
+// taps held for a claim, and the seasons that group spots into a set. Every
 // read and write names the campus. A count of claims is a count of people, so load-test accounts are
 // left out of it (docs/TESTING.md "Synthetic accounts").
 import { Prisma } from '../generated/prisma/client.js';
 import { grantItem } from './economy.js';
-import { realPlayer, type Db } from './shared.js';
+import { realPlayer, type Db, type Tx } from './shared.js';
 
 export interface DropRow {
   readonly id: string;
@@ -16,6 +17,41 @@ export interface DropRow {
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly endedAt: Date | null;
+  readonly kind: string;
+  readonly seasonId: string | null;
+  readonly rareItemId: string | null;
+  readonly rareOneIn: number | null;
+  /** The highest tap counter taken from this drop's tag. 0 before its first tap. */
+  readonly tagCounter: number;
+}
+
+export interface SeasonRow {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly name: string;
+  readonly bonusItemId: string;
+  readonly hunt: boolean;
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+  readonly settledAt: Date | null;
+  readonly result: unknown;
+}
+
+export interface NewSeason {
+  readonly tenantId: string;
+  readonly name: string;
+  readonly bonusItemId: string;
+  readonly hunt: boolean;
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+  readonly byUserId: string;
+}
+
+export interface CrewFinds {
+  readonly id: string;
+  readonly name: string;
+  readonly tag: string | null;
+  readonly finds: number;
 }
 
 export interface NewDrop {
@@ -28,9 +64,33 @@ export interface NewDrop {
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly byUserId: string;
+  readonly kind?: string;
+  readonly seasonId?: string | null;
+  readonly rareItemId?: string | null;
+  readonly rareOneIn?: number | null;
 }
 
-const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, startsAt: true, endsAt: true, endedAt: true } as const;
+const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, startsAt: true, endsAt: true, endedAt: true, kind: true, seasonId: true, rareItemId: true, rareOneIn: true, tagCounter: true } as const;
+const SEASON = { id: true, tenantId: true, name: true, bonusItemId: true, hunt: true, startsAt: true, endsAt: true, settledAt: true, result: true } as const;
+
+/**
+ * Give the season's bonus to every account (or just `userId`) that now holds the whole set: a claim on
+ * each spot staff have not ended. One row per account and season, so the bonus is given once. Returns
+ * the accounts it was just given to.
+ */
+async function completeSets(tx: Tx, season: { id: string; bonusItemId: string }, now: Date, userId?: string): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ user_id: string }[]>`
+    INSERT INTO drop_set_claims (season_id, user_id, tenant_id, completed_at)
+    SELECT ${season.id}, c.user_id, MIN(c.tenant_id), ${now}
+    FROM drop_claims c JOIN drops d ON d.id = c.drop_id
+    WHERE d.season_id = ${season.id} AND d.ended_by_user_id IS NULL ${userId ? Prisma.sql`AND c.user_id = ${userId}` : Prisma.empty}
+    GROUP BY c.user_id
+    HAVING COUNT(*) = (SELECT COUNT(*) FROM drops o WHERE o.season_id = ${season.id} AND o.ended_by_user_id IS NULL)
+    ON CONFLICT DO NOTHING
+    RETURNING user_id`;
+  for (const r of rows) await grantItem(tx, r.user_id, season.bonusItemId, 'reward', `drop-set:${season.id}`);
+  return rows.map((r) => r.user_id);
+}
 
 export function drops(db: Db) {
   /** Store a new drop. Null when the code is already another drop's (the caller draws a new one). */
@@ -65,30 +125,171 @@ export function drops(db: Db) {
 
   /** End a drop now. False when it is not this campus's or was already ended. */
   async function end(input: { tenantId: string; id: string; byUserId: string; now: Date }): Promise<boolean> {
-    const res = await db.drop.updateMany({ where: { id: input.id, tenantId: input.tenantId, endedAt: null }, data: { endedAt: input.now, endedByUserId: input.byUserId } });
-    return res.count === 1;
+    return db.$transaction(async (tx) => {
+      const res = await tx.drop.updateMany({ where: { id: input.id, tenantId: input.tenantId, endedAt: null }, data: { endedAt: input.now, endedByUserId: input.byUserId } });
+      if (res.count !== 1) return false;
+      // A spot staff ended leaves its season's set, so whoever holds the rest now holds all of it.
+      const row = await tx.drop.findUnique({ where: { id: input.id }, select: { season: { select: { id: true, bonusItemId: true } } } });
+      if (row?.season) await completeSets(tx, row.season, input.now);
+      return true;
+    });
   }
 
   /**
    * Claim a drop for an account: the claim row and the item, in one transaction. `created` is false
    * when the account had claimed it before; the item is granted once either way (an inventory holds
    * one of each item).
+   *
+   * `holdHash` names the tap or rotating code the claim spends: it must be this drop's, unused and
+   * not run out, and it is spent with the claim. Null back means it was not, and nothing was written.
+   * `rare` is the roll, used only when this call makes the claim. `setDone` is true when this claim
+   * finished the season's set and the bonus was given.
    */
-  async function claim(input: { dropId: string; userId: string; tenantId: string; itemId: string; now: Date }): Promise<{ created: boolean; claimedAt: Date }> {
+  async function claim(input: { dropId: string; userId: string; tenantId: string; itemId: string; rareItemId?: string | null; rare?: boolean; holdHash?: string | null; now: Date }): Promise<{ created: boolean; claimedAt: Date; rare: boolean; setDone: boolean } | null> {
     return db.$transaction(async (tx) => {
-      const made = await tx.dropClaim.createMany({ data: [{ dropId: input.dropId, userId: input.userId, tenantId: input.tenantId, claimedAt: input.now }], skipDuplicates: true });
-      await grantItem(tx, input.userId, input.itemId, 'reward', `drop:${input.dropId}`);
-      if (made.count === 1) return { created: true, claimedAt: input.now };
-      const row = await tx.dropClaim.findUniqueOrThrow({ where: { dropId_userId: { dropId: input.dropId, userId: input.userId } }, select: { claimedAt: true } });
-      return { created: false, claimedAt: row.claimedAt };
+      const where = { dropId_userId: { dropId: input.dropId, userId: input.userId } };
+      const had = await tx.dropClaim.findUnique({ where, select: { claimedAt: true, rare: true } });
+      if (!had && input.holdHash !== undefined && input.holdHash !== null) {
+        const spent = await tx.dropHold.updateMany({ where: { tokenHash: input.holdHash, dropId: input.dropId, usedAt: null, expiresAt: { gt: input.now } }, data: { usedAt: input.now, usedByUserId: input.userId } });
+        if (spent.count !== 1) return null;
+      }
+      const rare = had ? had.rare : input.rare === true && !!input.rareItemId;
+      const made = had ? { count: 0 } : await tx.dropClaim.createMany({ data: [{ dropId: input.dropId, userId: input.userId, tenantId: input.tenantId, claimedAt: input.now, rare }], skipDuplicates: true });
+      // Two requests at once: the other one's row is the claim, and its roll stands.
+      const row = made.count === 1 ? { claimedAt: input.now, rare } : await tx.dropClaim.findUniqueOrThrow({ where, select: { claimedAt: true, rare: true } });
+      await grantItem(tx, input.userId, row.rare && input.rareItemId ? input.rareItemId : input.itemId, 'reward', `drop:${input.dropId}`);
+      const drop = await tx.drop.findUnique({ where: { id: input.dropId }, select: { season: { select: { id: true, bonusItemId: true } } } });
+      const setDone = drop?.season ? (await completeSets(tx, drop.season, input.now, input.userId)).length === 1 : false;
+      return { created: made.count === 1, claimedAt: row.claimedAt, rare: row.rare, setDone };
     });
   }
 
-  /** When this account claimed the drop, or null. */
-  async function claimOf(dropId: string, userId: string): Promise<Date | null> {
-    const row = await db.dropClaim.findUnique({ where: { dropId_userId: { dropId, userId } }, select: { claimedAt: true } });
-    return row?.claimedAt ?? null;
+  /** This account's claim of the drop, or null. */
+  const claimOf = (dropId: string, userId: string): Promise<{ claimedAt: Date; rare: boolean } | null> =>
+    db.dropClaim.findUnique({ where: { dropId_userId: { dropId, userId } }, select: { claimedAt: true, rare: true } });
+
+  /**
+   * Take a tag's signed tap: true once per counter value, and only for a counter above every one taken
+   * before, so a link that was already opened (or an older one) is refused. The tag's own id is kept
+   * from the first tap and must match after.
+   */
+  async function takeTap(input: { id: string; uid: string; counter: number }): Promise<boolean> {
+    const res = await db.drop.updateMany({ where: { id: input.id, kind: 'tag', tagCounter: { lt: input.counter }, OR: [{ tagUid: null }, { tagUid: input.uid }] }, data: { tagCounter: input.counter, tagUid: input.uid } });
+    return res.count === 1;
   }
+
+  /** Hold a verified tap or rotating code for a claim. Holds of this drop that ran out a day ago are cleared. */
+  async function hold(input: { dropId: string; tokenHash: string; now: Date; expiresAt: Date }): Promise<void> {
+    await db.dropHold.deleteMany({ where: { dropId: input.dropId, expiresAt: { lt: new Date(input.now.getTime() - 86_400_000) } } });
+    await db.dropHold.create({ data: { dropId: input.dropId, tokenHash: input.tokenHash, createdAt: input.now, expiresAt: input.expiresAt } });
+  }
+
+  /** Whether a hold of this drop can still be spent. */
+  async function holdOpen(dropId: string, tokenHash: string, now: Date): Promise<boolean> {
+    return (await db.dropHold.count({ where: { dropId, tokenHash, usedAt: null, expiresAt: { gt: now } } })) === 1;
+  }
+
+  /** Real accounts whose claim of each drop rolled the rare colour. */
+  async function rareCounts(dropIds: readonly string[]): Promise<Map<string, number>> {
+    if (dropIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<{ drop_id: string; n: number }[]>`
+      SELECT c.drop_id, COUNT(*)::int AS n FROM drop_claims c
+      WHERE c.drop_id IN (${Prisma.join(dropIds)}) AND c.rare AND ${realPlayer('c.user_id')}
+      GROUP BY c.drop_id`;
+    return new Map(rows.map((r) => [r.drop_id, r.n]));
+  }
+
+  // ---- Seasons (docs/DROPS.md §9) ----
+
+  const createSeason = (input: NewSeason): Promise<SeasonRow> => {
+    const { byUserId, ...rest } = input;
+    return db.dropSeason.create({ data: { ...rest, createdByUserId: byUserId }, select: SEASON });
+  };
+
+  const seasonById = (tenantId: string, id: string): Promise<SeasonRow | null> => db.dropSeason.findFirst({ where: { id, tenantId }, select: SEASON });
+
+  const listSeasons = (tenantId: string, limit: number): Promise<SeasonRow[]> => db.dropSeason.findMany({ where: { tenantId }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], take: limit, select: SEASON });
+
+  /** Whether a hunt of this campus overlaps the window: a campus has one hunt at a time. */
+  async function huntOverlaps(tenantId: string, startsAt: Date, endsAt: Date): Promise<boolean> {
+    return (await db.dropSeason.count({ where: { tenantId, hunt: true, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } } })) > 0;
+  }
+
+  /**
+   * The season a campus's page shows: the one open now, else the next to open, else the last that
+   * ended. `hunt` picks among hunts only, or among the other seasons only.
+   */
+  async function seasonNow(tenantId: string, hunt: boolean, now: Date): Promise<SeasonRow | null> {
+    const live = await db.dropSeason.findFirst({ where: { tenantId, hunt, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], select: SEASON });
+    if (live) return live;
+    const next = await db.dropSeason.findFirst({ where: { tenantId, hunt, startsAt: { gt: now } }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }], select: SEASON });
+    return next ?? db.dropSeason.findFirst({ where: { tenantId, hunt, endsAt: { lte: now } }, orderBy: [{ endsAt: 'desc' }, { id: 'asc' }], select: SEASON });
+  }
+
+  /** A season's spots, in the order staff made them. A spot staff ended is not part of the set. */
+  const spots = (seasonId: string): Promise<DropRow[]> => db.drop.findMany({ where: { seasonId, endedByUserId: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: SELECT });
+
+  /** How many spots each season has, ended ones included: what staff may still add to. */
+  async function spotCounts(seasonIds: readonly string[]): Promise<Map<string, number>> {
+    if (seasonIds.length === 0) return new Map();
+    const rows = await db.drop.groupBy({ by: ['seasonId'], where: { seasonId: { in: [...seasonIds] } }, _count: { _all: true } });
+    return new Map(rows.map((r) => [r.seasonId as string, r._count._all]));
+  }
+
+  /** The drops of a season this account has claimed. */
+  async function foundIn(seasonId: string, userId: string): Promise<Set<string>> {
+    const rows = await db.dropClaim.findMany({ where: { userId, drop: { seasonId } }, select: { dropId: true } });
+    return new Set(rows.map((r) => r.dropId));
+  }
+
+  const hasSet = async (seasonId: string, userId: string): Promise<boolean> => (await db.dropSetClaim.count({ where: { seasonId, userId } })) === 1;
+
+  /** Real accounts holding each season's whole set. */
+  async function fullSets(seasonIds: readonly string[]): Promise<Map<string, number>> {
+    if (seasonIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<{ season_id: string; n: number }[]>`
+      SELECT s.season_id, COUNT(*)::int AS n FROM drop_set_claims s
+      WHERE s.season_id IN (${Prisma.join(seasonIds)}) AND ${realPlayer('s.user_id')}
+      GROUP BY s.season_id`;
+    return new Map(rows.map((r) => [r.season_id, r.n]));
+  }
+
+  /** A season's claims by real accounts: how many accounts found a spot, and how many finds in all. */
+  async function seasonFinds(seasonId: string): Promise<{ finders: number; finds: number }> {
+    const [row] = await db.$queryRaw<{ finders: number; finds: number }[]>`
+      SELECT COUNT(DISTINCT c.user_id)::int AS finders, COUNT(*)::int AS finds
+      FROM drop_claims c JOIN drops d ON d.id = c.drop_id
+      WHERE d.season_id = ${seasonId} AND ${realPlayer('c.user_id')}`;
+    return row ?? { finders: 0, finds: 0 };
+  }
+
+  /**
+   * Crews by the finds of their members in a season, most first; between equals, the crew whose last
+   * find came first. A find counts for the crew its finder is in when this is read, so it is read once
+   * at the settle and stored.
+   */
+  async function crewFinds(seasonId: string, limit: number): Promise<CrewFinds[]> {
+    return db.$queryRaw<CrewFinds[]>`
+      SELECT g.id, g.name, g.tag, COUNT(*)::int AS finds
+      FROM drop_claims c
+      JOIN drops d ON d.id = c.drop_id AND d.season_id = ${seasonId}
+      JOIN guild_members gm ON gm.user_id = c.user_id AND gm.tenant_id = c.tenant_id
+      JOIN guilds g ON g.id = gm.guild_id AND g.status = 'active'
+      WHERE ${realPlayer('c.user_id')}
+      GROUP BY g.id, g.name, g.tag
+      ORDER BY finds DESC, MAX(c.claimed_at) ASC, g.id ASC
+      LIMIT ${limit}`;
+  }
+
+  /** Store a season's result. False when it was already settled: the first result stands. */
+  async function settle(seasonId: string, result: Prisma.InputJsonValue, now: Date): Promise<boolean> {
+    const res = await db.dropSeason.updateMany({ where: { id: seasonId, settledAt: null }, data: { settledAt: now, result } });
+    return res.count === 1;
+  }
+
+  /** The campus's most recently settled hunt, for the Friday result. */
+  const huntResult = (tenantId: string): Promise<SeasonRow | null> =>
+    db.dropSeason.findFirst({ where: { tenantId, hunt: true, settledAt: { not: null } }, orderBy: [{ settledAt: 'desc' }, { id: 'asc' }], select: SEASON });
 
   /** Real accounts that have claimed each of these drops. A drop nobody claimed is absent. */
   async function claimCounts(dropIds: readonly string[]): Promise<Map<string, number>> {
@@ -100,7 +301,7 @@ export function drops(db: Db) {
     return new Map(rows.map((r) => [r.drop_id, r.n]));
   }
 
-  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts };
+  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, takeTap, hold, holdOpen, rareCounts, createSeason, seasonById, listSeasons, huntOverlaps, seasonNow, spots, spotCounts, foundIn, hasSet, fullSets, seasonFinds, crewFinds, settle, huntResult };
 }
 
 export type DropsRepository = ReturnType<typeof drops>;

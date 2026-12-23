@@ -43,6 +43,7 @@ model Tenant {
   dailyRuns         DailyRun[]
   dailyVotes        DailyVote[]
   drops             Drop[]
+  dropSeasons       DropSeason[]
   feedEvents FeedEvent[]
   feedNotes  FeedNote[]
   feedShows  FeedShow[]
@@ -114,6 +115,8 @@ model User {
   rivalNotices      RivalNotice[]
   sponsorCoupons    SponsorCouponCode[]
   dropClaims        DropClaim[]
+  dropHolds         DropHold[]
+  dropSetClaims     DropSetClaim[]
   feedActs          FeedEvent[]          @relation("feedActor")
   feedMentions      FeedEvent[]          @relation("feedSubject")
   feedPref          FeedPref?
@@ -806,6 +809,8 @@ model Item {
   creator  User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
   owners   InventoryItem[]
   drops    Drop[]
+  rareDrops    Drop[]       @relation("dropRareItem")
+  dropSeasons  DropSeason[] @relation("dropSeasonBonus")
   listings MarketListing[]
 
   @@index([status, kind])
@@ -1930,13 +1935,26 @@ model Drop {
   createdByUserId String    @map("created_by_user_id")
   endedAt         DateTime? @map("ended_at")
   endedByUserId   String?   @map("ended_by_user_id")
+  // How it is reached (docs/DROPS.md §8): code (a printed QR) | tag (an NFC tag that signs each tap) | rotating (a code on a staff phone).
+  kind            String    @default("code")
+  seasonId        String?   @map("season_id")
+  // The rare colour a claim may roll, and its odds (1 in N). Both or neither.
+  rareItemId      String?   @map("rare_item_id")
+  rareOneIn       Int?      @map("rare_one_in")
+  // A tag's own id, kept from its first signed tap, and the highest tap counter the server has taken.
+  tagUid          String?   @map("tag_uid")
+  tagCounter      Int       @default(0) @map("tag_counter")
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item      Item              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  rareItem  Item?             @relation("dropRareItem", fields: [rareItemId], references: [id], onDelete: Restrict)
   placement SponsorPlacement? @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  season    DropSeason?       @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   claims    DropClaim[]
+  holds     DropHold[]
 
   @@index([tenantId, startsAt])
+  @@index([seasonId])
   @@map("drops")
 }
 
@@ -1947,6 +1965,8 @@ model DropClaim {
   userId    String   @map("user_id")
   tenantId  String   @map("tenant_id")
   claimedAt DateTime @map("claimed_at")
+  // The claim rolled the drop's rare colour, and got that item in place of the usual one.
+  rare      Boolean  @default(false)
 
   drop Drop @relation(fields: [dropId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1973,6 +1993,64 @@ model FeedNote {
 
   @@index([tenantId, startsAt, endsAt])
   @@map("feed_notes")
+}
+
+// A verified tap or rotating code, held for fifteen minutes so its holder can sign in and claim
+// (docs/DROPS.md §8). Only the hash of its token is stored. One hold makes one claim.
+model DropHold {
+  id           String    @id @default(cuid())
+  dropId       String    @map("drop_id")
+  tokenHash    String    @unique @map("token_hash")
+  createdAt    DateTime  @map("created_at")
+  expiresAt    DateTime  @map("expires_at")
+  usedAt       DateTime? @map("used_at")
+  usedByUserId String?   @map("used_by_user_id")
+
+  drop   Drop  @relation(fields: [dropId], references: [id], onDelete: Cascade)
+  usedBy User? @relation(fields: [usedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([dropId, expiresAt])
+  @@index([usedByUserId])
+  @@map("drop_holds")
+}
+
+// A season (docs/DROPS.md §9): a set of spots open together, and the item an account gets for
+// finding them all. A hunt is a season that is the week's game; its week is settled once, into `result`.
+model DropSeason {
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  name            String
+  bonusItemId     String    @map("bonus_item_id")
+  hunt            Boolean   @default(false)
+  startsAt        DateTime  @map("starts_at")
+  endsAt          DateTime  @map("ends_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdByUserId String    @map("created_by_user_id")
+  settledAt       DateTime? @map("settled_at")
+  result          Json?
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bonusItem Item           @relation("dropSeasonBonus", fields: [bonusItemId], references: [id], onDelete: Restrict)
+  drops     Drop[]
+  sets      DropSetClaim[]
+
+  @@index([tenantId, startsAt])
+  @@map("drop_seasons")
+}
+
+// One account's full set of a season: written once, with the bonus item, when its last spot is claimed.
+model DropSetClaim {
+  seasonId    String   @map("season_id")
+  userId      String   @map("user_id")
+  tenantId    String   @map("tenant_id")
+  completedAt DateTime @map("completed_at")
+
+  season DropSeason @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([seasonId, userId])
+  @@index([userId])
+  @@map("drop_set_claims")
 }
 
 // The feed (docs/FEED.md): one row per thing that happened that a campus may read about. Append-only.
