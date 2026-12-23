@@ -1335,7 +1335,9 @@
           "arcade"
         ],
         "modules": [
-          "makeFeedRoutes"
+          "makeFeedRoutes",
+          "makeFeedNoteRoutes",
+          "makeTimelapseRoutes"
         ],
         "metadata": [
           "(platform)/feed/opengraph-image.tsx",

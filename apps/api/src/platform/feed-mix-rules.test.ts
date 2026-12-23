@@ -41,6 +41,16 @@ describe('the mix: which kind takes a slot', () => {
     expect(feed.allowedKinds(all, [...nine, ...placed('earlier')]).map((c) => c.kind)).toContain('pixel');
   });
 
+  it('a quick match takes three slots a day, and after that only one nothing else can take', () => {
+    const match = { kind: 'match' as const, item: 'm' };
+    const three = placed('match', 'board', 'match', 'crew', 'earlier', 'match', 'board', 'crew', 'earlier');
+    expect(feed.allowedKinds([...all, match], placed('match', 'board', 'crew', 'earlier')).map((c) => c.kind)).toContain('match');
+    expect(feed.allowedKinds([...all, match], three).map((c) => c.kind)).not.toContain('match');
+    // The filler: with nothing else to show, the match carries the scroll on.
+    expect(feed.allowedKinds([match], three).map((c) => c.kind)).toEqual(['match']);
+    expect(feed.MATCH_A_DAY).toBe(3);
+  });
+
   it('after two cards with nothing to play, the next is a game when one may be shown', () => {
     const before = placed('board', 'crew');
     expect(feed.allowedKinds(all, before).map((c) => c.kind)).toEqual(['pixel']);
