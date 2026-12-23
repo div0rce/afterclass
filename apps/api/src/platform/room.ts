@@ -211,7 +211,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     const pick = await repo.rooms.weekPick({ tenantId, week, lastWeek: contracts.addDays(week, -7), minPieces: rules.WEEK_MIN_PIECES });
     if (!pick) return null;
     const room = await repo.rooms.current(pick.userId);
-    return room && room.id === pick.roomId && room.showcase ? pick : null;
+    return room && room.id === pick.roomId && room.showcase && (await repo.rooms.memberOf(tenantId, pick.userId)) ? pick : null;
   }
 
   /** The caller's own room, opened on first use with the starter set. Null for an account with no username yet. */
@@ -241,15 +241,24 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     return { name: party.name, until: party.until, favor: { id: favor.id, name: favor.name, given } };
   }
 
+  /**
+   * The owner opening their own room, by either address: the room is made on first use, kept if its
+   * day has come, and a party's favor handed over, then shown.
+   */
+  async function openMine(account: { userId: string; tenantId: string }): Promise<rules.RoomView | null> {
+    const room = await mine(account);
+    if (!room) return null;
+    await keepIfDue(room).catch((err: unknown) => platform.warn('a room was not kept', err));
+    return view(room, account, await partyFor(account));
+  }
+
   const noRoom = 'Pick a username first.';
 
   return async (app) => {
     app.get('/api/v1/room', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      const room = await mine(account);
-      if (room) await keepIfDue(room).catch((err: unknown) => platform.warn('a room was not kept', err));
-      const shown = room ? await view(room, account, await partyFor(account)) : null;
+      const shown = await openMine(account);
       if (!shown) return fail(reply, request, 404, 'NOT_FOUND', noRoom);
       noStore(reply);
       return reply.send(shown satisfies rules.RoomResponse);
@@ -264,8 +273,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       if (!found || (!self && (await repo.social.blockedEither(account.userId, found.userId)))) return fail(reply, request, 404, 'NOT_FOUND', 'No player with that username.');
       noStore(reply);
       if (self) {
-        const own = await mine(account);
-        const shown = own ? await view(own, account) : null;
+        const shown = await openMine(account);
         return shown ? reply.send(shown satisfies rules.RoomResponse) : fail(reply, request, 404, 'NOT_FOUND', noRoom);
       }
       const card = (await repo.accounts.cards([found.userId])).get(found.userId);

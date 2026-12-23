@@ -61,6 +61,8 @@ describe('a campus party', () => {
     expect(first.own?.party).toEqual({ name: 'Snow Day', until: '2027-02-14', favor: { id: 'fur_party_snowman', name: 'Indoor Snowman', given: true } });
     expect(first.items.find((i) => i.id === 'fur_party_snowman')).toMatchObject({ how: 'party', from: { name: 'Snow Day', place: '' } });
     expect(first.standing.some((s) => s.itemId === 'fur_party_snowman')).toBe(false); // theirs to place
+    // Opening your own room by its username is the same opening: the favor is given there too.
+    expect(((await visit(cara, 'cara')).body as room.RoomView).own?.party?.favor.given).toBe(true);
     world.clock.now = Date.parse('2027-02-14T20:00:00.000Z');
     const again = (await mine(ana)).body;
     expect(again.own?.party?.favor.given).toBe(false);
@@ -176,6 +178,12 @@ describe('room of the week', () => {
     expect((await visit(ben, 'ana')).status).toBe(404);
     expect((await mine(ben)).body.own?.week).toBeUndefined();
 
+    // An owner suspended at the campus is no longer shown, and a suspended player is never picked.
+    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'suspended' } });
+    expect((await mine(cara)).body.own?.week).toBeUndefined();
+    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'active' } });
+    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ana' } });
+
     // Taken down: the door is the owner's own setting again, at once.
     expect((await showcase(ana, false)).status).toBe(200);
     expect((await visit(cara, 'ana')).body).toMatchObject({ closed: 'friends' });
@@ -186,6 +194,10 @@ describe('room of the week', () => {
     await furnish(ana);
     await furnish(ben);
     await showcase(ana, true);
+    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'suspended' } });
+    expect((await mine(cara)).body.own?.week).toBeUndefined();
+    expect(await prisma.roomWeek.count()).toBe(0);
+    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'active' } });
     await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
     expect((await mine(cara)).body.own?.week).toBeUndefined();
     expect((await showcase(ben, true)).status).toBe(200);

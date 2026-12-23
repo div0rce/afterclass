@@ -316,6 +316,7 @@ export function rooms(db: Db) {
           AND NOT u."isSynthetic"
           AND u."minorSaidAt" IS NULL
           AND u."handleKey" IS NOT NULL
+          AND EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = u.id AND m."tenantId" = ${input.tenantId} AND m.status = 'active')
           AND (SELECT count(*) FROM room_placements p WHERE p.room_id = r.id) >= ${input.minPieces}
         ORDER BY (r.id = (SELECT w.room_id FROM room_weeks w WHERE w.tenant_id = ${input.tenantId} AND w.week = ${input.lastWeek})) ASC, md5(${input.week} || r.id) ASC
         LIMIT 1`;
@@ -324,6 +325,11 @@ export function rooms(db: Db) {
       await tx.roomWeek.create({ data: { tenantId: input.tenantId, week: input.week, roomId: pick.id, userId: pick.user_id } });
       return { roomId: pick.id, userId: pick.user_id };
     });
+  }
+
+  /** Whether a player is still an active member of a campus: a pick made on Monday is not shown once its owner is suspended there. */
+  async function memberOf(tenantId: string, userId: string): Promise<boolean> {
+    return (await db.membership.count({ where: { tenantId, userId, status: 'active', user: { status: 'active' } } })) > 0;
   }
 
   /** Whether a room is this week's room of the week: an ask that never chooses one. */
@@ -348,7 +354,7 @@ export function rooms(db: Db) {
   const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
     db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, isWeekPick, keep, kept, keptRoom, unkept };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;
