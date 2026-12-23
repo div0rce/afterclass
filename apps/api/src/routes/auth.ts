@@ -151,7 +151,8 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
     // Sign out everywhere: every session of this account, on every device.
     app.post('/api/v1/auth/signout-all', async (request, reply) => {
       if (!request.account) return err(reply, request, 401, 'UNAUTHENTICATED', 'Not signed in.');
-      await opts.onSignOutEverywhere?.(request.account.userId);
+      // Signing out never waits on, or fails with, anything else that leaves with the sessions.
+      await opts.onSignOutEverywhere?.(request.account.userId).catch((cause: unknown) => request.log.warn({ err: cause }, 'cleanup on sign out everywhere failed'));
       await sessions.revokeAllForUser(request.account.userId);
       clearSessionCookies(reply, request);
       return reply.status(200).send({ status: 'signed-out' });
