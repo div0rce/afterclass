@@ -235,7 +235,7 @@ Projections are derived read models, all **rebuildable** from `pixel_events` (`D
 
 - **Current canvas projection (`pixels`)**: exactly **one row per `(canvas, x, y)`** (`DB-INV-10`), upserted on each placement; serves fast hover/snapshot reads. PK on `(canvas_id, x, y)`.
 - **User/profile stats (`user_stats`)**: per-user counters (placed, surviving, streak, favorite color) per term and lifetime; updated incrementally as events append, rebuildable on demand.
-- **Scoreboards**: no table of their own. Each board is one grouped read over `game_days` (per player, game and day) and `game_participation` (per player, game and season), which the placement path maintains and `scripts/recount-game-days.mjs` rebuilds from `pixel_events` (`LEADERBOARDS.md`).
+- **Scoreboards**: no table of their own. Each board is one grouped read over `game_days` (per player, game and UTC day; weekly boards read its twin `campus_days`, keyed on the campus's own day) and `game_participation` (per player, game and season), which the placement path maintains and `scripts/recount-game-days.mjs` rebuilds from `pixel_events` (`LEADERBOARDS.md`).
 - **Heatmap/analytics (`analytics_aggregates`)**: bucketed aggregates (contested areas, hourly activity, color usage, density).
 
 Projections may be **maintained incrementally** in the placement transaction (for the hot `pixels` read model) or **recomputed by jobs** (for heavier analytics/leaderboards), the split is a performance choice; correctness rests on rebuildability.
@@ -271,7 +271,7 @@ Indexes are designed around the real query shapes (all tenant-scoped indexes lea
 | **Current pixel lookup** (hover/snapshot) | PK on `pixels(canvas_id, x, y)` |
 | **Pixel history** (per-cell story) | `pixel_events(canvas_id, x, y, seq)` |
 | **Event replay scans** (whole canvas, ordered) | `pixel_events(canvas_id, seq)` (clustering/partition-aligned) |
-| **Scoreboards** | `game_days(tenant_id, game_id, day)`; `game_participation(game_id, instance_id)` and `(tenant_id, game_id)` |
+| **Scoreboards** | `game_days(tenant_id, game_id, day)`; `campus_days(tenant_id, game_id, day)`; `game_participation(game_id, instance_id)` and `(tenant_id, game_id)` |
 | **Moderation/report queues** | `reports(tenant_id, status, created_at)`; `audit_log(tenant_id, created_at)` |
 | **Profiles** | `user_stats(tenant_id, user_id, scope)` |
 | **Tenant isolation filters** | `tenant_id` as the leading column on tenant-scoped indexes |

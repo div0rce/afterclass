@@ -24,9 +24,13 @@ export interface NewFeedEvent {
   readonly at: Date;
 }
 
-/** A person an event may name: a real, active account with a handle that has not asked to be hidden. */
+/**
+ * A person an event may name: a real, active account with a handle that has not asked to be hidden
+ * and has not said it is under 18 (docs/FEED.md "Who sees a name": counted, not named).
+ */
 const nameable = (column: string): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM "User" u WHERE u.id = ${Prisma.raw(column)} AND NOT u."isSynthetic" AND u.status = 'active' AND u."publicHandle" IS NOT NULL
+    AND u."minorSaidAt" IS NULL
     AND NOT EXISTS (SELECT 1 FROM feed_prefs p WHERE p.user_id = u.id AND p.hidden))`;
 
 /** A staff note as stored. */
@@ -196,11 +200,14 @@ export function feed(db: Db) {
     await db.feedPref.upsert({ where: { userId }, create: { userId, hidden }, update: { hidden } });
   }
 
-  /** Which of these players asked not to be named on the feed. */
+  /** Which of these players the feed does not name: they asked not to be, or said they are under 18. */
   async function hiddenAmong(userIds: readonly string[]): Promise<Set<string>> {
     if (userIds.length === 0) return new Set();
-    const rows = await db.feedPref.findMany({ where: { userId: { in: [...userIds] }, hidden: true }, select: { userId: true } });
-    return new Set(rows.map((r) => r.userId));
+    const [rows, minors] = await Promise.all([
+      db.feedPref.findMany({ where: { userId: { in: [...userIds] }, hidden: true }, select: { userId: true } }),
+      db.user.findMany({ where: { id: { in: [...userIds] }, minorSaidAt: { not: null } }, select: { id: true } }),
+    ]);
+    return new Set([...rows.map((r) => r.userId), ...minors.map((m) => m.id)]);
   }
 
   async function setTailor(userId: string, tailor: boolean): Promise<void> {

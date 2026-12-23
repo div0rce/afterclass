@@ -11,6 +11,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from './shared.js';
 import { ROSTERS, isUniqueViolation, realPlayer } from './shared.js';
 import { applyLedger } from './economy.js';
+import { dayTally } from './scores.js';
 import { notify } from './progress.js';
 import { audit } from './staff.js';
 import { areFriends, blockedEither } from './social.js';
@@ -199,7 +200,7 @@ export function guilds(db: Db) {
     since: Date | null,
     top: number,
     memberCap: number,
-    only: { readonly until?: Date; readonly joinedBy?: Date; readonly eventId?: string; readonly boards?: readonly string[] } = {},
+    only: { readonly until?: Date; readonly joinedBy?: Date; readonly eventId?: string; readonly boards?: readonly string[]; /** Count days on the campus clock: a weekly board. */ readonly campus?: boolean } = {},
     conn: Conn = db,
   ): Promise<Map<string, { score: number; active: number }>> {
     const from = since ?? new Date(0);
@@ -213,7 +214,7 @@ export function guilds(db: Db) {
     const rows = await conn.$queryRaw<Array<{ guild_id: string; score: number; active: number }>>`
       WITH s AS (
         SELECT d.user_id, LEAST(sum(d.score), ${memberCap})::int AS pts
-        FROM game_days d
+        FROM ${dayTally(only.campus)} d
         JOIN "Membership" m ON m."userId" = d.user_id AND m."tenantId" = d.tenant_id AND m.status = 'active'
         WHERE d.tenant_id = ${tenantId} AND d.game_id = ${gameId} AND d.day >= ${from}::date
           AND (${until}::date IS NULL OR d.day <= ${until}::date)
@@ -231,10 +232,10 @@ export function guilds(db: Db) {
     return new Map(rows.map((r) => [r.guild_id, { score: Number(r.score), active: Number(r.active) }]));
   }
 
-  /** Each listed player's own points in a game since `since` (uncapped: this is their personal number). */
+  /** Each listed player's own points in a game since `since`, a day on the campus clock (uncapped: this is their personal number). */
   async function memberScores(tenantId: string, gameId: string, since: Date | null, userIds: readonly string[]): Promise<Map<string, number>> {
     if (userIds.length === 0) return new Map();
-    const rows = await db.gameDay.groupBy({
+    const rows = await db.campusDay.groupBy({
       by: ['userId'],
       where: { tenantId, gameId, userId: { in: [...userIds] }, ...(since ? { day: { gte: since } } : {}) },
       _sum: { score: true },

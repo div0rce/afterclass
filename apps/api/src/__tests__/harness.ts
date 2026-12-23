@@ -1,6 +1,7 @@
 // apps/api — shared setup for the platform integration tests: a real Postgres (the local/CI test
 // database), the real app, and synthetic accounts. Nothing here ever points at production.
 import type { FastifyInstance } from 'fastify';
+import { listTenants } from '@quad/config';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus } from '@quad/realtime';
 import { buildApp, type BuildAppOptions } from '../app.js';
@@ -29,6 +30,8 @@ export const PLATFORM_HOST = 'afterclass.localhost';
 /** Quad at Rutgers: a game subdomain of the platform that is also the university's host. */
 export const GAME_HOST = 'quad.afterclass.localhost';
 export const TENANT_ID = 'ten_rutgers';
+/** Each configured campus's clock, as the Quad recount takes it. */
+export const ZONES: ReadonlyMap<string, string> = new Map(listTenants().map((t) => [t.id as string, t.timeZone ?? 'UTC']));
 
 /** Point the tenant registry at the game host for the duration of a test file. */
 export function useGameHost(): void {

@@ -1,5 +1,6 @@
 // @quad/db — what the scoreboards read. Every number is a sum or a count of stored activity:
 // nothing is seeded, padded or estimated. One grouped query per board, never one per row.
+import { Prisma } from '../generated/prisma/client.js';
 import { markGuildWeeks, realPlayer, type Conn, type Db } from './shared.js';
 import type { LedgerCursor as PageCursor } from './economy.js';
 import { after, audit, type StaffActionInput } from './staff.js';
@@ -10,10 +11,17 @@ export interface ScoreRow {
   readonly score: number;
 }
 
-/** Since a day and, optionally, up to and including another (the day tally), one season, or every season (null). */
-export type GameWindow = { readonly since: Date; readonly until?: Date } | { readonly instanceId: string } | null;
+/**
+ * Since a day and, optionally, up to and including another (the day tally), one season, or every
+ * season (null). Days are UTC days unless `campus` is set: then they are days on the campus clock,
+ * which is what a weekly board counts (docs/LEADERBOARDS.md "Windows").
+ */
+export type GameWindow = { readonly since: Date; readonly until?: Date; readonly campus?: boolean } | { readonly instanceId: string } | null;
 
-/** The UTC day, as the day tally counts it. */
+/** The day tally a window reads: UTC days, or the same points on the campus clock. Never input. */
+export const dayTally = (campus: boolean | undefined): Prisma.Sql => Prisma.raw(campus ? 'campus_days' : 'game_days');
+
+/** The calendar day a window's edge names: its edges are days, carried as that day's 00:00 UTC. */
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
 /** Removals from these boards change a guild's score. */
@@ -25,7 +33,7 @@ export function scores(db: Db) {
     if (window && 'since' in window) {
       const until = window.until ? utcDay(window.until) : null;
       return conn.$queryRaw<ScoreRow[]>`
-        SELECT user_id AS id, sum(score)::int AS score FROM game_days
+        SELECT user_id AS id, sum(score)::int AS score FROM ${dayTally(window.campus)}
         WHERE tenant_id = ${tenantId} AND game_id = ${gameId} AND day >= ${utcDay(window.since)}::date
           AND (${until}::date IS NULL OR day <= ${until}::date)
         GROUP BY user_id HAVING sum(score) > 0`;
@@ -118,11 +126,31 @@ export function scores(db: Db) {
    * (canvas) it was placed on. A play is a command: the other cells a Burst painted are events of
    * their own in the log and are not counted, exactly as the live tally counts one play per command.
    * A load-test account's plays are not counted either, as the live tally never counts them.
-   * Returns how many rows were wrong.
+   * Returns how many rows were wrong. The campus-day tally the weekly boards read is rebuilt the same
+   * way on each campus's clock (`zones`, tenant id to IANA zone; a campus not listed runs on UTC), and
+   * its wrong rows are counted in `days` too.
    * ponytail: a placement that commits while this runs can leave its day one off until the next
    * run, because a tally is written after its event; run it again, or at a quiet hour.
    */
-  async function recountQuad(): Promise<{ days: number; seasons: number }> {
+  async function recountQuad(zones: ReadonlyMap<string, string>): Promise<{ days: number; seasons: number }> {
+    const campus = await db.$queryRaw<Array<{ n: number }>>`
+        WITH zone AS (SELECT * FROM unnest(${[...zones.keys()]}::text[], ${[...zones.values()]}::text[]) AS z(tenant_id, name)),
+        truth AS (
+          SELECT e.user_id, (e.created_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.name, 'UTC'))::date AS day, min(e.tenant_id) AS tenant_id, count(*)::int AS score
+          FROM pixel_events e LEFT JOIN zone z ON z.tenant_id = e.tenant_id
+          WHERE e.type = 'PixelPlaced' AND e.burst_of IS NULL AND ${realPlayer('e.user_id')} GROUP BY 1, 2
+        ), fixed AS (
+          INSERT INTO campus_days (user_id, game_id, day, tenant_id, score)
+          SELECT user_id, 'quad', day, tenant_id, score FROM truth
+          ON CONFLICT (user_id, game_id, day) DO UPDATE SET score = EXCLUDED.score
+          WHERE campus_days.score <> EXCLUDED.score
+          RETURNING 1
+        ), gone AS (
+          DELETE FROM campus_days d
+          WHERE d.game_id = 'quad' AND NOT EXISTS (SELECT 1 FROM truth t WHERE t.user_id = d.user_id AND t.day = d.day)
+          RETURNING 1
+        )
+        SELECT ((SELECT count(*) FROM fixed) + (SELECT count(*) FROM gone))::int AS n`;
     const [days, seasons] = await db.$transaction([
       db.$queryRaw<Array<{ n: number }>>`
         WITH truth AS (
@@ -158,7 +186,7 @@ export function scores(db: Db) {
         )
         SELECT ((SELECT count(*) FROM fixed) + (SELECT count(*) FROM zeroed))::int AS n`,
     ]);
-    const fixed = Number(days[0]?.n ?? 0);
+    const fixed = Number(days[0]?.n ?? 0) + Number(campus[0]?.n ?? 0);
     // ponytail: every stored guild week of every university is recounted after a repair; rare enough.
     if (fixed > 0) await markGuildWeeks(db, null);
     return { days: fixed, seasons: Number(seasons[0]?.n ?? 0) };

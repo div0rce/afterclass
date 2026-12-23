@@ -379,6 +379,15 @@
       ]
     },
     {
+      "id": "desk.bar",
+      "kind": "page",
+      "route": "/admin/bar",
+      "file": "apps/web/src/app/(platform)/admin/bar/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "ambassadors",
       "kind": "page",
       "route": "/ambassadors",

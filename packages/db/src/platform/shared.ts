@@ -88,6 +88,6 @@ export function markGuildWeeks(conn: Conn, tenantId: string | null, userId: stri
     UPDATE guild_weeks w SET recount = true
     WHERE NOT w.recount AND (${tenantId}::text IS NULL OR w.tenant_id = ${tenantId})
       AND (${userId}::text IS NULL OR EXISTS (
-        SELECT 1 FROM game_days d
+        SELECT 1 FROM campus_days d
         WHERE d.user_id = ${userId} AND d.tenant_id = w.tenant_id AND d.day >= w.week_start AND d.day < w.week_start + 7))`;
 }

@@ -102,7 +102,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     if (!row) return null;
     // By handle only, as every feed card is (ADR-0030): a display name can be a real name.
     return {
-      kind: 'board', item: `${board.id}:${weekStart(now).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
+      kind: 'board', item: `${board.id}:${weekStart(now, campusZone(tenantId)).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
       card: { kind: 'board', board: { id: board.id, name: board.name, unit: board.unit }, rank: own.rank, score: own.score, gap: Math.abs(other.score - own.score), ahead: at === 0, other: toCard({ ...row, displayName: null }) },
     };
   }
@@ -127,7 +127,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     if (open.length === 0) return [];
     const [rows, scores] = await Promise.all([
       repo.guilds.byIds(open.map((g) => g.id)),
-      repo.guilds.scores(tenantId, currentGame().id, weekStart(now), scoreTop, scoreMemberCap),
+      repo.guilds.scores(tenantId, currentGame().id, weekStart(now, campusZone(tenantId)), scoreTop, scoreMemberCap, { campus: true }),
     ]);
     const summaries = await guildSummaries(platform, rows, scores);
     // Busiest this week first, so the card is a guild that is playing.

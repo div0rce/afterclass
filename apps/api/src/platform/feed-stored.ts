@@ -12,6 +12,7 @@ import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
+import { campusZone } from './streaks.js';
 import { body, cleanText, fail, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 
 const DAY_MS = 86_400_000;
@@ -115,14 +116,16 @@ export function storedCards(platform: Platform) {
     if (!member) return null;
     const { scoreTop, scoreMemberCap } = platform.rewards.guild;
     const game = currentGame().id;
-    const all = await repo.guilds.scores(tenantId, game, weekStart(now), scoreTop, scoreMemberCap);
+    // The same week the crew board ranks: from the campus's Monday (docs/LEADERBOARDS.md §2).
+    const week = weekStart(now, campusZone(tenantId));
+    const all = await repo.guilds.scores(tenantId, game, week, scoreTop, scoreMemberCap, { campus: true });
     // As the guild board ranks: a suspended guild holds no place.
     const active = new Set((await repo.guilds.byIds([...all.keys()])).filter((g) => g.status === 'active').map((g) => g.id));
     const scores = new Map([...all].filter(([id]) => active.has(id)));
     const place = standingOf(member.guildId, scores);
     if (!place) return null;
     const guild = (await guildSummaries(platform, await repo.guilds.byIds([member.guildId]), scores)).get(member.guildId);
-    return guild ? { id: `standing:${weekStart(now).toISOString().slice(0, 10)}`, kind: 'standing', gameId: game, guild, ...place } : null;
+    return guild ? { id: `standing:${week.toISOString().slice(0, 10)}`, kind: 'standing', gameId: game, guild, ...place } : null;
   }
 
   /** A week of Quad archived inside the window, with its stored totals. */

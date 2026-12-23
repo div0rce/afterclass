@@ -197,6 +197,71 @@ function Messages({ player }: { readonly player: Player }): ReactElement {
 }
 
 /** The feed's own switches (docs/FEED.md §4, §7.2): who is named, what the mix learns from, and a clean start. */
+/**
+ * Graduation year, the age answer and the Instagram handle (docs/PROFILES.md "Details"). The handle
+ * field is there only for an account that says 18 or older; the server decides the same again.
+ */
+function About({ player }: { readonly player: Player }): ReactElement {
+  const { saved, busy, save } = useSave();
+  const { details } = player;
+  const offer = useApi<platform.OnboardingResponse>('/api/v1/account/onboarding');
+  const [instagram, setInstagram] = useState(details.instagram ?? '');
+  // A year picked in an earlier term stays in the list after the list has moved on.
+  const years = [...new Set([...(details.graduationYear ? [details.graduationYear] : []), ...(offer.data?.years ?? [])])].sort();
+  const adult = details.age === 'adult';
+  return (
+    <Section title="About you">
+      <div className="ac-card ac-form">
+        <label className="ac-field">
+          <span>Graduation year</span>
+          <select className="ac-input" value={details.graduationYear ?? ''} disabled={busy} onChange={(e) => void save({ graduationYear: Number(e.target.value) })}>
+            {details.graduationYear ? null : <option value="">Pick a year</option>}
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Choice
+          legend="Are you 18 or older?"
+          name="adult"
+          value={details.age ?? ''}
+          onChange={(age) => {
+            if (age === 'minor') setInstagram('');
+            void save({ adult: age === 'adult' });
+          }}
+          options={[
+            { value: 'adult', label: '18 or older', detail: 'You can add an Instagram handle below.' },
+            { value: 'minor', label: 'Under 18', detail: 'You are still counted and ranked. No feed card names you.' },
+          ]}
+        />
+        {adult ? (
+          <form
+            className="ac-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save({ instagram: instagram.trim() || null }, instagram.trim() ? 'Your Instagram is on your profile.' : 'Your Instagram is off your profile.');
+            }}
+          >
+            <label className="ac-field">
+              <span>Instagram (optional)</span>
+              <input className="ac-input" value={instagram} onChange={(e) => setInstagram(e.target.value)} maxLength={31} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@yourhandle" />
+              <span className="ac-hint">Off unless you add one. Only signed-in students see it, on your profile.</span>
+            </label>
+            <div className="ac-actions">
+              <button type="submit" className="ac-btn" disabled={busy || instagram.trim().replace(/^@/, '').toLowerCase() === (details.instagram ?? '')}>
+                {busy ? 'Saving…' : instagram.trim() ? 'Save Instagram' : 'Remove Instagram'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+        {saved ? <Notice tone={saved.tone}>{saved.text}</Notice> : null}
+      </div>
+    </Section>
+  );
+}
+
 function Feed(): ReactElement | null {
   const loaded = useApi<feed.FeedPrefs>('/api/v1/feed/me');
   const [prefs, setPrefs] = useState<feed.FeedPrefs | null>(null);
@@ -280,6 +345,7 @@ export default function SettingsPage(): ReactElement {
           <div className="ac-cols ac-cols--even">
             <div className="ac-stack">
               <Profile player={player} />
+              <About player={player} />
               <Privacy player={player} />
               <Feed />
             </div>

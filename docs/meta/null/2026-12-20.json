@@ -1394,6 +1394,33 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "hit-bar",
+      "kind": "feature",
+      "decision": "do_nothing",
+      "because": "The spring plan names eleven numbers and the two levels each is read against on Feb 15. This is the one staff page that shows them, with what each is out of, so the read is not done by hand from the growth report. It adds no table and no write of its own: it reads active days, the daily counters, visits and claims that are already kept. The chalk addresses are how a street campaign is told apart on it.",
+      "evidence": [
+        {
+          "file": "docs/HIT_BAR.md",
+          "has": "read against two levels"
+        },
+        {
+          "file": "apps/api/src/platform/bar.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-details.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "desk.bar"
+        ],
+        "modules": [
+          "makeBarRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

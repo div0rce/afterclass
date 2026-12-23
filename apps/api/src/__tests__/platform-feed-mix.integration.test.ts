@@ -17,7 +17,7 @@ let cat: Player;
 const mix = (p: Player | null, qs = '') => call<feed.MixResponse>(world, p, 'GET', `/api/v1/feed/mix${qs}`);
 const mark = (p: Player, id: string, body: feed.MixMark) => call(world, p, 'POST', `/api/v1/feed/mix/${id}`, body);
 const kinds = (r: { body: feed.MixResponse }): string[] => r.body.cards.map((c) => c.kind);
-const played = (who: Player, score: number) => prisma.gameDay.create({ data: { userId: who.userId, gameId: 'quad', day: new Date('2027-01-20T00:00:00Z'), tenantId: TENANT_ID, score } });
+const played = (who: Player, score: number) => prisma.campusDay.create({ data: { userId: who.userId, gameId: 'quad', day: new Date('2027-01-20T00:00:00Z'), tenantId: TENANT_ID, score } });
 const knockout = (winner: Player, loser: Player, ref: string, hours: number) =>
   platformRepo.feed.add({ tenantId: TENANT_ID, kind: 'knockout.rps', actorUserId: winner.userId, subjectUserId: loser.userId, ref, round: 1, at: at(hours) });
 const count = async (kind: string): Promise<{ shown: number; done: number }> => {
@@ -77,7 +77,7 @@ describe('the feed mix', () => {
     // A hidden player is skipped: the next one up takes their place.
     expect((await call(world, ben, 'PUT', '/api/v1/feed/me', { hidden: true })).status).toBe(200);
     world.clock.now += 24 * HOUR;
-    await prisma.gameDay.updateMany({ data: { day: new Date('2027-01-21T00:00:00Z') } });
+    await prisma.campusDay.updateMany({ data: { day: new Date('2027-01-21T00:00:00Z') } });
     const again = (await mix(ana)).body.cards.find((c) => c.kind === 'board');
     expect(again).toMatchObject({ gap: 28, other: { handle: 'cat' } });
   });
