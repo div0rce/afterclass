@@ -10,18 +10,25 @@
 //   GET  /api/v1/coupons                the player's own codes.
 //   POST /api/v1/staff/coupons/redeem   staff mark a code redeemed (Idempotency-Key required).
 //   GET  /api/v1/staff/sponsor-report   admins: per sponsor per month, from the day counters (or CSV).
+//   POST /api/v1/staff/sponsor-invoices            admins bill a shop: Stripe makes and sends the invoice.
+//   POST /api/v1/staff/sponsor-invoices/:id/send   try again when Stripe did not answer the first time.
+//   POST /api/v1/staff/sponsor-invoices/:id/void   call off an invoice that was never paid.
+//
+// A placement billed by invoice serves nothing until Stripe's signed event says the invoice is paid
+// (the webhook in plus.ts hands it to `handleSponsorInvoiceEvent` here). No route here can mark one paid.
 //
 // Counts are aggregate day counts (daily_counters), each on the calendar day at the campus it is
 // counted at (UTC when signed out). No viewer, IP or device is stored, and a signed-in load-test
 // account adds nothing.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
-import type { CouponRow, PlacementRow } from '@quad/db';
+import type { CouponRow, InvoiceRow } from '@quad/db';
 import { readIdempotencyKey } from '../routes/idempotency.js';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, requireAccount, requireStaff } from './http.js';
 import { moneyOpen } from './money-gates.js';
 import { campusZone } from './streaks.js';
+import { StripeError } from './stripe.js';
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 /** The calendar day at a campus ('' — signed out — is UTC). Every sponsor count is filed under it. */
@@ -34,6 +41,13 @@ const REPORT_MONTHS_MAX = 36;
 const couponView = (r: CouponRow): contracts.PlayerCoupon => ({
   code: r.code, sponsor: r.placement.sponsor.name, offer: r.placement.coupon ?? '', claimedAt: r.claimedAt.toISOString(),
   redeemBy: contracts.couponRedeemBy(r.placement.endsAt).toISOString(), redeemedAt: r.redeemedAt?.toISOString() ?? null,
+});
+
+const invoiceBrief = (b: InvoiceRow): NonNullable<contracts.StaffPlacement['invoice']> => ({ id: b.id, status: b.status, amountCents: b.amountCents, paidAt: b.paidAt?.toISOString() ?? null });
+
+const invoiceView = (b: InvoiceRow, createdBy: string): contracts.StaffInvoice => ({
+  id: b.id, sponsor: { id: b.sponsor.id, name: b.sponsor.name }, amountCents: b.amountCents, memo: b.memo, dueDays: b.dueDays, status: b.status, url: b.hostedUrl,
+  placements: b.placements.map((p) => p.id), createdBy, createdAt: b.createdAt.toISOString(), sentAt: b.sentAt?.toISOString() ?? null, paidAt: b.paidAt?.toISOString() ?? null,
 });
 
 /** The first day of the month `months - 1` months before `now`'s UTC month: a report's first day. */
@@ -50,8 +64,38 @@ export async function purgeCoupons(platform: Platform): Promise<void> {
   await platform.repo.sponsors.purgeCodes(new Date(platform.now().getTime() - (contracts.COUPON_REDEEM_DAYS + contracts.COUPON_KEEP_DAYS) * DAY_MS));
 }
 
+/**
+ * Whether a shop can be invoiced now, and if not, the one thing missing. Stripe must be configured,
+ * and the owner must have set how sales tax is handled: with neither written down no invoice is made.
+ */
+export function billingOpen(platform: Platform): { open: boolean; why: string | null } {
+  if (!platform.payments) return { open: false, why: 'Stripe is not set up on this server.' };
+  if (!platform.payments.sponsorTax) return { open: false, why: 'Sales tax on sponsor invoices has not been decided (STRIPE_SPONSOR_INVOICE_TAX).' };
+  return { open: true, why: null };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Is this Stripe event about a shop's invoice? Ours carry our invoice id in their metadata. */
+export function isSponsorInvoiceEvent(type: string, object: Record<string, unknown>): boolean {
+  return type.startsWith('invoice.') && isRecord(object['metadata']) && typeof object['metadata']['sponsor_invoice_id'] === 'string';
+}
+
+/**
+ * A signed event about a shop's invoice (docs/SPONSORS.md §12.3). The invoice is read fresh from
+ * Stripe and stored as Stripe has it; paid there is the only thing that sets a placement's paid_at.
+ * A StripeError leaves nothing recorded, so the webhook answers 503 and Stripe sends it again.
+ */
+export async function handleSponsorInvoiceEvent(platform: Platform, event: { id: string; type: string; object: Record<string, unknown> }, now: Date): Promise<void> {
+  const stripe = platform.payments?.stripe;
+  const stripeId = typeof event.object['id'] === 'string' ? event.object['id'] : null;
+  if (!stripe || !stripeId) return;
+  const outcome = await platform.repo.sponsors.syncInvoice(stripeId, () => stripe.getInvoice(stripeId), { id: event.id, type: event.type }, now);
+  if (outcome === 'unknown') platform.warn(`sponsors: ${event.type} names an invoice that is not on record here`, null);
+}
+
 /** May this staff account act on this placement? Admins on their campus's own; the operator on any. */
-const mayAct = (account: { role: string; tenantId: string }, row: PlacementRow): boolean => account.role === 'operator' || row.tenantId === account.tenantId;
+const mayAct = (account: { role: string; tenantId: string }, row: { tenantId: string | null }): boolean => account.role === 'operator' || row.tenantId === account.tenantId;
 
 function parseWhen(raw: unknown): Date | null {
   if (typeof raw !== 'string') return null;
@@ -87,10 +131,10 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (slot === 'event' && !eventSlug) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say which event: { event }.');
       const account = request.account ?? null;
       const now = platform.now();
-      // ponytail: Afterclass+ does not exist yet, so nobody is a subscriber. When it ships, read the
-      // viewer's entitlement here; the policy itself is SPONSOR_LINES_FOR_SUBSCRIBERS in @quad/core.
+      // Whether an Afterclass+ member sees a sponsor line is SPONSOR_LINES_FOR_SUBSCRIBERS in @quad/core.
       // A closed money gate (ADR-0020) shows house lines only.
-      const sponsored = contracts.showsSponsorLines({ subscriber: false }) && (await moneyOpen(platform, 'sponsors'))
+      const subscriber = contracts.SPONSOR_LINES_FOR_SUBSCRIBERS === 'hide' && account !== null && (await repo.plus.isPlus(account.userId, now));
+      const sponsored = contracts.showsSponsorLines({ subscriber }) && (await moneyOpen(platform, 'sponsors'))
         ? await repo.sponsors.live({ slot, eventSlug, tenantId: account?.tenantId ?? null, now })
         : [];
       // Two sponsors booked into one slot at once share it, one view at a time.
@@ -139,10 +183,13 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const operator = account.role === 'operator';
       const now = platform.now();
-      const [list, rows] = await Promise.all([repo.sponsors.listSponsors(), repo.sponsors.listPlacements(operator ? null : account.tenantId, LIST_MAX)]);
+      const [list, rows, bills] = await Promise.all([
+        repo.sponsors.listSponsors(), repo.sponsors.listPlacements(operator ? null : account.tenantId, LIST_MAX), repo.sponsors.listInvoices(operator ? null : account.tenantId, LIST_MAX),
+      ]);
+      const billOf = new Map(bills.map((b) => [b.id, b]));
       const houseKeys = contracts.HOUSE_LINES.map((h) => contracts.houseKey(h.id));
       const [cards, totals] = await Promise.all([
-        repo.accounts.cards(rows.flatMap((r) => [r.createdByUserId, ...(r.reviewedByUserId ? [r.reviewedByUserId] : [])])),
+        repo.accounts.cards([...rows.flatMap((r) => [r.createdByUserId, ...(r.reviewedByUserId ? [r.reviewedByUserId] : [])]), ...bills.map((b) => b.createdByUserId)]),
         repo.sponsors.totals([...rows.map((r) => r.id), ...houseKeys]),
       ]);
       const handle = (id: string): string => cards.get(id)?.handle ?? 'former staff';
@@ -150,16 +197,20 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({
         sponsors: list.map((s) => ({ ...s, category: s.category as contracts.SponsorCategory })),
         placements: rows.map((r) => ({
-          id: r.id, sponsor: r.sponsor, campus: r.tenantId, slot: r.slot as contracts.SponsorSlot, event: r.eventSlug, text: r.text, image: r.imageUrl, link: r.link,
+          id: r.id, sponsor: r.sponsor, campus: r.tenantId, slot: r.slot as contracts.PlacementSlot, event: r.eventSlug, text: r.text, image: r.imageUrl, link: r.link,
           startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), state: contracts.placementState(r, now),
           createdBy: handle(r.createdByUserId), reviewedBy: r.reviewedByUserId ? handle(r.reviewedByUserId) : null, mine: r.createdByUserId === account.userId,
-          coupon: r.coupon, ...(totals.get(r.id) ?? { views: 0, clicks: 0, claimed: 0, redeemed: 0 }),
+          coupon: r.coupon, weight: r.weight, billing: r.billing,
+          invoice: r.invoiceId && billOf.has(r.invoiceId) ? invoiceBrief(billOf.get(r.invoiceId) as InvoiceRow) : null,
+          ...(totals.get(r.id) ?? { views: 0, clicks: 0, claimed: 0, redeemed: 0 }),
         })),
         house: contracts.HOUSE_LINES.map((h) => {
           const t = totals.get(contracts.houseKey(h.id));
           return { id: h.id, text: h.text, views: t?.views ?? 0, clicks: t?.clicks ?? 0 };
         }),
         operator,
+        invoices: bills.map((b) => invoiceView(b, handle(b.createdByUserId))),
+        billing: billingOpen(platform),
       } satisfies contracts.StaffSponsorsResponse);
     });
 
@@ -183,7 +234,14 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const sponsor = typeof input['sponsorId'] === 'string' ? await repo.sponsors.getSponsor(input['sponsorId']) : null;
       if (!sponsor) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick a sponsor.');
       const slot = input['slot'];
-      if (!contracts.isSponsorSlot(slot)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick a slot: the game card or an event.');
+      if (!contracts.isPlacementSlot(slot)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick a slot: the game card, an event or the feed.');
+      // A feed card's shares: what the shop bought of the rotation. A line has no rotation to share.
+      const weight = input['weight'] === undefined || input['weight'] === null ? 1 : input['weight'];
+      if (typeof weight !== 'number' || !Number.isInteger(weight) || weight < 1 || weight > contracts.FEED_WEIGHT_MAX || (slot !== 'feed' && weight !== 1)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', `Shares are a whole number from 1 to ${contracts.FEED_WEIGHT_MAX}, for a feed card only.`);
+      }
+      const billing = input['billing'] === undefined ? 'free' : input['billing'];
+      if (!contracts.isPlacementBilling(billing)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Billing is "free" or "invoice".');
       // An admin places on their own campus; only the operator places on another or on every campus.
       let tenantId: string | null = account.tenantId;
       if (account.role === 'operator') {
@@ -214,7 +272,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       }
       const refused = contracts.sponsorRefusal(sponsor.category, sponsor.name, text, link, ...(coupon ? [coupon] : []));
       if (refused) return fail(reply, request, 422, 'VALIDATION_ERROR', refused);
-      const row = await repo.sponsors.createPlacement({ sponsorId: sponsor.id, tenantId, slot, eventSlug, text, imageUrl, link, startsAt, endsAt, coupon, byUserId: account.userId, actorTenantId: account.tenantId });
+      const row = await repo.sponsors.createPlacement({ sponsorId: sponsor.id, tenantId, slot, eventSlug, text, imageUrl, link, startsAt, endsAt, coupon, weight, billing, byUserId: account.userId, actorTenantId: account.tenantId });
       return reply.status(201).send({ id: row.id, state: contracts.placementState(row, platform.now()) });
     });
 
@@ -287,6 +345,122 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ code: row.code, sponsor: row.placement.sponsor.name, offer: row.placement.coupon ?? '', redeemedAt: done.redeemedAt.toISOString() } satisfies contracts.RedeemResponse);
     });
 
+    // ---- Billing a shop (docs/SPONSORS.md §12) ----
+
+    /** Make the invoice at Stripe and send it. Every step carries a key built from our invoice id, so a retry never makes a second one. */
+    const sendInvoice = async (row: InvoiceRow, customerId: string): Promise<InvoiceRow> => {
+      const payments = platform.payments;
+      if (!payments?.sponsorTax) throw new StripeError(503);
+      const made = await payments.stripe.createInvoice({
+        customerId, ref: row.id, amountCents: row.amountCents, currency: row.currency, description: row.memo, dueDays: row.dueDays,
+        footer: contracts.INVOICE_TERMS, tax: payments.sponsorTax, ...(row.stripeInvoiceId ? { stripeInvoiceId: row.stripeInvoiceId } : {}), onCreated: (stripeInvoiceId) => repo.sponsors.invoiceAtStripe(row.id, stripeInvoiceId),
+      });
+      await repo.sponsors.invoiceSent({ id: row.id, stripeInvoiceId: made.id, hostedUrl: made.hostedUrl, now: platform.now() });
+      return (await repo.sponsors.getInvoice(row.id)) ?? row;
+    };
+
+    app.post('/api/v1/staff/sponsor-invoices', act, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      const open = billingOpen(platform);
+      const payments = platform.payments;
+      if (!open.open || !payments) return fail(reply, request, 503, 'INTERNAL', open.why ?? 'Billing is not open.');
+      const input = body(request);
+      const sponsor = typeof input['sponsorId'] === 'string' ? await repo.sponsors.getSponsor(input['sponsorId']) : null;
+      if (!sponsor) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick a sponsor.');
+      const ids = Array.isArray(input['placementIds']) ? [...new Set(input['placementIds'].filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64))] : [];
+      if (ids.length === 0 || ids.length > contracts.INVOICE_PLACEMENTS_MAX || ids.length !== (Array.isArray(input['placementIds']) ? input['placementIds'].length : 0)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', `Name the placements this invoice pays for (1 to ${contracts.INVOICE_PLACEMENTS_MAX}).`);
+      }
+      const rows = await Promise.all(ids.map((id) => repo.sponsors.getPlacement(id)));
+      // Every placement is this sponsor's, one this admin may act on, and all on one campus (or all on every campus).
+      const first = rows[0];
+      if (!first || rows.some((r) => !r || r.sponsor.id !== sponsor.id || !mayAct(account, r) || r.tenantId !== first.tenantId)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', 'Every placement must be this sponsor\'s, at one campus you run.');
+      }
+      const amountCents = contracts.readInvoiceCents(input['amount']);
+      if (amountCents === null) return fail(reply, request, 422, 'VALIDATION_ERROR', 'The amount is dollars from $1 to $100,000, like 249 or 249.50.');
+      const dueDays = input['dueDays'] === undefined ? contracts.INVOICE_DUE_DAYS : input['dueDays'];
+      if (typeof dueDays !== 'number' || !Number.isInteger(dueDays) || dueDays < 1 || dueDays > contracts.INVOICE_DUE_DAYS_MAX) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', `Days to pay is a whole number from 1 to ${contracts.INVOICE_DUE_DAYS_MAX}.`);
+      }
+      const memo = cleanText(input['memo'], contracts.INVOICE_MEMO_MAX)?.replace(/\s+/g, ' ') ?? `Afterclass sponsorship: ${sponsor.name}`;
+      const refused = contracts.sponsorRefusal(sponsor.category, sponsor.name, memo);
+      if (refused) return fail(reply, request, 422, 'VALIDATION_ERROR', refused);
+      // The shop's billing address goes to Stripe and is not stored here. It is needed once, for the first invoice.
+      const email = input['email'] === undefined || input['email'] === '' ? null : contracts.readBillingEmail(input['email']);
+      if (input['email'] !== undefined && input['email'] !== '' && !email) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That is not an email address.');
+      let customerId = await repo.sponsors.customerOf(sponsor.id);
+      if (!customerId && !email) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Give the email the shop wants its invoice sent to.');
+      try {
+        if (!customerId && email) {
+          customerId = (await payments.stripe.createCustomer({ ref: sponsor.id, name: sponsor.name, email })).id;
+          await repo.sponsors.setCustomer(sponsor.id, customerId);
+        } else if (customerId && email) {
+          await payments.stripe.updateCustomer(customerId, { name: sponsor.name, email });
+        }
+      } catch (err) {
+        if (err instanceof StripeError) return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Nothing was sent; try again.');
+        throw err;
+      }
+      const row = await repo.sponsors.createInvoice({
+        sponsorId: sponsor.id, tenantId: first.tenantId, placementIds: ids, amountCents, memo, dueDays, byUserId: account.userId, actorTenantId: account.tenantId, now: platform.now(),
+      });
+      if (!row) return fail(reply, request, 409, 'CONFLICT', 'A placement here is not billed by invoice, is over, or is already on an invoice.');
+      const handle = (await repo.accounts.cards([account.userId])).get(account.userId)?.handle ?? 'staff';
+      try {
+        const sent = await sendInvoice(row, customerId as string);
+        return reply.status(201).send({ invoice: invoiceView(sent, handle) } satisfies contracts.InvoiceResponse);
+      } catch (err) {
+        if (!(err instanceof StripeError)) throw err;
+        // The invoice is on record as not sent. Staff send it again, or discard it.
+        platform.warn('sponsors: Stripe did not take an invoice; it is kept as not sent', err);
+        return reply.status(202).send({ invoice: invoiceView((await repo.sponsors.getInvoice(row.id)) ?? row, handle) } satisfies contracts.InvoiceResponse);
+      }
+    });
+
+    app.post('/api/v1/staff/sponsor-invoices/:id/send', act, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      if (!billingOpen(platform).open) return fail(reply, request, 503, 'INTERNAL', billingOpen(platform).why ?? 'Billing is not open.');
+      const row = await repo.sponsors.getInvoice(param(request, 'id'));
+      if (!row || !mayAct(account, row)) return fail(reply, request, 404, 'NOT_FOUND', 'No invoice by that id here.');
+      if (row.status !== 'creating') return fail(reply, request, 409, 'CONFLICT', 'It has already been sent.');
+      if (!row.sponsor.stripeCustomerId) return fail(reply, request, 409, 'CONFLICT', 'This shop has no billing address at Stripe. Discard the invoice and make it again with one.');
+      const handle = (await repo.accounts.cards([row.createdByUserId])).get(row.createdByUserId)?.handle ?? 'former staff';
+      try {
+        return reply.send({ invoice: invoiceView(await sendInvoice(row, row.sponsor.stripeCustomerId), handle) } satisfies contracts.InvoiceResponse);
+      } catch (err) {
+        if (err instanceof StripeError) return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Nothing more was sent; try again.');
+        throw err;
+      }
+    });
+
+    app.post('/api/v1/staff/sponsor-invoices/:id/void', act, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      const reason = cleanText(body(request)['reason'], 300);
+      if (!reason) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say why: { reason }.');
+      const row = await repo.sponsors.getInvoice(param(request, 'id'));
+      if (!row || !mayAct(account, row)) return fail(reply, request, 404, 'NOT_FOUND', 'No invoice by that id here.');
+      if (row.status !== 'creating' && row.status !== 'open') return fail(reply, request, 409, 'CONFLICT', row.status === 'paid' ? 'It is paid. A refund is made in Stripe.' : 'It is already void.');
+      // Stripe first: an invoice the shop can still pay is never left behind a row that says void.
+      if (row.stripeInvoiceId) {
+        const stripe = platform.payments?.stripe;
+        if (!stripe) return fail(reply, request, 503, 'INTERNAL', 'Stripe is not set up on this server.');
+        try {
+          const at = await stripe.cancelInvoice(row.stripeInvoiceId);
+          if (at?.status === 'paid') return fail(reply, request, 409, 'CONFLICT', 'Stripe says it was just paid. A refund is made in Stripe.');
+        } catch (err) {
+          if (err instanceof StripeError) return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Nothing changed; try again.');
+          throw err;
+        }
+      }
+      const done = await repo.sponsors.voidInvoice({ id: row.id, byUserId: account.userId, actorTenantId: account.tenantId, reason });
+      if (!done) return fail(reply, request, 409, 'CONFLICT', 'It changed while you were looking. Load the page again.');
+      return reply.send({ state: done });
+    });
+
     app.get('/api/v1/staff/sponsor-report', desk, async (request, reply) => {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
@@ -295,7 +469,9 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const months = Number.isInteger(asked) ? Math.min(Math.max(asked, 1), REPORT_MONTHS_MAX) : REPORT_MONTHS;
       const since = reportSince(platform.now(), months);
       const rows = await repo.sponsors.monthly(since, account.role === 'operator' ? null : account.tenantId);
-      const out: contracts.SponsorMonth[] = rows.map((r) => ({ month: r.month, sponsor: { id: r.sponsorId, name: r.sponsorName }, views: r.views, clicks: r.clicks, claimed: r.claimed, redeemed: r.redeemed }));
+      const out: contracts.SponsorMonth[] = rows.map((r) => ({
+        month: r.month, sponsor: { id: r.sponsorId, name: r.sponsorName }, views: r.views, clicks: r.clicks, claimed: r.claimed, redeemed: r.redeemed, visits: r.visits, repeats: r.repeats,
+      }));
       noStore(reply);
       if (query['format'] === 'csv') {
         return reply

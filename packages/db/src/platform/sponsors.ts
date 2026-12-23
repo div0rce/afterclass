@@ -38,6 +38,12 @@ export interface PlacementRow {
   readonly createdByUserId: string;
   readonly reviewedByUserId: string | null;
   readonly coupon: string | null;
+  /** A feed placement's shares in the rotation. */
+  readonly weight: number;
+  readonly billing: 'free' | 'invoice';
+  readonly invoiceId: string | null;
+  /** Set only from Stripe's paid event, with the invoice. */
+  readonly paidAt: Date | null;
 }
 
 export interface PlacementInput {
@@ -51,6 +57,48 @@ export interface PlacementInput {
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly coupon: string | null;
+  readonly weight: number;
+  readonly billing: 'free' | 'invoice';
+}
+
+/** One sponsored card served to one player in one spot of one campus day. */
+export interface SponsorShowRow {
+  readonly id: string;
+  readonly spot: number;
+  readonly placementId: string;
+  readonly sponsorId: string;
+  readonly shownAt: Date | null;
+}
+
+export type InvoiceStatus = 'creating' | 'open' | 'paid' | 'void' | 'uncollectible';
+
+export interface InvoiceRow {
+  readonly id: string;
+  readonly sponsor: { readonly id: string; readonly name: string; readonly stripeCustomerId: string | null };
+  readonly tenantId: string | null;
+  readonly amountCents: number;
+  readonly currency: string;
+  readonly memo: string;
+  readonly dueDays: number;
+  readonly status: InvoiceStatus;
+  readonly stripeInvoiceId: string | null;
+  readonly hostedUrl: string | null;
+  readonly createdAt: Date;
+  readonly createdByUserId: string;
+  readonly sentAt: Date | null;
+  readonly paidAt: Date | null;
+  readonly placements: ReadonlyArray<{ readonly id: string }>;
+}
+
+/** An invoice as Stripe has it now: what a signed event makes us go and read. */
+export interface InvoiceAtStripe {
+  readonly id: string;
+  /** draft | open | paid | void | uncollectible */
+  readonly status: string;
+  /** Our invoice id, from the invoice's metadata. */
+  readonly ref: string | null;
+  readonly paidAt: Date | null;
+  readonly hostedUrl: string | null;
 }
 
 /** A claimed code with what it is for. */
@@ -73,6 +121,8 @@ export interface SponsorMonthRow {
   readonly clicks: number;
   readonly claimed: number;
   readonly redeemed: number;
+  readonly visits: number;
+  readonly repeats: number;
 }
 
 export interface LineTotals {
@@ -84,8 +134,20 @@ export interface LineTotals {
 
 const SELECT = {
   id: true, tenantId: true, slot: true, eventSlug: true, text: true, imageUrl: true, link: true, startsAt: true, endsAt: true,
-  status: true, createdByUserId: true, reviewedByUserId: true, coupon: true, sponsor: { select: { id: true, name: true, category: true } },
+  status: true, createdByUserId: true, reviewedByUserId: true, coupon: true, weight: true, billing: true, invoiceId: true, paidAt: true,
+  sponsor: { select: { id: true, name: true, category: true } },
 } as const;
+
+const INVOICE_SELECT = {
+  id: true, tenantId: true, amountCents: true, currency: true, memo: true, dueDays: true, status: true, stripeInvoiceId: true, hostedUrl: true,
+  createdAt: true, createdByUserId: true, sentAt: true, paidAt: true,
+  sponsor: { select: { id: true, name: true, stripeCustomerId: true } }, placements: { select: { id: true }, orderBy: { id: 'asc' } },
+} as const;
+
+const SHOW_SELECT = { id: true, spot: true, placementId: true, sponsorId: true, shownAt: true } as const;
+
+/** An invoiced placement is something a player can see only once its invoice is paid. */
+const PAID_FOR = { OR: [{ billing: 'free' }, { paidAt: { not: null } }] };
 
 const CODE_SELECT = {
   id: true, code: true, userId: true, tenantId: true, claimedAt: true, redeemedAt: true, redeemKey: true,
@@ -101,8 +163,13 @@ async function bump(conn: Db | Tx, input: { day: string; tenantId: string; metri
     ON CONFLICT (day, tenant_id, metric, key) DO UPDATE SET n = daily_counters.n + 1`;
 }
 
-type Raw = Omit<PlacementRow, 'status'> & { status: string };
-const asRow = (r: Raw): PlacementRow => ({ ...r, status: r.status as PlacementRow['status'] });
+/** Thrown inside a transaction to undo it and answer null. */
+class Rollback extends Error {}
+
+type Raw = Omit<PlacementRow, 'status' | 'billing'> & { status: string; billing: string };
+const asRow = (r: Raw): PlacementRow => ({ ...r, status: r.status as PlacementRow['status'], billing: r.billing as PlacementRow['billing'] });
+type RawInvoice = Omit<InvoiceRow, 'status'> & { status: string };
+const asInvoice = (r: RawInvoice): InvoiceRow => ({ ...r, status: r.status as InvoiceStatus });
 
 /** Placements a viewer at `tenantId` (null: signed out) may be shown: their campus's and every campus's. */
 const seenAt = (tenantId: string | null) => (tenantId ? { OR: [{ tenantId: null }, { tenantId }] } : { tenantId: null });
@@ -156,7 +223,7 @@ export function sponsors(db: Db) {
       where: {
         slot: input.slot, status: 'approved', startsAt: { lte: input.now }, endsAt: { gt: input.now },
         ...(input.slot === 'event' ? { eventSlug: input.eventSlug ?? '' } : {}),
-        ...seenAt(input.tenantId),
+        AND: [seenAt(input.tenantId), PAID_FOR],
       },
       select: SELECT,
       orderBy: { id: 'asc' },
@@ -215,7 +282,7 @@ export function sponsors(db: Db) {
     if (keys.length === 0) return out;
     const rows = await db.dailyCounter.groupBy({
       by: ['metric', 'key'],
-      where: { metric: { in: [...contracts.SPONSOR_REPORT_METRICS] }, key: { in: [...keys] } },
+      where: { metric: { in: [contracts.SLOT_VIEW_METRIC, contracts.SLOT_CLICK_METRIC, contracts.COUPON_CLAIM_METRIC, contracts.COUPON_REDEEM_METRIC] }, key: { in: [...keys] } },
       _sum: { n: true },
     });
     const field: Record<string, keyof LineTotals> = {
@@ -291,26 +358,203 @@ export function sponsors(db: Db) {
 
   /**
    * Per sponsor per month since `since` (a YYYY-MM-01 day): views, clicks, codes claimed and redeemed,
-   * summed straight from daily_counters. A counter's day is already the campus day it was counted on,
-   * so its month is that campus's month. `tenantId`: the placements a campus's staff see (their own and
-   * every campus's); null: all. Newest month first, then sponsor name, then id, so the order never moves.
+   * and visits and repeat visits to the shop's drops, summed straight from daily_counters. A counter's
+   * day is already the campus day it was counted on, so its month is that campus's month. A line count
+   * is keyed by its placement and a visit by its drop; each is joined to the sponsor it belongs to.
+   * `tenantId`: what a campus's staff see (their own campus's and every campus's); null: all. Newest
+   * month first, then sponsor name, then id, so the order never moves.
    */
   async function monthly(since: string, tenantId: string | null): Promise<SponsorMonthRow[]> {
     return db.$queryRaw<SponsorMonthRow[]>`
-      SELECT to_char(d.day, 'YYYY-MM') AS month, s.id AS "sponsorId", s.name AS "sponsorName",
-        COALESCE(sum(d.n) FILTER (WHERE d.metric = ${contracts.SLOT_VIEW_METRIC}), 0)::int AS views,
-        COALESCE(sum(d.n) FILTER (WHERE d.metric = ${contracts.SLOT_CLICK_METRIC}), 0)::int AS clicks,
-        COALESCE(sum(d.n) FILTER (WHERE d.metric = ${contracts.COUPON_CLAIM_METRIC}), 0)::int AS claimed,
-        COALESCE(sum(d.n) FILTER (WHERE d.metric = ${contracts.COUPON_REDEEM_METRIC}), 0)::int AS redeemed
-      FROM daily_counters d
-      JOIN sponsor_placements p ON p.id = d.key
-      JOIN sponsors s ON s.id = p.sponsor_id
-      WHERE d.metric IN (${contracts.SLOT_VIEW_METRIC}, ${contracts.SLOT_CLICK_METRIC}, ${contracts.COUPON_CLAIM_METRIC}, ${contracts.COUPON_REDEEM_METRIC})
-        AND d.day >= ${since}::date
-        AND (${tenantId}::text IS NULL OR p.tenant_id IS NULL OR p.tenant_id = ${tenantId})
+      SELECT to_char(c.day, 'YYYY-MM') AS month, s.id AS "sponsorId", s.name AS "sponsorName",
+        COALESCE(sum(c.n) FILTER (WHERE c.metric = ${contracts.SLOT_VIEW_METRIC}), 0)::int AS views,
+        COALESCE(sum(c.n) FILTER (WHERE c.metric = ${contracts.SLOT_CLICK_METRIC}), 0)::int AS clicks,
+        COALESCE(sum(c.n) FILTER (WHERE c.metric = ${contracts.COUPON_CLAIM_METRIC}), 0)::int AS claimed,
+        COALESCE(sum(c.n) FILTER (WHERE c.metric = ${contracts.COUPON_REDEEM_METRIC}), 0)::int AS redeemed,
+        COALESCE(sum(c.n) FILTER (WHERE c.metric = ${contracts.DROP_VISIT_METRIC}), 0)::int AS visits,
+        COALESCE(sum(c.n) FILTER (WHERE c.metric = ${contracts.DROP_REPEAT_METRIC}), 0)::int AS repeats
+      FROM (
+        SELECT d.day, d.metric, d.n, p.sponsor_id, p.tenant_id
+        FROM daily_counters d JOIN sponsor_placements p ON p.id = d.key
+        WHERE d.metric IN (${contracts.SLOT_VIEW_METRIC}, ${contracts.SLOT_CLICK_METRIC}, ${contracts.COUPON_CLAIM_METRIC}, ${contracts.COUPON_REDEEM_METRIC})
+        UNION ALL
+        SELECT d.day, d.metric, d.n, r.sponsor_id, r.tenant_id
+        FROM daily_counters d JOIN drops r ON r.id = d.key
+        WHERE d.metric IN (${contracts.DROP_VISIT_METRIC}, ${contracts.DROP_REPEAT_METRIC}) AND r.sponsor_id IS NOT NULL
+      ) c
+      JOIN sponsors s ON s.id = c.sponsor_id
+      WHERE c.day >= ${since}::date
+        AND (${tenantId}::text IS NULL OR c.tenant_id IS NULL OR c.tenant_id = ${tenantId})
       GROUP BY 1, 2, 3
       ORDER BY month DESC, s.name, s.id`;
   }
 
-  return { createSponsor, listSponsors, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly };
+  // ---- Sponsored cards in the feed (docs/FEED.md §11) ----
+
+  /** The sponsored cards a player was served on a campus day, every spot. */
+  async function served(userId: string, day: string): Promise<SponsorShowRow[]> {
+    return db.sponsorShow.findMany({ where: { userId, day }, select: SHOW_SELECT, orderBy: { spot: 'asc' } });
+  }
+
+  /**
+   * Put a placement in one spot of a player's campus day. The spot is filled once: a second request
+   * for it (a reload, two tabs) gets the row already there, so the card never changes under the reader.
+   */
+  async function serve(input: { userId: string; tenantId: string; day: string; spot: number; placementId: string; sponsorId: string; now: Date }): Promise<SponsorShowRow> {
+    const { now, ...data } = input;
+    await db.sponsorShow.createMany({ data: [{ ...data, servedAt: now }], skipDuplicates: true });
+    return db.sponsorShow.findUniqueOrThrow({ where: { userId_day_spot: { userId: input.userId, day: input.day, spot: input.spot } }, select: SHOW_SELECT });
+  }
+
+  /**
+   * The card was on screen: mark it shown, once, and count one view for its placement on `day` at the
+   * player's campus (a load-test account adds nothing). Null when it is not this player's card; `first`
+   * is false when it had been counted before.
+   */
+  async function seen(input: { id: string; userId: string; day: string; now: Date }): Promise<{ placementId: string; first: boolean } | null> {
+    return db.$transaction(async (tx) => {
+      const row = await tx.sponsorShow.findFirst({ where: { id: input.id, userId: input.userId }, select: { placementId: true, tenantId: true } });
+      if (!row) return null;
+      const won = await tx.sponsorShow.updateMany({ where: { id: input.id, shownAt: null }, data: { shownAt: input.now } });
+      if (won.count === 1) await bump(tx, { day: input.day, tenantId: row.tenantId, metric: contracts.SLOT_VIEW_METRIC, key: row.placementId, userId: input.userId });
+      return { placementId: row.placementId, first: won.count === 1 };
+    });
+  }
+
+  /** Delete what players were served before `before` (PRIVACY.md §5). The counts stay. */
+  async function purgeShows(before: Date): Promise<number> {
+    return (await db.sponsorShow.deleteMany({ where: { servedAt: { lt: before } } })).count;
+  }
+
+  // ---- Invoices (docs/SPONSORS.md §12) ----
+
+  async function setCustomer(sponsorId: string, stripeCustomerId: string): Promise<void> {
+    await db.sponsor.update({ where: { id: sponsorId }, data: { stripeCustomerId } });
+  }
+
+  async function customerOf(sponsorId: string): Promise<string | null> {
+    return (await db.sponsor.findUnique({ where: { id: sponsorId }, select: { stripeCustomerId: true } }))?.stripeCustomerId ?? null;
+  }
+
+  /**
+   * Write an invoice and put its placements on it, in one transaction. Each placement must be this
+   * sponsor's, billed by invoice, not over, and on no invoice that is still owed or paid; if any is
+   * not, nothing is written and the answer is null. The row starts as `creating`: Stripe has not seen it.
+   */
+  async function createInvoice(input: {
+    sponsorId: string; tenantId: string | null; placementIds: readonly string[]; amountCents: number; memo: string; dueDays: number;
+    byUserId: string; actorTenantId: string; now: Date;
+  }): Promise<InvoiceRow | null> {
+    return db.$transaction(async (tx) => {
+      const made = await tx.sponsorInvoice.create({
+        data: { sponsorId: input.sponsorId, tenantId: input.tenantId, amountCents: input.amountCents, memo: input.memo, dueDays: input.dueDays, createdAt: input.now, createdByUserId: input.byUserId },
+        select: { id: true },
+      });
+      const taken = await tx.sponsorPlacement.updateMany({
+        where: {
+          id: { in: [...input.placementIds] }, sponsorId: input.sponsorId, billing: 'invoice', status: { in: ['draft', 'approved'] }, endsAt: { gt: input.now }, paidAt: null,
+          OR: [{ invoiceId: null }, { invoice: { status: { in: ['void', 'uncollectible'] } } }],
+        },
+        data: { invoiceId: made.id },
+      });
+      if (taken.count !== input.placementIds.length) throw new Rollback();
+      const row = asInvoice(await tx.sponsorInvoice.findUniqueOrThrow({ where: { id: made.id }, select: INVOICE_SELECT }));
+      await audit(tx, {
+        tenantId: input.tenantId ?? input.actorTenantId, actorId: input.byUserId, action: 'sponsor.invoice.create', targetType: 'sponsor_invoice', targetId: row.id,
+        details: { label: row.sponsor.name, amountCents: row.amountCents, placements: input.placementIds.length },
+      });
+      return row;
+    }).catch((e: unknown) => {
+      if (e instanceof Rollback) return null;
+      throw e;
+    });
+  }
+
+  async function getInvoice(id: string): Promise<InvoiceRow | null> {
+    const row = await db.sponsorInvoice.findUnique({ where: { id }, select: INVOICE_SELECT });
+    return row ? asInvoice(row) : null;
+  }
+
+  /** Staff: the invoices a campus's staff can see (null: the operator, everything), newest first. */
+  async function listInvoices(tenantId: string | null, limit: number): Promise<InvoiceRow[]> {
+    const rows = await db.sponsorInvoice.findMany({ where: tenantId ? seenAt(tenantId) : {}, select: INVOICE_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: limit });
+    return rows.map(asInvoice);
+  }
+
+  /** Stripe holds the invoice and has sent it: `creating` becomes `open`. A row already past `creating` is left as it is. */
+  async function invoiceSent(input: { id: string; stripeInvoiceId: string; hostedUrl: string | null; now: Date }): Promise<void> {
+    await db.sponsorInvoice.updateMany({ where: { id: input.id, status: 'creating' }, data: { status: 'open', stripeInvoiceId: input.stripeInvoiceId, hostedUrl: input.hostedUrl, sentAt: input.now } });
+  }
+
+  /**
+   * Stripe sent a signed event about an invoice. The event is a prompt: `fetch` reads the invoice from
+   * Stripe as it is now, and that is what is stored, so a late or repeated event cannot roll it back.
+   * One invoice at a time (an advisory lock), each event id once, all in one transaction with the
+   * change it made. Paid is the only thing that makes its placements servable: the invoice's paid_at
+   * and every placement's on it are set together, here and nowhere else. A paid invoice stays paid.
+   */
+  async function syncInvoice(
+    stripeInvoiceId: string,
+    fetch: () => Promise<InvoiceAtStripe | null>,
+    event: { readonly id: string; readonly type: string },
+    now: Date,
+    byUserId: string | null = null,
+  ): Promise<'paid' | 'stored' | 'unknown' | 'duplicate'> {
+    return db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sponsor-invoice:${stripeInvoiceId}`}))`;
+      if ((await tx.stripeEvent.count({ where: { id: event.id } })) > 0) return 'duplicate';
+      const at = await fetch();
+      // Matched by Stripe's id, or by our id in its metadata when the event beat the row's own update.
+      const row = at
+        ? await tx.sponsorInvoice.findFirst({ where: { OR: [{ stripeInvoiceId: at.id }, ...(at.ref ? [{ id: at.ref, stripeInvoiceId: null }] : [])] }, select: { id: true, status: true, tenantId: true, createdByUserId: true, sponsor: { select: { name: true } } } })
+        : null;
+      let outcome: 'paid' | 'stored' | 'unknown' = 'unknown';
+      if (at && row) {
+        outcome = 'stored';
+        const status = (['open', 'paid', 'void', 'uncollectible'] as const).find((v) => v === at.status);
+        if (row.status !== 'paid' && status === 'paid') {
+          const paidAt = at.paidAt ?? now;
+          await tx.sponsorInvoice.update({ where: { id: row.id }, data: { status: 'paid', paidAt, stripeInvoiceId: at.id, hostedUrl: at.hostedUrl } });
+          await tx.sponsorPlacement.updateMany({ where: { invoiceId: row.id, billing: 'invoice', paidAt: null }, data: { paidAt } });
+          if (row.tenantId) {
+            await audit(tx, { tenantId: row.tenantId, actorId: byUserId ?? row.createdByUserId, action: 'sponsor.invoice.paid', targetType: 'sponsor_invoice', targetId: row.id, details: { label: row.sponsor.name, by: 'stripe' } });
+          }
+          outcome = 'paid';
+        } else if (row.status !== 'paid' && status && status !== row.status) {
+          await tx.sponsorInvoice.update({ where: { id: row.id }, data: { status, stripeInvoiceId: at.id, hostedUrl: at.hostedUrl, ...(row.status === 'creating' ? { sentAt: now } : {}) } });
+        }
+      }
+      await tx.stripeEvent.create({ data: { id: event.id, type: event.type, receivedAt: now } });
+      return outcome;
+    }, { timeout: 20_000 });
+  }
+
+  /**
+   * Staff called off an invoice that was never paid. An `open` one becomes `void` and keeps its row;
+   * one still `creating` was never sent, so it is deleted and its placements are free to bill again.
+   * Null when it is paid, already void, or not there.
+   */
+  async function voidInvoice(input: { id: string; byUserId: string; actorTenantId: string; reason: string }): Promise<'void' | 'dropped' | null> {
+    return db.$transaction(async (tx) => {
+      let outcome: 'void' | 'dropped' | null = null;
+      if ((await tx.sponsorInvoice.updateMany({ where: { id: input.id, status: 'open' }, data: { status: 'void' } })).count === 1) outcome = 'void';
+      else if ((await tx.sponsorInvoice.count({ where: { id: input.id, status: 'creating' } })) === 1) {
+        await tx.sponsorPlacement.updateMany({ where: { invoiceId: input.id }, data: { invoiceId: null } });
+        await tx.sponsorInvoice.deleteMany({ where: { id: input.id, status: 'creating' } });
+        outcome = 'dropped';
+      }
+      if (outcome) await audit(tx, { tenantId: input.actorTenantId, actorId: input.byUserId, action: 'sponsor.invoice.void', targetType: 'sponsor_invoice', targetId: input.id, details: { reason: input.reason } });
+      return outcome;
+    });
+  }
+
+  /** Stripe made the invoice (still a draft there): keep its id, so a retry or a discard can find it. */
+  async function invoiceAtStripe(id: string, stripeInvoiceId: string): Promise<void> {
+    await db.sponsorInvoice.updateMany({ where: { id, status: 'creating', stripeInvoiceId: null }, data: { stripeInvoiceId } });
+  }
+
+  return {
+    createSponsor, listSponsors, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly,
+    served, serve, seen, purgeShows, setCustomer, customerOf, createInvoice, getInvoice, listInvoices, invoiceAtStripe, invoiceSent, syncInvoice, voidInvoice,
+  };
 }

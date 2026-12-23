@@ -1,8 +1,8 @@
 # Sponsor and House Slots
 
-Labelled "Presented by" sponsorship on Afterclass (ADR-0013 §2 item 5, ADR-0015). A slot is one line on a page. While a sponsor's approved placement is in its window the line says **Sponsored · Presented by &lt;sponsor&gt;**. Otherwise it is a **From Afterclass** house line that points at one of our own pages. A slot is never empty and never unlabelled.
+Labelled "Presented by" sponsorship on Afterclass (ADR-0013 §2 item 5, ADR-0015). A slot is one line on a page, or one card in the feed's fixed sponsor slots (§11). While a sponsor's approved placement is in its window the line says **Sponsored · Presented by &lt;sponsor&gt;**. Otherwise it is a **From Afterclass** house line that points at one of our own pages. A slot is never empty and never unlabelled.
 
-Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned list, window states, house lines, contracts), `packages/db/src/platform/sponsors.ts` (storage and counts), `apps/api/src/platform/sponsors.ts` (routes), `apps/web/src/platform/sponsor-line.tsx` + `sponsor.css` (the line), `apps/web/src/platform/desk-sponsors.tsx` (the staff room at `/admin/sponsors`: placements, redeeming codes, the monthly report). Tests: `apps/api/src/platform/sponsors.test.ts`, `apps/api/src/__tests__/platform-sponsors.integration.test.ts`, `apps/api/src/__tests__/platform-coupons.integration.test.ts`, `apps/web/src/platform/sponsor-line.test.tsx`. The public partners page and media kit (§8): `apps/web/src/platform/partners.tsx` + `partners.css`, tested by `apps/web/src/platform/partners.test.tsx` and `apps/api/src/__tests__/platform-partners.integration.test.ts`.
+Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned list, window states, house lines, contracts), `packages/db/src/platform/sponsors.ts` (storage and counts), `apps/api/src/platform/sponsors.ts` (routes), `apps/web/src/platform/sponsor-line.tsx` + `sponsor.css` (the line), `apps/web/src/platform/desk-sponsors.tsx` (the staff room at `/admin/sponsors`: placements, redeeming codes, the monthly report). Sponsored cards in the feed (§11): `packages/core/src/feed/sponsor.ts`, `apps/api/src/platform/feed-sponsor.ts`, `apps/web/src/platform/feed-sponsor.tsx` + `feed-sponsor.css`. Billing (§12): the invoice calls in `apps/api/src/platform/stripe.ts`, the webhook in `plus.ts`. Tests: `apps/api/src/platform/sponsors.test.ts`, `feed-sponsor-rules.test.ts`, `stripe.test.ts`, `apps/api/src/__tests__/platform-sponsor-feed.integration.test.ts`, `apps/web/src/platform/feed-sponsor.test.tsx`, `apps/api/src/__tests__/platform-sponsors.integration.test.ts`, `apps/api/src/__tests__/platform-coupons.integration.test.ts`, `apps/web/src/platform/sponsor-line.test.tsx`. The public partners page and media kit (§8): `apps/web/src/platform/partners.tsx` + `partners.css`, tested by `apps/web/src/platform/partners.test.tsx` and `apps/api/src/__tests__/platform-partners.integration.test.ts`.
 
 ## 1. Slots
 
@@ -10,6 +10,7 @@ Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned li
 | --- | --- | --- |
 | `game` | The weekly game card (the homepage hero), under PLAY NOW | Signed out: placements for every campus. Signed in: those plus their own campus's |
 | `event` | One event's page, under its crumbs. A placement names the event by its address (`/events/<slug>`) | Signed-in players at that event's campus (events are campus-only) |
+| `feed` | A card in the feed's fixed sponsor slots (§11) | Signed-in players at the placement's campus, or every campus. Never an Afterclass+ member |
 
 The page asks for its line in the browser (`POST /api/v1/slots/{slot}`, `{event}` for an event). The server picks a live placement for that slot and viewer, or the day's house line. Two placements live in the same slot at once share it, one picked at random per view. Nothing about the viewer other than their campus decides which line they get.
 
@@ -20,7 +21,7 @@ Clean-room, after the owner's ops pattern: nothing is published until a review s
 | Stored status | Shown as | Meaning |
 | --- | --- | --- |
 | `draft` | Draft | Written by one admin. Shows nowhere. |
-| `approved` | Scheduled / Live / Ended | A **second** admin approved it. Live while `starts_at <= now < ends_at`; scheduled before, ended after. No job flips it: the window is read at every request. |
+| `approved` | Scheduled / Live / Ended / Waiting for payment | A **second** admin approved it. Live while `starts_at <= now < ends_at`; scheduled before, ended after. No job flips it: the window is read at every request. A placement billed by invoice (§12) is **Waiting for payment**, and serves nothing, until Stripe says its invoice is paid. |
 | `ended` | Ended | Pulled early by an admin, with a reason, or a draft thrown away. Cannot come back; its counts are kept. |
 
 - **Two-person rule.** Whoever made a placement can never approve it: the API answers `409`, and the database refuses it (`sponsor_placements_reviewer_check`). Approval is an admin of the placement's campus; a placement for every campus is the operator's to make and approve.
@@ -36,7 +37,7 @@ Clean-room, after the owner's ops pattern: nothing is published until a review s
 - **A coupon offer (optional):** 3 to 80 characters, like "Free syrup with any stack". Checked for banned words like the line, and approved with it (§9).
 - **The link:** an `https` address on a named host, no credentials in it.
 - **An image (optional):** only a file of ours under `/sponsors/` (`apps/web/public/sponsors/<name>.png|jpg|webp|svg`, added by a PR). A third-party image URL is refused, so a sponsor's server never sees who looked.
-- No contact details are stored for a sponsor: a business name, its category and staff notes only.
+- No contact details are stored for a sponsor: a business name, its category and staff notes only. The address a shop's invoice goes to is given to Stripe and kept there, never here (§12).
 
 ## 4. Counts
 
@@ -44,10 +45,12 @@ True counts, aggregate only, in the growth day counters (`daily_counters`, `ANAL
 
 | Metric | When | Row |
 | --- | --- | --- |
-| `sponsor_view` | The server returned a line to a page (`POST /slots/{slot}`), one per request | The viewer's campus (`''` signed out), key = the placement id, or `house.<id>` for a house line |
+| `sponsor_view` | The server returned a line to a page (`POST /slots/{slot}`), one per request. For a feed card: the card was half on screen for a second (§11), once per card | The viewer's campus (`''` signed out), key = the placement id, or `house.<id>` for a house line |
 | `sponsor_click` | `GET /api/v1/slots/go/{id}`, counted, then `302` to the sponsor's link (or the house line's page) | The same |
 | `coupon_claim` | A player claimed a new code (§9); asking again for the code they hold is not another | The player's campus, key = the placement id |
 | `coupon_redeem` | An admin marked a code redeemed, the one time it worked (§9) | The campus of the player who claimed it, key = the placement id |
+| `drop_visit` | A player claimed a drop that names a shop (§13), once per player and drop | The player's campus, key = the drop id |
+| `drop_repeat` | The same, when that player had already claimed another drop of the same shop | The same |
 
 - **Which day.** Each count is filed under the calendar day at the campus of its row, in that campus's time zone (`timeZone` in `packages/config/src/tenants.ts`; a campus that names none, and a signed-out view, use UTC). So 23:30 on 31 December in New Brunswick is December's, though it is already January in UTC. Counts written before coupons shipped used the UTC day for every row.
 
@@ -62,7 +65,9 @@ True counts, aggregate only, in the growth day counters (`daily_counters`, `ANAL
 
 Afterclass+ subscribers will see **no ads** (ADR-0013). A "Presented by" line is a **sponsorship**, not an ad: one labelled line naming who pays for the game card or event, with no tracking, no third-party code and no data about the player. So the default is that subscribers still see it.
 
-The owner can change that in one place: `SPONSOR_LINES_FOR_SUBSCRIBERS` in `packages/core/src/platform/sponsors.ts` (`'show'` today; `'hide'` hides sponsor lines from subscribers, who then get the house line). The API passes `subscriber: false` for everyone until Afterclass+ exists; the route marks where the entitlement is read when it ships. Rewarded ads and interstitials are milestone 27, not this.
+The owner can change that in one place: `SPONSOR_LINES_FOR_SUBSCRIBERS` in `packages/core/src/platform/sponsors.ts` (`'show'` today; `'hide'` hides sponsor lines from subscribers, who then get the house line; the route reads the membership only when it is `'hide'`). Rewarded ads and interstitials are milestone 27, not this.
+
+A **sponsored card in the feed** is different: it takes a whole screen of the scroll, so an Afterclass+ member is never served one (§11), whatever that setting says.
 
 ## 6. Rules every change keeps (ADR-0015)
 
@@ -85,7 +90,7 @@ admin can revoke it from the staff desk (Money gates) at once.
 
 ## 8. Terms and privacy
 
-`TERMS.md` §8 (Sponsored lines, offers) and `PRIVACY.md` §1, §2, §3, §5 and §6 (aggregate counts, sponsors get no data, images served by us, coupon codes and how long they are kept) describe this, and change with it.
+`TERMS.md` §8 (Sponsored lines and cards, offers) and `PRIVACY.md` §1, §2, §3, §5 and §6 (aggregate counts, sponsors get no data, images served by us, coupon codes, which sponsored card you were served, and how long each is kept) describe this, and change with it.
 
 ## 8. Selling it: the partners page and media kit
 
@@ -93,7 +98,7 @@ admin can revoke it from the staff desk (Money gates) at once.
 
 ### 8.1 Tiers
 
-Per month, billed by invoice. Nothing is sold through Stripe and no card is taken on the site. Each tier is built only from the two slots in §1 and is staffed through the normal pipeline (§2): a tier buys placements, never a number of views. The list lives in `SPONSOR_TIERS` (`@quad/core`); the page reads it.
+Per month, billed by invoice. No card is taken on the site: the shop is emailed an invoice and pays it on Stripe's page (§12). Each tier is built only from the `game` and `event` slots in §1 and is staffed through the normal pipeline (§2): a tier buys placements, never a number of views. The list lives in `SPONSOR_TIERS` (`@quad/core`); the page reads it.
 
 | Tier | A month | What it is, in placements |
 | --- | --- | --- |
@@ -138,10 +143,50 @@ A placement may carry a **coupon offer**, written into the draft and approved wi
 
 ## 10. The monthly sponsor report
 
-`GET /api/v1/staff/sponsor-report` (admins; `?months=1..36`, default 12) and the **Monthly report** in the Sponsors room, with a **Download CSV** link (`&format=csv`, the same rows). One row per sponsor per month: views, clicks, codes claimed, codes redeemed.
+`GET /api/v1/staff/sponsor-report` (admins; `?months=1..36`, default 12) and the **Monthly report** in the Sponsors room, with a **Download CSV** link (`&format=csv`, the same rows). One row per sponsor per month: shown, tapped, codes claimed, codes redeemed, drop visits and repeat visits (§13). This is what a shop is told.
 
-- Built from `daily_counters` and nothing else: the four metrics above, joined to the placement (the key) and its sponsor, summed by the month of each counter's day. Since that day is already the campus day (§4), the month is the campus's month.
+- Built from `daily_counters` and nothing else: the six metrics above, joined to the placement or the drop (the key) and its sponsor, summed by the month of each counter's day. Since that day is already the campus day (§4), the month is the campus's month.
 - Integer sums, ordered newest month first, then sponsor name, then sponsor id, so the same data gives the same rows every time. A month with nothing counted for a sponsor has no row.
 - A campus admin sees placements at their campus and for every campus (as in the room); for an every-campus placement that includes other campuses' counts. The operator sees all.
 - House lines are not in it: they are ours, not a sponsor's.
 - The CSV quotes names with commas or quotes, and a name starting `=`, `+`, `-` or `@` is prefixed with `'` so a spreadsheet does not run it.
+
+## 11. Sponsored cards in the feed
+
+A `feed` placement is a card in the feed (`FEED.md` §11). It goes through the same pipeline (§2), the same acceptance rules (§3) and the same money gate (§7) as a line.
+
+- **Never ranked.** A sponsored card takes no part in the feed's ranking, above the line or below it. It is not a kind the mix can pick, it is not written to `feed_shows` or `feed_counts`, and nothing a sponsor pays moves any other card.
+- **Fixed slots.** The fourth card of the catch-up, when at least three cards come before it. Below the line, the card after every seven cards of the mix: at most one card in eight, never two together and never the first card after the line (`SPONSOR_CATCH_UP_SLOT`, `SPONSOR_EVERY`).
+- **At most two a day from one sponsor.** One player is served one sponsor's card at most twice in a campus day, the catch-up counted in (`SPONSOR_DAILY_CAP`). A slot with nobody left to show stays empty: no house card fills it.
+- **In proportion to what each shop bought.** A feed placement carries a number of **shares** (1 to 10). Which shop fills a slot is a draw weighted by shares among the placements live for that player, from a generator fixed by the player, the campus day and the slot. Nothing else about the player decides it. A slot keeps the placement it was first given that day; if that placement ends, the slot shows nothing.
+- **Labelled.** A "Sponsored" sticker on the scene and "Sponsored · Presented by &lt;shop&gt;" under it, in a dashed frame no game card has (`SPONSOR-INV-1`).
+- **None for Afterclass+.** A member is served none, in either place. Signed-out readers are served none either: the cap is per account.
+- **It may be playable.** When the placement has a coupon, the card holds it out as a ticket with **Get my code** (§9). When a live drop of the player's campus names the placement, the card shows the drop's item and says where it is waiting (`DROPS.md`). Otherwise its one key is **Visit**, through the click counter (§4).
+- **A view is a look.** `sponsor_view` is counted when the card has been half on screen for a second (`POST /api/v1/feed/sponsor/{id}/seen`), once per card, by the player it was served to. A card loaded ahead and never reached is not a view.
+- **What is stored.** `sponsor_shows`: the player, the campus day, the slot, the placement and whether it was seen. It exists to keep a slot the same on reload and to hold the daily cap. Rows are deleted after 7 days (`SPONSOR_SHOW_KEEP_DAYS`), by the API's timed pass, and with the account or the placement.
+
+- **`SPONSOR-INV-8`** A sponsored card is only ever in a fixed sponsor slot, at most one card in eight, never ranked, labelled, capped at two a day per sponsor and player, and never served to an Afterclass+ member. Tested (`feed-sponsor-rules.test.ts`, `platform-sponsor-feed.integration.test.ts`, `feed-sponsor.test.tsx`).
+
+## 12. Billing a shop
+
+A placement is either **free** (the default: the spring's first three shops, and anything given away) or **billed by invoice**. Which it is is written into the draft and cannot be changed after.
+
+1. **An invoiced placement serves nothing until it is paid.** Approved and inside its window, it is "Waiting for payment" until `paid_at` is set. Only the webhook sets it (step 4). No staff route can mark a placement or an invoice paid.
+2. **Making the invoice.** An admin picks the shop's invoiced placements (1 to 20, one campus), an amount ($1 to $100,000), days to pay (14 by default, 90 at most), an optional memo, and, the first time, the email the shop wants it sent to (`POST /api/v1/staff/sponsor-invoices`). A placement is on one live invoice at a time.
+3. **Stripe sends and collects it.** Afterclass makes a Stripe customer for the shop, then a one-off invoice with `collection_method=send_invoice`: Stripe emails it and the shop pays on Stripe's hosted page. No card is taken on Afterclass and nothing is charged automatically. Each call to Stripe carries an idempotency key made from our invoice id, and each step reads the invoice's state at Stripe first, so a retry repeats nothing. If Stripe does not answer, the invoice is kept as **Not sent** and an admin sends it again or discards it. This is an ordinary invoice with Afterclass as the seller; Managed Payments (`PAYMENTS.md` §2) covers Checkout sales to players, not this.
+4. **Paid is Stripe's signed word.** `POST /api/v1/plus/webhook` (`PAYMENTS.md` §5) takes `invoice.*` events whose invoice carries `metadata.sponsor_invoice_id`. The signature is checked, the invoice is read fresh from Stripe, and only when Stripe says `paid` are the invoice and its placements marked paid, in one transaction, once per event id, on the staff record as `sponsor.invoice.paid`. An event that says paid while Stripe does not changes nothing.
+5. **Sales tax is decided before the first invoice.** `STRIPE_SPONSOR_INVOICE_TAX` has no default. Unset, no shop can be invoiced and the desk says why. `none`: the invoice has no tax line (the owner's decision that advertising services to these shops are not taxed where they are sold). `stripe`: Stripe Tax works it out, which needs Stripe Tax set up on the account and a tax address on the customer.
+6. **Refund terms**, printed at the foot of every invoice (`INVOICE_TERMS`): placements run only after the invoice is paid; cancel before the first placement starts for a full refund; if Afterclass ends a placement early, the days not run are refunded in proportion; a placement ended because it broke the sponsor rules (§3) is not refunded. A refund is made by the owner in Stripe; Afterclass has no refund route.
+7. **Calling one off.** An unpaid invoice can be voided with a reason (`POST …/void`): it is voided at Stripe first, so a shop can never pay an invoice we show as void. A paid one cannot be voided here.
+
+What is stored: `sponsor_invoices` (the shop, the amount, the memo, days to pay, the status, Stripe's invoice id and page, who made it, when it was sent and paid) and `sponsors.stripe_customer_id`. The shop's email, card and tax details are at Stripe only.
+
+- **`SPONSOR-INV-9`** A placement billed by invoice is served to nobody until Stripe's signed event says its invoice is paid, and no invoice is made until sales tax is decided. Tested (`platform-sponsor-feed.integration.test.ts`, `sponsors.test.ts`).
+
+## 13. What a shop is told
+
+Real counts only, from the monthly report (§10): **shown** (`sponsor_view`), **tapped** (`sponsor_click`), **coupons claimed and redeemed** (§9), and, for a shop with drops, **visits** and **repeat visits**.
+
+- A drop may name the shop whose counter it sits on (`drops.sponsor_id`, set when the drop is made, or taken from its placement). A drop cannot be claimed without scanning the sticker in the shop, so a claim is a visit.
+- **Visit:** one for each player and drop, counted when the claim is first made. **Repeat visit:** a visit by a player who had already claimed another drop of the same shop.
+- Both are day counts with no account on them, like every other number here. A load-test account adds nothing. Who visited is never told to the shop.

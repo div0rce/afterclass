@@ -91,6 +91,14 @@ export function makeDropsRoutes(platform: Platform): FastifyPluginAsync {
       if (claimed.created && !(await repo.accounts.isSynthetic(account.userId))) {
         await repo.growth.count(contracts.localDay(now, campusZone(account.tenantId)), account.tenantId, DROPS_METRIC, 'claimed');
       }
+      // A drop at a shop: the claim is one verified visit there, and a repeat when this account had
+      // already claimed another of that shop's drops (docs/SPONSORS.md §13). Counts, never who.
+      if (claimed.created && drop.sponsorId) {
+        const day = contracts.localDay(now, campusZone(account.tenantId));
+        const visit = (metric: string): Promise<void> => repo.sponsors.count({ day, tenantId: account.tenantId, metric, key: drop.id, userId: account.userId }).catch((err: unknown) => platform.warn('a visit count failed', err));
+        await visit(contracts.DROP_VISIT_METRIC);
+        if (await repo.drops.visitedBefore(drop.sponsorId, account.userId, drop.id)) await visit(contracts.DROP_REPEAT_METRIC);
+      }
       // The campus reads about it an hour on (docs/FEED.md): that someone found it, never that they are there.
       if (claimed.created) await noteFeed(platform, { tenantId: account.tenantId, kind: 'drop.claimed', actorUserId: account.userId, ref: drop.id, at: now });
       const shown = await view(drop, account, now);
@@ -107,18 +115,21 @@ export function makeDropsRoutes(platform: Platform): FastifyPluginAsync {
       const now = platform.now();
       const rows = await repo.drops.list(account.tenantId, intParam(query(request)['limit'], 100, 1, 200));
       const counts = await repo.drops.claimCounts(rows.map((r) => r.id));
+      const shops = await repo.sponsors.listSponsors();
+      const shopName = new Map(shops.map((s) => [s.id, s.name]));
       const out: rules.StaffDropRow[] = [];
       for (const r of rows) {
         const item = await repo.economy.getItem(r.itemId);
         out.push({
           id: r.id, code: r.code, name: r.name, place: r.place, state: rules.dropState(r, now),
           startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(),
-          item: { id: r.itemId, name: item?.name ?? r.itemId }, placementId: r.placementId, claimed: counts.get(r.id) ?? 0,
+          item: { id: r.itemId, name: item?.name ?? r.itemId }, placementId: r.placementId,
+          shop: r.sponsorId ? { id: r.sponsorId, name: shopName.get(r.sponsorId) ?? '' } : null, claimed: counts.get(r.id) ?? 0,
         });
       }
       const items = (await repo.drops.givable(account.tenantId)).map((i) => ({ id: i.id, kind: i.kind as art.ItemKind, name: i.name, rarity: i.rarity, art: i.art as art.ItemArt }));
       noStore(reply);
-      return reply.send({ drops: out, items } satisfies rules.StaffDropsResponse);
+      return reply.send({ drops: out, items, shops: shops.map((s) => ({ id: s.id, name: s.name })) } satisfies rules.StaffDropsResponse);
     });
 
     app.post('/api/v1/staff/drops', act, async (request, reply) => {
@@ -138,14 +149,26 @@ export function makeDropsRoutes(platform: Platform): FastifyPluginAsync {
       if (!item || item.status !== 'active' || (item.tenantId !== null && item.tenantId !== account.tenantId)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'itemId names an active item of this campus.');
       if (item.price !== null) return fail(reply, request, 422, 'VALIDATION_ERROR', 'A drop gives an item that cannot be bought. This one has a price.');
       let placementId: string | null = null;
+      // The shop whose counter the sticker sits on: named by itself, or through its placement.
+      let sponsorId: string | null = null;
+      if (input['sponsorId'] !== undefined && input['sponsorId'] !== null) {
+        const sponsor = typeof input['sponsorId'] === 'string' ? await repo.sponsors.getSponsor(input['sponsorId']) : null;
+        if (!sponsor) return fail(reply, request, 422, 'VALIDATION_ERROR', 'sponsorId names a sponsor on record.');
+        sponsorId = sponsor.id;
+      }
       if (input['placementId'] !== undefined && input['placementId'] !== null) {
         const placement = typeof input['placementId'] === 'string' ? await repo.sponsors.getPlacement(input['placementId']) : null;
-        if (!placement || !placement.coupon || (placement.tenantId !== null && placement.tenantId !== account.tenantId)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'placementId names a sponsor placement of this campus that has a coupon.');
+        // A placement with a coupon (its offer shows under the drop) or a feed card (the drop is its hint).
+        if (!placement || (!placement.coupon && placement.slot !== 'feed') || (placement.tenantId !== null && placement.tenantId !== account.tenantId)) {
+          return fail(reply, request, 422, 'VALIDATION_ERROR', 'placementId names a sponsor placement of this campus that has a coupon or is a feed card.');
+        }
+        if (sponsorId !== null && sponsorId !== placement.sponsor.id) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That placement belongs to another sponsor.');
         placementId = placement.id;
+        sponsorId = placement.sponsor.id;
       }
       // A code is 60 random bits; a clash with a stored one is drawn again.
       for (let tries = 0; tries < 5; tries++) {
-        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, startsAt, endsAt, byUserId: account.userId });
+        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, sponsorId, startsAt, endsAt, byUserId: account.userId });
         if (row) return reply.status(201).send({ id: row.id, code: row.code, path: `/d/${row.code}`, state: rules.dropState(row, now) });
       }
       return fail(reply, request, 409, 'CONFLICT', "Couldn't make a code. Try again.");

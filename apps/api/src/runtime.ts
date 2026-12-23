@@ -159,7 +159,11 @@ export function loadPayments(env: Record<string, string | undefined>): { payment
   const mode = secretKey.startsWith('sk_live_') || secretKey.startsWith('rk_live_') ? 'live' : 'test';
   const prices = cataloguePrices(env['STRIPE_CATALOGUE_PRICES']);
   const store = Object.keys(prices).length > 0 ? ` Store prices: ${Object.keys(prices).sort().join(', ')}.` : ' The store sells nothing (STRIPE_CATALOGUE_PRICES is not set).';
-  return { payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret, prices }, note: `Afterclass+ is on (Stripe ${mode} mode).${store}` };
+  // Sponsor invoices open only once the owner has written down how sales tax is handled on them.
+  const tax = env['STRIPE_SPONSOR_INVOICE_TAX']?.trim();
+  const sponsorTax = tax === 'none' || tax === 'stripe' ? tax : undefined;
+  const billing = sponsorTax ? ` Sponsor invoices are on (tax: ${sponsorTax}).` : ' Sponsor invoices are off (STRIPE_SPONSOR_INVOICE_TAX is not "none" or "stripe").';
+  return { payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret, prices, ...(sponsorTax ? { sponsorTax } : {}) }, note: `Afterclass+ is on (Stripe ${mode} mode).${store}${billing}` };
 }
 
 /**
