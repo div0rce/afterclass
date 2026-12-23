@@ -78,7 +78,7 @@ describe('the way to You', () => {
     player = ada('participant');
     const lit = (html: string): boolean => tab(html, '/you').includes('aria-current');
     // Written out, not read from rooms.ts, so a wrong list there fails here.
-    const hub = ['shop', 'scores', 'friends', 'guilds', 'events', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'schools', 'terms', 'privacy'];
+    const hub = ['shop', 'scores', 'friends', 'guilds', 'events', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'schools', 'terms', 'privacy', 'wrapped'];
     const tabOnly = ['notifications']; // the bell lights itself
     for (const key of Object.keys(ROOMS)) {
       if (key === 'you') continue;

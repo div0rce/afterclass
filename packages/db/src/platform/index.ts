@@ -33,6 +33,7 @@ import { streaks } from './streaks.js';
 import { texts } from './texts.js';
 import { tutorials } from './tutorials.js';
 import { workshop } from './workshop.js';
+import { wrapped } from './wrapped.js';
 
 export function createPlatformRepository(db: Db) {
   return {
@@ -43,6 +44,7 @@ export function createPlatformRepository(db: Db) {
     drops: drops(db),
     feed: feed(db),
     quick: quick(db),
+    wrapped: wrapped(db),
     decisions: decisions(db),
     economy: economy(db),
     experiments: experiments(db),
@@ -109,3 +111,4 @@ export type {
 export type { DropRow, DropsRepository, NewDrop } from './drops.js';
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';
+export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';

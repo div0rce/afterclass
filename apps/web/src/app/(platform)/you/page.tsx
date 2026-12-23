@@ -20,6 +20,7 @@ const YOURS: ReadonlyArray<readonly [RoomKey, string]> = [
   ['friends', 'The people you play with'],
   ['locker', 'What you own and wear'],
   ['achievements', 'Badges and points'],
+  ['wrapped', 'Your semester in numbers'],
   ['invite', 'Your link and what it earned'],
   ['workshop', 'Make art for the shop'],
   ['market', 'Trade Workshop items for tickets'],

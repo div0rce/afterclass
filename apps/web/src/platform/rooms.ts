@@ -24,6 +24,7 @@ export const ROOMS = {
   drop: { href: '/d', label: 'Drop', icon: 'flag', color: '#ff9d4d', ink: INK },
   daily: { href: '/daily', label: 'Daily', icon: 'clock', color: '#7cf29a', ink: INK },
   feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
+  wrapped: { href: '/wrapped', label: 'Wrapped', icon: 'star', color: '#ffd635', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
@@ -46,7 +47,7 @@ export const ROOMS = {
 export type RoomKey = keyof typeof ROOMS;
 
 /** Rooms reached from the You hub: every room but the feed and the arcade. The You tab stays lit in them. */
-export const TAB_YOU: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
+export const TAB_YOU: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'wrapped'];
 /** The bell lights itself, so the avatar leaves it alone. */
 export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'notifications');
 

@@ -64,6 +64,7 @@ import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
 import { makeQuickRoutes, sweepQuick } from './platform/quick.js';
+import { makeWrappedRoutes } from './platform/wrapped.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
@@ -322,6 +323,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeFeedNoteRoutes(platform));
     await app.register(makeTimelapseRoutes(platform));
     await app.register(makeQuickRoutes(platform));
+    await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
     // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing
