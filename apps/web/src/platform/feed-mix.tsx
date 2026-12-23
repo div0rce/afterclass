@@ -29,6 +29,9 @@ const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
 /** Empty pages of the mix read in a row before the page waits for the reader to move again. */
 const EMPTY_PAGES = 6;
 
+/** The shortest time on screen worth telling the server about (`feed.FLICK_MS`). */
+const FLICK_MS = 200;
+
 const n = (value: number): string => value.toLocaleString('en-US');
 
 /** "3 pixels behind @ben" / "25 pixels ahead of @ben" / "Level with @ben". One unit is said in the singular. */
@@ -108,7 +111,8 @@ function Slot({ card, room, word, scene, sceneRead = false, people, onLess, styl
     const total = (): number => c.total + (c.since ? performance.now() - c.since : 0);
     const send = (): void => {
       const ms = Math.round(total());
-      if (ms >= 1000 && ms > c.sent) {
+      // A card flicked past is told too: leaving at once says as much as staying.
+      if (ms >= FLICK_MS && ms > c.sent) {
         c.sent = ms;
         report(card.id, { ms });
       }

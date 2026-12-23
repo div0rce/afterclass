@@ -267,6 +267,59 @@ describe('upvoting what the campus said', () => {
     const dan = await signIn(world, 'dan');
     expect((await mix(dan)).map((c) => c.kind)).not.toContain('said');
   });
+
+  it('cuts "Call it" cards from a settled day: two real answers with the stored counts, each pair once, never a level pair', async () => {
+    await bank(2);
+    const [ana, ben, cat, dan] = [await signIn(world, 'ana'), await signIn(world, 'ben'), await signIn(world, 'cat'), await signIn(world, 'dan')];
+    const eve = await signIn(world, 'eve');
+    await playDay(ana, ['alpha', 'alpha', 'alpha', 'alpha', 'echo']);
+    await playDay(ben, ['alpha', 'bravo', 'alpha', 'alpha', 'echo']);
+    await playDay(cat, ['alpha', 'charlie', 'bravo', 'alpha', 'golf']);
+    // Nothing is called on before the day settles.
+    expect((await mix(eve)).map((c) => c.kind)).not.toContain('call');
+    await playDay(dan, ['bravo', 'charlie', 'charlie', 'alpha', 'golf']);
+    await settle();
+
+    const page = (from: number) => call<feed.MixResponse>(world, eve, 'GET', `/api/v1/feed/mix?from=${from}`);
+    const calls: feed.CallMixCard[] = [];
+    let first: feed.MixCard | undefined;
+    for (let from: number | null = 0, pages = 0; from !== null && pages < 10; pages++) {
+      const res: { body: feed.MixResponse } = await page(from);
+      first ??= res.body.cards[0];
+      for (const c of res.body.cards) if (c.kind === 'call') calls.push(c);
+      from = res.body.next;
+    }
+    // A new player's first card below the line is a call.
+    expect(first?.kind).toBe('call');
+
+    // What the database holds, counted here and not by the code under test.
+    const plays = await prisma.dailyPlay.findMany({ where: { answerId: { not: null } }, select: { answer: { select: { label: true } }, prompt: { select: { text: true } } } });
+    const stored = (prompt: string, label: string): number => plays.filter((p) => p.prompt.text === prompt && p.answer?.label === label).length;
+    const key = (c: feed.CallMixCard): string => `${c.prompt}|${c.sides.map((s) => s.answer).sort().join('~')}`;
+    for (const c of calls) {
+      expect(c.day).toBe(DAY);
+      expect(c.players).toBe(4);
+      for (const side of c.sides) expect(side.count, key(c)).toBe(stored(c.prompt, side.answer));
+      expect(c.sides[0].count).not.toBe(c.sides[1].count);
+    }
+    // Prompt 0: alpha 3, bravo 1. Prompt 1: charlie 2 over alpha 1 and bravo 1, which are level with each other.
+    // Prompt 2: alpha 2 over bravo 1 and charlie 1, level again. Prompt 3 has one answer; prompt 4 is two against two.
+    expect(calls.map(key).sort()).toEqual([
+      'Day 0 prompt 0: name one|alpha station~bravo station',
+      'Day 0 prompt 1: name one|alpha station~charlie station',
+      'Day 0 prompt 1: name one|bravo station~charlie station',
+      'Day 0 prompt 2: name one|alpha station~bravo station',
+      'Day 0 prompt 2: name one|alpha station~charlie station',
+    ]);
+
+    // A call made is not asked again, that day or the next.
+    const made = calls[0];
+    expect((await call(world, eve, 'POST', `/api/v1/feed/mix/${made?.id}`, { done: true, ms: 1500 })).status).toBe(204);
+    world.clock.now += 24 * 3600_000;
+    const later = (await mix(eve)).filter((c): c is feed.CallMixCard => c.kind === 'call');
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.map(key)).not.toContain(made ? key(made) : '');
+  });
 });
 
 describe('playing a day', () => {

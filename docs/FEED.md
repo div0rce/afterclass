@@ -38,8 +38,8 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
    | Freshness | Halves every 12 hours |
    | Kind | Knockout 1.0, drop found 0.7, campus counts (who finished the daily five, who won quick matches) 0.5 |
 
-7. **The cap.** 12 cards at most from the API, then "You're caught up". Today is one; the stored cards take at most 8, the reader's own before the campus's, so 3 places are always left for news.
-8. **Caught up is a fact.** The page tells the server when the last card has been on screen (`POST /api/v1/feed/seen` with the `until` the feed gave), and the next catch-up starts at that time, not at the time of the call: news that came while the page sat open is still new. It never moves back.
+7. **The cap.** 12 cards at most from the API, then the mix (§7). Today is one; the stored cards take at most 8, the reader's own before the campus's, so 3 places are always left for news.
+8. **Caught up is a fact, not a screen.** There is no card that says so and nothing to stop at. A signed-in reader's first card of the mix carries a small "Caught up" tag ("Nothing new yet" when there was no news), which gives way to the run counter (§7.11) once a run is on. The page tells the server when the end of the catch-up has been on screen (`POST /api/v1/feed/seen` with the `until` the feed gave), and the next catch-up starts at that time, not at the time of the call: news that came while the page sat open is still new. It never moves back.
 
 The order is `feed.catchUp` in `@quad/core`: a pure function, so the same events give the same cards on a reload.
 
@@ -76,7 +76,7 @@ An `added` or `shared` card about a day older than yesterday carries that date a
 
 ## 4. Who is never named
 
-1. **A player who turned on "Hide me from the feed".** The switch is in Settings and on the feed's "You're caught up" card. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
+1. **A player who turned on "Hide me from the feed".** The switch is in Settings. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
 2. **Anyone the reader has a block with**, in either direction. Nobody else's feed changes.
 3. **Load-test accounts**, accounts that are not active, and accounts without a handle.
 4. **A deleted account.** Its events are deleted with it.
@@ -91,7 +91,7 @@ No following, no comments, no reactions, no free text. A card holds handles, a d
 
 ## 7. The endless mix
 
-Below "You're caught up" the scroll carries on with things to do, for a signed-in player. News has a right order and is ranked by the fixed rule in §3. Things to do have none, so this part learns from what the campus and the player do.
+After the catch-up the scroll carries on with things to do, for a signed-in player, with no stop between the two. News has a right order and is ranked by the fixed rule in §3. Things to do have none, so this part learns from what the campus and the player do.
 
 ### 7.1 The cards
 
@@ -102,6 +102,7 @@ Below "You're caught up" the scroll carries on with things to do, for a signed-i
 | `earlier` | News from before the catch-up's window, up to two weeks old, drawn as the catch-up draws it | 10% | 0.3 | Once |
 | `crew` | "Crew or event": a guild with an open seat, busiest this week first, for a player who is in none; or a published event that starts inside a week, the soonest first (sent as a card of kind `event`). The two take turns and share the kind's counts | 10% | 0.6 | A guild or an event once in 3 days |
 | `match` | A quick match played in the card (§7.6), while the player has hands left today | 25% | 1.0 | 3 a day, more only when no other card is left |
+| `call` | "Call it" (§7.12): two answers of one settled prompt of the last 14 days, and which did more players say | 50% | 0.7 | Each pair once |
 | `said` | A settled split of the last 14 days the player has not upvoted on, voted on in the card (§7.9). The most evenly split first | 30% | 0.6 | Each split once |
 
 The table in `packages/core/src/feed/mix.ts` also holds `room` and `hint` (a room to visit, a drop hint). They have no card yet, so they are never picked. Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
@@ -112,7 +113,11 @@ The table in `packages/core/src/feed/mix.ts` also holds `room` and `hint` (a roo
 - **Done:** the player tapped the card's own thing (the key, or the news).
 - **Show less:** on every card. It halves that kind for the player for 14 days and counts as two showings with nothing done. "Reset my feed" lifts every one.
 
-Time on screen is stored with each card (the longest reported, at most two minutes).
+- **Flicked past:** the card was on screen at least 200 ms (`FLICK_MS`) and left before it counted as shown. It is no showing and moves no campus count, but it counts against its kind for the rest of the campus day exactly as a showing with nothing done does (§7.3), so the reader's next cards already answer it.
+
+Time on screen is stored with each card (the longest reported, at most two minutes). The page reports it for any card that was on screen 200 ms or more.
+
+**Four cards a request** (`MIX_PAGE`). The page asks again two cards before the end, so what the reader did with one card can change the cards three or four later, inside one visit.
 
 ### 7.3 The score
 
@@ -121,29 +126,31 @@ For each kind, counts of shown and done are kept for the campus and read for the
 1. **Campus rate:** done ÷ shown, started from the table as if the kind had been shown 50 times.
 2. **The player's spread:** the campus rate counted as 20 showings, plus their own. With "Tailor my feed" off, their own are left out.
 3. **A draw:** a rate drawn from that spread (Thompson sampling on a Beta spread), so a kind barely shown sometimes wins and is found out.
-4. **Score:** the draw × worth × fatigue. Fatigue is 0.7 for each time the kind was shown today and not done, and 0.5 under "show less".
+4. **Score:** the draw × worth × fatigue. Fatigue is 0.7 for each time the kind was shown or flicked past today and not done, and 0.5 under "show less".
 
 One slot in ten is picked at random among the kinds allowed there and stored as random, for an unbiased read. The generator is seeded by player, campus day and slot, and a slot is stored once filled, so a page that loads again gets the same cards.
 
 **Learning is off until `feed.learnFrom`** in the reward table (20270201: Feb 1, 2027). Before that day, and for half of players from it (by a fixed hash of the account), the starting rates decide and nothing is drawn. Each stored card carries its arm, `learned` or `start`, so the two can be compared (`EXPERIMENTS.md` M-01).
 
+**What "done" should come to mean.** A done says a card was played; it does not say the reader stayed. The measure the big reels rank on is whether the next card was reached (the research is linked from the PR that added §7.10 to §7.12). The stored rows already hold it: a card whose next slot was shown the same visit. It is read from Feb 1 beside done ÷ shown before any rate is changed to it; changing what the score learns from is a change to this section.
+
 ### 7.4 Variety
 
 Fixed rules, checked before the score:
 
-- Two cards of one kind never sit together, and at most 2 of a kind are in any 6.
+- Two cards of one kind never sit together, and at most 2 of a kind are in any 6. A call may take 3 of any 6, every other slot: it is the card that does not run out (`IN_SIX`).
 - After two cards with nothing to play, the next is a game played in place when one may be shown.
 - After four cards about nobody the reader knows, the next is about a friend or guildmate when there is one.
 - An item is never shown twice inside its "shown again" time.
 - A quick match takes at most 3 slots a day (`MATCH_A_DAY`) while any other card can be shown.
 
-The quick match is the filler: when these rules leave no other card, a quick match takes the slot, past its three a day, for as long as the player has hands left today. No other kind is repeated to fill a slot.
+Two kinds are fillers: when these rules leave no other card, a call takes the slot, and a quick match when there is no call left, past its three a day, for as long as the player has hands left today. No other kind is repeated to fill a slot. With calls on the starting table the reel reads play, news, play: a call or a game on every other card and something that happened between them.
 
 When the rules leave no card, the mix ends: "That's everything for today", with the time until the campus day turns over. It never repeats a card to look endless.
 
 ### 7.5 The starter run
 
-A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: the campus vote, a quick match, a pixel, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is five slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
+A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: a call, the campus vote, a quick match, a pixel, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). The call is first because it is understood in a glance and answered in one tap. A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is six slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
 
 ### 7.6 The quick match
 
@@ -158,7 +165,7 @@ Rock paper scissors, played in the card. A player picks a hand of three throws a
 
 ### 7.7 One card to a screen
 
-The feed page is a reel: each card is the height of the screen between the bar and the tab bar, and the page scrolls inside itself with a stop on every card (`scroll-snap`, `scroll-snap-stop: always`), so a swipe always lands on the next card and never between two or two cards on. One push of a mouse wheel or trackpad turns one card. The arrow keys, Page Up, Page Down, Space, J and K do the same, and on a wide screen two keys beside the reel turn it. A short flick that travelled far enough to mean it and fell back to the card it began on is turned to the next card. On a phone a card runs edge to edge; on a wide screen the reel is a column in the middle. The page itself cannot scroll on `/feed` and shows no footer there: the screen is the whole page. The mix asks for its next cards two cards before the reader reaches the last one, so the next card is there when they swipe, and keeps asking while the server has slots left but sent no card. Games are played in the card: a quick match never leaves the feed, and the next quick match is held back until the one before it is thrown, so two open matches never sit together. With "reduce motion" on, a turn jumps to the next card without the slide.
+The feed page is a reel: each card is the height of the screen between the bar and the tab bar less 28 px, so the top edge of the next card always shows under it (`--fd-peek`), and the page scrolls inside itself with a stop on every card (`scroll-snap`, `scroll-snap-stop: always`), so a swipe always lands on the next card and never between two or two cards on. One push of a mouse wheel or trackpad turns one card. The arrow keys, Page Up, Page Down, Space, J and K do the same, and on a wide screen two keys beside the reel turn it. A short flick that travelled far enough to mean it and fell back to the card it began on is turned to the next card. On a phone a card runs edge to edge; on a wide screen the reel is a column in the middle. The page itself cannot scroll on `/feed` and shows no footer there: the screen is the whole page. The mix asks for its next cards two cards before the reader reaches the last one, so the next card is there when they swipe, and keeps asking while the server has slots left but sent no card. Games are played in the card: a quick match never leaves the feed, and the next quick match is held back until the one before it is thrown, so two open matches never sit together. With "reduce motion" on, a turn jumps to the next card without the slide.
 
 ### 7.8 What a card looks like
 
@@ -173,6 +180,34 @@ Every card is a drawn scene in the color of the game it is about, standing on an
 - **The counts are real.** Each key shows the upvotes stored for its answer, from counted players only: a load-test account's upvote is stored for it and counted for nobody.
 - **In the mix** the card is a settled split from the last 14 days the player has not upvoted on, read from the newest four such days, and a split with one answer is never offered: there is nothing to choose. Among several, the one the campus split most evenly comes first (`evenness`, the entropy of the shares over the most it could be), measured over every answer given and not only the four the card shows.
 - **Nothing is written.** There is no text to moderate: every answer comes from an approved list.
+
+### 7.10 Sound and touch
+
+A reel that answers a thumb feels alive; one that does not feels like a page. Every sound is made in the browser from a few notes (`src/platform/feed-juice.ts`): there is no audio file and nothing is fetched. A card coming to rest, a tap, a right call, a miss and a mark each have one, all short and quiet.
+
+- **Sound starts after the first tap or key**, as browsers require, and never before.
+- **Touch:** a phone that can vibrate gives a short tick on a tap and a pattern on a result. An iPhone's browser cannot vibrate; from Safari 18 it gives one system tick, inside a tap only.
+- **One switch, "Sound", on every mix card's gear**, kept on the device (`ac.feed.sound`). Off means silent and still.
+- **Reduce motion** leaves sound as the switch says and drops every slide and shake.
+
+### 7.11 The run and the next card
+
+- **A run** is the number of things done in the mix this visit: a call made, a vote, a match thrown. It shows as a sticker on the reel's top corner from the first one, with pips to the next mark (3, 5, 10, 15, 20, 30, then every ten). It is counted on the page from the reader's own taps, lives for the visit and is stored nowhere: it is no streak, nothing is lost by closing the page, and it pays nothing. A right call says "Right"; a miss does not end a run.
+- **The next card comes by itself** 1.8 seconds after a card is played (`AUTO_MS`), with a thin line across the card's foot showing the time left. Touching the card stops it. It never moves a card that was not played, never starts a game, and is off with reduce motion.
+- **One switch, "Next card by itself"**, beside Sound, kept on the device (`ac.feed.auto`). Off, a played card shows a "Next" key instead.
+
+Nothing here stands between a reader and leaving: no card asks them to stay, the tab bar is always on screen, and there is no count of what they would "miss".
+
+### 7.12 Call it
+
+Two answers of one settled prompt stand side by side under the prompt, and the reader taps the one more players said. The two real counts then rise to their heights, the card says "Right", "Close" (a miss by a tenth of both counts or less) or "Miss", and one line gives both numbers: "Right. 74 said Pizza, 61 said Wings."
+
+- **Every number is the stored count** of counted players who gave that answer that day, the same counts the settled day and the campus split read (`repo.daily.counts`). Nothing is rounded up or made up, and a day that has not settled is never asked about.
+- **Never a level pair.** Two answers the same number of players gave are no call, because there would be no right side. A prompt with one answer given gives none.
+- **Where the pairs come from:** every prompt, fact or opinion, of the settled days of the last 14 (`CALL_DAYS`), the newest 6 days that still hold a pair this reader has not met (`CALL_LOOK`), and of one prompt its 8 most given answers (`CALL_ANSWERS`). One prompt gives up to 28 pairs, so a week of play gives a reader hundreds of calls, which is what lets the mix carry on without repeating.
+- **Each pair once.** A pair is named by its day, prompt and both answers; a reader who met it is not asked it again for 90 days. Which answer stands on the left is fixed by the pair, so the larger is on neither side more often. Each reader meets pairs in their own fixed order (`callOrder`), mixed across days and prompts.
+- **Nothing is staked or paid.** A call gives no tickets, no points and no place on a board, so the counts travel with the card and the result needs no request. Making a call marks the card done.
+- **No names.** A call shows answers from an approved list and two counts. It names no player.
 
 ## 8. What it stores
 
@@ -210,4 +245,4 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 
 ## 10. Tests
 
-`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns, the starter run, how evenly a campus split), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result; "upvoting what the campus said": one upvote each, only what the card shows, real counts, the split in the mix and the starter run) `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time), and for the stored cards `apps/api/src/platform/feed-stored.test.ts` and `feed-stored-rules.test.ts` (which answer is "you were right", a crew's place, what a note may be, how many fit, the part of a canvas, a film's moments and frames), `apps/api/src/__tests__/platform-feed-stored.integration.test.ts` (notes, events, crews, a finished week and its film, pixels painted over, through the real app and database), `platform-daily.integration.test.ts` ("what a settled day tells the reader in the feed") and `apps/web/src/platform/feed-stored.test.ts` (their words).
+`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns, the starter run, how evenly a campus split, and Call it: which pairs a prompt gives, never a level one, the order, the fillers), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result; "upvoting what the campus said": one upvote each, only what the card shows, real counts, the split in the mix and the starter run, and a call's two counts against the stored plays, each pair once, none before the settle), `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time), `apps/web/src/platform/feed-play.test.ts` (how a call is judged and worded, a run's marks), and for the stored cards `apps/api/src/platform/feed-stored.test.ts` and `feed-stored-rules.test.ts` (which answer is "you were right", a crew's place, what a note may be, how many fit, the part of a canvas, a film's moments and frames), `apps/api/src/__tests__/platform-feed-stored.integration.test.ts` (notes, events, crews, a finished week and its film, pixels painted over, through the real app and database), `platform-daily.integration.test.ts` ("what a settled day tells the reader in the feed") and `apps/web/src/platform/feed-stored.test.ts` (their words).

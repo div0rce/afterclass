@@ -3,8 +3,8 @@
 // apps/web — the feed (docs/FEED.md): what the campus did since you last looked, one card to a
 // screen. Art first (docs/DESIGN.md): every card is a scene in the color of the game it is about,
 // with the players it names drawn into it, one line under it and one thing to press. The feed is
-// public to a campus; a card names players by handle. The card that says you are caught up is true:
-// reaching it is what moves the start of the next catch-up.
+// public to a campus; a card names players by handle. Being caught up is a fact and no
+// screen: reaching the end of the catch-up moves the start of the next one, and the mix carries on.
 import './feed.css';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react';
 import Link from 'next/link';
