@@ -158,3 +158,42 @@ export class NullMailTransport implements MailTransport {
     return Promise.resolve();
   }
 }
+
+/** The addresses a deployment may write to, from a comma-separated setting. Empty: no limit. */
+export function parseOnlyTo(raw: string | undefined): ReadonlySet<string> {
+  return new Set((raw ?? '').split(',').map((a) => a.trim().toLowerCase()).filter((a) => a.includes('@')));
+}
+
+/**
+ * A deployment that may write to a few addresses only (a private test site: AFTERCLASS_MAIL_ONLY_TO).
+ * Mail for anyone else never reaches the provider. A sign-in link for another address fails the way
+ * a missing provider does, so the page says no link was sent; any other mail is dropped and logged
+ * with the recipient masked.
+ */
+export class OnlyToMailTransport implements MailTransport {
+  readonly #inner: MailTransport;
+  readonly #allowed: ReadonlySet<string>;
+  readonly #log: (message: string) => void;
+
+  constructor(inner: MailTransport, allowed: ReadonlySet<string>, log: (message: string) => void = () => undefined) {
+    this.#inner = inner;
+    this.#allowed = allowed;
+    this.#log = log;
+  }
+
+  #allows(address: string): boolean {
+    return this.#allowed.has(address.trim().toLowerCase());
+  }
+
+  sendVerificationLink(email: string, token: string): Promise<void> {
+    if (this.#allows(email)) return this.#inner.sendVerificationLink(email, token);
+    this.#log(`verification link for ${maskEmail(email)} not sent: this site only writes to the addresses in AFTERCLASS_MAIL_ONLY_TO`);
+    return Promise.reject(new MailUnavailableError());
+  }
+
+  send(message: MailMessage): Promise<void> {
+    if (this.#allows(message.to)) return this.#inner.send(message);
+    this.#log(`email "${message.subject}" for ${maskEmail(message.to)} not sent: this site only writes to the addresses in AFTERCLASS_MAIL_ONLY_TO`);
+    return Promise.resolve();
+  }
+}

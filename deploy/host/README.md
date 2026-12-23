@@ -77,6 +77,35 @@ dated copy of the file (`cp -p quad.env quad.env.bak-<date>`): restoring that co
 Redis server, transient `qstaging-*` units, nothing under `~/quad` changed) for load runs:
 `up`, `status`, `load <clients> [rate] [seconds]`, `replay`, `down`. See `docs/DEPLOYMENT.md` §6.
 
+## The private test site
+
+`testsite.sh` runs the whole app a second time on this host, for one person: its own Postgres and
+Redis servers, its own units (`actest-*`), its own tunnel, everything under `~/afterclass-test`, and
+a Cloudflare Access sign-in that the tunnel checks again itself. It runs the programs in `~/quad/bin`
+and `~/quad/env/bin`, and reads `quad.env` to copy the mail sender and to refuse any other value the
+two would share; it writes nothing under `~/quad`. See `docs/DEPLOYMENT.md` §6a.
+
+```bash
+# from a checkout: send a committed tree (first time and every update)
+git archive --format=tar.gz <ref> | ssh <host> 'rm -rf afterclass-test/app.in &&
+  mkdir -p afterclass-test/app.in && tar -xzf - -C afterclass-test/app.in &&
+  bash afterclass-test/app.in/deploy/host/testsite.sh take <commit>'
+# on the host
+T=~/afterclass-test/bin/testsite.sh
+$T check                               # can this machine carry it? changes nothing
+$T setup <root host> <owner's email>   # once
+$T build && $T up                      # every update; build restarts a running site
+$T tunnel-login                        # once: prints a link to approve in a browser
+$T tunnel-create                       # once: the tunnel and its two DNS names
+$T access <team> <aud tag>             # once: from the Access application
+$T open                                # stops again unless a stranger gets the sign-in page
+```
+
+`status` shows what runs and on which commit, `staff <username>` makes a test account an admin,
+`close` stops only the tunnel, `down` stops everything and keeps the data, `destroy --yes` removes
+it all. A timer stops the test site when production fails its readiness check twice, or memory or
+disk run short; `status` then says why, and `up` brings it back.
+
 ## Point-in-time recovery
 
 Append to `data/pg/postgresql.conf` (replace `$Q` with the absolute `~/quad` path):

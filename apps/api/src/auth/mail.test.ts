@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CreateEmailOptions, CreateEmailResponse } from 'resend';
-import { afterclassSender, LogMailTransport, MailUnavailableError, NullMailTransport, ResendMailTransport } from './mail.js';
+import { afterclassSender, LogMailTransport, MailUnavailableError, NullMailTransport, OnlyToMailTransport, parseOnlyTo, ResendMailTransport, type MailMessage, type MailTransport } from './mail.js';
 
 class FakeResendClient {
   readonly sent: CreateEmailOptions[] = [];
@@ -93,5 +93,55 @@ describe('mail transports', () => {
 
     client.response = { data: null, error: { name: 'validation_error', message: 'invalid from address', statusCode: 422 }, headers: null };
     await expect(new ResendMailTransport({ client, baseUrl: 'https://afterclass.example', from: 'x' }).send(message)).rejects.toThrow('Resend email failed: invalid from address');
+  });
+});
+
+describe('a site that writes to named addresses only', () => {
+  class Recorder implements MailTransport {
+    readonly links: string[] = [];
+    readonly mails: MailMessage[] = [];
+    sendVerificationLink(email: string): Promise<void> {
+      this.links.push(email);
+      return Promise.resolve();
+    }
+    send(message: MailMessage): Promise<void> {
+      this.mails.push(message);
+      return Promise.resolve();
+    }
+  }
+  const letter = (to: string): MailMessage => ({ to, subject: 'Hello', text: 't', html: '<p>t</p>' });
+
+  it('reads the setting as a list, ignoring case, spaces and anything that is not an address', () => {
+    expect([...parseOnlyTo(' Owner@Example.edu , second@example.edu,,nonsense ')]).toEqual(['owner@example.edu', 'second@example.edu']);
+    expect(parseOnlyTo(undefined).size).toBe(0);
+    expect(parseOnlyTo('').size).toBe(0);
+  });
+
+  it('delivers to a named address, whatever its case', async () => {
+    const inner = new Recorder();
+    const mail = new OnlyToMailTransport(inner, parseOnlyTo('owner@example.edu'));
+    await mail.sendVerificationLink('Owner@example.edu', 'tok');
+    await mail.send(letter('owner@example.edu'));
+    expect(inner.links).toEqual(['Owner@example.edu']);
+    expect(inner.mails).toHaveLength(1);
+  });
+
+  it('sends nobody else a sign-in link, and says so the way a missing provider does', async () => {
+    const inner = new Recorder();
+    const logs: string[] = [];
+    const mail = new OnlyToMailTransport(inner, parseOnlyTo('owner@example.edu'), (m) => logs.push(m));
+    await expect(mail.sendVerificationLink('student@example.edu', 'secret-token')).rejects.toBeInstanceOf(MailUnavailableError);
+    expect(inner.links).toEqual([]);
+    expect(logs.join('\n')).not.toContain('secret-token');
+    expect(logs.join('\n')).not.toContain('student@');
+  });
+
+  it('drops any other mail for anyone else without reaching the provider', async () => {
+    const inner = new Recorder();
+    const logs: string[] = [];
+    const mail = new OnlyToMailTransport(inner, parseOnlyTo('owner@example.edu'), (m) => logs.push(m));
+    await mail.send(letter('student@example.edu'));
+    expect(inner.mails).toEqual([]);
+    expect(logs).toEqual(['email "Hello" for *@example.edu not sent: this site only writes to the addresses in AFTERCLASS_MAIL_ONLY_TO']);
   });
 });

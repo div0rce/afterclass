@@ -7,7 +7,7 @@ import { placementBatchConfig } from '@quad/config';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus, RedisRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { AuthService } from './auth/auth-service.js';
-import { LogMailTransport, NullMailTransport, ResendMailTransport, type MailTransport } from './auth/mail.js';
+import { LogMailTransport, NullMailTransport, OnlyToMailTransport, parseOnlyTo, ResendMailTransport, type MailTransport } from './auth/mail.js';
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
@@ -191,6 +191,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   let platformRepo: PlatformRepository | undefined;
   let platformMail: MailTransport | undefined;
   let mailWarning: string | undefined;
+  let mailNote = '';
   let texts: Texts | undefined;
   let textsNote = '';
   // Until the app exists there is no logger; afterwards warnings go through it.
@@ -285,7 +286,10 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       ...(SIGN_IN_BASE_URL ? { webBaseUrl: SIGN_IN_BASE_URL } : {}),
       log: logAuth,
     });
-    const mail = mailSelection.mail;
+    // A private test site names the only addresses it may write to; everyone else gets nothing.
+    const onlyTo = parseOnlyTo(process.env['AFTERCLASS_MAIL_ONLY_TO']);
+    const mail = onlyTo.size > 0 ? new OnlyToMailTransport(mailSelection.mail, onlyTo, logAuth) : mailSelection.mail;
+    if (onlyTo.size > 0) mailNote = `mail goes to ${onlyTo.size} named address${onlyTo.size === 1 ? '' : 'es'} only (AFTERCLASS_MAIL_ONLY_TO).`;
     platformMail = mail;
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
     platformRepo = createPlatformRepository(prisma);
@@ -386,6 +390,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     );
   }
   textsWarn = (message, err) => app.log.warn({ err }, message);
+  if (mailNote) app.log.info(mailNote);
   if (textsNote) app.log.info(textsNote);
   if (platformRepo) app.log.info(payments.note);
   if (platformRepo) app.log.info(sidecar.note);
