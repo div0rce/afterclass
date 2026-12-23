@@ -46,7 +46,9 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
   // A disabled game whose date has passed is delayed, not "next": the countdown would sit at zero.
   // Before launch no game has a date, so there is no next release and no countdown.
   const upcoming = scheduled.filter((g): g is ScheduledGame & { releaseAt: string } => g.status === 'upcoming' && g.releaseAt !== null && Date.parse(g.releaseAt) > now);
-  const featured = live.at(-1) ?? played.at(-1) ?? null;
+  const lastEnd = (g: ScheduledGame): number => Math.max(0, ...g.runs.filter((r) => Date.parse(r.endsAt) <= now).map((r) => Date.parse(r.endsAt)));
+  // Between weeks the game whose run ended last stays on top: a game that came back is the latest, whatever its first week was.
+  const featured = live.at(-1) ?? [...played].sort((a, b) => lastEnd(a) - lastEnd(b) || a.week - b.week).at(-1) ?? null;
   const next = [...upcoming].sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt))[0] ?? null;
   const shown = featured ?? next;
   const byId = new Map(scheduled.map((g) => [g.id, g]));
@@ -56,7 +58,6 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
     .filter((w) => (w.startsAt === null ? w.week > 1 : Date.parse(w.startsAt) > now))
     .slice(0, WEEKS_AHEAD)
     .map((w): ComingWeek => ({ week: w.week, startsAt: w.startsAt, game: w.gameId ? byId.get(w.gameId) ?? null : null, rerun: w.rerun }));
-  const lastEnd = (g: ScheduledGame): number => Math.max(0, ...g.runs.filter((r) => Date.parse(r.endsAt) <= now).map((r) => Date.parse(r.endsAt)));
   const past = scheduled
     .filter((g) => g.id !== shown?.id && (g.status === 'ended' || g.status === 'archived'))
     .sort((a, b) => lastEnd(b) - lastEnd(a));

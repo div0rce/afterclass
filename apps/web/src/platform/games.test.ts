@@ -193,6 +193,25 @@ describe('withStatus / lineup', () => {
     expect(later.coming.map((w) => w.week)).toEqual([5, 6, 7, 8]);
   });
 
+  it('keeps a game that came back on top over the weekend after its week', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ rps: { enabled: true }, bracket: { enabled: true }, schedule: { 4: 'quad' } }));
+    const e = { ...env, AFTERCLASS_GAMES_FILE: file };
+    // Saturday after week 4: Quad's second run ended last, so Quad stays on top and the bracket is behind it.
+    const weekend = lineup(loadGames(e), at('2026-12-26T12:00:00Z'), loadWeeks(e));
+    expect(weekend.featured?.id).toBe('quad');
+    expect(weekend.past.map((g) => g.id)).toEqual(['bracket', 'rps']);
+  });
+
+  it('moves a week to its pinned date, so the arcade lists the game until the day it opens', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify({ rps: { enabled: true, releaseAt: '2026-12-09T05:00:00.000Z' } }));
+    const e = { ...env, AFTERCLASS_GAMES_FILE: file };
+    expect(loadWeeks(e).find((w) => w.week === 2)).toMatchObject({ startsAt: '2026-12-09T05:00:00.000Z', endsAt: '2026-12-14T05:00:00.000Z' });
+    // Dec 8: the unpinned slot would have opened yesterday, but RPS opens tomorrow and is still ahead.
+    expect(lineup(loadGames(e), at('2026-12-08T12:00:00Z'), loadWeeks(e)).coming[0]).toMatchObject({ week: 2, startsAt: '2026-12-09T05:00:00.000Z' });
+  });
+
   it('honors an archived override', () => {
     const games = loadGames(env).map((g) => (g.id === 'quad' ? { ...g, status: 'archived' as const } : g));
     expect(withStatus(games, at(WEEK1) + DAY)[0]).toMatchObject({ status: 'archived', playable: false });

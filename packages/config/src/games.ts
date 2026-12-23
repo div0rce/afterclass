@@ -156,6 +156,7 @@ function scheduleOverrides(env: Env): ReadonlyMap<number, string> {
 export function loadWeeks(env: Env = process.env): readonly WeekSlot[] {
   const week1 = launchAt(env);
   const named = scheduleOverrides(env);
+  const pins = readOverrides(env);
   const seeded = new Map(WEEKLY_GAMES.map((g) => [g.week, g.id]));
   const last = Math.max(0, ...seeded.keys(), ...RERUN_WEEKS, ...named.keys());
   const slots = week1 === null ? [] : weekSlots(week1, last);
@@ -166,10 +167,14 @@ export function loadWeeks(env: Env = process.env): readonly WeekSlot[] {
     const slot = slots[week - 1];
     // A week with no seed and no entry is not part of the lineup, unless it is a re-run week waiting to be filled.
     if (gameId === null && !RERUN_WEEKS.includes(week)) continue;
+    // An operator's pinned date moves a game's own first week, here as in `loadGames`, so the arcade
+    // and the reports count the week from the day the game really opens.
+    const pin = own && slot ? pins[own] ?? {} : {};
+    const pinned = validIso(pin.releaseAt);
     weeks.push({
       week,
-      startsAt: slot ? new Date(slot.startsAt).toISOString() : null,
-      endsAt: slot ? new Date(slot.endsAt).toISOString() : null,
+      startsAt: slot ? pinned ?? new Date(slot.startsAt).toISOString() : null,
+      endsAt: slot ? validIso(pin.endsAt) ?? (pinned ? new Date(Date.parse(pinned) + 5 * DAY_MS).toISOString() : new Date(slot.endsAt).toISOString()) : null,
       gameId,
       rerun: own === undefined,
     });
