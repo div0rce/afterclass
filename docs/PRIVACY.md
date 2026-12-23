@@ -184,7 +184,7 @@ without an account, a random token for that game, so the game can be found again
 
 - **Your account (email, handle, display name, bio, settings):** until you ask us to delete it.
 - **Your mobile number:** until you remove it in Settings or ask us to delete your account.
-- **Push notifications:** a browser's push address and keys until you turn notifications off in Settings (one tap removes every device), your browser drops them, or your account is deleted. The record that a day's notification was sent: 14 days. We don't keep the words of a notification.
+- **Push notifications:** a browser's push address and keys until you turn notifications off in Settings (one tap removes every device), you sign out of that browser, your browser drops them, or your account is deleted. The record that a day's notification was sent: 14 days. We don't keep the words of a notification.
 - **The words of texts we sent you:** 90 days. The rest of each text's record (kind, times, whether it
   arrived or its link was opened, a hash of the number, the handles or guild names it was about, and the
   page its link opened) is kept with no set limit. We never store a

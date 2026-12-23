@@ -88,6 +88,24 @@ export async function subscribedHere(): Promise<boolean> {
   }
 }
 
+/**
+ * Before signing out: this browser stops being one of the account's devices, on the server and here,
+ * so a phone that changes hands shows the next person nothing of the last one's. Never throws, and
+ * never holds up the sign-out.
+ */
+export async function leaveHere(): Promise<void> {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) return;
+    await api('POST', '/api/v1/push/leave', { endpoint: subscription.endpoint });
+    await subscription.unsubscribe();
+  } catch {
+    // Signing out goes ahead; "sign out everywhere" and the Settings switch still remove it.
+  }
+}
+
 /** Off: the server forgets every device first, then this browser drops its own subscription. */
 export async function turnOff(): Promise<{ readonly ok: boolean; readonly state: push.PushState | null; readonly message: string }> {
   const res = await api<push.PushState>('DELETE', '/api/v1/push');

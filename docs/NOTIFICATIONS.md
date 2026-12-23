@@ -520,6 +520,11 @@ score settled. Code: `packages/core/src/push/` (rules and words), `apps/api/src/
 - **Each device asks for itself.** "On" is the account's. A second browser or phone is still
   offered the key on a finished game, and Settings has "Turn on for this device too"; adding one
   removes none of the others (five at most).
+- **Signing out takes it along.** Signing out of a browser removes that browser's subscription
+  first (`POST /api/v1/push/leave`, then the browser's own unsubscribe); "sign out everywhere"
+  deletes them all on the server. A phone that changes hands shows the next person nothing of the
+  last one's. Ending one other device's session from Settings does not: that device's push stays
+  until it signs out itself, push is turned off, or everything is signed out.
 - **No old news.** Only the day that just ended is announced. A day settled late (after an outage)
   sends nothing. A push waits 12 hours at the push service for a phone that is off, then is dropped.
 - **Who is skipped.** A load-test account, a game that was not counted, and a player with push off.
@@ -546,7 +551,8 @@ and how many devices, never an address or the words) and not retried: the day's 
 taken, so a retry could not send twice, and a late "your score settled" is worth less than none.
 
 Pushes never hold up money. The daily pass settles and pays every campus first, then tells the
-players of the day that just ended, eight at a time, each player's devices together. A push service
+players of the day that just ended, eight at a time, each player's devices together. If the pass
+stops part-way, the players it had already paid are still told. A push service
 gets ten seconds to answer. A day's scores are read once for all of its players.
 
 A subscription's endpoint is an address the browser gives us, and the server posts to it, so it is
@@ -559,7 +565,7 @@ the server call an address of someone's choosing (`SECURITY.md` §15c).
 
 | Table | Holds | Kept |
 | --- | --- | --- |
-| `push_subscriptions` | Per browser: the account, the endpoint and the two keys the browser made for it, when it was added and last sent to | Until push is turned off, the browser drops it, or the account is deleted. Five per account; the oldest goes when a sixth is added |
+| `push_subscriptions` | Per browser: the account, the endpoint and the two keys the browser made for it, when it was added and last sent to | Until push is turned off, that browser signs out, the browser drops it, or the account is deleted. Five per account; the oldest goes when a sixth is added |
 | `push_sends` | Per account and campus day: that the day's one push was taken, and its kind | 14 days, pruned at most once an hour by the daily pass whether or not a game is on. Deleted with the account |
 
 The words of a push are not stored. The push service carries them encrypted and cannot read them.

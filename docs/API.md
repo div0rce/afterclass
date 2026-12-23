@@ -403,6 +403,7 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | GET | `/api/v1/push` | account | self | — | `{available, publicKey, on, earned}` | 401,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/push` | account | self | `{endpoint, keys: {p256dh, auth}}` | `{available, publicKey, on, earned}` | 401,409 `not_yet`,422,429,503 | `NOTIFICATIONS` §14 |
 | DELETE | `/api/v1/push` | account | self | — | `{available, publicKey, on, earned}` | 401,429 | `NOTIFICATIONS` §14 |
+| POST | `/api/v1/push/leave` | account | self | `{endpoint}` | 204 | 401,422,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/app/installed` | account | self | — | 204 | 401,429 | `NOTIFICATIONS` §14, `ANALYTICS` §13.1 |
 | GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |

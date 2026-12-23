@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isAppleTouch, keyBytes, subscribedHere, supportOf, turnOff, turnOn } from './app-install';
+import { isAppleTouch, keyBytes, leaveHere, subscribedHere, supportOf, turnOff, turnOn } from './app-install';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const IPAD_AS_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
@@ -53,7 +53,7 @@ describe('turning push on and off', () => {
   const KEY = 'BAEC_-8';
   const STATE = { available: true, publicKey: KEY, on: true, earned: true };
   function setup(over: { permission?: string; status?: number } = {}) {
-    const subscription = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: vi.fn(async () => true) };
+    const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: vi.fn(async () => true) };
     let have: typeof subscription | null = null;
     const pushManager = {
       getSubscription: vi.fn(async () => have),
@@ -116,6 +116,20 @@ describe('turning push on and off', () => {
     expect(await subscribedHere()).toBe(true);
     vi.stubGlobal('navigator', {});
     expect(await subscribedHere()).toBe(false);
+  });
+
+  it('takes this browser off the account before a sign-out, and never stands in its way', async () => {
+    const page = setup();
+    await leaveHere();
+    expect(page.fetch).not.toHaveBeenCalled();
+    page.give();
+    await leaveHere();
+    const [url, init] = page.fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain('/api/v1/push/leave');
+    expect(JSON.parse(String(init.body))).toEqual({ endpoint: 'https://fcm.googleapis.com/fcm/send/x' });
+    expect(page.subscription.unsubscribe).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('offline'))));
+    await expect(leaveHere()).resolves.toBeUndefined();
   });
 
   it('leaves this browser alone when the server did not turn it off', async () => {

@@ -205,7 +205,7 @@ export default function PrivacyPage(): React.ReactElement {
         <ul>
           <li><strong>Your account (email, handle, display name, bio, settings):</strong> until you ask us to delete it.</li>
           <li><strong>Your mobile number:</strong> until you remove it in Settings or ask us to delete your account.</li>
-          <li><strong>Push notifications:</strong> a browser&apos;s push address and keys until you turn notifications off in Settings (one tap removes every device), your browser drops them, or your account is deleted. The record that a day&apos;s notification was sent: 14 days. We don&apos;t keep the words of a notification.</li>
+          <li><strong>Push notifications:</strong> a browser&apos;s push address and keys until you turn notifications off in Settings (one tap removes every device), you sign out of that browser, your browser drops them, or your account is deleted. The record that a day&apos;s notification was sent: 14 days. We don&apos;t keep the words of a notification.</li>
           <li>
             <strong>The words of texts we sent you:</strong> 90 days. The rest of each text&apos;s record (kind, times,
             whether it arrived or its link was opened, a hash of the number, the handles or guild names it was about,

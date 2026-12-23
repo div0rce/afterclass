@@ -330,6 +330,32 @@ describe('the settle', () => {
   });
 });
 
+describe('signing out', () => {
+  it('takes this browser off the account and leaves the others, and everywhere takes them all', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    await playDay(ana, ALL);
+    await playDay(ben, ALL);
+    await turnOn(ana, device('ana-phone'));
+    await turnOn(ana, device('ana-laptop'));
+    await turnOn(ben, device('ben-phone'));
+    // Only the account's own browser, and only a real address.
+    expect((await call(world, ben, 'POST', '/api/v1/push/leave', { endpoint: device('ana-phone').endpoint })).status).toBe(204);
+    expect((await call(world, ana, 'POST', '/api/v1/push/leave', {})).status).toBe(422);
+    expect((await call(world, null, 'POST', '/api/v1/push/leave', { endpoint: device('ana-phone').endpoint })).status).toBe(401);
+    expect(await prisma.pushSubscription.count()).toBe(3);
+    expect((await call(world, ana, 'POST', '/api/v1/push/leave', { endpoint: device('ana-phone').endpoint })).status).toBe(204);
+    expect((await prisma.pushSubscription.findMany({ orderBy: { endpoint: 'asc' }, select: { endpoint: true } })).map((r) => r.endpoint)).toEqual([device('ana-laptop').endpoint, device('ben-phone').endpoint]);
+    // Leaving is not "off": nobody asked for that.
+    expect(await counter('push_off')).toBe(0);
+    expect((await call(world, ana, 'POST', '/api/v1/auth/signout-all')).status).toBe(200);
+    expect((await prisma.pushSubscription.findMany({ select: { endpoint: true } })).map((r) => r.endpoint)).toEqual([device('ben-phone').endpoint]);
+    await settle();
+    expect(service.sent.map((s) => s.endpoint)).toEqual([device('ben-phone').endpoint]);
+  });
+});
+
 describe('an installed app', () => {
   it('is counted for the campus day, where and never who', async () => {
     const ana = await signIn(world, 'ana');

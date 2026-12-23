@@ -27,6 +27,8 @@ export interface AuthRouteOptions {
   readonly isOnboarded?: (userId: string) => Promise<boolean>;
   /** The operator's secret for load-test sign-ins (SYNTHETIC_SIGNIN_SECRET). Unset: the endpoint answers 404. */
   readonly syntheticSecret?: string;
+  /** Runs when an account signs out of every device, before its sessions go (push leaves with them). */
+  readonly onSignOutEverywhere?: (userId: string) => Promise<void>;
 }
 
 /** A load-test account's name: short, lowercase, and nothing an address could be built from. */
@@ -149,6 +151,7 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
     // Sign out everywhere: every session of this account, on every device.
     app.post('/api/v1/auth/signout-all', async (request, reply) => {
       if (!request.account) return err(reply, request, 401, 'UNAUTHENTICATED', 'Not signed in.');
+      await opts.onSignOutEverywhere?.(request.account.userId);
       await sessions.revokeAllForUser(request.account.userId);
       clearSessionCookies(reply, request);
       return reply.status(200).send({ status: 'signed-out' });

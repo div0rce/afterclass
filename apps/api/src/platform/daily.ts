@@ -280,24 +280,29 @@ export function createDaily(platform: Platform) {
     if (!dailyGameEnabled(DAILY_GAME)) return;
     const now = platform.now();
     const settled: Settled[] = [];
-    for (const campus of listTenants()) {
-      if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
-      for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) {
-        await repo.daily.settle(campus.id, day, now, rules.settleDay);
-      }
-      // Paying is its own step, read from what is stored: a pass that stopped between settling and
-      // paying is finished by the next one, and the ledger key pays each day's score once.
-      for (const run of await repo.daily.unpaid(campus.id)) {
-        // A load-test account's score is worked out and never paid (docs/TESTING.md "Synthetic accounts").
-        const tickets = run.counted ? rules.scoreTickets(run.score, platform.rewards.daily.scoreMax) : 0;
-        if (tickets > 0) {
-          await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
+    // Whatever stops the pass part-way, the players already paid are still told: once a game is
+    // marked paid no later pass would come back to it.
+    try {
+      for (const campus of listTenants()) {
+        if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
+        for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) {
+          await repo.daily.settle(campus.id, day, now, rules.settleDay);
         }
-        await repo.daily.paid(run.runId, tickets);
-        if (run.counted) settled.push({ tenantId: campus.id, campusDay: today(campus.id, now), run });
+        // Paying is its own step, read from what is stored: a pass that stopped between settling and
+        // paying is finished by the next one, and the ledger key pays each day's score once.
+        for (const run of await repo.daily.unpaid(campus.id)) {
+          // A load-test account's score is worked out and never paid (docs/TESTING.md "Synthetic accounts").
+          const tickets = run.counted ? rules.scoreTickets(run.score, platform.rewards.daily.scoreMax) : 0;
+          if (tickets > 0) {
+            await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
+          }
+          await repo.daily.paid(run.runId, tickets);
+          if (run.counted) settled.push({ tenantId: campus.id, campusDay: today(campus.id, now), run });
+        }
       }
+    } finally {
+      await tellAll(settled);
     }
-    await tellAll(settled);
   }
 
   /** A claimed guest run that was already finished earns what a finished game earns. */

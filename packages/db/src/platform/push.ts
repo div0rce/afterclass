@@ -69,10 +69,15 @@ export function push(db: Db) {
     await db.pushSubscription.deleteMany({ where: { id } });
   }
 
+  /** One browser leaves the account (its owner signed out there): its row goes, the others stay. */
+  async function leave(userId: string, endpoint: string): Promise<number> {
+    return (await db.pushSubscription.deleteMany({ where: { userId, endpoint } })).count;
+  }
+
   /** Sends older than `before` are of no more use: the cap they kept is a day's. */
   async function prune(before: Date): Promise<number> {
     return (await db.pushSend.deleteMany({ where: { createdAt: { lt: before } } })).count;
   }
 
-  return { subscribe, off, isOn, earned, targets, take, delivered, forget, prune };
+  return { subscribe, off, isOn, earned, targets, take, delivered, forget, leave, prune };
 }

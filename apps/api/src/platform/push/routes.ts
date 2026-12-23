@@ -47,6 +47,17 @@ export function makePushRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send((await push.state(account.userId)) satisfies rules.PushState);
     });
 
+    // This browser is signing out: it stops being one of the account's devices. The page calls this
+    // just before it signs out, with the subscription the browser itself holds.
+    app.post('/api/v1/push/leave', write, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const endpoint = body(request)['endpoint'];
+      if (typeof endpoint !== 'string' || endpoint.length === 0 || endpoint.length > rules.ENDPOINT_MAX) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That is not a subscription.');
+      await push.signedOut(account.userId, endpoint);
+      return reply.status(204).send();
+    });
+
     // A browser saw Afterclass open from a Home Screen for the first time: one more for the day.
     app.post('/api/v1/app/installed', write, async (request, reply) => {
       const account = requireAccount(request, reply);

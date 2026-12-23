@@ -54,6 +54,16 @@ export function createPush({ repo, transport, now, warn }: PushDeps) {
   }
 
   /**
+   * Signing out takes push with it, so the next person to hold the phone is not shown someone else's
+   * score: one browser when its owner signs out there (`endpoint`), every browser on "sign out
+   * everywhere". Not counted as turning push off: the player did not ask for that.
+   */
+  async function signedOut(userId: string, endpoint?: string): Promise<void> {
+    if (endpoint === undefined) await repo.push.off(userId);
+    else await repo.push.leave(userId, endpoint);
+  }
+
+  /**
    * Send a player their one push for `day` (their campus's day). Never throws. `off`: push is not on
    * for them. `capped`: today's was already taken. Whether it reached a phone is the push service's
    * business; `sent` means at least one of the player's browsers accepted it.
@@ -96,5 +106,5 @@ export function createPush({ repo, transport, now, warn }: PushDeps) {
     await repo.push.prune(new Date(at - SEND_KEEP_DAYS * 86_400_000));
   }
 
-  return { available: transport !== undefined, state, subscribe, off, notify, prune, count };
+  return { available: transport !== undefined, state, subscribe, off, signedOut, notify, prune, count };
 }

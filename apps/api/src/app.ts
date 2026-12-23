@@ -290,6 +290,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
         rateLimit: authRateLimit,
         // A short secret is no secret: the endpoint stays off rather than guessable.
         ...(opts.auth.syntheticSecret && opts.auth.syntheticSecret.length >= 32 ? { syntheticSecret: opts.auth.syntheticSecret } : {}),
+        // No session anywhere means no push anywhere: a phone left signed out shows nobody's score.
+        ...(platform ? { onSignOutEverywhere: (userId: string) => platform.push.signedOut(userId) } : {}),
         ...(accounts ? { isOnboarded: async (userId: string) => (await accounts.get(userId))?.onboarded ?? false } : {}),
       }),
     );
