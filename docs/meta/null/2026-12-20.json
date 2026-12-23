@@ -1315,7 +1315,7 @@
       "id": "feed",
       "kind": "feature",
       "decision": "test",
-      "because": "The spring plan's first surface: what the campus did since you last looked, public by handle (ADR-0030). It is the reason to open the app before playing and the place every other feature is seen. It costs two small tables and writes nothing until a game is played; the first weeks read the caught-up rate (feed/caught_up over feed/opened) against the hit bar on Feb 15.",
+      "because": "The spring plan's first surface: what the campus did since you last looked, public by handle (ADR-0030). It is the reason to open the app before playing and the place every other feature is seen. It costs two small tables and writes nothing until a game is played; the first weeks read the caught-up rate (feed/caught_up over feed/opened) against the hit bar on Feb 15. Afterclass opens on it for a signed-in player, so the arcade a visitor sees at / also has its own address, /arcade, for the Arcade tab.",
       "evidence": [
         {
           "file": "docs/FEED.md",
@@ -1330,7 +1330,8 @@
       ],
       "covers": {
         "surfaces": [
-          "feed"
+          "feed",
+          "arcade"
         ],
         "modules": [
           "makeFeedRoutes"

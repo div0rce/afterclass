@@ -170,7 +170,15 @@ export interface SettledCard {
 /** Answers a "what the campus said" card shows before it says how many more there were. */
 export const SAID_MAX = 4;
 
-/** "What the campus said": how the latest settled day's opinion prompt split. Counts, never names. */
+/** One answer on a "what the campus said" card: how many gave it, and how many upvoted it since. */
+export interface SaidRow extends DailySplitRow {
+  /** Names the answer for an upvote. */
+  readonly id: string;
+  /** Upvotes from counted players. */
+  readonly votes: number;
+}
+
+/** "What the campus said": how a settled day's opinion prompt split. Counts, never names. */
 export interface SaidCard {
   readonly id: string;
   readonly kind: 'said';
@@ -180,9 +188,18 @@ export interface SaidCard {
   /** Counted players who were sent the prompt. */
   readonly players: number;
   /** The most given answers, most first, SAID_MAX at most. */
-  readonly split: readonly DailySplitRow[];
+  readonly split: readonly SaidRow[];
   /** Listed answers somebody gave that `split` leaves out. */
   readonly more: number;
+  /** The answer the reader upvoted. Null: not yet, or signed out. One upvote for each split, and it stands. */
+  readonly mine: string | null;
+}
+
+/** POST /api/v1/feed/said: `{ day, answer }`. The answer is the split as it now stands. */
+export interface SaidVote {
+  readonly day: string;
+  readonly mine: string;
+  readonly split: readonly SaidRow[];
 }
 
 /** "@ana, @sam and 4 more finished today's five." `count` is every player in the fold. */
@@ -290,7 +307,13 @@ export interface MatchMixCard extends MixBase {
   readonly left: number;
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | MatchMixCard;
+/** A settled split the reader has not upvoted on yet, voted on in the card. */
+export interface SaidMixCard extends MixBase {
+  readonly kind: 'said';
+  readonly said: SaidCard;
+}
+
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | MatchMixCard | SaidMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {

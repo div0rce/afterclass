@@ -390,6 +390,39 @@ export function daily(db: Db) {
     return row ? dayOf(row.day) : null;
   }
 
+  /** Settled days of a campus from `since` to `until` (both campus days, inclusive), newest first. */
+  async function settledDays(tenantId: string, since: string, until: string): Promise<string[]> {
+    const rows = await db.dailyDay.findMany({ where: { tenantId, settledAt: { not: null }, day: { gte: asDate(since), lte: asDate(until) } }, orderBy: { day: 'desc' }, select: { day: true } });
+    return rows.map((r) => dayOf(r.day));
+  }
+
+  // ---- Upvotes on a settled day's opinion split (docs/FEED.md §7.9) ---------------------------------
+
+  /** Upvotes for each answer of a campus day, from counted players only. */
+  async function votes(tenantId: string, day: string): Promise<Map<string, number>> {
+    const rows = await db.$queryRaw<Array<{ answerId: string; n: number }>>`
+      SELECT v.answer_id AS "answerId", count(*)::int AS n
+      FROM daily_votes v
+      JOIN "User" u ON u.id = v.user_id AND NOT u."isSynthetic"
+      WHERE v.tenant_id = ${tenantId} AND v.day = ${day}::date
+      GROUP BY v.answer_id`;
+    return new Map(rows.map((r) => [r.answerId, r.n]));
+  }
+
+  /** The answer a player upvoted on each of these campus days. */
+  async function myVotes(tenantId: string, userId: string, days: readonly string[]): Promise<Map<string, string>> {
+    if (days.length === 0) return new Map();
+    const rows = await db.dailyVote.findMany({ where: { tenantId, userId, day: { in: days.map(asDate) } }, select: { day: true, answerId: true } });
+    return new Map(rows.map((r) => [dayOf(r.day), r.answerId]));
+  }
+
+  /** Stores a player's upvote for a day unless they have one, and answers the one that stands. */
+  async function vote(tenantId: string, day: string, userId: string, answerId: string): Promise<string> {
+    await db.dailyVote.createMany({ data: [{ tenantId, day: asDate(day), userId, answerId }], skipDuplicates: true });
+    const row = await db.dailyVote.findUnique({ where: { tenantId_day_userId: { tenantId, day: asDate(day), userId } }, select: { answerId: true } });
+    return row?.answerId ?? answerId;
+  }
+
   // ---- Review: answers typed that were not on the list ---------------------------------------------
 
   /** Unlisted answers nobody has looked at, most players first. Guests' are left out: only a campus account's answer is worth a person's time. */
@@ -435,7 +468,7 @@ export function daily(db: Db) {
     });
   }
 
-  return { createPrompts, listPrompts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, lastSettled, reviews, review };
+  return { createPrompts, listPrompts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
 }
 
 class StartRace extends Error {}

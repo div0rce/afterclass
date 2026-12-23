@@ -16,7 +16,8 @@ import { campusOffers, currentGame } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { FeedEventRow, FeedShowRow } from '@quad/db';
 import type { Platform } from './platform.js';
-import { asFeedEvent, newsCards, readerOf } from './feed.js';
+import { asFeedEvent, newsCards, readerOf, saidOf } from './feed.js';
+import { dailyOpen } from './daily.js';
 import { body, fail, intParam, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildSummaries } from './guilds.js';
 import { quickPerDay } from './quick.js';
@@ -31,6 +32,8 @@ export const MIX_METRIC = 'feed_mix';
 const BOARD_ID = 'quad.placed';
 /** Guilds considered for one crew card. */
 const CREW_POOL = 20;
+/** A settled split can be voted on from the mix for this many days. */
+const SAID_DAYS = 14;
 /** News read for "Earlier this week". */
 const EARLIER_LIMIT = 300;
 
@@ -53,7 +56,8 @@ type Source =
   | { kind: 'pixel'; item: string; known: false }
   | { kind: 'board'; item: string; known: boolean; card: Omit<rules.BoardMixCard, 'id' | 'slot'> }
   | { kind: 'earlier'; item: string; known: boolean; card: Omit<rules.EarlierMixCard, 'id' | 'slot'> }
-  | { kind: 'crew'; item: string; known: false; card: Omit<rules.CrewMixCard, 'id' | 'slot'> };
+  | { kind: 'crew'; item: string; known: false; card: Omit<rules.CrewMixCard, 'id' | 'slot'> }
+  | { kind: 'said'; item: string; known: false; card: Omit<rules.SaidMixCard, 'id' | 'slot'> };
 
 export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
@@ -131,6 +135,22 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       .map(({ id, guild }): Source => ({ kind: 'crew', item: id, known: false, card: { kind: 'crew', guild } }));
   }
 
+  /**
+   * Settled splits of the last SAID_DAYS the reader has not upvoted on, the most evenly split first:
+   * a campus that could not agree is the better vote. A split with one answer is nothing to vote on.
+   */
+  async function saids(tenantId: string, userId: string, today: string, now: Date): Promise<Source[]> {
+    if (!dailyOpen(tenantId)) return [];
+    const since = new Date(now.getTime() - SAID_DAYS * DAY_MS).toISOString().slice(0, 10);
+    const days = await repo.daily.settledDays(tenantId, since, today);
+    const voted = await repo.daily.myVotes(tenantId, userId, days);
+    const cards = await Promise.all(days.filter((d) => !voted.has(d)).map((d) => saidOf(platform, tenantId, d, today, userId)));
+    return cards
+      .flatMap((said) => (said && said.split.length > 1 ? [said] : []))
+      .sort((a, b) => rules.evenness(b.split.map((r) => r.count)) - rules.evenness(a.split.map((r) => r.count)) || (a.day < b.day ? 1 : -1))
+      .map((said): Source => ({ kind: 'said', item: said.day, known: false, card: { kind: 'said', said } }));
+  }
+
   return async (app) => {
     app.get('/api/v1/feed/mix', read, async (request, reply) => {
       const account = requireAccount(request, reply);
@@ -159,17 +179,20 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         : firstUnseen ?? (slots.length > 0 ? Math.max(...slots) + 1 : 0);
 
       // What could be shown, read once. A kind's list is in the order its items would be shown.
-      const [pixel, hands, board, old, open, campus, mine] = await Promise.all([
+      const [pixel, hands, board, old, open, splits, campus, mine] = await Promise.all([
         pixelReady(tenantId, userId, now),
         // Hands the player may still lock today in a quick match. Zero when it is off.
         quickPerDay(platform) > 0 ? repo.quick.playedOn(userId, day).then((played) => quick.handsLeft(quickPerDay(platform), played)) : 0,
         boardMoment(tenantId, reader, now),
         earlier(tenantId, reader, prefs.seenAt, now),
         crews(tenantId, userId, now),
+        saids(tenantId, userId, day, now),
         repo.feed.campusCounts(tenantId, situation),
         repo.feed.myCounts(userId, situation, rules.LESS_SHOWINGS),
       ]);
-      const sources: Source[] = [...(board ? [board] : []), ...old, ...open];
+      const sources: Source[] = [...splits, ...(board ? [board] : []), ...old, ...open];
+      // The starter run: a player who has never been sent a mix before today gets one of each kind first.
+      const starter = !history.some((h) => h.day !== day);
       const byKey = new Map(sources.map((s) => [`${s.kind}:${s.item}`, s]));
 
       // Seen is seen: an item is not shown again inside its kind's time, and never twice in one day.
@@ -200,7 +223,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
           // One quick match card for each hand left, the cards already waiting unseen counted in.
           const waiting = [...today.values()].filter((h) => h.kind === 'match' && h.shownAt === null).length;
           if (hands - waiting > 0) candidates.push({ kind: 'match', item: `${day}:${slot}` });
-          for (const kind of ['board', 'earlier', 'crew'] as const) {
+          for (const kind of ['said', 'board', 'earlier', 'crew'] as const) {
             const first = sources.find((s) => s.kind === kind && !used.has(`${s.kind}:${s.item}`));
             if (first) candidates.push({ kind, item: first.item, known: first.known });
           }
@@ -210,7 +233,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
           const pick = rules.pickSlot({
             slot, seed: rules.slotSeed(userId, day, slot), candidates,
             before: placed.map((h) => ({ kind: h.kind as rules.MixKind, known: h.known })),
-            campus: counts(campus), mine: counts(mine), missedToday, less, arm, tailor: prefs.tailor,
+            campus: counts(campus), mine: counts(mine), missedToday, less, arm, tailor: prefs.tailor, starter,
           });
           if (!pick) {
             next = null;

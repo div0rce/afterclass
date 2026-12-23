@@ -119,6 +119,18 @@ export function drawBeta(a: number, b: number, random: () => number): number {
   return x + y > 0 ? x / (x + y) : 0.5;
 }
 
+/**
+ * How evenly counts are spread, from 0 (one answer took everything) to 1 (every answer the same):
+ * the entropy of the shares over the most it could be. Picks which settled split is voted on first.
+ */
+export function evenness(counts: readonly number[]): number {
+  const given = counts.filter((c) => c > 0);
+  const total = given.reduce((sum, c) => sum + c, 0);
+  if (given.length < 2 || total === 0) return 0;
+  const bits = -given.reduce((sum, c) => sum + (c / total) * Math.log2(c / total), 0);
+  return bits / Math.log2(given.length);
+}
+
 /** The generator for one slot: fixed by the player, the campus day and the slot. */
 export const slotSeed = (userId: string, day: string, slot: number): number => fnv1a(`feed-mix:${userId}:${day}:${slot}`);
 
@@ -156,7 +168,15 @@ export interface MixInput {
   readonly arm: LearnArm;
   /** False: "Don't tailor my feed". The player's own counts are left out. */
   readonly tailor: boolean;
+  /** True: the player has never been sent a mix before today, so the first slots are the starter run. */
+  readonly starter?: boolean;
 }
+
+/**
+ * The starter run (docs/FEED.md §7.5): a new player's first cards below the line are one of each
+ * kind, in this order, for the kinds that have something to show. After it the normal pick takes over.
+ */
+export const STARTER: readonly MixKind[] = ['said', 'match', 'pixel', 'room', 'crew'];
 
 export interface MixPick {
   readonly candidate: Candidate;
@@ -204,6 +224,12 @@ export function scoreOf(kind: MixKind, input: Pick<MixInput, 'campus' | 'mine' |
  * order, so the result never depends on the order the candidates came in.
  */
 export function pickSlot(input: MixInput): MixPick | null {
+  if (input.starter === true && input.slot < STARTER.length) {
+    const placed = new Set(input.before.map((b) => b.kind));
+    const kind = STARTER.find((k) => !placed.has(k) && input.candidates.some((c) => c.kind === k));
+    const candidate = input.candidates.find((c) => c.kind === kind);
+    if (candidate) return { candidate, random: false };
+  }
   const pool = allowedKinds(input.candidates, input.before).sort((x, y) => MIX_KINDS.indexOf(x.kind) - MIX_KINDS.indexOf(y.kind));
   if (pool.length === 0) return null;
   const random = seeded(input.seed);

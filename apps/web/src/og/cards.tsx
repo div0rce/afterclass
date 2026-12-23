@@ -123,6 +123,34 @@ export function dailyCard(): ReactElement {
   );
 }
 
+/** The reel on the feed's card: three cards mid-swipe, each lit in the color of a game, standing on its ink counter. */
+const REEL: ReadonlyArray<{ readonly left: number; readonly top: number; readonly turn: number; readonly color: string }> = [
+  { left: 560, top: 150, turn: -7, color: '#ff9d4d' },
+  { left: 760, top: 96, turn: 4, color: '#ff5c5c' },
+  { left: 668, top: 70, turn: -1, color: '#7cf29a' },
+];
+
+/** The feed's link preview: its name beside a reel of cards, on the night the site is set in. */
+export function feedCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#2a3070', position: 'relative' }}>
+      {REEL.map((card) => (
+        <div
+          key={card.color}
+          style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', position: 'absolute', left: card.left, top: card.top, width: 300, height: 480, borderRadius: 28, border: `8px solid ${INK}`, background: card.color, boxShadow: `14px 14px 0 ${INK}`, transform: `rotate(${card.turn}deg)`, overflow: 'hidden' }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', height: 150, padding: 24, background: INK }}>
+            <div style={{ display: 'flex', width: 200, height: 22, borderRadius: 8, background: '#f7f4ea' }} />
+            <div style={{ display: 'flex', width: 120, height: 44, marginTop: 20, borderRadius: 12, background: card.color }} />
+          </div>
+        </div>
+      ))}
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 190, fontSize: 200, lineHeight: 1, letterSpacing: -8, color: '#f7f4ea' }}>FEED</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 60, top: 56, padding: '12px 22px 16px', borderRadius: 14, fontSize: 32, lineHeight: 1, color: INK, background: '#f7f4ea' }}>AFTERCLASS</div>
+    </div>
+  );
+}
+
 /** Quad's pixel lettering, white with its dark-red drop, at `cell` px per pixel. */
 function QuadWordmark({ cell }: { readonly cell: number }) {
   const drop = Math.round(cell * 0.4);

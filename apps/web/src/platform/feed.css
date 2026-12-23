@@ -279,6 +279,71 @@ html:has(.fd) body {
   font-size: 1.5rem;
 }
 
+/* A split that can be upvoted: the bars give way to a key at the end of each row. */
+.fd-split--vote .fd-bar {
+  width: calc(28% + 36% * var(--share, 1));
+}
+
+.fd-up {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 56px;
+  min-height: 48px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--fd-edge);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.fd-up svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fd-up:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--fd-edge);
+}
+
+.fd-up:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+.fd-up:focus-visible {
+  outline: 4px solid var(--paper);
+  outline-offset: 4px;
+}
+
+.fd-up:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.fd-up[aria-pressed='true'],
+.fd-up[aria-pressed='true']:disabled {
+  background: var(--ink);
+  color: var(--paper);
+  opacity: 1;
+}
+
+.fd-up--still {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  cursor: default;
+}
+
 /* ---- The players a card names, down its right edge ------------------------------------------------- */
 
 .fd-rail {
@@ -304,6 +369,17 @@ html:has(.fd) body {
   color: var(--paper);
   box-shadow: 4px 4px 0 var(--fd-edge);
   cursor: pointer;
+}
+
+/* The flag is the quiet one of the rail: the players come first. */
+.fd-tool--flag {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.fd-tool--flag[aria-pressed='true'],
+.fd-rail[data-picking] .fd-who {
+  border-color: #ff5c5c;
 }
 
 .fd-who .ac-avatar {

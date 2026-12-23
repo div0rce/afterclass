@@ -246,7 +246,7 @@ function Preview({
             </p>
           </>
         ) : null}
-        <Link className="ac-btn ac-btn--wide" href="/">
+        <Link className="ac-btn ac-btn--wide" href="/arcade">
           Find a game
         </Link>
         <button type="button" className="ac-btn ac-btn--quiet ac-btn--wide" onClick={() => setStep('look')}>

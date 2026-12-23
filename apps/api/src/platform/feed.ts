@@ -93,6 +93,26 @@ export async function newsCards(platform: Platform, tenantId: string, folds: rea
   return out;
 }
 
+/**
+ * How a settled campus day split on its opinion prompt, with the upvotes each answer has had since and
+ * the reader's own. Null when the day is not settled, had no opinion prompt or nobody gave a listed answer.
+ */
+export async function saidOf(platform: Platform, tenantId: string, day: string, today: string, userId: string | null): Promise<rules.SaidCard | null> {
+  const { repo } = platform;
+  const dayRow = await repo.daily.openDay(tenantId, day, false);
+  const opinion = dayRow?.settledAt ? dayRow.prompts.find((p) => p.kind === 'opinion') : undefined;
+  if (!opinion) return null;
+  const [counts, votes, mine] = await Promise.all([repo.daily.counts(tenantId, day), repo.daily.votes(tenantId, day), userId ? repo.daily.myVotes(tenantId, userId, [day]) : null]);
+  const field = counts.get(opinion.id);
+  if (!field || field.players === 0) return null;
+  const split = opinion.answers
+    .flatMap((a) => ((field.answers.get(a.id) ?? 0) > 0 ? [{ id: a.id, answer: a.label, count: field.answers.get(a.id) as number, votes: votes.get(a.id) ?? 0 }] : []))
+    .sort((a, b) => b.count - a.count || a.answer.localeCompare(b.answer));
+  if (split.length === 0) return null;
+  const yesterday = day === new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  return { id: `said:${day}`, kind: 'said', day, yesterday, prompt: opinion.text, players: field.players, split: split.slice(0, rules.SAID_MAX), more: Math.max(0, split.length - rules.SAID_MAX), mine: mine?.get(day) ?? null };
+}
+
 export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPluginAsync {
   const { repo } = platform;
   const read = { preHandler: platform.limit('feed', 120, 60) };
@@ -126,16 +146,8 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
     if (mine?.settled) {
       out.push({ id: `settled:${day}`, kind: 'settled', day, yesterday, score: mine.score, points: mine.answers.map((a) => a.points), players: mine.players, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
     }
-    const opinion = dayRow.prompts.find((p) => p.kind === 'opinion');
-    const field = opinion ? (await repo.daily.counts(tenantId, day)).get(opinion.id) : undefined;
-    if (opinion && field && field.players > 0) {
-      const split = opinion.answers
-        .flatMap((a) => ((field.answers.get(a.id) ?? 0) > 0 ? [{ answer: a.label, count: field.answers.get(a.id) as number }] : []))
-        .sort((a, b) => b.count - a.count || a.answer.localeCompare(b.answer));
-      if (split.length > 0) {
-        out.push({ id: `said:${day}`, kind: 'said', day, yesterday, prompt: opinion.text, players: field.players, split: split.slice(0, rules.SAID_MAX), more: Math.max(0, split.length - rules.SAID_MAX) });
-      }
-    }
+    const said = await saidOf(platform, tenantId, day, today, userId);
+    if (said) out.push(said);
     return out;
   }
 
@@ -182,8 +194,34 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       return reply.status(204).send();
     });
 
+    // An upvote on a settled split: one answer for each day, and the first one stands.
+    app.post('/api/v1/feed/said', write, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const { day, answer } = body(request);
+      if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`)) || typeof answer !== 'string' || answer.length === 0 || answer.length > 64) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', 'day is a campus day and answer is one of its answers.');
+      }
+      const { tenantId, userId } = account;
+      const today = contracts.localDay(platform.now(), campusZone(tenantId));
+      const card = dailyOpen(tenantId) ? await saidOf(platform, tenantId, day, today, userId) : null;
+      // Only an answer the card shows can be upvoted: the server decides what is on the card.
+      if (!card?.split.some((row) => row.id === answer)) return fail(reply, request, 404, 'NOT_FOUND', 'No such answer on a settled day.');
+      const mine = card.mine ?? (await repo.daily.vote(tenantId, day, userId, answer));
+      const votes = await repo.daily.votes(tenantId, day);
+      return reply.send({ day, mine, split: card.split.map((row) => ({ ...row, votes: votes.get(row.id) ?? 0 })) } satisfies rules.SaidVote);
+    });
+
     // "Hide me from the feed": on, no card on anyone's feed names this player. They are still counted and ranked.
     // "Don't tailor my feed": off, the mix below the line reads the campus's counts and not this player's.
+    app.get('/api/v1/feed/me', read, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const now = await repo.feed.prefs(account.userId);
+      noStore(reply);
+      return reply.send({ hidden: now.hidden, tailor: now.tailor } satisfies rules.FeedPrefs);
+    });
+
     app.put('/api/v1/feed/me', write, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;

@@ -126,7 +126,9 @@ function Frame({ children, home }: { readonly children: ReactNode; readonly home
 }
 
 export function Shell({ fonts, children }: { readonly fonts: string; readonly children: ReactNode }): ReactElement {
-  const home = usePathname() === '/';
+  const pathname = usePathname();
+  // The arcade lays out its own wide shelf, at the front door and at its own address.
+  const home = pathname === '/' || pathname === ROOMS.games.href;
   return (
     <PlayerProvider>
       <div className={`ac-root ${home ? '' : 'ac-app '}${fonts}`}>

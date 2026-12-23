@@ -14,7 +14,7 @@ export interface RoomDef {
 const INK = '#0b0d1c';
 
 export const ROOMS = {
-  games: { href: '/', label: 'Arcade', icon: 'pad', color: '#f7f4ea', ink: INK },
+  games: { href: '/arcade', label: 'Arcade', icon: 'pad', color: '#f7f4ea', ink: INK },
   shop: { href: '/shop', label: 'Shop', icon: 'ticket', color: '#ffd635', ink: INK },
   locker: { href: '/locker', label: 'Locker', icon: 'chest', color: '#51e9f4', ink: INK },
   scores: { href: '/scores', label: 'Scores', icon: 'trophy', color: '#2743ff', ink: '#fff' },
@@ -52,7 +52,8 @@ export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'notif
 
 /** The room a path belongs to, for lighting the right tab. */
 export function roomOfPath(pathname: string): RoomKey | null {
+  // A visitor's front door is the arcade; a signed-in player is sent on to the feed before it draws.
   if (pathname === '/') return 'games';
-  const hit = (Object.keys(ROOMS) as RoomKey[]).find((k) => k !== 'games' && (pathname === ROOMS[k].href || pathname.startsWith(`${ROOMS[k].href}/`)));
+  const hit = (Object.keys(ROOMS) as RoomKey[]).find((k) => (pathname === ROOMS[k].href || pathname.startsWith(`${ROOMS[k].href}/`)));
   return hit ?? null;
 }

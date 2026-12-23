@@ -124,7 +124,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
 };
 
 function lineOf(entry: platform.NotificationEntry): Line {
-  return LINES[entry.type]?.(entry.data) ?? { room: 'notifications', text: 'Something new on Afterclass', href: '/' };
+  return LINES[entry.type]?.(entry.data) ?? { room: 'notifications', text: 'Something new on Afterclass', href: '/arcade' };
 }
 
 export default function NotificationsPage(): ReactElement {

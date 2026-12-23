@@ -10,6 +10,7 @@ export const SURFACE_VIEW_METRIC = 'surface_view';
 export const PAGE_SURFACES = [
   { id: 'home', route: '/' },
   { id: 'achievements', route: '/achievements' },
+  { id: 'arcade', route: '/arcade' },
   { id: 'desk', route: '/admin' },
   { id: 'desk.section', route: '/admin/[section]' },
   { id: 'desk.events', route: '/admin/events' },

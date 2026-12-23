@@ -3,8 +3,8 @@
 // Settings: your name, who can see you, what we may send you, and where you are signed in.
 import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
-import { platform } from '@quad/core';
-import { api } from '@/platform/api';
+import { type feed, platform } from '@quad/core';
+import { api, useApi } from '@/platform/api';
 import { usePlayer, type Player } from '@/platform/player';
 import { Texts } from '@/platform/texts';
 import { Gate, Notice, Room, Section } from '@/platform/ui';
@@ -196,6 +196,50 @@ function Messages({ player }: { readonly player: Player }): ReactElement {
   );
 }
 
+/** The feed's own switches (docs/FEED.md §4, §7.2): who is named, what the mix learns from, and a clean start. */
+function Feed(): ReactElement | null {
+  const loaded = useApi<feed.FeedPrefs>('/api/v1/feed/me');
+  const [prefs, setPrefs] = useState<feed.FeedPrefs | null>(null);
+  const [note, setNote] = useState<Saved>(null);
+  const now = prefs ?? loaded.data ?? null;
+  if (!now) return null;
+  const set = async (patch: Partial<feed.FeedPrefs>, done: string): Promise<void> => {
+    const res = await api<feed.FeedPrefs>('PUT', '/api/v1/feed/me', patch);
+    if (res.ok && res.data) setPrefs(res.data);
+    setNote(res.ok ? { tone: 'good', text: done } : { tone: 'bad', text: res.message });
+  };
+  const reset = async (): Promise<void> => {
+    const res = await api('POST', '/api/v1/feed/reset', {});
+    setNote(res.ok ? { tone: 'good', text: 'Your feed is reset.' } : { tone: 'bad', text: res.message });
+  };
+  return (
+    <Section title="Feed">
+      <div className="ac-card">
+        <label className="ac-check">
+          <input type="checkbox" checked={now.hidden} onChange={(e) => void set({ hidden: e.target.checked }, e.target.checked ? 'No feed card names you now.' : 'Feed cards can name you again.')} />
+          <span>
+            Hide me from the feed
+            <small>You are still counted and ranked on boards. No card on anyone&apos;s feed names you.</small>
+          </span>
+        </label>
+        <label className="ac-check">
+          <input type="checkbox" checked={now.tailor} onChange={(e) => void set({ tailor: e.target.checked }, e.target.checked ? 'Your feed learns from what you play.' : 'Your feed uses the campus only.')} />
+          <span>
+            Tailor my feed to what I play
+            <small>Off, the cards below &quot;You&apos;re caught up&quot; follow what the whole campus plays, not you.</small>
+          </span>
+        </label>
+        {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
+        <div className="ac-actions">
+          <button type="button" className="ac-btn ac-btn--quiet" onClick={() => void reset()}>
+            Reset my feed
+          </button>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 function Sessions(): ReactElement {
   const router = useRouter();
   const { refresh } = usePlayer();
@@ -237,6 +281,7 @@ export default function SettingsPage(): ReactElement {
             <div className="ac-stack">
               <Profile player={player} />
               <Privacy player={player} />
+              <Feed />
             </div>
             <div className="ac-stack">
               <Messages player={player} />

@@ -148,6 +148,9 @@ describe('the feed mix', () => {
     expect((await call<feed.FeedResponse>(world, ana, 'GET', '/api/v1/feed')).body.tailor).toBe(true);
     const off = await call<feed.FeedPrefs>(world, ana, 'PUT', '/api/v1/feed/me', { tailor: false });
     expect(off.body).toEqual({ hidden: false, tailor: false });
+    // Settings reads the switches without reading a feed.
+    expect((await call<feed.FeedPrefs>(world, ana, 'GET', '/api/v1/feed/me')).body).toEqual({ hidden: false, tailor: false });
+    expect((await call(world, null, 'GET', '/api/v1/feed/me')).status).toBe(401);
     expect((await call(world, ana, 'PUT', '/api/v1/feed/me', {})).status).toBe(422);
     expect((await call(world, ana, 'PUT', '/api/v1/feed/me', { tailor: 'no' })).status).toBe(422);
     expect((await call<feed.FeedResponse>(world, ben, 'GET', '/api/v1/feed')).body.tailor).toBe(true);

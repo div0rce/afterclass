@@ -71,6 +71,47 @@ describe('the mix: which kind takes a slot', () => {
   });
 });
 
+describe('the mix: the starter run', () => {
+  const said: feed.Candidate = { kind: 'said', item: 's' };
+  const match: feed.Candidate = { kind: 'match', item: 'm' };
+  const run = (candidates: feed.Candidate[], starter: boolean): feed.MixKind[] => {
+    const before: Array<{ kind: feed.MixKind; known: boolean }> = [];
+    for (let slot = 0; slot < 6; slot++) {
+      const got = feed.pickSlot({ slot, seed: slot + 1, candidates, before, ...base, starter });
+      if (!got) break;
+      before.push({ kind: got.candidate.kind, known: false });
+    }
+    return before.map((b) => b.kind);
+  };
+
+  it('a new player gets one of each kind first, in the starter order', () => {
+    expect(run([...all, said, match], true).slice(0, 4)).toEqual(['said', 'match', 'pixel', 'crew']);
+  });
+
+  it('a kind with nothing to show is left out, and the normal pick takes over after the run', () => {
+    const got = run([...all, match], true);
+    expect(got.slice(0, 3)).toEqual(['match', 'pixel', 'crew']);
+    // Slots 3 and 4 are still inside the run with every starter kind placed: the rules decide.
+    expect(got[3]).toBe('match');
+    expect(got.length).toBe(6);
+  });
+
+  it('a returning player gets no starter run', () => {
+    expect(run([...all, said, match], false)[0]).toBe(feed.pickSlot({ slot: 0, seed: 1, candidates: [...all, said, match], before: [], ...base })?.candidate.kind);
+    expect(feed.STARTER).toEqual(['said', 'match', 'pixel', 'room', 'crew']);
+  });
+});
+
+describe('the mix: which split is voted on first', () => {
+  it('measures how evenly a campus answered, from 0 to 1', () => {
+    expect(feed.evenness([5, 5, 5, 5])).toBeCloseTo(1);
+    expect(feed.evenness([10])).toBe(0);
+    expect(feed.evenness([])).toBe(0);
+    expect(feed.evenness([9, 1])).toBeLessThan(feed.evenness([6, 4]));
+    expect(feed.evenness([6, 4, 0])).toBeCloseTo(feed.evenness([6, 4]));
+  });
+});
+
 describe('the mix: rates', () => {
   it('a campus starts at the table and moves to its own counts', () => {
     expect(feed.campusRate('board')).toBeCloseTo(0.15);

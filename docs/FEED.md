@@ -28,7 +28,7 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
 1. **Today first.** The first card is always today's daily game for this reader (waiting, done, or not offered at this campus) with their streak from the stored streak. Once they have played, it carries their five points and the provisional score, as the daily game stored them.
 2. **Then the settled day.** While the daily game is on and the latest settled day is inside the window, two cards follow, each only when there is something stored to draw it from:
    - `settled`: the reader's own game on the full count (score, the five points, rank, players), for a reader who played that day. "You topped the campus yesterday", "Top 18% on campus yesterday".
-   - `said`: how the campus split on that day's opinion prompt: the prompt, the four most given answers with their real counts, and how many more answers there were. A visitor sees it too. A settled day is never played again from the feed.
+   - `said`: how the campus split on that day's opinion prompt: the prompt, the four most given answers with their real counts and the upvotes each has had since (§7.9), and how many more answers there were. A visitor sees it too, without the keys. A settled day is never played again from the feed.
    Both carry `yesterday`: whether the day is the campus day before today. A campus can skip a day, so the latest settled day may be older; the card then names its date ("on Jan 16") and never says "yesterday".
 3. **This week's game.** The page adds one card for the featured game when it can be played now (the game registry, `src/platform/games.ts`), with its cover and, when the game has a stored end, how long is left. It is not sent by the API and takes no place in the cap.
 4. **The window** runs from the reader's last catch-up to now, and never more than 7 days back.
@@ -48,12 +48,14 @@ The order is `feed.catchUp` in `@quad/core`: a pure function, so the same events
 
 ## 4. Who is never named
 
-1. **A player who turned on "Hide me from the feed".** The switch is on the feed page. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
+1. **A player who turned on "Hide me from the feed".** The switch is in Settings and on the feed's "You're caught up" card. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
 2. **Anyone the reader has a block with**, in either direction. Nobody else's feed changes.
 3. **Load-test accounts**, accounts that are not active, and accounts without a handle.
 4. **A deleted account.** Its events are deleted with it.
 
 A drop is shown **an hour after the claim**, by the drop's name and item, never its place. A card says someone found it; it never says where anyone is now. For the catch-up window a drop counts from the hour it could be shown, so one claimed just before a reader caught up still reaches them.
+
+**Every card that names a player carries a flag** for a signed-in reader, on the card's edge under the players. It files a report on that player to the staff desk (`POST /api/v1/reports/content`, `MODERATION.md`). On a card that names more than one, the flag asks which: the players' faces become the choice.
 
 ## 5. What is not here
 
@@ -72,8 +74,9 @@ Below "You're caught up" the scroll carries on with things to do, for a signed-i
 | `earlier` | News from before the catch-up's window, up to two weeks old, drawn as the catch-up draws it | 10% | 0.3 | Once |
 | `crew` | A guild with an open seat, busiest this week first, for a player who is in none | 10% | 0.6 | A guild once in 3 days |
 | `match` | A quick match played in the card (§7.6), while the player has hands left today | 25% | 1.0 | One card for each hand left |
+| `said` | A settled split of the last 14 days the player has not upvoted on, voted on in the card (§7.9). The most evenly split first | 30% | 0.6 | Each split once |
 
-The table in `packages/core/src/feed/mix.ts` also holds `said`, `room` and `hint` (the campus vote, a room to visit, a drop hint). They have no card yet, so they are never picked. Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
+The table in `packages/core/src/feed/mix.ts` also holds `room` and `hint` (a room to visit, a drop hint). They have no card yet, so they are never picked. Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
 
 ### 7.2 What counts
 
@@ -109,6 +112,10 @@ The quick match is the filler: when these rules leave no other card, a quick mat
 
 When the rules leave no card, the mix ends: "That's everything for today", with the time until the campus day turns over. It never repeats a card to look endless.
 
+### 7.5 The starter run
+
+A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: the campus vote, a quick match, a pixel, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is five slots at most and is not counted as random.
+
 ### 7.6 The quick match
 
 Rock paper scissors, played in the card. A player picks a hand of three throws and locks it (`POST /api/v1/quick`). It is judged at once, throw against throw, against the hand another player of the campus locked earlier; the hand that takes more throws wins, and the same number is a draw. The rules are `judge` in `packages/core/src/quick/index.ts`.
@@ -128,6 +135,16 @@ The feed page is a reel: each card is the height of the screen between the bar a
 
 Every card is a drawn scene in the color of the game it is about, standing on an ink counter that carries one line, at most one small line and at most one key (`DESIGN.md`). The scene is drawn in code from what the card is about (`src/platform/feed-art.tsx`): the players named are drawn from their handles, a knockout shows the winner and the player who is out, a drop shows the item found, the settled day shows the score and its five points, the campus split shows real bars, this week's game shows its cover, a quick match shows the player met and both hands once it is judged. The poster word behind the scene ("Daily", "Said", "Out") is artwork. The players a card names are links on its top edge, to their profiles. Nothing on a card is a number or a name the API did not send.
 
+### 7.9 The campus vote
+
+"What the campus said" can be voted on in the card: each answer has a key, and a signed-in player upvotes one (`POST /api/v1/feed/said`).
+
+- **One upvote for each player and settled day, and the first one stands.** A second press changes nothing and answers the upvote that stands.
+- **Only an answer the card shows can be upvoted**: one of the four most given answers of that day's opinion prompt at the player's own campus. The server builds the card and checks the answer against it.
+- **The counts are real.** Each key shows the upvotes stored for its answer, from counted players only: a load-test account's upvote is stored for it and counted for nobody.
+- **In the mix** the card is a settled split from the last 14 days the player has not upvoted on, and a split with one answer is never offered: there is nothing to choose. Among several, the one the campus split most evenly comes first (`evenness`, the entropy of the shares over the most it could be).
+- **Nothing is written.** There is no text to moderate: every answer comes from an approved list.
+
 ## 8. What it stores
 
 | Table | Holds | Kept |
@@ -137,6 +154,7 @@ Every card is a drawn scene in the color of the game it is about, standing on an
 | `feed_shows` | Per player: each card the mix sent (campus day, slot, kind, item, arm, situation), whether it was seen, done or turned down, and the time on screen | 90 days, or until the account is deleted |
 | `feed_mutes` | Per player: a kind under "show less", and until when | Until it lapses, is reset, or the account is deleted |
 | `feed_counts` | Per campus, kind and situation: shown and done. No account on it. Load-test accounts add nothing | Kept |
+| `daily_votes` | Per player and settled campus day: the answer they upvoted | Until the account, the campus or the answer is deleted |
 | `quick_plays` | Per player: each hand locked (campus day, three throws, time) | 90 days, or until the account is deleted |
 | `quick_matches` | Each match: the two players, the two hands, how it went, the time | 90 days, or until either account is deleted |
 
@@ -148,6 +166,8 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 |---|---|---|
 | `GET /api/v1/feed` | Anyone at a campus | The cards (`feed.FeedResponse`): `today`, then `settled` and `said` when there are any, then the news. `?campus=<slug>` for a visitor |
 | `POST /api/v1/feed/seen` | Account | `{ "until" }`: marks the catch-up read up to the time the feed gave. 204 |
+| `GET /api/v1/feed/me` | Account | Both switches as they stand (`feed.FeedPrefs`), for Settings |
+| `POST /api/v1/feed/said` | Account | `{ "day", "answer" }`: upvotes one answer of a settled split (§7.9). Answers the upvote that stands and the split with its upvotes (`feed.SaidVote`). 404 for a day that is not settled or an answer the card does not show, 422 for anything else |
 | `PUT /api/v1/feed/me` | Account | `{ "hidden"?: boolean, "tailor"?: boolean }`. Answers both as they stand |
 | `GET /api/v1/feed/mix` | Account | The next cards (`feed.MixResponse`). `?from=<slot>` carries on; without it, from the first card of today not yet seen. `next: null` with `opensAt` when nothing is left |
 | `POST /api/v1/feed/mix/:id` | Account, own card | `{ "ms"?, "done"?, "less"? }` (`feed.MixMark`). 204 |
@@ -156,4 +176,4 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 
 ## 10. Tests
 
-`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result) and `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time).
+`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns, the starter run, how evenly a campus split), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result; "upvoting what the campus said": one upvote each, only what the card shows, real counts, the split in the mix and the starter run) and `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time).

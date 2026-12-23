@@ -127,7 +127,7 @@ describe('the day on the feed', () => {
     const mine = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
     expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, yesterday: true, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
     // The opinion prompt, by real counts: both said "echo".
-    expect(cards.find((c) => c.kind === 'said')).toEqual({ id: `said:${DAY}`, kind: 'said', day: DAY, yesterday: true, prompt: 'Day 0 prompt 4: name one', players: 2, split: [{ answer: 'echo station', count: 2 }], more: 0 });
+    expect(cards.find((c) => c.kind === 'said')).toEqual({ id: `said:${DAY}`, kind: 'said', day: DAY, yesterday: true, prompt: 'Day 0 prompt 4: name one', players: 2, split: [{ id: expect.any(String) as string, answer: 'echo station', count: 2, votes: 0 }], more: 0, mine: null });
     // Someone who did not play, and a visitor, get the campus card and no score of their own.
     expect((await read(cat)).map((c) => c.kind)).toEqual(['today', 'said', 'daily.finished']);
     expect((await read(null, '?campus=rutgers')).map((c) => c.kind)).toEqual(['today', 'said', 'daily.finished']);
@@ -139,6 +139,89 @@ describe('the day on the feed', () => {
     // Once the game is off the feed says nothing about it.
     release(false);
     expect((await read(ana)).map((c) => c.kind)).not.toContain('said');
+  });
+});
+
+describe('upvoting what the campus said', () => {
+  const read = async (p: Player | null, q = ''): Promise<feed.FeedCard[]> => (await call<feed.FeedResponse>(world, p, 'GET', `/api/v1/feed${q}`)).body.cards;
+  const saidOf = async (p: Player | null, q = ''): Promise<feed.SaidCard> => (await read(p, q)).find((c): c is feed.SaidCard => c.kind === 'said') as feed.SaidCard;
+  const vote = (p: Player | null, payload: Record<string, unknown>) => call<feed.SaidVote>(world, p, 'POST', '/api/v1/feed/said', payload);
+  const mix = async (p: Player): Promise<feed.MixCard[]> => (await call<feed.MixResponse>(world, p, 'GET', '/api/v1/feed/mix')).body.cards;
+
+  it('takes one upvote for each player and day, on an answer the card shows, and counts it', async () => {
+    await bank(2);
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    const cat = await signIn(world, 'cat');
+    await playDay(ana, ['alpha', 'bravo', 'charlie', 'delta', 'echo']);
+    await playDay(ben, ['alpha', 'alpha', 'alpha', 'alpha', 'golf']);
+    // Nothing is settled: there is no split to vote on.
+    expect((await vote(ana, { day: DAY, answer: 'x' })).status).toBe(404);
+    await settle();
+
+    const card = await saidOf(cat);
+    expect(card.split.map((r) => [r.answer, r.count, r.votes])).toEqual([['echo station', 1, 0], ['golf station', 1, 0]]);
+    const [echo, golf] = card.split as [feed.SaidRow, feed.SaidRow];
+
+    expect((await vote(null, { day: DAY, answer: echo.id })).status).toBe(401);
+    expect((await vote(cat, { day: 'yesterday', answer: echo.id })).status).toBe(422);
+    expect((await vote(cat, { day: DAY })).status).toBe(422);
+    // An answer nobody gave is not on the card, so it cannot be upvoted.
+    const unsaid = await prisma.dailyAnswer.findFirstOrThrow({ where: { label: 'kilo station', prompt: { text: 'Day 0 prompt 4: name one' } } });
+    expect((await vote(cat, { day: DAY, answer: unsaid.id })).status).toBe(404);
+
+    const first = await vote(cat, { day: DAY, answer: golf.id });
+    expect(first.status, first.raw).toBe(200);
+    expect(first.body).toMatchObject({ day: DAY, mine: golf.id });
+    expect(first.body.split.find((r) => r.id === golf.id)?.votes).toBe(1);
+    // A second upvote changes nothing: the first one stands.
+    const again = await vote(cat, { day: DAY, answer: echo.id });
+    expect(again.body.mine).toBe(golf.id);
+    expect(again.body.split.map((r) => r.votes).reduce((a, b) => a + b, 0)).toBe(1);
+    expect(await prisma.dailyVote.count()).toBe(1);
+
+    // Everyone reads the same counts; only the reader's own pick differs. A visitor has none.
+    expect((await saidOf(cat)).mine).toBe(golf.id);
+    expect(await saidOf(ana)).toMatchObject({ mine: null, split: [{ votes: 0 }, { votes: 1 }] });
+    expect((await saidOf(null, '?campus=rutgers')).mine).toBeNull();
+
+    // A load-test account's upvote is stored for it and counted for nobody.
+    await prisma.user.update({ where: { id: ben.userId }, data: { isSynthetic: true } });
+    expect((await vote(ben, { day: DAY, answer: echo.id })).body.split.find((r) => r.id === echo.id)?.votes).toBe(0);
+
+    // An upvote belongs to its campus, and goes with the account, the campus or the answer.
+    expect(await platformRepo.daily.votes('ten_other', DAY)).toEqual(new Map());
+    const rules = await prisma.$queryRaw<{ rule: string }[]>`SELECT c.confdeltype::text AS rule FROM pg_constraint c WHERE c.contype = 'f' AND c.conrelid::regclass::text = 'daily_votes'`;
+    expect(rules.map((r) => r.rule)).toEqual(['c', 'c', 'c']);
+  });
+
+  it('offers a settled split in the mix until the reader has upvoted on it, first for a new player', async () => {
+    await bank(2);
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    const cat = await signIn(world, 'cat');
+    await playDay(ana, ['alpha', 'bravo', 'charlie', 'delta', 'echo']);
+    await playDay(ben, ['alpha', 'alpha', 'alpha', 'alpha', 'golf']);
+    await settle();
+
+    // The starter run: a player who has never been sent a mix gets the vote first.
+    const cards = await mix(cat);
+    const card = cards[0];
+    expect(card?.kind).toBe('said');
+    if (card?.kind !== 'said') return;
+    expect(card.said).toMatchObject({ day: DAY, prompt: 'Day 0 prompt 4: name one', mine: null });
+    expect(card.said.split.length).toBe(2);
+
+    await vote(cat, { day: DAY, answer: card.said.split[0]?.id });
+    await call(world, cat, 'POST', `/api/v1/feed/mix/${card.id}`, { done: true, ms: 1500 });
+    world.clock.now += 24 * 3600_000;
+    expect((await mix(cat)).map((c) => c.kind)).not.toContain('said');
+
+    // A split everyone agreed on is nothing to vote on.
+    await prisma.dailyVote.deleteMany();
+    await prisma.dailyPlay.updateMany({ where: { answer: { label: 'golf station' } }, data: { answerId: (await prisma.dailyAnswer.findFirstOrThrow({ where: { label: 'echo station', prompt: { text: 'Day 0 prompt 4: name one' } } })).id } });
+    const dan = await signIn(world, 'dan');
+    expect((await mix(dan)).map((c) => c.kind)).not.toContain('said');
   });
 });
 

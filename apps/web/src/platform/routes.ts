@@ -15,7 +15,7 @@ type Env = Record<string, string | undefined>;
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
   '/events', '/invite', '/ambassadors', '/plus', '/store', '/workshop', '/market', '/settings', '/admin', '/notifications', '/schools', '/you',
-  '/terms', '/privacy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps', '/daily', '/d', '/feed',
+  '/terms', '/privacy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps', '/daily', '/d', '/feed', '/arcade',
 ] as const;
 // '/games' and '/avalanche' have no page since Avalanche (/games/avalanche) was removed. They stay here
 // so an old link gets the platform's 404 instead of a redirect to the homepage.
@@ -105,7 +105,7 @@ export function routePage(rawHost: string | null, pathname: string, search: stri
 
   // "All games": a game's way out to the arcade. A university host that stands alone has no arcade
   // to go to, so it lands on its own front door.
-  if (pathname === '/afterclass') return { kind: 'redirect', to: `${platformRootFor(rawHost, env) ? site.platform : `${proto}://${rawHost}`}/` };
+  if (pathname === '/afterclass') return { kind: 'redirect', to: platformRootFor(rawHost, env) ? `${site.platform}/arcade` : `${proto}://${rawHost}/` };
 
   let path = pathname;
   for (const [from, to] of MOVED) {
