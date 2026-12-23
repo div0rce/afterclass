@@ -110,9 +110,10 @@ guard() {
   [ -z "$(mine TELNYX_API_KEY)" ] || fail "TELNYX_API_KEY is set; the test site sends no texts"
   [ -z "$(mine SYNTHETIC_SIGNIN_SECRET)" ] || fail "SYNTHETIC_SIGNIN_SECRET is set; load-test sign-in belongs on staging.sh"
   [ "$(mine QUAD_LOG_MAIL_TOKEN)" != 1 ] || fail "QUAD_LOG_MAIL_TOKEN=1 writes sign-in links to the journal; set it to 0"
-  if [ -n "$(mine RESEND_API_KEY)" ]; then
-    case "$(mine AFTERCLASS_MAIL_ONLY_TO)" in *@*) ;; *) fail "mail is on but AFTERCLASS_MAIL_ONLY_TO names nobody; it must name the one address this site may write to";; esac
-  fi
+  # Whichever way the mail key is given (RESEND_API_KEY or EMAIL_API_KEY), and with none at all.
+  case "$(mine AFTERCLASS_MAIL_ONLY_TO)" in *?@?*) ;; *) fail "AFTERCLASS_MAIL_ONLY_TO names nobody; it must name the one address this site may write to";; esac
+  [ "$(mine QUAD_API_UPSTREAM)" = "127.0.0.1:$API_PORT" ] || fail "QUAD_API_UPSTREAM must be 127.0.0.1:$API_PORT, the test API"
+  [ "$(mine QUAD_WEB_UPSTREAM)" = "127.0.0.1:$WEB_PORT" ] || fail "QUAD_WEB_UPSTREAM must be 127.0.0.1:$WEB_PORT, the test web app"
   prod_installed || return 0
   ! prod_host "$ROOT" || fail "$ROOT is one of production's hosts or shares its domain; the test site takes a domain of its own"
   # No secret is shared with production. The mail key is the one exception, and only while the
@@ -132,7 +133,7 @@ check() {
   for f in "$Q/bin/node" "$Q/bin/caddy" "$Q/bin/cloudflared" "$B/initdb" "$B/postgres" "$B/psql" "$B/pg_isready" "$B/redis-server"; do
     [ -x "$f" ] || line STOP "missing $f (the test site runs production's programs; it installs none)"
   done
-  for f in pnpm rsync curl openssl ss flock; do command -v "$f" > /dev/null || line STOP "missing $f on PATH"; done
+  for f in pnpm rsync curl openssl ss flock setsid; do command -v "$f" > /dev/null || line STOP "missing $f on PATH"; done
   systemctl --user show-environment > /dev/null 2>&1 || line STOP "systemctl --user does not answer for $(id -un)"
   [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || line WARN "lingering is off: the test site would stop when you log out"
   if ! prod_installed; then line WARN "no production at $Q: nothing to protect or compare against"
@@ -197,7 +198,9 @@ ExecStart=$Q/bin/node dist/index.js"
 Environment=HOSTNAME=127.0.0.1 PORT=$WEB_PORT
 WorkingDirectory=$REL/web
 ExecStart=$Q/bin/node apps/web/server.js"
+  # Its own admin socket: production's edge already holds Caddy's default, localhost:2019.
   unit actest-edge "edge" "actest-web.service actest-api.service" 160M "EnvironmentFile=$ENVF
+Environment=CADDY_ADMIN=unix/$T/run/caddy-admin.sock
 ExecStart=$Q/bin/caddy run --config $REL/Caddyfile --adapter caddyfile"
   unit actest-tunnel "tunnel" "network-online.target actest-edge.service" 160M "ExecStart=$Q/bin/cloudflared tunnel --no-autoupdate --config $T/tunnel/config.yml run"
   cat > "$UNITS/actest-watch.service" << EOF
@@ -321,7 +324,25 @@ build() {
   health "before the test site build"
   # No settings reach the build, as with a release. Lowest priority for the CPU and the disk.
   # The lock is not handed down: a helper the build leaves running must not keep it.
-  ( exec 9>&-; cd "$APP"
+  # It runs in a session of its own, so the watcher can stop all of it when production needs the
+  # machine, also before the site has ever been started.
+  mkdir -p "$T/run"; rm -f "$T/run/stepped-aside"
+  systemctl --user start actest-watch.timer 2> /dev/null || true
+  setsid --wait bash "$0" _build 9>&- || fail "the build did not finish$([ ! -f "$T/run/stepped-aside" ] || echo ": stopped because $(cat "$T/run/stepped-aside" | cut -d' ' -f2-)")"
+  rm -f "$T/run/build.pid"
+  health "after the test site build"
+  rm -rf "$T/release.old"
+  [ ! -d "$REL" ] || mv "$REL" "$T/release.old"
+  mv "$new" "$REL"
+  say "release is $(cat "$REL/REVISION")"
+  if active actest-api; then up; else say "Next: testsite.sh up"; fi
+}
+
+# The build itself, as the leader of its own session (see build).
+_build() {
+  local new="$T/release.new"
+  echo $$ > "$T/run/build.pid"
+  ( cd "$APP"
     if ionice -c 3 true 2> /dev/null; then slow() { nice -n 19 ionice -c 3 "$@"; }; else slow() { nice -n 19 "$@"; }; fi
     slow pnpm install --frozen-lockfile
     slow pnpm exec turbo run build --filter=api --filter=web --concurrency=1
@@ -334,12 +355,21 @@ build() {
     [ ! -d apps/web/public ] || cp -r apps/web/public "$new/web/apps/web/"
     cp deploy/Caddyfile "$new/Caddyfile"
     cp REVISION "$new/REVISION" 2> /dev/null || echo unknown > "$new/REVISION" )
-  health "after the test site build"
-  rm -rf "$T/release.old"
-  [ ! -d "$REL" ] || mv "$REL" "$T/release.old"
-  mv "$new" "$REL"
-  say "release is $(cat "$REL/REVISION")"
-  if active actest-api; then up; else say "Next: testsite.sh up"; fi
+}
+
+# The session of a build that is still running, or nothing.
+building() {
+  local pid
+  pid=$(cat "$T/run/build.pid" 2> /dev/null) || return 1
+  case "$pid" in '' | *[!0-9]*) return 1;; esac
+  grep -qa "testsite.sh" "/proc/$pid/cmdline" 2> /dev/null && grep -qa "_build" "/proc/$pid/cmdline" && echo "$pid"
+}
+stop_build() {
+  local pid
+  pid=$(building) || return 0
+  kill -TERM -- "-$pid" 2> /dev/null || true
+  sleep 5
+  kill -KILL -- "-$pid" 2> /dev/null || true
 }
 
 # --- running it -------------------------------------------------------------------------------
@@ -350,15 +380,20 @@ wait_for() { # what command...
   fail "$what did not come up; see journalctl --user -u 'actest-*' -n 50"
 }
 edge_ready() { curl -s -m 3 -H "Host: $GAME_HOST" "http://127.0.0.1:$EDGE_PORT/readyz" | grep -q '"ready":true'; }
-web_ready() { [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Host: $ROOT" "http://127.0.0.1:$EDGE_PORT/")" -lt 500 ]; }
+web_ready() {
+  local code
+  code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Host: $ROOT" "http://127.0.0.1:$EDGE_PORT/") || return 1
+  [ "$code" -ge 200 ] && [ "$code" -lt 500 ]
+}
 
 up() {
   guard
   [ -f "$REL/api/dist/index.js" ] || fail "no release yet; run testsite.sh build"
   [ -f "$T/data/pg/PG_VERSION" ] || fail "no database files; run testsite.sh setup"
   local p
-  for p in $PG_PORT $REDIS_PORT $API_PORT $WEB_PORT $EDGE_PORT; do
-    port_free "$p" || active actest-postgres || fail "port $p is in use by something else"
+  # A port in use is fine only while the test site's own service for that port is the one running.
+  for p in "$PG_PORT actest-postgres" "$REDIS_PORT actest-redis" "$API_PORT actest-api" "$WEB_PORT actest-web" "$EDGE_PORT actest-edge"; do
+    port_free "${p% *}" || active "${p#* }" || fail "port ${p% *} is in use by something else"
   done
   health "before the test site starts"
   rm -f "$T/run/stepped-aside"
@@ -407,7 +442,7 @@ status() {
 # The timer: production not ready twice running, memory nearly gone, or the disk nearly full, and
 # the test site stops itself and says why. It comes back only when someone runs `up`.
 watch() {
-  active actest-api || active actest-postgres || exit 0
+  active actest-api || active actest-postgres || building > /dev/null || exit 0
   local why=''
   if prod_installed && ! prod_ready; then
     if [ -f "$T/run/prod-miss" ]; then why="production did not answer /readyz twice in a row"; else touch "$T/run/prod-miss"; fi
@@ -415,9 +450,10 @@ watch() {
   [ "$(free_mb)" -ge 200 ] || why="only $(free_mb) MB of memory was available"
   [ "$(disk_free_percent)" -ge 12 ] || why="only $(disk_free_percent)% of the disk was free"
   [ -n "$why" ] || exit 0
+  echo "$(date -u +%FT%TZ) $why" > "$T/run/stepped-aside"
+  stop_build
   down
   rm -f "$T/run/prod-miss"
-  echo "$(date -u +%FT%TZ) $why" > "$T/run/stepped-aside"
   echo "testsite: stepped aside: $why" >&2
 }
 
@@ -527,7 +563,7 @@ destroy() {
 }
 
 case "${1:-}" in
-  check | status | watch) "$1" ;;
+  check | status | watch | _build) "$1" ;;
   setup) lock; shift; setup "$@" ;;
   take) lock; take "${2:-}" ;;
   build | up | down) lock; "$1" ;;

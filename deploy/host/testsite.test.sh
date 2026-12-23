@@ -109,6 +109,13 @@ refused "a restricted live Stripe key is refused" STRIPE_SECRET_KEY rk_live_abc 
 refused "a text provider is refused" TELNYX_API_KEY KEY123 'sends no texts'
 refused "a secret shared with production is refused" AFTERCLASS_HASH_SECRET live-hash-secret "has production's value"
 refused "mail without a named recipient is refused" AFTERCLASS_MAIL_ONLY_TO '' 'names nobody'
+refused "a recipient with no address in it is refused" AFTERCLASS_MAIL_ONLY_TO owner.example.edu 'names nobody'
+cp "$S/test.env" "$T/env.good"; sed -i '/^RESEND_API_KEY=/d' "$S/test.env"; echo 'EMAIL_API_KEY=re_other' >> "$S/test.env"; set_env AFTERCLASS_MAIL_ONLY_TO ''
+run up
+is "and so is mail keyed the other way with no recipient" "$(says 'names nobody')" 1
+cp "$T/env.good" "$S/test.env"
+refused "an edge that sends the API to production is refused" QUAD_API_UPSTREAM 127.0.0.1:3001 'QUAD_API_UPSTREAM must be'
+refused "an edge that sends pages to production is refused" QUAD_WEB_UPSTREAM 127.0.0.1:3002 'QUAD_WEB_UPSTREAM must be'
 refused "sign-in links in the journal are refused" QUAD_LOG_MAIL_TOKEN 1 'writes sign-in links'
 refused "an edge open to the network is refused" QUAD_EDGE_BIND 0.0.0.0 'only the tunnel reaches the edge'
 refused "production's host is refused" AFTERCLASS_PLATFORM_HOST live.example 'QUAD_TENANT_HOSTS must be'
@@ -121,6 +128,21 @@ mkdir -p "$S/app"; : > "$S/app/package.json"; echo 20000000 > "$T/avail"
 run build
 is "a build is refused on a nearly full disk, every time" "$(says 'keeps 15% clear')" 1
 rm "$T/avail"
+
+# A build runs where the watcher can stop it, before the site has ever started.
+stub "$T/stub/pnpm" 'exec /usr/bin/sleep 60'
+bash "$here/testsite.sh" build > "$T/build.out" 2>&1 &
+for _ in $(seq 50); do [ -f "$S/run/build.pid" ] && break; /usr/bin/sleep 0.1; done
+pid=$(cat "$S/run/build.pid")
+echo 20000000 > "$T/avail"
+run watch
+wait || true
+is "the watcher stops a build when the disk runs short" "$(kill -0 "$pid" 2> /dev/null && echo running || echo stopped)" stopped
+is "and the build says why" "$(grep -c 'stopped because only' "$T/build.out")" 1
+is "with no release switched in" "$([ -d "$S/release" ] && echo yes || echo no)" no
+rm "$T/avail" "$S/run/stepped-aside"; stub "$T/stub/pnpm" ':'
+
+is "the test edge keeps an admin socket of its own" "$(grep -c "^Environment=CADDY_ADMIN=unix/$S/run/caddy-admin.sock$" "$T/.config/systemd/user/actest-edge.service")" 1
 
 run up
 is "up wants a release first" "$(says 'no release yet')" 1

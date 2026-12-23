@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CreateEmailOptions, CreateEmailResponse } from 'resend';
-import { afterclassSender, LogMailTransport, MailUnavailableError, NullMailTransport, OnlyToMailTransport, parseOnlyTo, ResendMailTransport, type MailMessage, type MailTransport } from './mail.js';
+import { afterclassSender, LogMailTransport, MailUnavailableError, NullMailTransport, OnlyToMailTransport, onlyToSetting, parseOnlyTo, ResendMailTransport, type MailMessage, type MailTransport } from './mail.js';
 
 class FakeResendClient {
   readonly sent: CreateEmailOptions[] = [];
@@ -115,6 +115,19 @@ describe('a site that writes to named addresses only', () => {
     expect([...parseOnlyTo(' Owner@Example.edu , second@example.edu,,nonsense ')]).toEqual(['owner@example.edu', 'second@example.edu']);
     expect(parseOnlyTo(undefined).size).toBe(0);
     expect(parseOnlyTo('').size).toBe(0);
+  });
+
+  it('limits nothing when the setting is unset or blank, and closes mail when it names nobody', async () => {
+    expect(onlyToSetting(undefined)).toBeNull();
+    expect(onlyToSetting('  ')).toBeNull();
+    const none = onlyToSetting('owner.example.edu');
+    expect(none?.size).toBe(0);
+    const inner = new Recorder();
+    const mail = new OnlyToMailTransport(inner, none ?? new Set());
+    await expect(mail.sendVerificationLink('owner@example.edu', 'tok')).rejects.toBeInstanceOf(MailUnavailableError);
+    await mail.send(letter('owner@example.edu'));
+    expect(inner.links).toEqual([]);
+    expect(inner.mails).toEqual([]);
   });
 
   it('delivers to a named address, whatever its case', async () => {

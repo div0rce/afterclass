@@ -159,9 +159,17 @@ export class NullMailTransport implements MailTransport {
   }
 }
 
-/** The addresses a deployment may write to, from a comma-separated setting. Empty: no limit. */
+/** The addresses a deployment may write to, from a comma-separated setting. */
 export function parseOnlyTo(raw: string | undefined): ReadonlySet<string> {
   return new Set((raw ?? '').split(',').map((a) => a.trim().toLowerCase()).filter((a) => a.includes('@')));
+}
+
+/**
+ * What AFTERCLASS_MAIL_ONLY_TO asks for. Unset or blank: null, no limit. Anything else limits mail
+ * to the addresses it names, so a setting that names none (a typo, a missing @) sends to nobody.
+ */
+export function onlyToSetting(raw: string | undefined): ReadonlySet<string> | null {
+  return raw === undefined || raw.trim() === '' ? null : parseOnlyTo(raw);
 }
 
 /**

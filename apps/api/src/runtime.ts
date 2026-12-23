@@ -7,7 +7,7 @@ import { placementBatchConfig } from '@quad/config';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus, RedisRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { AuthService } from './auth/auth-service.js';
-import { LogMailTransport, NullMailTransport, OnlyToMailTransport, parseOnlyTo, ResendMailTransport, type MailTransport } from './auth/mail.js';
+import { LogMailTransport, NullMailTransport, OnlyToMailTransport, onlyToSetting, ResendMailTransport, type MailTransport } from './auth/mail.js';
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
@@ -291,9 +291,10 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       log: logAuth,
     });
     // A private test site names the only addresses it may write to; everyone else gets nothing.
-    const onlyTo = parseOnlyTo(process.env['AFTERCLASS_MAIL_ONLY_TO']);
-    const mail = onlyTo.size > 0 ? new OnlyToMailTransport(mailSelection.mail, onlyTo, logAuth) : mailSelection.mail;
-    if (onlyTo.size > 0) mailNote = `mail goes to ${onlyTo.size} named address${onlyTo.size === 1 ? '' : 'es'} only (AFTERCLASS_MAIL_ONLY_TO).`;
+    // A setting that is there but names no address closes mail; it never opens it to everyone.
+    const onlyTo = onlyToSetting(process.env['AFTERCLASS_MAIL_ONLY_TO']);
+    const mail = onlyTo ? new OnlyToMailTransport(mailSelection.mail, onlyTo, logAuth) : mailSelection.mail;
+    if (onlyTo) mailNote = onlyTo.size > 0 ? `mail goes to ${onlyTo.size} named address${onlyTo.size === 1 ? '' : 'es'} only (AFTERCLASS_MAIL_ONLY_TO).` : 'AFTERCLASS_MAIL_ONLY_TO names no address, so no mail is sent.';
     platformMail = mail;
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
     platformRepo = createPlatformRepository(prisma);
