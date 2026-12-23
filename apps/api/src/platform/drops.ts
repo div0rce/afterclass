@@ -112,23 +112,11 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
     };
   }
 
-  /**
-   * Settle a hunt whose week is over: its counts are read once and stored, so the Friday result never
-   * changes after. Safe to call at once from many requests; the first result stands.
-   */
-  async function settled(season: SeasonRow, now: Date): Promise<SeasonRow> {
-    if (!season.hunt || season.settledAt || now.getTime() < season.endsAt.getTime()) return season;
-    const { finders, finds } = await repo.drops.seasonFinds(season.id);
-    const [top] = await repo.drops.crewFinds(season.id, 1);
-    const result: Omit<rules.HuntResult, 'settledAt'> = { finders, finds, fullSets: (await repo.drops.fullSets([season.id])).get(season.id) ?? 0, topCrew: top ? { id: top.id, name: top.name, tag: top.tag, finds: top.finds } : null };
-    await repo.drops.settle(season.id, result, now);
-    return (await repo.drops.seasonById(season.tenantId, season.id)) ?? season;
-  }
-
   /** The season page: the campus's hunt, or its other season. */
   async function seasonPage(tenantId: string, viewer: { userId: string; tenantId: string } | null, hunt: boolean, now: Date): Promise<rules.SeasonResponse> {
-    const found = await repo.drops.seasonNow(tenantId, hunt, now);
-    const season = found ? await settled(found, now) : null;
+    // Every hunt that is due is settled here, not only the one this page shows (docs/DROPS.md §11).
+    if (hunt) await repo.drops.settleHunts(tenantId, now);
+    const season = await repo.drops.seasonNow(tenantId, hunt, now);
     const userId = viewer && viewer.tenantId === tenantId ? viewer.userId : null;
     const set = season ? await setOf(season, userId, now) : null;
     const myCrew = userId && season?.hunt ? ((await repo.guilds.membership(tenantId, userId))?.guildId ?? null) : null;

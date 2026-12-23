@@ -66,7 +66,7 @@ A long name shrinks before a word has to break.
 
 ## 6. Privacy
 
-A claim stores the drop, the account, the campus, the time and whether it rolled the rare colour. It does not store where the phone was: a drop's place is the words staff typed. A tap stores the tag's own id and counter on the drop, and a hold stores a hash of a random token and, once spent, the account that spent it; holds are cleared a day after they run out. A full set stores the season, the account and the time. Claims are deleted with the account (`PRIVACY.md`). Nobody sees who claimed a drop; the page shows only the count.
+A claim stores the drop, the account, the campus, the time and whether it rolled the rare colour. It does not store where the phone was: a drop's place is the words staff typed. A tap stores the tag's own id and counter on the drop, and a hold stores a hash of a random token and, once spent, the account that spent it; holds are cleared a day after they run out, on the next tap or code anywhere, the next spot staff end, or the next read of The Hunt or its result. A full set stores the season, the account and the time. Claims are deleted with the account (`PRIVACY.md`). Nobody sees who claimed a drop; the page shows only the count.
 
 ## 7. Tests
 
@@ -143,7 +143,7 @@ The Hunt is a weekly game: a season marked as a hunt, open Monday to Friday on t
 - **The page** (`/hunt`) is the street: a plinth per spot with its item on it and the place under it as the hint, and the bonus at the end. There is nothing to press; a spot is claimed by going to it.
 - **A find is a play.** Each new claim in a hunt is reported to the platform like any game's move (`recordPlay`), so the streak, the day's active count and profiles follow.
 - **Crews.** The page ranks crews (guilds) by the finds of their members, most first; between equals, the crew whose last find came first.
-- **Friday.** The first read after the week ends settles it once: accounts that found a spot, finds in all, accounts with the whole set, and the top crew are counted and stored on the season with the time. The stored result never changes after, whoever joins or leaves a crew. `repo.drops.huntResult(tenantId)` is what the feed's Friday card reads.
+- **Friday.** The first read of The Hunt or of its result after the week ends settles it once, along with any other hunt of the campus that is due, so a hunt is settled even when the next one was staged before it ended: accounts that found a spot, finds in all, accounts with the whole set, and the top crew are counted and stored on the season with the time. The stored result never changes after, whoever joins or leaves a crew. `repo.drops.huntResult(tenantId, now)` is what the feed's Friday card reads.
 - **Hints.** A drop may carry one line staff wrote for the feed's hint card: what to look for, never where. `repo.drops.liveHints(tenantId, now, exceptUserId?)` returns the hints of drops that can be found now.
 
 Load-test accounts are in none of these counts.

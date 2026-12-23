@@ -94,6 +94,15 @@ async function completeSets(tx: Tx, season: { id: string; bonusItemId: string },
   return rows.map((r) => r.user_id);
 }
 
+/**
+ * One at a time per season: a claim and the end of a spot each read the whole set before paying its
+ * bonus, and two at once would each miss the other's row. Held to the end of the transaction.
+ */
+const lockSeason = (tx: Tx, seasonId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`drop-season:${seasonId}`}, 0))`;
+
+/** Holds that ran out a day ago are cleared, whichever drop they were for (docs/PRIVACY.md §5). */
+const purgeHolds = (db: Db | Tx, now: Date) => db.dropHold.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 86_400_000) } } });
+
 export function drops(db: Db) {
   /** Store a new drop. Null when the code is already another drop's (the caller draws a new one). */
   async function create(input: NewDrop): Promise<DropRow | null> {
@@ -127,14 +136,17 @@ export function drops(db: Db) {
 
   /** End a drop now. False when it is not this campus's or was already ended. */
   async function end(input: { tenantId: string; id: string; byUserId: string; now: Date }): Promise<boolean> {
-    return db.$transaction(async (tx) => {
+    const done = await db.$transaction(async (tx) => {
+      const row = await tx.drop.findFirst({ where: { id: input.id, tenantId: input.tenantId }, select: { season: { select: { id: true, bonusItemId: true } } } });
+      if (row?.season) await lockSeason(tx, row.season.id);
       const res = await tx.drop.updateMany({ where: { id: input.id, tenantId: input.tenantId, endedAt: null }, data: { endedAt: input.now, endedByUserId: input.byUserId } });
       if (res.count !== 1) return false;
       // A spot staff ended leaves its season's set, so whoever holds the rest now holds all of it.
-      const row = await tx.drop.findUnique({ where: { id: input.id }, select: { season: { select: { id: true, bonusItemId: true } } } });
       if (row?.season) await completeSets(tx, row.season, input.now);
       return true;
     });
+    await purgeHolds(db, input.now);
+    return done;
   }
 
   /**
@@ -149,6 +161,8 @@ export function drops(db: Db) {
    */
   async function claim(input: { dropId: string; userId: string; tenantId: string; itemId: string; rareItemId?: string | null; rare?: boolean; holdHash?: string | null; now: Date }): Promise<{ created: boolean; claimedAt: Date; rare: boolean; setDone: boolean } | null> {
     return db.$transaction(async (tx) => {
+      const drop = await tx.drop.findUnique({ where: { id: input.dropId }, select: { season: { select: { id: true, bonusItemId: true } } } });
+      if (drop?.season) await lockSeason(tx, drop.season.id);
       const where = { dropId_userId: { dropId: input.dropId, userId: input.userId } };
       const had = await tx.dropClaim.findUnique({ where, select: { claimedAt: true, rare: true } });
       if (!had && input.holdHash !== undefined && input.holdHash !== null) {
@@ -160,7 +174,6 @@ export function drops(db: Db) {
       // Two requests at once: the other one's row is the claim, and its roll stands.
       const row = made.count === 1 ? { claimedAt: input.now, rare } : await tx.dropClaim.findUniqueOrThrow({ where, select: { claimedAt: true, rare: true } });
       await grantItem(tx, input.userId, row.rare && input.rareItemId ? input.rareItemId : input.itemId, 'reward', `drop:${input.dropId}`);
-      const drop = await tx.drop.findUnique({ where: { id: input.dropId }, select: { season: { select: { id: true, bonusItemId: true } } } });
       const setDone = drop?.season ? (await completeSets(tx, drop.season, input.now, input.userId)).length === 1 : false;
       return { created: made.count === 1, claimedAt: row.claimedAt, rare: row.rare, setDone };
     });
@@ -180,9 +193,9 @@ export function drops(db: Db) {
     return res.count === 1;
   }
 
-  /** Hold a verified tap or rotating code for a claim. Holds of this drop that ran out a day ago are cleared. */
+  /** Hold a verified tap or rotating code for a claim. Holds that ran out a day ago are cleared, any drop's. */
   async function hold(input: { dropId: string; tokenHash: string; now: Date; expiresAt: Date }): Promise<void> {
-    await db.dropHold.deleteMany({ where: { dropId: input.dropId, expiresAt: { lt: new Date(input.now.getTime() - 86_400_000) } } });
+    await purgeHolds(db, input.now);
     await db.dropHold.create({ data: { dropId: input.dropId, tokenHash: input.tokenHash, createdAt: input.now, expiresAt: input.expiresAt } });
   }
 
@@ -304,9 +317,28 @@ export function drops(db: Db) {
     return res.count === 1;
   }
 
-  /** The campus's most recently settled hunt, for the Friday result. */
-  const huntResult = (tenantId: string): Promise<SeasonRow | null> =>
-    db.dropSeason.findFirst({ where: { tenantId, hunt: true, settledAt: { not: null } }, orderBy: [{ settledAt: 'desc' }, { id: 'asc' }], select: SEASON });
+  /**
+   * Settle every hunt of the campus whose week is over and has no result yet: its counts are read once
+   * and stored, so a Friday result never changes after. It does not depend on which season a page
+   * shows, so a hunt is settled even when the next one was staged before it ended. Safe to call from
+   * many requests at once; the first result stands. Old holds are cleared on the same pass.
+   */
+  async function settleHunts(tenantId: string, now: Date): Promise<void> {
+    const due = await db.dropSeason.findMany({ where: { tenantId, hunt: true, settledAt: null, endsAt: { lte: now } }, orderBy: [{ endsAt: 'asc' }, { id: 'asc' }], take: 20, select: { id: true } });
+    for (const { id } of due) {
+      const { finders, finds } = await seasonFinds(id);
+      const [top] = await crewFinds(id, 1);
+      const sets = (await fullSets([id])).get(id) ?? 0;
+      await settle(id, { finders, finds, fullSets: sets, topCrew: top ? { id: top.id, name: top.name, tag: top.tag, finds: top.finds } : null }, now);
+    }
+    await purgeHolds(db, now);
+  }
+
+  /** The campus's most recently ended hunt that has a result, for the Friday result. Hunts that are due are settled first. */
+  async function huntResult(tenantId: string, now: Date = new Date()): Promise<SeasonRow | null> {
+    await settleHunts(tenantId, now);
+    return db.dropSeason.findFirst({ where: { tenantId, hunt: true, settledAt: { not: null } }, orderBy: [{ endsAt: 'desc' }, { id: 'asc' }], select: SEASON });
+  }
 
   /** Real accounts that have claimed each of these drops. A drop nobody claimed is absent. */
   async function claimCounts(dropIds: readonly string[]): Promise<Map<string, number>> {
@@ -318,7 +350,7 @@ export function drops(db: Db) {
     return new Map(rows.map((r) => [r.drop_id, r.n]));
   }
 
-  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, liveHints, takeTap, hold, holdOpen, rareCounts, createSeason, seasonById, listSeasons, huntOverlaps, seasonNow, spots, spotCounts, foundIn, hasSet, fullSets, seasonFinds, crewFinds, settle, huntResult };
+  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, liveHints, takeTap, hold, holdOpen, rareCounts, createSeason, seasonById, listSeasons, huntOverlaps, seasonNow, spots, spotCounts, foundIn, hasSet, fullSets, seasonFinds, crewFinds, settle, settleHunts, huntResult };
 }
 
 export type DropsRepository = ReturnType<typeof drops>;

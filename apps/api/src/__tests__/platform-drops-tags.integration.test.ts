@@ -338,6 +338,17 @@ describe('a season', () => {
     expect((await prisma.dailyCounter.aggregate({ where: { metric: 'drops', key: 'set' }, _sum: { n: true } }))._sum.n).toBe(1);
   });
 
+  it('pays the bonus when the last two spots are claimed at the same moment', async () => {
+    const { id } = (await season()).body;
+    const easton = (await make({ seasonId: id })).body.code;
+    const george = (await make({ seasonId: id, name: 'George St', itemId: 'pin-george' })).body.code;
+    const both = await Promise.all([claim(ana, easton), claim(ana, george)]);
+    expect(both.map((r) => r.status)).toEqual([201, 201]);
+    expect(both.filter((r) => r.body.setDone)).toHaveLength(1);
+    expect(await owns(ana)).toEqual(['pin-easton', 'pin-george', 'pin-set']);
+    expect(await prisma.dropSetClaim.count({ where: { seasonId: id, userId: ana.userId } })).toBe(1);
+  });
+
   it('drops a spot staff ended from the set, and pays whoever then holds the rest', async () => {
     const { id } = (await season()).body;
     const easton = (await make({ seasonId: id })).body;
@@ -468,6 +479,29 @@ describe('The Hunt', () => {
     // A settled hunt takes no new spot, and a tap after Friday is refused.
     expect((await spot(id, 3)).status).toBe(422);
     expect((await tap(ben, codes[1] as string, signed(codes[1] as string, 99))).status).toBe(409);
+  });
+
+  it('settles a week even when the next hunt was staged before it ended, and clears old holds', async () => {
+    const first = (await season(WEEK)).body.id;
+    const code = (await spot(first, 1)).body.code;
+    await find(ana, code);
+    // A tap nobody claimed: its hold is still stored.
+    await tap(ben, code, signed(code, ++counter));
+    expect(await prisma.dropHold.count()).toBe(2);
+    const next = (await season({ ...WEEK, name: 'The Hunt: College Ave', startsAt: '2027-02-22T05:00:00.000Z', endsAt: '2027-02-27T04:00:00.000Z' })).body.id;
+    // Saturday: the page now shows the hunt that opens Monday, and last week's is settled all the same.
+    world.clock.now = Date.parse('2027-02-20T14:00:00.000Z');
+    const page = await hunt(ana);
+    expect(page.body.season).toMatchObject({ id: next, state: 'upcoming' });
+    expect(page.body.result).toBeNull();
+    const row = await prisma.dropSeason.findUniqueOrThrow({ where: { id: first } });
+    expect(row.settledAt?.toISOString()).toBe('2027-02-20T14:00:00.000Z');
+    expect(row.result).toEqual({ finders: 1, finds: 1, fullSets: 1, topCrew: null });
+    expect((await platformRepo.drops.huntResult(TENANT_ID, new Date(world.clock.now)))?.id).toBe(first);
+    // The read for the Friday result settles a due hunt by itself, and holds a day old are gone.
+    world.clock.now = Date.parse('2027-02-27T14:00:00.000Z');
+    expect((await platformRepo.drops.huntResult(TENANT_ID, new Date(world.clock.now)))?.id).toBe(next);
+    expect(await prisma.dropHold.count()).toBe(0);
   });
 
   it('settles a week nobody played as zeros and no crew', async () => {
