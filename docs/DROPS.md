@@ -126,7 +126,7 @@ A season is a set of up to 12 spots that are open together, for at most 60 days,
 
 - A spot's page shows the set **as the items themselves**: one small item per spot, in colour once the viewer holds it and a plain shape until then, with the bonus item last in a ring. There is no bar and no percentage. The same row in words is its label for a screen reader.
 - The claim that completes the set writes one row (`drop_set_claims`) and gives the bonus item in the same transaction. Claims, a spot being ended and a spot being added take one lock per season, so two claims at the same moment still pay the bonus, and the 12-spot limit and "no new spot once someone holds the set" hold however many requests arrive at once. One row per account and season, so the bonus is given once.
-- A spot staff end early (a tag went missing) leaves the set, and every account that then holds the rest is given the bonus at that moment.
+- A spot staff end early (a tag went missing) leaves the set, and every account that then holds the rest is given the bonus at that moment. Only while the season is open: once its window has closed (or its hunt is settled) a spot can no longer be ended (`409`), so the set and its counts stay as they closed.
 - Once any account holds the set, the season takes no new spot.
 - `/drops` shows the campus's season now, the next one, or the last one.
 
@@ -142,7 +142,7 @@ The Hunt is a weekly game: a season marked as a hunt, open Monday to Friday on t
 
 - **The page** (`/hunt`) is the street: a plinth per spot with its item on it and the place under it as the hint, and the bonus at the end. There is nothing to press; a spot is claimed by going to it.
 - **A find is a play.** Each new claim in a hunt is reported to the platform like any game's move (`recordPlay`), so the streak, the day's active count and profiles follow.
-- **Crews.** The page ranks crews (guilds) by the finds of their members, most first; between equals, the crew whose last find came first.
+- **Crews.** The page ranks crews (guilds) by the finds of their members, most first; between equals, the crew whose last find came first. The table is live, so it is shown only while the week is open: once the hunt is settled the page shows the stored result and no table, and a member leaving a crew later changes nothing a player sees.
 - **Friday.** The first read of The Hunt or of its result after the week ends settles it once, along with any other hunt of the campus that is due, so a hunt is settled even when the next one was staged before it ended: accounts that found a spot, finds in all, accounts with the whole set, and the top crew are counted and stored on the season with the time. The stored result never changes after, whoever joins or leaves a crew. `repo.drops.huntResult(tenantId, now)` is what the feed's Friday card reads.
 - **Hints.** A drop may carry one line staff wrote for the feed's hint card: what to look for, never where. `repo.drops.liveHints(tenantId, now, exceptUserId?)` returns the hints of drops that can be found now.
 

@@ -153,13 +153,19 @@ export function drops(db: Db) {
     });
 
   /**
-   * End a drop now. Null when it is not this campus's or was already ended; otherwise the accounts
+   * End a drop now. Null when it is not this campus's, was already ended, or its season is over; otherwise the accounts
    * that were paid their set's bonus because this spot left the set (none for a drop in no season).
    */
   async function end(input: { tenantId: string; id: string; byUserId: string; now: Date }): Promise<string[] | null> {
     const done = await db.$transaction(async (tx) => {
       const row = await tx.drop.findFirst({ where: { id: input.id, tenantId: input.tenantId }, select: { season: { select: { id: true, bonusItemId: true } } } });
-      if (row?.season) await lockSeason(tx, row.season.id);
+      if (row?.season) {
+        await lockSeason(tx, row.season.id);
+        // A season that is over keeps its set as it closed: ending a spot now would pay a bonus the
+        // stored totals never counted. Read under the lock, so a settle in flight is seen.
+        const closing = await tx.dropSeason.findUnique({ where: { id: row.season.id }, select: { settledAt: true, endsAt: true } });
+        if (!closing || closing.settledAt || closing.endsAt.getTime() <= input.now.getTime()) return null;
+      }
       const res = await tx.drop.updateMany({ where: { id: input.id, tenantId: input.tenantId, endedAt: null }, data: { endedAt: input.now, endedByUserId: input.byUserId } });
       if (res.count !== 1) return null;
       // A spot staff ended leaves its season's set, so whoever holds the rest now holds all of it.

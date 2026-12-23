@@ -124,7 +124,8 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       campus: campusName(tenantId),
       zone: campusZone(tenantId),
       season: season && set ? { ...set, state: rules.dropState({ ...season, endedAt: null }, now) } : null,
-      crews: season?.hunt ? (await repo.drops.crewFinds(season.id, 10)).map((c) => ({ ...c, mine: c.id === myCrew })) : [],
+      // Live standings only while the week is open: once settled, the stored result is the one answer.
+      crews: season?.hunt && !season.settledAt ? (await repo.drops.crewFinds(season.id, 10)).map((c) => ({ ...c, mine: c.id === myCrew })) : [],
       result: season ? readResult(season) : null,
       signedIn: viewer !== null,
     };

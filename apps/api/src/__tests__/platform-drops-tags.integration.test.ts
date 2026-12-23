@@ -497,6 +497,8 @@ describe('The Hunt', () => {
     expect(a.body.result).toEqual(want);
     expect(b.body.result).toEqual(want);
     expect(a.body.season).toMatchObject({ id, state: 'ended', bonus: { earned: true } });
+    // The table of crews is the live one, so it stops with the week: the stored result names the winner.
+    expect(a.body.crews).toEqual([]);
     // The stored row is what another part of the site reads for the Friday result.
     const row = await prisma.dropSeason.findUniqueOrThrow({ where: { id } });
     expect(row.settledAt?.toISOString()).toBe(want.settledAt);
@@ -508,6 +510,11 @@ describe('The Hunt', () => {
     // A settled hunt takes no new spot, and a tap after Friday is refused.
     expect((await spot(id, 3)).status).toBe(422);
     expect((await tap(ben, codes[1] as string, signed(codes[1] as string, 99))).status).toBe(409);
+    // Nor can a spot be ended out of the set now: Ben, who missed it, is paid nothing and the count stands.
+    const second = await prisma.drop.findFirstOrThrow({ where: { code: codes[1] as string } });
+    expect((await call(world, dean, 'POST', `/api/v1/staff/drops/${second.id}/end`, {})).status).toBe(409);
+    expect(await prisma.dropSetClaim.count({ where: { seasonId: id } })).toBe(1);
+    expect((await hunt(ben)).body.result).toEqual(want);
   });
 
   it('opens one hunt for a week when two are made at once, and names the campus clock its days are on', async () => {
