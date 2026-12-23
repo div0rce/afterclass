@@ -52,7 +52,8 @@ describe('a card as a picture', () => {
       expect(res.headers.get('content-disposition')).toBe(`inline; filename="afterclass-2027sp-${kind}.png"`);
     }
     expect(new Set(state.asked)).toEqual(new Set(['afterclass.localhost /api/v1/wrapped quad_session=abc']));
-  });
+    // Eight full-size pictures are drawn here: a busy machine needs more than the usual five seconds.
+  }, 60_000);
 
   it('answers nothing without a session, and never asks the API for one', async () => {
     const res = await card('days', null);
