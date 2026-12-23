@@ -7,6 +7,22 @@ export const SPONSOR_SLOTS = ['game', 'event'] as const;
 export type SponsorSlot = (typeof SPONSOR_SLOTS)[number];
 export const isSponsorSlot = (v: unknown): v is SponsorSlot => typeof v === 'string' && (SPONSOR_SLOTS as readonly string[]).includes(v);
 
+/**
+ * Where a placement can be booked: a line slot, or `feed`, a whole card in the feed's fixed sponsor
+ * slots (docs/FEED.md §11). A feed card is never a line, so `/slots/:slot` does not serve it.
+ */
+export const PLACEMENT_SLOTS = [...SPONSOR_SLOTS, 'feed'] as const;
+export type PlacementSlot = (typeof PLACEMENT_SLOTS)[number];
+export const isPlacementSlot = (v: unknown): v is PlacementSlot => typeof v === 'string' && (PLACEMENT_SLOTS as readonly string[]).includes(v);
+
+/** A feed placement's shares: the rotation shows each sponsor in proportion to the shares it bought. */
+export const FEED_WEIGHT_MAX = 10;
+
+/** How a placement is paid for: `free` (a spot we give), or `invoice` (live only once Stripe says its invoice is paid). */
+export const PLACEMENT_BILLING = ['free', 'invoice'] as const;
+export type PlacementBilling = (typeof PLACEMENT_BILLING)[number];
+export const isPlacementBilling = (v: unknown): v is PlacementBilling => typeof v === 'string' && (PLACEMENT_BILLING as readonly string[]).includes(v);
+
 /** The categories a sponsor may be in. Every sponsor names one; anything else is refused. */
 export const SPONSOR_CATEGORIES = [
   { value: 'food', label: 'Food and drink (no alcohol)' },
@@ -51,12 +67,21 @@ export function sponsorRefusal(category: unknown, ...texts: readonly string[]): 
 
 /** What staff store; `live` and `scheduled` are read off the window (`placementState`). */
 export type PlacementStatus = 'draft' | 'approved' | 'ended';
-/** What a placement is at an instant. */
-export type PlacementState = 'draft' | 'scheduled' | 'live' | 'ended';
+/** What a placement is at an instant. `unpaid`: approved and invoiced, and Stripe has not said the invoice is paid. */
+export type PlacementState = 'draft' | 'unpaid' | 'scheduled' | 'live' | 'ended';
 
-export function placementState(p: { readonly status: PlacementStatus; readonly startsAt: Date; readonly endsAt: Date }, now: Date): PlacementState {
+/**
+ * A placement that is billed by invoice is nothing a player can see until its invoice is paid
+ * (`paidAt`, written only from Stripe's signed event): approved and unpaid is `unpaid`, in or out of
+ * its window. A free placement, and one read without its billing, follows its window alone.
+ */
+export function placementState(
+  p: { readonly status: PlacementStatus; readonly startsAt: Date; readonly endsAt: Date; readonly billing?: string; readonly paidAt?: Date | null },
+  now: Date,
+): PlacementState {
   if (p.status === 'ended' || now >= p.endsAt) return 'ended';
   if (p.status === 'draft') return 'draft';
+  if (p.billing === 'invoice' && !p.paidAt) return 'unpaid';
   return now >= p.startsAt ? 'live' : 'scheduled';
 }
 
@@ -93,8 +118,15 @@ export const houseKey = (id: string): string => `house.${id}`;
 /** Coupons (docs/SPONSORS.md §9): codes claimed and redeemed, per placement per day, at the player's campus. */
 export const COUPON_CLAIM_METRIC = 'coupon_claim';
 export const COUPON_REDEEM_METRIC = 'coupon_redeem';
+/**
+ * Visits to a shop's drop (docs/SPONSORS.md §13): one per account per drop, when the drop is claimed,
+ * and of those the ones by an account that had already claimed another drop of the same shop.
+ * Per drop per day, at the player's campus (key: the drop id).
+ */
+export const DROP_VISIT_METRIC = 'drop_visit';
+export const DROP_REPEAT_METRIC = 'drop_repeat';
 /** Every metric the monthly sponsor report adds up. */
-export const SPONSOR_REPORT_METRICS = [SLOT_VIEW_METRIC, SLOT_CLICK_METRIC, COUPON_CLAIM_METRIC, COUPON_REDEEM_METRIC] as const;
+export const SPONSOR_REPORT_METRICS = [SLOT_VIEW_METRIC, SLOT_CLICK_METRIC, COUPON_CLAIM_METRIC, COUPON_REDEEM_METRIC, DROP_VISIT_METRIC, DROP_REPEAT_METRIC] as const;
 
 /** A claimed code stays redeemable this long after its placement's window closes. */
 export const COUPON_REDEEM_DAYS = 14;
@@ -156,7 +188,7 @@ export interface StaffPlacement {
   readonly sponsor: { readonly id: string; readonly name: string; readonly category: string };
   /** null: every campus. */
   readonly campus: string | null;
-  readonly slot: SponsorSlot;
+  readonly slot: PlacementSlot;
   readonly event: string | null;
   readonly text: string;
   readonly image: string | null;
@@ -170,6 +202,11 @@ export interface StaffPlacement {
   readonly mine: boolean;
   /** The coupon offer players can claim a code for, or null. */
   readonly coupon: string | null;
+  /** A feed placement's shares in the rotation (1 for a line). */
+  readonly weight: number;
+  readonly billing: PlacementBilling;
+  /** The invoice it is on, when it has been billed. */
+  readonly invoice: { readonly id: string; readonly status: InvoiceStatus; readonly amountCents: number; readonly paidAt: string | null } | null;
   /** Counted from `daily_counters`: every campus, whole days. */
   readonly views: number;
   readonly clicks: number;
@@ -184,6 +221,84 @@ export interface StaffSponsorsResponse {
   /** House lines, with their counts, so staff can compare. */
   readonly house: ReadonlyArray<{ readonly id: string; readonly text: string; readonly views: number; readonly clicks: number }>;
   readonly operator: boolean;
+  /** Invoices, newest first. */
+  readonly invoices: readonly StaffInvoice[];
+  /** Whether a shop can be invoiced from here now, and if not, the one thing missing. */
+  readonly billing: { readonly open: boolean; readonly why: string | null };
+}
+
+// ---- Billing a shop (docs/SPONSORS.md §12) ----
+
+/** `creating`: written here, not yet at Stripe. The rest is Stripe's own status, read from Stripe. */
+export type InvoiceStatus = 'creating' | 'open' | 'paid' | 'void' | 'uncollectible';
+
+/** An invoice is $1 to $100,000, in whole cents. */
+export const INVOICE_MIN_CENTS = 100;
+export const INVOICE_MAX_CENTS = 10_000_000;
+/** Days a shop has to pay, counted by Stripe from the day it is sent. */
+export const INVOICE_DUE_DAYS = 14;
+export const INVOICE_DUE_DAYS_MAX = 90;
+export const INVOICE_MEMO_MAX = 200;
+/** Placements one invoice may cover. */
+export const INVOICE_PLACEMENTS_MAX = 20;
+
+/**
+ * How sales tax is handled on a shop's invoice. It has no default: until the owner sets one, no
+ * invoice can be made (docs/SPONSORS.md §12.4). `none`: the invoice carries no tax line. `stripe`:
+ * Stripe Tax works it out from the shop's address (it must be registered where it is owed).
+ */
+export const INVOICE_TAX_MODES = ['none', 'stripe'] as const;
+export type InvoiceTaxMode = (typeof INVOICE_TAX_MODES)[number];
+export const isInvoiceTaxMode = (v: unknown): v is InvoiceTaxMode => typeof v === 'string' && (INVOICE_TAX_MODES as readonly string[]).includes(v);
+
+/** The refund terms printed at the foot of every invoice (docs/SPONSORS.md §12.5). Changing them changes the doc. */
+export const INVOICE_TERMS =
+  'Placements run only after this invoice is paid. Cancel before the first placement starts for a full refund. ' +
+  'If Afterclass ends a placement early, the days not run are refunded in proportion. ' +
+  'A placement ended because it broke our sponsor rules is not refunded. Questions: hello@afterclass.lol';
+
+/** A shop's billing address for an invoice: one mailbox, lower case. Sent to Stripe and never stored here. */
+export function readBillingEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const email = raw.trim().toLowerCase();
+  return email.length <= 254 && /^[a-z0-9._%+-]+@([a-z0-9-]+\.)+[a-z]{2,}$/.test(email) ? email : null;
+}
+
+/** Whole dollars and cents as typed ("249", "249.00", "$1,249.50") to cents, or null when it is not an amount in range. */
+export function readInvoiceCents(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isInteger(raw) && raw >= INVOICE_MIN_CENTS && raw <= INVOICE_MAX_CENTS ? raw : null;
+  if (typeof raw !== 'string') return null;
+  const m = /^\$?\s*(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{2}))?$/.exec(raw.trim());
+  if (!m) return null;
+  const cents = Number((m[1] as string).replace(/,/g, '')) * 100 + Number(m[2] ?? 0);
+  return Number.isSafeInteger(cents) && cents >= INVOICE_MIN_CENTS && cents <= INVOICE_MAX_CENTS ? cents : null;
+}
+
+/** "$249" or "$249.50": cents as money, with no cents shown when there are none. */
+export function invoiceMoney(cents: number): string {
+  const whole = Math.trunc(cents / 100).toLocaleString('en-US');
+  return cents % 100 === 0 ? `$${whole}` : `$${whole}.${String(cents % 100).padStart(2, '0')}`;
+}
+
+export interface StaffInvoice {
+  readonly id: string;
+  readonly sponsor: { readonly id: string; readonly name: string };
+  readonly amountCents: number;
+  readonly memo: string;
+  readonly dueDays: number;
+  readonly status: InvoiceStatus;
+  /** Stripe's page for the invoice: what the shop was sent. Null until Stripe holds it. */
+  readonly url: string | null;
+  readonly placements: readonly string[];
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly sentAt: string | null;
+  readonly paidAt: string | null;
+}
+
+/** POST /api/v1/staff/sponsor-invoices { sponsorId, placementIds, amount, email?, dueDays?, memo? } and …/:id/send, …/:id/void. */
+export interface InvoiceResponse {
+  readonly invoice: StaffInvoice;
 }
 
 /** A player's code: POST /api/v1/slots/coupon/:id (claim, or the one already claimed) and GET /api/v1/coupons. */
@@ -218,6 +333,10 @@ export interface SponsorMonth {
   readonly clicks: number;
   readonly claimed: number;
   readonly redeemed: number;
+  /** Accounts that claimed one of the shop's drops that month (one per account per drop). */
+  readonly visits: number;
+  /** Of those, the ones by an account that had already claimed another drop of the same shop. */
+  readonly repeats: number;
 }
 
 /** GET /api/v1/staff/sponsor-report?months=N (`&format=csv` for the CSV). Newest month first, then sponsor name. */
@@ -232,8 +351,8 @@ export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
     const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
     return /[",\n\r]/.test(safe) || safe !== v ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const lines = ['month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed'];
-  for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed].join(','));
+  const lines = ['month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed,drop_visits,drop_repeat_visits'];
+  for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed, r.visits, r.repeats].join(','));
   return `${lines.join('\r\n')}\r\n`;
 }
 
@@ -241,7 +360,7 @@ export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
 
 /**
  * What a sponsor can buy, built only from what the slots above can do. Prices are per month, billed
- * by invoice: nothing here goes through Stripe. A tier promises placements, never a number of views.
+ * by invoice (§12): no card is taken on the site. A tier promises placements, never a number of views.
  */
 export const SPONSOR_TIERS = [
   {

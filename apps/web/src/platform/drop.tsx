@@ -47,21 +47,26 @@ function Offer({ coupon }: { readonly coupon: NonNullable<drops.DropView['coupon
   };
   return (
     <aside className="drop-offer" aria-label={`Sponsored: an offer from ${coupon.sponsor}`}>
-      <span className="ac-slot-tag">Sponsored</span>
-      <p>
-        <strong>{coupon.sponsor}</strong>: {coupon.offer}
-      </p>
-      {code ? (
-        <p className="drop-code">
-          Your code: <strong>{code.code}</strong>
-          <span className="ac-small ac-dim"> Show it at the counter by {when(code.redeemBy)}.</span>
+      <div className="drop-offer-stub">
+        <span className="ac-slot-tag">Sponsored</span>
+        <p className="drop-offer-by">
+          Presented by <strong>{coupon.sponsor}</strong>
         </p>
-      ) : (
-        <button type="button" className="ac-btn ac-btn--small ac-btn--paper" onClick={() => void take()}>
-          Get the code
-        </button>
-      )}
-      {note ? <Notice tone="bad">{note}</Notice> : null}
+      </div>
+      <div className="drop-offer-body">
+        <p className="drop-offer-deal">{coupon.offer}</p>
+        {code ? (
+          <p className="drop-code">
+            <strong>{code.code}</strong>
+            <span className="ac-small"> Show it at the counter by {when(code.redeemBy)}.</span>
+          </p>
+        ) : (
+          <button type="button" className="ac-btn ac-btn--small" onClick={() => void take()}>
+            Get my code
+          </button>
+        )}
+        {note ? <Notice tone="bad">{note}</Notice> : null}
+      </div>
     </aside>
   );
 }
