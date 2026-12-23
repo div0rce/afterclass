@@ -3,7 +3,7 @@
 // response a player would get.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform as contracts } from '@quad/core';
-import { GAME_HOST, TENANT_ID, befriend, call, makeWorld, outsider, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { ZONES, GAME_HOST, TENANT_ID, befriend, call, makeWorld, outsider, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -329,20 +329,25 @@ describe('recounting', () => {
   it('rebuilds a corrupted tally from the event log', async () => {
     await placeMany(ana, 3);
     await placeMany(ben, 2);
-    expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
+    expect(await platformRepo.scores.recountQuad(ZONES)).toEqual({ days: 0, seasons: 0 });
 
     // A day score inflated, a day that never happened, and a season total wiped.
+    // Both day tallies: the UTC one, and the campus one the week board reads.
     await prisma.gameDay.updateMany({ where: { userId: ana.userId }, data: { score: 99 } });
-    await prisma.gameDay.create({ data: { userId: cat.userId, gameId: 'quad', day: new Date('2020-01-01'), tenantId: TENANT_ID, score: 500 } });
+    await prisma.campusDay.updateMany({ where: { userId: ana.userId }, data: { score: 99 } });
+    const never = { userId: cat.userId, gameId: 'quad', day: new Date('2020-01-01'), tenantId: TENANT_ID, score: 500 };
+    await prisma.gameDay.create({ data: never });
+    await prisma.campusDay.create({ data: never });
     await prisma.gameParticipation.updateMany({ where: { userId: ben.userId }, data: { score: 0 } });
     expect(await table(dan, 'quad.placed', { period: 'week' })).toEqual([['ana', 1, 99], ['ben', 2, 2]]);
     expect((await table(dan, 'quad.placed', { period: 'all' })).map((r) => r[0])).toEqual(['ana']);
 
-    expect(await platformRepo.scores.recountQuad()).toEqual({ days: 2, seasons: 1 });
+    expect(await platformRepo.scores.recountQuad(ZONES)).toEqual({ days: 4, seasons: 1 });
     for (const period of ['week', 'season', 'all']) {
       expect(await table(dan, 'quad.placed', { period }), period).toEqual([['ana', 1, 3], ['ben', 2, 2]]);
     }
     expect(await prisma.gameDay.count({ where: { userId: cat.userId } })).toBe(0);
-    expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
+    expect(await prisma.campusDay.count({ where: { userId: cat.userId } })).toBe(0);
+    expect(await platformRepo.scores.recountQuad(ZONES)).toEqual({ days: 0, seasons: 0 });
   });
 });

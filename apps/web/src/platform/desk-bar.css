@@ -1,0 +1,147 @@
+/* The staff Hit bar room (desk-bar.tsx). Every class here starts with hb-. */
+
+.hb-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 32px;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .hb-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* One measure: its color is its verdict. Waiting and watching stay neutral so a hit or a worry stands out. */
+.hb-row {
+  --hb-tone: var(--dim);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: end;
+  min-width: 0;
+  padding: 16px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--deck);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.hb-row[data-status='hit'] {
+  --hb-tone: var(--good);
+}
+
+.hb-row[data-status='worry'] {
+  --hb-tone: var(--bad);
+}
+
+.hb-row[data-status='watch'] {
+  --hb-tone: var(--ticket);
+}
+
+.hb-head {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hb-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.hb-status {
+  color: var(--hb-tone);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.hb-value {
+  margin: 0;
+  color: var(--hb-tone);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hb-row[data-status='wait'] .hb-value {
+  color: var(--line);
+}
+
+/* The track runs to twice the hit level, so the hit notch sits at the same place on every bar. */
+.hb-track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 20px;
+  margin-top: 12px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--night);
+}
+
+.hb-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--hb-value) * 100%);
+  min-width: 4px;
+  border-radius: 4px;
+  background: var(--hb-tone);
+}
+
+.hb-notch {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--paper);
+}
+
+.hb-notch--hit {
+  left: calc(var(--hb-hit) * 100%);
+}
+
+.hb-notch--worry {
+  left: calc(var(--hb-worry) * 100%);
+  background: var(--dim);
+}
+
+.hb-levels {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 20px;
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hb-level {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.hb-level--hit {
+  left: calc(var(--hb-hit) * 100%);
+  color: var(--paper);
+}
+
+.hb-level--worry {
+  left: calc(var(--hb-worry) * 100%);
+}
+
+.hb-note {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  color: var(--dim);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
