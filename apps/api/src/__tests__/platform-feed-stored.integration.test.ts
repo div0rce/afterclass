@@ -70,6 +70,15 @@ describe('stamps on the reader\'s wall', () => {
     expect((await call(world, ana, 'PUT', '/api/v1/blocks/dee')).status).toBeLessThan(300);
     expect(await card(ana, 'stamped')).toMatchObject({ count: 2, people: [expect.objectContaining({ handle: 'ben' })] });
 
+    // More stamps than one card reads: the count is still of every visitor the reader may see, wherever a blocked one falls.
+    const crowd = Array.from({ length: 60 }, (_, i) => ({ id: `crowd_${i}`, email: `crowd_${i}@rutgers.edu`, status: 'active' }));
+    await prisma.user.createMany({ data: crowd });
+    const home = await prisma.room.findFirstOrThrow({ where: { userId: ana.userId } });
+    await prisma.roomStamp.createMany({ data: crowd.map((u, i) => ({ roomId: home.id, visitorUserId: u.id, stamp: 'snow', at: new Date(Date.parse(NOW) - (i + 1) * 1000) })) });
+    expect((await card(ana, 'stamped'))?.count).toBe(62);
+    await platformRepo.social.block(TENANT_ID, ana.userId, 'crowd_59', new Date(NOW)); // the oldest, outside the newest fifty
+    expect((await card(ana, 'stamped'))?.count).toBe(61);
+
     const feedNow = await call<feed.FeedResponse>(world, ana, 'GET', '/api/v1/feed');
     expect((await call(world, ana, 'POST', '/api/v1/feed/seen', { until: feedNow.body.until })).status).toBeLessThan(300);
     expect(await card(ana, 'stamped')).toBeUndefined();

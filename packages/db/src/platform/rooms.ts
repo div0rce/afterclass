@@ -263,9 +263,9 @@ export function rooms(db: Db) {
   const stamps = (roomId: string, limit: number): Promise<{ visitorUserId: string; stamp: string; at: Date }[]> =>
     db.roomStamp.findMany({ where: { roomId }, orderBy: [{ at: 'asc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, stamp: true, at: true } });
 
-  /** The stamps left on a room inside a window, newest first, and how many there were in all. */
-  async function stampsSince(roomId: string, since: Date, until: Date, limit: number): Promise<{ count: number; rows: { visitorUserId: string; stamp: string; at: Date }[] }> {
-    const where = { roomId, at: { gt: since, lte: until } };
+  /** The stamps left on a room inside a window, newest first, and how many there were in all. `except` are visitors left out of both. */
+  async function stampsSince(roomId: string, since: Date, until: Date, limit: number, except: readonly string[] = []): Promise<{ count: number; rows: { visitorUserId: string; stamp: string; at: Date }[] }> {
+    const where = { roomId, at: { gt: since, lte: until }, ...(except.length > 0 ? { visitorUserId: { notIn: [...except] } } : {}) };
     const [count, rows] = await Promise.all([
       db.roomStamp.count({ where }),
       db.roomStamp.findMany({ where, orderBy: [{ at: 'desc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, stamp: true, at: true } }),

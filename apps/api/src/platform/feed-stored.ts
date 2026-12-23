@@ -98,21 +98,20 @@ export function storedCards(platform: Platform) {
     if (userId === null) return null;
     const room = await repo.rooms.current(userId);
     if (!room) return null;
-    const { count, rows } = await repo.rooms.stampsSince(room.id, since, now, STAMPED_POOL);
-    if (count === 0) return null;
-    const ids = rows.map((r) => r.visitorUserId);
-    const [blocked, hidden, cards] = await Promise.all([repo.social.blockedWith(userId), repo.feed.hiddenAmong(ids), repo.accounts.cards(ids)]);
-    const seen = rows.filter((r) => !blocked.has(r.visitorUserId));
-    const left = count - (rows.length - seen.length);
+    // The block is applied where the rows are counted and limited, so the count and the stamps drawn are of the same visitors.
+    const blocked = await repo.social.blockedWith(userId);
+    const { count, rows: seen } = await repo.rooms.stampsSince(room.id, since, now, STAMPED_POOL, [...blocked]);
     const newest = seen[0];
-    if (left <= 0 || !newest) return null;
+    if (count === 0 || !newest) return null;
+    const ids = seen.map((r) => r.visitorUserId);
+    const [hidden, cards] = await Promise.all([repo.feed.hiddenAmong(ids), repo.accounts.cards(ids)]);
     // Counted whoever they are; named by handle only, and never a player §4 keeps unnamed.
     const people = seen.flatMap((r) => {
       const row = cards.get(r.visitorUserId);
       return row && !hidden.has(r.visitorUserId) ? [toCard({ ...row, displayName: null })] : [];
     }).slice(0, 3);
     const stamps = seen.map((r) => r.stamp).filter(room_.isStamp).slice(0, rules.STAMPS_DRAWN);
-    return { id: `stamped:${newest.at.toISOString()}`, kind: 'stamped', count: left, people, stamps };
+    return { id: `stamped:${newest.at.toISOString()}`, kind: 'stamped', count, people, stamps };
   }
 
   /** Players who gave the reader's answer to a settled day's opinion prompt: the nearest three who may be named. */
