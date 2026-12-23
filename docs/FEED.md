@@ -1,6 +1,6 @@
 # Feed (what the campus did since you last looked)
 
-The feed is a page at `/feed`. It opens on today's game, then shows what happened on the reader's campus since they last caught up: who finished the daily five, who knocked whom out, who found a drop. It ends at "You're caught up". The product decision is ADR-0030.
+The feed is a page at `/feed`. It opens on today's game, then shows what happened on the reader's campus since they last caught up: who finished the daily five, who knocked whom out, who found a drop. It never ends on a screen of its own: for a signed-in reader the mix (§7) carries on from the last piece of news. The product decision is ADR-0030.
 
 This is the first slice of the feed: the catch-up. The endless mix of things to play below the line is a later change.
 

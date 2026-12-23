@@ -1,6 +1,6 @@
 'use client';
 
-// apps/web — the feed's endless mix (docs/FEED.md §7): below "You're caught up" every card is
+// apps/web — the feed's endless mix (docs/FEED.md §7): after the catch-up every card is
 // something to do. Cards come a few at a time as the reader nears the end. Each card reports how long
 // it was on screen and whether its own thing was done, which is all the feed learns from. When there
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
