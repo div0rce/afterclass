@@ -2,7 +2,7 @@
 // which subscription an event is about. Nothing here reaches Stripe.
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { parseSubscription, signForTest, StripeRest, subscriptionIdOf, verifySignature } from './stripe.js';
+import { parseInvoice, parseSubscription, signForTest, sponsorInvoiceForm, StripeRest, subscriptionIdOf, verifySignature } from './stripe.js';
 
 const SECRET = 'whsec_test_only_not_a_real_secret';
 const NOW = new Date('2026-12-18T12:00:00Z');
@@ -133,5 +133,81 @@ describe('StripeRest', () => {
     expect(seen[0]?.url).toBe('https://api.stripe.com/v1/subscriptions/sub_1');
     expect(seen[0]?.init.method).toBe('DELETE');
     expect(seen[0]?.init.body).toBeUndefined();
+  });
+});
+
+describe("a shop's invoice", () => {
+  const input = { customerId: 'cus_shop', ref: 'inv_ours', amountCents: 24_900, currency: 'usd', description: 'Feed card, two weeks', dueDays: 14, footer: 'Refund terms.', tax: 'none' as const };
+  const invoice = (status: string, total = 0) => ({ id: 'in_1', object: 'invoice', status, total, metadata: { sponsor_invoice_id: 'inv_ours' }, hosted_invoice_url: status === 'draft' ? null : 'https://invoice.stripe.com/i/in_1', status_transitions: { paid_at: status === 'paid' ? 1800000000 : null } });
+
+  /** A Stripe that holds one invoice and moves it the way the real one does. */
+  function stripeWith(start: string | null, total = 0) {
+    let status = start;
+    let sum = total;
+    const calls: Array<{ method: string; path: string; form: Record<string, string>; key: string | undefined }> = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname.replace('/v1', '');
+      calls.push({ method: String(init.method), path, form: Object.fromEntries(new URLSearchParams(String(init.body ?? ''))), key: (init.headers as Record<string, string>)['idempotency-key'] });
+      if (init.method === 'POST' && path === '/invoices') status = 'draft';
+      else if (path === '/invoiceitems') {
+        sum += 24_900;
+        return new Response(JSON.stringify({ id: 'ii_1', object: 'invoiceitem' }), { status: 200 });
+      } else if (path.endsWith('/finalize')) status = 'open';
+      else if (path.endsWith('/void')) status = 'void';
+      else if (init.method === 'DELETE') {
+        status = null;
+        return new Response(JSON.stringify({ id: 'in_1', deleted: true }), { status: 200 });
+      }
+      return status === null ? new Response('{}', { status: 404 }) : new Response(JSON.stringify(invoice(status, sum)), { status: 200 });
+    }) as unknown as typeof fetch;
+    return { client: new StripeRest({ secretKey: 'sk_test_fake', fetch: fake }), calls };
+  }
+
+  it('is sent by email to be paid on Stripe\'s page, never charged, and names our invoice', () => {
+    expect(sponsorInvoiceForm(input)).toEqual({
+      customer: 'cus_shop', collection_method: 'send_invoice', days_until_due: '14', auto_advance: 'false', currency: 'usd', description: 'Feed card, two weeks', footer: 'Refund terms.',
+      'metadata[sponsor_invoice_id]': 'inv_ours', 'automatic_tax[enabled]': 'false',
+    });
+    expect(sponsorInvoiceForm({ ...input, tax: 'stripe' })['automatic_tax[enabled]']).toBe('true');
+  });
+
+  it('reads an invoice, and nothing that is not one', () => {
+    expect(parseInvoice(invoice('paid', 24_900))).toEqual({ id: 'in_1', status: 'paid', ref: 'inv_ours', paidAt: new Date(1800000000 * 1000), hostedUrl: 'https://invoice.stripe.com/i/in_1', totalCents: 24_900 });
+    expect(parseInvoice(invoice('draft'))).toMatchObject({ status: 'draft', paidAt: null, hostedUrl: null });
+    expect(parseInvoice({ id: 'sub_1', object: 'subscription', status: 'active' })).toBeNull();
+    expect(parseInvoice(null)).toBeNull();
+  });
+
+  it('makes the draft, adds one line, finalizes and sends, each step with its own idempotency key', async () => {
+    const { client, calls } = stripeWith(null);
+    const created: string[] = [];
+    const out = await client.createInvoice({ ...input, onCreated: async (id) => void created.push(id) });
+    expect(out).toMatchObject({ id: 'in_1', status: 'open', totalCents: 24_900 });
+    expect(created).toEqual(['in_1']);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /invoices', 'GET /invoices/in_1', 'POST /invoiceitems', 'POST /invoices/in_1/finalize', 'POST /invoices/in_1/send']);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.key)).toEqual(['sponsor-invoice:inv_ours:create', 'sponsor-invoice:inv_ours:item', 'sponsor-invoice:inv_ours:finalize', 'sponsor-invoice:inv_ours:send']);
+    expect(calls[2]?.form).toMatchObject({ customer: 'cus_shop', invoice: 'in_1', amount: '24900', currency: 'usd' });
+  });
+
+  it('carries on from where an earlier try stopped, repeating no step', async () => {
+    const drafted = stripeWith('draft', 24_900);
+    await drafted.client.createInvoice({ ...input, stripeInvoiceId: 'in_1' });
+    expect(drafted.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /invoices/in_1', 'POST /invoices/in_1/finalize', 'POST /invoices/in_1/send']);
+    const paid = stripeWith('paid', 24_900);
+    expect((await paid.client.createInvoice({ ...input, stripeInvoiceId: 'in_1' })).status).toBe('paid');
+    expect(paid.calls.map((c) => c.method)).toEqual(['GET']);
+  });
+
+  it('calls off an unpaid one: a draft is deleted, an open one voided, a paid one left alone', async () => {
+    const draft = stripeWith('draft');
+    expect((await draft.client.cancelInvoice('in_1'))?.status).toBe('void');
+    expect(draft.calls.at(-1)).toMatchObject({ method: 'DELETE', path: '/invoices/in_1' });
+    const open = stripeWith('open', 24_900);
+    expect((await open.client.cancelInvoice('in_1'))?.status).toBe('void');
+    expect(open.calls.at(-1)?.path).toBe('/invoices/in_1/void');
+    const paid = stripeWith('paid', 24_900);
+    expect((await paid.client.cancelInvoice('in_1'))?.status).toBe('paid');
+    expect(paid.calls).toHaveLength(1);
+    expect(await stripeWith(null).client.cancelInvoice('in_1')).toBeNull();
   });
 });
