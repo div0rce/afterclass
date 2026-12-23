@@ -119,6 +119,9 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       PORT: "3000"
+      # Pictures the web server draws from the API (the share images, a Wrapped card) ask it here, on the
+      # Compose network, with the visitor's host as the Host header (apps/web/src/lib/server-api.ts).
+      QUAD_API_UPSTREAM: api:3000
       QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
       AFTERCLASS_PLATFORM_HOST: ${AFTERCLASS_PLATFORM_HOST:-}
       AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}
