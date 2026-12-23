@@ -41,6 +41,47 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('a campus party', () => {
+  const shelf = async (p: Player): Promise<string[]> => ((await call<{ items: { id: string }[] }>(world, p, 'GET', '/api/v1/shop')).body.items ?? []).map((i) => i.id);
+  let keys = 0;
+  const buy = (p: Player, id: string) => call(world, p, 'POST', `/api/v1/shop/${id}/buy`, undefined, { 'idempotency-key': `party-buy-${++keys}` });
+
+  it('is not on in January: no favor, and its pieces are not on the shelves or for sale', async () => {
+    const seen = (await mine(ana)).body;
+    expect(seen.own?.party).toBeUndefined();
+    expect(seen.items.some((i) => i.id === 'fur_party_snowman')).toBe(false);
+    expect(await shelf(ana)).not.toContain('fur_party_cake');
+    await earn(ana, 1000, 'party-early');
+    expect((await buy(ana, 'fur_party_cake')).status).toBe(410);
+  });
+
+  it('hands every player the favor once, says where it came from, and sells the rest only on its days', async () => {
+    world.clock.now = Date.parse('2027-02-13T01:00:00.000Z'); // the evening of Feb 12 on campus
+    const first = (await mine(ana)).body;
+    expect(first.own?.party).toEqual({ name: 'Snow Day', until: '2027-02-14', favor: { id: 'fur_party_snowman', name: 'Indoor Snowman', given: true } });
+    expect(first.items.find((i) => i.id === 'fur_party_snowman')).toMatchObject({ how: 'party', from: { name: 'Snow Day', place: '' } });
+    expect(first.standing.some((s) => s.itemId === 'fur_party_snowman')).toBe(false); // theirs to place
+    world.clock.now = Date.parse('2027-02-14T20:00:00.000Z');
+    const again = (await mine(ana)).body;
+    expect(again.own?.party?.favor.given).toBe(false);
+    expect(await prisma.inventoryItem.count({ where: { userId: ana.userId, itemId: 'fur_party_snowman' } })).toBe(1);
+    // A visitor is told nothing about the party: it is the owner's own shelf and favor.
+    await befriend(world, ana, ben);
+    expect(((await visit(ben, 'ana')).body as room.RoomView).own).toBeUndefined();
+
+    expect(await shelf(ana)).toContain('fur_party_cake');
+    await earn(ana, 1000, 'party-on');
+    expect((await buy(ana, 'fur_party_cake')).status).toBe(201);
+    expect((await buy(ana, 'fur_party_snowman')).status).toBeGreaterThanOrEqual(400); // the favor is given, never sold
+
+    world.clock.now = Date.parse('2027-02-16T15:00:00.000Z');
+    expect((await mine(ana)).body.own?.party).toBeUndefined();
+    expect(await shelf(ana)).not.toContain('fur_party_punch');
+    expect((await buy(ana, 'fur_party_punch')).status).toBe(410);
+    expect((await mine(ana)).body.items.some((i) => i.id === 'fur_party_cake')).toBe(true); // what was bought is kept
+  });
+});
+
 describe('opening a room', () => {
   it('needs an account', async () => {
     expect((await mine(null as unknown as Player)).status).toBe(401);

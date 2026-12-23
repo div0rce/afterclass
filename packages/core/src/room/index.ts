@@ -193,8 +193,31 @@ export function nextExpansion(layout: Layout): Expansion | null {
 
 // ---- What the API sends -----------------------------------------------------------------------------
 
+/**
+ * A campus party: a few days, once a month, when every player who opens their room is handed the same
+ * free piece, and the party's other pieces are on the shelves. Nothing to win and nothing to miss by
+ * a minute: the days are whole campus days, and the favor is given on any of them.
+ */
+export interface Party {
+  /** Stable: the year and month, `2027-02`. A favor is given once per party. */
+  readonly id: string;
+  readonly name: string;
+  /** First and last campus day, `YYYY-MM-DD`, both inside. */
+  readonly from: string;
+  readonly until: string;
+  /** The item every player gets. */
+  readonly favor: string;
+}
+
+export const PARTIES: readonly Party[] = [{ id: '2027-02', name: 'Snow Day', from: '2027-02-12', until: '2027-02-14', favor: 'fur_party_snowman' }];
+
+/** The party running on a campus day, or null. */
+export function partyOn(day: string, parties: readonly Party[] = PARTIES): Party | null {
+  return parties.find((p) => day >= p.from && day <= p.until) ?? null;
+}
+
 /** How an item came to its owner. */
-export type How = 'purchase' | 'reward' | 'grant' | 'creator' | 'drop' | 'starter';
+export type How = 'purchase' | 'reward' | 'grant' | 'creator' | 'drop' | 'starter' | 'party';
 
 /** A piece the owner holds, with where it came from. */
 export interface RoomItem {
@@ -263,6 +286,8 @@ export interface RoomView {
     readonly visitors: ReadonlyArray<{ readonly card: PlayerCard; readonly day: string }>;
     /** Friends whose rooms are open to the owner, those who played today first. */
     readonly neighbors: readonly RoomNeighbor[];
+    /** The party on today, its last day, and its favor: `given` when this very answer handed it over. */
+    readonly party?: { readonly name: string; readonly until: string; readonly favor: { readonly id: string; readonly name: string; readonly given: boolean } };
   };
 }
 

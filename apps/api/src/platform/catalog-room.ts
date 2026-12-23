@@ -110,7 +110,16 @@ const S: Shades = {
   mint: [C.w, C.i, C.z],
   violet: ['#dcaaff', C.v, C.x],
   cyan: C.a,
+  ice: [C.w, C.a, C.e],
 };
+
+/**
+ * When the February party's pieces are on the shelves. The party's days are campus days (core room:
+ * PARTIES, Feb 12 to 14); a shelf has one clock for every campus, so it opens with the first campus to
+ * reach the 12th and shuts after the last has left the 14th.
+ */
+const PARTY_FROM = '2027-02-11T12:00:00.000Z';
+const PARTY_UNTIL = '2027-02-15T12:00:00.000Z';
 
 const pattern = (name: art.BannerPattern, ...colors: string[]): art.PatternArt => ({ type: 'pattern', pattern: name, colors });
 
@@ -461,6 +470,36 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     }),
   },
 
+  {
+    id: 'wal_calendar',
+    kind: 'wall',
+    name: 'Wall Calendar',
+    description: 'Still on the month you moved in.',
+    rarity: 'common',
+    price: 70,
+    art: piece(16, 16, (s) => {
+      s.box(1, 1, 14, 14, 'w', undefined, 'f');
+      s.fill(2, 2, 12, 3, 'r').fill(4, 0, 1, 3, 'k').fill(11, 0, 1, 3, 'k');
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) s.fill(3 + i * 3, 6 + j * 3, 2, 2, j === 1 && i === 2 ? 'b' : 'f');
+    }),
+  },
+  {
+    id: 'wal_tapestry',
+    kind: 'wall',
+    name: 'Sunset Tapestry',
+    description: 'Covers the mark the last tenant left.',
+    rarity: 'rare',
+    price: 220,
+    art: piece(32, 32, (s) => {
+      s.box(1, 1, 30, 26, 'x');
+      s.fill(2, 2, 28, 5, 'x').fill(2, 7, 28, 4, 'v').fill(2, 11, 28, 4, 'p').fill(2, 15, 28, 4, 'o').fill(2, 19, 28, 3, 'y');
+      s.rows(10, 10, ['    yyyy    ', '  yyyyyyyy  ', ' yyyyyyyyyy ', ' yyyyyyyyyy ', 'yyyyyyyyyyyy', 'yyyyyyyyyyyy']);
+      s.fill(2, 16, 28, 1, 'd').fill(2, 22, 28, 4, 'd');
+      s.rows(4, 18, ['   d        dd      d   ', '  ddd      dddd    ddd  ', ' ddddd    dddddd  ddddd ', 'dddddddddddddddddddddddd']);
+      for (let i = 0; i < 10; i++) s.fill(2 + i * 3, 27, 1, 3 + (i % 2), 'c');
+    }),
+  },
+
   // ---- Floors and wallpapers: one of each is laid at a time ----------------------------------------
   { id: 'flr_checker', kind: 'floor', name: 'Dining Hall Tile', description: 'Mopped nightly, in theory.', rarity: 'common', price: 80, art: pattern('checker', '#cfcbe0', '#4a4f80') },
   { id: 'flr_boards', kind: 'floor', name: 'Gym Floor', description: 'Squeaks under sneakers.', rarity: 'common', price: 100, art: pattern('stripes', '#e89a14', '#a85a2e') },
@@ -470,4 +509,64 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
   { id: 'wpr_pinstripe', kind: 'wallpaper', name: 'Pinstripe', description: 'Makes a low ceiling look like a choice.', rarity: 'common', price: 90, art: pattern('stripes', '#4f2496', '#8a45d6') },
   { id: 'wpr_glow_stars', kind: 'wallpaper', name: 'Glow Stars', description: 'Stuck up by a previous tenant. They stay.', rarity: 'common', price: 150, art: pattern('stars', '#0b0d1c', '#fff3a6', '#51e9f4') },
   { id: 'wpr_swell', kind: 'wallpaper', name: 'Swell', description: 'For rooms a long way from any beach.', rarity: 'common', price: 110, art: pattern('waves', '#1ea7c9', '#c2fbff') },
+
+  // ---- Pins: found through drops, kept on the corkboard (16x16) -----------------------------------
+  { id: 'col_pin_day_one', kind: 'collectible', name: 'Day One', description: 'You were here the first week.', rarity: 'rare', price: null, art: piece(16, 16, (s) => {
+    s.rows(1, 1, ['      kk      ', '     kyyk     ', '     kyyk     ', 'kkkkkkyykkkkkk', 'kyyyyyyyyyyyyk', ' kyyyyyyyyyyk ', '  kyyyyyyyyk  ', '   kyyggyyk   ', '  kyyykkyyyk  ', '  kyykk kkyyk ', ' kyykk   kkyyk', ' kkk       kkk']);
+    s.fill(7, 5, 2, 2, 'c');
+  }) },
+  { id: 'col_pin_late_slice', kind: 'collectible', name: 'Late Slice', description: 'The only thing open after the library closes.', rarity: 'common', price: null, art: piece(16, 16, (s) => {
+    s.rows(1, 1, ['kkkkkkkkkkkkkk', 'kggggggggggggk', 'kkkkkkkkkkkkkk', ' kyyyyyyyyyyk ', ' kyrryyyyyyyk ', '  kyrryyrryk  ', '  kyyyyyrryk  ', '   kyyyyyyk   ', '   kyrryyyk   ', '    kyyyyk    ', '    kyyrrk    ', '     kyyk     ', '     kyyk     ', '      kk      ']);
+  }) },
+  { id: 'col_pin_boba', kind: 'collectible', name: 'Boba Run', description: 'Half sugar, extra walk.', rarity: 'common', price: null, art: piece(16, 16, (s) => {
+    s.rows(3, 0, ['      pp  ', '     pp   ', '     pp   ', 'kkkkkppkkk', 'kwwwwppwwk', ' kqqqppqk ', ' kqqqppqk ', ' kqqqqqqk ', ' kqqqqqqk ', ' kqqqqqqk ', '  kqqqqk  ', '  kmqmqk  ', '  kqmqmk  ', '  kmqmqk  ', '  kkkkkk  ']);
+  }) },
+  { id: 'col_pin_night_bus', kind: 'collectible', name: 'Night Bus', description: 'Comes when it comes.', rarity: 'common', price: null, art: piece(16, 16, (s) => {
+    s.box(1, 3, 14, 10, 'r', 'p', 'u');
+    s.fill(3, 5, 3, 3, 'a').fill(7, 5, 3, 3, 'a').fill(11, 5, 2, 3, 'a');
+    s.fill(2, 9, 12, 1, 'w').fill(13, 10, 1, 1, 'y');
+    s.box(3, 11, 4, 4, 'd').box(9, 11, 4, 4, 'd').fill(4, 12, 2, 2, 't').fill(10, 12, 2, 2, 't');
+  }) },
+  { id: 'col_pin_all_nighter', kind: 'collectible', name: 'All Nighter', description: 'The cup that saw the sun come up.', rarity: 'common', price: null, art: piece(16, 16, (s) => {
+    s.rows(4, 0, ['  w  w  ', ' w  w   ', '  w  w  ']);
+    s.box(2, 4, 10, 10, 'w', undefined, 'f');
+    s.fill(3, 7, 8, 3, 'n').fill(3, 7, 8, 1, 'g');
+    s.rows(11, 6, ['kkk ', '  kk', '   k', '   k', '  kk', 'kkk ']);
+    s.fill(1, 14, 12, 1, 'k');
+  }) },
+  { id: 'col_pin_key', kind: 'collectible', name: 'Spare Key', description: 'For the friend who always gets locked out.', rarity: 'rare', price: null, art: piece(16, 16, (s) => {
+    s.rows(1, 2, ['  kkkk        ', ' kyyyyk       ', 'kyykkyyk      ', 'kyk  kykkkkkkk', 'kyk  kyyyyyyyk', 'kyykkyykkykykk', ' kyyyyk kgkgk ', '  kkkk   k k  ']);
+    s.rows(9, 11, [' kkk ', 'kpppk', 'kpqpk', ' kkk ']);
+  }) },
+
+  // ---- The February party: sold only while it runs, and one of them is the favor everyone gets ------
+  { id: 'fur_party_snowman', kind: 'furniture', name: 'Indoor Snowman', description: 'Against housing rules. Melts by March.', rarity: 'rare', price: null, art: iso([1, 1], S, [[3, 3, 0, 10, 10, 9, 'white'], [4, 4, 9, 8, 8, 7, 'white'], [5, 5, 16, 6, 6, 6, 'white'], [4, 4, 22, 8, 8, 1, 'dark'], [6, 6, 23, 4, 4, 5, 'dark'], [7, 11, 18, 2, 3, 1, 'orange'], [4, 12, 15, 8, 1, 2, 'red']]) },
+  { id: 'fur_party_punch', kind: 'furniture', name: 'Punch Table', description: 'Nobody knows who made it. Everybody had some.', rarity: 'rare', price: 200, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: iso([1, 1], S, [[1, 1, 0, 14, 14, 9, 'blue'], [1, 1, 9, 14, 14, 1, 'white'], [4, 4, 10, 8, 8, 4, 'mint'], [5, 5, 13, 6, 6, 1, 'red'], [12, 11, 10, 2, 2, 3, 'red'], [2, 11, 10, 2, 2, 3, 'red']]) },
+  { id: 'fur_party_disco', kind: 'furniture', name: 'Mirror Ball', description: 'Turns a desk lamp into a dance floor.', rarity: 'rare', price: 320, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: iso([1, 1], S, [[5, 5, 0, 6, 6, 1, 'dark'], [7, 7, 1, 2, 2, 22, 'steel'], [4, 4, 23, 8, 8, 2, 'steel'], [3, 3, 25, 10, 10, 6, 'steel'], [4, 4, 31, 8, 8, 2, 'steel'], [3, 13, 27, 3, 1, 2, 'cyan'], [9, 13, 26, 3, 1, 2, 'pink'], [13, 5, 28, 1, 3, 2, 'yellow']]) },
+  { id: 'fur_party_cake', kind: 'furniture', name: 'Sheet Cake', description: 'Says CONGRATS. Nobody asked on what.', rarity: 'common', price: 140, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: iso([1, 1], S, [[2, 2, 0, 12, 12, 8, 'wood'], [3, 3, 8, 10, 10, 4, 'white'], [3, 3, 12, 10, 10, 1, 'pink'], [5, 5, 13, 6, 6, 3, 'white'], [5, 5, 16, 6, 6, 1, 'pink'], [7, 7, 17, 2, 2, 4, 'yellow'], [7, 7, 21, 2, 2, 2, 'orange']]) },
+  { id: 'fur_party_ice', kind: 'furniture', name: 'Ice Sculpture', description: 'Meant to be a swan. Returned as a puddle.', rarity: 'epic', price: 500, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: iso([1, 1], S, [[2, 2, 0, 12, 12, 3, 'steel'], [4, 4, 3, 8, 9, 7, 'ice'], [3, 6, 8, 2, 6, 6, 'ice'], [11, 6, 8, 2, 6, 6, 'ice'], [7, 11, 10, 2, 2, 12, 'ice'], [7, 12, 20, 2, 4, 3, 'ice'], [7, 15, 20, 2, 1, 1, 'orange']]) },
+  { id: 'fur_party_balloons', kind: 'furniture', name: 'Balloon Bunch', description: 'Three left by Sunday, one by Tuesday.', rarity: 'common', price: 90, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: iso([1, 1], S, [[6, 6, 0, 4, 4, 3, 'dark'], [8, 8, 3, 1, 1, 22, 'grey'], [3, 6, 24, 6, 6, 8, 'red'], [8, 3, 28, 6, 6, 8, 'gold'], [8, 9, 22, 6, 6, 8, 'blue'], [5, 5, 34, 6, 6, 8, 'pink']]) },
+  { id: 'fur_party_cocoa', kind: 'furniture', name: 'Cocoa Stand', description: 'Free refills until the urn runs dry.', rarity: 'rare', price: 360, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: iso([2, 1], S, [[1, 2, 0, 30, 12, 11, 'red'], [1, 2, 11, 30, 12, 1, 'white'], [4, 5, 12, 7, 6, 9, 'steel'], [6, 7, 21, 3, 2, 2, 'dark'], [7, 11, 14, 1, 1, 2, 'dark'], [15, 6, 12, 3, 3, 3, 'white'], [20, 6, 12, 3, 3, 3, 'white'], [25, 6, 12, 3, 3, 3, 'white'], [15, 6, 15, 3, 3, 1, 'wood'], [20, 6, 15, 3, 3, 1, 'wood']]) },
+  { id: 'wal_party_bunting', kind: 'wall', name: 'Party Bunting', description: 'Hung with the tape you are not meant to use.', rarity: 'common', price: 70, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: piece(32, 16, (s) => {
+    s.fill(0, 1, 32, 1, 'k');
+    const inks: Ink[] = ['r', 'y', 'a', 'p', 'h'];
+    inks.forEach((ink, i) => {
+      const x = 1 + i * 6;
+      const drop = i === 2 ? 2 : i === 1 || i === 3 ? 1 : 0;
+      s.rows(x, 2 + drop, ['kkkkkk', `k${ink.repeat(4)}k`, `k${ink.repeat(4)}k`, ` k${ink.repeat(2)}k `, ` k${ink.repeat(2)}k `, '  kk  ']);
+    });
+  }) },
+  { id: 'wal_party_flake', kind: 'wall', name: 'Paper Snowflake', description: 'Cut from a syllabus, which finally got used.', rarity: 'common', price: 50, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: piece(16, 16, (s) => {
+    s.rows(1, 1, ['      ww      ', '  w   ww   w  ', '   w wwww w   ', '    wwwwww    ', '  wwwwaawwww  ', ' w  wwaaww  w ', 'wwwwwaaaawwwww', 'wwwwwaaaawwwww', ' w  wwaaww  w ', '  wwwwaawwww  ', '    wwwwww    ', '   w wwww w   ', '  w   ww   w  ', '      ww      ']);
+  }) },
+  { id: 'wal_party_lights', kind: 'wall', name: 'Paper Lanterns', description: 'Up since the party. Nobody will take them down.', rarity: 'rare', price: 180, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: piece(32, 16, (s) => {
+    const inks: Ink[] = ['y', 'p', 'a', 'h', 'o', 'y', 'p', 'a'];
+    inks.forEach((ink, i) => {
+      const x = 1 + i * 4;
+      const sag = [0, 2, 3, 4, 4, 3, 2, 0][i]!;
+      s.fill(x, 1 + sag, 4, 1, 'k');
+      s.rows(x + 1, 2 + sag, ['k ', `${ink}${ink}`, `${ink}${ink}`, `${ink} `]);
+      s.dot(x + 1, 3 + sag, 'w');
+    });
+  }) },
 ];

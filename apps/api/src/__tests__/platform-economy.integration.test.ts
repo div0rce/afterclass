@@ -732,7 +732,7 @@ describe('the catalog', () => {
 
     await platformRepo.economy.syncCatalog(CATALOG);
     await platformRepo.economy.syncCatalog(CATALOG);
-    const onSale = CATALOG.filter((i) => !DROPS.includes(i.id) && (!i.availableUntil || Date.parse(i.availableUntil) > world.clock.now));
+    const onSale = CATALOG.filter((i) => !DROPS.includes(i.id) && (!i.availableFrom || Date.parse(i.availableFrom) <= world.clock.now) && (!i.availableUntil || Date.parse(i.availableUntil) > world.clock.now));
     expect((await shop(null)).map((i) => i.id).sort()).toEqual(onSale.map((i) => i.id).sort());
     expect((await locker(ana)).equipped).toEqual({ avatar: 'hat' });
   });

@@ -866,6 +866,7 @@ model Item {
   art              Json
   status           String    @default("active") // active | retired | pending | rejected | removed
   featured         Boolean   @default(false)
+  availableFrom    DateTime? @map("available_from")
   availableUntil   DateTime? @map("available_until")
   maxSupply        Int?      @map("max_supply")
   sold             Int       @default(0)

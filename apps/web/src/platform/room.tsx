@@ -17,12 +17,12 @@ import { SignInLink, Tickets, roomStyle } from './ui';
 
 const day = (iso: string): string => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-const HOW: Readonly<Record<rules.How, string>> = { purchase: 'From the shop', reward: 'Earned', grant: 'A gift', creator: 'Made by you', drop: 'A drop', starter: 'Came with the room' };
+const HOW: Readonly<Record<rules.How, string>> = { purchase: 'From the shop', reward: 'Earned', grant: 'A gift', creator: 'Made by you', drop: 'A drop', starter: 'Came with the room', party: 'A party favor' };
 
 /** Where a piece came from, in one line: the day, and the drop, shop or game behind it. */
 export function historyLine(item: Pick<rules.RoomItem, 'got' | 'how' | 'from'>): string {
   if (!item.got || !item.how) return ''; // someone else's piece: its history is theirs
-  const how = item.how === 'drop' && item.from ? `${item.from.name}, ${item.from.place}` : HOW[item.how];
+  const how = item.how === 'drop' && item.from ? `${item.from.name}, ${item.from.place}` : item.how === 'party' && item.from ? `${item.from.name} favor` : HOW[item.how];
   return `${day(item.got)} · ${how}`;
 }
 
@@ -46,6 +46,7 @@ export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null
   if (carrying) return carrying.kind === 'collectible' ? 'Tap the corkboard.' : 'Tap a lit tile.';
   if (!view.mine) return view.myStamp ? 'You stamped this room.' : 'Leave a stamp.';
   if (firstVisit) return 'Place your first piece.';
+  if (view.own?.party?.favor.given) return `${view.own.party.name} favor: ${view.own.party.favor.name}. It is in your pieces.`;
   return trayOf(view).length > 0 ? 'Tap a tile to place something.' : 'Tap anything to see where it came from.';
 }
 
@@ -325,6 +326,12 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
               {view.mine ? 'Your room' : `@${view.owner.handle}`}
             </h1>
             <p className="rm-term">{view.term}</p>
+            {view.own?.party ? (
+              <Link className="rm-party" href="/shop" aria-label={`${view.own.party.name} party, to ${day(view.own.party.until)}. Open the shop`}>
+                <Sprite name="snow" size={16} />
+                {view.own.party.name}
+              </Link>
+            ) : null}
           </div>
           {view.mine && player ? (
             <Link className="rm-purse" href="/shop" aria-label="Your tickets. Open the shop">

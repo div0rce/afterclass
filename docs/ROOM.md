@@ -108,9 +108,18 @@ A visitor may leave one stamp per room, chosen from six drawings (star, heart, b
 - No chat and no comments.
 - No live presence: nobody is shown as being in a room. A friend's lit window (§2a) says they played today, not that they are here now.
 
+## 9a. A campus party
+
+One party a month, a few whole campus days long (`PARTIES` in `packages/core/src/room`; the first is Snow Day, February 12 to 14, 2027).
+
+- Every player who opens their own room on a party day is handed the party's favor, once, free. It arrives in their pieces to place where they like, and its history reads as the party's favor. Nothing is won and nothing is drawn by chance: everyone gets the same piece.
+- The party's other pieces are on the shop's shelves only while it runs (`availableFrom` and `availableUntil` on the item). The shelves say so plainly, the dates are the real ones, and a piece bought then is kept for good. They do not come back (ADR-0015: a real window, never a made-up one).
+- While a party is on, the owner's room shows its name under the term as a key to the shop. A visitor is told nothing about it.
+- The six launch pins (`col_pin_*`) are never sold: a drop hands one over, and it goes on the corkboard.
+
 ## 10. Later
 
-The spring plan's later parts, not built yet: a picture of the room to share, a snapshot kept at the end of a term, an opt-in room of the week, a campus party with a free piece, moving day each fall, and the room's cards in the feed.
+The spring plan's later parts, not built yet: a picture of the room to share, a snapshot kept at the end of a term, an opt-in room of the week, moving day each fall, and the room's cards in the feed.
 
 ## 11. Counting
 

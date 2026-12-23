@@ -7,7 +7,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts, room as rules, type art } from '@quad/core';
 import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding } from '@quad/db';
-import { STARTER } from './catalog-room.js';
+import { ROOM_CATALOG, STARTER } from './catalog-room.js';
 import type { Platform } from './platform.js';
 import { body, fail, isStaff, noStore, param, requireAccount, toCard } from './http.js';
 import { campusZone } from './streaks.js';
@@ -25,6 +25,7 @@ const NEIGHBORS_SHOWN = 24;
 export function howOf(source: string, refId: string | null): rules.How {
   if (refId === 'room:starter') return 'starter';
   if (refId?.startsWith('drop:')) return 'drop';
+  if (refId?.startsWith('party:')) return 'party';
   if (source === 'reward' || source === 'grant' || source === 'creator') return source;
   return 'purchase';
 }
@@ -57,7 +58,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     const drops = await repo.rooms.dropsNamed(dropIds);
     return held.map((h) => {
       const how = howOf(h.source, h.refId);
-      const from = how === 'drop' ? drops.get((h.refId ?? '').slice(5)) : undefined;
+      const party = how === 'party' ? rules.PARTIES.find((p) => `party:${p.id}` === h.refId) : undefined;
+      const from = how === 'drop' ? drops.get((h.refId ?? '').slice(5)) : party ? { name: party.name, place: '' } : undefined;
       return {
         id: h.id, kind: h.kind as art.ItemKind, name: h.name, rarity: h.rarity, art: h.art as art.ItemArt,
         ...rules.footprint(h.art as art.ItemArt), got: contracts.localDay(h.acquiredAt, zone), how, ...(from ? { from } : {}),
@@ -69,7 +71,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     rows.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) }));
 
   /** The room as `viewer` sees it. The owner also gets their side of it. */
-  async function view(room: RoomRow, viewer: { userId: string; tenantId: string }): Promise<rules.RoomView | null> {
+  async function view(room: RoomRow, viewer: { userId: string; tenantId: string }, party?: NonNullable<rules.RoomView['own']>['party']): Promise<rules.RoomView | null> {
     const mine = room.userId === viewer.userId;
     const now = platform.now();
     const zone = campusZone(room.tenantId);
@@ -126,6 +128,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
                 const card = cards.get(n.userId);
                 return card ? [{ card: toCard(card), lit: n.lit }] : [];
               }),
+              ...(party ? { party } : {}),
             },
           }
         : {}),
@@ -141,6 +144,24 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     return room;
   }
 
+  /**
+   * The party on today, with its favor handed over if this player has not had it (ROOM §9a). The grant
+   * is keyed by player and item, so opening the room twice, or on two days of the party, gives one.
+   */
+  async function partyFor(account: { userId: string; tenantId: string }): Promise<NonNullable<rules.RoomView['own']>['party']> {
+    const party = rules.partyOn(today(account.tenantId, platform.now()));
+    const favor = party ? ROOM_CATALOG.find((i) => i.id === party.favor) : undefined;
+    if (!party || !favor) return undefined;
+    let given = false;
+    try {
+      given = await repo.economy.grant(account.userId, favor.id, 'grant', `party:${party.id}`);
+    } catch (err) {
+      platform.warn('a party favor was not given', err); // the catalog has not reached the database yet; the next open gives it
+      return undefined;
+    }
+    return { name: party.name, until: party.until, favor: { id: favor.id, name: favor.name, given } };
+  }
+
   const noRoom = 'Pick a username first.';
 
   return async (app) => {
@@ -148,7 +169,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const room = await mine(account);
-      const shown = room ? await view(room, account) : null;
+      const shown = room ? await view(room, account, await partyFor(account)) : null;
       if (!shown) return fail(reply, request, 404, 'NOT_FOUND', noRoom);
       noStore(reply);
       return reply.send(shown satisfies rules.RoomResponse);
