@@ -97,6 +97,15 @@ model User {
   // When the player last confirmed they are 18 or older, at Afterclass+ checkout (docs/PAYMENTS.md
   // §4). Null: never. Checkout is refused without it; an under-18 answer is not stored.
   adultAttestedAt       DateTime?
+  // When the player last said they are under 18 (first run or Settings, docs/PROFILES.md "Age").
+  // Null: never, or they have since said 18 or older. While set, the feed counts them and never
+  // names them, and they cannot add an Instagram handle.
+  minorSaidAt           DateTime?
+  // The year the player expects to graduate, asked at first run. Null: not asked yet.
+  graduationYear        Int?
+  // An Instagram handle the player chose to show (lowercase, no @). Null: none, the default. Only an
+  // account that said it is 18 or older can hold one, and only signed-in players are ever sent it.
+  instagramHandle       String?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -145,6 +154,7 @@ model User {
   releaseNotices    ReleaseNotice[]
   gameDays          GameDay[]
   activeDays        ActiveDay[]
+  campusDays        CampusDay[]
   phoneVerification PhoneVerification?
   staffActions      StaffAction[]
   textPreference    TextPreference?
@@ -1321,6 +1331,23 @@ model GameDay {
   @@id([userId, gameId, day])
   @@index([tenantId, gameId, day])
   @@map("game_days")
+}
+
+// One row per player, game and campus-local day with that day's points: `game_days` on the campus
+// clock. Weekly boards read this one, so a week starts at Monday 00:00 where the campus is
+// (docs/LEADERBOARDS.md "Windows"). Written with `game_days`, by the same call.
+model CampusDay {
+  userId   String   @map("user_id")
+  gameId   String   @map("game_id")
+  day      DateTime @db.Date
+  tenantId String   @map("tenant_id")
+  score    Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, gameId, day])
+  @@index([tenantId, gameId, day])
+  @@map("campus_days")
 }
 
 // One row per player, campus and campus-local day with a play on any game (docs/ANALYTICS.md

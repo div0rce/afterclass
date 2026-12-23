@@ -21,9 +21,25 @@ export interface AccountRow {
   readonly friendRequestPolicy: string;
   readonly activityVisibility: string;
   readonly referralCode: string;
+  readonly graduationYear: number | null;
+  /** What they last said about their age; null: never asked. */
+  readonly age: 'adult' | 'minor' | null;
+  readonly instagram: string | null;
 }
 
+/**
+ * What an account last said about its age. "Under 18" wins while it is set: a later checkout box
+ * (docs/PAYMENTS.md §4) writes only `adultAttestedAt`, and does not undo it.
+ */
+export const ageOf = (u: { adultAttestedAt: Date | null; minorSaidAt: Date | null }): 'adult' | 'minor' | null =>
+  u.minorSaidAt ? 'minor' : u.adultAttestedAt ? 'adult' : null;
+
 export interface AccountPatch {
+  readonly graduationYear?: number;
+  /** true: said 18 or older. false: said under 18, which also clears the Instagram handle. */
+  readonly adult?: boolean;
+  /** A cleaned handle, or null to remove it. The caller has checked the account may hold one. */
+  readonly instagram?: string | null;
   readonly handle?: string;
   readonly displayName?: string | null;
   readonly bio?: string | null;
@@ -91,6 +107,7 @@ export function accounts(db: Db) {
         phoneVerifiedAt: true, smsMarketingConsentAt: true, releaseEmailOptInAt: true,
         rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
+        graduationYear: true, adultAttestedAt: true, minorSaidAt: true, instagramHandle: true,
       },
     });
     if (!u || !u.publicHandle || !u.referralCode) return null;
@@ -109,6 +126,9 @@ export function accounts(db: Db) {
       friendRequestPolicy: u.friendRequestPolicy,
       activityVisibility: u.activityVisibility,
       referralCode: u.referralCode,
+      graduationYear: u.graduationYear,
+      age: ageOf(u),
+      instagram: u.instagramHandle,
     };
   }
 
@@ -121,6 +141,11 @@ export function accounts(db: Db) {
     }
     if (patch.displayName !== undefined) data['displayName'] = patch.displayName;
     if (patch.bio !== undefined) data['bio'] = patch.bio;
+    if (patch.graduationYear !== undefined) data['graduationYear'] = patch.graduationYear;
+    if (patch.instagram !== undefined) data['instagramHandle'] = patch.instagram;
+    // One answer stands at a time. Saying under 18 takes the Instagram handle down with it.
+    if (patch.adult === true) Object.assign(data, { adultAttestedAt: now, minorSaidAt: null });
+    if (patch.adult === false) Object.assign(data, { adultAttestedAt: null, minorSaidAt: now, instagramHandle: null });
     if (patch.profileVisibility !== undefined) data['profileVisibility'] = patch.profileVisibility;
     if (patch.friendRequestPolicy !== undefined) data['friendRequestPolicy'] = patch.friendRequestPolicy;
     if (patch.activityVisibility !== undefined) data['activityVisibility'] = patch.activityVisibility;

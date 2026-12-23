@@ -93,6 +93,11 @@ export function progress(db: Db) {
         INSERT INTO game_days (user_id, game_id, day, tenant_id, score)
         VALUES (${input.userId}, ${input.gameId}, ${utcDay(input.now)}::date, ${input.tenantId}, ${input.score})
         ON CONFLICT (user_id, game_id, day) DO UPDATE SET score = game_days.score + EXCLUDED.score`,
+      // The same points on the campus day: what weekly boards read (docs/LEADERBOARDS.md "Windows").
+      db.$executeRaw`
+        INSERT INTO campus_days (user_id, game_id, day, tenant_id, score)
+        VALUES (${input.userId}, ${input.gameId}, ${input.localDay}::date, ${input.tenantId}, ${input.score})
+        ON CONFLICT (user_id, game_id, day) DO UPDATE SET score = campus_days.score + EXCLUDED.score`,
       db.$executeRaw`
         INSERT INTO active_days (tenant_id, day, user_id, first_at, last_at)
         VALUES (${input.tenantId}, ${input.localDay}::date, ${input.userId}, ${input.now}, ${input.now})
