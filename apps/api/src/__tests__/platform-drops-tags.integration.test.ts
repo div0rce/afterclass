@@ -379,7 +379,7 @@ describe('a season', () => {
     const mine = await call<drops.SeasonResponse>(world, ana, 'GET', '/api/v1/drops/season');
     expect(mine.body).toMatchObject({ campus: 'Rutgers', signedIn: true, season: { id, state: 'live', spots: [{ found: false }] }, crews: [], result: null });
     expect((await call<drops.SeasonResponse>(world, null, 'GET', '/api/v1/drops/season?campus=rutgers')).body).toMatchObject({ signedIn: false, season: { id } });
-    expect((await call<drops.SeasonResponse>(world, null, 'GET', '/api/v1/drops/season')).body).toEqual({ campus: '', season: null, crews: [], result: null, signedIn: false });
+    expect((await call<drops.SeasonResponse>(world, null, 'GET', '/api/v1/drops/season')).body).toEqual({ campus: '', zone: 'UTC', season: null, crews: [], result: null, signedIn: false });
     expect((await call<drops.SeasonResponse>(world, null, 'GET', '/api/v1/drops/season?campus=nowhere')).body.season).toBeNull();
     // A season is not a hunt.
     expect((await call<drops.SeasonResponse>(world, ana, 'GET', '/api/v1/hunt')).body.season).toBeNull();
