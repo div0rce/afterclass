@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { arrival, longestWord, claimStatus, claimedCount, claimedLine, rareLine, setHref, setLabel, stamp } from './drop';
+import { arrival, longestWord, claimStatus, claimedCount, claimedLine, rareLine, setHref, setLabel, stamp, tapSettled } from './drop';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { roomOfPath } from './rooms';
 import { secondsLeft, turnsAt } from './desk-drops';
@@ -120,5 +120,12 @@ describe('the set on a drop page', () => {
     expect(setHref({ hunt: true, campus: 'rutgers' })).toBe('/hunt?campus=rutgers');
     expect(setHref({ hunt: false, campus: 'rutgers' })).toBe('/drops?campus=rutgers');
     expect(setHref({ hunt: true, campus: '' })).toBe('/hunt');
+  });
+});
+
+describe('a tap handed in', () => {
+  it('is spent once the server decides, and kept for another try when nothing was decided', () => {
+    for (const status of [201, 403, 404, 409]) expect(tapSettled({ ok: status < 300, status }), String(status)).toBe(true);
+    for (const status of [0, 408, 429, 500, 502, 503]) expect(tapSettled({ ok: false, status }), String(status)).toBe(false);
   });
 });

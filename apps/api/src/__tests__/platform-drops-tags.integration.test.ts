@@ -100,6 +100,17 @@ describe('a tag drop', () => {
     expect(await owns(ana)).toEqual(['pin-easton']);
   });
 
+  it('counts a tap by anyone but a load-test account', async () => {
+    const { code } = (await make({ kind: 'tag' })).body;
+    const tapped = async (): Promise<number> => (await prisma.dailyCounter.aggregate({ where: { metric: 'drops', key: 'tapped' }, _sum: { n: true } }))._sum.n ?? 0;
+    expect((await tap(null, code, signed(code, 1))).status).toBe(201);
+    expect((await tap(ana, code, signed(code, 2))).status).toBe(201);
+    expect(await tapped()).toBe(2);
+    await prisma.user.update({ where: { id: ben.userId }, data: { isSynthetic: true } });
+    expect((await tap(ben, code, signed(code, 3))).status).toBe(201);
+    expect(await tapped()).toBe(2);
+  });
+
   it('refuses a forwarded link: the same tap a second time, and any older one', async () => {
     const { code } = (await make({ kind: 'tag' })).body;
     const link = signed(code, 5);

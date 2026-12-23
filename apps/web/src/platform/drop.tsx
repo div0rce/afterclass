@@ -142,7 +142,20 @@ function handIn(code: string, tap: Record<string, string>): ReturnType<typeof ap
   if (had) return had;
   const sent = api<{ hold: string }>('POST', `/api/v1/drops/${encodeURIComponent(code)}/tap`, tap);
   handed.set(key, sent);
+  // An answer that never reached a decision is forgotten, so the same tap can be handed in again.
+  void sent.then((res) => {
+    if (!tapSettled(res)) handed.delete(key);
+  });
   return sent;
+}
+
+/**
+ * Whether the server decided on a tap: it took it, or refused it for good. A lost connection, a rate
+ * limit or a server error decided nothing, so the tap is still unused and stays in the address for a
+ * reload to send again.
+ */
+export function tapSettled(res: { readonly ok: boolean; readonly status: number }): boolean {
+  return res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429 && res.status !== 408);
 }
 
 export function DropRoom(): ReactElement {
@@ -161,9 +174,10 @@ export function DropRoom(): ReactElement {
       if (!active) return;
       // Arrived with no proof: the hold from before, if the address has one.
       if (!res) return setHold(came.hold);
-      // The proof is spent either way, so it leaves the address: a reload or a shared link never sends it twice.
-      window.history.replaceState(null, '', res.ok && res.data ? `${path}?h=${res.data.hold}` : path);
-      if (!res.ok) setNote(res.message);
+      // Once the server has decided, the proof is spent either way, so it leaves the address: a reload or
+      // a shared link never sends it twice. An answer that decided nothing leaves it there to try again.
+      if (tapSettled(res)) window.history.replaceState(null, '', res.ok && res.data ? `${path}?h=${res.data.hold}` : path);
+      if (!res.ok) setNote(tapSettled(res) ? res.message : `${res.message} Reload to try again.`);
       setHold(res.ok && res.data ? res.data.hold : null);
     });
     return () => {

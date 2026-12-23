@@ -42,7 +42,7 @@ export function seasonLine(season: Pick<drops.SeasonSet, 'spots' | 'bonus' | 'st
   if (season.state === 'ended') return season.hunt ? 'This hunt is over.' : 'This season is over.';
   if (season.spots.length === 0) return 'The spots go up soon.';
   if (!signedIn) return `Sign in with your ${campus} email, then go find them.`;
-  return 'Go to a spot and tap its tag.';
+  return 'Go to a spot. Tap or scan what you find there.';
 }
 
 /** The settled week in three lines, each a stored count. */

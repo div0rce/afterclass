@@ -25,7 +25,7 @@ describe('The Hunt: what it says', () => {
   });
 
   it('has one line for every state of the week', () => {
-    expect(seasonLine(season(), true, 'Rutgers', 'America/New_York')).toBe('Go to a spot and tap its tag.');
+    expect(seasonLine(season(), true, 'Rutgers', 'America/New_York')).toBe('Go to a spot. Tap or scan what you find there.');
     expect(seasonLine(season(), false, 'Rutgers', 'America/New_York')).toBe('Sign in with your Rutgers email, then go find them.');
     expect(seasonLine(season({ spots: [] }), true, 'Rutgers', 'America/New_York')).toBe('The spots go up soon.');
     expect(seasonLine(season({ state: 'upcoming' }), true, 'Rutgers', 'America/New_York')).toMatch(/^Opens Monday, Feb 15\.$/);

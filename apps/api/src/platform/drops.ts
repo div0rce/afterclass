@@ -167,7 +167,9 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       }
       const hold = newHold();
       await repo.drops.hold({ dropId: drop.id, tokenHash: hold.hash, now, expiresAt: new Date(now.getTime() + rules.HOLD_MS) });
-      await repo.growth.count(contracts.localDay(now, campusZone(drop.tenantId)), drop.tenantId, DROPS_METRIC, 'tapped');
+      // A load-test account's tap is not counted, like its claim (a tap with no account always is).
+      const tapper = request.account ?? null;
+      if (!tapper || !(await repo.accounts.isSynthetic(tapper.userId))) await repo.growth.count(contracts.localDay(now, campusZone(drop.tenantId)), drop.tenantId, DROPS_METRIC, 'tapped');
       noStore(reply);
       return reply.status(201).send({ hold: hold.token, expiresAt: new Date(now.getTime() + rules.HOLD_MS).toISOString() });
     });
