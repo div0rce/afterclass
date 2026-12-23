@@ -7,6 +7,8 @@
 // the same wallet. The ledger is append-only (a database trigger rejects UPDATE and DELETE) and the
 // wallet has CHECK (balance >= 0) as a last line of defense. Each entry is stamped strictly after the
 // player's previous one, so a ledger reads back in the order it happened.
+import { room } from '@quad/core';
+import { payLoan } from './rooms.js';
 import type { Conn, Db, Tx } from './shared.js';
 import { utcDayStart } from './shared.js';
 import { audit, type StaffActionInput } from './staff.js';
@@ -51,8 +53,20 @@ export async function earnedSince(conn: Conn, userId: string, kinds: readonly st
   return paid._sum.delta ?? 0;
 }
 
-/** The one write path for a balance. Must run inside a transaction. */
+/**
+ * The one write path for a balance. Must run inside a transaction. Tickets earned by playing also pay
+ * down an open room loan, in the same transaction (docs/ROOM.md §6): the result's balance is what is
+ * left after that payment.
+ */
 export async function applyLedger(tx: Tx, input: LedgerInput, cap?: DailyCap, now: Date = new Date()): Promise<LedgerResult> {
+  const result = await applyLedgerRaw(tx, input, now, cap);
+  if (result.kind !== 'applied' || result.delta <= 0 || !room.PLAY_KINDS.includes(input.kind)) return result;
+  const paid = await payLoan(tx, { userId: input.userId, earned: result.delta, key: input.idempotencyKey, now });
+  return paid > 0 ? { ...result, balance: result.balance - paid } : result;
+}
+
+/** One entry and nothing after it. Everything but a loan payment goes through `applyLedger`. */
+export async function applyLedgerRaw(tx: Tx, input: LedgerInput, now: Date = new Date(), cap?: DailyCap): Promise<LedgerResult> {
   if (!Number.isInteger(input.delta) || input.delta === 0) throw new RangeError('ledger delta must be a non-zero integer');
   await lockWallets(tx, [input.userId]);
   const wallet = await tx.wallet.findUniqueOrThrow({ where: { userId: input.userId }, select: { balance: true, updatedAt: true } });

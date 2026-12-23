@@ -1,0 +1,271 @@
+// @quad/core — the room (docs/ROOM.md): a dorm room a player furnishes with what they own. Pure: the
+// room's grid, where a piece may stand, what the window shows at a moment on the campus clock, who
+// may come in, how a loan is paid down, and the types the API sends.
+//
+// The room is drawn front-on, like a dollhouse. Everything is measured in tiles of 16 art cells:
+// a wall 8 wide and 3 high over a floor 8 wide and 5 deep. A piece on the floor takes its width in
+// one row and stands up from it; a piece on the wall takes its whole rectangle.
+import type { ItemArt, ItemKind, PatternArt } from '../art/index.js';
+import type { PlayerCard } from '../platform/index.js';
+
+/** Art cells to a tile. */
+export const TILE = 16;
+export const COLS = 8;
+export const WALL_ROWS = 3;
+export const FLOOR_ROWS = 5;
+/** Rows of floor the desk nook adds at the front of the room. */
+export const NOOK_ROWS = 2;
+/** Pins the corkboard holds. */
+export const BOARD_SLOTS = 6;
+
+/** Where a piece can be: the floor, the wall, the loft (a second floor, one row deep) or a slot of the corkboard. */
+export type Surface = 'floor' | 'wall' | 'loft' | 'board';
+export const SURFACES: readonly Surface[] = ['floor', 'wall', 'loft', 'board'];
+
+/** What a room can grow by. Each is a loan paid from play (§6), taken in this order. */
+export type Expansion = 'loft' | 'nook';
+export const EXPANSIONS: readonly Expansion[] = ['loft', 'nook'];
+
+/** Which expansions a room has. */
+export interface Layout {
+  readonly loft: boolean;
+  readonly nook: boolean;
+}
+
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** What is built into the wall, in wall tiles: nothing hangs over either. */
+export const WINDOW: Rect = { x: 5, y: 0, w: 2, h: 2 };
+export const BOARD: Rect = { x: 1, y: 0, w: 2, h: 2 };
+
+export const floorRows = (layout: Layout): number => FLOOR_ROWS + (layout.nook ? NOOK_ROWS : 0);
+
+/** The size of a piece in tiles, from its art. Anything that is not a drawing is one tile. */
+export function footprint(art: ItemArt): { readonly w: number; readonly h: number } {
+  if (art.type !== 'pixels') return { w: 1, h: 1 };
+  return { w: Math.max(1, Math.ceil((art.rows[0]?.length ?? 1) / TILE)), h: Math.max(1, Math.ceil(art.rows.length / TILE)) };
+}
+
+/** The surfaces a kind of item goes on. Empty for a kind that is never placed. */
+export function surfacesFor(kind: ItemKind): readonly Surface[] {
+  if (kind === 'furniture') return ['floor', 'loft'];
+  if (kind === 'wall') return ['wall'];
+  if (kind === 'collectible') return ['board'];
+  return [];
+}
+
+export interface Spot {
+  readonly surface: Surface;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A piece where it stands: its spot, and its size in tiles. */
+export interface Standing extends Spot {
+  readonly itemId: string;
+  readonly w: number;
+  readonly h: number;
+}
+
+const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** The tiles a piece holds on its surface. On a floor that is its width in one row, however tall it stands. */
+function held(surface: Surface, spot: { x: number; y: number }, size: { w: number; h: number }): Rect {
+  if (surface === 'wall') return { ...spot, ...size };
+  if (surface === 'board') return { ...spot, w: 1, h: 1 };
+  return { ...spot, w: size.w, h: 1 };
+}
+
+export type SpotProblem = 'kind' | 'locked' | 'bounds' | 'taken';
+
+/**
+ * Why a piece cannot stand at a spot, or null when it can. `others` is everything else in the room
+ * (never the piece itself, so a piece can be moved onto part of its own old spot).
+ */
+export function spotProblem(layout: Layout, others: readonly Standing[], piece: { readonly kind: ItemKind; readonly w: number; readonly h: number }, spot: Spot): SpotProblem | null {
+  if (!surfacesFor(piece.kind).includes(spot.surface)) return 'kind';
+  if (spot.surface === 'loft' && !layout.loft) return 'locked';
+  if (!Number.isInteger(spot.x) || !Number.isInteger(spot.y)) return 'bounds';
+  const mine = held(spot.surface, spot, piece);
+  const room: Rect =
+    spot.surface === 'wall' ? { x: 0, y: 0, w: COLS, h: WALL_ROWS }
+    : spot.surface === 'floor' ? { x: 0, y: 0, w: COLS, h: floorRows(layout) }
+    : spot.surface === 'loft' ? { x: 0, y: 0, w: COLS, h: 1 }
+    : { x: 0, y: 0, w: BOARD_SLOTS, h: 1 };
+  if (mine.x < room.x || mine.y < room.y || mine.x + mine.w > room.w || mine.y + mine.h > room.h) return 'bounds';
+  if (spot.surface === 'wall' && (overlap(mine, WINDOW) || overlap(mine, BOARD))) return 'taken';
+  for (const other of others) {
+    if (other.surface === spot.surface && overlap(mine, held(other.surface, other, other))) return 'taken';
+  }
+  return null;
+}
+
+/** The first free spot for a piece, reading each surface left to right, back to front. Null when the room is full. */
+export function firstFree(layout: Layout, others: readonly Standing[], piece: { readonly kind: ItemKind; readonly w: number; readonly h: number }): Spot | null {
+  for (const surface of surfacesFor(piece.kind)) {
+    const rows = surface === 'wall' ? WALL_ROWS : surface === 'floor' ? floorRows(layout) : 1;
+    const cols = surface === 'board' ? BOARD_SLOTS : COLS;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (spotProblem(layout, others, piece, { surface, x, y }) === null) return { surface, x, y };
+      }
+    }
+  }
+  return null;
+}
+
+// ---- The window: the real season and time of day on the campus clock ------------------------------
+
+export type Season = 'winter' | 'spring' | 'summer' | 'fall';
+export type Light = 'dawn' | 'day' | 'dusk' | 'night';
+
+export interface Sky {
+  readonly season: Season;
+  readonly light: Light;
+}
+
+/** Evening comes early in winter and late in summer: the hour dusk starts, by season. */
+const DUSK: Readonly<Record<Season, number>> = { winter: 16, spring: 18, summer: 19, fall: 17 };
+
+/** What the window shows at `now` where the campus is. */
+export function skyAt(now: Date, timeZone: string): Sky {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, month: 'numeric', hour: 'numeric', hourCycle: 'h23' }).formatToParts(now);
+  const read = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const month = read('month');
+  const hour = read('hour');
+  const season: Season = month === 12 || month <= 2 ? 'winter' : month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'fall';
+  const dusk = DUSK[season];
+  const light: Light = hour >= 5 && hour < 7 ? 'dawn' : hour >= 7 && hour < dusk ? 'day' : hour >= dusk && hour < dusk + 2 ? 'dusk' : 'night';
+  return { season, light };
+}
+
+// ---- Visits and stamps ------------------------------------------------------------------------------
+
+/** Who may come in: friends (the default), anyone on campus, or nobody. */
+export type Entry = 'friends' | 'campus' | 'nobody';
+export const ENTRIES: readonly Entry[] = ['friends', 'campus', 'nobody'];
+export const DEFAULT_ENTRY: Entry = 'friends';
+
+/** Whether a visitor may come in. The owner always may; a block is checked before this is asked. */
+export function mayEnter(entry: Entry, relation: 'self' | 'friend' | 'other'): boolean {
+  return relation === 'self' || entry === 'campus' || (entry === 'friends' && relation === 'friend');
+}
+
+/** The stamps a visitor can leave: a fixed set of marks, no words. */
+export const STAMPS = ['star', 'heart', 'bolt', 'crown', 'flame', 'snow'] as const;
+export type StampId = (typeof STAMPS)[number];
+export const isStamp = (value: unknown): value is StampId => typeof value === 'string' && (STAMPS as readonly string[]).includes(value);
+
+// ---- Loans ------------------------------------------------------------------------------------------
+
+/** The part of every ticket earned by playing that goes to an open loan. */
+export const LOAN_SHARE = 0.5;
+
+/** The ledger entry a loan payment is written as. */
+export const LOAN_KIND = 'room.loan';
+
+/**
+ * The ledger kinds that are tickets earned by playing. Only these pay a loan: bought tickets, gifts
+ * and sales never touch it, so a bigger room always means more play.
+ */
+export const PLAY_KINDS: readonly string[] = ['quad.place', 'quad.first_of_day', 'daily.play', 'daily.score', 'streak.daily', 'streak.comeback'];
+
+/** What an entry of `delta` tickets pays toward a loan with `owed` left. */
+export function loanPayment(delta: number, owed: number): number {
+  if (delta <= 0 || owed <= 0) return 0;
+  return Math.min(owed, Math.floor(delta * LOAN_SHARE));
+}
+
+/** The expansion a room can take next, or null when it has both. */
+export function nextExpansion(layout: Layout): Expansion | null {
+  return EXPANSIONS.find((e) => !layout[e]) ?? null;
+}
+
+// ---- What the API sends -----------------------------------------------------------------------------
+
+/** How an item came to its owner. */
+export type How = 'purchase' | 'reward' | 'grant' | 'creator' | 'drop' | 'starter';
+
+/** A piece the owner holds, with where it came from. */
+export interface RoomItem {
+  readonly id: string;
+  readonly kind: ItemKind;
+  readonly name: string;
+  readonly rarity: string;
+  readonly art: ItemArt;
+  /** Its size in tiles. */
+  readonly w: number;
+  readonly h: number;
+  /** The campus day it was got, `YYYY-MM-DD`. */
+  readonly got: string;
+  readonly how: How;
+  /** For a drop: its name and where it was. */
+  readonly from?: { readonly name: string; readonly place: string };
+}
+
+export interface RoomStamp {
+  readonly stamp: StampId;
+  /** The campus day it was left. */
+  readonly day: string;
+  readonly by: PlayerCard;
+}
+
+export interface RoomLoan {
+  readonly expansion: Expansion;
+  readonly amount: number;
+  readonly paid: number;
+}
+
+/** A room as the page shows it. */
+export interface RoomView {
+  readonly closed?: undefined;
+  readonly owner: PlayerCard;
+  readonly mine: boolean;
+  /** The term the room is from, as a name: "Spring 2027". */
+  readonly term: string;
+  readonly layout: Layout;
+  readonly sky: Sky;
+  readonly floor: PatternArt | null;
+  readonly wallpaper: PatternArt | null;
+  /** Everything standing in the room. */
+  readonly standing: readonly Standing[];
+  /** The pieces by id: those standing, and for the owner everything they could place or lay. */
+  readonly items: readonly RoomItem[];
+  readonly stamps: readonly RoomStamp[];
+  /** A visitor's own stamp here, or null when they have not left one. Absent for the owner. */
+  readonly myStamp?: StampId | null;
+  /** The owner's side of the room. */
+  readonly own?: {
+    readonly entry: Entry;
+    readonly floorId: string | null;
+    readonly wallpaperId: string | null;
+    /** The loan being paid, if one is open. */
+    readonly loan: RoomLoan | null;
+    /** The next expansion and what it costs, when no loan is open and one is left. */
+    readonly next: { readonly expansion: Expansion; readonly amount: number } | null;
+    /** Who has been in, newest first. */
+    readonly visitors: ReadonlyArray<{ readonly card: PlayerCard; readonly day: string }>;
+  };
+}
+
+/**
+ * A room the viewer may not enter: who it belongs to and how it is kept (`empty` when its owner has
+ * not moved in yet). Nothing of the room itself.
+ */
+export interface RoomClosed {
+  readonly closed: Entry | 'empty';
+  readonly owner: PlayerCard;
+}
+
+export type RoomResponse = RoomView | RoomClosed;
+
+export interface PlaceCommand {
+  readonly surface: Surface;
+  readonly x: number;
+  readonly y: number;
+}

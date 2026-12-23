@@ -60,6 +60,7 @@ import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { makeDropsRoutes } from './platform/drops.js';
+import { makeRoomRoutes } from './platform/room.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
@@ -317,6 +318,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('runDaily', dailyGame.sweep);
     await app.register(makeDailyRoutes(platform, dailyGame));
     await app.register(makeDropsRoutes(platform));
+    await app.register(makeRoomRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame));
     await app.register(makeFeedMixRoutes(platform));
     await app.register(makeFeedNoteRoutes(platform));

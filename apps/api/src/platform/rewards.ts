@@ -146,6 +146,11 @@ export interface RewardsConfig {
     /** Hands one player may lock in a campus day. Zero: the quick match is off. */
     readonly perDay: number;
   };
+  /** The room's expansions (docs/ROOM.md §6): what each loan is for, in tickets. Paid from play, never charged. */
+  readonly room: {
+    readonly loft: number;
+    readonly nook: number;
+  };
 }
 
 export const DEFAULT_REWARDS: RewardsConfig = {
@@ -213,6 +218,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
   feed: { learnFrom: 20270201 },
   quick: { perDay: 20 },
+  room: { loft: 600, nook: 1200 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -274,6 +280,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     // A day, not an amount: the overlay's ceiling for amounts would refuse every real date.
     // More than fifty hands a day is a grind, not a filler.
     quick: { perDay: Math.min(50, merged.quick.perDay) },
+    // A loan of nothing would never close.
+    room: { loft: Math.max(1, merged.room.loft), nook: Math.max(1, merged.room.nook) },
     feed: { learnFrom: learnDay(isRecord(patch) && isRecord(patch['feed']) ? patch['feed']['learnFrom'] : undefined) ?? DEFAULT_REWARDS.feed.learnFrom },
   };
 }

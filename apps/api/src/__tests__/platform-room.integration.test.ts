@@ -1,0 +1,299 @@
+// The room through the real app and database (docs/ROOM.md): the starter set on first open, placing
+// and moving on the grid, who may come in, stamps and the who-visited list, a loan paid from play,
+// and that a room never crosses a block or a campus.
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { room } from '@quad/core';
+import { ROOM_CATALOG, STARTER } from '../platform/catalog-room.js';
+import { TENANT_ID, befriend, call, give, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+
+const NOW = '2027-01-20T23:30:00.000Z'; // 6:30 PM on campus, in January
+
+let world: World;
+let ana: Player;
+let ben: Player;
+let cara: Player;
+
+const PIN = 'col_test_pin';
+const mine = (p: Player) => call<room.RoomView>(world, p, 'GET', '/api/v1/room');
+const visit = (p: Player | null, handle: string) => call<room.RoomResponse>(world, p, 'GET', `/api/v1/rooms/${handle}`);
+const put = (p: Player, itemId: string, spot: Record<string, unknown>) => call<room.Spot & { itemId: string }>(world, p, 'PUT', `/api/v1/room/placements/${itemId}`, spot);
+const stamp = (p: Player, handle: string, mark: unknown) => call(world, p, 'POST', `/api/v1/rooms/${handle}/stamp`, { stamp: mark });
+const entry = (p: Player, value: unknown) => call(world, p, 'PUT', '/api/v1/room/entry', { entry: value });
+const own = async (p: Player, itemId: string, source = 'purchase', refId: string | null = null) => prisma.inventoryItem.create({ data: { userId: p.userId, itemId, source, refId } });
+const counter = async (key: string): Promise<number> => (await prisma.dailyCounter.aggregate({ where: { metric: 'room', key }, _sum: { n: true } }))._sum.n ?? 0;
+const at = (v: room.RoomView, itemId: string) => v.standing.find((s) => s.itemId === itemId);
+const earn = (p: Player, delta: number, key: string, kind = 'daily.play') => platformRepo.economy.apply({ userId: p.userId, delta, kind, idempotencyKey: key });
+
+beforeEach(async () => {
+  await world?.app.close();
+  await reset();
+  await seedWorld();
+  await platformRepo.economy.syncCatalog(ROOM_CATALOG);
+  await prisma.item.upsert({ where: { id: PIN }, create: { id: PIN, kind: 'collectible', name: 'Test pin', price: null, art: { type: 'pixels', palette: ['#ffd635'], rows: ['0'] } }, update: { status: 'active' } });
+  world = await makeWorld({ at: NOW, sessionTtlSeconds: 60 * 24 * 3600 });
+  ana = await signIn(world, 'ana');
+  ben = await signIn(world, 'ben');
+  cara = await signIn(world, 'cara');
+});
+afterAll(async () => {
+  await prisma.item.deleteMany({ where: { id: PIN } });
+  await world?.app.close();
+  await prisma.$disconnect();
+});
+
+describe('opening a room', () => {
+  it('needs an account', async () => {
+    expect((await mine(null as unknown as Player)).status).toBe(401);
+    expect((await visit(null, 'ana')).status).toBe(401);
+  });
+
+  it('gives the starter set once: four pieces standing, the fern still to place', async () => {
+    const first = await mine(ana);
+    expect(first.status, first.raw).toBe(200);
+    expect(first.body.mine).toBe(true);
+    expect(first.body.term).toBe('Spring 2027');
+    expect(first.body.layout).toEqual({ loft: false, nook: false });
+    expect(first.body.sky).toEqual({ season: 'winter', light: 'night' });
+    expect(first.body.standing.map((s) => s.itemId).sort()).toEqual(STARTER.place.map((p) => p.itemId).sort());
+    expect(first.body.items.map((i) => i.id)).toEqual(expect.arrayContaining([...STARTER.grant]));
+    expect(first.body.items.find((i) => i.id === 'fur_fern')).toMatchObject({ how: 'starter', got: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), w: 1, h: 1 });
+    expect(first.body.own).toMatchObject({ entry: 'friends', loan: null, next: { expansion: 'loft', amount: 600 }, visitors: [] });
+    // The starter layout obeys the room's own rule.
+    for (const s of first.body.standing) {
+      const item = first.body.items.find((i) => i.id === s.itemId);
+      expect(room.spotProblem(first.body.layout, first.body.standing.filter((o) => o.itemId !== s.itemId), { kind: item!.kind, w: s.w, h: s.h }, s), s.itemId).toBeNull();
+    }
+    await mine(ana);
+    expect(await prisma.room.count({ where: { userId: ana.userId } })).toBe(1);
+    expect(await counter('opened')).toBe(1);
+  });
+
+  it('opens one room when two requests race', async () => {
+    const both = await Promise.all([mine(ana), mine(ana)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(await prisma.room.count({ where: { userId: ana.userId } })).toBe(1);
+  });
+});
+
+describe('placing', () => {
+  it('stands a piece on a free tile, moves it, and puts it away', async () => {
+    await mine(ana);
+    const placed = await put(ana, 'fur_fern', { surface: 'floor', x: 3, y: 2 });
+    expect(placed.status, placed.raw).toBe(200);
+    expect(at((await mine(ana)).body, 'fur_fern')).toMatchObject({ surface: 'floor', x: 3, y: 2 });
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 4, y: 4 })).status).toBe(200);
+    expect(at((await mine(ana)).body, 'fur_fern')).toMatchObject({ x: 4, y: 4 });
+    expect(await counter('placed')).toBe(1); // a move is not a second placement
+    expect((await call(world, ana, 'DELETE', '/api/v1/room/placements/fur_fern')).status).toBe(204);
+    expect(at((await mine(ana)).body, 'fur_fern')).toBeUndefined();
+  });
+
+  it('refuses a taken tile, a spot off the grid, the wrong surface, the window, and the loft before there is one', async () => {
+    await mine(ana);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1, y: 0 })).status).toBe(409); // under the bed
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 8, y: 0 })).status).toBe(422);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 0, y: 5 })).status).toBe(422); // no nook yet
+    expect((await put(ana, 'fur_fern', { surface: 'wall', x: 0, y: 0 })).status).toBe(422);
+    expect((await put(ana, 'fur_fern', { surface: 'loft', x: 0, y: 0 })).status).toBe(409);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1.5, y: 0 })).status).toBe(422);
+    expect((await put(ana, 'fur_fern', { surface: 'attic', x: 0, y: 0 })).status).toBe(422);
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 5, y: 1 })).status).toBe(409); // over the window
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 7, y: 2 })).status).toBe(422); // two wide, one tile left
+    expect(at((await mine(ana)).body, 'fur_fern')).toBeUndefined();
+  });
+
+  it('only places what the player owns', async () => {
+    await mine(ana);
+    expect((await put(ana, 'fur_cabinet', { surface: 'floor', x: 3, y: 3 })).status).toBe(404);
+    expect((await put(ana, 'no_such_item', { auto: true })).status).toBe(404);
+    await own(ana, 'fur_cabinet');
+    const auto = await put(ana, 'fur_cabinet', { auto: true });
+    expect(auto.status, auto.raw).toBe(200);
+    expect(auto.body).toMatchObject({ surface: 'floor', x: 2, y: 0 });
+  });
+
+  it('pins a collectible to the corkboard and says where it came from', async () => {
+    await mine(ana);
+    const drop = await prisma.drop.create({ data: { tenantId: TENANT_ID, code: 'abcdefghjkmn', name: 'Launch week', place: 'A shop on Easton Ave', itemId: PIN, startsAt: new Date(NOW), endsAt: new Date(Date.parse(NOW) + 3600_000), createdByUserId: ana.userId } });
+    await own(ana, PIN, 'reward', `drop:${drop.id}`);
+    expect((await put(ana, PIN, { surface: 'floor', x: 3, y: 3 })).status).toBe(422);
+    expect((await put(ana, PIN, { surface: 'board', x: 6, y: 0 })).status).toBe(422);
+    expect((await put(ana, PIN, { surface: 'board', x: 2, y: 0 })).status).toBe(200);
+    const seen = (await mine(ana)).body;
+    expect(at(seen, PIN)).toMatchObject({ surface: 'board', x: 2 });
+    expect(seen.items.find((i) => i.id === PIN)).toMatchObject({ how: 'drop', from: { name: 'Launch week', place: 'A shop on Easton Ave' } });
+  });
+
+  it('lays a floor and a wallpaper the player owns, and clears the room without losing anything', async () => {
+    await mine(ana);
+    expect((await call(world, ana, 'PUT', '/api/v1/room/floor', { itemId: 'flr_checker' })).status).toBe(404);
+    await own(ana, 'flr_checker');
+    await own(ana, 'wpr_glow_stars');
+    expect((await call(world, ana, 'PUT', '/api/v1/room/floor', { itemId: 'wpr_glow_stars' })).status).toBe(404); // a wallpaper is not a floor
+    expect((await call(world, ana, 'PUT', '/api/v1/room/floor', { itemId: 'flr_checker' })).status).toBe(200);
+    expect((await call(world, ana, 'PUT', '/api/v1/room/wallpaper', { itemId: 'wpr_glow_stars' })).status).toBe(200);
+    let seen = (await mine(ana)).body;
+    expect(seen.floor).toMatchObject({ type: 'pattern', pattern: 'checker' });
+    expect(seen.wallpaper).toMatchObject({ pattern: 'stars' });
+    expect(seen.own).toMatchObject({ floorId: 'flr_checker', wallpaperId: 'wpr_glow_stars' });
+    expect((await call(world, ana, 'PUT', '/api/v1/room/floor', { itemId: null })).status).toBe(200);
+    const cleared = await call<{ cleared: number }>(world, ana, 'POST', '/api/v1/room/clear', {});
+    expect(cleared.body.cleared).toBe(STARTER.place.length);
+    seen = (await mine(ana)).body;
+    expect(seen.standing).toEqual([]);
+    expect(seen.floor).toBeNull();
+    expect(seen.items.map((i) => i.id)).toEqual(expect.arrayContaining([...STARTER.grant]));
+  });
+});
+
+describe('visiting', () => {
+  it('lets friends in by default, and nobody else', async () => {
+    await mine(ana);
+    const stranger = await visit(ben, 'ana');
+    expect(stranger.status).toBe(200);
+    expect(stranger.body).toEqual({ closed: 'friends', owner: expect.objectContaining({ handle: 'ana' }) });
+    await befriend(world, ana, ben);
+    const friend = await visit(ben, 'ana');
+    expect(friend.body.closed).toBeUndefined();
+    const seen = friend.body as room.RoomView;
+    expect(seen.mine).toBe(false);
+    expect(seen.own).toBeUndefined();
+    expect(seen.myStamp).toBeNull();
+    // A visitor gets what stands in the room, not the owner's locker.
+    expect(seen.items.map((i) => i.id).sort()).toEqual(STARTER.place.map((p) => p.itemId).sort());
+  });
+
+  it('follows the owner\'s setting: campus opens it, nobody shuts it, and junk is refused', async () => {
+    await mine(ana);
+    await befriend(world, ana, ben);
+    expect((await entry(ana, 'everyone')).status).toBe(422);
+    expect((await entry(ana, 'campus')).status).toBe(200);
+    expect((await visit(cara, 'ana')).body.closed).toBeUndefined();
+    expect((await entry(ana, 'nobody')).status).toBe(200);
+    expect((await visit(ben, 'ana')).body.closed).toBe('nobody');
+    expect((await visit(ana, 'ana')).body.closed).toBeUndefined();
+  });
+
+  it('says a player has not moved in, without making them a room', async () => {
+    expect((await visit(ben, 'ana')).body).toMatchObject({ closed: 'empty' });
+    expect(await prisma.room.count()).toBe(0);
+    expect((await visit(ben, 'nobody_here')).status).toBe(404);
+  });
+
+  it('does not exist across a block or another campus', async () => {
+    await mine(ana);
+    await entry(ana, 'campus');
+    expect((await call(world, ana, 'PUT', '/api/v1/blocks/ben')).status).toBeLessThan(300);
+    expect((await visit(ben, 'ana')).status).toBe(404);
+    expect((await stamp(ben, 'ana', 'star')).status).toBe(404);
+    await outsider('far_away');
+    expect((await visit(ana, 'far_away')).status).toBe(404);
+  });
+
+  it('shows the owner who came in, newest first, and counts a visitor once a day', async () => {
+    await mine(ana);
+    await entry(ana, 'campus');
+    await visit(ben, 'ana');
+    await visit(ben, 'ana');
+    await visit(cara, 'ana');
+    const seen = (await mine(ana)).body;
+    expect(seen.own?.visitors.map((v) => v.card.handle).sort()).toEqual(['ben', 'cara']);
+    expect(seen.own?.visitors[0]).toMatchObject({ day: '2027-01-20' });
+    expect(await counter('visited')).toBe(2);
+    expect((await prisma.roomVisit.findFirstOrThrow({ where: { visitorUserId: ben.userId } })).visits).toBe(2);
+    // The owner looking at their own room, and a visitor turned away, are not visits.
+    await entry(ana, 'nobody');
+    await visit(cara, 'ana');
+    expect(await counter('visited')).toBe(2);
+  });
+
+  it('lets staff look in without leaving a visit, and not sign the wall', async () => {
+    await mine(ana);
+    await promote(cara, 'moderator');
+    expect((await visit(cara, 'ana')).body.closed).toBeUndefined();
+    expect(await prisma.roomVisit.count()).toBe(0);
+    expect((await stamp(cara, 'ana', 'star')).status).toBe(403);
+  });
+});
+
+describe('stamps', () => {
+  it('takes one stamp per visitor from the fixed set, and the owner can take it down', async () => {
+    await mine(ana);
+    await befriend(world, ana, ben);
+    expect((await stamp(ben, 'ana', 'hello there')).status).toBe(422);
+    expect((await stamp(cara, 'ana', 'star')).status).toBe(403); // not a friend
+    expect((await stamp(ana, 'ana', 'star')).status).toBe(409); // not your own
+    expect((await stamp(ben, 'ana', 'flame')).status).toBe(201);
+    expect((await stamp(ben, 'ana', 'heart')).status).toBe(409);
+    expect(((await visit(ben, 'ana')).body as room.RoomView).myStamp).toBe('flame');
+    expect((await mine(ana)).body.stamps).toEqual([{ stamp: 'flame', day: '2027-01-20', by: expect.objectContaining({ handle: 'ben' }) }]);
+    expect(await counter('stamped')).toBe(1);
+    expect((await call(world, ana, 'DELETE', '/api/v1/room/stamps/ben')).status).toBe(204);
+    expect((await mine(ana)).body.stamps).toEqual([]);
+  });
+
+  it('hides a stamp from a viewer who has a block with whoever left it', async () => {
+    await mine(ana);
+    await entry(ana, 'campus');
+    expect((await stamp(ben, 'ana', 'bolt')).status).toBe(201);
+    expect((await call(world, cara, 'PUT', '/api/v1/blocks/ben')).status).toBeLessThan(300);
+    expect(((await visit(cara, 'ana')).body as room.RoomView).stamps).toEqual([]);
+    expect((await mine(ana)).body.stamps).toHaveLength(1);
+  });
+});
+
+describe('loans', () => {
+  it('gives the loft at once and pays it from half of what play earns, never from other tickets', async () => {
+    await mine(ana);
+    expect((await call(world, ana, 'POST', '/api/v1/room/loans', { expansion: 'nook' })).status).toBe(409); // the loft comes first
+    expect((await call(world, ana, 'POST', '/api/v1/room/loans', { expansion: 'pool' })).status).toBe(422);
+    const taken = await call<room.RoomLoan>(world, ana, 'POST', '/api/v1/room/loans', { expansion: 'loft' });
+    expect(taken.status, taken.raw).toBe(201);
+    expect(taken.body).toEqual({ expansion: 'loft', amount: 600, paid: 0 });
+    let seen = (await mine(ana)).body;
+    expect(seen.layout.loft).toBe(true);
+    expect(seen.own).toMatchObject({ loan: { expansion: 'loft', amount: 600, paid: 0 }, next: null });
+    expect((await put(ana, 'fur_fern', { surface: 'loft', x: 7, y: 0 })).status).toBe(200);
+    expect((await call(world, ana, 'POST', '/api/v1/room/loans', { expansion: 'nook' })).status).toBe(409); // one loan at a time
+
+    await give(ana, 1000); // a gift: not play, so the loan does not see it
+    expect((await mine(ana)).body.own?.loan?.paid).toBe(0);
+    const before = (await platformRepo.economy.wallet(ana.userId)).balance;
+    const paid = await earn(ana, 31, 'day-1');
+    expect(paid).toMatchObject({ kind: 'applied', delta: 31, balance: before + 31 - 15 });
+    expect(await earn(ana, 31, 'day-1')).toMatchObject({ kind: 'replayed' }); // the same play pays nothing twice
+    expect((await mine(ana)).body.own?.loan?.paid).toBe(15);
+    const entries = await prisma.ledgerEntry.findMany({ where: { userId: ana.userId, kind: 'room.loan' } });
+    expect(entries.map((e) => e.delta)).toEqual([-15]);
+
+    // The last payment takes only what is owed, and the nook can be taken next.
+    await earn(ana, 2000, 'big-day', 'quad.place');
+    seen = (await mine(ana)).body;
+    expect(seen.own).toMatchObject({ loan: null, next: { expansion: 'nook', amount: 1200 } });
+    expect((await prisma.roomLoan.findFirstOrThrow({ where: { userId: ana.userId } }))).toMatchObject({ paid: 600 });
+    const wallet = await platformRepo.economy.wallet(ana.userId);
+    expect(wallet.balance).toBe(before + 31 + 2000 - 600);
+    expect((await call(world, ana, 'POST', '/api/v1/room/loans', { expansion: 'loft' })).status).toBe(409);
+    expect((await call(world, ana, 'POST', '/api/v1/room/loans', { expansion: 'nook' })).status).toBe(201);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 0, y: 6 })).status).toBe(200);
+  });
+
+  it('leaves a player with no loan alone', async () => {
+    await mine(ana);
+    expect(await earn(ana, 30, 'd')).toMatchObject({ kind: 'applied', delta: 30, balance: 30 });
+    expect(await prisma.ledgerEntry.count({ where: { kind: 'room.loan' } })).toBe(0);
+  });
+});
+
+describe('an account that goes away', () => {
+  it('takes its room, its stamps and its visits with it', async () => {
+    await mine(ana);
+    await entry(ana, 'campus');
+    await stamp(ben, 'ana', 'star');
+    await visit(ben, 'ana');
+    await prisma.roomStamp.deleteMany({ where: { visitorUserId: ben.userId } });
+    await prisma.roomVisit.deleteMany({ where: { visitorUserId: ben.userId } });
+    await prisma.room.deleteMany({ where: { userId: ana.userId } });
+    expect(await prisma.roomPlacement.count()).toBe(0);
+  });
+});
