@@ -91,7 +91,9 @@ free becomes paid-only for anyone.
    either way. Anything else is 400 and nothing is stored.
 2. **Which events.** `checkout.session.*`, `customer.subscription.*`, `invoice.*`, `charge.refunded` and
    `charge.dispute.created` are handled; any other type is acknowledged and ignored. A Checkout Session in
-   `payment` mode, a refund and a dispute go to the store (§11); the rest is Afterclass+.
+   `payment` mode, a refund and a dispute go to the store (§11). An `invoice.*` event whose invoice carries
+   `metadata.sponsor_invoice_id` is a shop's invoice (§13): it is read fresh from Stripe and stored under the
+   same lock-then-dedupe rule, and it never touches a subscription. The rest is Afterclass+.
 3. **Idempotent per event id, one subscription at a time.** Each event is handled in one database
    transaction that first takes a lock on its subscription id (`pg_advisory_xact_lock`), then skips an
    event id already in `stripe_events`, reads the subscription from Stripe, stores it and pays any grant,
@@ -219,6 +221,7 @@ period's close. `stripe trigger` and the Dashboard's *Send test event* also reac
 | `STRIPE_SECRET_KEY` | unset | Secret. `sk_test_…`/`rk_test_…` in a sandbox, `sk_live_…`/`rk_live_…` live. API only; the web app never sees it |
 | `STRIPE_WEBHOOK_SECRET` | unset | Secret. The webhook endpoint's signing secret |
 | `STRIPE_PRICE_PLUS_MONTHLY` | unset | The monthly Price id. The amount shown comes from Stripe, never from config |
+| `STRIPE_SPONSOR_INVOICE_TAX` | unset | `none` or `stripe`: how sales tax is handled on a shop's invoice (§13). It has no default; unset, no shop can be invoiced |
 | `STRIPE_CATALOGUE_PRICES` | unset | The store's one-time Price ids, as JSON: `{"starter":"price_…","season":"price_…","drop:bnr_first_edition":"price_…"}`. A product with no entry is not on sale; anything that is not a `price_` id is ignored (§11) |
 
 The first three must be set, or Afterclass+ and the store are off: the page says subscriptions are not open and the checkout,
@@ -382,6 +385,15 @@ readable are still needed, so a gate never opens what Stripe setup keeps closed.
 - **On deploy:** the migration records both as approved with evidence `pre-gate launch` and reason
   `live before M6`, so nothing changes. An admin can revoke either from the staff desk (Money gates) and
   reopen it with an active-user count or an experiment grade, approved by a second admin.
+
+## 13. Invoicing a shop
+
+A sponsor placement can be billed by invoice (`SPONSORS.md` §12). It is the one thing here that is not a Checkout sale: Afterclass is the seller, Stripe Invoicing sends the invoice by email and collects it on its hosted page, and nothing is charged automatically.
+
+- **Calls.** `POST /v1/customers` (the shop's name and billing email, kept at Stripe only), `POST /v1/invoices` (`collection_method=send_invoice`, `days_until_due`, `auto_advance=false`, the refund terms as `footer`, `metadata[sponsor_invoice_id]`, `automatic_tax[enabled]` from `STRIPE_SPONSOR_INVOICE_TAX`), `POST /v1/invoiceitems` (one line), `POST /v1/invoices/{id}/finalize`, `POST /v1/invoices/{id}/send`; `POST …/void` or `DELETE` to call one off. Each write carries an `Idempotency-Key` made from our invoice id and the step.
+- **Paid.** Only the webhook marks an invoice paid, after reading it from Stripe (§5). A placement billed by invoice serves nothing before that.
+- **Setup the owner does.** The API key needs write access to Customers, Invoices and Invoice Items. The webhook endpoint (§8 step 3) also sends `invoice.voided` and `invoice.marked_uncollectible` (`invoice.paid` is already on it). Decide sales tax and set `STRIPE_SPONSOR_INVOICE_TAX`; `stripe` needs Stripe Tax turned on. Invoice branding (name, logo, support address) is Settings > Business > Branding.
+- **Not MRR.** A shop's payment is gross revenue only (`ANALYTICS.md` §14).
 
 ## Document control
 
