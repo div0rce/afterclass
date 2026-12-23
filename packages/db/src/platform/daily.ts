@@ -172,6 +172,11 @@ export function daily(db: Db) {
     return res.count > 0;
   }
 
+  /** Whether this campus already holds a prompt with this text that has not run: a copy waiting its turn. */
+  async function waiting(tenantId: string, text: string): Promise<boolean> {
+    return (await db.dailyPrompt.count({ where: { tenantId, text, lastDay: null, status: { in: ['draft', 'approved'] } } })) > 0;
+  }
+
   /** Approved prompts that have never run, by kind: what is left to ask. */
   async function bank(tenantId: string): Promise<{ fact: number; opinion: number; draft: number }> {
     const rows = await db.dailyPrompt.groupBy({ by: ['kind', 'status'], where: { tenantId, OR: [{ status: 'draft' }, { status: 'approved', lastDay: null }] }, _count: { _all: true } });
@@ -349,8 +354,11 @@ export function daily(db: Db) {
         await tx.$executeRaw`
           UPDATE daily_runs r SET settled = coalesce((SELECT sum(p.settled) FROM daily_plays p WHERE p.run_id = r.id), 0)::int
           WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date`;
+        // The entropy check (docs/DAILY.md §3): a prompt that passed joins the proven bank, one that failed
+        // is retired, and one too few answered keeps its status. A prompt staff already retired stays retired.
         for (const stats of result.prompts) {
           await tx.dailyPrompt.update({ where: { id: stats.promptId }, data: { players: stats.players, entropyBits: stats.entropyBits, topShare: stats.topShare } });
+          if (stats.check !== 'thin') await tx.dailyPrompt.updateMany({ where: { id: stats.promptId, status: 'approved' }, data: { status: stats.check } });
         }
         const players = await tx.$queryRaw<Array<{ n: number }>>`
           SELECT count(*)::int AS n FROM daily_runs r JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
@@ -382,6 +390,14 @@ export function daily(db: Db) {
       SELECT r.user_id AS id, r.settled AS score
       FROM daily_runs r JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
       WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND r.settled IS NOT NULL`;
+  }
+
+  /** Each counted player's provisional score on a day, finished games only: the places held before the day settles. */
+  async function standing(tenantId: string, day: string): Promise<Array<{ id: string; score: number }>> {
+    return db.$queryRaw<Array<{ id: string; score: number }>>`
+      SELECT r.user_id AS id, coalesce(r.provisional, 0)::int AS score
+      FROM daily_runs r JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
+      WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND r.finished_at IS NOT NULL`;
   }
 
   /** The latest settled day of a campus on or before `day`, or null. */
@@ -468,7 +484,7 @@ export function daily(db: Db) {
     });
   }
 
-  return { createPrompts, listPrompts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
+  return { createPrompts, listPrompts, prompt, setStatus, waiting, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, standing, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
 }
 
 class StartRace extends Error {}

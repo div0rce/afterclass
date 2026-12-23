@@ -58,7 +58,7 @@ override and restart the API. A file that cannot be read falls back to the defau
 | Lifetime invite milestones | `referral.milestone` | 100, 300, 1,000, 2,500 at 1, 3, 10, 25 friends | `referral.milestones` |
 | A game's invite goal, once per season | `referral.game` | 150 | `referral.gameTickets` |
 | A prize in a free event | `event.prize` | set per finishing place on each event by an admin, up to 100,000 a player | — (`EVENTS.md` §6) |
-| A daily task reached, once per task per campus day | `streak.daily` | 15 to 60 by task; three drawn a day from a pool of six | `retention.dailies`, `retention.dailiesPerDay` |
+| A daily task reached, once per task per campus day | `streak.daily` | 5 to 20 by task; three drawn a day from a pool of six, 50 a day at most (140 before the spring retune, so the daily game is the day's main earner) | `retention.dailies`, `retention.dailiesPerDay` |
 | Finishing the daily game, once per campus day | `daily.play` | 30 | `daily.play` (`DAILY.md` §4) |
 | The daily game's score, when the day settles | `daily.score` | up to 20, in proportion to the score out of 500 | `daily.scoreMax` |
 | First play 7 or more campus days after the last one, once per absence, at most every 30 days | `streak.comeback` | 150 | `retention.comeback`, `retention.comebackAfterDays`, `retention.comebackCooldownDays` |

@@ -1,7 +1,8 @@
 'use client';
 
 // apps/web — the staff Daily room (docs/DAILY.md §6): how many days the prompt bank can fill, the
-// answers players typed that were not on a list, and the prompts themselves. Writing and approving a
+// answers players typed that were not on a list, the prompts themselves with what the entropy check
+// made of each one that ran, the proven bank, and the game's days in counts. Writing and approving a
 // prompt is an admin's; a moderator reads the bank and decides the review queue.
 import './admin.css';
 import './desk-daily.css';
@@ -46,11 +47,40 @@ export function parseAnswers(text: string): daily.DailyPromptDraft['answers'] {
 }
 
 /** What a prompt's last run measured, in words staff can act on. Null until it has run. */
-export function ranLine(p: Pick<daily.DailyPromptRow, 'lastDay' | 'players' | 'topShare' | 'keep'>): string | null {
+export function ranLine(p: Pick<daily.DailyPromptRow, 'lastDay' | 'players' | 'entropyBits' | 'topShare' | 'check'>): string | null {
   if (p.lastDay === null || p.players === null) return null;
+  const bits = p.entropyBits === null ? '' : `, ${p.entropyBits.toFixed(1)} bits`;
   const top = p.topShare === null ? '' : `, top answer ${Math.round(p.topShare * 100)}%`;
-  const verdict = p.keep === null ? '' : p.keep ? '. Spread well: write more like it' : '. Too few answers won: not a model';
-  return `Ran ${p.lastDay}: ${p.players.toLocaleString('en-US')} ${p.players === 1 ? 'player' : 'players'}${top}${verdict}`;
+  // A retired prompt says it failed only when its own numbers do: staff may have retired it for another reason.
+  const failed = p.entropyBits !== null && p.topShare !== null && !daily.keepPrompt({ entropyBits: p.entropyBits, topShare: p.topShare });
+  const verdict = p.check === null ? '' : p.check === 'proven' ? '. Passed the check' : p.check === 'thin' ? '. Too few answers to check' : failed ? '. Failed the check' : '';
+  return `Ran ${p.lastDay}: ${p.players.toLocaleString('en-US')} ${p.players === 1 ? 'player' : 'players'}${bits}${top}${verdict}`;
+}
+
+/** The bar a prompt's day is held to, in the words the page prints once. */
+export const CHECK_RULE = `Passes at ${daily.KEEP_ENTROPY_BITS} bits or more with the top answer under ${Math.round(daily.KEEP_TOP_SHARE * 100)}%, once ${daily.KEEP_MIN_GIVEN} listed answers are in.`;
+
+/** A bank file as drafts, or why it cannot be read. The API checks every draft again. */
+export function readBank(text: string): { readonly prompts: daily.DailyPromptDraft[] } | { readonly problem: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { problem: 'That file is not a saved bank.' };
+  }
+  const list = (parsed as { prompts?: unknown } | null)?.prompts;
+  if (!Array.isArray(list) || list.length === 0) return { problem: 'That file holds no prompts.' };
+  if (list.length > 200) return { problem: 'A bank file holds at most 200 prompts.' };
+  for (const [i, draft] of (list as daily.DailyPromptDraft[]).entries()) {
+    const problem = draft && typeof draft === 'object' && typeof draft.text === 'string' ? daily.draftProblem(draft) : 'It is not a prompt.';
+    if (problem) return { problem: `Prompt ${i + 1}: ${problem}` };
+  }
+  return { prompts: list as daily.DailyPromptDraft[] };
+}
+
+/** One day's row of the counts table: the steps the hit bar reads, and games begun from a shared result. */
+export function dayRow(d: daily.DailyDayCounts): { readonly day: string; readonly started: number; readonly finished: number; readonly shared: number; readonly fromShare: number; readonly guests: number } {
+  return { day: d.day, started: d.steps['started'] ?? 0, finished: d.steps['finished'] ?? 0, shared: d.steps['shared'] ?? 0, fromShare: d.sources['daily/share'] ?? 0, guests: d.steps['guest_started'] ?? 0 };
 }
 
 /** The bank as a calendar strip: one box per day it can fill, up to the launch goal. */
@@ -197,7 +227,96 @@ function Reviews({ prompts }: { readonly prompts: readonly daily.DailyPromptRow[
   );
 }
 
-const STATUS_LABEL: Readonly<Record<daily.PromptStatus, string>> = { draft: 'Draft', approved: 'Approved', retired: 'Retired' };
+const STATUS_LABEL: Readonly<Record<daily.PromptStatus, string>> = { draft: 'Draft', approved: 'Approved', proven: 'Proven', retired: 'Retired' };
+
+/** The game's last days in counts: who started, finished and shared, and how many games a shared result began. */
+function Days(): ReactElement | null {
+  const days = useApi<{ days: readonly daily.DailyDayCounts[] }>('/api/v1/staff/daily/days');
+  const rows = (days.data?.days ?? []).map(dayRow);
+  if (rows.length === 0) return null;
+  return (
+    <Section title="The last days">
+      <div className="dy-days-wrap">
+        <table className="dy-days">
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">Started</th>
+              <th scope="col">Finished</th>
+              <th scope="col">Shared</th>
+              <th scope="col">From a share</th>
+              <th scope="col">Guests</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.day}>
+                <th scope="row">{r.day}</th>
+                <td>{r.started.toLocaleString('en-US')}</td>
+                <td>{r.finished.toLocaleString('en-US')}</td>
+                <td>{r.shared.toLocaleString('en-US')}</td>
+                <td>{r.fromShare.toLocaleString('en-US')}</td>
+                <td>{r.guests.toLocaleString('en-US')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** Save the proven bank as a file, and bring a saved bank in as drafts: how a bank moves to another year or campus. */
+function BankFile({ proven, onMade }: { readonly proven: number; readonly onMade: () => void }): ReactElement {
+  const [note, setNote] = useState<{ readonly tone: 'good' | 'bad'; readonly text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (): Promise<void> => {
+    setBusy(true);
+    const res = await api<{ prompts: daily.DailyPromptDraft[] }>('GET', '/api/v1/staff/daily/proven');
+    setBusy(false);
+    if (!res.ok || !res.data) return setNote({ tone: 'bad', text: res.message });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' }));
+    link.download = 'daily-proven-bank.json';
+    link.click();
+    URL.revokeObjectURL(link.href);
+    setNote(null);
+  };
+  const bring = async (file: File | undefined): Promise<void> => {
+    if (!file) return;
+    const read = readBank(await file.text());
+    if ('problem' in read) return setNote({ tone: 'bad', text: read.problem });
+    setBusy(true);
+    const res = await api('POST', '/api/v1/staff/daily/prompts', { prompts: read.prompts });
+    setBusy(false);
+    if (!res.ok) return setNote({ tone: 'bad', text: res.message });
+    setNote({ tone: 'good', text: `${read.prompts.length} ${read.prompts.length === 1 ? 'draft' : 'drafts'} added. Read each one before approving it.` });
+    onMade();
+  };
+  return (
+    <div className="dy-file">
+      <div className="ac-actions">
+        <button type="button" className="ac-btn ac-btn--small" disabled={busy || proven === 0} onClick={() => void save()}>
+          Save the bank as a file
+        </button>
+        <label className="ac-btn ac-btn--small ac-btn--quiet dy-file-pick">
+          Bring in a saved bank
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="ac-sr"
+            disabled={busy}
+            onChange={(e) => {
+              void bring(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </label>
+      </div>
+      {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
+    </div>
+  );
+}
 
 function DailyDesk(): ReactElement {
   const { player } = usePlayer();
@@ -222,15 +341,21 @@ function DailyDesk(): ReactElement {
             </Section>
             <Section title="Prompts">
               <div className="dy-tabs" role="group" aria-label="Show prompts by status">
-                {(['draft', 'approved', 'retired'] as const).map((s) => (
+                {(['draft', 'approved', 'proven', 'retired'] as const).map((s) => (
                   <button key={s} type="button" className="ac-btn ac-btn--small ac-btn--quiet" aria-pressed={show === s} onClick={() => setShow(s)}>
                     {STATUS_LABEL[s]} · {count(s)}
                   </button>
                 ))}
               </div>
+              {show === 'proven' ? (
+                <>
+                  <p className="ac-hint">{CHECK_RULE}</p>
+                  {admin ? <BankFile proven={count('proven')} onMade={list.reload} /> : null}
+                </>
+              ) : null}
               {shown.length === 0 ? (
                 <Empty icon="pencil" title={`No ${STATUS_LABEL[show].toLowerCase()} prompts`}>
-                  {show === 'draft' ? (admin ? 'Write one below.' : 'An admin writes them.') : 'Nothing here yet.'}
+                  {show === 'draft' ? (admin ? 'Write one below.' : 'An admin writes them.') : show === 'proven' ? 'A prompt lands here when its day passes the check.' : 'Nothing here yet.'}
                 </Empty>
               ) : (
                 <ul className="dy-list">
@@ -258,6 +383,11 @@ function DailyDesk(): ReactElement {
                                 Back to draft
                               </button>
                             ) : null}
+                            {p.status === 'proven' ? (
+                              <button type="button" className="ac-btn ac-btn--small" disabled={busy !== null} onClick={() => void act(p.id, 'POST', `/api/v1/staff/daily/prompts/${seg(p.id)}/reuse`, {}, 'Copied to a new draft.')}>
+                                Use again
+                              </button>
+                            ) : null}
                             {p.status !== 'retired' ? (
                               <button
                                 type="button"
@@ -266,7 +396,7 @@ function DailyDesk(): ReactElement {
                                 onClick={() =>
                                   ask({
                                     title: 'Retire this prompt?',
-                                    body: `"${p.text}" will not be asked. You can bring it back as a draft.`,
+                                    body: p.lastDay === null ? `"${p.text}" will not be asked. You can bring it back as a draft.` : `"${p.text}" has run. Retired, it leaves the proven bank for good.`,
                                     action: 'Retire',
                                     tone: 'bad',
                                     run: () => setStatus(p, 'retired', 'Retired.'),
@@ -275,11 +405,11 @@ function DailyDesk(): ReactElement {
                               >
                                 Retire
                               </button>
-                            ) : (
+                            ) : p.lastDay === null ? (
                               <button type="button" className="ac-btn ac-btn--small ac-btn--quiet" disabled={busy !== null} onClick={() => void setStatus(p, 'draft', 'Back to a draft.')}>
                                 Bring back as a draft
                               </button>
-                            )}
+                            ) : null}
                           </div>
                         ) : null}
                       </li>
@@ -293,6 +423,7 @@ function DailyDesk(): ReactElement {
                 <NewPrompt onMade={list.reload} />
               </Section>
             ) : null}
+            <Days />
           </>
         ) : null}
       </Gate>
