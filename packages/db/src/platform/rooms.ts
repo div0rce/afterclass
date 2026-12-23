@@ -211,9 +211,11 @@ export function rooms(db: Db) {
       const made = await tx.roomVisit.createMany({ data: [{ roomId: input.roomId, visitorUserId: input.visitorUserId, firstAt: input.now, lastAt: input.now }], skipDuplicates: true });
       if (made.count === 1) return null;
       const key = { roomId_visitorUserId: { roomId: input.roomId, visitorUserId: input.visitorUserId } };
-      const before = await tx.roomVisit.findUniqueOrThrow({ where: key, select: { lastAt: true } });
+      // The row is held while its last time is read and moved on, so two arrivals at once see each
+      // other: the second reads the first's time, and the day's visit is counted once.
+      const [before] = await tx.$queryRaw<{ last_at: Date }[]>`SELECT last_at FROM room_visits WHERE room_id = ${input.roomId} AND visitor_user_id = ${input.visitorUserId} FOR UPDATE`;
       await tx.roomVisit.update({ where: key, data: { lastAt: input.now, visits: { increment: 1 } } });
-      return before.lastAt;
+      return before?.last_at ?? null;
     });
   }
 

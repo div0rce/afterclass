@@ -226,6 +226,11 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size): Board {
       onPointerMove: (e) => {
         const was = touches.current.get(e.pointerId);
         if (!was) return;
+        // A mouse let go over the controls never told the room: with no button down, the drag is over.
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          touches.current.delete(e.pointerId);
+          return;
+        }
         const before = spread();
         touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touches.current.size >= 2 && before) {

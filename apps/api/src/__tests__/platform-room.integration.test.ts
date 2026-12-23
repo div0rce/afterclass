@@ -203,10 +203,15 @@ describe('visiting', () => {
     expect(seen.own?.visitors[0]).toMatchObject({ day: '2027-01-20' });
     expect(await counter('visited')).toBe(2);
     expect((await prisma.roomVisit.findFirstOrThrow({ where: { visitorUserId: ben.userId } })).visits).toBe(2);
+    // The next day, five arrivals at the same moment are still one visit that day.
+    world.clock.now = Date.parse(NOW) + 24 * 3600_000;
+    await Promise.all(Array.from({ length: 5 }, () => visit(ben, 'ana')));
+    expect(await counter('visited')).toBe(3);
+    world.clock.now = Date.parse(NOW);
     // The owner looking at their own room, and a visitor turned away, are not visits.
     await entry(ana, 'nobody');
     await visit(cara, 'ana');
-    expect(await counter('visited')).toBe(2);
+    expect(await counter('visited')).toBe(3);
   });
 
   it('puts friends with an open door in the windows round the room, lit when they played today', async () => {
