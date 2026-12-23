@@ -565,7 +565,8 @@ export function sponsors(db: Db) {
   async function invoiceAtStripe(id: string, stripeInvoiceId: string): Promise<boolean> {
     const kept = await db.sponsorInvoice.updateMany({ where: { id, status: 'creating', stripeInvoiceId: null }, data: { stripeInvoiceId } });
     // False: the row is gone (staff discarded it while Stripe made the draft) or holds another draft. The caller stops.
-    return kept.count === 1 || (await db.sponsorInvoice.count({ where: { id, status: 'creating', stripeInvoiceId } })) === 1;
+    // True for a row that already holds this id, whatever its status: a second send of the same invoice gets the same draft from Stripe.
+    return kept.count === 1 || (await db.sponsorInvoice.count({ where: { id, stripeInvoiceId } })) === 1;
   }
 
   return {

@@ -328,6 +328,17 @@ describe('billing a shop', () => {
     expect([...stripe.invoices.values()].map((i) => i.status)).toEqual(['open']);
   });
 
+  it('a second send that overlaps the first leaves the sent invoice alone', async () => {
+    const { sponsorId, placementId } = await invoiced();
+    const made = await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' });
+    const stripeId = [...stripe.invoices.keys()][0] as string;
+    // The slower request hears of the same draft after the first one has sent it.
+    expect(await platformRepo.sponsors.invoiceAtStripe(made.body.invoice.id, stripeId)).toBe(true);
+    expect(await platformRepo.sponsors.invoiceAtStripe(made.body.invoice.id, 'in_other')).toBe(false);
+    expect(stripe.invoices.get(stripeId)?.status).toBe('open');
+    expect((await desk(dean)).body.invoices[0]).toMatchObject({ status: 'open' });
+  });
+
   it('only the operator changes the billing address a shop already has', async () => {
     const { sponsorId, placementId } = await invoiced();
     expect((await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' })).status).toBe(201);
