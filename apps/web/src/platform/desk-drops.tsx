@@ -87,7 +87,7 @@ function TagCard({ drop }: { readonly drop: drops.StaffDropRow }): ReactElement 
 export const secondsLeft = (nextAt: string, now: number): number => Math.max(0, Math.ceil((Date.parse(nextAt) - now) / 1000));
 
 /** The screen a staff phone holds up at an event: the code now, and a new one when it turns. */
-function Rotating({ drop, onClose }: { readonly drop: drops.StaffDropRow; readonly onClose: () => void }): ReactElement {
+function Rotating({ drop, origin, onClose }: { readonly drop: drops.StaffDropRow; readonly origin: string; readonly onClose: () => void }): ReactElement {
   const [code, setCode] = useState<drops.RotatingCode | null>(null);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
@@ -115,7 +115,7 @@ function Rotating({ drop, onClose }: { readonly drop: drops.StaffDropRow; readon
   return (
     <div className="dd-rotating" role="dialog" aria-modal="true" aria-label={`The code for ${drop.name}`}>
       <p className="dd-rotating-name">{drop.name}</p>
-      <div className="dd-rotating-code">{code ? <Qr text={code.url} label={`The code for ${drop.name}, for the next ${left} seconds`} /> : null}</div>
+      <div className="dd-rotating-code">{code ? <Qr text={drops.rotatingUrl(origin, drop.code, code.code)} label={`The code for ${drop.name}, for the next ${left} seconds`} /> : null}</div>
       {error ? <Notice tone="bad">{error}</Notice> : <p className="dd-rotating-left">{code ? `New code in ${left}s` : 'Loading…'}</p>}
       <button type="button" className="ac-btn ac-btn--paper" onClick={onClose} autoFocus>
         Done
@@ -449,7 +449,7 @@ function DropsDesk(): ReactElement {
               )}
               {admin && data.items.length > 0 ? <NewSeason items={data.items} onMade={list.reload} /> : null}
             </Section>
-            {shown ? <Rotating drop={shown} onClose={() => setShowing(null)} /> : null}
+            {shown ? <Rotating drop={shown} origin={origin} onClose={() => setShowing(null)} /> : null}
             {sheet ? (
               <div className="dd-sheet" aria-hidden="true">
                 {Array.from({ length: STICKERS_PER_SHEET }, (_, i) => (

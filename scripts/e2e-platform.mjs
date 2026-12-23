@@ -477,6 +477,78 @@ try {
   await go(scan, `${WEB}/d/n0tadr0p0000`);
   await scan.getByRole('heading', { name: 'Not a drop' }).waitFor();
   check('a code that is not a drop says so and leads on', (await scan.getByRole('link', { name: "See what's on" }).count()) === 1);
+
+  // ---- A tag, a set and The Hunt (docs/DROPS.md §8 to §11) -------------------------------------------------
+  // No tag exists here, so each tap is signed as the tag would sign it, with the key a local API runs on.
+  const { signTap, tagKeys } = await import('../apps/api/dist/platform/drop-tags.js');
+  const TAG_SECRET = process.env.AFTERCLASS_HASH_SECRET ?? 'afterclass-local-development-only';
+  let taps = Math.floor(Date.now() / 1000);
+  const tapLink = (code) => {
+    const tap = signTap(tagKeys(TAG_SECRET, code), { uid: '04a1b2c3d4e5f6', counter: (taps += 1) % 0xffffff });
+    return `${WEB}/d/${code}?e=${tap.e}&c=${tap.c}`;
+  };
+  // This week, Monday 00:00 to Friday 23:00 on the campus clock, whatever day the suite runs.
+  const zoneOffset = Date.now() - new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })).getTime();
+  const monday = new Date(Date.now() - zoneOffset);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  const week = { startsAt: new Date(monday.getTime() + zoneOffset).toISOString(), endsAt: new Date(monday.getTime() + zoneOffset + (4 * 24 + 23) * 3600_000).toISOString() };
+  const weekend = Date.now() >= Date.parse(week.endsAt);
+  if (weekend) {
+    console.log('skip The Hunt: it is the weekend on the campus clock, and a hunt cannot be opened for a week that is over');
+  } else {
+    const staffPost = async (path, data) => {
+      const res = await staffContext.request.post(`${WEB}${path}`, { data });
+      return { status: res.status(), body: await res.json().catch(() => ({})) };
+    };
+    const before = await json(staffContext, '/api/v1/staff/drops');
+    const pins = before.items.filter((i) => /^col_s27_(cup|slice)$/.test(i.id)).map((i) => i.id).sort();
+    const open = before.seasons.find((s) => s.hunt && s.state === 'live');
+    const hunt = open ?? (await staffPost('/api/v1/staff/drop-seasons', { name: `Hunt ${run}`, bonusItemId: 'col_s27_sign', hunt: true, ...week })).body;
+    check('an admin opens a hunt for this week', Boolean(hunt.id) && pins.length === 2, JSON.stringify({ hunt, pins }));
+    const spots = [];
+    for (const itemId of pins) {
+      const made = await staffPost('/api/v1/staff/drops', { name: `Spot ${itemId.slice(8)} ${run}`, place: `Counter ${itemId.slice(8)}`, itemId, rareItemId: `${itemId}_gold`, rareOneIn: 20, kind: 'tag', seasonId: hunt.id, ...week });
+      if (made.status === 201) spots.push(made.body);
+    }
+    // A hunt that an earlier run already finished takes no new spot; then there is nothing here to play.
+    if (spots.length < 2) {
+      console.log('skip The Hunt play: this database already holds a finished set for this week');
+    } else {
+      const [first, second] = spots;
+      await go(scan, `${WEB}/d/${first.code}`);
+      check('a tag drop opened without a tap asks for one and offers no claim', (await text(scan.locator('.drop-status'))) === 'To claim it, tap the tag.' && (await scan.getByRole('button', { name: 'Claim' }).count()) === 0);
+      const link = tapLink(first.code);
+      await go(scan, link);
+      await scan.getByRole('button', { name: 'Claim' }).waitFor();
+      check('a tap lands on the same claim page, with the proof gone from the address', /\?h=[\w-]{32}$/.test(scan.url()) && (await scan.locator('h1').count()) === 1, scan.url());
+      check('the rare colour is shown with the odds the server rolls', (await text(scan.locator('.drop-rare'))) === '1 in 20 claims gets this colour.');
+      check('the set is shown as its items: none found yet, the bonus last', (await scan.locator('.drop-set-spot[data-found="false"]').count()) >= 3 && (await scan.locator('.drop-set-bonus').count()) === 1);
+      await shots(scan, 'drop-tap');
+      await scan.getByRole('button', { name: 'Claim' }).click();
+      await scan.locator('.drop-yours').waitFor();
+      check('claiming after a tap gives the item and lights it in the set', (await scan.locator('.drop-set-spot[data-found="true"]').count()) === 1);
+      // The same link, sent to a friend.
+      const friend = await staffContext.newPage();
+      await go(friend, link);
+      check('a forwarded tap link is refused', (await text(friend.locator('.drop .ac-notice'))).includes('already used') && (await friend.getByRole('button', { name: 'Claim' }).count()) === 0, await text(friend.locator('.drop-status')));
+      await friend.close();
+      await go(scan, `${WEB}/hunt`);
+      await scan.locator('.hunt-street').waitFor();
+      const set = (await json(playerContext, '/api/v1/hunt')).season;
+      check('The Hunt shows every spot as a plinth with its place, and what is found', (await scan.locator('.hunt-spot[data-bonus="false"]').count()) === set.spots.length && (await scan.locator('.hunt-spot[data-found="true"]').count()) === set.spots.filter((s) => s.found).length && (await scan.locator('h1').count()) === 1, JSON.stringify(set.spots.map((s) => s.found)));
+      check('its stamp is the count of the player\'s own finds', (await text(scan.locator('.hunt-stamp span'))) === `${set.spots.filter((s) => s.found).length} of ${set.spots.length}`);
+      await shots(scan, 'hunt');
+      if (set.spots.length === 2) {
+        await go(scan, tapLink(second.code));
+        await scan.getByRole('button', { name: 'Claim' }).click();
+        await scan.locator('.drop-yours').waitFor();
+        check('the last spot pays the set', (await text(scan.locator('.drop-status'))) === 'That was the last one. The set is in your locker.' && (await scan.locator('.drop-set-bonus[data-found="true"]').count()) === 1);
+        await shots(scan, 'drop-set');
+      }
+    }
+    await unfurls(await browser.newContext(), `${WEB}/hunt`);
+  }
   await scan.close();
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------

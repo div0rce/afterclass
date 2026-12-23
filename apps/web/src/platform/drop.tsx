@@ -203,7 +203,7 @@ export function DropRoom(): ReactElement {
               <p className="drop-line">
                 {drop.item.name} · {drop.place}
               </p>
-              {drop.rare && !drop.mine ? (
+              {drop.rare && !drop.mine && drop.state === 'live' ? (
                 <p className="drop-rare">
                   <span className="drop-rare-item">
                     <ItemArt art={drop.rare.item.art} label={drop.rare.item.name} />

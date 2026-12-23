@@ -112,9 +112,6 @@ export function inSeasonProblem(drop: { readonly startsAt: Date; readonly endsAt
   return drop.startsAt.getTime() >= season.startsAt.getTime() && drop.endsAt.getTime() <= season.endsAt.getTime() ? null : "A spot's window sits inside its season's.";
 }
 
-/** Whether every spot is found: a season with no spot is never complete. */
-export const setComplete = (spots: readonly { readonly found: boolean }[]): boolean => spots.length > 0 && spots.every((s) => s.found);
-
 /**
  * The Hunt (docs/DROPS.md §11) runs Monday to Friday on the campus clock. `local` is the season's
  * start and end as campus wall-clock days of the week (0 = Sunday) and the days between them.
@@ -261,7 +258,8 @@ export interface StaffSeasonRow {
 
 /** The code a staff phone shows now for a rotating drop, and when the next one starts. */
 export interface RotatingCode {
-  readonly url: string;
+  /** The six characters for this half minute. The screen builds its link from the site it is open on. */
+  readonly code: string;
   readonly nextAt: string;
 }
 

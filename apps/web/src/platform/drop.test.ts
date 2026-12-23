@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { longestWord, claimStatus, claimedCount, claimedLine, stamp } from './drop';
+import { arrival, longestWord, claimStatus, claimedCount, claimedLine, rareLine, setLabel, stamp } from './drop';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { roomOfPath } from './rooms';
 
@@ -27,9 +27,50 @@ describe('the drop page: what it says', () => {
   });
 
   it('says a claim is yours even after the drop has ended', () => {
-    const mine = claimStatus({ ...base, state: 'ended', mine: { claimedAt: '2027-01-15T15:00:00.000Z' } });
+    const mine = claimStatus({ ...base, state: 'ended', mine: { claimedAt: '2027-01-15T15:00:00.000Z', rare: false } });
     expect(mine.action).toBeNull();
     expect(mine.line).toMatch(/^It's yours\. Claimed Jan 15, 2027\.$/);
+  });
+});
+
+describe('the drop page: a tag or a rotating code', () => {
+  it('asks for the tap before anything else, and says when one ran out', () => {
+    expect(claimStatus({ ...base, kind: 'tag', hold: null })).toEqual({ line: 'To claim it, tap the tag.', action: null });
+    expect(claimStatus({ ...base, kind: 'tag', hold: 'gone' })).toEqual({ line: 'That ran out. Tap the tag again.', action: null });
+    expect(claimStatus({ ...base, kind: 'rotating', hold: null })).toEqual({ line: 'To claim it, scan the code on the screen.', action: null });
+    expect(claimStatus({ ...base, kind: 'rotating', hold: 'gone', blocked: 'signed_out' })).toEqual({ line: 'That ran out. Scan the code on the screen again.', action: null });
+  });
+
+  it('holds a tap for someone who has to sign in first, and claims with it once they have', () => {
+    expect(claimStatus({ ...base, kind: 'tag', hold: 'ok', blocked: 'signed_out' })).toEqual({ line: 'Got it. Sign in with your Rutgers email in the next 15 minutes.', action: 'signin' });
+    expect(claimStatus({ ...base, kind: 'tag', hold: 'ok' }).action).toBe('claim');
+    // A claim, a closed window and another campus read the same with or without a tap.
+    expect(claimStatus({ ...base, kind: 'tag', hold: null, mine: { claimedAt: '2027-01-15T15:00:00.000Z', rare: false } }).line).toMatch(/^It's yours/);
+    expect(claimStatus({ ...base, kind: 'tag', hold: 'ok', state: 'ended' }).line).toBe('This drop has ended.');
+    expect(claimStatus({ ...base, kind: 'tag', hold: 'ok', blocked: 'other_campus' }).action).toBeNull();
+  });
+
+  it('reads what a tap or scan put in the address', () => {
+    expect(arrival('?e=AB&c=CD')).toEqual({ tap: { e: 'AB', c: 'CD' }, hold: null });
+    expect(arrival('?r=abc123')).toEqual({ tap: { r: 'abc123' }, hold: null });
+    expect(arrival('?h=token')).toEqual({ tap: null, hold: 'token' });
+    expect(arrival('?e=AB')).toEqual({ tap: null, hold: null });
+    expect(arrival('')).toEqual({ tap: null, hold: null });
+  });
+});
+
+describe('the drop page: the rare colour and the set', () => {
+  it('states the odds as the number it was given', () => {
+    expect(rareLine(20)).toBe('1 in 20 claims gets this colour.');
+    expect(rareLine(1000)).toBe('1 in 1,000 claims gets this colour.');
+    expect(claimStatus({ ...base, mine: { claimedAt: '2027-01-15T15:00:00.000Z', rare: true } }).line).toMatch(/^You rolled the rare one\. Claimed Jan 15, 2027\.$/);
+  });
+
+  it('says the set in words for a reader who cannot see the row', () => {
+    const spot = (found: boolean) => ({ found }) as never;
+    const bonus = (earned: boolean) => ({ earned }) as never;
+    expect(setLabel({ name: 'Spring set', spots: [spot(true), spot(false), spot(false)], bonus: bonus(false) })).toBe('Spring set: 1 of 3 found.');
+    expect(setLabel({ name: 'Spring set', spots: [spot(true)], bonus: bonus(true) })).toBe('Spring set: 1 of 1 found. You have the set.');
   });
 });
 

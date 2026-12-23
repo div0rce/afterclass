@@ -281,7 +281,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       if (rules.dropState(drop, now) !== 'live') return fail(reply, request, 409, 'CONFLICT', 'This drop is not open.');
       const step = rules.rotatingStep(now);
       noStore(reply);
-      return reply.send({ url: rules.rotatingUrl(platform.siteUrl, drop.code, rotatingCode(secret, drop.id, step)), nextAt: new Date((step + 1) * rules.ROTATE_SECONDS * 1000).toISOString() } satisfies rules.RotatingCode);
+      return reply.send({ code: rotatingCode(secret, drop.id, step), nextAt: new Date((step + 1) * rules.ROTATE_SECONDS * 1000).toISOString() } satisfies rules.RotatingCode);
     });
 
     app.post('/api/v1/staff/drop-seasons', act, async (request, reply) => {

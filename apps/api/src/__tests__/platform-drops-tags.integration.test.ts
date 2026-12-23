@@ -228,12 +228,13 @@ describe('a rotating code', () => {
     const shown = await call<drops.RotatingCode>(world, mod, 'GET', `/api/v1/staff/drops/${a.id}/rotating`);
     expect(shown.status, shown.raw).toBe(200);
     const r = rotatingCode(SECRET, a.id, drops.rotatingStep(now()));
-    expect(shown.body.url).toBe(`http://afterclass.localhost/d/${a.code}?r=${r}`);
+    expect(shown.body.code).toBe(r);
+    expect(drops.rotatingUrl('http://afterclass.localhost', a.code, r)).toBe(`http://afterclass.localhost/d/${a.code}?r=${r}`);
     expect(Date.parse(shown.body.nextAt) - world.clock.now).toBeGreaterThan(0);
     expect(Date.parse(shown.body.nextAt) - world.clock.now).toBeLessThanOrEqual(30_000);
-    expect((await call<drops.RotatingCode>(world, dean, 'GET', `/api/v1/staff/drops/${b.id}/rotating`)).body.url).not.toContain(r);
+    expect((await call<drops.RotatingCode>(world, dean, 'GET', `/api/v1/staff/drops/${b.id}/rotating`)).body.code).not.toBe(r);
     world.clock.now += 30_000;
-    expect((await call<drops.RotatingCode>(world, dean, 'GET', `/api/v1/staff/drops/${a.id}/rotating`)).body.url).not.toBe(shown.body.url);
+    expect((await call<drops.RotatingCode>(world, dean, 'GET', `/api/v1/staff/drops/${a.id}/rotating`)).body.code).not.toBe(shown.body.code);
     // Not for a printed code or a tag.
     const printed = (await make()).body;
     expect((await call(world, dean, 'GET', `/api/v1/staff/drops/${printed.id}/rotating`)).status).toBe(404);

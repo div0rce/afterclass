@@ -37,7 +37,7 @@ The games and the player-facing systems around them.
 - [ECONOMY.md](ECONOMY.md): The Ticket Economy
 - [EVENTS.md](EVENTS.md): Events
 - [RPS.md](RPS.md): RPS (brackets, spectating, free predictions)
-- [DROPS.md](DROPS.md): Drops (a code on a sticker, one claim per account, a dated item)
+- [DROPS.md](DROPS.md): Drops (a code on a sticker, a signed NFC tap or a rotating code; one claim per account, a dated item; seasons, the rare colour and The Hunt)
 - [FEED.md](FEED.md): Feed (what the campus did since you last looked)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)

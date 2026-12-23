@@ -42,17 +42,6 @@
   color: var(--paper);
 }
 
-/* The road: one dashed lane line behind the plinths, running off both edges. */
-.hunt-stage::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: auto -8px 38% -8px;
-  height: 8px;
-  background: repeating-linear-gradient(90deg, currentColor 0 32px, transparent 32px 56px);
-  opacity: 0.16;
-}
-
 .hunt-stamp {
   display: flex;
   flex-wrap: wrap;
@@ -117,6 +106,10 @@
   opacity: 0.2;
 }
 
+.hunt-spot[data-bonus='true'] {
+  grid-column: 1 / -1;
+}
+
 .hunt-spot[data-bonus='true'] .hunt-plinth {
   outline: 4px dashed currentColor;
   outline-offset: -12px;
@@ -176,7 +169,8 @@
   align-items: center;
   justify-content: center;
   min-height: 64px;
-  padding: 0 44px;
+  max-width: 100%;
+  padding: 0 clamp(16px, 6vw, 44px);
   border: 0;
   border-radius: 14px;
   background: var(--room-ink);
