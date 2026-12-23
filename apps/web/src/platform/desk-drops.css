@@ -183,15 +183,23 @@
   --sticker: #f7f4ea;
 }
 
+/* A tag's counter runs to eight digits, so nothing on the card may be wider than the card. */
+.dd-tag > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .dd-tag-taps {
   margin: 0;
   font-weight: 700;
+  text-align: center;
 }
 
 .dd-tag-taps strong {
   display: block;
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 2.5rem;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
   font-weight: 400;
   line-height: 1;
 }
