@@ -21,6 +21,9 @@ describe('the hit bar', () => {
     const measures = hitBar({ now: at('2027-01-10'), zone: ZONE, launch: LAUNCH, active: [], releases: [], counters: [], signups: [], firstPlays: [], shops: [] });
     expect(measures.map((m) => m.id)).toEqual([...platform.BAR_IDS]);
     for (const m of measures.filter((x) => x.id !== 'players')) expect([m.id, m.value, m.status]).toEqual([m.id, null, 'wait']);
+    // A player from before launch does not make the invite number a worry before there is a launch.
+    const early = hitBar({ now: at('2027-01-10'), zone: ZONE, launch: LAUNCH, active: [], releases: [], counters: [], signups: [], firstPlays: [at('2027-01-05')], shops: [] });
+    expect(early.find((m) => m.id === 'invite')).toMatchObject({ value: null, status: 'wait', note: 'Starts Jan 19' });
     // Zero players before launch is a count, not a worry: the target has not come due.
     expect([measures.at(-1)?.value, measures.at(-1)?.status, measures.at(-1)?.note]).toEqual([0, 'watch', '150 by Jan 31']);
   });

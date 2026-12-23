@@ -242,7 +242,7 @@ export function hitBar(input: BarInput): BarMeasure[] {
       : { id: 'room_setup', ...BAR.room_setup, value: null, status: 'wait', note: 'The room is not counting yet' },
     plain('room_visits', roomCounts && wau > 0 ? visits / wau : null, roomCounts ? (wau > 0 ? `${short(weekFrom)} to ${short(ended)}. Judged from week 6` : 'No players this week') : 'The room is not counting yet'),
     share('share', count(BAR_COUNTERS.shared), count(BAR_COUNTERS.dailyFinished), 'Every finished daily game since launch', 'No finished daily games yet'),
-    plain('invite', others > 0 ? brought / others : null, others > 0 ? `${brought} brought in, ${others} others, ${short(launch.day)} to ${short(windowEnd)}` : 'No players yet'),
+    plain('invite', started && others > 0 ? brought / others : null, !started ? before : others > 0 ? `${brought} brought in, ${others} others, ${short(launch.day)} to ${short(windowEnd)}` : 'No players yet'),
     plain('drops', perShop, perShop === null ? 'No shop has a drop this season' : `${input.shops.length} ${input.shops.length === 1 ? 'shop' : 'shops'}, ${short(season.from)} to ${short(season.to)}`),
     {
       id: 'players', name: 'Players', counted: 'Verified players who have played', unit: 'count',

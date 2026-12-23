@@ -50,8 +50,9 @@ The order is `feed.catchUp` in `@quad/core`: a pure function, so the same events
 
 1. **A player who turned on "Hide me from the feed".** The switch is in Settings and on the feed's "You're caught up" card. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
 2. **Anyone the reader has a block with**, in either direction. Nobody else's feed changes.
-3. **Load-test accounts**, accounts that are not active, and accounts without a handle.
-4. **A deleted account.** Its events are deleted with it.
+3. **A player who said they are under 18** (first run or Settings, `PROFILES.md` §5a). They are counted in every total and ranked on boards by handle like anyone; no feed card names them. A count that would have named them says "someone" or adds them to "and N others".
+4. **Load-test accounts**, accounts that are not active, and accounts without a handle.
+5. **A deleted account.** Its events are deleted with it.
 
 A drop is shown **an hour after the claim**, by the drop's name and item, never its place. A card says someone found it; it never says where anyone is now. For the catch-up window a drop counts from the hour it could be shown, so one claimed just before a reader caught up still reaches them.
 
