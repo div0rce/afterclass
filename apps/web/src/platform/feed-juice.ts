@@ -11,7 +11,12 @@ export type Pref = 'sound' | 'auto';
 const KEY = (name: Pref): string => `ac.feed.${name}`;
 const listeners = new Set<() => void>();
 
+/** What the reader last chose this visit, for a browser that keeps nothing: the switch still works until the page is closed. */
+const chosen = new Map<Pref, boolean>();
+
 export function pref(name: Pref): boolean {
+  const here = chosen.get(name);
+  if (here !== undefined) return here;
   try {
     return window.localStorage.getItem(KEY(name)) !== 'off';
   } catch {
@@ -20,6 +25,7 @@ export function pref(name: Pref): boolean {
 }
 
 export function setPref(name: Pref, on: boolean): void {
+  chosen.set(name, on);
   try {
     window.localStorage.setItem(KEY(name), on ? 'on' : 'off');
   } catch {

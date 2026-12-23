@@ -312,6 +312,11 @@ describe('upvoting what the campus said', () => {
       'Day 0 prompt 2: name one|alpha station~charlie station',
     ]);
 
+    // A page that loads again before any card was seen gets the same calls back, not an empty reel.
+    const again = await call<feed.MixResponse>(world, eve, 'GET', '/api/v1/feed/mix');
+    expect(again.body.cards.map((c) => c.id)).toEqual((await page(0)).body.cards.map((c) => c.id));
+    expect(again.body.cards[0]?.kind).toBe('call');
+
     // A call made is not asked again, that day or the next.
     const made = calls[0];
     expect((await call(world, eve, 'POST', `/api/v1/feed/mix/${made?.id}`, { done: true, ms: 1500 })).status).toBe(204);

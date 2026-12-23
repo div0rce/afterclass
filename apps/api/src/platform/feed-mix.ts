@@ -181,17 +181,19 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       const [row, counts] = await Promise.all([repo.daily.openDay(tenantId, day, false), repo.daily.counts(tenantId, day)]);
       if (!row?.settledAt) continue;
       const fresh: Source[] = [];
+      let open = 0;
       for (const prompt of row.prompts) {
         const field = counts.get(prompt.id);
         if (!field || field.players === 0) continue;
         const answers = prompt.answers.map((a) => ({ id: a.id, answer: a.label, count: field.answers.get(a.id) ?? 0 }));
         for (const pair of rules.callPairs(day, prompt.id, answers)) {
-          if (used.has(`call:${pair.item}`)) continue;
+          if (!used.has(`call:${pair.item}`)) open += 1;
           fresh.push({ kind: 'call', item: pair.item, known: false, card: { kind: 'call', day, prompt: prompt.text, players: field.players, sides: pair.sides } });
         }
       }
-      // A day the reader has called every pair of is not one of the days this request may read.
-      if (fresh.length > 0) read += 1;
+      // A day the reader has met every pair of is not one of the days this request may read. Its
+      // pairs are still sent on: a slot filled with one earlier today is rebuilt from them.
+      if (open > 0) read += 1;
       out.push(...fresh);
     }
     return rules.callOrder(out, userId);

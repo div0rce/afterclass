@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CALL_WORD, CLOSE, callLine, callOutcome } from './feed-call';
 import { AUTO_MS, MARKS, isMark, lastMark, nextMark } from './feed-run';
 import { MIX_ROOM } from './feed-mix';
+import { pref, setPref } from './feed-juice';
 
 const card = (a: number, b: number) => ({ sides: [{ id: 'a', answer: 'Pizza', count: a }, { id: 'b', answer: 'Wings', count: b }] as const });
 
@@ -55,5 +56,18 @@ describe('feed: a run', () => {
   it('the next card comes by itself a moment after a play, long enough to read the result', () => {
     expect(AUTO_MS).toBeGreaterThanOrEqual(1500);
     expect(AUTO_MS).toBeLessThanOrEqual(2500);
+  });
+});
+
+describe('feed: the reel\'s switches', () => {
+  it('start on, and a choice holds for the visit in a browser that keeps nothing', () => {
+    // No window here, as in a browser whose storage throws: reading falls back to on.
+    expect(pref('sound')).toBe(true);
+    expect(pref('auto')).toBe(true);
+    setPref('auto', false);
+    expect(pref('auto')).toBe(false);
+    expect(pref('sound')).toBe(true);
+    setPref('auto', true);
+    expect(pref('auto')).toBe(true);
   });
 });
