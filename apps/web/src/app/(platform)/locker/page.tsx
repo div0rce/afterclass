@@ -17,7 +17,7 @@ const HOW: Readonly<Record<string, string>> = { purchase: 'Bought', reward: 'Ear
 
 /** Kinds that are owned but not worn here, and what happens with them instead. */
 const NOT_WORN: Readonly<Partial<Record<art.ItemKind, string>>> = {
-  emblem: 'A guild flies an emblem. If you lead one, choose it on the guild page.',
+  emblem: 'A crew flies an emblem. If you lead one, choose it on the crew page.',
   collectible: 'Collectibles are for keeping. Pin them to the board in your room.',
   furniture: 'Furniture goes in your room.',
   wall: 'Wall pieces hang in your room.',
@@ -49,7 +49,7 @@ function lineTitle(line: platform.LedgerLine): string {
   if (line.kind === 'shop.purchase') return `Bought ${memo}`;
   if (line.kind === 'shop.refund') return `Refund: ${memo}`;
   if (line.kind === 'creator.sale') return `Sold ${memo}`;
-  if (line.kind === 'guild.create') return `Started the guild ${memo}`;
+  if (line.kind === 'guild.create') return `Started the crew ${memo}`;
   if (line.kind === 'achievement') return `Unlocked ${memo}`;
   if (line.kind === 'adjustment') return memo ? `Adjustment: ${memo}` : 'Adjustment';
   if (line.kind === 'phone.verified') return 'Verified your phone';

@@ -750,7 +750,7 @@ export const CATALOG: readonly CatalogItem[] = [
     id: 'emb_night_owls',
     kind: 'emblem',
     name: 'Night Owls',
-    description: 'For guilds that do their best work after midnight.',
+    description: 'For crews that do their best work after midnight.',
     rarity: 'rare',
     price: 300,
     featured: true,
@@ -861,7 +861,7 @@ export const CATALOG: readonly CatalogItem[] = [
     id: 'emb_late_orbit',
     kind: 'emblem',
     name: 'Late Orbit',
-    description: 'For the guild that shows up eventually, and in style.',
+    description: 'For the crew that shows up eventually, and in style.',
     rarity: 'rare',
     price: 300,
     art: px({ k: INK, s: SKY, u: BLUE, y: YELLOW }, [

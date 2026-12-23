@@ -62,7 +62,7 @@ function Edit({ guild, full, onClose, onSaved }: { readonly guild: platform.Guil
           void save();
         }}
       >
-        <h2>Edit guild</h2>
+        <h2>Edit crew</h2>
         <GuildFields draft={draft} onChange={setDraft} full={full} level={guild.progression.level} />
         {full ? (
           <fieldset className="ac-picker">
@@ -101,7 +101,7 @@ function InviteFriends({ guild, act, busy }: { readonly guild: platform.GuildDet
         <p className="ac-hint">Loading…</p>
       ) : open.length === 0 ? (
         <p className="ac-hint">
-          You can invite players on your friends list, and players looking for a guild. <Link href="/friends">Find more friends</Link>.
+          You can invite players on your friends list, and players looking for a crew. <Link href="/friends">Find more friends</Link>.
         </p>
       ) : (
         <ul className="ac-rows">
@@ -132,13 +132,13 @@ function Recruits({ guild, act, busy }: { readonly guild: platform.GuildDetail; 
   const list = loaded.data?.recruits ?? [];
   return (
     <details className="ac-fold">
-      <summary>Looking for a guild{list.length > 0 ? ` (${list.length})` : ''}</summary>
+      <summary>Looking for a crew{list.length > 0 ? ` (${list.length})` : ''}</summary>
       {loaded.data === undefined ? (
         <p className="ac-hint">Loading…</p>
       ) : loaded.data === null ? (
         <Notice tone="bad">{loaded.error}</Notice>
       ) : list.length === 0 ? (
-        <p className="ac-hint">Nobody at your school is looking for a guild right now. Players who turn it on show up here.</p>
+        <p className="ac-hint">Nobody at your school is looking for a crew right now. Players who turn it on show up here.</p>
       ) : (
         <ul className="ac-rows">
           {list.map((r) => (
@@ -158,7 +158,7 @@ function Recruits({ guild, act, busy }: { readonly guild: platform.GuildDetail; 
           ))}
         </ul>
       )}
-      {list.length > 0 && loaded.data ? <p className="ac-hint">{overlapHint(loaded.data.lookbackDays)} They turned on “looking for a guild” and can turn it off any time.</p> : null}
+      {list.length > 0 && loaded.data ? <p className="ac-hint">{overlapHint(loaded.data.lookbackDays)} They turned on “looking for a crew” and can turn it off any time.</p> : null}
     </details>
   );
 }
@@ -181,13 +181,13 @@ export default function GuildPage(): ReactElement {
   if (player && loaded.status === 404) {
     return (
       <div className="ac-room" style={{ '--room': '#0fa697', '--room-ink': '#0b0d1c' } as CSSProperties}>
-        <title>Guild not found · Afterclass</title>
+        <title>Crew not found · Afterclass</title>
         <Empty
           icon="banner"
-          title="No guild at this address"
+          title="No crew at this address"
           action={
             <Link className="ac-btn" href="/guilds">
-              See every guild
+              See every crew
             </Link>
           }
         >
@@ -208,9 +208,9 @@ export default function GuildPage(): ReactElement {
 
   function leave(): void {
     ask({
-      title: 'Leave this guild?',
-      body: 'Your points this week stop counting for it. You can join another guild straight away.',
-      action: 'Leave guild',
+      title: 'Leave this crew?',
+      body: 'Your points this week stop counting for it. You can join another crew straight away.',
+      action: 'Leave crew',
       tone: 'bad',
       run: async () => {
         const res = await act('leave', 'POST', '/api/v1/guilds/leave');
@@ -222,9 +222,9 @@ export default function GuildPage(): ReactElement {
     ask({
       title: `Disband ${name}?`,
       body: alone
-        ? 'The guild closes and its tag is freed. This cannot be undone.'
-        : 'Every member is removed and the tag is freed. This cannot be undone. To leave without closing it, hand the guild to a member first.',
-      action: 'Disband guild',
+        ? 'The crew closes and its tag is freed. This cannot be undone.'
+        : 'Every member is removed and the tag is freed. This cannot be undone. To leave without closing it, hand the crew to a member first.',
+      action: 'Disband crew',
       tone: 'bad',
       run: async () => {
         const res = await act('disband', 'DELETE', base);
@@ -262,14 +262,14 @@ export default function GuildPage(): ReactElement {
                         <Sprite name={role === 'owner' ? 'crown' : role === 'officer' ? 'shield' : 'check'} size={14} /> {ROLE[role]}
                       </span>
                       <Menu label={guild.name}>
-                        {guildCan(role, guild.permissions, 'edit') ? <MenuItem onClick={() => setEditing(true)}>Edit guild</MenuItem> : null}
+                        {guildCan(role, guild.permissions, 'edit') ? <MenuItem onClick={() => setEditing(true)}>Edit crew</MenuItem> : null}
                         {role === 'owner' ? (
                           <MenuItem tone="bad" onClick={() => disband(guild.name, guild.members <= 1)}>
-                            Disband guild
+                            Disband crew
                           </MenuItem>
                         ) : (
                           <MenuItem tone="bad" onClick={leave}>
-                            Leave guild
+                            Leave crew
                           </MenuItem>
                         )}
                       </Menu>
@@ -277,7 +277,7 @@ export default function GuildPage(): ReactElement {
                   ) : (
                     <>
                       {guild.status !== 'active' ? null : guild.viewer.inAnotherGuild ? (
-                        <span className="ac-mark">You are in another guild</span>
+                        <span className="ac-mark">You are in another crew</span>
                       ) : guild.viewer.pending === 'invite' ? (
                         <>
                           <button type="button" className="ac-btn" disabled={busy !== null} onClick={() => void act('join', 'POST', `${base}/join`, undefined, `Welcome to ${guild.name}.`)}>
@@ -307,7 +307,7 @@ export default function GuildPage(): ReactElement {
                         </span>
                       )}
                       <Menu label={guild.name}>
-                        <MenuItem onClick={() => report('guild', guild.slug, guild.name)}>Report guild</MenuItem>
+                        <MenuItem onClick={() => report('guild', guild.slug, guild.name)}>Report crew</MenuItem>
                       </Menu>
                     </>
                   )}
@@ -317,12 +317,12 @@ export default function GuildPage(): ReactElement {
                 {guild.description ? <p className="ac-crest-bio">{guild.description}</p> : null}
                 <ul className="ac-facts">
                   <li>Started {new Date(guild.foundedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</li>
-                  {guild.viewer.inAnotherGuild && guild.viewer.pending === 'invite' ? <li>You are invited. Leave your guild to accept.</li> : null}
+                  {guild.viewer.inAnotherGuild && guild.viewer.pending === 'invite' ? <li>You are invited. Leave your crew to accept.</li> : null}
                 </ul>
               </div>
             </header>
 
-            {guild.status === 'suspended' ? <Notice tone="bad">A moderator suspended this guild. Only its members can see it, and it scores nothing until it is restored.</Notice> : null}
+            {guild.status === 'suspended' ? <Notice tone="bad">A moderator suspended this crew. Only its members can see it, and it scores nothing until it is restored.</Notice> : null}
 
             <section className="ac-section">
               <dl className="ac-stats ac-stats--wide">
@@ -347,7 +347,7 @@ export default function GuildPage(): ReactElement {
                 </div>
               </dl>
               <p className="ac-hint">
-                A guild’s week is its top {guild.scoring.top} scorers in {getGame(guild.scoring.gameId)?.name ?? 'the current game'}, up to {guild.scoring.memberCap} points each. A bigger guild
+                A crew’s week is its top {guild.scoring.top} scorers in {getGame(guild.scoring.gameId)?.name ?? 'the current game'}, up to {guild.scoring.memberCap} points each. A bigger guild
                 does not win by being bigger.
               </p>
             </section>
@@ -391,7 +391,7 @@ export default function GuildPage(): ReactElement {
                       <PlayerChip card={m.card} sub={m.role === 'member' ? `Joined ${timeAgo(m.joinedAt)}` : ROLE[m.role]} />
                       <span className="ac-row-end">
                         {capped && counts ? <span className="ac-tag">max</span> : null}
-                        <span className={counts ? 'ac-score' : 'ac-score ac-dim'} title={counts || m.weekScore === 0 ? 'Points for the guild this week' : `Outside the guild’s top ${guild.scoring.top} this week`}>
+                        <span className={counts ? 'ac-score' : 'ac-score ac-dim'} title={counts || m.weekScore === 0 ? 'Points for the crew this week' : `Outside the crew’s top ${guild.scoring.top} this week`}>
                           {Math.min(m.weekScore, guild.scoring.memberCap).toLocaleString('en-US')}
                         </span>
                         {manage || canRemove ? (
@@ -408,14 +408,14 @@ export default function GuildPage(): ReactElement {
                                 <MenuItem
                                   onClick={() =>
                                     ask({
-                                      title: `Hand the guild to @${handle}?`,
+                                      title: `Hand the crew to @${handle}?`,
                                       body: 'They become the owner. You stay on as an officer, and only they can hand it back.',
-                                      action: 'Hand over the guild',
-                                      run: () => act('transfer', 'POST', `${base}/transfer`, { handle }, `@${handle} owns the guild now.`),
+                                      action: 'Hand over the crew',
+                                      run: () => act('transfer', 'POST', `${base}/transfer`, { handle }, `@${handle} owns the crew now.`),
                                     })
                                   }
                                 >
-                                  Hand over the guild
+                                  Hand over the crew
                                 </MenuItem>
                               </>
                             ) : null}
@@ -426,13 +426,13 @@ export default function GuildPage(): ReactElement {
                                   ask({
                                     title: `Remove @${handle}?`,
                                     body: 'They leave the roster and are told. They can ask to join again.',
-                                    action: 'Remove from guild',
+                                    action: 'Remove from crew',
                                     tone: 'bad',
                                     run: () => act('kick:' + handle, 'DELETE', `${base}/members/${seg(handle)}`, undefined, `@${handle} removed.`),
                                   })
                                 }
                               >
-                                Remove from guild
+                                Remove from crew
                               </MenuItem>
                             ) : null}
                           </Menu>
@@ -444,7 +444,7 @@ export default function GuildPage(): ReactElement {
                   );
                 })}
               </ul>
-              <p className="ac-hint">Each number is what that player adds to the guild this week.</p>
+              <p className="ac-hint">Each number is what that player adds to the crew this week.</p>
               {guild.invites ? <InviteFriends guild={guild} act={act} busy={busy} /> : null}
               {guild.invites && guild.members < guild.capacity ? <Recruits guild={guild} act={act} busy={busy} /> : null}
               {guild.invites && guild.invites.length > 0 ? (
@@ -490,7 +490,7 @@ export default function GuildPage(): ReactElement {
                       <span className="ac-player-text">
                         <span className="ac-player-name">{title}</span>
                         <span className="ac-player-sub">
-                          {t.kind === 'event' ? new Date(t.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Guild board'}
+                          {t.kind === 'event' ? new Date(t.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Crew board'}
                         </span>
                       </span>
                     );
@@ -513,7 +513,7 @@ export default function GuildPage(): ReactElement {
 
             {guild.log && guild.log.length > 0 ? (
               <details className="ac-fold">
-                <summary>Guild log</summary>
+                <summary>Crew log</summary>
                 <ul className="ac-log">
                   {guild.log.map((entry, index) => (
                     <li key={`${entry.at}:${index}`}>

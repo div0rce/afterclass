@@ -83,7 +83,7 @@ export function makePairingRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const on = body(request)['on'];
       if (typeof on !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say on or off.');
-      if (on && (await repo.guilds.membership(account.tenantId, account.userId))) return fail(reply, request, 409, 'CONFLICT', 'You are in a guild already.');
+      if (on && (await repo.guilds.membership(account.tenantId, account.userId))) return fail(reply, request, 409, 'CONFLICT', 'You are in a crew already.');
       await repo.pairing.setSeeking(account.tenantId, account.userId, on, platform.now());
       noStore(reply);
       return reply.send(await seeking(account));
@@ -95,8 +95,8 @@ export function makePairingRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const g = await repo.guilds.bySlug(account.tenantId, param(request, 'slug'));
       const mine = await repo.guilds.membership(account.tenantId, account.userId);
-      if (!g || g.status !== 'active' || mine?.guildId !== g.id) return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
-      if (!contracts.guildCan(mine.role as contracts.GuildRole, permissionsOf(g.permissions), 'invite')) return fail(reply, request, 403, 'FORBIDDEN', 'You cannot invite players to this guild.');
+      if (!g || g.status !== 'active' || mine?.guildId !== g.id) return fail(reply, request, 404, 'NOT_FOUND', 'No such crew.');
+      if (!contracts.guildCan(mine.role as contracts.GuildRole, permissionsOf(g.permissions), 'invite')) return fail(reply, request, 403, 'FORBIDDEN', 'You cannot invite players to this crew.');
       const lookbackDays = contracts.PAIRING_LOOKBACK_DAYS;
       noStore(reply);
       if (g.members >= rewards.guild.maxMembers) return reply.send({ recruits: [], lookbackDays } satisfies contracts.GuildRecruitsResponse);

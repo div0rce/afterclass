@@ -19,7 +19,7 @@ export const ROOMS = {
   locker: { href: '/locker', label: 'Locker', icon: 'chest', color: '#51e9f4', ink: INK },
   scores: { href: '/scores', label: 'Scores', icon: 'trophy', color: '#2743ff', ink: '#fff' },
   friends: { href: '/friends', label: 'Friends', icon: 'heart', color: '#ff4d8f', ink: INK },
-  guilds: { href: '/guilds', label: 'Guilds', icon: 'banner', color: '#0fa697', ink: INK },
+  guilds: { href: '/guilds', label: 'Crews', icon: 'banner', color: '#0fa697', ink: INK },
   events: { href: '/events', label: 'Events', icon: 'flag', color: '#ff7a1a', ink: INK },
   drop: { href: '/d', label: 'Drop', icon: 'flag', color: '#ff9d4d', ink: INK },
   daily: { href: '/daily', label: 'Daily', icon: 'clock', color: '#7cf29a', ink: INK },

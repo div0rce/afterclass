@@ -55,7 +55,7 @@ export function friendRequest(): TextDraft {
 /** "ana invited you to Night Owls on Afterclass." A guild name a text cannot carry is left out. */
 export function guildInvite(guild: string): TextDraft {
   const name = plain(guild, 31);
-  return { category: 'social', kind: 'guild_invite', body: `{who} invited you to ${name ?? 'a guild'} on Afterclass.`, path: '/guilds' };
+  return { category: 'social', kind: 'guild_invite', body: `{who} invited you to ${name ?? 'a crew'} on Afterclass.`, path: '/guilds' };
 }
 
 /** "New on Afterclass: OUTBREAK. Don't get infected." The promotional one: it needs the `release` switch. */

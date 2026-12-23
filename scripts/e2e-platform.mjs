@@ -8,7 +8,8 @@
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
-//   a whole daily game played by a visitor with no account (when the daily game is on for the run)
+//   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
+//   the daily game is on for the run), counted as a game begun from a share
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -279,12 +280,12 @@ try {
 
   // ---- Guilds: start one, invite a friend, its Progress -------------------------------------------------
   await go(page, `${WEB}/guilds`);
-  await page.getByRole('button', { name: 'Start a guild' }).first().click();
+  await page.getByRole('button', { name: 'Start a crew' }).first().click();
   const sheet = page.locator('dialog[open]');
   await sheet.getByLabel('Name').fill(`Night ${run}`);
   await sheet.getByLabel('Tag').fill(run.slice(-5).toUpperCase());
   await shots(page, 'guild-new');
-  await sheet.getByRole('button', { name: 'Start the guild' }).click();
+  await sheet.getByRole('button', { name: 'Start the crew' }).click();
   await page.waitForURL(/\/guilds\/[^/]+$/);
   const guildUrl = page.url();
   check('a guild starts and opens its page', true, guildUrl);
@@ -298,7 +299,7 @@ try {
   check('Progress shows the weekly challenge and the streak', progressText.includes('challenge') && /Streak/.test(progressText));
   await shots(page, 'guild');
   await page.locator('.ac-crest-actions .ac-more').click();
-  await page.getByRole('button', { name: 'Edit guild' }).click();
+  await page.getByRole('button', { name: 'Edit crew' }).click();
   await page.getByRole('button', { name: 'Design the emblem' }).click();
   const locked = await page.locator('dialog[open] .ac-pick--locked .ac-pick-lock').allInnerTexts();
   check('locked emblem colors show the level that unlocks them', locked.length > 0 && locked.every((l) => /^L\d+$/.test(l.trim())), locked.join(' '));
@@ -453,7 +454,7 @@ try {
   // ---- The staff desk and its rooms ------------------------------------------------------------------------
   await go(staff, `${WEB}/admin`);
   const doors = await staff.locator('.ad-door').allInnerTexts();
-  check('the desk has its rooms, Guilds and the Quad rules door among them', doors.some((d) => d.includes('Guilds')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
+  check('the desk has its rooms, Crews and the Quad rules door among them', doors.some((d) => d.includes('Crews')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
   await shots(staff, 'desk');
   for (const room of ['reports', 'guilds', 'events', 'tickets', 'scores', 'schools', 'texts', 'activity']) {
     await go(staff, `${WEB}/admin/${room}`);
@@ -510,11 +511,17 @@ try {
     const guest = await guestContext.newPage();
     guest.on('pageerror', (err) => errors.push(String(err)));
     guest.setDefaultTimeout(10000);
-    await go(guest, `${WEB}/daily?campus=rutgers`);
+    // The visitor arrives by the link a shared result carries.
+    const fromShare = async () => Number((await sql("SELECT coalesce(sum(n), 0)::int AS n FROM daily_counters WHERE metric = 'daily_source' AND key = 'daily/share' AND tenant_id = $1", [TENANT]))[0].n);
+    const sharedBefore = await fromShare();
+    await go(guest, `${WEB}/daily?campus=rutgers&utm_source=daily&utm_medium=share`);
     await guest.getByRole('button', { name: 'Start' }).waitFor();
+    check('the campaign tags are taken off the address once the arrival is counted', (await until(() => guest.url(), (u) => !u.includes('utm_'))).endsWith('/daily?campus=rutgers'), guest.url());
     check('the daily game opens on its artwork, with one main heading', (await guest.locator('.daily-scene').count()) === 1 && (await guest.locator('h1').count()) === 1);
     await shots(guest, 'daily-start');
     await guest.getByRole('button', { name: 'Start' }).click();
+    await guest.getByLabel('Prompt 1 of 5').waitFor();
+    check('a game begun from a shared result is counted as one, once', (await until(fromShare, (n) => n === sharedBefore + 1)) === sharedBefore + 1);
     for (let i = 1; i <= 5; i += 1) {
       await guest.getByLabel(`Prompt ${i} of 5`).waitFor();
       if (i === 1) await shots(guest, 'daily-prompt');

@@ -12,7 +12,7 @@ export const KIND_LABEL: Readonly<Record<art.ItemKind, string>> = {
   banner: 'Banner',
   title: 'Title',
   collectible: 'Collectible',
-  emblem: 'Guild emblem',
+  emblem: 'Crew emblem',
   reticle: 'Quad reticle',
   furniture: 'Furniture',
   wall: 'Wall piece',
@@ -79,7 +79,7 @@ export function BigCard({ card, banner, caption }: { readonly card: platform.Pla
         <div className="wr-card-text">
           <strong>
             {card.displayName ?? `@${card.handle}`}
-            {card.guildTag ? <span className="ac-tag" title={`Guild tag: ${card.guildTag}`}>{card.guildTag}</span> : null}
+            {card.guildTag ? <span className="ac-tag" title={`Crew tag: ${card.guildTag}`}>{card.guildTag}</span> : null}
           </strong>
           {card.displayName ? <span className="ac-dim">@{card.handle}</span> : null}
           {card.title ? <span className="ac-title">{card.title}</span> : null}

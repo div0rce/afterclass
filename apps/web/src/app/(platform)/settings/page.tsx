@@ -105,7 +105,7 @@ function Privacy({ player }: { readonly player: Player }): ReactElement {
         value={privacy.profileVisibility}
         onChange={(profileVisibility) => void save({ privacy: { profileVisibility } })}
         options={[
-          { value: 'public', label: 'Everyone at your university', detail: 'Your stats, achievements and guild are visible.' },
+          { value: 'public', label: 'Everyone at your university', detail: 'Your stats, achievements and crew are visible.' },
           { value: 'friends', label: 'Friends only', detail: 'Everyone else sees just your name and avatar.' },
           { value: 'private', label: 'Only you', detail: 'Even friends see just your name and avatar.' },
         ]}
