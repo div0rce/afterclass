@@ -94,7 +94,7 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
         </div>
         <div className="ac-stack">
           {children}
-          <p className="ac-dim">Your username, tickets, friends and guild come with you into every one of them.</p>
+          <p className="ac-dim">Your username, tickets, friends and crew come with you into every one of them.</p>
         </div>
       </div>
     </Room>

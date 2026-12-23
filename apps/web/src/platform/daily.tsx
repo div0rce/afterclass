@@ -261,7 +261,7 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
 const SCOPES: ReadonlyArray<{ readonly value: daily.DailyBoardScope; readonly label: string }> = [
   { value: 'campus', label: 'Campus' },
   { value: 'friends', label: 'Friends' },
-  { value: 'crew', label: 'My guild' },
+  { value: 'crew', label: 'My crew' },
 ];
 
 function Yesterday(): ReactElement | null {
@@ -309,7 +309,7 @@ function Yesterday(): ReactElement | null {
             ))}
           </ol>
         ) : board.data ? (
-          <p className="daily-small">{scope === 'campus' ? 'Nobody is on this board yet.' : scope === 'friends' ? 'None of your friends played that day.' : 'Nobody in your guild played that day.'}</p>
+          <p className="daily-small">{scope === 'campus' ? 'Nobody is on this board yet.' : scope === 'friends' ? 'None of your friends played that day.' : 'Nobody in your crew played that day.'}</p>
         ) : null}
       </Section>
     </>
