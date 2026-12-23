@@ -14,11 +14,12 @@ import { Card, NIGHT } from './feed-card';
 import { useMatch } from './feed-match';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Sprite } from './pixels';
+import { Sponsored } from './feed-sponsor';
 import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', sponsor: 'feed' };
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -247,6 +248,7 @@ export function Mix({ quadUrl, saidLine, renderNews }: {
     <>
       {shown.map((card) => {
         const onLess = (): void => less(card);
+        if (card.kind === 'sponsor') return <Sponsored key={card.id} card={card} />;
         if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} onPlayed={() => setPlayed((have) => new Set(have).add(card.id))} />;
         if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} line={saidLine(card.said)} />;
         if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} {...parts} />);

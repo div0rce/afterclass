@@ -6,6 +6,7 @@ import type { platform } from '@quad/core';
 import type { Payments } from '../platform/platform.js';
 import { signForTest, type StripeCheckout, type StripeClient, type StripePrice, type StripeSubscription } from '../platform/stripe.js';
 import { PLATFORM_HOST, call, makeWorld, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { FakeInvoices } from './fake-invoices.js';
 
 useGameHost();
 
@@ -13,7 +14,7 @@ const SECRET = 'whsec_test_only_not_a_real_secret';
 const NOW = '2026-12-20T15:00:00.000Z';
 const DAY = 24 * 3600_000;
 
-class FakeStripe implements StripeClient {
+class FakeStripe extends FakeInvoices implements StripeClient {
   readonly subs = new Map<string, StripeSubscription>();
   async createCheckout(): Promise<{ url: string }> {
     return { url: 'https://checkout.stripe.com/c/pay/cs_test_1' };

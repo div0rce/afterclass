@@ -89,6 +89,8 @@ export interface StaffDropRow {
   readonly endsAt: string;
   readonly item: { readonly id: string; readonly name: string };
   readonly placementId: string | null;
+  /** The shop whose counter it sits on, when it is a sponsor's drop (docs/SPONSORS.md §13). */
+  readonly shop: { readonly id: string; readonly name: string } | null;
   readonly claimed: number;
 }
 
@@ -96,6 +98,8 @@ export interface StaffDropRow {
 export interface StaffDropsResponse {
   readonly drops: readonly StaffDropRow[];
   readonly items: readonly DropItem[];
+  /** The sponsors on record, so a drop at a shop can be counted for that shop. */
+  readonly shops: readonly { readonly id: string; readonly name: string }[];
 }
 
 /**
@@ -118,4 +122,5 @@ export interface NewDropCommand {
   readonly startsAt: string;
   readonly endsAt: string;
   readonly placementId?: string;
+  readonly sponsorId?: string;
 }

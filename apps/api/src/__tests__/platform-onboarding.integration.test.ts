@@ -14,7 +14,14 @@ beforeEach(async () => {
   // No text provider here, so no phone is asked for; the phone rule has its own test below.
   world = await makeWorld({ texts: 'not_configured' });
   ana = await signIn(world, 'ana');
+  await answer(ana);
 });
+
+/** The class step (graduation year and the age answer), which first run cannot end without; its own rules are in platform-details. */
+async function answer(p: Player): Promise<void> {
+  const res = await call(world, p, 'PATCH', '/api/v1/account', { graduationYear: new Date().getUTCFullYear() + 1, adult: true });
+  expect(res.status, res.raw).toBe(200);
+}
 afterAll(async () => {
   await world?.app.close();
   await prisma.$disconnect();
@@ -75,7 +82,7 @@ describe('first run', () => {
   it('offers the free avatars and equips the one chosen, and nothing else', async () => {
     const onboarding = () => call<platform.OnboardingResponse>(world, ana, 'GET', '/api/v1/account/onboarding');
     const pick = (itemId: unknown) => call(world, ana, 'POST', '/api/v1/account/onboarding/avatar', { itemId });
-    expect((await onboarding()).body).toEqual({ reward: 150, starters: [] }); // an empty catalog is not an error
+    expect((await onboarding()).body).toEqual({ reward: 150, starters: [], years: expect.any(Array) }); // an empty catalog is not an error
 
     const art = { type: 'pixels', palette: ['#f7f4ea'], rows: ['0.', '.0'] };
     await platformRepo.economy.syncCatalog([
@@ -102,6 +109,7 @@ describe('first run', () => {
     await world.app.close();
     world = await makeWorld();
     const ben = await signIn(world, 'ben');
+    await answer(ben);
     const refused = await complete(ben);
     expect(refused.status).toBe(409);
     expect((await account(ben)).onboarded).toBe(false);
@@ -133,6 +141,7 @@ describe('a tutorial', () => {
     expect((await tutorial(ana)).body.completed).toBe(true);
 
     const ben = await signIn(world, 'ben');
+    await answer(ben);
     const together = await Promise.all([0, 1, 2, 3, 4].map(() => finish(ben, { version: 1 })));
     expect(together.every((r) => r.status === 200)).toBe(true);
     expect(together.reduce((sum, r) => sum + r.body.granted, 0)).toBe(50);

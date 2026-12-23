@@ -11,6 +11,7 @@ import type { FeedEventRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { addedCard, fitStored, storedCards, type StoredInput } from './feed-stored.js';
 import { dailyOpen, type DailyGame } from './daily.js';
+import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
 import { body, fail, noStore, query, requireAccount, toCard } from './http.js';
 import { campusZone } from './streaks.js';
 
@@ -215,8 +216,14 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       if (userId === null || !(await repo.accounts.isSynthetic(userId))) {
         await repo.growth.count(contracts.localDay(now, campusZone(tenantId)), tenantId, FEED_METRIC, 'opened').catch((err: unknown) => platform.warn('a feed counter failed', err));
       }
+      // The catch-up's sponsor slot (§11): outside the cards and their cap, only for a signed-in reader, and
+      // only when the catch-up is long enough to have a fourth slot.
+      const sponsored = account && rules.catchUpPlace(out.length) !== null ? await sponsoredFor(platform, account, rules.CATCH_UP_SPOT, await sponsorDay(platform, account, now), now) : null;
       noStore(reply);
-      return reply.send({ cards: out, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null, tailor: prefs ? prefs.tailor : null } satisfies rules.FeedResponse);
+      return reply.send({
+        cards: out, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null, tailor: prefs ? prefs.tailor : null,
+        ...(sponsored ? { sponsored } : {}),
+      } satisfies rules.FeedResponse);
     });
 
     // The reader reached "You're caught up": the next catch-up starts here.

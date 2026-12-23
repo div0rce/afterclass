@@ -112,6 +112,10 @@ async function signIn(browser, handle, named) {
       const verified = await context.request.post(`${WEB}/api/v1/account/phone/verify`, { data: { code } });
       if (verified.status() >= 300) throw new Error(`phone code: ${verified.status()} ${await verified.text()}`);
     }
+    // First run asks for the class year and the age answer before it ends.
+    const offer = await (await context.request.get(`${WEB}/api/v1/account/onboarding`)).json();
+    const about = await context.request.patch(`${WEB}/api/v1/account`, { data: { graduationYear: offer.years[0], adult: true } });
+    if (about.status() !== 200) throw new Error(`class year: ${about.status()} ${await about.text()}`);
     const done = await context.request.post(`${WEB}/api/v1/account/onboarding/complete`, { data: {} });
     if (done.status() !== 200) throw new Error(`first run: ${done.status()} ${await done.text()}`);
   }
@@ -222,6 +226,16 @@ try {
       await fits(page, `/start: ${heading.trim()}`);
       // The phone step cannot be skipped and needs a texted code; the platform suite walks past it.
       if (heading.trim() === 'Verify your phone' || heading.trim() === 'Bring friends?') break;
+      if (heading.trim() === 'Pick your class') {
+        await page.locator('.st-class-go').click();
+        await page.locator('.st-step .ac-notice').waitFor();
+        await fits(page, '/start: Pick your class (nothing picked)');
+        await page.locator('.st-later').click();
+        await fits(page, '/start: Pick your class (every year)');
+        await page.locator('.st-year').last().click();
+        await page.locator('.st-age-key').last().click();
+        await fits(page, '/start: Pick your class (answered)');
+      }
       await page.locator('.st-step').getByRole('button', { name: /Skip|Got it|Continue/ }).first().click();
     }
     check('first run was walked past the name', seen.length >= 3, seen.join(' > '));
