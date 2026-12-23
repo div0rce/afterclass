@@ -133,12 +133,11 @@ export function DropRoom(): ReactElement {
     let active = true;
     const came = arrival(window.location.search);
     const path = `/d/${encodeURIComponent(code)}`;
-    if (!came.tap) {
-      setHold(came.hold);
-      return undefined;
-    }
-    void api<{ hold: string }>('POST', `/api/v1/drops/${encodeURIComponent(code)}/tap`, came.tap).then((res) => {
+    const tapped = came.tap ? api<{ hold: string }>('POST', `/api/v1/drops/${encodeURIComponent(code)}/tap`, came.tap) : Promise.resolve(null);
+    void tapped.then((res) => {
       if (!active) return;
+      // Arrived with no proof: the hold from before, if the address has one.
+      if (!res) return setHold(came.hold);
       // The proof is spent either way, so it leaves the address: a reload or a shared link never sends it twice.
       window.history.replaceState(null, '', res.ok && res.data ? `${path}?h=${res.data.hold}` : path);
       if (!res.ok) setNote(res.message);

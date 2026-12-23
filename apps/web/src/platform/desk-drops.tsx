@@ -91,27 +91,32 @@ function Rotating({ drop, origin, onClose }: { readonly drop: drops.StaffDropRow
   const [code, setCode] = useState<drops.RotatingCode | null>(null);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
-  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let active = true;
-    void api<drops.RotatingCode>('GET', `/api/v1/staff/drops/${seg(drop.id)}/rotating`).then((res) => {
-      if (!active) return;
-      setError(res.ok ? '' : res.message);
-      setCode(res.ok ? res.data : null);
-    });
+    // When the code on screen turns, and whether the next one is already on its way.
+    let nextAt = 0;
+    let asking = false;
+    const tick = (): void => {
+      setNow(Date.now());
+      if (asking || Date.now() < nextAt) return;
+      asking = true;
+      void api<drops.RotatingCode>('GET', `/api/v1/staff/drops/${seg(drop.id)}/rotating`).then((res) => {
+        asking = false;
+        if (!active) return;
+        setError(res.ok ? '' : res.message);
+        setCode(res.ok ? res.data : null);
+        // A refusal is asked again in a few seconds, not on every tick.
+        nextAt = res.ok && res.data ? Date.parse(res.data.nextAt) : Date.now() + 5000;
+      });
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
-  }, [drop.id, turn]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(timer);
-  }, []);
+  }, [drop.id]);
   const left = code ? secondsLeft(code.nextAt, now) : 0;
-  // The code has turned: ask for the next one, once.
-  useEffect(() => {
-    if (code && left === 0) setTurn((t) => t + 1);
-  }, [code, left]);
   return (
     <div className="dd-rotating" role="dialog" aria-modal="true" aria-label={`The code for ${drop.name}`}>
       <p className="dd-rotating-name">{drop.name}</p>
