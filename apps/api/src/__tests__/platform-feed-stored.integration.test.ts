@@ -78,6 +78,9 @@ describe('stamps on the reader\'s wall', () => {
     expect((await card(ana, 'stamped'))?.count).toBe(62);
     await platformRepo.social.block(TENANT_ID, ana.userId, 'crowd_59', new Date(NOW)); // the oldest, outside the newest fifty
     expect((await card(ana, 'stamped'))?.count).toBe(61);
+    // A load-test account's stamp is no visit to tell the owner about.
+    await prisma.user.update({ where: { id: 'crowd_58' }, data: { isSynthetic: true } });
+    expect((await card(ana, 'stamped'))?.count).toBe(60);
 
     const feedNow = await call<feed.FeedResponse>(world, ana, 'GET', '/api/v1/feed');
     expect((await call(world, ana, 'POST', '/api/v1/feed/seen', { until: feedNow.body.until })).status).toBeLessThan(300);
