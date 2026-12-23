@@ -107,10 +107,10 @@ function foldKey(e: FeedEvent, closeness: Closeness): string {
 /**
  * The catch-up: the events a reader may see, folded and ordered, `limit` cards at most. What happened
  * to the reader comes first whatever its age; the rest go by score. A folded card takes the score of
- * its freshest event. Ties go to the newer card, then to the id, so the same
+ * its freshest event. `silent` holds players who are counted and never named: a fold with nobody else in it is dropped before the cap. Ties go to the newer card, then to the id, so the same
  * events always give the same order.
  */
-export function catchUp(events: readonly FeedEvent[], reader: Reader, now: Date, limit: number = CATCH_UP_MAX - 1): Fold[] {
+export function catchUp(events: readonly FeedEvent[], reader: Reader, now: Date, limit: number = CATCH_UP_MAX - 1, silent: ReadonlySet<string> = new Set()): Fold[] {
   const groups = new Map<string, { kind: FeedKind; ref: string; closeness: Closeness; events: FeedEvent[] }>();
   for (const e of events) {
     if (!shownBy(e, now)) continue;
@@ -128,7 +128,18 @@ export function catchUp(events: readonly FeedEvent[], reader: Reader, now: Date,
   }
   const mine = (f: Fold): number => (f.closeness === 'you' ? 1 : 0);
   folds.sort((a, b) => mine(b) - mine(a) || b.score - a.score || b.at.getTime() - a.at.getTime() || ((a.events[0] as FeedEvent).id < (b.events[0] as FeedEvent).id ? -1 : 1));
-  return folds.slice(0, Math.max(0, limit));
+  // A fold that could name nobody makes no card, so it must not take a place from one that can.
+  return folds.filter((f) => foldPeople(f, reader.userId).some((id) => !silent.has(id))).slice(0, Math.max(0, limit));
+}
+
+/**
+ * The players a fold's card may name, newest first, each once: who did it, or for the reader's own
+ * quick matches the players they met. Players counted but never named (`silent`) are taken out by the caller.
+ */
+export function foldPeople(fold: Pick<Fold, 'kind' | 'closeness' | 'events'>, readerId: string | null): string[] {
+  const met = fold.kind === 'quick.won' && fold.closeness === 'you' && readerId !== null;
+  const ids = fold.events.map((e) => (met && e.actorId === readerId ? e.subjectId : e.actorId)).filter((id): id is string => id !== null);
+  return [...new Set(ids)];
 }
 
 // ---- What the API sends ----

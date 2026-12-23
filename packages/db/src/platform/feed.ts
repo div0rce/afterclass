@@ -12,6 +12,9 @@ export interface FeedEventRow {
   readonly ref: string;
   readonly round: number | null;
   readonly at: Date;
+  /** Set by `recent`: this person said they are under 18, so a card counts them and never names them. */
+  readonly actorMinor?: boolean;
+  readonly subjectMinor?: boolean;
 }
 
 export interface NewFeedEvent {
@@ -28,10 +31,15 @@ export interface NewFeedEvent {
  * A person an event may name: a real, active account with a handle that has not asked to be hidden
  * and has not said it is under 18 (docs/FEED.md "Who sees a name": counted, not named).
  */
-const nameable = (column: string): Prisma.Sql => Prisma.sql`EXISTS (
+const nameable = (column: string): Prisma.Sql => Prisma.sql`(${counted(column)} AND NOT ${minor(column)})`;
+
+/** A person an event may count: a real, active account with a handle that has not asked to be hidden. Under 18 or not. */
+const counted = (column: string): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM "User" u WHERE u.id = ${Prisma.raw(column)} AND NOT u."isSynthetic" AND u.status = 'active' AND u."publicHandle" IS NOT NULL
-    AND u."minorSaidAt" IS NULL
     AND NOT EXISTS (SELECT 1 FROM feed_prefs p WHERE p.user_id = u.id AND p.hidden))`;
+
+/** A person who said they are under 18. */
+const minor = (column: string): Prisma.Sql => Prisma.sql`EXISTS (SELECT 1 FROM "User" m WHERE m.id = ${Prisma.raw(column)} AND m."minorSaidAt" IS NOT NULL)`;
 
 /** A staff note as stored. */
 export interface FeedNoteRow {
@@ -89,7 +97,8 @@ export function feed(db: Db) {
 
   /**
    * A campus's events that became visible in (since, until], newest first, that `readerId` may see. `limit` bounds the
-   * read; the catch-up folds and ranks what comes back.
+   * read; the catch-up folds and ranks what comes back. A player who said they are under 18 is in the rows that count
+   * players (finished the five, found a drop, won a quick match) with their flag set, and in no knockout.
    */
   function recent(input: { tenantId: string; since: Date; until: Date; readerId: string | null; limit: number; dropDelayMs?: number }): Promise<FeedEventRow[]> {
     const { tenantId, since, until, readerId, limit } = input;
@@ -102,11 +111,14 @@ export function feed(db: Db) {
           WHERE (b.blocker_user_id = ${readerId} AND b.blocked_user_id IN (e.actor_user_id, e.subject_user_id))
              OR (b.blocked_user_id = ${readerId} AND b.blocker_user_id IN (e.actor_user_id, e.subject_user_id)))`;
     return db.$queryRaw<FeedEventRow[]>`
-      SELECT e.id, e.kind, e.actor_user_id AS "actorUserId", e.subject_user_id AS "subjectUserId", e.ref, e.round, e.at
+      SELECT e.id, e.kind, e.actor_user_id AS "actorUserId", e.subject_user_id AS "subjectUserId", e.ref, e.round, e.at,
+        ${minor('e.actor_user_id')} AS "actorMinor", (e.subject_user_id IS NOT NULL AND ${minor('e.subject_user_id')}) AS "subjectMinor"
       FROM feed_events e
       WHERE e.tenant_id = ${tenantId} AND ${visible} > ${since} AND ${visible} <= ${until}
-        AND ${nameable('e.actor_user_id')}
-        AND (e.subject_user_id IS NULL OR ${nameable('e.subject_user_id')})
+        AND ${counted('e.actor_user_id')}
+        AND (e.subject_user_id IS NULL OR ${counted('e.subject_user_id')})
+        -- A knockout is a card about two named players: with either under 18 there is nothing to count.
+        AND (e.kind <> 'knockout.rps' OR NOT (${minor('e.actor_user_id')} OR (e.subject_user_id IS NOT NULL AND ${minor('e.subject_user_id')})))
         AND ${unblocked}
       ORDER BY e.at DESC, e.id ASC
       LIMIT ${limit}`;

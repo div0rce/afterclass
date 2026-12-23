@@ -78,7 +78,7 @@ An `added` or `shared` card about a day older than yesterday carries that date a
 
 1. **A player who turned on "Hide me from the feed".** The switch is in Settings. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
 2. **Anyone the reader has a block with**, in either direction. Nobody else's feed changes.
-3. **A player who said they are under 18** (first run or Settings, `PROFILES.md` §5a). They are counted as players everywhere else (boards rank them by handle, staff totals include them), but, like a hidden player, what they do makes no feed card and is in no card's count. Their stored quick-match hand is not served to another player.
+3. **A player who said they are under 18** (first run or Settings, `PROFILES.md` §5a). They are counted, not named: boards rank them by handle and staff totals include them, and on the feed they are in a card's count ("@ben and 1 more finished the daily five") and never among its names. A card that could name only them is not made, and a knockout, which names both players, is not made when either is under 18. Their stored quick-match hand is not served to another player.
 4. **Load-test accounts**, accounts that are not active, and accounts without a handle.
 5. **A deleted account.** Its events are deleted with it.
 
