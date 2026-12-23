@@ -4,6 +4,7 @@
 //   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
 //   first run (the phone step only where the server can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
+//   the room (a piece placed, a friend's stamp, a loft on loan, a shut door),
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
@@ -309,6 +310,81 @@ try {
   await staff.getByRole('button', { name: 'Accept invitation' }).click();
   const members = async () => { const d = await json(staffContext, `/api/v1/guilds/${guildUrl.split('/').pop()}`); return (d.guild ?? d).members; };
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
+
+  // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
+  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.waitForURL((url) => url.pathname === '/room');
+  await page.locator('.rm-view').waitFor();
+  const room = () => json(playerContext, '/api/v1/room');
+  const standing = async () => (await room()).standing?.length ?? 0;
+  const dock = (target, name) => target.locator('.rm-dock-key', { hasText: name });
+  check('a new room has its starter set standing and one piece to place', (await page.locator('.rm-piece').count()) === 4 && Number(await text(page.locator('.rm-count'))) >= 1);
+  const covers = await page.locator('.rm-game').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const under = document.elementFromPoint(window.innerWidth / 2, window.innerHeight - 4);
+    return { fills: box.left <= 0 && box.top <= 0 && box.right >= window.innerWidth && box.bottom >= window.innerHeight, own: el.contains(under) };
+  });
+  check('the room is the whole screen, over the bar and the tabs', covers.fills && covers.own, JSON.stringify(covers));
+  await shots(page, 'room');
+  // From the tray: the piece is carried, the tiles it fits on light up, a tap sets it down.
+  await dock(page, 'Pieces').click();
+  await page.locator('.rm-tray .rm-slot').first().click();
+  await page.locator('.rm-tile--lit').first().waitFor();
+  await shots(page, 'room-carrying');
+  await page.getByRole('button', { name: 'Put it here: floor, column 4, row 3' }).click();
+  check('a piece from the tray is set down where it was tapped', (await until(standing, (n) => n === 5)) === 5);
+  const set = (await room()).standing.find((s) => s.surface === 'floor' && s.x === 3 && s.y === 2);
+  check('on the tile that was tapped', Boolean(set), JSON.stringify((await room()).standing));
+  // A tap on a piece says where it came from, and puts it away.
+  await page.locator('.rm-card').waitFor();
+  check('a piece says the day it was got and how', /\d{4} · Came with the room/.test(await text(page.locator('.rm-card'))), await text(page.locator('.rm-card')));
+  await page.getByRole('button', { name: 'Put away' }).click();
+  check('a piece is put away without being lost', (await until(standing, (n) => n === 4)) === 4);
+  // From a tile: tap where it should go, then pick it.
+  await page.getByRole('button', { name: 'Empty tile, column 7, row 4' }).click();
+  await page.locator('.rm-tile[data-aimed]').waitFor();
+  await page.locator('.rm-tray .rm-slot').first().click();
+  check('a tile tapped first takes the piece picked for it', (await until(async () => (await room()).standing?.some((s) => s.surface === 'floor' && s.x === 6 && s.y === 3), Boolean)) === true);
+
+  await go(staff, `${WEB}/room/${me}`);
+  await staff.locator('.rm-view').waitFor();
+  check('a friend is let in and sees the same room', (await staff.locator('.rm-piece').count()) === 5);
+  check('a visitor gets no keys to change it', (await staff.locator('.rm-dock-key').count()) === 0 && (await staff.locator('.rm-tile').count()) === 0);
+  await staff.getByRole('button', { name: 'Stamp: star' }).click();
+  check('the friend leaves one stamp', (await until(async () => (await room()).stamps?.length ?? 0, (n) => n === 1)) === 1);
+  await staff.locator('.rm-sticker').waitFor();
+  check('and is not asked for another', (await staff.getByRole('button', { name: 'Stamp: heart' }).count()) === 0);
+  await shots(staff, 'room-visit');
+  await go(staff, `${WEB}/room`); // the friend moves in, so they have a door of their own
+  await staff.locator('.rm-view').waitFor();
+
+  await go(page, `${WEB}/room`);
+  await page.locator('.rm-view').waitFor();
+  check('the stamp is on the owner\'s wall', (await page.locator('.rm-sticker').count()) === 1);
+  const pane = page.locator('.rm-out-pane--friend');
+  check('a friend with an open door has a window in the building, and it leads to their room', (await pane.count()) >= 1 && (await pane.first().getAttribute('href'))?.startsWith('/room/') === true, String(await pane.count()));
+  await dock(page, 'Door').click();
+  check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
+  await page.getByRole('button', { name: 'Close' }).click();
+  await dock(page, 'Grow').click();
+  await page.getByRole('button', { name: /^Add a loft/ }).click();
+  const grown = await until(room, (r) => r.layout?.loft === true);
+  check('a loft is added at once, on a loan with nothing paid', grown.layout?.loft === true && grown.own?.loan?.paid === 0 && grown.own?.loan?.amount > 0, JSON.stringify(grown.own?.loan));
+  await page.locator('.rm-loan').waitFor();
+  await page.locator('.rm-deck').waitFor();
+  await shots(page, 'room-loft');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await dock(page, 'Door').click();
+  await page.getByRole('button', { name: 'Nobody' }).click();
+  check('the room can be shut to everyone', (await until(async () => (await room()).own?.entry, (e) => e === 'nobody')) === 'nobody');
+  const other = await browser.newContext({ viewport: SIZES.phone });
+  await signInQuietly(other, `rm${run}`);
+  const door = await other.newPage();
+  await go(door, `${WEB}/room/${me}`);
+  await door.locator('.rm-door').waitFor();
+  check('a shut room shows a door and nothing of the room', (await door.locator('.rm-view').count()) === 0);
+  await shots(door, 'room-shut');
+  await other.close();
 
   // ---- Scores and achievements --------------------------------------------------------------------------
   await go(page, `${WEB}/scores`);

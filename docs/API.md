@@ -409,6 +409,23 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | POST | `/api/v1/feed/sponsor/{id}/seen` | account | own served card | — | 204, adding one `sponsor_view` the first time. 120 a minute | 401,404,429 | `FEED` §11, `SPONSORS` §11 |
 | POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`) | 401,404,409,422,429 | `FEED` §7.6 |
 
+### 12.3e Afterclass: the room
+
+A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`ROOM.md`).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the windows round the room, `{card, lit}` (`ROOM` §2a) | 401,404,429 | `ROOM` §1, §4 |
+| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView`, or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
+| PUT | `/api/v1/room/placements/{itemId}` | account | own room | `{surface, x, y}` or `{auto: true}` | `{itemId, surface, x, y}` | 401,404 (not owned),409 (taken, no loft, no space, listed on the market),422,429 | `ROOM` §2, §5 |
+| DELETE | `/api/v1/room/placements/{itemId}` | account | own room | — | 204 | 401,404,429 | `ROOM` §5 |
+| POST | `/api/v1/room/clear` | account | own room | — | `{cleared}` | 401,404,429 | `ROOM` §5 |
+| PUT | `/api/v1/room/floor`, `/api/v1/room/wallpaper` | account | own room | `{itemId}` (null lifts it) | `{kind, itemId}` | 401,404 (not owned),422,429 | `ROOM` §2 |
+| PUT | `/api/v1/room/entry` | account | own room | `{entry}` (`friends`, `campus`, `nobody`) | `{entry}` | 401,404,422,429 | `ROOM` §7 |
+| POST | `/api/v1/room/loans` | account | own room | `{expansion}` (`loft`, then `nook`) | `RoomLoan` (201) | 401,404,409 (have it, a loan is open, loft first),422,429 | `ROOM` §6 |
+| POST | `/api/v1/rooms/{handle}/stamp` | account | a room the caller may enter | `{stamp}` | `{stamp}` (201) | 401,403 (may not come in),404,409 (own room, already stamped),422,429 | `ROOM` §8 |
+| DELETE | `/api/v1/room/stamps/{handle}` | account | own room | — | 204 | 401,404,429 | `ROOM` §8 |
+
 ### 12.4 Afterclass: workshop
 
 Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.

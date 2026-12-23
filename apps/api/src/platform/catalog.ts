@@ -8,6 +8,7 @@
 // to 900, legendary 1200 to 2000. A price of 0 is a free starter; null is earned only, never sold.
 import type { art } from '@quad/core';
 import type { CatalogItem } from '@quad/db';
+import { ROOM_CATALOG } from './catalog-room.js';
 
 /** Pixel art from a legend: each key is the character that paints its color, and '.' stays clear. */
 function px(legend: Readonly<Record<string, string>>, rows: readonly string[]): art.PixelArt {
@@ -1300,6 +1301,9 @@ export const CATALOG: readonly CatalogItem[] = [
     gameId: 'quad',
     art: { type: 'reticle', style: 'ring', color: RED },
   },
+
+  // ---- The room's shelf: furniture, wall pieces, floors and wallpapers (catalog-room.ts) -------------
+  ...ROOM_CATALOG,
 ];
 
 /**

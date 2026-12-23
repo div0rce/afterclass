@@ -48,6 +48,7 @@ model Tenant {
   feedShows  FeedShow[]
   feedCounts FeedCount[]
   quickPlays   QuickPlay[]
+  rooms        Room[]
   quickMatches QuickMatch[]
 }
 
@@ -130,6 +131,10 @@ model User {
   feedShows         FeedShow[]
   feedMutes         FeedMute[]
   quickPlays        QuickPlay[]
+  rooms             Room[]
+  roomStamps        RoomStamp[]
+  roomVisits        RoomVisit[]
+  roomLoans         RoomLoan[]
   quickChallenges   QuickMatch[]         @relation("quickChallenger")
   quickDefences     QuickMatch[]         @relation("quickDefender")
   releaseAlerts     ReleaseAlert[]
@@ -894,6 +899,7 @@ model InventoryItem {
   user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
   item     Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
   equipped EquippedItem[]
+  placed   RoomPlacement[]
 
   @@unique([userId, itemId])
   @@map("inventory_items")
@@ -2203,4 +2209,96 @@ model QuickMatch {
   @@index([defenderPlayId])
   @@index([at])
   @@map("quick_matches")
+}
+
+// The room (docs/ROOM.md): a player's dorm room for a term, who may come in, and what is laid on its
+// floor and wall. One row per player and term; the newest is the room they live in. Deleted with the
+// account.
+model Room {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  tenantId        String   @map("tenant_id")
+  term            String // a term label: "S27"
+  entry           String   @default("friends") // friends | campus | nobody
+  floorItemId     String?  @map("floor_item_id")
+  wallpaperItemId String?  @map("wallpaper_item_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  placements RoomPlacement[]
+  stamps     RoomStamp[]
+  visits     RoomVisit[]
+
+  @@unique([userId, term])
+  @@index([tenantId])
+  @@map("rooms")
+}
+
+// One piece standing in a room: which surface and which tile. The composite foreign key means only
+// something the player owns can stand there, and it leaves the room when it leaves the inventory.
+model RoomPlacement {
+  roomId   String   @map("room_id")
+  itemId   String   @map("item_id")
+  userId   String   @map("user_id")
+  surface  String // floor | wall | loft | board
+  x        Int
+  y        Int
+  placedAt DateTime @default(now()) @map("placed_at")
+
+  room  Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  owned InventoryItem @relation(fields: [userId, itemId], references: [userId, itemId], onDelete: Cascade)
+
+  @@id([roomId, itemId])
+  @@index([userId, itemId])
+  @@map("room_placements")
+}
+
+// A visitor's mark on a room: one per visitor and room, from a fixed set, no words. The owner can
+// take one down. Deleted with either account.
+model RoomStamp {
+  roomId        String   @map("room_id")
+  visitorUserId String   @map("visitor_user_id")
+  stamp         String
+  at            DateTime
+
+  room    Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  visitor User @relation(fields: [visitorUserId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, visitorUserId])
+  @@map("room_stamps")
+}
+
+// Who has been in a room: one row per visitor and room, with the first and the latest time. Only the
+// owner reads it. Deleted with either account.
+model RoomVisit {
+  roomId        String   @map("room_id")
+  visitorUserId String   @map("visitor_user_id")
+  firstAt       DateTime @map("first_at")
+  lastAt        DateTime @map("last_at")
+  visits        Int      @default(1)
+
+  room    Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  visitor User @relation(fields: [visitorUserId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, visitorUserId])
+  @@index([roomId, lastAt])
+  @@map("room_visits")
+}
+
+// An expansion of the room, taken as a loan (docs/ROOM.md §6): the room grows at once and half of
+// every ticket earned by playing pays it down. No interest, no date. One per player and expansion.
+model RoomLoan {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  expansion String // loft | nook
+  amount    Int
+  paid      Int       @default(0)
+  takenAt   DateTime  @map("taken_at")
+  paidAt    DateTime? @map("paid_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, expansion])
+  @@map("room_loans")
 }

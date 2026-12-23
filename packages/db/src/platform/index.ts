@@ -1,6 +1,6 @@
 // @quad/db — the Afterclass platform repository: everything shared by every game.
 // Game-specific storage (Quad's canvas, event log and projection) stays in `repositories/`.
-import type { daily as dailyRules } from '@quad/core';
+import type { daily as dailyRules, room as roomRules } from '@quad/core';
 import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
@@ -8,6 +8,7 @@ import { daily } from './daily.js';
 import { drops } from './drops.js';
 import { feed } from './feed.js';
 import { quick } from './quick.js';
+import { rooms } from './rooms.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -43,6 +44,7 @@ export function createPlatformRepository(db: Db) {
     drops: drops(db),
     feed: feed(db),
     quick: quick(db),
+    rooms: rooms(db),
     decisions: decisions(db),
     economy: economy(db),
     experiments: experiments(db),
@@ -109,3 +111,7 @@ export type {
 export type { DropRow, DropsRepository, NewDrop } from './drops.js';
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';
+export { layoutOf } from './rooms.js';
+/** Where a piece ended up, as the room's rule names a spot. */
+export type RoomSpot = roomRules.Spot;
+export type { RoomHolding, RoomLoanRow, RoomRow, RoomStanding, RoomsRepository, StarterSet } from './rooms.js';
