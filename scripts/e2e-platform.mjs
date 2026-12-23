@@ -368,6 +368,11 @@ try {
   check('a friend with an open door has a window in the building, and it leads to their room', (await pane.count()) >= 1 && (await pane.first().getAttribute('href'))?.startsWith('/room/') === true, String(await pane.count()));
   await dock(page, 'Door').click();
   check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
+  await page.getByRole('button', { name: 'Put mine up' }).click();
+  check('the room can be put up for room of the week', (await until(async () => (await room()).own?.showcase, (on) => on === true)) === true);
+  await shots(page, 'room-door');
+  await page.getByRole('button', { name: 'Mine is up for it' }).click();
+  check('and taken down again', (await until(async () => (await room()).own?.showcase, (on) => on === false)) === false);
   await page.getByRole('button', { name: 'Close' }).click();
   await dock(page, 'Grow').click();
   await page.getByRole('button', { name: /^Add a loft/ }).click();
