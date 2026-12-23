@@ -8,12 +8,13 @@ import { CATALOG } from '../platform/catalog.js';
 import type { Payments } from '../platform/platform.js';
 import { signForTest, StripeError, type StripeCheckout, type StripeClient, type StripePrice, type StripeSubscription } from '../platform/stripe.js';
 import { PLATFORM_HOST, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { FakeInvoices } from './fake-invoices.js';
 
 const SECRET = 'whsec_test_only_not_a_real_secret';
 const DAY = 24 * 3600 * 1000;
 const START = Date.parse('2026-12-18T15:00:00.000Z');
 
-class FakeStripe implements StripeClient {
+class FakeStripe extends FakeInvoices implements StripeClient {
   readonly subs = new Map<string, StripeSubscription>();
   readonly checkouts: Array<{ userId: string; customerId: string | null; priceId: string }> = [];
   readonly portals: string[] = [];

@@ -10,6 +10,7 @@ import { StripeError, subscriptionIdOf, verifySignature, type StripeClient, type
 import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
 import type { PlusReminder } from '@quad/db';
 import { handleStoreEvent, isStoreEvent, runStoreSweep } from './store.js';
+import { handleSponsorInvoiceEvent, isSponsorInvoiceEvent } from './sponsors.js';
 import type { MailMessage } from '../auth/mail.js';
 import { renderEmail } from '../auth/email-layout.js';
 import { moneyOpen } from './money-gates.js';
@@ -193,6 +194,16 @@ export function makePlusWebhookRoutes(platform: Platform): FastifyPluginAsync {
       const object = isRecord(event) && isRecord(event['data']) && isRecord(event['data']['object']) ? event['data']['object'] : null;
       if (!id || !type || !object) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Not an event.');
       if (!HANDLED(type)) return reply.send({ received: true });
+      // A shop's invoice (docs/SPONSORS.md §12): paid here is the only thing that lets its placements serve.
+      if (isSponsorInvoiceEvent(type, object)) {
+        try {
+          await handleSponsorInvoiceEvent(platform, { id, type, object }, now);
+        } catch (err) {
+          if (err instanceof StripeError) return fail(reply, request, 503, 'INTERNAL', 'Stripe did not answer; retry.');
+          throw err;
+        }
+        return reply.send({ received: true });
+      }
       // The store's one-time purchases, refunds and disputes (docs/PAYMENTS.md §11): same lock-and-record rules.
       if (isStoreEvent(type, object)) {
         try {

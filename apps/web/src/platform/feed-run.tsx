@@ -117,11 +117,18 @@ export function useAdvance(card: RefObject<HTMLElement | null>): { readonly go: 
       setGoing(false);
     };
     const arm = setTimeout(() => el.addEventListener('pointerdown', wait), 120);
+    // A reader who turns the reel themselves has taken over, even if they come straight back.
+    const reel = el.closest('.fd');
+    const left = (): void => {
+      if (!resting(el)) wait();
+    };
+    reel?.addEventListener('scroll', left, { passive: true });
     return () => {
       clearTimeout(arm);
       el.removeEventListener('pointerdown', wait);
+      reel?.removeEventListener('scroll', left);
     };
-  }, [going, card]);
+  }, [going, card, resting]);
   useEffect(() => () => clearTimeout(timer.current), []);
   return { go, going: going && auto };
 }

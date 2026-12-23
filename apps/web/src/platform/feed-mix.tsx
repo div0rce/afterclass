@@ -17,11 +17,12 @@ import { useMatch } from './feed-match';
 import { AdvanceLine, ReelSwitches, useAdvance, useReelRun } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Sprite } from './pixels';
+import { Sponsored } from './feed-sponsor';
 import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', sponsor: 'feed' };
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -119,10 +120,12 @@ function Slot({ card, room, word, scene, sceneRead = false, people, onLess, styl
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const seen = new IntersectionObserver((entries) => {
-      const on = entries.some((e) => e.isIntersecting);
+      // Half the card, not its top edge peeking under the card before it.
+      const on = entries.some((e) => e.isIntersecting && e.intersectionRatio >= 0.5);
       if (on && !c.since) {
         c.since = performance.now();
-        if (c.sent === 0) timer = setTimeout(send, 1000 - Math.min(1000, c.total) + 20);
+        // Until a showing has been told, the clock is set again each time the card comes back.
+        if (c.sent < 1000) timer = setTimeout(send, 1000 - Math.min(1000, c.total) + 20);
       } else if (!on && c.since) {
         c.total += performance.now() - c.since;
         c.since = 0;
@@ -174,12 +177,24 @@ function Slot({ card, room, word, scene, sceneRead = false, people, onLess, styl
   );
 }
 
+/** The way on for a played card when the reel is not moving by itself. */
+function NextKey({ show }: { readonly show: boolean }): ReactElement | null {
+  const { next } = useReelRun();
+  return show ? (
+    <button type="button" className="fd-key" onClick={next}>
+      Next
+    </button>
+  ) : null;
+}
+
 function MatchSlot({ card, onLess, onPlayed, tag }: { readonly card: feed.MatchMixCard; readonly onLess: () => void; readonly onPlayed: () => void; readonly tag?: string | undefined }): ReactElement {
   const ref = useRef<HTMLElement>(null);
   const { score } = useReelRun();
   const advance = useAdvance(ref);
+  const [thrown, setThrown] = useState(false);
   const match = useMatch(card, (result) => {
     report(card.id, { done: true });
+    setThrown(true);
     // A hand that waits has no result yet, so it neither carries a run on nor ends it.
     score(result.state !== 'played' || result.score.outcome === 'drew' ? 'level' : result.score.outcome === 'won' ? 'right' : 'wrong');
     onPlayed();
@@ -188,6 +203,7 @@ function MatchSlot({ card, onLess, onPlayed, tag }: { readonly card: feed.MatchM
   return (
     <Slot card={card} room="rps" word="Quick match" scene={match.scene} onLess={onLess} cardRef={ref} going={advance.going} tag={tag} {...(match.opponent ? { people: [match.opponent] } : {})}>
       {match.info}
+      <NextKey show={thrown && !advance.going} />
     </Slot>
   );
 }
@@ -206,6 +222,7 @@ function SaidSlot({ card, onLess, line, tag }: { readonly card: feed.SaidMixCard
       <p className="fd-sub" aria-live="polite">
         {said.failed ? 'That did not save. Tap again.' : backedLine(said.split, said.mine) ?? line}
       </p>
+      <NextKey show={said.mine !== null && !said.failed && !advance.going} />
     </Slot>
   );
 }
@@ -216,7 +233,7 @@ function SaidSlot({ card, onLess, line, tag }: { readonly card: feed.SaidMixCard
  */
 function CallSlot({ card, onLess, tag }: { readonly card: feed.CallMixCard; readonly onLess: () => void; readonly tag?: string | undefined }): ReactElement {
   const ref = useRef<HTMLElement>(null);
-  const { score, next } = useReelRun();
+  const { score } = useReelRun();
   const advance = useAdvance(ref);
   const [picked, setPicked] = useState<string | null>(null);
   const outcome = picked === null ? 'open' : callOutcome(card, picked);
@@ -232,11 +249,7 @@ function CallSlot({ card, onLess, tag }: { readonly card: feed.CallMixCard; read
       <p className="fd-sub" role="status">
         {picked === null ? 'Which did more players say?' : callLine(card, picked)}
       </p>
-      {picked !== null && !advance.going ? (
-        <button type="button" className="fd-key" onClick={next}>
-          Next
-        </button>
-      ) : null}
+      <NextKey show={picked !== null && !advance.going} />
     </Slot>
   );
 }
@@ -318,6 +331,7 @@ export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
       {shown.map((card, at) => {
         const onLess = (): void => less(card);
         const tag = at === 0 ? firstTag : undefined;
+        if (card.kind === 'sponsor') return <Sponsored key={card.id} card={card} />;
         if (card.kind === 'call') return <CallSlot key={card.id} card={card} onLess={onLess} tag={tag} />;
         if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} tag={tag} onPlayed={() => setPlayed((have) => new Set(have).add(card.id))} />;
         if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} tag={tag} line={saidLine(card.said)} />;

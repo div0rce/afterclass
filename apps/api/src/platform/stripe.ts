@@ -48,6 +48,38 @@ export interface StripeCheckout {
   readonly url: string | null;
 }
 
+/** An invoice to a shop (docs/SPONSORS.md §12), as Stripe has it now. */
+export interface StripeInvoice {
+  readonly id: string;
+  /** draft | open | paid | void | uncollectible */
+  readonly status: string;
+  /** Our invoice id, `metadata.sponsor_invoice_id`. */
+  readonly ref: string | null;
+  readonly paidAt: Date | null;
+  /** Stripe's page for it: what the shop is emailed. Null while it is a draft. */
+  readonly hostedUrl: string | null;
+  /** What its lines add up to, in cents. Zero for a draft with no line yet. */
+  readonly totalCents: number;
+}
+
+/** What it takes to bill a shop once. `ref` is our invoice id: it keys every step, so a retry repeats none. */
+export interface SponsorInvoiceInput {
+  readonly customerId: string;
+  readonly ref: string;
+  readonly amountCents: number;
+  readonly currency: string;
+  readonly description: string;
+  readonly dueDays: number;
+  /** The refund terms, printed at the foot of the invoice. */
+  readonly footer: string;
+  /** `stripe`: Stripe Tax works the tax out. `none`: no tax line. */
+  readonly tax: 'none' | 'stripe';
+  /** Stripe's id for it, when an earlier try got as far as making the draft: that invoice is carried on, and no new one is made. */
+  readonly stripeInvoiceId?: string;
+  /** Called with Stripe's id as soon as the draft exists, before it is finalized or sent. */
+  readonly onCreated?: (stripeInvoiceId: string) => Promise<void>;
+}
+
 /** What the routes need from Stripe. Tests pass a fake; nothing in a test reaches Stripe. */
 export interface StripeClient {
   createCheckout(input: { userId: string; customerId: string | null; priceId: string; successUrl: string; cancelUrl: string }): Promise<{ url: string }>;
@@ -59,6 +91,14 @@ export interface StripeClient {
   /** A one-time Checkout Session (`mode=payment`) for one paid-catalogue purchase, expiring at `expiresAt`. */
   createPaymentCheckout(input: { userId: string; purchaseId: string; priceId: string; expiresAt: Date; successUrl: string; cancelUrl: string }): Promise<{ id: string; url: string }>;
   getCheckoutSession(id: string): Promise<StripeCheckout | null>;
+  /** A customer for a shop we invoice: its name and the address its invoices go to. */
+  createCustomer(input: { ref: string; name: string; email: string }): Promise<{ id: string }>;
+  updateCustomer(id: string, input: { name: string; email: string }): Promise<void>;
+  /** Make a one-off invoice, finalize it and email it to the shop. It is collected by Stripe's hosted page, never here. */
+  createInvoice(input: SponsorInvoiceInput): Promise<StripeInvoice>;
+  getInvoice(id: string): Promise<StripeInvoice | null>;
+  /** Call off an unpaid invoice: a draft is deleted, an open one voided. The invoice as it then is; null when Stripe has none. */
+  cancelInvoice(id: string): Promise<StripeInvoice | null>;
 }
 
 export class StripeError extends Error {
@@ -124,6 +164,38 @@ export function parseCheckout(raw: unknown): StripeCheckout | null {
     currency: str(raw['currency']),
     purchaseId: str(metadata['purchase_id']),
     url: str(raw['url']),
+  };
+}
+
+/** An Invoice object; null when it is not one. */
+export function parseInvoice(raw: unknown): StripeInvoice | null {
+  if (!isRecord(raw) || raw['object'] !== 'invoice') return null;
+  const id = str(raw['id']);
+  const status = str(raw['status']);
+  if (!id || !status) return null;
+  const metadata = isRecord(raw['metadata']) ? raw['metadata'] : {};
+  const transitions = isRecord(raw['status_transitions']) ? raw['status_transitions'] : {};
+  const paid = num(transitions['paid_at']);
+  return { id, status, ref: str(metadata['sponsor_invoice_id']), paidAt: paid === null ? null : new Date(paid * 1000), hostedUrl: str(raw['hosted_invoice_url']), totalCents: num(raw['total']) ?? 0 };
+}
+
+/**
+ * The form for a shop's invoice: sent by email and paid on Stripe's hosted page within `dueDays`,
+ * never charged automatically (`auto_advance=false`: only our own finalize and send move it on), with
+ * our invoice id in its metadata so every event about it names ours. This is an ordinary invoice with
+ * Afterclass as the seller: Managed Payments sells digital goods through Checkout and does not cover it.
+ */
+export function sponsorInvoiceForm(input: SponsorInvoiceInput): Record<string, string> {
+  return {
+    customer: input.customerId,
+    collection_method: 'send_invoice',
+    days_until_due: String(input.dueDays),
+    auto_advance: 'false',
+    currency: input.currency,
+    description: input.description,
+    footer: input.footer,
+    'metadata[sponsor_invoice_id]': input.ref,
+    'automatic_tax[enabled]': input.tax === 'stripe' ? 'true' : 'false',
   };
 }
 
@@ -210,12 +282,13 @@ export class StripeRest implements StripeClient {
     this.#fetch = options.fetch ?? fetch;
   }
 
-  async #call(method: 'GET' | 'POST' | 'DELETE', path: string, form?: Record<string, string>): Promise<Json | null> {
+  /** `key`: Stripe's Idempotency-Key. The same key on a retry gets the first answer back and makes nothing new. */
+  async #call(method: 'GET' | 'POST' | 'DELETE', path: string, form?: Record<string, string>, key?: string): Promise<Json | null> {
     let response: Response;
     try {
       response = await this.#fetch(`${API}${path}`, {
         method,
-        headers: { authorization: `Bearer ${this.#key}`, ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) },
+        headers: { authorization: `Bearer ${this.#key}`, ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}), ...(key ? { 'idempotency-key': key } : {}) },
         ...(form ? { body: new URLSearchParams(form).toString() } : {}),
         signal: AbortSignal.timeout(10_000),
       });
@@ -284,5 +357,62 @@ export class StripeRest implements StripeClient {
 
   async getCheckoutSession(id: string): Promise<StripeCheckout | null> {
     return parseCheckout(await this.#call('GET', `/checkout/sessions/${encodeURIComponent(id)}`));
+  }
+
+  async createCustomer(input: { ref: string; name: string; email: string }): Promise<{ id: string }> {
+    const customer = await this.#call('POST', '/customers', { name: input.name, email: input.email, 'metadata[sponsor_id]': input.ref }, `sponsor-customer:${input.ref}:${input.email}`);
+    const id = str(customer?.['id']);
+    if (!id) throw new StripeError(502);
+    return { id };
+  }
+
+  async updateCustomer(id: string, input: { name: string; email: string }): Promise<void> {
+    if (!(await this.#call('POST', `/customers/${encodeURIComponent(id)}`, { name: input.name, email: input.email }))) throw new StripeError(404);
+  }
+
+  async createInvoice(input: SponsorInvoiceInput): Promise<StripeInvoice> {
+    const key = `sponsor-invoice:${input.ref}`;
+    let id = input.stripeInvoiceId ?? null;
+    if (!id) {
+      const draft = parseInvoice(await this.#call('POST', '/invoices', sponsorInvoiceForm(input), `${key}:create`));
+      if (!draft) throw new StripeError(502);
+      id = draft.id;
+      await input.onCreated?.(id);
+    }
+    const at = `/invoices/${encodeURIComponent(id)}`;
+    // Stripe's own state decides each step, so a retry repeats none: the line is added only to a
+    // draft that has none, a draft is finalized, and only an open invoice is sent.
+    let invoice = parseInvoice(await this.#call('GET', at));
+    if (!invoice) throw new StripeError(502);
+    if (invoice.status === 'draft' && invoice.totalCents < input.amountCents) {
+      const item = await this.#call('POST', '/invoiceitems', {
+        customer: input.customerId, invoice: id, amount: String(input.amountCents), currency: input.currency, description: input.description,
+      }, `${key}:item`);
+      if (!item) throw new StripeError(502);
+    }
+    if (invoice.status === 'draft') {
+      invoice = parseInvoice(await this.#call('POST', `${at}/finalize`, { auto_advance: 'false' }, `${key}:finalize`));
+      if (!invoice) throw new StripeError(502);
+    }
+    if (invoice.status !== 'open') return invoice;
+    const sent = parseInvoice(await this.#call('POST', `${at}/send`, {}, `${key}:send`));
+    if (!sent) throw new StripeError(502);
+    return sent;
+  }
+
+  async getInvoice(id: string): Promise<StripeInvoice | null> {
+    return parseInvoice(await this.#call('GET', `/invoices/${encodeURIComponent(id)}`));
+  }
+
+  async cancelInvoice(id: string): Promise<StripeInvoice | null> {
+    const at = `/invoices/${encodeURIComponent(id)}`;
+    const now = parseInvoice(await this.#call('GET', at));
+    if (!now) return null;
+    if (now.status === 'draft') {
+      await this.#call('DELETE', at);
+      return { ...now, status: 'void' };
+    }
+    if (now.status === 'open' || now.status === 'uncollectible') return parseInvoice(await this.#call('POST', `${at}/void`, {}));
+    return now;
   }
 }

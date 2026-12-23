@@ -6,6 +6,7 @@
 import type { ItemArt } from '../art/index.js';
 import type { DailySplitRow } from '../daily/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
+import type { SponsoredCard, SponsorMixCard } from './sponsor.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
 export const KINDS = ['daily.finished', 'drop.claimed', 'knockout.rps', 'quick.won'] as const;
@@ -425,6 +426,8 @@ export interface FeedResponse {
   readonly hidden: boolean | null;
   /** The mix below the line may learn from what this reader does. Null when signed out. */
   readonly tailor: boolean | null;
+  /** The catch-up's sponsored card (§8), drawn as its fourth card. It is outside `cards` and their cap. */
+  readonly sponsored?: SponsoredCard;
 }
 
 /** PUT /api/v1/feed/me: either switch, or both. The answer is both as they now stand. */
@@ -509,7 +512,7 @@ export interface CallMixCard extends MixBase {
   readonly sides: readonly [CallSide, CallSide];
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard;
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {
@@ -528,3 +531,4 @@ export interface MixMark {
   readonly less?: boolean;
 }
 export * from './mix.js';
+export * from './sponsor.js';
