@@ -545,13 +545,15 @@ export function sponsors(db: Db) {
    * one still `creating` was never sent, so it is deleted and its placements are free to bill again.
    * Null when it is paid, already void, or not there.
    */
-  async function voidInvoice(input: { id: string; byUserId: string; actorTenantId: string; reason: string }): Promise<'void' | 'dropped' | null> {
+  async function voidInvoice(input: { id: string; stripeInvoiceId: string | null; byUserId: string; actorTenantId: string; reason: string }): Promise<'void' | 'dropped' | null> {
     return db.$transaction(async (tx) => {
       let outcome: 'void' | 'dropped' | null = null;
+      // Only the row the caller saw. The lock holds it still: one that gained a Stripe draft since is left, so the draft is cancelled first.
+      const seen = { id: input.id, status: 'creating', stripeInvoiceId: input.stripeInvoiceId };
       if ((await tx.sponsorInvoice.updateMany({ where: { id: input.id, status: 'open' }, data: { status: 'void' } })).count === 1) outcome = 'void';
-      else if ((await tx.sponsorInvoice.count({ where: { id: input.id, status: 'creating' } })) === 1) {
+      else if ((await tx.sponsorInvoice.updateMany({ where: seen, data: { status: 'creating' } })).count === 1) {
         await tx.sponsorPlacement.updateMany({ where: { invoiceId: input.id }, data: { invoiceId: null } });
-        await tx.sponsorInvoice.deleteMany({ where: { id: input.id, status: 'creating' } });
+        await tx.sponsorInvoice.deleteMany({ where: seen });
         outcome = 'dropped';
       }
       if (outcome) await audit(tx, { tenantId: input.actorTenantId, actorId: input.byUserId, action: 'sponsor.invoice.void', targetType: 'sponsor_invoice', targetId: input.id, details: { reason: input.reason } });
@@ -560,8 +562,10 @@ export function sponsors(db: Db) {
   }
 
   /** Stripe made the invoice (still a draft there): keep its id, so a retry or a discard can find it. */
-  async function invoiceAtStripe(id: string, stripeInvoiceId: string): Promise<void> {
-    await db.sponsorInvoice.updateMany({ where: { id, status: 'creating', stripeInvoiceId: null }, data: { stripeInvoiceId } });
+  async function invoiceAtStripe(id: string, stripeInvoiceId: string): Promise<boolean> {
+    const kept = await db.sponsorInvoice.updateMany({ where: { id, status: 'creating', stripeInvoiceId: null }, data: { stripeInvoiceId } });
+    // False: the row is gone (staff discarded it while Stripe made the draft) or holds another draft. The caller stops.
+    return kept.count === 1 || (await db.sponsorInvoice.count({ where: { id, status: 'creating', stripeInvoiceId } })) === 1;
   }
 
   return {

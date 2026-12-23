@@ -311,6 +311,38 @@ describe('billing a shop', () => {
     expect(again.body.invoice.status).toBe('open');
   });
 
+  it('an invoice discarded while Stripe made its draft is never sent, and its draft is deleted', async () => {
+    const { sponsorId, placementId } = await invoiced();
+    let dropped: unknown = null;
+    stripe.whileDrafting = async () => {
+      const id = (await desk(dean)).body.invoices[0]?.id ?? '';
+      dropped = (await call(world, rosa, 'POST', `/api/v1/staff/sponsor-invoices/${id}/void`, { reason: 'Made by mistake.' })).raw;
+    };
+    const made = await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' });
+    expect(dropped).toBe(JSON.stringify({ state: 'dropped' }));
+    expect(made.status, made.raw).toBe(409);
+    expect(stripe.invoices.size).toBe(0);
+    expect((await desk(dean)).body.invoices).toEqual([]);
+    // The placement is free to be billed again, once.
+    expect((await bill(dean, { sponsorId, placementIds: [placementId], amount: '249' })).status).toBe(201);
+    expect([...stripe.invoices.values()].map((i) => i.status)).toEqual(['open']);
+  });
+
+  it('only the operator changes the billing address a shop already has', async () => {
+    const { sponsorId, placementId } = await invoiced();
+    expect((await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' })).status).toBe(201);
+    const next = await card(sponsorId, { billing: 'invoice' });
+    const refused = await bill(rosa, { sponsorId, placementIds: [next], amount: '99', email: 'someone@else.example.com' });
+    expect(refused.status, refused.raw).toBe(403);
+    expect([...stripe.customers.values()].map((c) => c.email)).toEqual(['owner@griddle.example.com']);
+    expect(stripe.made).toHaveLength(1);
+    const opal = await signIn(world, 'opal');
+    await promote(opal, 'operator');
+    const moved = await bill(opal, { sponsorId, placementIds: [next], amount: '99', email: 'books@griddle.example.com' });
+    expect(moved.status, moved.raw).toBe(201);
+    expect([...stripe.customers.values()].map((c) => c.email)).toEqual(['books@griddle.example.com']);
+  });
+
   it('voids an unpaid invoice at Stripe first, and the placement can be billed again', async () => {
     const { sponsorId, placementId } = await invoiced();
     const made = await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' });
@@ -351,5 +383,17 @@ describe('what a shop is told', () => {
     const listed = await call<{ drops: Array<{ shop: unknown }>; shops: unknown[] }>(world, dean, 'GET', '/api/v1/staff/drops');
     expect(listed.body.drops[0]?.shop).toEqual({ id: sponsorId, name: 'Hansel n Griddle' });
     expect(listed.body.shops).toEqual([{ id: sponsorId, name: 'Hansel n Griddle' }]);
+  });
+
+  it('a drop staff made for the shop shows on its feed card, attached to a placement or not', async () => {
+    await prisma.item.deleteMany({ where: { id: ITEM } });
+    await prisma.item.createMany({ data: [{ id: ITEM, kind: 'collectible', name: 'Launch pin', rarity: 'rare', price: null, art: { kind: 'pixels', size: 1, rows: ['#'] } }] });
+    const sponsorId = await shop('Hansel n Griddle');
+    await card(sponsorId);
+    await threeCards();
+    expect((await catchUp(ana)).body.sponsored?.drop).toBeNull();
+    const made = await call(world, dean, 'POST', '/api/v1/staff/drops', { name: 'Week one', place: 'The counter', itemId: ITEM, startsAt: at(-1), endsAt: at(24 * 5), sponsorId });
+    expect(made.status, made.raw).toBe(201);
+    expect((await catchUp(ana)).body.sponsored?.drop).toMatchObject({ name: 'Week one', place: 'The counter' });
   });
 });

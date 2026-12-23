@@ -10,6 +10,8 @@ export class FakeInvoices {
   invoicesDown = false;
   /** True: the next createInvoice makes the draft, reports it, then fails before it is sent. */
   failAfterDraft = false;
+  /** Runs once while the next draft is being made, before its id is reported: what another request did meanwhile. */
+  whileDrafting: (() => Promise<void>) | null = null;
 
   async createCustomer(input: { ref: string; name: string; email: string }): Promise<{ id: string }> {
     if (this.invoicesDown) throw new StripeError(500);
@@ -28,6 +30,9 @@ export class FakeInvoices {
     const id = input.stripeInvoiceId ?? `in_test_${this.invoices.size + 1}`;
     if (!this.invoices.has(id)) {
       this.invoices.set(id, { id, status: 'draft', ref: input.ref, paidAt: null, hostedUrl: null, totalCents: 0 });
+      const meanwhile = this.whileDrafting;
+      this.whileDrafting = null;
+      await meanwhile?.();
       await input.onCreated?.(id);
     }
     if (this.failAfterDraft) {

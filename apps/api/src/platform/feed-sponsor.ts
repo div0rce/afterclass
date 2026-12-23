@@ -69,7 +69,7 @@ export async function sponsoredFor(platform: Platform, account: { userId: string
   }
   const placement = state.live.find((p) => p.id === (row as SponsorShowRow).placementId);
   if (!placement) return null;
-  const drop = await repo.drops.liveOf(placement.id, account.tenantId, now);
+  const drop = await repo.drops.liveOf(placement.id, placement.sponsor.id, account.tenantId, now);
   const item = drop && drop.tenantId === account.tenantId ? await repo.economy.getItem(drop.itemId) : null;
   return {
     id: row.id, kind: 'sponsor', spot, sponsor: placement.sponsor.name, text: placement.text, image: placement.imageUrl,

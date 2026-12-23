@@ -114,9 +114,12 @@ export function drops(db: Db) {
     })) > 0;
   }
 
-  /** The drop a feed card can hint at: this placement's at the reader's campus, open now. The one that opened last when there are two. */
-  const liveOf = (placementId: string, tenantId: string, now: Date): Promise<DropRow | null> =>
-    db.drop.findFirst({ where: { placementId, tenantId, endedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], select: SELECT });
+  /**
+   * The drop a feed card can hint at, at the reader's campus and open now: one attached to this
+   * placement, or one of the same shop attached to none. The one that opened last when there are two.
+   */
+  const liveOf = (placementId: string, sponsorId: string, tenantId: string, now: Date): Promise<DropRow | null> =>
+    db.drop.findFirst({ where: { OR: [{ placementId }, { placementId: null, sponsorId }], tenantId, endedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], select: SELECT });
 
   return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, visitedBefore, liveOf };
 }

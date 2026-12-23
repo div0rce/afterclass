@@ -353,7 +353,12 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (!payments?.sponsorTax) throw new StripeError(503);
       const made = await payments.stripe.createInvoice({
         customerId, ref: row.id, amountCents: row.amountCents, currency: row.currency, description: row.memo, dueDays: row.dueDays,
-        footer: contracts.INVOICE_TERMS, tax: payments.sponsorTax, ...(row.stripeInvoiceId ? { stripeInvoiceId: row.stripeInvoiceId } : {}), onCreated: (stripeInvoiceId) => repo.sponsors.invoiceAtStripe(row.id, stripeInvoiceId),
+        footer: contracts.INVOICE_TERMS, tax: payments.sponsorTax, ...(row.stripeInvoiceId ? { stripeInvoiceId: row.stripeInvoiceId } : {}), onCreated: async (stripeInvoiceId) => {
+          // Discarded while Stripe made the draft: the draft is deleted and nothing is finalized or sent.
+          if (await repo.sponsors.invoiceAtStripe(row.id, stripeInvoiceId)) return;
+          await payments.stripe.cancelInvoice(stripeInvoiceId);
+          throw new StripeError(409);
+        },
       });
       await repo.sponsors.invoiceSent({ id: row.id, stripeInvoiceId: made.id, hostedUrl: made.hostedUrl, now: platform.now() });
       return (await repo.sponsors.getInvoice(row.id)) ?? row;
@@ -392,6 +397,8 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (input['email'] !== undefined && input['email'] !== '' && !email) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That is not an email address.');
       let customerId = await repo.sponsors.customerOf(sponsor.id);
       if (!customerId && !email) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Give the email the shop wants its invoice sent to.');
+      // A shop has one billing address, shared by every campus that bills it. Once set, only the operator changes it.
+      if (customerId && email && account.role !== 'operator') return fail(reply, request, 403, 'FORBIDDEN', 'This shop already has a billing address. The operator changes it.');
       try {
         if (!customerId && email) {
           customerId = (await payments.stripe.createCustomer({ ref: sponsor.id, name: sponsor.name, email })).id;
@@ -413,9 +420,11 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
         return reply.status(201).send({ invoice: invoiceView(sent, handle) } satisfies contracts.InvoiceResponse);
       } catch (err) {
         if (!(err instanceof StripeError)) throw err;
+        const kept = await repo.sponsors.getInvoice(row.id);
+        if (!kept) return fail(reply, request, 409, 'CONFLICT', 'It was discarded before it was sent. Nothing went to the shop.');
         // The invoice is on record as not sent. Staff send it again, or discard it.
         platform.warn('sponsors: Stripe did not take an invoice; it is kept as not sent', err);
-        return reply.status(202).send({ invoice: invoiceView((await repo.sponsors.getInvoice(row.id)) ?? row, handle) } satisfies contracts.InvoiceResponse);
+        return reply.status(202).send({ invoice: invoiceView(kept, handle) } satisfies contracts.InvoiceResponse);
       }
     });
 
@@ -431,6 +440,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       try {
         return reply.send({ invoice: invoiceView(await sendInvoice(row, row.sponsor.stripeCustomerId), handle) } satisfies contracts.InvoiceResponse);
       } catch (err) {
+        if (err instanceof StripeError && !(await repo.sponsors.getInvoice(row.id))) return fail(reply, request, 409, 'CONFLICT', 'It was discarded before it was sent. Nothing went to the shop.');
         if (err instanceof StripeError) return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Nothing more was sent; try again.');
         throw err;
       }
@@ -456,7 +466,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
           throw err;
         }
       }
-      const done = await repo.sponsors.voidInvoice({ id: row.id, byUserId: account.userId, actorTenantId: account.tenantId, reason });
+      const done = await repo.sponsors.voidInvoice({ id: row.id, stripeInvoiceId: row.stripeInvoiceId, byUserId: account.userId, actorTenantId: account.tenantId, reason });
       if (!done) return fail(reply, request, 409, 'CONFLICT', 'It changed while you were looking. Load the page again.');
       return reply.send({ state: done });
     });
