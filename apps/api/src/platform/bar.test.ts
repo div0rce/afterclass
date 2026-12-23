@@ -92,8 +92,10 @@ describe('the hit bar', () => {
       signup('2027-01-21', { referred: true }), // never played
       signup('2027-02-20', { referred: true, firstPlayAt: at('2027-02-20') }), // after the window
     ];
-    const firstPlays = [...Array.from({ length: 10 }, () => at('2027-01-19')), at('2027-01-20'), at('2027-01-22'), at('2027-02-20')];
-    const m = read({ signups, firstPlays, now: at('2027-02-25') }).invite;
+    // Twelve players in the window (two of them brought in), one from before launch who never came
+    // back, and one who played only after it: neither of those two is an "other player".
+    const active = [...Array.from({ length: 10 }, (_, i) => play(`p${i}`, '2027-01-19')), play('in1', '2027-01-20'), play('in2', '2027-01-22'), play('gone', '2027-01-05'), play('late', '2027-02-20')];
+    const m = read({ signups, active, now: at('2027-02-25') }).invite;
     expect([m.value, m.status]).toEqual([0.2, 'watch']);
   });
 

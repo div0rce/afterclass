@@ -76,6 +76,14 @@ describe('an Instagram handle', () => {
     expect((await patch(ana, { instagram: null })).body.details.instagram).toBeNull();
   });
 
+  it('cannot come back through a write that raced an "under 18" answer', async () => {
+    await patch(ana, { adult: true, instagram: 'ana.paints' });
+    await patch(ana, { adult: false });
+    // The write a request would make after checking the age just before the answer changed.
+    expect(await platformRepo.accounts.update(ana.userId, { instagram: 'ana.paints' }, new Date(NOW))).toEqual({ kind: 'adult_required' });
+    expect((await patch(ana, { adult: true })).body.details).toMatchObject({ age: 'adult', instagram: null });
+  });
+
   it('shows on the profile to signed-in players only, and never once the owner says under 18', async () => {
     await patch(ana, { adult: true, instagram: 'ana.paints' });
     expect((await profile(ben, 'ana')).body.instagram).toBe('ana.paints');

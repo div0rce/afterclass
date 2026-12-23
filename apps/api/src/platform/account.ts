@@ -158,6 +158,7 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
 
       const result = await platform.repo.accounts.update(account.userId, patch, platform.now());
       if (result.kind === 'handle_taken') return fail(reply, request, 409, 'CONFLICT', 'That username is taken.');
+      if (result.kind === 'adult_required') return fail(reply, request, 403, 'FORBIDDEN', 'Adding an Instagram handle is for players 18 or older.', { reason: 'adult_required' });
       await fileFlag(platform, screen, { tenantId: account.tenantId, userId: account.userId, targetType: 'player', targetId: account.userId });
       noStore(reply);
       return reply.send(await accountResponse(platform, account));

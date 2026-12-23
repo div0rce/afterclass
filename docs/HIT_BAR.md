@@ -16,7 +16,7 @@ Code: `packages/core/src/platform/bar.ts` (the levels and the arithmetic, pure),
 | Room setup | New players who place three or more items in their first seven days, of players who joined at least eight campus days ago (their week is over). Both sides are the same players | 60% | under 30% | counter `room/setup` over sign-ups |
 | Room visits | Visits a room gets from someone else, per active player, over the last seven days. The plan judges it from week 6 | 1 | under 0.3 | counter `room/visited` over weekly players |
 | Share rate | Finished daily games whose result is shared, since launch | 8% | under 2% | counters `daily/shared` over `daily/finished` |
-| Invite factor | Players who came by an invite and played in the first four weeks, per other player in those weeks | 0.3 | under 0.1 | sign-ups, first plays |
+| Invite factor | Players who came by an invite and played in the first four weeks, per other player who played in those weeks | 0.3 | under 0.1 | sign-ups, `active_days` |
 | Drop visits | Claims per shop in the current four-week season, averaged over the shops with a drop in it | 50 | under 15 | `drop_claims` by `drops.place` |
 | Players | Verified players who have played. The target is a number by a date (Rutgers: 150 by Jan 31 with a worry under 75, then 500 by Mar 13, the start of spring break) | per campus | per campus | first plays |
 

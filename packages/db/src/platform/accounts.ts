@@ -133,7 +133,7 @@ export function accounts(db: Db) {
   }
 
   /** Apply a validated patch. The unique index on `handleKey` is what makes a username global. */
-  async function update(userId: string, patch: AccountPatch, now: Date): Promise<{ kind: 'ok' } | { kind: 'handle_taken' }> {
+  async function update(userId: string, patch: AccountPatch, now: Date): Promise<{ kind: 'ok' } | { kind: 'handle_taken' } | { kind: 'adult_required' }> {
     const data: Record<string, unknown> = {};
     if (patch.handle !== undefined) {
       data['publicHandle'] = patch.handle;
@@ -158,7 +158,11 @@ export function accounts(db: Db) {
     }
     if (Object.keys(data).length === 0) return { kind: 'ok' };
     try {
-      await db.user.update({ where: { id: userId }, data });
+      // A handle is written only onto an account that says 18 or older in the same statement, so an
+      // "under 18" saved between a caller's check and this write cannot be followed by the handle.
+      const guarded = typeof patch.instagram === 'string' && patch.adult === undefined;
+      const done = await db.user.updateMany({ where: { id: userId, ...(guarded ? { adultAttestedAt: { not: null }, minorSaidAt: null } : {}) }, data });
+      if (guarded && done.count === 0) return { kind: 'adult_required' };
       return { kind: 'ok' };
     } catch (e) {
       if (isUniqueViolation(e)) return { kind: 'handle_taken' };

@@ -222,7 +222,9 @@ export function hitBar(input: BarInput): BarMeasure[] {
     return day >= launch.day && day <= windowEnd;
   };
   const brought = input.signups.filter((s) => invited(s) && s.firstPlayAt !== null && inWindow(s.firstPlayAt)).length;
-  const others = input.firstPlays.filter((at) => localDay(at, zone) <= windowEnd).length - brought;
+  // "Other players" are the ones who played in those weeks: an account from before launch that never
+  // came back could not have invited anyone, and would only make the number look worse.
+  const others = Math.max(0, within(launch.day, windowEnd).size - brought);
 
   // 10. Drops: claims per shop this season.
   const season = barSeason(launch.day, today);
