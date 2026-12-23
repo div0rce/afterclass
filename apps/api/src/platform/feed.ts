@@ -44,16 +44,26 @@ function quickPeople(fold: rules.Fold, readerId: string | null): string[] {
 /** The cards for folded news, in the folds' order. A fold whose people or drop are gone gives no card. */
 export async function newsCards(platform: Platform, tenantId: string, folds: readonly rules.Fold[], byId: ReadonlyMap<string, FeedEventRow>, readerId: string | null = null): Promise<rules.NewsCard[]> {
   const { repo } = platform;
+  // Counted, never named (docs/FEED.md §4): players who said they are under 18.
+  const silent = new Set<string>();
+  for (const row of byId.values()) {
+    if (row.actorMinor) silent.add(row.actorUserId);
+    if (row.subjectMinor && row.subjectUserId) silent.add(row.subjectUserId);
+  }
+  const named = (ids: readonly string[]): string[] => ids.filter((id) => !silent.has(id)).slice(0, rules.NAMED_MAX);
   const people = new Set<string>();
   for (const f of folds) {
     if (f.kind === 'quick.won') {
-      for (const id of quickPeople(f, readerId).slice(0, rules.NAMED_MAX)) people.add(id);
+      for (const id of named(quickPeople(f, readerId))) people.add(id);
       continue;
     }
-    for (const e of f.events.slice(0, f.kind === 'knockout.rps' ? 1 : rules.NAMED_MAX)) {
-      people.add(e.actorId);
-      if (e.subjectId) people.add(e.subjectId);
+    if (f.kind !== 'knockout.rps') {
+      for (const id of named(f.events.map((e) => e.actorId))) people.add(id);
+      continue;
     }
+    const newest = f.events[0] as rules.FeedEvent;
+    people.add(newest.actorId);
+    if (newest.subjectId) people.add(newest.subjectId);
   }
   const cards = await repo.accounts.cards([...people]);
   // The feed names players by handle only (ADR-0030): a display name can be a real name, so it is never sent.
@@ -73,22 +83,22 @@ export async function newsCards(platform: Platform, tenantId: string, folds: rea
     }
     if (f.kind === 'quick.won') {
       const everyone = quickPeople(f, readerId);
-      const met = everyone.slice(0, rules.NAMED_MAX).flatMap((id) => card(id) ?? []);
+      const met = named(everyone).flatMap((id) => card(id) ?? []);
       if (met.length === 0) continue;
       const mine = f.closeness === 'you' && readerId !== null;
       const won = f.events.filter((e) => e.actorId === readerId).length;
       out.push({ ...base, kind: f.kind, day: f.ref, people: met, count: everyone.length, matches: f.events.length, you: mine ? { won, lost: f.events.length - won } : null });
       continue;
     }
-    const named = f.events.slice(0, rules.NAMED_MAX).flatMap((e) => card(e.actorId) ?? []);
-    if (named.length === 0) continue;
+    const shown = named(f.events.map((e) => e.actorId)).flatMap((id) => card(id) ?? []);
+    if (shown.length === 0) continue;
     if (f.kind === 'daily.finished') {
-      out.push({ ...base, kind: f.kind, day: f.ref, people: named, count: f.events.length });
+      out.push({ ...base, kind: f.kind, day: f.ref, people: shown, count: f.events.length });
     } else {
       const drop = await repo.drops.byId(tenantId, f.ref);
       if (!drop) continue;
       const item = await repo.economy.getItem(drop.itemId);
-      out.push({ ...base, kind: f.kind, drop: { name: drop.name, item: item ? { name: item.name, art: item.art as art.ItemArt } : null }, people: named, count: f.events.length });
+      out.push({ ...base, kind: f.kind, drop: { name: drop.name, item: item ? { name: item.name, art: item.art as art.ItemArt } : null }, people: shown, count: f.events.length });
     }
   }
   return out;
