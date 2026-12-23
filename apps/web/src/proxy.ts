@@ -5,7 +5,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { platform } from '@quad/core';
 import { isTrustedHost, platformRootFor } from '@quad/config';
-import { parseInvite, routePage, schemeFor, siteOrigins } from '@/platform/routes';
+import { chalkLanding, parseInvite, routePage, schemeFor, siteOrigins } from '@/platform/routes';
 import { contentSecurityPolicy, newNonce } from '@/security/csp';
 
 /** Who invited this visitor. HttpOnly: only the API reads it, when the visitor signs up. */
@@ -31,6 +31,15 @@ export function proxy(request: NextRequest) {
     landing.search = invite.gameId ? 'utm_source=invite&utm_medium=link' : 'invited=1&utm_source=invite&utm_medium=link';
     const response = NextResponse.redirect(landing, 307);
     response.cookies.set(REFERRAL_COOKIE, invite.ref, cookie);
+    return response;
+  }
+
+  // A chalk address: on to today's game. The landing's own tags would set the cookie on the next
+  // request; setting it here too keeps the zone when a browser drops the query on the way.
+  const chalk = chalkLanding(host, pathname, proto);
+  if (chalk) {
+    const response = NextResponse.redirect(chalk.to, 307);
+    if (!request.cookies.has(SOURCE_COOKIE)) response.cookies.set(SOURCE_COOKIE, platform.encodeTags(chalk.tags), cookie);
     return response;
   }
 

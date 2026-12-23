@@ -8,7 +8,8 @@ import { platform as contracts, type domain, type dto } from '@quad/core';
 import { currentGame, rejectName } from '@quad/config';
 import type { GuildAllow, GuildResult, GuildRow } from '@quad/db';
 import type { Platform } from './platform.js';
-import { body, cardsOf, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
+import { campusZone } from './streaks.js';
+import { body, cardsOf, campusMidnight, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildInvite } from './texts/messages.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 import { fileFlag, prescreen, type Checked } from './prescreen.js';
@@ -25,8 +26,8 @@ const WEEK_MS = 7 * DAY_MS;
 const CLOSE_GRACE_MS = 10 * 60_000;
 /** How far back a missed close is made up, and a correction recounts, from the stored plays. */
 const BACKFILL_WEEKS = 8;
-/** Start of the newest week that is closed at `now`. */
-export const lastClosedWeek = (now: Date): Date => new Date(weekStart(new Date(now.getTime() - CLOSE_GRACE_MS)).getTime() - WEEK_MS);
+/** Start of the newest week that is closed at `now` on a campus clock (UTC when none is given). */
+export const lastClosedWeek = (now: Date, zone = 'UTC'): Date => new Date(weekStart(new Date(now.getTime() - CLOSE_GRACE_MS), zone).getTime() - WEEK_MS);
 /** Weeks known closed by this app (stored, or nobody scored), so its pass asks for each once. */
 const closedBy = new WeakMap<Platform, Set<string>>();
 
@@ -42,11 +43,13 @@ const closedBy = new WeakMap<Platform, Set<string>>();
 export async function closeGuildWeeks(platform: Platform): Promise<void> {
   const { repo, rewards } = platform;
   const { scoreTop: top, scoreMemberCap: cap, challengeMembers } = rewards.guild;
-  const last = lastClosedWeek(platform.now()).getTime();
   const gameId = currentGame().id;
   const closed = closedBy.get(platform) ?? new Set<string>();
   closedBy.set(platform, closed);
   for (const tenantId of await repo.guilds.weekTenants()) {
+    // A week ends at Monday 00:00 on the campus clock, so each campus closes its own.
+    const zone = campusZone(tenantId);
+    const last = lastClosedWeek(platform.now(), zone).getTime();
     const oldest = new Date(last - (BACKFILL_WEEKS - 1) * WEEK_MS);
     const stored = await repo.guilds.storedWeeks(tenantId, oldest);
     const newest = [...stored.keys()].sort().at(-1);
@@ -59,7 +62,7 @@ export async function closeGuildWeeks(platform: Platform): Promise<void> {
       if (!recount && (at < from || closed.has(key))) continue;
       try {
         // Members who joined after the week ended do not count for it.
-        const week = await repo.guilds.scores(tenantId, gameId, start, top, cap, { until: new Date(at + WEEK_MS - DAY_MS), joinedBy: new Date(at + WEEK_MS) });
+        const week = await repo.guilds.scores(tenantId, gameId, start, top, cap, { until: new Date(at + WEEK_MS - DAY_MS), joinedBy: campusMidnight(new Date(at + WEEK_MS), zone), campus: true });
         // As the guild board ranks them: a suspended guild is out of it. A recount keeps the guilds it stored.
         const kept = new Set(recount?.guildIds);
         const rosters = new Map((await repo.guilds.byIds([...week.keys()])).filter((g) => g.status === 'active' || kept.has(g.id)).map((g) => [g.id, g.members]));
@@ -86,13 +89,14 @@ function progressionOf(
   stored: ReadonlyArray<{ weekStart: Date; score: number; rank: number; challengeMet: boolean }>,
   now: Date,
   live: { target: number; members: number },
+  zone: string,
 ): contracts.GuildProgression {
   const weeks = stored.map((w) => ({ weekStart: w.weekStart.toISOString(), score: w.score, rank: w.rank, challengeMet: w.challengeMet }));
   const xp = weeks.reduce((sum, w) => sum + w.score, 0);
   const level = guildLevel(xp);
   return {
     xp, level, nextLevelXp: guildLevelXp(level + 1),
-    streak: guildStreak(weeks, lastClosedWeek(now)),
+    streak: guildStreak(weeks, lastClosedWeek(now, zone)),
     challenge: { ...live, met: live.members >= live.target },
     weeks: weeks.slice(0, 12),
     podiums: weeks.filter((w) => w.rank <= 3).length,
@@ -205,7 +209,8 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
 
   /** This week's guild scores for the current game. ponytail: recomputed per request; cache per week-minute when a campus has thousands of guilds. */
   function scoresOf(tenantId: string, since: Date | null) {
-    return repo.guilds.scores(tenantId, currentGame().id, since, rewards.guild.scoreTop, rewards.guild.scoreMemberCap);
+    // Guild boards count days on the campus clock; over all time the two tallies hold the same points.
+    return repo.guilds.scores(tenantId, currentGame().id, since, rewards.guild.scoreTop, rewards.guild.scoreMemberCap, { campus: true });
   }
 
   const summaries = (rows: readonly GuildRow[], scores: ReadonlyMap<string, { score: number }>) => guildSummaries(platform, rows, scores);
@@ -272,7 +277,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         repo.guilds.discover(account.tenantId, q, 50),
         repo.guilds.membership(account.tenantId, account.userId),
         repo.guilds.waitingFor(account.userId),
-        scoresOf(account.tenantId, weekStart(platform.now())),
+        scoresOf(account.tenantId, weekStart(platform.now(), campusZone(account.tenantId))),
       ]);
       const invites = waiting.filter((w) => w.kind === 'invite');
       const extra = await repo.guilds.byIds([...(mine ? [mine.guildId] : []), ...invites.map((w) => w.guildId)]);
@@ -322,7 +327,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       if (!g || g.status === 'disbanded' || (g.status === 'suspended' && !role && !isStaff(account))) {
         return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
       }
-      const since = weekStart(platform.now());
+      const since = weekStart(platform.now(), campusZone(account.tenantId));
       const permissions = permissionsOf(g.permissions);
       const canApprove = guildCan(role, permissions, 'approve');
       const canInvite = guildCan(role, permissions, 'invite');
@@ -380,7 +385,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         progression: progressionOf(stored, platform.now(), {
           target: guildChallengeTarget(rewards.guild.challengeMembers, g.members, rewards.guild.scoreTop),
           members: week.get(g.id)?.active ?? 0,
-        }),
+        }, campusZone(account.tenantId)),
         viewer: {
           ...(role ? { role } : {}),
           ...(pending === 'invite' || pending === 'request' ? { pending } : {}),

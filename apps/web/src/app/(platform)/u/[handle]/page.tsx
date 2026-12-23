@@ -323,6 +323,13 @@ export default function ProfilePage(): ReactElement {
                   <ul className="ac-facts">
                     {profile.university ? <li>{profile.university}</li> : null}
                     {profile.joinedAt ? <li>Here since {monthOf(profile.joinedAt)}</li> : null}
+                    {profile.instagram ? (
+                      <li>
+                        <a href={`https://www.instagram.com/${profile.instagram}/`} target="_blank" rel="noopener noreferrer nofollow">
+                          Instagram @{profile.instagram}
+                        </a>
+                      </li>
+                    ) : null}
                     {profile.friends !== undefined ? (
                       <li>{own ? <Link href="/friends">{friendCount(profile.friends)}</Link> : friendCount(profile.friends)}</li>
                     ) : null}

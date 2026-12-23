@@ -43,6 +43,7 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
     unread,
     referralCode: row.referralCode,
     ...(card.guild ? { guild: { slug: card.guild.slug, name: card.guild.name, role: card.guild.role, ...(card.guild.tag ? { tag: card.guild.tag } : {}) } } : {}),
+    details: { graduationYear: row.graduationYear, age: row.age, instagram: row.instagram },
   };
 }
 
@@ -62,7 +63,31 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
         handle?: string; displayName?: string | null; bio?: string | null; profileVisibility?: string;
         friendRequestPolicy?: string; activityVisibility?: string; releaseEmail?: boolean;
         mail?: Partial<contracts.MailSwitches>;
+        graduationYear?: number; adult?: boolean; instagram?: string | null;
       } = {};
+
+      // Details (docs/PROFILES.md "Details"): the year, the age answer, and the Instagram handle.
+      if (input['graduationYear'] !== undefined) {
+        if (!contracts.isGraduationYear(input['graduationYear'], platform.now())) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick a graduation year from the list.');
+        patch.graduationYear = input['graduationYear'];
+      }
+      if (input['adult'] !== undefined) {
+        if (typeof input['adult'] !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'adult is true or false.');
+        patch.adult = input['adult'];
+      }
+      if (input['instagram'] !== undefined) {
+        const handle = input['instagram'] === null || input['instagram'] === '' ? null : contracts.cleanInstagram(input['instagram']);
+        if (input['instagram'] !== null && input['instagram'] !== '' && !handle) {
+          return fail(reply, request, 422, 'VALIDATION_ERROR', 'That is not an Instagram handle: letters, numbers, dots and underscores, up to 30.');
+        }
+        if (handle) {
+          // The age this request states counts; otherwise the stored answer does. Under 18 or never asked: no.
+          const age = patch.adult === undefined ? ((await platform.repo.accounts.get(account.userId))?.age ?? null) : patch.adult ? 'adult' : 'minor';
+          if (!contracts.mayShowInstagram(age)) return fail(reply, request, 403, 'FORBIDDEN', 'Adding an Instagram handle is for players 18 or older.', { reason: 'adult_required' });
+        }
+        // Saying under 18 in the same request clears it in the same write (accounts.update).
+        if (patch.adult !== false) patch.instagram = handle;
+      }
 
       if (input['handle'] !== undefined) {
         const handle = typeof input['handle'] === 'string' ? input['handle'].trim().replace(/^@/, '') : '';
@@ -133,6 +158,7 @@ export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
 
       const result = await platform.repo.accounts.update(account.userId, patch, platform.now());
       if (result.kind === 'handle_taken') return fail(reply, request, 409, 'CONFLICT', 'That username is taken.');
+      if (result.kind === 'adult_required') return fail(reply, request, 403, 'FORBIDDEN', 'Adding an Instagram handle is for players 18 or older.', { reason: 'adult_required' });
       await fileFlag(platform, screen, { tenantId: account.tenantId, userId: account.userId, targetType: 'player', targetId: account.userId });
       noStore(reply);
       return reply.send(await accountResponse(platform, account));

@@ -33,7 +33,7 @@ Ranks inside `friends` and `guild` are ranks within that group.
 
 | Period | Window |
 | --- | --- |
-| `week` | Since Monday 00:00 UTC |
+| `week` | Since Monday 00:00 on the campus's own clock (`campusZone`; Rutgers: Eastern time). A Sunday-night play counts for the week it was played in, wherever the server is |
 | `season` | The game's current instance (Quad: the newest canvas, open or archived, so a finished term keeps its final board) |
 | `all` | Everything |
 
@@ -88,7 +88,8 @@ There is no write endpoint for a score. Responses carry usernames and cosmetics 
 | Table | Role |
 | --- | --- |
 | `pixel_events` | The truth for Quad. Never read by a board request |
-| `game_days` | One row per player, game and UTC day with that day's points. Written by `recordPlay` |
+| `game_days` | One row per player, game and UTC day with that day's points. Written by `recordPlay`. Read by everything that is not a weekly board: events, the rivalry, tickets, day-N return |
+| `campus_days` | The same tally keyed on the **campus's** day, written in the same statement. The weekly boards read this one (`campus: true` on the window), so the week turns at the campus's Monday midnight. Migration `20270114090000_launch_details`, additive, backfilled from `game_days` |
 | `game_participation` | One row per player, game and instance. `score` is the season tally, added in migration `20261207090000_scores` and backfilled from `pixel_events` |
 | `pixels` | The current canvas; `quad.standing` groups it by owner |
 | `leaderboard_exclusions` | Staff removals; gains `lifted_by_user_id` and `lift_reason` |
@@ -98,10 +99,10 @@ The migration also adds `game_participation(tenant_id, game_id)`, which the all-
 
 ### Recount
 
-The tallies are derived, so they can always be rebuilt: `repo.scores.recountQuad()` recomputes every Quad day and season row from `pixel_events`, writes only the rows that differ and removes day rows with no events behind them.
+The tallies are derived, so they can always be rebuilt: `repo.scores.recountQuad(zones)` recomputes every Quad day and season row from `pixel_events`, writes only the rows that differ and removes day rows with no events behind them. It rebuilds both day tallies: `game_days` by UTC day and `campus_days` by each campus's own day (`zones` is tenant id to IANA zone; the script passes every campus in config). The migration's backfill copies UTC days, so run the recount once after it to move Quad's history onto campus days.
 
 ```
-pnpm exec turbo run build --filter=@quad/db
+pnpm exec turbo run build --filter=@quad/db --filter=@quad/config
 DATABASE_URL=postgresql://... node scripts/recount-game-days.mjs
 ```
 
