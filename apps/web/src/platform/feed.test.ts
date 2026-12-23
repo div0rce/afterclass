@@ -1,10 +1,11 @@
 // The words on a feed card (docs/FEED.md §3): who it names, how many it does not, and how long ago.
 import { describe, expect, it } from 'vitest';
 import type { feed, platform, quick } from '@quad/core';
-import { ROOM_OF, ago, endsLine, lineOf, namesLine, placeLine, settledLine } from './feed';
+import { ROOM_OF, ago, endsLine, lineOf, namesLine, placeLine, saidLine, settledLine } from './feed';
+import { backedLine, upLabel } from './feed-said';
 import { leftLine, matchLine } from './feed-match';
 import { MIX_ROOM, boardLine, drawn, seatsLine, until } from './feed-mix';
-import { ROOMS } from './rooms';
+import { ROOMS, roomOfPath } from './rooms';
 
 const who = (...handles: string[]) => handles.map((handle) => ({ handle }));
 
@@ -142,5 +143,38 @@ describe('feed mix: one open match at a time', () => {
     const cards = [match('a', 0), match('b', 1), pixel, match('c', 3)];
     expect(drawn(cards, new Set()).map((c) => c.id)).toEqual(['a', 'p', 'c']);
     expect(drawn(cards, new Set(['a'])).map((c) => c.id)).toEqual(['a', 'b', 'p', 'c']);
+  });
+});
+
+describe('feed: what the campus said, and the upvote', () => {
+  const split: feed.SaidRow[] = [{ id: 'a1', answer: 'Hansel n Griddle', count: 12, votes: 3 }, { id: 'a2', answer: 'RU Hungry', count: 9, votes: 1 }];
+  const card: feed.SaidCard = { id: 'said:2027-01-18', kind: 'said', day: '2027-01-18', yesterday: true, prompt: 'Best late-night food', players: 31, split, more: 2, mine: null };
+
+  it('says who a split counts, from the numbers it was sent', () => {
+    expect(saidLine(card)).toBe('31 players yesterday, 2 more answers');
+    expect(saidLine({ ...card, players: 1, more: 1, yesterday: false })).toBe('1 player on Jan 18, 1 more answer');
+    expect(saidLine({ ...card, more: 0 })).toBe('31 players yesterday');
+  });
+
+  it('names each key for what a press will do, with its real upvotes', () => {
+    expect(upLabel(split[0] as feed.SaidRow, null)).toBe('Upvote Hansel n Griddle. 3 upvotes');
+    expect(upLabel(split[1] as feed.SaidRow, null)).toBe('Upvote RU Hungry. 1 upvote');
+    expect(upLabel(split[0] as feed.SaidRow, 'a1')).toBe('You upvoted Hansel n Griddle. 3 upvotes');
+    expect(upLabel(split[1] as feed.SaidRow, 'a1')).toBe('RU Hungry: 1 upvote');
+  });
+
+  it('says what the reader backed only once they have', () => {
+    expect(backedLine(split, null)).toBeNull();
+    expect(backedLine(split, 'a2')).toBe('You backed RU Hungry');
+    expect(backedLine(split, 'gone')).toBeNull();
+  });
+});
+
+describe('feed: where the tabs point', () => {
+  it('lights the Arcade tab at the front door and at the arcade, and the Feed tab on the feed', () => {
+    expect(ROOMS.games.href).toBe('/arcade');
+    expect(roomOfPath('/')).toBe('games');
+    expect(roomOfPath('/arcade')).toBe('games');
+    expect(roomOfPath('/feed')).toBe('feed');
   });
 });

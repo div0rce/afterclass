@@ -14,11 +14,13 @@ import { api, useApi } from './api';
 import { campusOf } from './daily';
 import { COVERS } from './covers';
 import { DropScene, FinishedScene, JoinScene, KnockoutScene, QuietScene, TodayScene, WonScene } from './feed-art';
-import { Card, NIGHT } from './feed-card';
+import { Card, NIGHT, ReportPlayer } from './feed-card';
 import { Mix, type NewsFrame } from './feed-mix';
+import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
+import { useReport } from './social';
 
 /** "@ana, @ben and 4 more": the people a card names, and how many it does not. `count` is everyone. */
 export function namesLine(people: readonly Pick<platform.PlayerCard, 'handle'>[], count: number): string {
@@ -119,7 +121,7 @@ function Tiles({ points }: { readonly points: readonly number[] }): ReactElement
 
 
 function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
-  const href = card.daily === 'off' ? '/' : campus ? `/daily?campus=${campus}` : '/daily';
+  const href = card.daily === 'off' ? '/arcade' : campus ? `/daily?campus=${campus}` : '/daily';
   const done = card.daily === 'done';
   return (
     <Card
@@ -173,29 +175,20 @@ function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
   );
 }
 
-/** What the campus said: one bar for each answer, as long as its share. */
-function Said({ card }: { readonly card: feed.SaidCard }): ReactElement {
-  const top = card.split[0]?.count ?? 1;
+/** "31 players yesterday, 2 more answers": who a split counts, from the stored day. */
+export function saidLine(card: feed.SaidCard): string {
+  const n = (v: number): string => v.toLocaleString('en-US');
+  return `${n(card.players)} ${card.players === 1 ? 'player' : 'players'} ${whenLine(card)}${card.more > 0 ? `, ${n(card.more)} more ${card.more === 1 ? 'answer' : 'answers'}` : ''}`;
+}
+
+/** What the campus said: one bar for each answer, as long as its share, and a key to upvote one. */
+function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signedIn: boolean }): ReactElement {
+  const said = useSaid(card);
   return (
-    <Card
-      room="daily"
-      kind="said"
-      word="Said"
-      sceneRead
-      scene={
-        <ol className="fd-split">
-          {card.split.map((row) => (
-            <li key={row.answer} style={{ '--share': row.count / top } as CSSProperties}>
-              <span className="fd-bar">{row.answer}</span>
-              <span className="fd-count">{row.count.toLocaleString('en-US')}</span>
-            </li>
-          ))}
-        </ol>
-      }
-    >
+    <Card room="daily" kind="said" word="Said" sceneRead scene={<SaidSplit said={said} canVote={signedIn} />}>
       <h2 className="fd-line">{card.prompt}</h2>
-      <p className="fd-sub">
-        {card.players.toLocaleString('en-US')} {card.players === 1 ? 'player' : 'players'} {whenLine(card)}{card.more > 0 ? `, ${card.more.toLocaleString('en-US')} more ${card.more === 1 ? 'answer' : 'answers'}` : ''}
+      <p className="fd-sub" aria-live="polite">
+        {said.failed ? 'That did not save. Tap again.' : backedLine(said.split, said.mine) ?? saidLine(card)}
       </p>
     </Card>
   );
@@ -361,7 +354,7 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
   return (
     <>
       {first?.kind === 'today' ? <Today card={first} campus={visitor} /> : null}
-      {own.map((card) => (card.kind === 'settled' ? <Settled key={card.id} card={card} /> : <Said key={card.id} card={card} />))}
+      {own.map((card) => (card.kind === 'settled' ? <Settled key={card.id} card={card} /> : <Said key={card.id} card={card} signedIn={signedIn} />))}
       {week ? <Week game={week} now={now} /> : null}
       {news.map((card) => (
         <News key={card.id} card={card} now={now} campus={visitor} />
@@ -370,7 +363,7 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
         {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
       </CaughtUp>
       {signedIn ? (
-        <Mix quadUrl={quadUrl} renderNews={(card, frame) => <News key={card.id} card={card} now={now} frame={frame} />} />
+        <Mix quadUrl={quadUrl} saidLine={saidLine} renderNews={(card, frame) => <News key={card.id} card={card} now={now} frame={frame} />} />
       ) : (
         <Card room="account" kind="join" word="Play" scene={<JoinScene />}>
           <h2 className="fd-line">Keep scrolling with an account.</h2>
@@ -483,14 +476,19 @@ export function FeedRoom({ quadUrl = null, week = null }: { /** Where Quad is pl
   const { player } = usePlayer();
   const campus = campusOf(useSearchParams().toString());
   const { ref, turn, at } = useReel();
+  const { report, dialog } = useReport();
+  const flag = useCallback((handle: string) => report('player', handle, `@${handle}`), [report]);
   return (
     <div className="fd-room">
       {/* One card to a screen: the feed scrolls inside itself and stops on every card. */}
       <div ref={ref} className="fd" role="region" aria-label="Feed" tabIndex={0}>
         <h1 className="ac-sr">Feed</h1>
         {/* Wait until we know who is looking, so a signed-in player never sees a visitor's feed flash by. */}
-        {player === undefined ? <Waiting /> : <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} quadUrl={quadUrl} week={week} />}
+        <ReportPlayer.Provider value={player ? flag : null}>
+          {player === undefined ? <Waiting /> : <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} quadUrl={quadUrl} week={week} />}
+        </ReportPlayer.Provider>
       </div>
+      {dialog}
       {/* On a wide screen there is no swipe: two keys beside the reel turn it. */}
       <div className="fd-turn">
         <button type="button" onClick={() => turn(-1)} disabled={at.first} aria-label="Previous card">

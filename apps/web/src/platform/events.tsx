@@ -279,7 +279,7 @@ function refusalOf(event: Detail): ReactNode {
     case 'not_played':
       return (
         <>
-          Play {event.game?.name ?? 'the game'} once, then come back. <Link href="/">Find it here</Link>.
+          Play {event.game?.name ?? 'the game'} once, then come back. <Link href="/arcade">Find it here</Link>.
         </>
       );
     case 'full':

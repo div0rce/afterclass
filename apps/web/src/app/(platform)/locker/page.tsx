@@ -88,7 +88,7 @@ function History(): ReactElement {
     >
       <Gate loading={first.data === undefined} error={first.error}>
         {lines.length === 0 ? (
-          <Empty icon="ticket" title="No tickets yet" action={<Link className="ac-btn" href="/">Find a game</Link>}>
+          <Empty icon="ticket" title="No tickets yet" action={<Link className="ac-btn" href="/arcade">Find a game</Link>}>
             Play a game to earn your first tickets. Everything you earn and spend is listed here.
           </Empty>
         ) : (

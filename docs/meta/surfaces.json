@@ -250,6 +250,16 @@
       "note": "The daily game: today's five prompts, the result, yesterday's answer counts and boards (docs/DAILY.md). Shut until the game is released."
     },
     {
+      "id": "arcade",
+      "kind": "page",
+      "route": "/arcade",
+      "file": "apps/web/src/app/(platform)/arcade/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The arcade at its own address, for a signed-in player whose / is the feed: the same lineup the front door shows a visitor."
+    },
+    {
       "id": "feed",
       "kind": "page",
       "route": "/feed",

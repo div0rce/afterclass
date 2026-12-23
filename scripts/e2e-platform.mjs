@@ -480,7 +480,9 @@ try {
   await scan.close();
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
-  for (const url of [`${WEB}/`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
+  // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.
+  await unfurls(await browser.newContext(), `${WEB}/`);
+  for (const url of [`${WEB}/`, `${WEB}/feed`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
 
   check('no script error on either page', errors.length === 0, errors.join(' | '));
 } catch (err) {

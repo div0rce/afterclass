@@ -41,6 +41,7 @@ model Tenant {
   dailyPrompts      DailyPrompt[]
   dailyDays         DailyDay[]
   dailyRuns         DailyRun[]
+  dailyVotes        DailyVote[]
   drops             Drop[]
   feedEvents FeedEvent[]
   feedShows  FeedShow[]
@@ -169,6 +170,7 @@ model User {
   rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
   rpsPredictions    RpsPrediction[]
   dailyRuns         DailyRun[]
+  dailyVotes        DailyVote[]
 
   @@index([identityKey])
 }
@@ -1818,6 +1820,7 @@ model DailyAnswer {
 
   prompt DailyPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
   plays  DailyPlay[]
+  votes  DailyVote[]
 
   @@index([promptId])
   @@map("daily_answers")
@@ -1888,6 +1891,25 @@ model DailyPlay {
   @@id([runId, position])
   @@index([promptId, answerId])
   @@map("daily_plays")
+}
+
+// One player's upvote on a settled day's opinion split (docs/FEED.md §7.9): one for each day, and it
+// stands. Deleted with the account, the campus or the answer.
+model DailyVote {
+  tenantId  String   @map("tenant_id")
+  day       DateTime @db.Date
+  userId    String   @map("user_id")
+  answerId  String   @map("answer_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answer DailyAnswer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, day, userId])
+  @@index([tenantId, day, answerId])
+  @@index([userId])
+  @@map("daily_votes")
 }
 
 // A drop (docs/DROPS.md): a code at a real place that gives each account of its campus one dated item

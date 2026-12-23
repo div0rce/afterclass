@@ -369,7 +369,7 @@ export default function ProfilePage(): ReactElement {
                       {...(own
                         ? {
                             action: (
-                              <Link className="ac-btn" href="/">
+                              <Link className="ac-btn" href="/arcade">
                                 Pick a game
                               </Link>
                             ),

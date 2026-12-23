@@ -79,7 +79,9 @@ describe('routePage on a game host', () => {
 
   it('leads from a game out to the arcade', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
-    expect(to('quad.afterclass.lol', '/afterclass')).toBe('https://afterclass.lol/');
+    expect(to('quad.afterclass.lol', '/afterclass')).toBe('https://afterclass.lol/arcade');
+    // The arcade is a platform page, so a game host sends it home like the rest.
+    expect(to('quad.afterclass.lol', '/arcade')).toBe('https://afterclass.lol/arcade');
     expect(to('rutgers.localhost', '/afterclass')).toBe('https://rutgers.localhost/');
   });
 
