@@ -51,14 +51,24 @@ export function ranLine(p: Pick<daily.DailyPromptRow, 'lastDay' | 'players' | 'e
   if (p.lastDay === null || p.players === null) return null;
   const bits = p.entropyBits === null ? '' : `, ${p.entropyBits.toFixed(1)} bits`;
   const top = p.topShare === null ? '' : `, top answer ${Math.round(p.topShare * 100)}%`;
-  // A retired prompt says it failed only when its own numbers do: staff may have retired it for another reason.
-  const failed = p.entropyBits !== null && p.topShare !== null && !daily.keepPrompt({ entropyBits: p.entropyBits, topShare: p.topShare });
-  const verdict = p.check === null ? '' : p.check === 'proven' ? '. Passed the check' : p.check === 'thin' ? '. Too few answers to check' : failed ? '. Failed the check' : '';
+  // The check's own word, kept from the day it ran: a prompt staff retired later still reads as its day measured it.
+  const verdict = p.check === null ? '' : p.check === 'proven' ? '. Passed the check' : p.check === 'thin' ? '. Too few answers to check' : '. Failed the check';
   return `Ran ${p.lastDay}: ${p.players.toLocaleString('en-US')} ${p.players === 1 ? 'player' : 'players'}${bits}${top}${verdict}`;
 }
 
 /** The bar a prompt's day is held to, in the words the page prints once. */
 export const CHECK_RULE = `Passes at ${daily.KEEP_ENTROPY_BITS} bits or more with the top answer under ${Math.round(daily.KEEP_TOP_SHARE * 100)}%, once ${daily.KEEP_MIN_GIVEN} listed answers are in.`;
+
+/** Most prompts a bank file holds, which is the most the save writes, and how many go to the API in one request. */
+export const BANK_MOST = 500;
+export const BANK_BATCH = 200;
+
+/** A bank as the requests that bring it in: the API takes 200 drafts at a time. */
+export function batches<T>(list: readonly T[], size = BANK_BATCH): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
 
 /** A bank file as drafts, or why it cannot be read. The API checks every draft again. */
 export function readBank(text: string): { readonly prompts: daily.DailyPromptDraft[] } | { readonly problem: string } {
@@ -70,7 +80,7 @@ export function readBank(text: string): { readonly prompts: daily.DailyPromptDra
   }
   const list = (parsed as { prompts?: unknown } | null)?.prompts;
   if (!Array.isArray(list) || list.length === 0) return { problem: 'That file holds no prompts.' };
-  if (list.length > 200) return { problem: 'A bank file holds at most 200 prompts.' };
+  if (list.length > BANK_MOST) return { problem: `A bank file holds at most ${BANK_MOST} prompts.` };
   for (const [i, draft] of (list as daily.DailyPromptDraft[]).entries()) {
     const problem = draft && typeof draft === 'object' && typeof draft.text === 'string' ? daily.draftProblem(draft) : 'It is not a prompt.';
     if (problem) return { problem: `Prompt ${i + 1}: ${problem}` };
@@ -287,10 +297,18 @@ function BankFile({ proven, onMade }: { readonly proven: number; readonly onMade
     const read = readBank(await file.text());
     if ('problem' in read) return setNote({ tone: 'bad', text: read.problem });
     setBusy(true);
-    const res = await api('POST', '/api/v1/staff/daily/prompts', { prompts: read.prompts });
+    let added = 0;
+    for (const prompts of batches(read.prompts)) {
+      const res = await api('POST', '/api/v1/staff/daily/prompts', { prompts });
+      if (!res.ok) {
+        setBusy(false);
+        if (added > 0) onMade();
+        return setNote({ tone: 'bad', text: added > 0 ? `${res.message} The first ${added} were added as drafts; the rest were not.` : res.message });
+      }
+      added += prompts.length;
+    }
     setBusy(false);
-    if (!res.ok) return setNote({ tone: 'bad', text: res.message });
-    setNote({ tone: 'good', text: `${read.prompts.length} ${read.prompts.length === 1 ? 'draft' : 'drafts'} added. Read each one before approving it.` });
+    setNote({ tone: 'good', text: `${added} ${added === 1 ? 'draft' : 'drafts'} added. Read each one before approving it.` });
     onMade();
   };
   return (

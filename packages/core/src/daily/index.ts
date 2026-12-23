@@ -454,7 +454,7 @@ export interface DailyPromptRow {
   readonly players: number | null;
   readonly entropyBits: number | null;
   readonly topShare: number | null;
-  /** What the entropy check made of its day. Null until that day has settled. */
+  /** What the entropy check made of its day, whatever staff did with the prompt since. Null until that day has settled. */
   readonly check: PromptCheck | null;
 }
 
@@ -463,12 +463,6 @@ export interface DailyDayCounts {
   readonly day: string;
   readonly steps: Readonly<Record<string, number>>;
   readonly sources: Readonly<Record<string, number>>;
-}
-
-/** What the check made of a stored prompt: read from its status once its day has measured it. */
-export function storedCheck(p: { readonly status: PromptStatus; readonly entropyBits: number | null }): PromptCheck | null {
-  if (p.entropyBits === null) return null;
-  return p.status === 'proven' ? 'proven' : p.status === 'retired' ? 'retired' : 'thin';
 }
 
 /** A prompt as a draft again: its text and every listed answer with its spellings, ready to save as a new prompt. */

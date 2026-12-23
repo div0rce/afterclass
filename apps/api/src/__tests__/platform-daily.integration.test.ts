@@ -678,6 +678,11 @@ describe('the entropy check and the proven bank', () => {
     expect(copy?.answers.map((a) => [a.label, a.aliases])).toEqual(NAMES.map((n) => [`${n} station`, [n]]));
     // One copy waits at a time, and the prompt that ran keeps its record.
     expect(await reason(call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/reuse`))).toEqual([409, 'waiting']);
+    // Asked for twice at the same moment, another proven prompt is still copied once.
+    const other = rows[3] as (typeof rows)[number];
+    const both = await Promise.all([0, 1].map(() => platformRepo.daily.reuse(TENANT_ID, other.id, staff.userId)));
+    expect(both.filter((r) => r === 'waiting')).toHaveLength(1);
+    expect(await prisma.dailyPrompt.count({ where: { text: other.text, lastDay: null } })).toBe(1);
     expect((await platformRepo.daily.prompt(TENANT_ID, proven.id))?.status).toBe('proven');
 
     // The bank as a file: the proven prompts as drafts, which another campus's admin can send in as they are.
@@ -689,6 +694,10 @@ describe('the entropy check and the proven bank', () => {
     // Staff may still retire a proven prompt; it then leaves the bank.
     expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/status`, { status: 'retired' })).status).toBe(200);
     expect((await call<{ prompts: unknown[] }>(world, staff, 'GET', '/api/v1/staff/daily/proven')).body.prompts).toHaveLength(2);
+    // Retiring by hand changes the status only: what the check made of each day stays as measured.
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${thin.id}/status`, { status: 'retired' })).status).toBe(200);
+    const after = await call<{ prompts: daily.DailyPromptRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/prompts?status=retired');
+    expect(after.body.prompts.map((p) => [p.text.slice(0, 14), p.check])).toEqual([['Day 0 prompt 0', 'proven'], ['Day 0 prompt 1', 'retired'], ['Day 0 prompt 2', 'thin']]);
   }, 120_000);
 
   it('never proves a prompt that staff retired while its day was still open', async () => {

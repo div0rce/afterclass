@@ -454,7 +454,7 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       const [rows, bank] = await Promise.all([repo.daily.listPrompts(account.tenantId, (status as rules.PromptStatus | undefined) ?? null, intParam(q['limit'], 200, 1, 500)), repo.daily.bank(account.tenantId)]);
       noStore(reply);
       return reply.send({
-        prompts: rows.map((r): rules.DailyPromptRow => ({ ...r, check: rules.storedCheck(r) })),
+        prompts: rows,
         bank: { ...bank, days: rules.daysOfPrompts(bank) },
       });
     });
@@ -504,12 +504,11 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
     app.post('/api/v1/staff/daily/prompts/:id/reuse', act, async (request, reply) => {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
-      const prompt = await repo.daily.prompt(account.tenantId, param(request, 'id'));
-      if (!prompt) return fail(reply, request, 404, 'NOT_FOUND', 'No such prompt.');
-      if (prompt.status !== 'proven') return fail(reply, request, 409, 'CONFLICT', 'Only a prompt that passed the check can be used again.', { reason: 'not_proven' });
-      if (await repo.daily.waiting(account.tenantId, prompt.text)) return fail(reply, request, 409, 'CONFLICT', 'A copy of that prompt is already waiting to be asked.', { reason: 'waiting' });
-      const [id] = await repo.daily.createPrompts(account.tenantId, [rules.asDraft(prompt)], account.userId);
-      return reply.status(201).send({ id });
+      const made = await repo.daily.reuse(account.tenantId, param(request, 'id'), account.userId);
+      if (made === 'missing') return fail(reply, request, 404, 'NOT_FOUND', 'No such prompt.');
+      if (made === 'not_proven') return fail(reply, request, 409, 'CONFLICT', 'Only a prompt that passed the check can be used again.', { reason: 'not_proven' });
+      if (made === 'waiting') return fail(reply, request, 409, 'CONFLICT', 'A copy of that prompt is already waiting to be asked.', { reason: 'waiting' });
+      return reply.status(201).send(made);
     });
 
     // The game in numbers, a campus day a row: started, finished, shared, guest games, and games begun

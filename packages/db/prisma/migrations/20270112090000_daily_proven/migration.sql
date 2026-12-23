@@ -4,3 +4,8 @@
 -- version before this one never writes the new value.
 ALTER TABLE "daily_prompts" DROP CONSTRAINT "daily_prompts_status_check";
 ALTER TABLE "daily_prompts" ADD CONSTRAINT "daily_prompts_status_check" CHECK ("status" IN ('draft', 'approved', 'proven', 'retired'));
+
+-- What the entropy check made of a prompt's day (proven, retired or thin), kept apart from the status
+-- that staff can change afterwards. Nullable: a prompt that has not run, or ran before this, has none.
+ALTER TABLE "daily_prompts" ADD COLUMN "checked" TEXT;
+ALTER TABLE "daily_prompts" ADD CONSTRAINT "daily_prompts_checked_check" CHECK ("checked" IS NULL OR "checked" IN ('proven', 'retired', 'thin'));

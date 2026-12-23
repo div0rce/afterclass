@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { daily } from '@quad/core';
-import { CHECK_RULE, dayRow, parseAnswers, ranLine, readBank } from './desk-daily';
+import { BANK_MOST, batches, CHECK_RULE, dayRow, parseAnswers, ranLine, readBank } from './desk-daily';
 
 describe('the staff prompt form', () => {
   it('reads one answer a line, with other spellings after a bar', () => {
@@ -30,8 +30,8 @@ describe("what a prompt's last run says", () => {
     expect(ranLine({ lastDay: '2027-01-20', players: 1, entropyBits: 0, topShare: 1, check: 'thin' })).toBe('Ran 2027-01-20: 1 player, 0.0 bits, top answer 100%. Too few answers to check');
   });
 
-  it('does not say a prompt failed when staff retired one whose numbers passed', () => {
-    expect(ranLine({ lastDay: '2027-01-19', players: 900, entropyBits: 3.6, topShare: 0.2, check: 'retired' })).toBe('Ran 2027-01-19: 900 players, 3.6 bits, top answer 20%');
+  it('says nothing of the check for a prompt that ran before the check was kept', () => {
+    expect(ranLine({ lastDay: '2027-01-19', players: 900, entropyBits: 3.6, topShare: 0.2, check: null })).toBe('Ran 2027-01-19: 900 players, 3.6 bits, top answer 20%');
   });
 
   it('prints the bar from the rules, so the page cannot disagree with the check', () => {
@@ -51,7 +51,8 @@ describe('a saved bank', () => {
     expect(readBank('not json')).toEqual({ problem: 'That file is not a saved bank.' });
     expect(readBank('null')).toEqual({ problem: 'That file holds no prompts.' });
     expect(readBank(JSON.stringify({ prompts: [] }))).toEqual({ problem: 'That file holds no prompts.' });
-    expect(readBank(JSON.stringify({ prompts: Array(201).fill(prompt) }))).toEqual({ problem: 'A bank file holds at most 200 prompts.' });
+    expect(readBank(JSON.stringify({ prompts: Array(BANK_MOST).fill(prompt) }))).toMatchObject({ prompts: { length: 500 } });
+    expect(readBank(JSON.stringify({ prompts: Array(BANK_MOST + 1).fill(prompt) }))).toEqual({ problem: 'A bank file holds at most 500 prompts.' });
     expect(readBank(JSON.stringify({ prompts: [prompt, { ...prompt, text: 'Hi' }] }))).toEqual({ problem: 'Prompt 2: A prompt is 8 to 140 characters.' });
     expect(readBank(JSON.stringify({ prompts: [prompt, 7] }))).toEqual({ problem: 'Prompt 2: It is not a prompt.' });
   });
@@ -61,5 +62,15 @@ describe('a day of the game in counts', () => {
   it('reads the steps and the games a shared result began, and zero for what did not happen', () => {
     expect(dayRow({ day: '2027-01-19', steps: { started: 40, finished: 31, shared: 6, guest_started: 9 }, sources: { 'daily/share': 4, 'qr/sticker': 2 } })).toEqual({ day: '2027-01-19', started: 40, finished: 31, shared: 6, fromShare: 4, guests: 9 });
     expect(dayRow({ day: '2027-01-20', steps: {}, sources: {} })).toEqual({ day: '2027-01-20', started: 0, finished: 0, shared: 0, fromShare: 0, guests: 0 });
+  });
+});
+
+describe('bringing a saved bank in', () => {
+  it('sends a full bank as requests the API takes, in order and with nothing lost', () => {
+    const all = Array.from({ length: BANK_MOST }, (_, i) => i);
+    const parts = batches(all);
+    expect(parts.map((p) => p.length)).toEqual([200, 200, 100]);
+    expect(parts.flat()).toEqual(all);
+    expect(batches([1, 2, 3])).toEqual([[1, 2, 3]]);
   });
 });

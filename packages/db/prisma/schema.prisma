@@ -1802,6 +1802,9 @@ model DailyPrompt {
   players     Int?
   entropyBits Float?    @map("entropy_bits")
   topShare    Float?    @map("top_share")
+  /// What the entropy check made of that day: proven, retired (failed) or thin. Kept apart from the
+  /// status, which staff can change afterwards.
+  checked     String?
 
   tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   answers DailyAnswer[]

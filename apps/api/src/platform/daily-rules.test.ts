@@ -155,13 +155,6 @@ describe('prompt quality', () => {
     expect(byId.get('quiet')).toMatchObject({ players: 40, check: 'thin' });
   });
 
-  it('reads a stored prompt\'s check from its status once its day measured it', () => {
-    expect(daily.storedCheck({ status: 'approved', entropyBits: null })).toBeNull();
-    expect(daily.storedCheck({ status: 'proven', entropyBits: 3.4 })).toBe('proven');
-    expect(daily.storedCheck({ status: 'retired', entropyBits: 1.2 })).toBe('retired');
-    expect(daily.storedCheck({ status: 'approved', entropyBits: 2 })).toBe('thin');
-  });
-
   it('turns a prompt back into a draft with every answer and spelling, and the draft is valid', () => {
     const answers = Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, label: `Hall ${i}`, aliases: i === 0 ? ['h0', 'zero hall'] : [] }));
     const draft = daily.asDraft({ kind: 'opinion', text: 'Best hall on campus', answers });
