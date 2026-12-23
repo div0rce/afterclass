@@ -23,12 +23,14 @@ describe('where a piece may stand', () => {
     expect(room.spotProblem(BARE, [], { kind: 'avatar', w: 1, h: 1 }, { surface: 'floor', x: 0, y: 0 })).toBe('kind');
   });
 
-  it('holds a floor piece to its width in one row, however tall it stands', () => {
-    const others = [standing('bed', 'floor', 0, 1, 2, 2)];
+  it('holds a floor piece to its whole footprint, across and deep', () => {
+    const others = [standing('rug', 'floor', 0, 1, 2, 2)];
     expect(room.spotProblem(BARE, others, fern, { surface: 'floor', x: 1, y: 1 })).toBe('taken');
+    expect(room.spotProblem(BARE, others, fern, { surface: 'floor', x: 1, y: 2 })).toBe('taken');
     expect(room.spotProblem(BARE, others, fern, { surface: 'floor', x: 1, y: 0 })).toBeNull(); // behind it
     expect(room.spotProblem(BARE, others, fern, { surface: 'floor', x: 2, y: 1 })).toBeNull();
     expect(room.spotProblem(BARE, [], bed, { surface: 'floor', x: 7, y: 0 })).toBe('bounds');
+    expect(room.spotProblem(BARE, [], bed, { surface: 'floor', x: 0, y: 4 })).toBe('bounds');
   });
 
   it('keeps the window and the corkboard clear', () => {
@@ -41,7 +43,9 @@ describe('where a piece may stand', () => {
   it('opens the loft and the nook only when the room has them', () => {
     expect(room.spotProblem(BARE, [], fern, { surface: 'loft', x: 0, y: 0 })).toBe('locked');
     expect(room.spotProblem({ loft: true, nook: false }, [], fern, { surface: 'loft', x: 0, y: 0 })).toBeNull();
-    expect(room.spotProblem({ loft: true, nook: false }, [], fern, { surface: 'loft', x: 0, y: 1 })).toBe('bounds');
+    expect(room.spotProblem({ loft: true, nook: false }, [], fern, { surface: 'loft', x: 1, y: 4 })).toBeNull();
+    expect(room.spotProblem({ loft: true, nook: false }, [], fern, { surface: 'loft', x: 2, y: 0 })).toBe('bounds');
+    expect(room.spotProblem({ loft: true, nook: false }, [], fern, { surface: 'loft', x: 0, y: 5 })).toBe('bounds');
     expect(room.spotProblem(BARE, [], fern, { surface: 'floor', x: 0, y: 5 })).toBe('bounds');
     expect(room.spotProblem({ loft: false, nook: true }, [], fern, { surface: 'floor', x: 0, y: 6 })).toBeNull();
   });
@@ -119,21 +123,35 @@ describe('the room shelf', () => {
     expect(ROOM_CATALOG.length).toBeGreaterThanOrEqual(30);
   });
 
-  it('draws every piece on whole tiles, one or two each way', () => {
+  it('draws furniture corner-on over the tiles it names, and wall pieces on whole tiles', () => {
     for (const item of pieces) {
       const drawn = item.art as art.PixelArt;
-      expect(drawn.rows[0]!.length % 8, item.id).toBe(0);
-      expect([16, 32], item.id).toContain(drawn.rows[0]!.length);
-      expect([16, 24, 32], item.id).toContain(drawn.rows.length);
+      expect(art.validateArt(item.kind as art.ItemKind, drawn), item.id).not.toBeNull();
+      const wide = drawn.rows[0]!.length;
+      if (item.kind === 'furniture') {
+        const [across, deep] = drawn.foot!;
+        expect(wide, item.id).toBe((across + deep) * 16);
+        expect(drawn.rows.length, item.id).toBeGreaterThanOrEqual((across + deep) * 8);
+        expect(drawn.rows.length, item.id).toBeLessThanOrEqual(64);
+        expect(room.footprint(drawn), item.id).toEqual({ w: across, h: deep });
+      } else {
+        expect([16, 32], item.id).toContain(wide);
+        expect([16, 24, 32], item.id).toContain(drawn.rows.length);
+      }
     }
   });
 
-  it('stands furniture on its bottom row and hangs wall pieces from the top', () => {
+  it('stands furniture on its tiles and hangs wall pieces from the top', () => {
     for (const item of pieces) {
-      const rows = (item.art as art.PixelArt).rows;
-      const edge = item.kind === 'furniture' ? rows[rows.length - 1]! : rows.slice(0, 3).join('');
+      const drawn = item.art as art.PixelArt;
+      const rows = drawn.rows;
+      const edge = item.kind === 'furniture' ? rows.slice(-(drawn.foot![0] + drawn.foot![1]) * 4).join('') : rows.slice(0, 3).join('');
       expect(/[^.]/.test(edge), item.id).toBe(true);
     }
+  });
+
+  it('has the twenty pieces of furniture the plan counts', () => {
+    expect(ROOM_CATALOG.filter((i) => i.kind === 'furniture')).toHaveLength(20);
   });
 
   it('starts every room with pieces that exist, are free, and fit where they stand', () => {

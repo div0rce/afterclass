@@ -18,7 +18,11 @@ const HOW: Readonly<Record<string, string>> = { purchase: 'Bought', reward: 'Ear
 /** Kinds that are owned but not worn here, and what happens with them instead. */
 const NOT_WORN: Readonly<Partial<Record<art.ItemKind, string>>> = {
   emblem: 'A guild flies an emblem. If you lead one, choose it on the guild page.',
-  collectible: 'Collectibles are for keeping. They are not worn.',
+  collectible: 'Collectibles are for keeping. Pin them to the board in your room.',
+  furniture: 'Furniture goes in your room.',
+  wall: 'Wall pieces hang in your room.',
+  floor: 'Floors are laid in your room.',
+  wallpaper: 'Wallpaper goes up in your room.',
 };
 
 const day = (at: string): string => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

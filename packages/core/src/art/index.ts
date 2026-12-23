@@ -8,6 +8,11 @@ export interface PixelArt {
   readonly type: 'pixels';
   readonly palette: readonly string[];
   readonly rows: readonly string[];
+  /**
+   * For furniture: the floor tiles it stands on, across and deep. The drawing is corner-on, a tile a
+   * diamond 32 cells wide and 16 high, so it is `(across + deep) * 16` cells wide (docs/ROOM.md §2).
+   */
+  readonly foot?: readonly [number, number];
 }
 
 export type BannerPattern = 'solid' | 'stripes' | 'checker' | 'grid' | 'rays' | 'dots' | 'waves' | 'stars';
@@ -73,8 +78,8 @@ export const PIXEL_LIMITS: Readonly<Partial<Record<ItemKind, { readonly w: numbe
   collectible: { w: 16, h: 16 },
   emblem: { w: 12, h: 12 },
   banner: { w: 32, h: 10 },
-  // Room pieces are drawn on the room's 16-cell tile: up to two tiles each way.
-  furniture: { w: 32, h: 32 },
+  // Furniture is drawn corner-on: a footprint of up to four tiles across and deep together, and its height.
+  furniture: { w: 64, h: 64 },
   wall: { w: 32, h: 32 },
 };
 
@@ -120,7 +125,14 @@ function validatePixels(kind: ItemKind, art: Record<string, unknown>): PixelArt 
     }
   }
   if (painted === 0) return null; // an empty drawing is not a cosmetic
-  return { type: 'pixels', palette: palette.map((c) => c.toLowerCase()), rows: rows as string[] };
+  const clean = { type: 'pixels' as const, palette: palette.map((c) => c.toLowerCase()), rows: rows as string[] };
+  if (kind !== 'furniture') return clean;
+  // Furniture says which tiles it stands on, and its drawing is exactly as wide as that footprint seen corner-on.
+  const foot = art['foot'];
+  if (!Array.isArray(foot) || foot.length !== 2 || !foot.every((n) => Number.isInteger(n) && n >= 1)) return null;
+  const [across, deep] = foot as [number, number];
+  if ((across + deep) * 16 !== width || rows.length < (across + deep) * 8) return null;
+  return { ...clean, foot: [across, deep] };
 }
 
 /**

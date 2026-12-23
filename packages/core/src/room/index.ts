@@ -2,9 +2,9 @@
 // room's grid, where a piece may stand, what the window shows at a moment on the campus clock, who
 // may come in, how a loan is paid down, and the types the API sends.
 //
-// The room is drawn front-on, like a dollhouse. Everything is measured in tiles of 16 art cells:
-// a wall 8 wide and 3 high over a floor 8 wide and 5 deep. A piece on the floor takes its width in
-// one row and stands up from it; a piece on the wall takes its whole rectangle.
+// The room is drawn corner-on (2.5D): a floor of tiles 8 across and 5 deep seen as a diamond, and two
+// walls 3 tiles high meeting at the back. A piece on the floor takes the tiles of its footprint,
+// across and deep; a piece on the long wall takes its whole rectangle, in tiles of 16 art cells.
 import type { ItemArt, ItemKind, PatternArt } from '../art/index.js';
 import type { PlayerCard } from '../platform/index.js';
 
@@ -18,7 +18,7 @@ export const NOOK_ROWS = 2;
 /** Pins the corkboard holds. */
 export const BOARD_SLOTS = 6;
 
-/** Where a piece can be: the floor, the wall, the loft (a second floor, one row deep) or a slot of the corkboard. */
+/** Where a piece can be: the floor, the long wall, the loft (a deck along the short wall, over the floor) or a slot of the corkboard. */
 export type Surface = 'floor' | 'wall' | 'loft' | 'board';
 export const SURFACES: readonly Surface[] = ['floor', 'wall', 'loft', 'board'];
 
@@ -45,13 +45,24 @@ export const BOARD: Rect = { x: 1, y: 0, w: 2, h: 2 };
 
 export const floorRows = (layout: Layout): number => FLOOR_ROWS + (layout.nook ? NOOK_ROWS : 0);
 
-/** The size of a piece in tiles, from its art. Anything that is not a drawing is one tile. */
+/** The floor tiles the loft's deck stands over, along the short wall, and so the deck's own grid: 2 across and 5 deep. */
+export const LOFT: Rect = { x: 0, y: 0, w: 2, h: 5 };
+
+/** The grid of a surface: how many tiles across (`w`) and deep or high (`h`). */
+export function gridOf(surface: Surface, layout: Layout): { readonly w: number; readonly h: number } {
+  if (surface === 'wall') return { w: COLS, h: WALL_ROWS };
+  if (surface === 'floor') return { w: COLS, h: floorRows(layout) };
+  if (surface === 'loft') return { w: LOFT.w, h: LOFT.h };
+  return { w: BOARD_SLOTS, h: 1 };
+}
+
+/** The tiles a piece takes: furniture by the footprint its drawing names, a wall piece by its drawing's size. */
 export function footprint(art: ItemArt): { readonly w: number; readonly h: number } {
   if (art.type !== 'pixels') return { w: 1, h: 1 };
+  if (art.foot) return { w: art.foot[0], h: art.foot[1] };
   return { w: Math.max(1, Math.ceil((art.rows[0]?.length ?? 1) / TILE)), h: Math.max(1, Math.ceil(art.rows.length / TILE)) };
 }
 
-/** The surfaces a kind of item goes on. Empty for a kind that is never placed. */
 export function surfacesFor(kind: ItemKind): readonly Surface[] {
   if (kind === 'furniture') return ['floor', 'loft'];
   if (kind === 'wall') return ['wall'];
@@ -74,11 +85,10 @@ export interface Standing extends Spot {
 
 const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** The tiles a piece holds on its surface. On a floor that is its width in one row, however tall it stands. */
+/** The tiles a piece holds on its surface: its whole footprint, or one slot of the corkboard. */
 function held(surface: Surface, spot: { x: number; y: number }, size: { w: number; h: number }): Rect {
-  if (surface === 'wall') return { ...spot, ...size };
   if (surface === 'board') return { ...spot, w: 1, h: 1 };
-  return { ...spot, w: size.w, h: 1 };
+  return { ...spot, ...size };
 }
 
 export type SpotProblem = 'kind' | 'locked' | 'bounds' | 'taken';
@@ -92,11 +102,7 @@ export function spotProblem(layout: Layout, others: readonly Standing[], piece: 
   if (spot.surface === 'loft' && !layout.loft) return 'locked';
   if (!Number.isInteger(spot.x) || !Number.isInteger(spot.y)) return 'bounds';
   const mine = held(spot.surface, spot, piece);
-  const room: Rect =
-    spot.surface === 'wall' ? { x: 0, y: 0, w: COLS, h: WALL_ROWS }
-    : spot.surface === 'floor' ? { x: 0, y: 0, w: COLS, h: floorRows(layout) }
-    : spot.surface === 'loft' ? { x: 0, y: 0, w: COLS, h: 1 }
-    : { x: 0, y: 0, w: BOARD_SLOTS, h: 1 };
+  const room: Rect = { x: 0, y: 0, ...gridOf(spot.surface, layout) };
   if (mine.x < room.x || mine.y < room.y || mine.x + mine.w > room.w || mine.y + mine.h > room.h) return 'bounds';
   if (spot.surface === 'wall' && (overlap(mine, WINDOW) || overlap(mine, BOARD))) return 'taken';
   for (const other of others) {
@@ -108,8 +114,7 @@ export function spotProblem(layout: Layout, others: readonly Standing[], piece: 
 /** The first free spot for a piece, reading each surface left to right, back to front. Null when the room is full. */
 export function firstFree(layout: Layout, others: readonly Standing[], piece: { readonly kind: ItemKind; readonly w: number; readonly h: number }): Spot | null {
   for (const surface of surfacesFor(piece.kind)) {
-    const rows = surface === 'wall' ? WALL_ROWS : surface === 'floor' ? floorRows(layout) : 1;
-    const cols = surface === 'board' ? BOARD_SLOTS : COLS;
+    const { w: cols, h: rows } = gridOf(surface, layout);
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         if (spotProblem(layout, others, piece, { surface, x, y }) === null) return { surface, x, y };
@@ -215,6 +220,12 @@ export interface RoomStamp {
   readonly by: PlayerCard;
 }
 
+/** A friend whose room the viewer may enter, for the building round the room: who, and whether they played today. */
+export interface RoomNeighbor {
+  readonly card: PlayerCard;
+  readonly lit: boolean;
+}
+
 export interface RoomLoan {
   readonly expansion: Expansion;
   readonly amount: number;
@@ -250,6 +261,8 @@ export interface RoomView {
     readonly next: { readonly expansion: Expansion; readonly amount: number } | null;
     /** Who has been in, newest first. */
     readonly visitors: ReadonlyArray<{ readonly card: PlayerCard; readonly day: string }>;
+    /** Friends whose rooms are open to the owner, those who played today first. */
+    readonly neighbors: readonly RoomNeighbor[];
   };
 }
 

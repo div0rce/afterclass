@@ -1,14 +1,12 @@
 // apps/api — the room's shelf (docs/ROOM.md §3): furniture, wall pieces, floors and wallpapers.
 //
-// Like the rest of the catalog this is data our one renderer draws. A piece is drawn on the room's
-// tile of 16 cells, front-on, one or two tiles each way, with an ink outline and the light coming
-// from the top left, so any two pieces sit together. `piece` turns a few strokes into the same
-// palette-indexed rows the hand-typed art uses; nothing else about it is special.
-//
-// Furniture stands on the floor, so its drawing ends on the bottom row. Wall pieces hang, and fill
-// their rectangle from the top.
+// Like the rest of the catalog this is data our one renderer draws. The room is seen corner-on, so
+// furniture is built from boxes and drawn on that angle (`iso.ts`), an ink line round it and the light
+// from the top left, so any two pieces sit together. A wall piece is drawn flat on a tile of 16 cells
+// (`piece`) and the room leans it onto the wall. Both end as the same palette-indexed rows.
 import type { art } from '@quad/core';
 import type { CatalogItem } from '@quad/db';
+import { iso, type Shades } from './iso.js';
 
 const K = '#0b0d1c'; // ink
 const C = {
@@ -86,6 +84,34 @@ const piece = (w: number, h: number, draw: (s: Sheet) => void): art.PixelArt => 
   return sheet.art();
 };
 
+/** The colors furniture is built from: each a top, a left face and a right face, or one flat color. */
+const S: Shades = {
+  wood: ['#c98a4b', C.n, C.m],
+  tan: '#c98a4b',
+  card: [C.c, '#c98a4b', C.n],
+  white: [C.w, C.f, C.t],
+  paper: C.w,
+  grey: C.t,
+  steel: [C.f, C.t, C.s],
+  slate: C.s,
+  slate3: [C.t, C.s, C.d],
+  dark: [C.s, C.d, C.k],
+  night: C.d,
+  ink: C.k,
+  blue: [C.e, C.b, '#1a2db0'],
+  red: [C.p, C.r, '#a81e33'],
+  pink: [C.q, C.p, '#c22a68'],
+  orange: [C.y, C.o, C.u],
+  gold: [C.c, C.y, C.g],
+  yellow: C.y,
+  green: [C.h, C.l, '#1f8f4f'],
+  lime: C.l,
+  teal: [C.i, C.z, '#0a6e66'],
+  mint: [C.w, C.i, C.z],
+  violet: ['#dcaaff', C.v, C.x],
+  cyan: C.a,
+};
+
 const pattern = (name: art.BannerPattern, ...colors: string[]): art.PatternArt => ({ type: 'pattern', pattern: name, colors });
 
 /** The set every new room is given (docs/ROOM.md §4). The bed, desk, chair and whiteboard are already standing; the fern is the first thing to place. */
@@ -100,7 +126,7 @@ export const STARTER = {
 } as const;
 
 export const ROOM_CATALOG: readonly CatalogItem[] = [
-  // ---- Furniture: stands on the floor --------------------------------------------------------------
+  // ---- Furniture: stands on the floor, drawn corner-on from boxes (iso.ts) -------------------------
   {
     id: 'fur_twin_xl',
     kind: 'furniture',
@@ -108,16 +134,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Extra long. The sheets from home do not fit.',
     rarity: 'common',
     price: 0,
-    art: piece(32, 24, (s) => {
-      s.box(0, 2, 4, 20, 'n', 'g', 'm'); // headboard
-      s.box(28, 10, 4, 12, 'n', 'g', 'm'); // footboard
-      s.box(3, 12, 26, 7, 'w', undefined, 'f'); // mattress
-      s.box(11, 10, 18, 9, 'b', 'e', 'd'); // blanket
-      s.fill(12, 15, 16, 1, 'e');
-      s.box(4, 8, 8, 5, 'w', undefined, 'f'); // pillow
-      s.box(3, 18, 26, 3, 'm'); // rail
-      s.fill(1, 22, 2, 2, 'k').fill(29, 22, 2, 2, 'k'); // feet
-    }),
+    art: iso([2, 1], S, [[0, 1, 0, 2, 14, 15, 'wood'], [2, 1, 0, 29, 14, 5, 'wood'], [2, 2, 5, 28, 12, 4, 'white'], [11, 2, 5, 19, 12, 5, 'blue'], [4, 4, 9, 6, 8, 2, 'white']]),
   },
   {
     id: 'fur_dorm_desk',
@@ -126,16 +143,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Issued with the room. Someone carved a year into it.',
     rarity: 'common',
     price: 0,
-    art: piece(32, 24, (s) => {
-      s.box(0, 8, 32, 4, 'g', 'c', 'n'); // top
-      s.box(1, 11, 3, 13, 'n', undefined, 'm'); // left leg
-      s.box(18, 11, 13, 13, 'n', 'g', 'm'); // drawers
-      s.fill(19, 17, 11, 1, 'k');
-      s.fill(23, 14, 3, 1, 'c').fill(23, 20, 3, 1, 'c');
-      s.box(4, 3, 9, 6, 'f', 'w', 't'); // laptop lid
-      s.fill(6, 5, 5, 2, 'a');
-      s.box(15, 5, 4, 4, 'r', 'q'); // mug
-    }),
+    art: iso([2, 1], S, [[2, 3, 0, 2, 2, 12, 'dark'], [2, 11, 0, 2, 2, 12, 'dark'], [19, 3, 0, 10, 10, 12, 'wood'], [20, 13, 3, 8, 1, 3, 'tan'], [20, 13, 8, 8, 1, 3, 'tan'], [1, 2, 12, 30, 12, 2, 'wood'], [6, 4, 14, 9, 7, 1, 'steel'], [6, 4, 15, 9, 1, 7, 'cyan'], [18, 8, 14, 3, 3, 3, 'red']]),
   },
   {
     id: 'fur_desk_chair',
@@ -144,14 +152,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Rocks back exactly once.',
     rarity: 'common',
     price: 0,
-    art: piece(16, 24, (s) => {
-      s.box(3, 0, 10, 11, 'r', 'q', 'u'); // back
-      s.fill(5, 3, 6, 1, 'u').fill(5, 6, 6, 1, 'u');
-      s.box(2, 11, 12, 4, 'r', 'q', 'u'); // seat
-      s.fill(7, 15, 2, 5, 'k'); // post
-      s.fill(2, 20, 12, 2, 'k'); // base
-      s.fill(2, 22, 2, 2, 's').fill(12, 22, 2, 2, 's').fill(7, 22, 2, 2, 's'); // casters
-    }),
+    art: iso([1, 1], S, [[3, 7, 0, 10, 2, 2, 'dark'], [7, 3, 0, 2, 10, 2, 'dark'], [7, 7, 2, 2, 2, 5, 'steel'], [4, 4, 7, 9, 9, 2, 'red'], [4, 4, 9, 9, 2, 10, 'red']]),
   },
   {
     id: 'fur_fern',
@@ -160,20 +161,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'A gift from whoever had the room before.',
     rarity: 'common',
     price: 0,
-    art: piece(16, 16, (s) => {
-      s.rows(1, 0, [
-        '   kk   kk    ',
-        '  kllk kllk   ',
-        ' klhlkkljlk k ',
-        ' kljllkllkklk ',
-        'kk kllllllkljk',
-        'klkkljllllllk ',
-        'kjllllljlkkk  ',
-        ' kkklllllk    ',
-      ]);
-      s.box(3, 8, 10, 3, 'o', 'g', 'u'); // rim
-      s.box(4, 10, 8, 6, 'o', 'g', 'u'); // pot
-    }),
+    art: iso([1, 1], S, [[5, 5, 0, 6, 6, 6, 'orange'], [4, 4, 6, 8, 8, 3, 'green'], [6, 6, 9, 4, 4, 5, 'green'], [2, 7, 8, 3, 3, 2, 'green'], [11, 6, 9, 3, 3, 2, 'green'], [7, 2, 10, 3, 3, 3, 'green'], [7, 11, 9, 3, 3, 2, 'green']]),
   },
   {
     id: 'fur_mini_fridge',
@@ -182,13 +170,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Holds one pizza box, sideways.',
     rarity: 'common',
     price: 120,
-    art: piece(16, 24, (s) => {
-      s.box(1, 0, 14, 23, 'f', 'w', 't');
-      s.fill(2, 7, 12, 1, 'k'); // freezer line
-      s.fill(11, 3, 2, 3, 's').fill(11, 10, 2, 6, 's'); // handles
-      s.fill(3, 10, 3, 3, 'y').fill(4, 15, 4, 2, 'p'); // magnets
-      s.fill(2, 23, 3, 1, 'k').fill(11, 23, 3, 1, 'k');
-    }),
+    art: iso([1, 1], S, [[2, 2, 0, 12, 12, 22, 'white'], [2, 14, 13, 12, 1, 1, 'grey'], [11, 14, 15, 1, 1, 5, 'slate'], [4, 14, 17, 2, 1, 2, 'pink'], [7, 14, 6, 2, 1, 2, 'yellow']]),
   },
   {
     id: 'fur_bookshelf',
@@ -197,13 +179,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Three shelves of books you will sell back in May.',
     rarity: 'rare',
     price: 250,
-    art: piece(16, 32, (s) => {
-      s.box(0, 0, 16, 32, 'n', 'g', 'm');
-      for (const y of [2, 12, 22]) s.fill(2, y, 12, 8, 'm');
-      s.rows(2, 3, ['rr ybb aa pp', 'rr ybb aa pp', 'rrwybb aa pp', 'rrwybbwaa pp', 'rrwybbwaawpp', 'rrwybbwaawpp', 'rrwybbwaawpp']);
-      s.rows(2, 14, ['ll  oo vvv e', 'll  oo vvv e', 'llccoo vvvae', 'llccoo vvvae', 'llccoowvvvae', 'llccoowvvvae']);
-      s.rows(2, 25, ['   wwww   yy', '  kwaawk  yy', '  kwaawk lyy', '  kwwwwk lyy', '   kkkk  lyy']);
-    }),
+    art: iso([1, 1], S, [[2, 4, 0, 12, 8, 40, 'wood'], [3, 12, 3, 2, 1, 8, 'red'], [5, 12, 3, 2, 1, 7, 'yellow'], [7, 12, 3, 2, 1, 6, 'cyan'], [9, 12, 3, 2, 1, 8, 'lime'], [11, 12, 3, 2, 1, 7, 'pink'], [3, 12, 15, 2, 1, 7, 'yellow'], [5, 12, 15, 2, 1, 6, 'cyan'], [7, 12, 15, 2, 1, 8, 'lime'], [9, 12, 15, 2, 1, 7, 'pink'], [11, 12, 15, 2, 1, 6, 'red'], [3, 12, 27, 2, 1, 6, 'cyan'], [5, 12, 27, 2, 1, 8, 'lime'], [7, 12, 27, 2, 1, 7, 'pink'], [9, 12, 27, 2, 1, 6, 'red'], [11, 12, 27, 2, 1, 8, 'yellow']]),
   },
   {
     id: 'fur_floor_lamp',
@@ -212,12 +188,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Warmer than the ceiling light, which is not hard.',
     rarity: 'common',
     price: 100,
-    art: piece(16, 32, (s) => {
-      s.rows(2, 0, ['   kkkkkk   ', '  kccccyyk  ', '  kcyyyygk  ', ' kcyyyyyygk ', ' kcyyyyyygk ', 'kcyyyyyyyygk', 'kyyyyyyyyggk', 'kkkkkkkkkkkk']);
-      s.fill(7, 8, 2, 20, 'k');
-      s.fill(8, 9, 1, 18, 's');
-      s.box(3, 28, 10, 4, 's', 't');
-    }),
+    art: iso([1, 1], S, [[5, 5, 0, 6, 6, 1, 'dark'], [7, 7, 1, 2, 2, 30, 'steel'], [4, 4, 30, 8, 8, 8, 'gold']]),
   },
   {
     id: 'fur_beanbag',
@@ -226,22 +197,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Easy to get into.',
     rarity: 'common',
     price: 80,
-    art: piece(16, 16, (s) => {
-      s.rows(0, 4, [
-        '    kkkkkk      ',
-        '  kkvvvvvvkk    ',
-        ' kvvqvvvvvvvkk  ',
-        ' kvqvvvvvvvvvvk ',
-        'kvvvvvvvvkkvvvxk',
-        'kvvvvvvvkvvkvvxk',
-        'kvvvvvvvvvvvvxxk',
-        'kvvvvvvvvvvvvxxk',
-        'kvvvvvvvvvvvxxxk',
-        'kxvvvvvvvvvxxxxk',
-        ' kxxxxxxxxxxxxk ',
-        '  kkkkkkkkkkkk  ',
-      ]);
-    }),
+    art: iso([1, 1], S, [[2, 2, 0, 12, 12, 5, 'violet'], [3, 3, 5, 10, 10, 4, 'violet'], [4, 4, 9, 6, 6, 4, 'violet']]),
   },
   {
     id: 'fur_crt',
@@ -250,15 +206,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Came with the building. Has one channel and it is the game.',
     rarity: 'rare',
     price: 300,
-    art: piece(32, 24, (s) => {
-      s.box(3, 0, 26, 15, 's', 't', 'd'); // set
-      s.box(5, 2, 17, 11, 'd'); // screen
-      s.rows(6, 3, ['aaaaaaaaaaaaaaa', 'aaawaaaaaaaaaaa', 'aaaaaaaayyaaaaa', 'aaaaaaaayyaaaaa', 'lllllaaaaaaalll', 'llllllllallllll', 'jjllllllllllljj', 'jjjjjjjjjjjjjjj', 'jjjjjjjjjjjjjjj']);
-      s.fill(24, 3, 3, 1, 'f').fill(24, 5, 3, 1, 'f').fill(24, 8, 2, 2, 'r').fill(24, 11, 2, 1, 'y');
-      s.box(0, 15, 32, 4, 'n', 'g', 'm'); // stand top
-      s.box(2, 18, 28, 6, 'n', undefined, 'm');
-      s.fill(15, 19, 2, 4, 'k').fill(8, 21, 2, 1, 'c').fill(22, 21, 2, 1, 'c');
-    }),
+    art: iso([2, 1], S, [[2, 3, 0, 28, 10, 8, 'wood'], [4, 13, 2, 10, 1, 4, 'tan'], [18, 13, 2, 10, 1, 4, 'tan'], [5, 4, 8, 22, 8, 17, 'dark'], [7, 12, 10, 18, 1, 13, 'cyan'], [7, 13, 10, 18, 1, 4, 'lime'], [20, 13, 18, 3, 1, 3, 'yellow']]),
   },
   {
     id: 'fur_laundry',
@@ -267,18 +215,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Clean or not is anyone’s guess.',
     rarity: 'common',
     price: 50,
-    art: piece(16, 16, (s) => {
-      s.rows(0, 0, [
-        '     kkkk       ',
-        '   kkrrrrk      ',
-        '  kwwkrrrrkkk   ',
-        '  kwwwkrkkeeek  ',
-        ' kkkkkkkkeeeek  ',
-      ]);
-      s.box(1, 5, 14, 11, 'w', undefined, 'f');
-      for (const x of [3, 6, 9, 12]) s.fill(x, 7, 1, 7, 't');
-      s.fill(2, 10, 12, 1, 't');
-    }),
+    art: iso([1, 1], S, [[3, 3, 0, 10, 10, 7, 'white'], [4, 4, 7, 8, 8, 3, 'blue'], [5, 5, 10, 5, 5, 3, 'red'], [9, 4, 10, 3, 4, 2, 'gold']]),
   },
   {
     id: 'fur_guitar',
@@ -287,30 +224,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Knows four chords. You know three.',
     rarity: 'rare',
     price: 220,
-    art: piece(16, 32, (s) => {
-      s.box(6, 0, 4, 5, 'm', 'n'); // head
-      s.fill(5, 1, 1, 1, 'f').fill(10, 1, 1, 1, 'f').fill(5, 3, 1, 1, 'f').fill(10, 3, 1, 1, 'f');
-      s.fill(6, 5, 4, 13, 'k').fill(7, 5, 2, 13, 'm'); // neck
-      s.rows(1, 16, [
-        '    kkkkkk    ',
-        '  kkoooooukk  ',
-        ' kogooooooouk ',
-        ' kogooooooouk ',
-        ' kooooooooouk ',
-        '  kooooooouk  ',
-        '  kooookkoouk ',
-        ' kooookddkoouk',
-        'kogoookddkooouk'.slice(0, 14),
-        'kogooookkoooouk'.slice(0, 14),
-        'kooooooooooouk'.slice(0, 14),
-        'kooooowwwoooouk'.slice(0, 14),
-        'kuoooooooooouk'.slice(0, 14),
-        ' kuuoooooouuk ',
-        '  kkuuuuuukk  ',
-        '    kkkkkk    ',
-      ]);
-      s.fill(7, 18, 2, 5, 'm');
-    }),
+    art: iso([1, 1], S, [[4, 6, 0, 8, 5, 1, 'dark'], [4, 7, 1, 8, 3, 10, 'orange'], [7, 10, 5, 2, 1, 3, 'ink'], [7, 8, 11, 2, 1, 18, 'wood'], [6, 8, 29, 4, 1, 4, 'dark']]),
   },
   {
     id: 'fur_futon',
@@ -319,14 +233,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'A couch by day. Also a couch by night.',
     rarity: 'rare',
     price: 350,
-    art: piece(32, 16, (s) => {
-      s.box(2, 0, 28, 9, 'z', 'i', 'd'); // back
-      s.fill(15, 1, 2, 7, 'k');
-      s.box(0, 4, 4, 10, 'z', 'i', 'd').box(28, 4, 4, 10, 'z', 'i', 'd'); // arms
-      s.box(3, 8, 26, 6, 'i', 'w', 'z'); // seat
-      s.fill(15, 9, 2, 4, 'z');
-      s.fill(2, 14, 2, 2, 'k').fill(28, 14, 2, 2, 'k');
-    }),
+    art: iso([2, 1], S, [[1, 2, 0, 30, 13, 6, 'teal'], [1, 2, 6, 30, 4, 10, 'teal'], [1, 6, 6, 3, 9, 5, 'teal'], [28, 6, 6, 3, 9, 5, 'teal'], [5, 6, 6, 10, 8, 2, 'mint'], [17, 6, 6, 10, 8, 2, 'mint']]),
   },
   {
     id: 'fur_shag_rug',
@@ -335,12 +242,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Covers the stain. Do not ask about the stain.',
     rarity: 'common',
     price: 90,
-    art: piece(32, 16, (s) => {
-      s.box(1, 5, 30, 10, 'p', 'q', 'r');
-      s.box(5, 7, 22, 6, 'y', 'c', 'g');
-      s.box(10, 9, 12, 2, 'p');
-      for (let x = 2; x < 30; x += 3) s.dot(x, 4, 'k').dot(x, 15, 'k');
-    }),
+    art: iso([2, 2], S, [[2, 2, 0, 28, 28, 1, 'pink'], [6, 6, 1, 20, 20, 1, 'gold'], [10, 10, 2, 12, 12, 1, 'pink']]),
   },
   {
     id: 'fur_box_fan',
@@ -349,13 +251,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'The whole climate system, September and May.',
     rarity: 'common',
     price: 60,
-    art: piece(16, 16, (s) => {
-      s.box(1, 0, 14, 15, 'w', undefined, 'f');
-      s.box(3, 2, 10, 10, 'd');
-      s.rows(4, 3, ['a  aa  a', ' a aa a ', '  aaaa  ', 'aaawwaaa', 'aaawwaaa', '  aaaa  ', ' a aa a ', 'a  aa  a']);
-      s.fill(3, 13, 2, 1, 'r');
-      s.fill(2, 15, 3, 1, 'k').fill(11, 15, 3, 1, 'k');
-    }),
+    art: iso([1, 1], S, [[3, 6, 0, 10, 5, 13, 'white'], [4, 11, 2, 8, 1, 10, 'grey'], [7, 12, 6, 2, 1, 2, 'blue']]),
   },
   {
     id: 'fur_snack_cart',
@@ -364,17 +260,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Ninety seconds from dinner.',
     rarity: 'common',
     price: 140,
-    art: piece(16, 24, (s) => {
-      s.box(1, 0, 14, 9, 'f', 'w', 't'); // microwave
-      s.box(2, 2, 8, 5, 'd');
-      s.fill(3, 3, 6, 3, 'g');
-      s.fill(11, 2, 2, 1, 'l').fill(11, 4, 2, 1, 's').fill(11, 6, 2, 1, 's');
-      s.box(0, 9, 16, 3, 'g', 'c', 'n'); // shelf
-      s.fill(1, 12, 2, 10, 'k').fill(13, 12, 2, 10, 'k');
-      s.box(0, 17, 16, 3, 'g', 'c', 'n');
-      s.box(4, 13, 4, 4, 'r', 'q').box(9, 14, 3, 3, 'y', 'c'); // cups of noodles
-      s.fill(1, 22, 2, 2, 's').fill(13, 22, 2, 2, 's');
-    }),
+    art: iso([1, 1], S, [[2, 2, 0, 12, 12, 2, 'steel'], [2, 2, 2, 1, 1, 12, 'slate'], [13, 13, 2, 1, 1, 12, 'slate'], [2, 13, 2, 1, 1, 12, 'slate'], [13, 2, 2, 1, 1, 12, 'slate'], [4, 4, 2, 4, 4, 5, 'red'], [9, 7, 2, 4, 4, 4, 'gold'], [2, 2, 14, 12, 12, 1, 'steel'], [3, 4, 15, 10, 8, 7, 'white'], [4, 12, 16, 6, 1, 5, 'night'], [11, 12, 16, 1, 1, 5, 'lime']]),
   },
   {
     id: 'fur_cabinet',
@@ -383,19 +269,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Free play. The high score is yours until a friend visits.',
     rarity: 'epic',
     price: 600,
-    art: piece(16, 32, (s) => {
-      s.box(1, 0, 14, 32, 'b', 'e', 'd');
-      s.box(2, 1, 12, 5, 'y', 'c', 'g'); // marquee
-      s.fill(4, 3, 8, 1, 'r');
-      s.box(3, 7, 10, 9, 'k'); // screen
-      s.rows(4, 8, ['pp    aa', 'pp    aa', '   ww   ', '   ww   ', 'l      y', 'll    yy', 'lll  yyy']);
-      s.box(1, 16, 14, 5, 's', 't', 'd'); // panel
-      s.fill(4, 17, 1, 2, 'r').fill(3, 17, 3, 1, 'r');
-      s.fill(8, 18, 2, 1, 'y').fill(11, 18, 2, 1, 'p');
-      s.box(4, 23, 8, 5, 'd');
-      s.fill(6, 25, 4, 1, 'y');
-      s.fill(1, 31, 3, 1, 'k').fill(12, 31, 3, 1, 'k');
-    }),
+    art: iso([1, 1], S, [[2, 3, 0, 12, 10, 32, 'blue'], [2, 13, 12, 12, 2, 3, 'dark'], [5, 13, 15, 2, 2, 1, 'red'], [9, 13, 15, 2, 2, 1, 'yellow'], [4, 13, 17, 8, 1, 8, 'cyan'], [5, 14, 19, 2, 1, 2, 'pink'], [3, 13, 27, 10, 1, 4, 'yellow'], [6, 13, 3, 4, 1, 5, 'night']]),
   },
   {
     id: 'fur_moving_box',
@@ -404,12 +278,34 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     description: 'Labelled MISC. It is all misc.',
     rarity: 'common',
     price: 50,
-    art: piece(16, 16, (s) => {
-      s.box(1, 3, 14, 13, 'g', 'c', 'n');
-      s.rows(0, 0, ['  kkkkk  kkkkk  ', ' kgggggkkgggggk ', 'kgggggggggggggnk', 'kkkkkkkkkkkkkkkk']);
-      s.fill(7, 4, 2, 6, 'w');
-      s.fill(4, 12, 8, 1, 'n');
-    }),
+    art: iso([1, 1], S, [[2, 2, 0, 12, 12, 10, 'card'], [7, 2, 10, 2, 12, 1, 'paper'], [7, 14, 4, 2, 1, 6, 'paper']]),
+  },
+  {
+    id: 'fur_milk_crate',
+    kind: 'furniture',
+    name: 'Milk Crate',
+    description: 'Borrowed from behind the dining hall. Indefinitely.',
+    rarity: 'common',
+    price: 50,
+    art: iso([1, 1], S, [[3, 3, 0, 10, 10, 9, 'blue'], [4, 13, 2, 8, 1, 2, 'night'], [4, 13, 5, 8, 1, 2, 'night'], [13, 4, 2, 1, 8, 2, 'night'], [13, 4, 5, 1, 8, 2, 'night'], [4, 4, 9, 8, 8, 1, 'night']]),
+  },
+  {
+    id: 'fur_footlocker',
+    kind: 'furniture',
+    name: 'Footlocker',
+    description: 'Holds everything you own. It is not much.',
+    rarity: 'rare',
+    price: 220,
+    art: iso([2, 1], S, [[2, 2, 0, 28, 12, 8, 'dark'], [2, 2, 8, 28, 12, 3, 'slate3'], [8, 14, 0, 2, 1, 11, 'yellow'], [22, 14, 0, 2, 1, 11, 'yellow'], [14, 14, 6, 4, 1, 3, 'yellow']]),
+  },
+  {
+    id: 'fur_speaker',
+    kind: 'furniture',
+    name: 'Party Speaker',
+    description: 'Quiet hours start at eleven. It does not know that.',
+    rarity: 'rare',
+    price: 280,
+    art: iso([1, 1], S, [[3, 4, 0, 10, 8, 22, 'dark'], [5, 12, 3, 6, 1, 7, 'grey'], [7, 13, 5, 2, 1, 3, 'night'], [6, 12, 13, 4, 1, 4, 'grey'], [3, 12, 19, 10, 1, 1, 'pink']]),
   },
 
   // ---- Wall pieces: hang on the wall ---------------------------------------------------------------

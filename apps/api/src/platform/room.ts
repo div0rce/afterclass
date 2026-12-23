@@ -18,6 +18,8 @@ export const ROOM_METRIC = 'room';
 /** The most stamps and visitors a room sends. A wall holds this many; the list shows the newest. */
 const STAMPS_SHOWN = 120;
 const VISITORS_SHOWN = 50;
+/** The most friends' windows the building round a room shows. */
+const NEIGHBORS_SHOWN = 24;
 
 /** How an inventory row came to its owner, in the room's words. */
 export function howOf(source: string, refId: string | null): rules.How {
@@ -71,9 +73,10 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       repo.rooms.loans(room.userId), repo.rooms.standing(room.id), repo.rooms.stamps(room.id, STAMPS_SHOWN), repo.social.blockedWith(viewer.userId),
     ]);
     const visitorRows = mine ? await repo.rooms.visitors(room.id, VISITORS_SHOWN) : [];
+    const neighborRows = mine ? await repo.rooms.neighbors({ tenantId: room.tenantId, userId: room.userId, day: contracts.localDay(now, zone), limit: NEIGHBORS_SHOWN }) : [];
     const held = mine ? await repo.rooms.holdings(room.userId) : standing;
     const laid = await repo.rooms.laid(room.userId, [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : [])));
-    const cards = await repo.accounts.cards([room.userId, ...stampRows.map((s) => s.visitorUserId), ...visitorRows.map((v) => v.visitorUserId)]);
+    const cards = await repo.accounts.cards([room.userId, ...stampRows.map((s) => s.visitorUserId), ...visitorRows.map((v) => v.visitorUserId), ...neighborRows.map((n) => n.userId)]);
     const owner = cards.get(room.userId);
     if (!owner) return null;
     const pattern = (id: string | null, kind: string): art.PatternArt | null => {
@@ -114,6 +117,10 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
               visitors: visitorRows.flatMap((v) => {
                 const card = cards.get(v.visitorUserId);
                 return card && !hidden.has(v.visitorUserId) ? [{ card: toCard(card), day: contracts.localDay(v.lastAt, zone) }] : [];
+              }),
+              neighbors: neighborRows.flatMap((n) => {
+                const card = cards.get(n.userId);
+                return card ? [{ card: toCard(card), lit: n.lit }] : [];
               }),
             },
           }

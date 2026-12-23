@@ -207,6 +207,32 @@ describe('visiting', () => {
     expect(await counter('visited')).toBe(2);
   });
 
+  it('puts friends with an open door in the windows round the room, lit when they played today', async () => {
+    await mine(ana);
+    await mine(ben);
+    expect((await mine(ana)).body.own?.neighbors).toEqual([]);
+    await befriend(world, ana, ben);
+    await befriend(world, ana, cara); // cara has not moved in: no window
+    expect((await mine(ana)).body.own?.neighbors).toEqual([{ card: expect.objectContaining({ handle: 'ben' }), lit: false }]);
+    await prisma.streak.upsert({ where: { userId: ben.userId }, create: { userId: ben.userId, current: 1, best: 1, lastDay: new Date('2027-01-20T00:00:00.000Z') }, update: { lastDay: new Date('2027-01-20T00:00:00.000Z') } });
+    expect((await mine(ana)).body.own?.neighbors).toMatchObject([{ lit: true }]);
+    // A friend's room never says who their friends are.
+    expect(((await visit(ben, 'ana')).body as room.RoomView).own).toBeUndefined();
+    // Yesterday is not today, and a player who asked not to be named is never lit.
+    await prisma.streak.update({ where: { userId: ben.userId }, data: { lastDay: new Date('2027-01-19T00:00:00.000Z') } });
+    expect((await mine(ana)).body.own?.neighbors).toMatchObject([{ lit: false }]);
+    await prisma.streak.update({ where: { userId: ben.userId }, data: { lastDay: new Date('2027-01-20T00:00:00.000Z') } });
+    await prisma.feedPref.upsert({ where: { userId: ben.userId }, create: { userId: ben.userId, hidden: true }, update: { hidden: true } });
+    expect((await mine(ana)).body.own?.neighbors).toMatchObject([{ lit: false }]);
+    // A shut door has no window, and neither does a block.
+    await entry(ben, 'nobody');
+    expect((await mine(ana)).body.own?.neighbors).toEqual([]);
+    await entry(ben, 'friends');
+    expect((await mine(ana)).body.own?.neighbors).toHaveLength(1);
+    await platformRepo.social.block(TENANT_ID, ben.userId, ana.userId, new Date(NOW));
+    expect((await mine(ana)).body.own?.neighbors).toEqual([]);
+  });
+
   it('lets staff look in without leaving a visit, and not sign the wall', async () => {
     await mine(ana);
     await promote(cara, 'moderator');
@@ -253,7 +279,8 @@ describe('loans', () => {
     let seen = (await mine(ana)).body;
     expect(seen.layout.loft).toBe(true);
     expect(seen.own).toMatchObject({ loan: { expansion: 'loft', amount: 600, paid: 0 }, next: null });
-    expect((await put(ana, 'fur_fern', { surface: 'loft', x: 7, y: 0 })).status).toBe(200);
+    expect((await put(ana, 'fur_fern', { surface: 'loft', x: 2, y: 0 })).status).toBe(422); // the deck is two tiles across
+    expect((await put(ana, 'fur_fern', { surface: 'loft', x: 1, y: 4 })).status).toBe(200);
     expect((await call(world, ana, 'POST', '/api/v1/room/loans', { expansion: 'nook' })).status).toBe(409); // one loan at a time
 
     await give(ana, 1000); // a gift: not play, so the loan does not see it

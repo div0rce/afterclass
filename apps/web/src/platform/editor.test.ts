@@ -132,7 +132,11 @@ describe('the art a drawing becomes', () => {
   it('lists only the colours used, in palette order, and passes the shared validator at every size', () => {
     const made = toArt(grid('9.2', '.9.'));
     expect(made).toEqual({ type: 'pixels', palette: [PALETTE[2], PALETTE[9]], rows: ['1.0', '.1.'] });
-    for (const kind of Object.keys(art.PIXEL_LIMITS) as art.ItemKind[]) {
+    // Every kind the Workshop draws. Room pieces are not drawn there (docs/ROOM.md §9): furniture is
+    // drawn from the room's one angle and names its footprint, which room-rules.test.ts checks.
+    const drawn = (Object.keys(art.PIXEL_LIMITS) as art.ItemKind[]).filter((kind) => !art.ROOM_KINDS.includes(kind));
+    expect(drawn.sort()).toEqual(['avatar', 'banner', 'collectible', 'emblem']);
+    for (const kind of drawn) {
       const limit = art.PIXEL_LIMITS[kind];
       if (!limit) throw new Error(kind);
       // Every colour of the palette, on the largest grid of the kind.
