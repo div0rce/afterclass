@@ -1412,6 +1412,38 @@
       "deployed": null
     },
     {
+      "id": "campus-bracket",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The spring plan's third weekly game: a field of campus things voted down to one, a round a campus day, on the bracket math events and RPS already use. It ships behind its game registry entry, off in production, and costs three small tables, one write route and a pass that runs once a minute. A vote pays nothing. Whether a vote a day brings players back is read against the hit bar after its week.",
+      "evidence": [
+        {
+          "file": "docs/BRACKET.md",
+          "has": "A tie, or a matchup nobody voted on, goes to the better seed."
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-bracket.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/campus-bracket-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "bracket",
+          "desk.bracket"
+        ],
+        "modules": [
+          "makeCampusBracketRoutes"
+        ],
+        "metadata": [
+          "(platform)/bracket/opengraph-image.tsx",
+          "(platform)/bracket/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "hit-bar",
       "kind": "feature",
       "decision": "do_nothing",

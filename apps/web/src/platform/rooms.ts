@@ -27,6 +27,7 @@ export const ROOMS = {
   room: { href: '/room', label: 'Room', icon: 'bed', color: '#ff8f6b', ink: INK },
   feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
+  bracket: { href: '/bracket', label: 'Bracket', icon: 'bracket', color: '#ffd635', ink: INK },
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
   ambassadors: { href: '/ambassadors', label: 'Ambassadors', icon: 'crown', color: '#3ddc84', ink: INK },

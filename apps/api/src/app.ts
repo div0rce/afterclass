@@ -60,6 +60,7 @@ import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes } from './platform/room.js';
 import { makeFeedRoutes } from './platform/feed.js';
@@ -328,6 +329,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const dailyGame = createDaily(platform);
     app.decorate('runDaily', dailyGame.sweep);
     await app.register(makeDailyRoutes(platform, dailyGame));
+    // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
+    const campusBracket = createCampusBracket(platform);
+    app.decorate('runBracket', campusBracket.sweep);
+    await app.register(makeCampusBracketRoutes(platform, campusBracket));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame));

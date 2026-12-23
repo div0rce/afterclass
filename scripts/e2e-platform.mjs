@@ -12,6 +12,7 @@
 //   the daily game is on for the run), counted as a game begun from a share
 //   the web app manifest, its icons and the service worker; push offered after a first result, on in one
 //   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
+//   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -701,6 +702,53 @@ try {
     await unfurls(await browser.newContext(), `${WEB}/hunt`);
   }
   await scan.close();
+
+  // ---- The campus bracket: staff write a field and put it on, a player votes and sees the split -------------
+  const bracketOpen = (await playerContext.request.get(`${WEB}/api/v1/bracket?campus=rutgers`)).status() !== 404;
+  if (!bracketOpen) {
+    check('the bracket is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"bracket":{"enabled":true}} on the API and the web app');
+  } else {
+    await go(staff, `${WEB}/admin/bracket`);
+    await staff.getByLabel('Name', { exact: true }).fill(`Browser bracket ${run}`);
+    await staff.getByLabel(/^The field/).fill('The bus loop\nThe dining hall\nThe library steps\nThe quad');
+    await staff.getByRole('button', { name: 'Save the draft' }).click();
+    const draft = staff.locator('.db-bracket', { hasText: `Browser bracket ${run}` });
+    await draft.waitFor();
+    check('a new field is a draft, drawn as its tree', (await text(draft.locator('.ad-state'))) === 'Draft' && (await draft.locator('.db-tree svg rect').count()) === 4);
+    await shots(staff, 'desk-bracket');
+    await draft.getByRole('button', { name: 'Put it on' }).click();
+    await staff.locator('dialog[open]').getByRole('button', { name: 'Put it on' }).click();
+    await until(async () => text(draft.locator('.ad-state')), (state) => state === 'On');
+    const soon = await json(playerContext, '/api/v1/bracket');
+    check('a bracket that is on and has not started says when it opens', soon.state === 'soon' && soon.title === `Browser bracket ${run}`, JSON.stringify({ state: soon.state }));
+    await go(page, `${WEB}/bracket`);
+    check('before its first day the page is the field as a tree, with one main heading', (await page.locator('.bk-tree svg').count()) === 1 && (await page.locator('h1').count()) === 1 && (await page.locator('button.bk-slab').count()) === 0);
+    await shots(page, 'bracket-soon');
+    // Its first day is next Monday; move it to the campus's today so a round is open. The campus clock's
+    // offset is read from what the server said (when the first day starts).
+    // ponytail: within an hour of the campus's midnight in a week the clocks change, this picks the wrong day.
+    const offset = Date.parse(soon.at) - Date.parse(`${soon.startDay}T00:00:00Z`);
+    await sql('UPDATE campus_brackets SET start_day = $1 WHERE id = $2', [new Date(Date.now() - offset).toISOString().slice(0, 10), soon.id]);
+    await go(page, `${WEB}/bracket`);
+    await page.locator('button.bk-slab').first().waitFor();
+    check('on its day the page is one matchup: two slabs to press and no split yet', (await page.locator('.bk-stage button.bk-slab').count()) === 2 && (await page.locator('.bk-stage .bk-share').count()) === 0 && (await page.locator('h1').count()) === 1);
+    await shots(page, 'bracket-vote');
+    await page.locator('.bk-stage button.bk-slab').first().click();
+    await page.locator('.bk-stage .bk-yours').waitFor();
+    const voted = (await json(playerContext, '/api/v1/bracket')).matchups.find((m) => m.pick);
+    check('a vote shows the split the server holds, and cannot be cast again', voted?.votesA + voted?.votesB === 1 && (await text(page.locator('.bk-stage .bk-share'))) === '100%' && (await page.locator('.bk-stage button.bk-slab').count()) === 0, JSON.stringify(voted));
+    check('a second vote on the same matchup is refused', (await playerContext.request.post(`${WEB}/api/v1/bracket/vote`, { data: { id: soon.id, round: voted.round, slot: voted.slot, entry: voted.b } })).status() === 409);
+    await shots(page, 'bracket-voted');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.locator('.bk-stage button.bk-slab').nth(1).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('.bk-tree svg').waitFor();
+    check('with every vote of the day in, the stage is the tree again and says when the next round is', (await text(page.locator('.bk-line'))).startsWith('Your votes are in.'));
+    await shots(page, 'bracket-all-voted');
+    await unfurls(playerContext, `${WEB}/bracket?campus=rutgers`);
+    // Leave no bracket on: a later run starts its own.
+    await sql('DELETE FROM campus_brackets WHERE id = $1', [soon.id]);
+  }
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

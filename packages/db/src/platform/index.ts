@@ -9,6 +9,7 @@ import { drops } from './drops.js';
 import { feed } from './feed.js';
 import { quick } from './quick.js';
 import { rooms } from './rooms.js';
+import { bracket } from './bracket.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -46,6 +47,7 @@ export function createPlatformRepository(db: Db) {
     feed: feed(db),
     quick: quick(db),
     rooms: rooms(db),
+    bracket: bracket(db),
     decisions: decisions(db),
     economy: economy(db),
     experiments: experiments(db),
@@ -118,3 +120,4 @@ export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */
 export type RoomSpot = roomRules.Spot;
 export type { RoomHolding, RoomLoanRow, RoomRow, RoomStanding, RoomsRepository, StarterSet } from './rooms.js';
+export type { BracketRepository, BracketTallies, CampusBracketResult, CampusBracketRow } from './bracket.js';

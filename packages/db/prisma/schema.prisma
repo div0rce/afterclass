@@ -51,6 +51,8 @@ model Tenant {
   quickPlays   QuickPlay[]
   rooms        Room[]
   quickMatches QuickMatch[]
+  campusBrackets     CampusBracket[]
+  campusBracketVotes CampusBracketVote[]
 }
 
 model User {
@@ -140,6 +142,7 @@ model User {
   roomLoans         RoomLoan[]
   quickChallenges   QuickMatch[]         @relation("quickChallenger")
   quickDefences     QuickMatch[]         @relation("quickDefender")
+  campusBracketVotes CampusBracketVote[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -2417,4 +2420,66 @@ model RoomLoan {
 
   @@unique([userId, expansion])
   @@map("room_loans")
+}
+
+// The campus bracket (docs/BRACKET.md): a field of campus things voted down to one, a round a
+// campus day. `matches` is the shared bracket shape (@quad/core platform/bracket.ts) as JSON, the
+// way RPS keeps its own. `votes` and `voters` are stamped when the last round closes.
+model CampusBracket {
+  id            String    @id @default(cuid())
+  tenantId      String    @map("tenant_id")
+  title         String
+  status        String    @default("draft")
+  startDay      String    @map("start_day")
+  matches       Json      @default("[]")
+  winnerEntryId String?   @map("winner_entry_id")
+  votes         Int?
+  voters        Int?
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  settledAt     DateTime? @map("settled_at")
+
+  tenant    Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entries   CampusBracketEntry[]
+  ballots   CampusBracketVote[]
+
+  @@index([tenantId, status, startDay])
+  @@map("campus_brackets")
+}
+
+// One thing in the field. Seed 1 is the top of the draw. The name is written by staff.
+model CampusBracketEntry {
+  id        String @id @default(cuid())
+  bracketId String @map("bracket_id")
+  seed      Int
+  name      String
+  color     String
+
+  bracket CampusBracket @relation(fields: [bracketId], references: [id], onDelete: Cascade)
+
+  @@unique([bracketId, seed])
+  @@map("campus_bracket_entries")
+}
+
+// One player's vote on one matchup: once, never changed. `counted` is false for a load-test
+// account, whose votes are kept and never tallied. Deleted with the account.
+model CampusBracketVote {
+  id        String   @id @default(cuid())
+  bracketId String   @map("bracket_id")
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  round     Int
+  slot      Int
+  entryId   String   @map("entry_id")
+  counted   Boolean  @default(true)
+  at        DateTime
+
+  bracket CampusBracket @relation(fields: [bracketId], references: [id], onDelete: Cascade)
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bracketId, round, slot, userId])
+  @@index([bracketId, userId])
+  @@index([userId])
+  @@map("campus_bracket_votes")
 }
