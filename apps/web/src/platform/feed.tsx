@@ -9,7 +9,7 @@ import './feed.css';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import type { feed, platform } from '@quad/core';
+import { feed as rules, type feed, type platform } from '@quad/core';
 import { api, useApi } from './api';
 import { campusOf } from './daily';
 import { COVERS } from './covers';
@@ -17,6 +17,7 @@ import { DropScene, FinishedScene, JoinScene, KnockoutScene, QuietScene, TodaySc
 import { Card, NIGHT, ReportPlayer } from './feed-card';
 import { Mix, type NewsFrame } from './feed-mix';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
+import { Standing, Stored, standingShort } from './feed-stored';
 import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
@@ -63,6 +64,13 @@ export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: Ro
   'quick.won': { room: 'rps', href: null },
   settled: { room: 'daily', href: '/daily' },
   said: { room: 'daily', href: '/daily' },
+  added: { room: 'daily', href: '/daily' },
+  shared: { room: 'daily', href: '/daily' },
+  territory: { room: 'games', href: null },
+  result: { room: 'games', href: null },
+  standing: { room: 'guilds', href: '/guilds' },
+  event: { room: 'events', href: '/events' },
+  note: { room: 'feed', href: null },
 };
 
 /** "yesterday", or "on Dec 18" when the campus skipped days and the latest settled day is older. */
@@ -76,6 +84,26 @@ export function settledLine(card: Pick<feed.SettledCard, 'rank' | 'topPercent' |
   if (card.rank === 1) return `You topped the campus ${whenLine(card)}`;
   if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}% on campus ${whenLine(card)}`;
   return card.yesterday ? "Yesterday's five are settled" : `The five ${whenLine(card)} are settled`;
+}
+
+/** "You were 1 of 3 who said Annex": the reader's rarest scored answer. Empty when none scored. */
+export function rareLine(card: Pick<feed.SettledCard, 'rare'>): string {
+  if (!card.rare) return '';
+  return card.rare.count === 1 ? `Only you said ${card.rare.answer}` : `You were 1 of ${card.rare.count.toLocaleString('en-US')} who said ${card.rare.answer}`;
+}
+
+/** "You beat 4 of 6 friends". Empty when no friend played. */
+export function friendsLine(card: Pick<feed.SettledCard, 'friends'>): string {
+  if (!card.friends) return '';
+  const { beat, of } = card.friends;
+  return `You beat ${beat.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} ${of === 1 ? 'friend' : 'friends'}`;
+}
+
+/** "Top 9%" / "#4": the reader's place, short enough for a tag on the scene. */
+export function placeTag(card: Pick<feed.SettledCard, 'rank' | 'topPercent'>): string {
+  if (card.rank === 1) return '#1';
+  if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}%`;
+  return card.rank === null ? '' : `#${card.rank.toLocaleString('en-US')}`;
 }
 
 /** "#4 of 31 players". Empty when the day stored no rank. */
@@ -142,7 +170,7 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
       }
     >
       <h2 className="fd-line">{done ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
-      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : null}
+      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : card.daily === 'open' && card.streak > 0 ? <p className="fd-sub">Day {card.streak.toLocaleString('en-US')} of your streak.</p> : null}
       {done ? null : (
         <Link className="fd-key" href={href}>
           {card.daily === 'open' ? 'Play' : 'Open the arcade'}
@@ -152,22 +180,37 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
   );
 }
 
-/** Yesterday's game on the full count: the score is the art. */
+/** The settled card's small line: who the reader beat, on which day when it was not yesterday; else the day's line or the place. */
+export function settledSub(card: feed.SettledCard, rare: boolean): string {
+  const friends = friendsLine(card);
+  if (friends) return card.yesterday ? friends : `${friends} ${whenLine(card)}`;
+  return rare ? settledLine(card) : placeLine(card);
+}
+
+/**
+ * Yesterday's game on the full count: the score is the art. The line is what made it the reader's
+ * own (their rarest answer), the small line is who they beat; the place rides on the scene.
+ */
 function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
+  const rare = rareLine(card);
+  const sub = settledSub(card, rare !== '');
   return (
     <Card
       room="daily"
       kind="settled"
       sceneRead
       scene={
-        <div className="fd-score">
-          <p className="fd-num">{card.score.toLocaleString('en-US')}</p>
-          <Tiles points={card.points} />
-        </div>
+        <>
+          <div className="fd-score">
+            <p className="fd-num">{card.score.toLocaleString('en-US')}</p>
+            <Tiles points={card.points} />
+          </div>
+          {rare && placeTag(card) ? <span className="fd-tag">{placeTag(card)}</span> : null}
+        </>
       }
     >
-      <h2 className="fd-line">{settledLine(card)}</h2>
-      {placeLine(card) ? <p className="fd-sub">{placeLine(card)}</p> : null}
+      <h2 className="fd-line">{rare || settledLine(card)}</h2>
+      {sub ? <p className="fd-sub">{sub}</p> : null}
       <Link className="fd-key" href="/daily">
         See the answers
       </Link>
@@ -195,10 +238,11 @@ function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signe
 }
 
 /** This week's game, on its own cover. */
-function Week({ game, now }: { readonly game: WeekGame; readonly now: number }): ReactElement | null {
+function Week({ game, now, crew = null }: { readonly game: WeekGame; readonly now: number; /** The reader's crew on this week's board. */ readonly crew?: feed.StandingCard | null }): ReactElement | null {
   const cover = COVERS[game.id];
   if (!cover) return null;
-  const ends = endsLine(game.endsAt, now);
+  // Days to the end, then where the reader's crew stands: the two things the week is about.
+  const ends = [endsLine(game.endsAt, now), crew ? standingShort(crew) : ''].filter(Boolean).join('. ');
   return (
     <Card room="games" kind="week" style={{ '--room': cover.color, '--room-ink': cover.ink ?? '#fff' } as CSSProperties} scene={<span className="fd-cover"><cover.Art /></span>}>
       <h2 className="fd-line">{game.tagline}</h2>
@@ -349,17 +393,34 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
     );
   }
   const [first, ...rest] = data.cards;
-  const own = rest.filter((c): c is feed.DailyNewsCard => c.kind === 'settled' || c.kind === 'said');
-  const news = rest.filter((c): c is feed.NewsCard => c.kind !== 'settled' && c.kind !== 'said' && c.kind !== 'today');
+  // The API's order stands: what happened to the reader, then what the campus is told, then the news.
+  const stored = rest.filter(rules.isStoredCard);
+  const mine = (c: feed.StoredCard): boolean => (rules.YOURS_KINDS as readonly string[]).includes(c.kind);
+  const yours = stored.filter(mine);
+  const told = stored.filter((c) => !mine(c));
+  const news = rest.filter((c): c is feed.NewsCard => c.kind !== 'today' && !rules.isStoredCard(c));
+  const draw = (card: feed.StoredCard): ReactElement | null =>
+    card.kind === 'settled' ? (
+      <Settled key={card.id} card={card} />
+    ) : card.kind === 'said' ? (
+      <Said key={card.id} card={card} signedIn={signedIn} />
+    ) : card.kind === 'standing' ? (
+      // This week's card carries the crew's standing; on its own only when no game of the week is on.
+      week && week.id === card.gameId ? null : <Standing key={card.id} card={card} />
+    ) : (
+      <Stored key={card.id} card={card} quadUrl={quadUrl} campus={visitor} />
+    );
+  const crew = stored.find((c): c is feed.StandingCard => c.kind === 'standing') ?? null;
   return (
     <>
       {first?.kind === 'today' ? <Today card={first} campus={visitor} /> : null}
-      {own.map((card) => (card.kind === 'settled' ? <Settled key={card.id} card={card} /> : <Said key={card.id} card={card} signedIn={signedIn} />))}
-      {week ? <Week game={week} now={now} /> : null}
+      {yours.map(draw)}
+      {week ? <Week game={week} now={now} crew={crew} /> : null}
+      {told.map(draw)}
       {news.map((card) => (
         <News key={card.id} card={card} now={now} campus={visitor} />
       ))}
-      <CaughtUp signedIn={signedIn} quiet={news.length === 0 && own.length === 0} until={data.until}>
+      <CaughtUp signedIn={signedIn} quiet={news.length === 0 && stored.length === 0} until={data.until}>
         {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
       </CaughtUp>
       {signedIn ? (

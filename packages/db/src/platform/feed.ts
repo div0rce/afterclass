@@ -29,6 +29,17 @@ const nameable = (column: string): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM "User" u WHERE u.id = ${Prisma.raw(column)} AND NOT u."isSynthetic" AND u.status = 'active' AND u."publicHandle" IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM feed_prefs p WHERE p.user_id = u.id AND p.hidden))`;
 
+/** A staff note as stored. */
+export interface FeedNoteRow {
+  readonly id: string;
+  readonly line: string;
+  readonly href: string | null;
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+  readonly endedAt: Date | null;
+}
+const NOTE = { id: true, line: true, href: true, startsAt: true, endsAt: true, endedAt: true } as const;
+
 /** One card the mix sent one player. */
 export interface FeedShowRow {
   readonly id: string;
@@ -93,6 +104,70 @@ export function feed(db: Db) {
         AND ${unblocked}
       ORDER BY e.at DESC, e.id ASC
       LIMIT ${limit}`;
+  }
+
+  // ---- Staff notes (docs/FEED.md §3a) ----------------------------------------------------------------
+
+  /** A campus's notes whose window is open at `now`, newest first. */
+  function openNotes(tenantId: string, now: Date, limit: number): Promise<FeedNoteRow[]> {
+    return db.feedNote.findMany({ where: { tenantId, startsAt: { lte: now }, endsAt: { gt: now }, endedAt: null }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], take: limit, select: NOTE });
+  }
+
+  /** Every note of a campus for the desk, newest first. */
+  function notes(tenantId: string, limit: number): Promise<FeedNoteRow[]> {
+    return db.feedNote.findMany({ where: { tenantId }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: limit, select: NOTE });
+  }
+
+  function addNote(input: { tenantId: string; line: string; href: string | null; startsAt: Date; endsAt: Date; createdBy: string }): Promise<FeedNoteRow> {
+    return db.feedNote.create({ data: input, select: NOTE });
+  }
+
+  /** Takes a campus's note down. False when it is not that campus's or is already down. */
+  async function endNote(tenantId: string, id: string, now: Date): Promise<boolean> {
+    const done = await db.feedNote.updateMany({ where: { id, tenantId, endedAt: null }, data: { endedAt: now } });
+    return done.count === 1;
+  }
+
+  /** The newest canvas of a campus archived after `since`: a finished week of Quad. */
+  async function lastArchive(tenantId: string, since: Date): Promise<{ term: string; archivedAt: Date } | null> {
+    const row = await db.canvas.findFirst({ where: { tenantId, status: 'archived', archivedAt: { gt: since } }, orderBy: [{ archivedAt: 'desc' }, { id: 'asc' }], select: { termLabel: true, archivedAt: true } });
+    return row?.archivedAt ? { term: row.termLabel, archivedAt: row.archivedAt } : null;
+  }
+
+  /**
+   * Players who may be named to `readerId` and gave the same listed answer as them to the opinion
+   * prompt of a campus day: their ids in the order they answered, and how many there were. Null when
+   * the reader gave no listed answer to one.
+   */
+  async function sameOpinion(tenantId: string, day: string, readerId: string, limit: number, near: { readonly friends: readonly string[]; readonly crew: readonly string[] } = { friends: [], crew: [] }): Promise<{ answer: string; userIds: string[]; count: number } | null> {
+    const [mine] = await db.$queryRaw<Array<{ answerId: string; label: string }>>`
+      SELECT p.answer_id AS "answerId", a.label
+      FROM daily_plays p
+      JOIN daily_runs r ON r.id = p.run_id
+      JOIN daily_prompts q ON q.id = p.prompt_id AND q.kind = 'opinion'
+      JOIN daily_answers a ON a.id = p.answer_id
+      WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND r.user_id = ${readerId}
+      LIMIT 1`;
+    if (!mine) return null;
+    const rows = await db.$queryRaw<Array<{ userId: string }>>`
+      SELECT r.user_id AS "userId"
+      FROM daily_plays p
+      JOIN daily_runs r ON r.id = p.run_id
+      WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND p.answer_id = ${mine.answerId}
+        AND r.user_id IS NOT NULL AND r.user_id <> ${readerId}
+        AND ${nameable('r.user_id')}
+        AND NOT EXISTS (
+          SELECT 1 FROM blocks b
+          WHERE (b.blocker_user_id = ${readerId} AND b.blocked_user_id = r.user_id) OR (b.blocked_user_id = ${readerId} AND b.blocker_user_id = r.user_id))
+      ORDER BY (CASE WHEN r.user_id = ANY(${[...near.friends]}::text[]) THEN 0 WHEN r.user_id = ANY(${[...near.crew]}::text[]) THEN 1 ELSE 2 END) ASC, p.answered_at ASC NULLS LAST, r.user_id ASC
+      LIMIT ${limit}`;
+    const [total] = await db.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n
+      FROM daily_plays p
+      JOIN daily_runs r ON r.id = p.run_id
+      JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
+      WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND p.answer_id = ${mine.answerId} AND r.user_id <> ${readerId}`;
+    return { answer: mine.label, userIds: rows.map((r) => r.userId), count: total?.n ?? 0 };
   }
 
   /** The players in the reader's guilds, the reader left out. */
@@ -208,7 +283,7 @@ export function feed(db: Db) {
     return (await db.feedShow.deleteMany({ where: { servedAt: { lt: before } } })).count;
   }
 
-  return { add, recent, crewOf, prefs, seen, setHidden, hiddenAmong, setTailor, shows, serve, mark, campusCounts, myCounts, mutes, mute, unmute, sweep };
+  return { add, recent, openNotes, notes, addNote, endNote, lastArchive, sameOpinion, crewOf, prefs, seen, setHidden, hiddenAmong, setTailor, shows, serve, mark, campusCounts, myCounts, mutes, mute, unmute, sweep };
 }
 
 export type FeedRepository = ReturnType<typeof feed>;

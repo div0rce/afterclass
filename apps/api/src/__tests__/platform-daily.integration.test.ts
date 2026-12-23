@@ -126,7 +126,12 @@ describe('the day on the feed', () => {
     expect(cards[0]).toMatchObject({ kind: 'today', daily: 'open', result: null });
     const own = cards.find((c) => c.kind === 'settled');
     const mine = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
-    expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, yesterday: true, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null });
+    expect(own).toEqual({ id: `settled:${DAY}`, kind: 'settled', day: DAY, yesterday: true, score: mine.score, points: mine.answers.map((a) => a.points), players: 2, rank: mine.rank ?? null, topPercent: mine.topPercent ?? null, rare: { answer: 'bravo station', count: 1 }, friends: null });
+    // Friends who played are counted on it, by the two stored scores.
+    await befriend(world, ana, ben);
+    const bens = (await call<daily.DailyResult>(world, ben, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect((await read(ana)).find((c) => c.kind === 'settled')).toMatchObject({ friends: { beat: mine.score > bens.score ? 1 : 0, of: 1 } });
+    expect((await read(ben)).find((c) => c.kind === 'settled')).toMatchObject({ friends: { beat: bens.score > mine.score ? 1 : 0, of: 1 }, rare: { answer: 'alpha station', count: 1 } });
     // The opinion prompt, by real counts: both said "echo".
     expect(cards.find((c) => c.kind === 'said')).toEqual({ id: `said:${DAY}`, kind: 'said', day: DAY, yesterday: true, prompt: 'Day 0 prompt 4: name one', players: 2, split: [{ id: expect.any(String) as string, answer: 'echo station', count: 2, votes: 0 }], more: 0, mine: null });
     // Someone who did not play, and a visitor, get the campus card and no score of their own.
@@ -140,6 +145,45 @@ describe('the day on the feed', () => {
     // Once the game is off the feed says nothing about it.
     release(false);
     expect((await read(ana)).map((c) => c.kind)).not.toContain('said');
+  });
+});
+
+describe('what a settled day tells the reader in the feed', () => {
+  // Today and the stored cards; the news about who finished follows them.
+  const read = async (p: Player | null): Promise<feed.FeedCard[]> => (await call<feed.FeedResponse>(world, p, 'GET', '/api/v1/feed')).body.cards.filter((c) => c.kind !== 'daily.finished');
+
+  it('says "you were right" for an answer added late, and who said the same on the opinion prompt', async () => {
+    await bank();
+    const [ana, ben, cat, dan] = await Promise.all(['ana', 'ben', 'cat', 'dan'].map((n) => signIn(world, n))) as [Player, Player, Player, Player];
+    await playDay(ana, ['the annex', 'alpha', 'alpha', 'alpha', 'echo']);
+    await playDay(ben, ['annex', 'alpha', 'alpha', 'alpha', 'echo']);
+    await playDay(cat, ['alpha', 'alpha', 'alpha', 'alpha', 'golf']);
+    await playDay(dan, ['alpha', 'alpha', 'alpha', 'alpha', 'echo']);
+    const queue = await call<{ reviews: daily.DailyReviewRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews');
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId: queue.body.reviews[0]?.promptId, typed: 'annex', label: 'Annex' })).status).toBe(200);
+    await befriend(world, ana, dan);
+    expect((await call(world, ben, 'PATCH', '/api/v1/account', { displayName: 'Benjamin Real' })).status).toBe(200);
+    await settle();
+
+    const cards = await read(ana);
+    expect(cards.map((c) => c.kind)).toEqual(['today', 'settled', 'added', 'shared', 'said']);
+    const mine = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect(cards[2]).toEqual({ id: `added:${DAY}`, kind: 'added', day: DAY, yesterday: true, prompt: 'Day 0 prompt 0: name one', answer: 'Annex', points: mine.answers[0]?.points });
+    const same = cards[3] as feed.SharedCard;
+    // A friend first, then whoever answered first; by handle only.
+    expect(same).toMatchObject({ id: `shared:${DAY}`, kind: 'shared', answer: 'echo station', count: 2 });
+    expect(same.people.map((p) => p.handle)).toEqual(['dan', 'ben']);
+    expect(JSON.stringify(cards)).not.toContain('Benjamin');
+    // Nobody said what cat said, and cat typed nothing that was added.
+    expect((await read(cat)).map((c) => c.kind)).toEqual(['today', 'settled', 'said']);
+
+    // Hidden or blocked players are counted and never named; with nobody left to name there is no card.
+    expect((await call(world, dan, 'PUT', '/api/v1/feed/me', { hidden: true })).status).toBeLessThan(300);
+    const after = (await read(ana)).find((c): c is feed.SharedCard => c.kind === 'shared');
+    expect(after?.people.map((p) => p.handle)).toEqual(['ben']);
+    expect(after?.count).toBe(2);
+    expect((await call(world, ana, 'PUT', '/api/v1/blocks/ben')).status).toBeLessThan(300);
+    expect((await read(ana)).map((c) => c.kind)).toEqual(['today', 'settled', 'added', 'said']);
   });
 });
 

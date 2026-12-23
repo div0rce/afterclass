@@ -44,6 +44,7 @@ model Tenant {
   dailyVotes        DailyVote[]
   drops             Drop[]
   feedEvents FeedEvent[]
+  feedNotes  FeedNote[]
   feedShows  FeedShow[]
   feedCounts FeedCount[]
   quickPlays   QuickPlay[]
@@ -1956,6 +1957,25 @@ model DropClaim {
   @@id([dropId, userId])
   @@index([userId])
   @@map("drop_claims")
+}
+
+// A line from the staff desk on a campus's feed (docs/FEED.md §3a), shown while its window is open.
+// `ended_at` is set when staff take it down early. The author is kept for the desk, never shown.
+model FeedNote {
+  id        String    @id @default(cuid())
+  tenantId  String    @map("tenant_id")
+  line      String
+  href      String?
+  startsAt  DateTime  @map("starts_at")
+  endsAt    DateTime  @map("ends_at")
+  endedAt   DateTime? @map("ended_at")
+  createdBy String?   @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, startsAt, endsAt])
+  @@map("feed_notes")
 }
 
 // The feed (docs/FEED.md): one row per thing that happened that a campus may read about. Append-only.

@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
 import { api } from './api';
-import { BoardScene, PixelScene, QuietScene } from './feed-art';
+import { BoardScene, EventScene, PixelScene, QuietScene } from './feed-art';
+import { eventPage, eventWhen } from './feed-stored';
 import { Card, NIGHT } from './feed-card';
 import { useMatch } from './feed-match';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
@@ -17,7 +18,7 @@ import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', match: 'rps', said: 'daily' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily' };
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -268,6 +269,17 @@ export function Mix({ quadUrl, saidLine, renderNews }: {
               </p>
               <Link className="fd-key" href="/scores" data-done>
                 See the board
+              </Link>
+            </Slot>
+          );
+        }
+        if (card.kind === 'event') {
+          return (
+            <Slot key={card.id} card={card} room="events" scene={<EventScene {...eventPage(card.event.startsAt)} />} onLess={onLess}>
+              <h2 className="fd-line">{card.event.title}</h2>
+              <p className="fd-sub">{eventWhen(card.event.startsAt)}</p>
+              <Link className="fd-key" href={`/events/${encodeURIComponent(card.event.slug)}`} data-done>
+                {card.event.open ? 'Sign up' : 'See it'}
               </Link>
             </Slot>
           );

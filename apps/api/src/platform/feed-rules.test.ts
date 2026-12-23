@@ -23,7 +23,9 @@ describe('feed: the score', () => {
   it('halves every 12 hours and multiplies closeness by the kind of news', () => {
     expect(feed.score('knockout.rps', 'you', NOW, NOW)).toBe(4);
     expect(feed.score('knockout.rps', 'you', ago(12), NOW)).toBe(2);
-    expect(feed.score('daily.finished', 'friend', NOW, NOW)).toBeCloseTo(3 * 0.7);
+    // A campus count weighs 0.5 (the plan's table): who finished, who won quick matches.
+    expect(feed.score('daily.finished', 'friend', NOW, NOW)).toBeCloseTo(3 * 0.5);
+    expect(feed.score('quick.won', 'campus', NOW, NOW)).toBeCloseTo(0.5);
     expect(feed.score('drop.claimed', 'campus', ago(24), NOW)).toBeCloseTo(0.7 / 4);
   });
 

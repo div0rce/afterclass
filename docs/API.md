@@ -399,6 +399,10 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | GET | `/api/v1/feed/me` | account | self | — | `{hidden, tailor}` | 401,429 | `FEED` §4, §7.3 |
 | PUT | `/api/v1/feed/me` | account | self | `{hidden?, tailor?}` | `{hidden, tailor}` | 401,422,429 | `FEED` §4, §7.3 |
 | POST | `/api/v1/feed/said` | account | self | `{day, answer}` | `{day, mine, split}` | 401,404,422,429 | `FEED` §7.9 |
+| GET | `/api/v1/feed/timelapse/:term` | public | the site's or the named university | `?campus` for a visitor | `TimelapseResponse` | 404,429 | `FEED` §3a |
+| GET | `/api/v1/staff/feed/notes` | moderator | own university | — | `{notes: NoteRow[]}` | 401,403,429 | `FEED` §3a |
+| POST | `/api/v1/staff/feed/notes` | admin | own university | `{line, href?, startsAt?, endsAt}` | `{note}` | 401,403,422,429 | `FEED` §3a |
+| POST | `/api/v1/staff/feed/notes/:id/end` | admin | own university | — | 204 | 401,403,404,429 | `FEED` §3a |
 | GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
