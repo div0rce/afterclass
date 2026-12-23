@@ -16,7 +16,7 @@ import { campusOffers, currentGame } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { FeedEventRow, FeedShowRow } from '@quad/db';
 import type { Platform } from './platform.js';
-import { asFeedEvent, newsCards, readerOf, saidWith } from './feed.js';
+import { asFeedEvent, newsCards, readerOf, saidWith, silentIn } from './feed.js';
 import { storedCards } from './feed-stored.js';
 import { dailyOpen } from './daily.js';
 import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
@@ -115,7 +115,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     if (until.getTime() <= since.getTime()) return [];
     const rows = await repo.feed.recent({ tenantId, since, until, readerId: reader.userId, limit: EARLIER_LIMIT });
     const byId = new Map<string, FeedEventRow>(rows.map((r) => [r.id, r]));
-    const folds = rules.catchUp(rows.flatMap((r) => asFeedEvent(r) ?? []), reader, now, CREW_POOL);
+    const folds = rules.catchUp(rows.flatMap((r) => asFeedEvent(r) ?? []), reader, now, CREW_POOL, silentIn(rows));
     const cards = await newsCards(platform, tenantId, folds, byId, reader.userId);
     return cards.map((news) => ({ kind: 'earlier', item: news.id, known: news.closeness === 'friend' || news.closeness === 'crew', card: { kind: 'earlier', news } }));
   }
