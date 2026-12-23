@@ -65,19 +65,23 @@ run check
 is "production not answering stops it" "$(says 'STOP .*production does not answer')" 1
 echo '{"status":"ok","ready":true}' > "$T/prod"
 
-run setup Not_A_Host owner@example.edu
+run setup Not_A_Host owner@scarletmail.rutgers.edu
 is "setup wants a real host name" "$rc" 1
 run setup test.example not-an-address
 is "and the one address it may write to" "$rc" 1
-run setup live.example owner@example.edu
-is "and refuses production's own host" "$(says "production's own host")" 1
+run setup live.example owner@scarletmail.rutgers.edu
+is "and refuses production's own host" "$(says "one of production's hosts")" 1
+run setup test.live.example owner@scarletmail.rutgers.edu
+is "and a host under production's, where its cookie would follow" "$(says "shares its domain")" 1
+run setup test.example owner@gmail.example
+is "and an address the campus cannot sign in with" "$(says 'signs in with an address at one of')" 1
 is "before it writes anything" "$(ls "$S" 2> /dev/null | grep -c 'test.env\|data' || true)" 0
-run setup test.example owner@example.edu
+run setup test.example owner@scarletmail.rutgers.edu
 is "setup succeeds" "$rc" 0
 is "the settings are private" "$(stat -c %a "$S/test.env")" 600
 is "the database is its own, on its own port" "$(grep -c '^DATABASE_URL=postgresql://actest:[0-9a-f]*@127.0.0.1:5442/afterclass_test$' "$S/test.env")" 1
 is "the game lives one name under the root" "$(grep -c '^QUAD_TENANT_HOSTS=rutgers=quad.test.example$' "$S/test.env")" 1
-is "mail goes to the owner only" "$(grep -c '^AFTERCLASS_MAIL_ONLY_TO=owner@example.edu$' "$S/test.env")" 1
+is "mail goes to the owner only" "$(grep -c '^AFTERCLASS_MAIL_ONLY_TO=owner@scarletmail.rutgers.edu$' "$S/test.env")" 1
 is "production's mail key is copied, not asked for" "$(grep -c "^RESEND_API_KEY='re_live_mail'$" "$S/test.env")" 1
 is "no payment or text key is set" "$(grep -c 'STRIPE\|TELNYX' "$S/test.env" || true)" 0
 is "the database keeps its password out of the command line" "$(grep -c 'initdb.*--pwfile=' "$LOG")" 1
@@ -87,7 +91,7 @@ is "nothing is archived" "$(grep -c '^archive_mode = off$' "$S/data/pg/postgresq
 is "seven units and a timer are written" "$(ls "$T/.config/systemd/user" | tr '\n' ' ')" "actest-api.service actest-edge.service actest-postgres.service actest-redis.service actest-tunnel.service actest-watch.service actest-watch.timer actest-web.service "
 is "every service yields to production" "$(grep -l '^Nice=10$' "$T"/.config/systemd/user/actest-*.service | wc -l)" 6
 is "and none is named like production's" "$(ls "$T/.config/systemd/user" | grep -c '^quad-' || true)" 0
-run setup test.example owner@example.edu
+run setup test.example owner@scarletmail.rutgers.edu
 is "a second setup changes nothing" "$(says 'already set up')" 1
 
 # The settings are refused when they could reach production, real money or real people.
@@ -107,7 +111,16 @@ refused "a secret shared with production is refused" AFTERCLASS_HASH_SECRET live
 refused "mail without a named recipient is refused" AFTERCLASS_MAIL_ONLY_TO '' 'names nobody'
 refused "sign-in links in the journal are refused" QUAD_LOG_MAIL_TOKEN 1 'writes sign-in links'
 refused "an edge open to the network is refused" QUAD_EDGE_BIND 0.0.0.0 'only the tunnel reaches the edge'
-refused "production's host is refused" AFTERCLASS_PLATFORM_HOST live.example 'QUAD_TENANT_HOSTS must be\|own host'
+refused "production's host is refused" AFTERCLASS_PLATFORM_HOST live.example 'QUAD_TENANT_HOSTS must be'
+cp "$S/test.env" "$T/env.good"; set_env AFTERCLASS_PLATFORM_HOST sub.live.example; set_env QUAD_TENANT_HOSTS rutgers=quad.sub.live.example
+run up
+is "a host under production's domain is refused" "$(says 'shares its domain')" 1
+cp "$T/env.good" "$S/test.env"
+
+mkdir -p "$S/app"; : > "$S/app/package.json"; echo 20000000 > "$T/avail"
+run build
+is "a build is refused on a nearly full disk, every time" "$(says 'keeps 15% clear')" 1
+rm "$T/avail"
 
 run up
 is "up wants a release first" "$(says 'no release yet')" 1

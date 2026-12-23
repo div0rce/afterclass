@@ -27,6 +27,9 @@ set -euo pipefail
 Q="$HOME/quad" T="$HOME/afterclass-test"
 APP="$T/app" REL="$T/release" ENVF="$T/test.env" UNITS="$HOME/.config/systemd/user"
 DB=afterclass_test DBUSER=actest CAMPUS=rutgers CAMPUS_ID=ten_rutgers TUNNEL=afterclass-test
+# The addresses the campus signs in with (packages/config/src/tenants.ts): the owner's must be one,
+# or the one address the site may write to could never sign in.
+CAMPUS_DOMAINS=" rutgers.edu scarletmail.rutgers.edu "
 API_PORT=3031 WEB_PORT=3032 EDGE_PORT=8098 PG_PORT=5442 REDIS_PORT=6392
 SERVICES="actest-postgres actest-redis actest-api actest-web actest-edge"
 # Production's ports, staging's, and the defaults of Postgres and Redis: the test site never takes one.
@@ -79,11 +82,24 @@ health() { # label
   ! over "$load" || fail "load average $load stays above $(nproc) cores ($1); stop here"
 }
 
+# A host is production's when it is one of its names, sits under its root (the browser would send
+# production's session cookie there), or holds that root under itself.
+prod_host() { # host
+  local prod_root prod_tenant h
+  prod_root=$(setting "$Q/quad.env" AFTERCLASS_PLATFORM_HOST); prod_tenant=$(setting "$Q/quad.env" QUAD_TENANT_HOSTS)
+  for h in $prod_root $(printf %s "${prod_tenant#*=}" | tr ',;' '  '); do
+    h=${h#*=}
+    case "$1" in "$h" | *".$h") return 0;; esac
+    case "$h" in *".$1") return 0;; esac
+  done
+  return 1
+}
+
 # The settings are refused before anything starts if they could reach production, real money or
 # real people. Every rule names what to change.
 guard() {
   [ -f "$ENVF" ] || fail "no settings yet; run testsite.sh setup <root host> <your email>"
-  local db redis k theirs ours prod_root prod_tenant
+  local db redis k theirs ours
   db=$(mine DATABASE_URL); redis=$(mine REDIS_URL)
   case "$db" in *"@127.0.0.1:$PG_PORT/$DB"*) ;; *) fail "DATABASE_URL must be the test database on 127.0.0.1:$PG_PORT";; esac
   [ "$redis" = "redis://127.0.0.1:$REDIS_PORT" ] || fail "REDIS_URL must be redis://127.0.0.1:$REDIS_PORT"
@@ -98,9 +114,7 @@ guard() {
     case "$(mine AFTERCLASS_MAIL_ONLY_TO)" in *@*) ;; *) fail "mail is on but AFTERCLASS_MAIL_ONLY_TO names nobody; it must name the one address this site may write to";; esac
   fi
   prod_installed || return 0
-  prod_root=$(setting "$Q/quad.env" AFTERCLASS_PLATFORM_HOST); prod_tenant=$(setting "$Q/quad.env" QUAD_TENANT_HOSTS)
-  [ "$ROOT" != "$prod_root" ] || fail "$ROOT is production's own host"
-  case ",${prod_tenant#*=}," in *",$ROOT,"* | *",$GAME_HOST,"*) fail "$ROOT or $GAME_HOST is one of production's hosts";; esac
+  ! prod_host "$ROOT" || fail "$ROOT is one of production's hosts or shares its domain; the test site takes a domain of its own"
   # No secret is shared with production. The mail key is the one exception, and only while the
   # setting above limits who the site may write to.
   for k in $(sed -n 's/^\([A-Z0-9_]*\(KEY\|SECRET\|PASSWORD\|TOKEN\|KEYRING\|URL\)\)=.*/\1/p' "$ENVF"); do
@@ -127,7 +141,7 @@ check() {
   if over "$(load1)"; then line STOP "load $(load1) is above the $(nproc) cores"; else line ok "load $(load1) on $(nproc) cores"; fi
   mb=$(free_mb)
   if [ "$mb" -lt "$NEED_RUN_MB" ]; then line STOP "$mb MB of memory available; running needs $NEED_RUN_MB"
-  elif [ "$mb" -lt "$NEED_BUILD_MB" ]; then line WARN "$mb MB of memory available: enough to run, short of the $NEED_BUILD_MB the build wants. Build when little else runs"
+  elif [ "$mb" -lt "$NEED_BUILD_MB" ]; then line WARN "$mb MB of memory available: enough to run, short of the $NEED_BUILD_MB the build wants. build will refuse until more is free"
   else line ok "$mb MB of memory available (build wants $NEED_BUILD_MB, running $NEED_RUN_MB)"; fi
   gb=$(disk_free_gb); pc=$(disk_free_percent)
   if [ -d "$APP/node_modules" ]; then line ok "$gb GB free, $pc% of the disk (already installed)"
@@ -211,9 +225,8 @@ setup() { # root host, owner's email
   [[ "$owner" =~ ^[^[:space:],@]+@[^[:space:],@]+\.[^[:space:],@]+$ ]] || fail "usage: testsite.sh setup <root host> <your email>   (the one address the site may write to)"
   [ ! -f "$ENVF" ] || fail "$ENVF exists; this machine is already set up. Edit that file, or run destroy --yes to start over"
   # Before anything is written: the test site never takes one of production's names.
-  local prod_tenant; prod_tenant=$(setting "$Q/quad.env" QUAD_TENANT_HOSTS)
-  [ "$root" != "$(setting "$Q/quad.env" AFTERCLASS_PLATFORM_HOST)" ] || fail "$root is production's own host"
-  case ",${prod_tenant#*=}," in *",$root,"* | *",quad.$root,"*) fail "$root or quad.$root is one of production's hosts";; esac
+  ! prod_host "$root" || fail "$root is one of production's hosts or shares its domain; the test site takes a domain of its own"
+  case "$CAMPUS_DOMAINS" in *" ${owner##*@} "*) ;; *) fail "$CAMPUS signs in with an address at one of:$CAMPUS_DOMAINS; give the one you will sign in with";; esac
   umask 077
   mkdir -p "$T/bin" "$T/run" "$T/data/redis" "$T/tunnel"
   chmod 700 "$T"
@@ -303,8 +316,8 @@ build() {
   guard
   local mb new="$T/release.new"
   mb=$(free_mb)
-  [ "$mb" -ge "$NEED_RUN_MB" ] || fail "$mb MB of memory available; not building on a machine this full"
-  [ -d "$APP/node_modules" ] || [ "$(disk_free_percent)" -ge "$KEEP_FREE_PERCENT" ] || fail "$(disk_free_percent)% of the disk is free; the test site keeps $KEEP_FREE_PERCENT% clear for production"
+  [ "$mb" -ge "$NEED_BUILD_MB" ] || fail "$mb MB of memory available; the build wants $NEED_BUILD_MB, and it shares that memory with production"
+  [ "$(disk_free_percent)" -ge "$KEEP_FREE_PERCENT" ] || fail "$(disk_free_percent)% of the disk is free; the test site keeps $KEEP_FREE_PERCENT% clear for production"
   health "before the test site build"
   # No settings reach the build, as with a release. Lowest priority for the CPU and the disk.
   # The lock is not handed down: a helper the build leaves running must not keep it.
