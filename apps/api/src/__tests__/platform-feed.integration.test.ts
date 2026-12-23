@@ -135,6 +135,23 @@ describe('the feed', () => {
     expect((await read(cat)).raw).not.toContain('zed');
   });
 
+  it('counts a player who said they are under 18 and never names them', async () => {
+    await finished(ana, -3);
+    await finished(ben, -2);
+    await knockout(ana, cat, 'm-minor', -1);
+    expect((await call(world, ana, 'PATCH', '/api/v1/account', { adult: false })).status).toBe(200);
+    const seen = await read(cat);
+    // Two finished: one is named, both are counted.
+    const done = seen.body.cards.find((c) => c.kind === 'daily.finished');
+    expect(done).toMatchObject({ count: 2, people: [{ handle: 'ben' }] });
+    // A knockout names both players, so with one under 18 there is no card.
+    expect(kinds(seen)).not.toContain('knockout.rps');
+    expect(seen.raw).not.toContain('"ana"');
+    // Alone, there is nobody to name and so no card.
+    await prisma.feedEvent.deleteMany({ where: { actorUserId: ben.userId } });
+    expect(kinds(await read(cat))).not.toContain('daily.finished');
+  });
+
   it('starts the next catch-up where the reader caught up, and counts opens and catch-ups', async () => {
     await knockout(ben, cat, 'm1', -1);
     expect((await call(world, null, 'POST', '/api/v1/feed/seen', {})).status).toBe(401);
