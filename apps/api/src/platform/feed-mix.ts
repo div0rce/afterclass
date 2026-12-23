@@ -16,7 +16,7 @@ import { campusOffers, currentGame } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { FeedEventRow, FeedShowRow } from '@quad/db';
 import type { Platform } from './platform.js';
-import { asFeedEvent, newsCards, readerOf, saidOf } from './feed.js';
+import { asFeedEvent, newsCards, readerOf, saidWith } from './feed.js';
 import { dailyOpen } from './daily.js';
 import { body, fail, intParam, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildSummaries } from './guilds.js';
@@ -34,6 +34,8 @@ const BOARD_ID = 'quad.placed';
 const CREW_POOL = 20;
 /** A settled split can be voted on from the mix for this many days. */
 const SAID_DAYS = 14;
+/** Of those, the newest days not voted on that one page reads. */
+const SAID_LOOK = 4;
 /** News read for "Earlier this week". */
 const EARLIER_LIMIT = 300;
 
@@ -144,10 +146,13 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     const since = new Date(now.getTime() - SAID_DAYS * DAY_MS).toISOString().slice(0, 10);
     const days = await repo.daily.settledDays(tenantId, since, today);
     const voted = await repo.daily.myVotes(tenantId, userId, days);
-    const cards = await Promise.all(days.filter((d) => !voted.has(d)).map((d) => saidOf(platform, tenantId, d, today, userId)));
+    // Only the newest few days not voted on are read: a page needs one split, and each day costs several reads.
+    const open = days.filter((d) => !voted.has(d)).sort().reverse().slice(0, SAID_LOOK);
+    const cards = await Promise.all(open.map((d) => saidWith(platform, tenantId, d, today, userId, voted)));
     return cards
-      .flatMap((said) => (said && said.split.length > 1 ? [said] : []))
-      .sort((a, b) => rules.evenness(b.split.map((r) => r.count)) - rules.evenness(a.split.map((r) => r.count)) || (a.day < b.day ? 1 : -1))
+      .flatMap((said) => (said && said.card.split.length + said.card.more > 1 ? [said] : []))
+      .sort((a, b) => b.even - a.even || (a.card.day < b.card.day ? 1 : -1))
+      .map(({ card }) => card)
       .map((said): Source => ({ kind: 'said', item: said.day, known: false, card: { kind: 'said', said } }));
   }
 
@@ -192,7 +197,8 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       ]);
       const sources: Source[] = [...splits, ...(board ? [board] : []), ...old, ...open];
       // The starter run: a player who has never been sent a mix before today gets one of each kind first.
-      const starter = !history.some((h) => h.day !== day);
+      // Shown cards are kept 90 days, so an empty history alone could be an old player back; the account's age settles it.
+      const starter = !history.some((h) => h.day !== day) && now.getTime() - joined.getTime() < rules.SHOWN_KEEP_DAYS * DAY_MS;
       const byKey = new Map(sources.map((s) => [`${s.kind}:${s.item}`, s]));
 
       // Seen is seen: an item is not shown again inside its kind's time, and never twice in one day.

@@ -305,6 +305,13 @@ a.ad-door:active {
   max-width: 520px;
 }
 
+.ad-note {
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+  margin-bottom: 16px;
+}
+
 .ad-lookup .ac-btn {
   min-height: 50px;
 }

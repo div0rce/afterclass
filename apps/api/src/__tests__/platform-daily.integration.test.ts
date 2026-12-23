@@ -142,6 +142,45 @@ describe('the day on the feed', () => {
   });
 });
 
+describe('what a settled day tells the reader in the feed', () => {
+  // Today and the stored cards; the news about who finished follows them.
+  const read = async (p: Player | null): Promise<feed.FeedCard[]> => (await call<feed.FeedResponse>(world, p, 'GET', '/api/v1/feed')).body.cards.filter((c) => c.kind !== 'daily.finished');
+
+  it('says "you were right" for an answer added late, and who said the same on the opinion prompt', async () => {
+    await bank();
+    const [ana, ben, cat, dan] = await Promise.all(['ana', 'ben', 'cat', 'dan'].map((n) => signIn(world, n))) as [Player, Player, Player, Player];
+    await playDay(ana, ['the annex', 'alpha', 'alpha', 'alpha', 'echo']);
+    await playDay(ben, ['annex', 'alpha', 'alpha', 'alpha', 'echo']);
+    await playDay(cat, ['alpha', 'alpha', 'alpha', 'alpha', 'golf']);
+    await playDay(dan, ['alpha', 'alpha', 'alpha', 'alpha', 'echo']);
+    const queue = await call<{ reviews: daily.DailyReviewRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews');
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId: queue.body.reviews[0]?.promptId, typed: 'annex', label: 'Annex' })).status).toBe(200);
+    await befriend(world, ana, dan);
+    expect((await call(world, ben, 'PATCH', '/api/v1/account', { displayName: 'Benjamin Real' })).status).toBe(200);
+    await settle();
+
+    const cards = await read(ana);
+    expect(cards.map((c) => c.kind)).toEqual(['today', 'settled', 'added', 'shared', 'said']);
+    const mine = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect(cards[2]).toEqual({ id: `added:${DAY}`, kind: 'added', day: DAY, yesterday: true, prompt: 'Day 0 prompt 0: name one', answer: 'Annex', points: mine.answers[0]?.points });
+    const same = cards[3] as feed.SharedCard;
+    // A friend first, then whoever answered first; by handle only.
+    expect(same).toMatchObject({ id: `shared:${DAY}`, kind: 'shared', answer: 'echo station', count: 2 });
+    expect(same.people.map((p) => p.handle)).toEqual(['dan', 'ben']);
+    expect(JSON.stringify(cards)).not.toContain('Benjamin');
+    // Nobody said what cat said, and cat typed nothing that was added.
+    expect((await read(cat)).map((c) => c.kind)).toEqual(['today', 'settled', 'said']);
+
+    // Hidden or blocked players are counted and never named; with nobody left to name there is no card.
+    expect((await call(world, dan, 'PUT', '/api/v1/feed/me', { hidden: true })).status).toBeLessThan(300);
+    const after = (await read(ana)).find((c): c is feed.SharedCard => c.kind === 'shared');
+    expect(after?.people.map((p) => p.handle)).toEqual(['ben']);
+    expect(after?.count).toBe(2);
+    expect((await call(world, ana, 'PUT', '/api/v1/blocks/ben')).status).toBeLessThan(300);
+    expect((await read(ana)).map((c) => c.kind)).toEqual(['today', 'settled', 'added', 'said']);
+  });
+});
+
 describe('upvoting what the campus said', () => {
   const read = async (p: Player | null, q = ''): Promise<feed.FeedCard[]> => (await call<feed.FeedResponse>(world, p, 'GET', `/api/v1/feed${q}`)).body.cards;
   const saidOf = async (p: Player | null, q = ''): Promise<feed.SaidCard> => (await read(p, q)).find((c): c is feed.SaidCard => c.kind === 'said') as feed.SaidCard;

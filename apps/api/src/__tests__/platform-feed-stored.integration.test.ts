@@ -1,0 +1,198 @@
+// The feed's stored cards through the real app and database (docs/FEED.md §3a): a staff note, an
+// event coming up, the reader's crew on the week's board, a finished week of Quad and the reader's
+// pixels painted over. Each is read from the rows that already hold it and says only what they say.
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type { feed } from '@quad/core';
+import { TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+
+useGameHost();
+
+// A Wednesday; the guild board's week began Monday Jan 18.
+const NOW = '2027-01-20T18:00:00.000Z';
+const HOUR = 3600_000;
+const at = (hours: number): string => new Date(Date.parse(NOW) + hours * HOUR).toISOString();
+
+let world: World;
+let canvasId: string;
+let ana: Player;
+let ben: Player;
+let cat: Player;
+let admin: Player;
+
+const read = async (p: Player | null, qs = ''): Promise<feed.FeedCard[]> => {
+  const res = await call<feed.FeedResponse>(world, p, 'GET', `/api/v1/feed${qs}`);
+  expect(res.status, res.raw).toBe(200);
+  return res.body.cards;
+};
+const card = async <K extends feed.FeedCard['kind']>(p: Player | null, kind: K, qs = ''): Promise<Extract<feed.FeedCard, { kind: K }> | undefined> =>
+  (await read(p, qs)).find((c): c is Extract<feed.FeedCard, { kind: K }> => c.kind === kind);
+const note = (by: Player | null, payload: Record<string, unknown>) => call<{ note: feed.NoteRow; error?: { code: string } }>(world, by, 'POST', '/api/v1/staff/feed/notes', payload);
+
+beforeEach(async () => {
+  await world?.app.close();
+  await reset();
+  canvasId = await seedWorld();
+  world = await makeWorld({ at: NOW, sessionTtlSeconds: 60 * 24 * 3600 });
+  [ana, ben, cat, admin] = await Promise.all(['ana', 'ben', 'cat', 'desk'].map((n) => signIn(world, n)));
+  await promote(admin as Player, 'admin');
+});
+afterAll(async () => {
+  await world?.app.close();
+  await prisma.$disconnect();
+});
+
+describe('a staff note', () => {
+  it('is written by an admin only, for their own campus, and shows between its two times', async () => {
+    const mod = await signIn(world, 'modder');
+    await promote(mod, 'moderator');
+    expect((await note(null, { line: 'Hi', endsAt: at(24) })).status).toBe(401);
+    expect((await note(ana, { line: 'Hi', endsAt: at(24) })).status).toBe(403);
+    expect((await note(mod, { line: 'Hi', endsAt: at(24) })).status).toBe(403);
+    // A moderator may read the desk's list.
+    expect((await call(world, mod, 'GET', '/api/v1/staff/feed/notes')).status).toBe(200);
+    expect((await call(world, ana, 'GET', '/api/v1/staff/feed/notes')).status).toBe(403);
+
+    for (const bad of [
+      { endsAt: at(24) },
+      { line: 'x'.repeat(81), endsAt: at(24) },
+      { line: 'Hi' },
+      { line: 'Hi', endsAt: at(-1) },
+      { line: 'Hi', endsAt: at(24 * 15) },
+      { line: 'Hi', endsAt: at(24), href: 'https://example.com/win' },
+      { line: 'Hi', endsAt: at(24), href: '//example.com' },
+      { line: 'Hi', endsAt: at(2), startsAt: at(3) },
+    ]) expect((await note(admin, bad)).status, JSON.stringify(bad)).toBe(422);
+    expect(await prisma.feedNote.count()).toBe(0);
+
+    const later = await note(admin, { line: 'Move-in week starts Monday', href: '/events', startsAt: at(2), endsAt: at(26) });
+    expect(later.status, later.raw).toBe(201);
+    expect(later.body.note).toMatchObject({ line: 'Move-in week starts Monday', href: '/events', endedAt: null });
+    expect(await prisma.staffAction.count({ where: { action: 'feed.note', targetId: later.body.note.id, actorId: admin.userId } })).toBe(1);
+    // Not yet.
+    expect(await card(ana, 'note')).toBeUndefined();
+    world.clock.now += 3 * HOUR;
+    expect(await card(ana, 'note')).toEqual({ id: `note:${later.body.note.id}`, kind: 'note', line: 'Move-in week starts Monday', href: '/events', at: at(2) });
+    // A visitor on this campus reads it too; another campus never does.
+    expect(await card(null, 'note', '?campus=rutgers')).toMatchObject({ line: 'Move-in week starts Monday' });
+    expect(await platformRepo.feed.openNotes('ten_other', new Date(world.clock.now), 5)).toEqual([]);
+
+    // One at a time: the newest.
+    const newer = await note(admin, { line: 'Quad ends Friday at 5', endsAt: at(30) });
+    expect(newer.status, newer.raw).toBe(201);
+    expect((await read(ana)).filter((c) => c.kind === 'note').map((c) => (c.kind === 'note' ? c.line : ''))).toEqual(['Quad ends Friday at 5']);
+
+    // Taken down by hand, once; then the older one shows until it runs out.
+    expect((await call(world, ana, 'POST', `/api/v1/staff/feed/notes/${newer.body.note.id}/end`)).status).toBe(403);
+    expect((await call(world, admin, 'POST', `/api/v1/staff/feed/notes/${newer.body.note.id}/end`)).status).toBe(204);
+    expect((await call(world, admin, 'POST', `/api/v1/staff/feed/notes/${newer.body.note.id}/end`)).status).toBe(404);
+    expect((await call(world, admin, 'POST', '/api/v1/staff/feed/notes/nope/end')).status).toBe(404);
+    expect((await card(ana, 'note'))?.line).toBe('Move-in week starts Monday');
+    world.clock.now = Date.parse(at(27));
+    expect(await card(ana, 'note')).toBeUndefined();
+    const listed = await call<{ notes: feed.NoteRow[] }>(world, admin, 'GET', '/api/v1/staff/feed/notes');
+    expect(listed.body.notes.map((n) => [n.line, n.endedAt !== null])).toEqual([['Quad ends Friday at 5', true], ['Move-in week starts Monday', false]]);
+  });
+});
+
+describe('an event coming up', () => {
+  const TIMES = { registrationOpensAt: at(-24), registrationClosesAt: at(48), startsAt: at(72), endsAt: at(96) };
+  const make = async (over: Record<string, unknown> = {}, publish = true): Promise<string> => {
+    const made = await call<{ slug: string }>(world, admin, 'POST', '/api/v1/staff/events', { title: 'Pixel Rush', description: 'Place the most pixels while it runs.', format: 'leaderboard', entryKind: 'solo', gameId: 'quad', ...TIMES, prizes: [{ rank: 1, tickets: 50 }], ...over });
+    expect(made.status, made.raw).toBe(201);
+    if (publish) expect((await call(world, admin, 'POST', `/api/v1/staff/events/${made.body.slug}/publish`)).status).toBe(200);
+    return made.body.slug;
+  };
+
+  it('shows the next published event inside a week, and whether sign-ups are open', async () => {
+    await make({ title: 'A draft' }, false);
+    expect(await card(ana, 'event')).toBeUndefined();
+    await make({ title: 'Far off', registrationClosesAt: at(24 * 19), startsAt: at(24 * 20), endsAt: at(24 * 21) });
+    expect(await card(ana, 'event')).toBeUndefined();
+    const slug = await make();
+    expect(await card(ana, 'event')).toEqual({ id: `event:${slug}`, kind: 'event', slug, title: 'Pixel Rush', startsAt: TIMES.startsAt, open: true });
+    world.clock.now = Date.parse(at(60));
+    expect(await card(ana, 'event')).toMatchObject({ slug, open: false });
+    // Started: it is not coming up any more.
+    world.clock.now = Date.parse(at(73));
+    expect(await card(ana, 'event')).toBeUndefined();
+  });
+});
+
+describe("the reader's crew on the week's board", () => {
+  const found = async (owner: Player, name: string, tag: string): Promise<void> => {
+    await give(owner, 100);
+    expect((await call(world, owner, 'POST', '/api/v1/guilds', { name, tag })).status).toBe(201);
+  };
+  const play = (p: Player, score: number) => prisma.gameDay.create({ data: { userId: p.userId, gameId: 'quad', day: new Date('2027-01-19T00:00:00.000Z'), tenantId: TENANT_ID, score } });
+
+  it('says where it stands among the crews that scored, and nothing when it has no score', async () => {
+    await found(ana, 'Night Owls', 'OWL');
+    await found(ben, 'Day Shift', 'DAY');
+    await found(cat, 'No Shows', 'NON');
+    await prisma.guildMember.updateMany({ data: { joinedAt: new Date('2026-01-01T00:00:00Z') } });
+    expect(await card(ana, 'standing')).toBeUndefined();
+    await play(ana, 10);
+    await play(ben, 40);
+    const mine = await card(ana, 'standing');
+    expect(mine).toMatchObject({ id: 'standing:2027-01-18', kind: 'standing', rank: 2, of: 2, guild: { slug: 'night-owls', name: 'Night Owls', weekScore: 10 } });
+    expect(await card(ben, 'standing')).toMatchObject({ rank: 1, of: 2, guild: { slug: 'day-shift' } });
+    // In a crew with no score, in no crew, and signed out: no card.
+    expect(await card(cat, 'standing')).toBeUndefined();
+    expect(await card(admin, 'standing')).toBeUndefined();
+    expect(await card(null, 'standing', '?campus=rutgers')).toBeUndefined();
+  });
+});
+
+describe('Quad', () => {
+  it('tells the campus how a finished week went, naming its top painter by handle unless they are hidden', async () => {
+    for (const [p, cells] of [[ana, [[1, 1], [2, 1]]], [ben, [[5, 5]]]] as const) for (const [x, y] of cells) expect(await place(world, p, x, y)).toBe(201);
+    expect(await card(cat, 'result')).toBeUndefined();
+    world.clock.now += HOUR;
+    await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived', archivedAt: new Date(world.clock.now) } });
+    world.clock.now += HOUR;
+    const told = await card(cat, 'result');
+    expect(told).toMatchObject({ id: 'result:F26', kind: 'result', game: 'quad', term: 'F26', placements: 3, players: 2, top: { player: { handle: 'ana' }, placed: 2 } });
+    expect(JSON.stringify(told)).not.toContain('displayName":"');
+    expect(await card(null, 'result', '?campus=rutgers')).toMatchObject({ placements: 3 });
+    // Hidden from the feed: the totals stay, the name goes.
+    expect((await call(world, ana, 'PUT', '/api/v1/feed/me', { hidden: true })).status).toBeLessThan(300);
+    expect(await card(cat, 'result')).toMatchObject({ placements: 3, players: 2, top: null });
+    // The film: the canvas at moments of its own log, ending on how the week ended.
+    const film = await call<feed.TimelapseResponse>(world, null, 'GET', '/api/v1/feed/timelapse/F26?campus=rutgers');
+    expect(film.status, film.raw).toBe(200);
+    expect(film.body).toMatchObject({ term: 'F26', width: 20, height: 20 });
+    expect(film.body.frames).toHaveLength(3);
+    const painted = film.body.frames.map((f) => [...Buffer.from(f, 'base64')].filter((b) => b !== 0).length);
+    expect(painted).toEqual([1, 2, 3]);
+    expect(film.body.palette[0]).toBe('');
+    expect(film.body.palette.slice(1).every((c) => /^#[0-9a-f]{6}$/i.test(c))).toBe(true);
+    expect((await call(world, cat, 'GET', '/api/v1/feed/timelapse/NOPE')).status).toBe(404);
+    expect((await call(world, null, 'GET', '/api/v1/feed/timelapse/F26')).status).toBe(404);
+    // Caught up after it ended: it is not news twice.
+    expect((await call(world, cat, 'POST', '/api/v1/feed/seen', {})).status).toBe(204);
+    world.clock.now += HOUR;
+    expect(await card(cat, 'result')).toBeUndefined();
+  });
+
+  it("counts the reader's pixels painted over since they caught up", async () => {
+    // The canvas keeps the database's own time, so this one runs on the real clock.
+    const tick = () => new Promise((done) => setTimeout(done, 25));
+    expect(await place(world, ana, 3, 3)).toBe(201);
+    expect(await place(world, ana, 4, 3)).toBe(201);
+    await tick();
+    world.clock.now = Date.now();
+    expect((await call(world, ana, 'POST', '/api/v1/feed/seen', {})).status).toBe(204);
+    expect(await card(ana, 'territory')).toBeUndefined();
+    await tick();
+    expect(await place(world, ben, 3, 3, 5)).toBe(201);
+    expect(await place(world, cat, 4, 3, 5)).toBe(201);
+    world.clock.now = Date.now() + HOUR;
+    expect(await card(ana, 'territory')).toEqual({ id: 'territory', kind: 'territory', cells: 2, painters: 2, where: 'top-left' });
+    // Nobody else's card, and never a visitor's.
+    expect(await card(ben, 'territory')).toBeUndefined();
+    expect(await card(null, 'territory', '?campus=rutgers')).toBeUndefined();
+    const order = (await read(ana)).map((c) => c.kind);
+    expect(order[0]).toBe('today');
+    expect(order[1]).toBe('territory');
+  });
+});

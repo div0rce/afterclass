@@ -10,6 +10,7 @@ import { CAMPUS_CALENDARS, LIVEOPS_RULES } from '@quad/config';
 import { Notice, Section } from './ui';
 import { Table, Tiles } from './desk-growth';
 import { hourRange } from './live';
+import { FeedNotes } from './desk-notes';
 
 const day = (date: string): string => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 const RANGE = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -98,6 +99,7 @@ export function LiveOpsDesk(): ReactElement {
         What LiveOps does by date. During finals the live games add a nightly study-break hour and say why. During breaks no rival or promotional push goes out (sign-in mail and replies
         still do). A campus with no calendar gets none of this.
       </Notice>
+      <FeedNotes />
       {Object.values(CAMPUS_CALENDARS).map((c) => (
         <CampusCalendarView key={c.campus} calendar={c} />
       ))}
