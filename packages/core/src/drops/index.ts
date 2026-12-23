@@ -173,6 +173,8 @@ export interface SeasonSpot {
 /** A season's set for one viewer: its spots in the order staff made them, and the bonus for all of them. */
 export interface SeasonSet {
   readonly id: string;
+  /** The campus's slug, so a link to the set's page still names the campus for a visitor with no account. */
+  readonly campus: string;
   readonly name: string;
   readonly startsAt: string;
   readonly endsAt: string;
@@ -234,6 +236,8 @@ export interface StaffDropRow {
   readonly endsAt: string;
   readonly item: { readonly id: string; readonly name: string };
   readonly placementId: string | null;
+  /** The shop whose counter it sits on, when it is a sponsor's drop (docs/SPONSORS.md §13). */
+  readonly shop: { readonly id: string; readonly name: string } | null;
   readonly claimed: number;
   readonly kind: DropKind;
   readonly seasonId: string | null;
@@ -274,6 +278,8 @@ export interface StaffDropsResponse {
   readonly seasons: readonly StaffSeasonRow[];
   /** False when the server has no key to check taps with: tag and rotating drops cannot be made. */
   readonly signed: boolean;
+  /** The sponsors on record, so a drop at a shop can be counted for that shop. */
+  readonly shops: readonly { readonly id: string; readonly name: string }[];
 }
 
 /** The two placeholders a tag replaces on every tap. Their lengths are what the tag writes: 32 and 16 hex characters. */
@@ -313,6 +319,7 @@ export interface NewDropCommand {
   readonly rareItemId?: string;
   readonly rareOneIn?: number;
   readonly hint?: string;
+  readonly sponsorId?: string;
 }
 
 export interface NewSeasonCommand {

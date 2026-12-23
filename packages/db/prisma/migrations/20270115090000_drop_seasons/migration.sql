@@ -60,6 +60,7 @@ CREATE TABLE "drop_set_claims" (
 CREATE INDEX "drops_season_id_idx" ON "drops"("season_id");
 CREATE UNIQUE INDEX "drop_holds_token_hash_key" ON "drop_holds"("token_hash");
 CREATE INDEX "drop_holds_drop_id_expires_at_idx" ON "drop_holds"("drop_id", "expires_at");
+CREATE INDEX "drop_holds_expires_at_idx" ON "drop_holds"("expires_at");
 CREATE INDEX "drop_holds_used_by_user_id_idx" ON "drop_holds"("used_by_user_id");
 CREATE INDEX "drop_seasons_tenant_id_starts_at_idx" ON "drop_seasons"("tenant_id", "starts_at");
 CREATE INDEX "drop_set_claims_user_id_idx" ON "drop_set_claims"("user_id");

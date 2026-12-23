@@ -77,7 +77,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       if (item) spots.push({ name: r.name, place: r.place, state: rules.dropState(r, now), item: itemOf(item), found: found.has(r.id) });
     }
     return {
-      id: season.id, name: season.name, startsAt: season.startsAt.toISOString(), endsAt: season.endsAt.toISOString(), hunt: season.hunt, spots,
+      id: season.id, campus: getTenantById(season.tenantId as Parameters<typeof getTenantById>[0])?.slug ?? '', name: season.name, startsAt: season.startsAt.toISOString(), endsAt: season.endsAt.toISOString(), hunt: season.hunt, spots,
       bonus: { item: itemOf(bonus), earned: userId ? await repo.drops.hasSet(season.id, userId) : false },
     };
   }
@@ -209,6 +209,14 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
         await repo.growth.count(contracts.localDay(now, campusZone(account.tenantId)), account.tenantId, DROPS_METRIC, 'claimed');
         if (claimed.setDone) await repo.growth.count(contracts.localDay(now, campusZone(account.tenantId)), account.tenantId, DROPS_METRIC, 'set');
       }
+      // A drop at a shop: the claim is one verified visit there, and a repeat when this account had
+      // already claimed another of that shop's drops (docs/SPONSORS.md §13). Counts, never who.
+      if (claimed.created && drop.sponsorId) {
+        const day = contracts.localDay(now, campusZone(account.tenantId));
+        const visit = (metric: string): Promise<void> => repo.sponsors.count({ day, tenantId: account.tenantId, metric, key: drop.id, userId: account.userId }).catch((err: unknown) => platform.warn('a visit count failed', err));
+        await visit(contracts.DROP_VISIT_METRIC);
+        if (await repo.drops.visitedBefore(drop.sponsorId, account.userId, drop.id, now)) await visit(contracts.DROP_REPEAT_METRIC);
+      }
       // The campus reads about it an hour on (docs/FEED.md): that someone found it, never that they are there.
       if (claimed.created) await noteFeed(platform, { tenantId: account.tenantId, kind: 'drop.claimed', actorUserId: account.userId, ref: drop.id, at: now });
       // A find in The Hunt is a play of the week's game: the streak, the day's count and the boards follow.
@@ -229,6 +237,8 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       const rows = await repo.drops.list(account.tenantId, intParam(query(request)['limit'], 100, 1, 200));
       const counts = await repo.drops.claimCounts(rows.map((r) => r.id));
       const rares = await repo.drops.rareCounts(rows.filter((r) => r.rareItemId).map((r) => r.id));
+      const shops = await repo.sponsors.listSponsors();
+      const shopName = new Map(shops.map((s) => [s.id, s.name]));
       const out: rules.StaffDropRow[] = [];
       for (const r of rows) {
         const item = await repo.economy.getItem(r.itemId);
@@ -236,7 +246,8 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
         out.push({
           id: r.id, code: r.code, name: r.name, place: r.place, state: rules.dropState(r, now),
           startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(),
-          item: { id: r.itemId, name: item?.name ?? r.itemId }, placementId: r.placementId, claimed: counts.get(r.id) ?? 0,
+          item: { id: r.itemId, name: item?.name ?? r.itemId }, placementId: r.placementId,
+          shop: r.sponsorId ? { id: r.sponsorId, name: shopName.get(r.sponsorId) ?? '' } : null, claimed: counts.get(r.id) ?? 0,
           kind: rules.isDropKind(r.kind) ? r.kind : 'code', seasonId: r.seasonId,
           rare: rare && r.rareOneIn ? { oneIn: r.rareOneIn, itemId: rare.id, name: rare.name, found: rares.get(r.id) ?? 0 } : null,
           tagTemplate: r.kind === 'tag' ? rules.tagTemplate(platform.siteUrl, r.code) : null,
@@ -257,7 +268,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
         });
       }
       noStore(reply);
-      return reply.send({ drops: out, items, seasons, signed: !!secret } satisfies rules.StaffDropsResponse);
+      return reply.send({ drops: out, items, shops: shops.map((s) => ({ id: s.id, name: s.name })), seasons, signed: !!secret } satisfies rules.StaffDropsResponse);
     });
 
     // The code a staff phone shows for a rotating drop, now. A moderator at the table may show it; it is never stored.
@@ -318,10 +329,22 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       if (!item || item.status !== 'active' || (item.tenantId !== null && item.tenantId !== account.tenantId)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'itemId names an active item of this campus.');
       if (item.price !== null) return fail(reply, request, 422, 'VALIDATION_ERROR', 'A drop gives an item that cannot be bought. This one has a price.');
       let placementId: string | null = null;
+      // The shop whose counter the sticker sits on: named by itself, or through its placement.
+      let sponsorId: string | null = null;
+      if (input['sponsorId'] !== undefined && input['sponsorId'] !== null) {
+        const sponsor = typeof input['sponsorId'] === 'string' ? await repo.sponsors.getSponsor(input['sponsorId']) : null;
+        if (!sponsor) return fail(reply, request, 422, 'VALIDATION_ERROR', 'sponsorId names a sponsor on record.');
+        sponsorId = sponsor.id;
+      }
       if (input['placementId'] !== undefined && input['placementId'] !== null) {
         const placement = typeof input['placementId'] === 'string' ? await repo.sponsors.getPlacement(input['placementId']) : null;
-        if (!placement || !placement.coupon || (placement.tenantId !== null && placement.tenantId !== account.tenantId)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'placementId names a sponsor placement of this campus that has a coupon.');
+        // A placement with a coupon (its offer shows under the drop) or a feed card (the drop is its hint).
+        if (!placement || (!placement.coupon && placement.slot !== 'feed') || (placement.tenantId !== null && placement.tenantId !== account.tenantId)) {
+          return fail(reply, request, 422, 'VALIDATION_ERROR', 'placementId names a sponsor placement of this campus that has a coupon or is a feed card.');
+        }
+        if (sponsorId !== null && sponsorId !== placement.sponsor.id) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That placement belongs to another sponsor.');
         placementId = placement.id;
+        sponsorId = placement.sponsor.id;
       }
       // A hint is optional; one that is given has to be words.
       const hint = input['hint'] === undefined || input['hint'] === null || input['hint'] === '' ? null : cleanText(input['hint'], rules.HINT_MAX);
@@ -352,7 +375,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       // A code is 60 random bits; a clash with a stored one is drawn again.
       for (let tries = 0; tries < 5; tries++) {
         // The season's limits are checked again with the insert, under its lock (docs/DROPS.md §9).
-        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, startsAt, endsAt, byUserId: account.userId, kind, seasonId, rareItemId: rare?.itemId ?? null, rareOneIn: rare?.oneIn ?? null, hint }, rules.SEASON_SPOTS_MAX);
+        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, sponsorId, startsAt, endsAt, byUserId: account.userId, kind, seasonId, rareItemId: rare?.itemId ?? null, rareOneIn: rare?.oneIn ?? null, hint }, rules.SEASON_SPOTS_MAX);
         if (row === 'over') return fail(reply, request, 409, 'CONFLICT', 'That season is over.');
         if (row === 'full') return fail(reply, request, 409, 'CONFLICT', `A season has ${rules.SEASON_SPOTS_MAX} spots at most.`);
         if (row === 'held') return fail(reply, request, 409, 'CONFLICT', 'Someone already holds this set, so it takes no new spot.');

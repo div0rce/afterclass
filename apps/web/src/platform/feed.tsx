@@ -18,6 +18,7 @@ import { Card, NIGHT, ReportPlayer } from './feed-card';
 import { Mix, type NewsFrame } from './feed-mix';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Standing, Stored, standingShort } from './feed-stored';
+import { Sponsored } from './feed-sponsor';
 import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
@@ -411,15 +412,19 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
       <Stored key={card.id} card={card} quadUrl={quadUrl} campus={visitor} />
     );
   const crew = stored.find((c): c is feed.StandingCard => c.kind === 'standing') ?? null;
+  // The catch-up in the order it is drawn. The sponsored card takes slot 4 (§11) when there are three before it.
+  const before: ReactElement[] = [
+    ...(first?.kind === 'today' ? [<Today key="today" card={first} campus={visitor} />] : []),
+    ...yours.map(draw),
+    ...(week ? [<Week key="week" game={week} now={now} crew={crew} />] : []),
+    ...told.map(draw),
+    ...news.map((card) => <News key={card.id} card={card} now={now} campus={visitor} />),
+  ].filter((el): el is ReactElement => el !== null);
+  const place = data.sponsored ? rules.catchUpPlace(before.length) : null;
+  if (data.sponsored && place !== null) before.splice(place, 0, <Sponsored key={data.sponsored.id} card={data.sponsored} />);
   return (
     <>
-      {first?.kind === 'today' ? <Today card={first} campus={visitor} /> : null}
-      {yours.map(draw)}
-      {week ? <Week game={week} now={now} crew={crew} /> : null}
-      {told.map(draw)}
-      {news.map((card) => (
-        <News key={card.id} card={card} now={now} campus={visitor} />
-      ))}
+      {before}
       <CaughtUp signedIn={signedIn} quiet={news.length === 0 && stored.length === 0} until={data.until}>
         {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
       </CaughtUp>

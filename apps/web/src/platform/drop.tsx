@@ -63,10 +63,15 @@ export function arrival(search: string): { readonly tap: { e: string; c: string 
   return { tap: e && c ? { e, c } : r ? { r } : null, hold: h };
 }
 
+/** Where a set's row leads: its page, naming the campus so a visitor with no account sees the same set. */
+export function setHref(set: Pick<drops.SeasonSet, 'hunt' | 'campus'>): string {
+  return `${set.hunt ? '/hunt' : '/drops'}${set.campus ? `?campus=${encodeURIComponent(set.campus)}` : ''}`;
+}
+
 /** The season's set as its items: found ones in colour, the rest as shapes to find, and the bonus last. */
 export function SetRow({ set }: { readonly set: drops.SeasonSet }): ReactElement {
   return (
-    <Link className="drop-set" href={set.hunt ? '/hunt' : '/drops'} aria-label={setLabel(set)}>
+    <Link className="drop-set" href={setHref(set)} aria-label={setLabel(set)}>
       {set.spots.map((spot, i) => (
         <span key={i} className="drop-set-spot" data-found={spot.found}>
           <ItemArt art={spot.item.art} />
@@ -89,21 +94,26 @@ function Offer({ coupon }: { readonly coupon: NonNullable<drops.DropView['coupon
   };
   return (
     <aside className="drop-offer" aria-label={`Sponsored: an offer from ${coupon.sponsor}`}>
-      <span className="ac-slot-tag">Sponsored</span>
-      <p>
-        <strong>{coupon.sponsor}</strong>: {coupon.offer}
-      </p>
-      {code ? (
-        <p className="drop-code">
-          Your code: <strong>{code.code}</strong>
-          <span className="ac-small ac-dim"> Show it at the counter by {when(code.redeemBy)}.</span>
+      <div className="drop-offer-stub">
+        <span className="ac-slot-tag">Sponsored</span>
+        <p className="drop-offer-by">
+          Presented by <strong>{coupon.sponsor}</strong>
         </p>
-      ) : (
-        <button type="button" className="ac-btn ac-btn--small ac-btn--paper" onClick={() => void take()}>
-          Get the code
-        </button>
-      )}
-      {note ? <Notice tone="bad">{note}</Notice> : null}
+      </div>
+      <div className="drop-offer-body">
+        <p className="drop-offer-deal">{coupon.offer}</p>
+        {code ? (
+          <p className="drop-code">
+            <strong>{code.code}</strong>
+            <span className="ac-small"> Show it at the counter by {when(code.redeemBy)}.</span>
+          </p>
+        ) : (
+          <button type="button" className="ac-btn ac-btn--small" onClick={() => void take()}>
+            Get my code
+          </button>
+        )}
+        {note ? <Notice tone="bad">{note}</Notice> : null}
+      </div>
     </aside>
   );
 }

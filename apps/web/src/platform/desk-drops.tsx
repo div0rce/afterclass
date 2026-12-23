@@ -201,7 +201,7 @@ function NewSeason({ items, onMade }: { readonly items: readonly drops.DropItem[
   );
 }
 
-function NewDrop({ items, seasons, signed, onMade }: { readonly items: readonly drops.DropItem[]; readonly seasons: readonly drops.StaffSeasonRow[]; readonly signed: boolean; readonly onMade: () => void }): ReactElement {
+function NewDrop({ items, shops, seasons, signed, onMade }: { readonly items: readonly drops.DropItem[]; readonly shops: drops.StaffDropsResponse['shops']; readonly seasons: readonly drops.StaffSeasonRow[]; readonly signed: boolean; readonly onMade: () => void }): ReactElement {
   const [kind, setKind] = useState<drops.DropKind>('code');
   const [seasonId, setSeasonId] = useState('');
   const [rareItemId, setRareItemId] = useState('');
@@ -210,6 +210,7 @@ function NewDrop({ items, seasons, signed, onMade }: { readonly items: readonly 
   const [name, setName] = useState('');
   const [place, setPlace] = useState('');
   const [itemId, setItemId] = useState('');
+  const [shopId, setShopId] = useState('');
   const [startsAt, setStartsAt] = useState(() => toField(new Date()));
   const [endsAt, setEndsAt] = useState(() => toField(new Date(Date.now() + 7 * 86_400_000)));
   const [error, setError] = useState('');
@@ -224,6 +225,7 @@ function NewDrop({ items, seasons, signed, onMade }: { readonly items: readonly 
         setError('');
         const body: drops.NewDropCommand = {
           name, place, itemId, startsAt: toIso(startsAt), endsAt: toIso(endsAt), kind,
+          ...(shopId ? { sponsorId: shopId } : {}),
           ...(seasonId ? { seasonId } : {}),
           ...(hint.trim() ? { hint } : {}),
           ...(rareItemId ? { rareItemId, rareOneIn: Number(rareOneIn) } : {}),
@@ -264,6 +266,19 @@ function NewDrop({ items, seasons, signed, onMade }: { readonly items: readonly 
         <div className="dd-picked" aria-hidden="true">
           <ItemArt art={picked.art} />
         </div>
+      ) : null}
+      {shops.length > 0 ? (
+        <label className="ac-field">
+          <span>Shop it sits in (its visits go on the shop&apos;s report)</span>
+          <select className="ac-input" value={shopId} onChange={(e) => setShopId(e.target.value)}>
+            <option value="">No shop</option>
+            {shops.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
       ) : null}
       <label className="ac-field">
         <span>How it is claimed</span>
@@ -380,6 +395,7 @@ function DropsDesk(): ReactElement {
                         </p>
                         <p className="dd-where">
                           {d.item.name} · {d.place}
+                          {d.shop ? ` · ${d.shop.name}` : ''}
                         </p>
                         <p className="dd-when">{windowLine(d.startsAt, d.endsAt)}</p>
                         {d.seasonId ? <p className="dd-when">In {seasonName(d.seasonId)}</p> : null}
@@ -432,7 +448,7 @@ function DropsDesk(): ReactElement {
             </Section>
             {admin ? (
               <Section title="New code">
-                {data.items.length === 0 ? <p className="ac-hint">There is no earned-only collectible to give yet. Add one to the catalog first.</p> : <NewDrop items={data.items} seasons={data.seasons} signed={data.signed} onMade={list.reload} />}
+                {data.items.length === 0 ? <p className="ac-hint">There is no earned-only collectible to give yet. Add one to the catalog first.</p> : <NewDrop items={data.items} shops={data.shops} seasons={data.seasons} signed={data.signed} onMade={list.reload} />}
               </Section>
             ) : null}
             <Section title="Seasons">

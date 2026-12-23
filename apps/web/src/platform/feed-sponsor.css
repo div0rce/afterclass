@@ -1,0 +1,102 @@
+/* apps/web — a sponsored card in the feed (docs/FEED.md §11). Everything here is prefixed fsp-: the
+   card itself is a feed card (feed.css). The dashed frame is what marks it as not a card of the game. */
+
+.fsp-scene {
+  position: absolute;
+  inset: 0;
+}
+
+.fsp-scene::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 4px dashed var(--ink);
+  border-radius: 24px;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* The sticker says what the card is, at full strength, on every size. */
+.fsp-tag {
+  z-index: 1;
+  font-size: 1rem;
+}
+
+.fsp-by strong {
+  color: var(--paper);
+}
+
+/* The shop's own mark, as a patch on the keeper's apron (the keeper is 400 by 440 units, bottom centre). */
+.fsp-logo {
+  position: absolute;
+  bottom: calc(100 * var(--u));
+  left: calc(50% - 20 * var(--u));
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(8 * var(--u));
+  background: var(--paper);
+  object-fit: contain;
+}
+
+/* The drop's item, standing on the counter to the left (the counter's top is 92 units up). */
+.fsp-item {
+  position: absolute;
+  bottom: calc(92 * var(--u));
+  left: calc(50% - 168 * var(--u));
+  display: block;
+  width: calc(96 * var(--u));
+  height: calc(96 * var(--u));
+  filter: drop-shadow(calc(6 * var(--u)) calc(6 * var(--u)) 0 var(--ink));
+}
+
+.fsp-item > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The coupon: a ticket leaning on the counter to the right, with a notch cut from each side. */
+.fsp-ticket {
+  position: absolute;
+  right: 16px;
+  bottom: calc(60 * var(--u));
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: min(176px, 48%);
+  min-height: 72px;
+  padding: 12px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 0 50%, var(--ink) 8px, transparent 9px),
+    radial-gradient(circle at 100% 50%, var(--ink) 8px, transparent 9px),
+    #ffd84d;
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  rotate: -4deg;
+  text-align: center;
+}
+
+/* Claimed: the ticket grows to hold the whole code on one line. */
+.fsp-ticket[data-claimed] {
+  width: max-content;
+  max-width: calc(100% - 32px);
+  background: var(--paper);
+  rotate: 0deg;
+}
+
+.fsp-offer {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.fsp-code {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}

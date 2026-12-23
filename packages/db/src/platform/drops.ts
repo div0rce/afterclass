@@ -14,6 +14,8 @@ export interface DropRow {
   readonly place: string;
   readonly itemId: string;
   readonly placementId: string | null;
+  /** The shop whose counter it sits on, when it sits on one. */
+  readonly sponsorId: string | null;
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly endedAt: Date | null;
@@ -62,6 +64,7 @@ export interface NewDrop {
   readonly place: string;
   readonly itemId: string;
   readonly placementId: string | null;
+  readonly sponsorId: string | null;
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly byUserId: string;
@@ -72,7 +75,7 @@ export interface NewDrop {
   readonly hint?: string | null;
 }
 
-const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, startsAt: true, endsAt: true, endedAt: true, kind: true, seasonId: true, rareItemId: true, rareOneIn: true, tagCounter: true, hint: true } as const;
+const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, sponsorId: true, startsAt: true, endsAt: true, endedAt: true, kind: true, seasonId: true, rareItemId: true, rareOneIn: true, tagCounter: true, hint: true } as const;
 const SEASON = { id: true, tenantId: true, name: true, bonusItemId: true, hunt: true, startsAt: true, endsAt: true, settledAt: true, result: true } as const;
 
 /**
@@ -179,10 +182,15 @@ export function drops(db: Db) {
       const drop = await tx.drop.findUnique({ where: { id: input.dropId }, select: { season: { select: { id: true, bonusItemId: true } } } });
       if (drop?.season) await lockSeason(tx, drop.season.id);
       const where = { dropId_userId: { dropId: input.dropId, userId: input.userId } };
-      const had = await tx.dropClaim.findUnique({ where, select: { claimedAt: true, rare: true } });
+      let had = await tx.dropClaim.findUnique({ where, select: { claimedAt: true, rare: true } });
       if (!had && input.holdHash !== undefined && input.holdHash !== null) {
         const spent = await tx.dropHold.updateMany({ where: { tokenHash: input.holdHash, dropId: input.dropId, usedAt: null, expiresAt: { gt: input.now } }, data: { usedAt: input.now, usedByUserId: input.userId } });
-        if (spent.count !== 1) return null;
+        if (spent.count !== 1) {
+          // The same account sent its claim twice at once: the other request spent the hold and made the
+          // claim while this one waited, so this one answers with that claim instead of "ran out".
+          had = await tx.dropClaim.findUnique({ where, select: { claimedAt: true, rare: true } });
+          if (!had) return null;
+        }
       }
       const rare = had ? had.rare : input.rare === true && !!input.rareItemId;
       const made = had ? { count: 0 } : await tx.dropClaim.createMany({ data: [{ dropId: input.dropId, userId: input.userId, tenantId: input.tenantId, claimedAt: input.now, rare }], skipDuplicates: true });
@@ -374,7 +382,25 @@ export function drops(db: Db) {
     return new Map(rows.map((r) => [r.drop_id, r.n]));
   }
 
-  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, liveHints, takeTap, hold, holdOpen, rareCounts, createSeason, seasonById, listSeasons, huntOverlaps, seasonNow, spots, spotCounts, foundIn, hasSet, fullSets, seasonFinds, crewFinds, settle, settleHunts, huntResult };
+  /**
+   * Had this account claimed another drop of the same shop before its claim of this one at `at`? That
+   * makes this claim a repeat visit. Claims are put in one fixed order (the time, then the drop's id),
+   * so of two made at once exactly one is the first, and a later claim never makes an earlier one a repeat.
+   */
+  async function visitedBefore(sponsorId: string, userId: string, dropId: string, at: Date): Promise<boolean> {
+    return (await db.dropClaim.count({
+      where: { userId, drop: { sponsorId }, OR: [{ claimedAt: { lt: at }, dropId: { not: dropId } }, { claimedAt: at, dropId: { lt: dropId } }] },
+    })) > 0;
+  }
+
+  /**
+   * The drop a feed card can hint at, at the reader's campus and open now: one attached to this
+   * placement, or one of the same shop attached to none. The one that opened last when there are two.
+   */
+  const liveOf = (placementId: string, sponsorId: string, tenantId: string, now: Date): Promise<DropRow | null> =>
+    db.drop.findFirst({ where: { OR: [{ placementId }, { placementId: null, sponsorId }], tenantId, endedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], select: SELECT });
+
+  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, visitedBefore, liveOf, liveHints, takeTap, hold, holdOpen, rareCounts, createSeason, seasonById, listSeasons, huntOverlaps, seasonNow, spots, spotCounts, foundIn, hasSet, fullSets, seasonFinds, crewFinds, settle, settleHunts, huntResult };
 }
 
 export type DropsRepository = ReturnType<typeof drops>;

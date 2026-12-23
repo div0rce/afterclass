@@ -19,6 +19,7 @@ import type { Platform } from './platform.js';
 import { asFeedEvent, newsCards, readerOf, saidWith } from './feed.js';
 import { storedCards } from './feed-stored.js';
 import { dailyOpen } from './daily.js';
+import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
 import { body, fail, intParam, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildSummaries } from './guilds.js';
 import { quickPerDay } from './quick.js';
@@ -231,6 +232,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       };
 
       const cards: rules.MixCard[] = [];
+      const ads = await sponsorDay(platform, account, now);
       let next: number | null = from + rules.MIX_PAGE;
       for (let slot = from; slot < from + rules.MIX_PAGE; slot++) {
         let row = today.get(slot);
@@ -268,6 +270,10 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         const card = build(row);
         // A stored card whose subject is gone (the guild filled, the cooldown started) is skipped; its slot stays taken.
         if (card) cards.push(card);
+        // A sponsor slot follows every seventh card of the mix (§11). It takes no part in the pick above.
+        const spot = rules.spotAfter(slot);
+        const ad = spot === null || !card ? null : await sponsoredFor(platform, account, spot, ads, now);
+        if (ad) cards.push({ ...ad, slot });
       }
       noStore(reply);
       return reply.send({

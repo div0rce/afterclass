@@ -148,9 +148,14 @@ describe('a tag drop', () => {
     const both = await Promise.all([claim(ana, code, fresh.body.hold), claim(ben, code, fresh.body.hold)]);
     expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await prisma.dropClaim.count()).toBe(1);
+    // The same account sending its claim twice at once is told it worked both times.
+    const twice = await tap(ben, code, signed(code, 7));
+    const same = await Promise.all([claim(ben, code, twice.body.hold), claim(ben, code, twice.body.hold)]);
+    expect(same.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(await prisma.dropClaim.count()).toBe(2);
     // A hold of one drop claims no other.
     const other = (await make({ kind: 'tag', name: 'George St' })).body.code;
-    const h = await tap(ben, code, signed(code, 3));
+    const h = await tap(ben, code, signed(code, 8));
     expect((await claim(ben, other, h.body.hold)).status).toBe(409);
   });
 

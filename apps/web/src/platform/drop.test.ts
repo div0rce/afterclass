@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { arrival, longestWord, claimStatus, claimedCount, claimedLine, rareLine, setLabel, stamp } from './drop';
+import { arrival, longestWord, claimStatus, claimedCount, claimedLine, rareLine, setHref, setLabel, stamp } from './drop';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { roomOfPath } from './rooms';
 import { secondsLeft, turnsAt } from './desk-drops';
@@ -112,5 +112,13 @@ describe('the rotating code on a staff phone', () => {
     for (const odd of [0, -5, Number.NaN, undefined, '12']) expect(turnsAt(odd, 1000)).toBe(2000);
     // And never waits longer than one turn.
     expect(turnsAt(600_000, 0)).toBe(30_000);
+  });
+});
+
+describe('the set on a drop page', () => {
+  it('links to its page with the campus named, so a visitor with no account sees the same set', () => {
+    expect(setHref({ hunt: true, campus: 'rutgers' })).toBe('/hunt?campus=rutgers');
+    expect(setHref({ hunt: false, campus: 'rutgers' })).toBe('/drops?campus=rutgers');
+    expect(setHref({ hunt: true, campus: '' })).toBe('/hunt');
   });
 });
