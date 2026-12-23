@@ -256,7 +256,7 @@ function Bill({ p, onSent }: { readonly p: platform.StaffPlacement; readonly onS
 }
 
 function Placement({ p, operator, busy, billing, approve, end, reload }: { readonly p: platform.StaffPlacement; readonly operator: boolean; readonly busy: boolean; readonly billing: platform.StaffSponsorsResponse['billing']; readonly approve: () => void; readonly end: () => void; readonly reload: () => void }): ReactElement {
-  const owed = p.billing === 'invoice' && p.state !== 'ended' && (!p.invoice || p.invoice.status === 'void' || p.invoice.status === 'uncollectible');
+  const owed = p.billing === 'invoice' && p.state !== 'ended' && (!p.invoice || p.invoice.status === 'void');
   // A placement for every campus is the operator's: an admin sees it but the API refuses their buttons.
   const open = p.state !== 'ended' && (operator || p.campus !== null);
   return (
@@ -390,7 +390,7 @@ function Invoices({ rows, busy, send, drop }: { readonly rows: readonly platform
               </a>
             </p>
           ) : null}
-          {i.status === 'creating' || i.status === 'open' ? (
+          {i.status === 'creating' || i.status === 'open' || i.status === 'uncollectible' ? (
             <div className="ac-actions">
               {i.status === 'creating' ? (
                 <button type="button" className="ac-btn ac-btn--small" disabled={busy} onClick={() => send(i)}>
