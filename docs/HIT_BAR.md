@@ -13,7 +13,7 @@ Code: `packages/core/src/platform/bar.ts` (the levels and the arithmetic, pure),
 | Daily stickiness | Daily players over the players of the seven days ending that day, averaged over the fourth week. Before the fourth week is over: the last seven days that are, marked "So far" | 35% | under 20% | `active_days` |
 | Weekly-game return | Of one release week's players, the share who play in the next (`ANALYTICS.md` §13.6). The newest pair of weeks that has closed | 40% | under 20% | release weeks |
 | Caught-up rate | Feed visits that reach "You're caught up", since launch | 50% | under 25% | counters `feed/caught_up` over `feed/opened` |
-| Room setup | New players who place three or more items in their first seven days, of players whose first week is over | 60% | under 30% | counter `room/setup` over sign-ups |
+| Room setup | New players who place three or more items in their first seven days, of players who joined at least eight campus days ago (their week is over). Both sides are the same players | 60% | under 30% | counter `room/setup` over sign-ups |
 | Room visits | Visits a room gets from someone else, per active player, over the last seven days. The plan judges it from week 6 | 1 | under 0.3 | counter `room/visited` over weekly players |
 | Share rate | Finished daily games whose result is shared, since launch | 8% | under 2% | counters `daily/shared` over `daily/finished` |
 | Invite factor | Players who came by an invite and played in the first four weeks, per other player in those weeks | 0.3 | under 0.1 | sign-ups, first plays |
@@ -40,7 +40,7 @@ The bar reads `daily_counters` (day, campus, metric, key, count: no column can h
 | `drops` / `claimed` | An account claims a drop | drops (`DROPS.md`) |
 | `room` / `placed` | An item is placed in a room | the room |
 | `room` / `visited` | A room is opened by someone who is not its owner | the room |
-| `room` / `setup` | A player places their third item within seven days of joining. Once per player | the room |
+| `room` / `setup` | A player places their third item within seven days of joining. Once per player, and written on the campus day the player **joined**, so it is read against the players who joined by that day | the room |
 | `app` / `installed` | The web app is added to a home screen | the installable app |
 | `app` / `push_on` | Push notifications are turned on | the installable app |
 

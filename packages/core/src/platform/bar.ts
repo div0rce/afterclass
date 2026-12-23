@@ -58,7 +58,11 @@ export const BAR_COUNTERS = {
   itemPlaced: ['room', 'placed'],
   /** A room visited by someone other than its owner. */
   roomVisited: ['room', 'visited'],
-  /** A player placed their third item within seven days of joining: once per player. */
+  /**
+   * A player placed their third item within seven days of joining: once per player, and counted on
+   * the campus day the player **joined**, not the day it happened, so the bar can read it against
+   * the players who joined by a day.
+   */
   roomSetup: ['room', 'setup'],
   /** The web app was added to a home screen. */
   installed: ['app', 'installed'],
@@ -202,7 +206,11 @@ export function hitBar(input: BarInput): BarMeasure[] {
 
   // 6 and 7. The room: nothing is read until the room writes its first counter.
   const roomCounts = input.counters.some((c) => c.metric === BAR_COUNTERS.itemPlaced[0]);
-  const firstWeekOver = input.signups.filter((s) => s.createdAt.getTime() + 7 * 86_400_000 <= now.getTime()).length;
+  // Both sides are the same players: everyone who joined on or before `setupBy`, whose seven days
+  // are over. A setup is counted on its player's join day, so one done yesterday by a player who
+  // joined yesterday is not in this number yet.
+  const setupBy = addDays(ended, -7);
+  const firstWeekOver = input.signups.filter((s) => localDay(s.createdAt, zone) <= setupBy).length;
   const weekFrom = addDays(ended, -6);
   const wau = within(weekFrom, ended).size;
   const visits = count(BAR_COUNTERS.roomVisited, weekFrom, ended);
@@ -238,7 +246,7 @@ export function hitBar(input: BarInput): BarMeasure[] {
       : { id: 'weekly', ...BAR.weekly, value: null, status: 'wait', note: 'Needs two weekly games that have ended' },
     share('caught_up', count(BAR_COUNTERS.caughtUp), count(BAR_COUNTERS.feedOpened), 'Every feed visit since launch', 'No feed visits yet'),
     roomCounts
-      ? share('room_setup', count(BAR_COUNTERS.roomSetup), firstWeekOver, 'Players whose first week is over', 'Nobody’s first week is over yet')
+      ? share('room_setup', Math.min(count(BAR_COUNTERS.roomSetup, undefined, setupBy), firstWeekOver), firstWeekOver, 'Players whose first week is over', 'Nobody’s first week is over yet')
       : { id: 'room_setup', ...BAR.room_setup, value: null, status: 'wait', note: 'The room is not counting yet' },
     plain('room_visits', roomCounts && wau > 0 ? visits / wau : null, roomCounts ? (wau > 0 ? `${short(weekFrom)} to ${short(ended)}. Judged from week 6` : 'No players this week') : 'The room is not counting yet'),
     share('share', count(BAR_COUNTERS.shared), count(BAR_COUNTERS.dailyFinished), 'Every finished daily game since launch', 'No finished daily games yet'),

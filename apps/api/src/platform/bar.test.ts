@@ -76,9 +76,10 @@ describe('the hit bar', () => {
   it('the room is not read until it counts, then setup is of players whose first week is over', () => {
     const signups = [signup('2027-01-19'), signup('2027-01-19'), signup('2027-01-27')];
     expect(read({ signups, now: at('2027-01-28') }).room_setup).toMatchObject({ value: null, status: 'wait', note: 'The room is not counting yet' });
-    const counters = [counter(BAR_COUNTERS.itemPlaced, '2027-01-20', 9), counter(BAR_COUNTERS.roomSetup, '2027-01-20', 1), counter(BAR_COUNTERS.roomVisited, '2027-01-26', 6)];
+    const counters = [counter(BAR_COUNTERS.itemPlaced, '2027-01-20', 9), counter(BAR_COUNTERS.roomSetup, '2027-01-19', 1), counter(BAR_COUNTERS.roomSetup, '2027-01-27', 1), counter(BAR_COUNTERS.roomVisited, '2027-01-26', 6)];
     const active = [play('a', '2027-01-26'), play('b', '2027-01-27'), play('c', '2027-01-22')];
     const bar = read({ signups, counters, active, now: at('2027-01-28') });
+    // The player who joined yesterday and already set up is in neither side: their week is not over.
     expect([bar.room_setup.rate?.k, bar.room_setup.rate?.n, bar.room_setup.status]).toEqual([1, 2, 'watch']);
     // Six visits in the last seven days that are over (Jan 21 to 27), three players active in them.
     expect([bar.room_visits.value, bar.room_visits.status]).toEqual([2, 'hit']);

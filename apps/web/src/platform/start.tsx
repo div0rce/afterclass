@@ -6,7 +6,7 @@
 // they are building stays in view the whole way.
 import './start.css';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { COVERS } from './covers';
 import { ShareLink } from './invite';
@@ -527,7 +527,7 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
 
       <div key={step} className="st-body">
         {step === 'name' ? <NameStep player={player} draft={draft} onDraft={setDraft} onDone={onward} /> : null}
-        {step === 'class' ? <ClassStep player={player} years={offer?.years ?? []} onDone={onward} /> : null}
+        {step === 'class' ? <ClassStep player={player} years={offer?.years.length ? offer.years : platform.graduationYears(new Date())} onDone={onward} /> : null}
         {step === 'look' ? <LookStep player={player} starters={starters} pick={pick} onPick={setPick} onDone={onward} /> : null}
         {step === 'how' ? <HowStep player={player} onDone={onward} /> : null}
         {step === 'phone' ? <PhoneStep onDone={onward} /> : null}
