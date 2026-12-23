@@ -122,6 +122,19 @@ function Elsewhere(): ReactElement {
   );
 }
 
+// A tap is good once, so it is handed in once: an effect that runs twice for one arrival (React's
+// development double run, or a remount) gets the same answer instead of spending the tap and then
+// being refused. Keyed by the proof itself, and kept only for this page load.
+const handed = new Map<string, ReturnType<typeof api<{ hold: string }>>>();
+function handIn(code: string, tap: Record<string, string>): ReturnType<typeof api<{ hold: string }>> {
+  const key = `${code}?${JSON.stringify(tap)}`;
+  const had = handed.get(key);
+  if (had) return had;
+  const sent = api<{ hold: string }>('POST', `/api/v1/drops/${encodeURIComponent(code)}/tap`, tap);
+  handed.set(key, sent);
+  return sent;
+}
+
 export function DropRoom(): ReactElement {
   const { player } = usePlayer();
   const { code } = useParams<{ code: string }>();
@@ -133,7 +146,7 @@ export function DropRoom(): ReactElement {
     let active = true;
     const came = arrival(window.location.search);
     const path = `/d/${encodeURIComponent(code)}`;
-    const tapped = came.tap ? api<{ hold: string }>('POST', `/api/v1/drops/${encodeURIComponent(code)}/tap`, came.tap) : Promise.resolve(null);
+    const tapped = came.tap ? handIn(code, came.tap) : Promise.resolve(null);
     void tapped.then((res) => {
       if (!active) return;
       // Arrived with no proof: the hold from before, if the address has one.

@@ -122,6 +122,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
     const myCrew = userId && season?.hunt ? ((await repo.guilds.membership(tenantId, userId))?.guildId ?? null) : null;
     return {
       campus: campusName(tenantId),
+      zone: campusZone(tenantId),
       season: season && set ? { ...set, state: rules.dropState({ ...season, endedAt: null }, now) } : null,
       crews: season?.hunt ? (await repo.drops.crewFinds(season.id, 10)).map((c) => ({ ...c, mine: c.id === myCrew })) : [],
       result: season ? readResult(season) : null,
@@ -178,7 +179,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
         const named = account ? null : getTenantBySlug((query(request)['campus'] ?? '').toLowerCase());
         const tenantId = account?.tenantId ?? (named?.status === 'active' ? named.id : null);
         noStore(reply);
-        if (!tenantId) return reply.send({ campus: '', season: null, crews: [], result: null, signedIn: false } satisfies rules.SeasonResponse);
+        if (!tenantId) return reply.send({ campus: '', zone: 'UTC', season: null, crews: [], result: null, signedIn: false } satisfies rules.SeasonResponse);
         return reply.send((await seasonPage(tenantId, account, hunt, platform.now())) satisfies rules.SeasonResponse);
       });
     }
@@ -269,7 +270,8 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       if (rules.dropState(drop, now) !== 'live') return fail(reply, request, 409, 'CONFLICT', 'This drop is not open.');
       const step = rules.rotatingStep(now);
       noStore(reply);
-      return reply.send({ code: rotatingCode(secret, drop.id, step), nextAt: new Date((step + 1) * rules.ROTATE_SECONDS * 1000).toISOString() } satisfies rules.RotatingCode);
+      const turnsAt = (step + 1) * rules.ROTATE_SECONDS * 1000;
+      return reply.send({ code: rotatingCode(secret, drop.id, step), nextAt: new Date(turnsAt).toISOString(), leftMs: Math.max(0, turnsAt - now.getTime()) } satisfies rules.RotatingCode);
     });
 
     app.post('/api/v1/staff/drop-seasons', act, async (request, reply) => {
@@ -294,6 +296,8 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       const bonus = typeof input['bonusItemId'] === 'string' ? await repo.economy.getItem(input['bonusItemId']) : null;
       if (!bonus || bonus.status !== 'active' || bonus.price !== null || (bonus.tenantId !== null && bonus.tenantId !== account.tenantId)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'bonusItemId names an active item of this campus that cannot be bought.');
       const row = await repo.drops.createSeason({ tenantId: account.tenantId, name, bonusItemId: bonus.id, hunt, startsAt, endsAt, byUserId: account.userId });
+      // Two requests at once: the other one's hunt is the week's.
+      if (!row) return fail(reply, request, 409, 'CONFLICT', 'Another hunt already runs that week.');
       return reply.status(201).send({ id: row.id, state: rules.dropState({ ...row, endedAt: null }, now) });
     });
 
@@ -347,7 +351,11 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
       }
       // A code is 60 random bits; a clash with a stored one is drawn again.
       for (let tries = 0; tries < 5; tries++) {
-        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, startsAt, endsAt, byUserId: account.userId, kind, seasonId, rareItemId: rare?.itemId ?? null, rareOneIn: rare?.oneIn ?? null, hint });
+        // The season's limits are checked again with the insert, under its lock (docs/DROPS.md §9).
+        const row = await repo.drops.create({ tenantId: account.tenantId, code: rules.codeFrom(randomBytes(rules.CODE_LENGTH)), name, place, itemId: item.id, placementId, startsAt, endsAt, byUserId: account.userId, kind, seasonId, rareItemId: rare?.itemId ?? null, rareOneIn: rare?.oneIn ?? null, hint }, rules.SEASON_SPOTS_MAX);
+        if (row === 'over') return fail(reply, request, 409, 'CONFLICT', 'That season is over.');
+        if (row === 'full') return fail(reply, request, 409, 'CONFLICT', `A season has ${rules.SEASON_SPOTS_MAX} spots at most.`);
+        if (row === 'held') return fail(reply, request, 409, 'CONFLICT', 'Someone already holds this set, so it takes no new spot.');
         if (row) return reply.status(201).send({ id: row.id, code: row.code, path: `/d/${row.code}`, state: rules.dropState(row, now), kind, ...(kind === 'tag' ? { tagTemplate: rules.tagTemplate(platform.siteUrl, row.code) } : {}) });
       }
       return fail(reply, request, 409, 'CONFLICT', "Couldn't make a code. Try again.");

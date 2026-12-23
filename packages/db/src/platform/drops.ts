@@ -104,11 +104,26 @@ const lockSeason = (tx: Tx, seasonId: string) => tx.$executeRaw`SELECT pg_adviso
 const purgeHolds = (db: Db | Tx, now: Date) => db.dropHold.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 86_400_000) } } });
 
 export function drops(db: Db) {
-  /** Store a new drop. Null when the code is already another drop's (the caller draws a new one). */
-  async function create(input: NewDrop): Promise<DropRow | null> {
+  /**
+   * Store a new drop. Null when the code is already another drop's (the caller draws a new one).
+   *
+   * A spot of a season is checked and stored under the season's lock, so two requests cannot both take
+   * the last place and a set nobody could see being earned is never widened: 'over' when the season is
+   * settled, 'full' when it has `maxSpots`, 'held' when an account already holds the set.
+   */
+  async function create(input: NewDrop, maxSpots = Number.POSITIVE_INFINITY): Promise<DropRow | null | 'over' | 'full' | 'held'> {
     const { byUserId, ...rest } = input;
     try {
-      return await db.drop.create({ data: { ...rest, createdByUserId: byUserId }, select: SELECT });
+      const seasonId = rest.seasonId;
+      if (!seasonId) return await db.drop.create({ data: { ...rest, createdByUserId: byUserId }, select: SELECT });
+      return await db.$transaction(async (tx) => {
+        await lockSeason(tx, seasonId);
+        const season = await tx.dropSeason.findUnique({ where: { id: seasonId }, select: { settledAt: true } });
+        if (!season || season.settledAt) return 'over';
+        if ((await tx.drop.count({ where: { seasonId } })) >= maxSpots) return 'full';
+        if ((await tx.dropSetClaim.count({ where: { seasonId } })) > 0) return 'held';
+        return tx.drop.create({ data: { ...rest, createdByUserId: byUserId }, select: SELECT });
+      });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
       throw err;
@@ -231,10 +246,19 @@ export function drops(db: Db) {
 
   // ---- Seasons (docs/DROPS.md §9) ----
 
-  const createSeason = (input: NewSeason): Promise<SeasonRow> => {
+  /**
+   * Store a season. A hunt is checked against the campus's other hunts and stored under one lock, so
+   * two requests cannot both open a hunt for the same days: null when another hunt overlaps it.
+   */
+  async function createSeason(input: NewSeason): Promise<SeasonRow | null> {
     const { byUserId, ...rest } = input;
-    return db.dropSeason.create({ data: { ...rest, createdByUserId: byUserId }, select: SEASON });
-  };
+    if (!rest.hunt) return db.dropSeason.create({ data: { ...rest, createdByUserId: byUserId }, select: SEASON });
+    return db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`drop-hunts:${rest.tenantId}`}, 0))`;
+      if ((await tx.dropSeason.count({ where: { tenantId: rest.tenantId, hunt: true, startsAt: { lt: rest.endsAt }, endsAt: { gt: rest.startsAt } } })) > 0) return null;
+      return tx.dropSeason.create({ data: { ...rest, createdByUserId: byUserId }, select: SEASON });
+    });
+  }
 
   const seasonById = (tenantId: string, id: string): Promise<SeasonRow | null> => db.dropSeason.findFirst({ where: { id, tenantId }, select: SEASON });
 

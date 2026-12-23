@@ -14,12 +14,20 @@ import { ItemArt } from './pixels';
 import { usePlayer } from './player';
 import { Notice, SignInLink, roomStyle } from './ui';
 
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+// A season's days are the campus's: a hunt that opens Monday at midnight there opens Monday on every
+// phone, whatever clock the phone is on. A zone the browser does not know falls back to its own.
+function fmt(zone: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  try {
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: zone });
+  } catch {
+    return new Intl.DateTimeFormat('en-US', options);
+  }
+}
 
-/** The days a season runs, as its stamp: "FEB 15 – FEB 19". The end is its last moment, so a close at midnight reads as the day before. */
-export function span(startsAt: string, endsAt: string): string {
-  return `${DAY.format(new Date(startsAt))} \u2013 ${DAY.format(new Date(Date.parse(endsAt) - 1))}`.toUpperCase();
+/** The days a season runs on the campus clock, as its stamp: "FEB 15 – FEB 19". The end is its last moment, so a close at midnight reads as the day before. */
+export function span(startsAt: string, endsAt: string, zone: string): string {
+  const day = fmt(zone, { month: 'short', day: 'numeric' });
+  return `${day.format(new Date(startsAt))} \u2013 ${day.format(new Date(Date.parse(endsAt) - 1))}`.toUpperCase();
 }
 
 /** How much of the set the viewer holds, for the stamp. Nothing signed out: there is no "you" to count. */
@@ -28,9 +36,9 @@ export function foundStamp(season: Pick<drops.SeasonSet, 'spots'>, signedIn: boo
 }
 
 /** The one line under the street. */
-export function seasonLine(season: Pick<drops.SeasonSet, 'spots' | 'bonus' | 'startsAt' | 'hunt'> & { readonly state: drops.DropState }, signedIn: boolean, campus: string): string {
+export function seasonLine(season: Pick<drops.SeasonSet, 'spots' | 'bonus' | 'startsAt' | 'hunt'> & { readonly state: drops.DropState }, signedIn: boolean, campus: string, zone: string): string {
   if (season.bonus.earned) return 'You found them all. The set is in your locker.';
-  if (season.state === 'upcoming') return `Opens ${WEEKDAY.format(new Date(season.startsAt))}.`;
+  if (season.state === 'upcoming') return `Opens ${fmt(zone, { weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(season.startsAt))}.`;
   if (season.state === 'ended') return season.hunt ? 'This hunt is over.' : 'This season is over.';
   if (season.spots.length === 0) return 'The spots go up soon.';
   if (!signedIn) return `Sign in with your ${campus} email, then go find them.`;
@@ -125,7 +133,7 @@ export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
         <>
           <section className="hunt-stage" data-state={season.bonus.earned ? 'done' : season.state}>
             <p className="hunt-stamp">
-              {span(season.startsAt, season.endsAt)}
+              {span(season.startsAt, season.endsAt, data.zone)}
               {foundStamp(season, data.signedIn) ? <span>{foundStamp(season, data.signedIn)}</span> : null}
             </p>
             <h1 className="hunt-name">{season.name}</h1>
@@ -136,7 +144,7 @@ export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
               <Plinth item={season.bonus.item} found={season.bonus.earned} label="All of them" bonus />
             </ol>
             <p className="hunt-line" role="status">
-              {seasonLine(season, data.signedIn, data.campus)}
+              {seasonLine(season, data.signedIn, data.campus, data.zone)}
             </p>
             {!data.signedIn && season.state !== 'ended' ? <SignInLink className="hunt-key" /> : null}
             {season.bonus.earned ? (

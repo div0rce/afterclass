@@ -206,6 +206,8 @@ export interface HuntCrewRow {
 /** The page at /hunt and /drops: the campus's season now (or the last one, settled), for this viewer. */
 export interface SeasonResponse {
   readonly campus: string;
+  /** The campus's time zone: a season's days are the campus's, whatever clock the phone is on. */
+  readonly zone: string;
   readonly season: (SeasonSet & { readonly state: DropState }) | null;
   /** Crews by finds, most first, while a hunt is on or settled. At most ten. */
   readonly crews: readonly HuntCrewRow[];
@@ -261,6 +263,8 @@ export interface RotatingCode {
   /** The six characters for this half minute. The screen builds its link from the site it is open on. */
   readonly code: string;
   readonly nextAt: string;
+  /** How long until it turns, by the server's clock: what the screen counts down from, so a phone whose clock is off still turns on time. */
+  readonly leftMs: number;
 }
 
 /** The staff desk: this campus's drops, and the items a new one may give. */

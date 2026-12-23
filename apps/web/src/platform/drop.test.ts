@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { arrival, longestWord, claimStatus, claimedCount, claimedLine, rareLine, setLabel, stamp } from './drop';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { roomOfPath } from './rooms';
+import { secondsLeft, turnsAt } from './desk-drops';
 
 const base = { state: 'live', mine: null, startsAt: '2027-01-15T14:00:00.000Z', campus: 'Rutgers' } as const;
 
@@ -94,5 +95,22 @@ describe('the drop page: where it lives', () => {
     expect(longestWord('Week One')).toBe(4);
     expect(longestWord('Winter Involvement  Fair')).toBe(11);
     expect(longestWord('')).toBe(1);
+  });
+});
+
+describe('the rotating code on a staff phone', () => {
+  it('turns by the time the server says is left, not by comparing two clocks', () => {
+    // A phone two minutes behind the server still turns 12 seconds after the answer arrived.
+    const arrived = Date.parse('2027-02-15T14:58:00.000Z');
+    expect(turnsAt(12_000, arrived)).toBe(arrived + 12_000);
+    expect(secondsLeft(turnsAt(12_000, arrived), arrived)).toBe(12);
+    expect(secondsLeft(turnsAt(12_000, arrived), arrived + 11_100)).toBe(1);
+    expect(secondsLeft(turnsAt(12_000, arrived), arrived + 60_000)).toBe(0);
+  });
+
+  it('asks again in a second, never at once, when the answer has no usable time', () => {
+    for (const odd of [0, -5, Number.NaN, undefined, '12']) expect(turnsAt(odd, 1000)).toBe(2000);
+    // And never waits longer than one turn.
+    expect(turnsAt(600_000, 0)).toBe(30_000);
   });
 });

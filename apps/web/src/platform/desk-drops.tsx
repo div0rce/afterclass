@@ -83,12 +83,19 @@ function TagCard({ drop }: { readonly drop: drops.StaffDropRow }): ReactElement 
   );
 }
 
-/** The seconds left on a rotating code, at `now`. Never below zero. */
-export const secondsLeft = (nextAt: string, now: number): number => Math.max(0, Math.ceil((Date.parse(nextAt) - now) / 1000));
+/** The seconds left on a rotating code that turns at `turnsAt` on this phone's clock, at `now`. Never below zero. */
+export const secondsLeft = (turnsAt: number, now: number): number => Math.max(0, Math.ceil((turnsAt - now) / 1000));
+
+/**
+ * When a code turns, on this phone's own clock: the time it arrived plus what the server said is left.
+ * The server's clock time is never compared with the phone's, so a phone that is minutes off still
+ * turns on time. An answer with no usable time left is asked again in a second, not at once.
+ */
+export const turnsAt = (leftMs: unknown, arrived: number): number => arrived + (typeof leftMs === 'number' && Number.isFinite(leftMs) ? Math.min(Math.max(leftMs, 1000), drops.ROTATE_SECONDS * 1000) : 1000);
 
 /** The screen a staff phone holds up at an event: the code now, and a new one when it turns. */
 function Rotating({ drop, origin, onClose }: { readonly drop: drops.StaffDropRow; readonly origin: string; readonly onClose: () => void }): ReactElement {
-  const [code, setCode] = useState<drops.RotatingCode | null>(null);
+  const [code, setCode] = useState<{ readonly code: string; readonly turnsAt: number } | null>(null);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -104,9 +111,9 @@ function Rotating({ drop, origin, onClose }: { readonly drop: drops.StaffDropRow
         asking = false;
         if (!active) return;
         setError(res.ok ? '' : res.message);
-        setCode(res.ok ? res.data : null);
         // A refusal is asked again in a few seconds, not on every tick.
-        nextAt = res.ok && res.data ? Date.parse(res.data.nextAt) : Date.now() + 5000;
+        nextAt = res.ok && res.data ? turnsAt(res.data.leftMs, Date.now()) : Date.now() + 5000;
+        setCode(res.ok && res.data ? { code: res.data.code, turnsAt: nextAt } : null);
       });
     };
     tick();
@@ -116,7 +123,7 @@ function Rotating({ drop, origin, onClose }: { readonly drop: drops.StaffDropRow
       window.clearInterval(timer);
     };
   }, [drop.id]);
-  const left = code ? secondsLeft(code.nextAt, now) : 0;
+  const left = code ? secondsLeft(code.turnsAt, now) : 0;
   return (
     <div className="dd-rotating" role="dialog" aria-modal="true" aria-label={`The code for ${drop.name}`}>
       <p className="dd-rotating-name">{drop.name}</p>

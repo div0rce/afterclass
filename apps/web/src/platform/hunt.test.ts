@@ -8,10 +8,14 @@ const spot = (found: boolean): drops.SeasonSpot => ({ name: 'Spot', place: 'A co
 const season = (over: Partial<drops.SeasonSet & { state: drops.DropState }> = {}) => ({ spots: [spot(true), spot(false)], bonus: { item: spot(false).item, earned: false }, startsAt: '2027-02-15T17:00:00.000Z', hunt: true, state: 'live' as drops.DropState, ...over });
 
 describe('The Hunt: what it says', () => {
-  it('stamps the days it runs, reading a close at midnight as the day before', () => {
-    expect(span('2027-02-15T12:00:00.000Z', '2027-02-19T12:00:00.000Z')).toBe('FEB 15 \u2013 FEB 19');
-    const midnight = new Date(2027, 1, 20, 0, 0, 0).toISOString();
-    expect(span(new Date(2027, 1, 15, 0, 0, 0).toISOString(), midnight)).toBe('FEB 15 \u2013 FEB 19');
+  it('stamps the days it runs on the campus clock, reading a close at midnight as the day before', () => {
+    // Monday 00:00 to Saturday 00:00 in New York, whatever zone this test runs in.
+    expect(span('2027-02-15T05:00:00.000Z', '2027-02-20T05:00:00.000Z', 'America/New_York')).toBe('FEB 15 \u2013 FEB 19');
+    // The same moments are Sunday night to Friday night on a phone in Los Angeles: the stamp does not follow the phone.
+    expect(span('2027-02-15T05:00:00.000Z', '2027-02-20T05:00:00.000Z', 'America/Los_Angeles')).toBe('FEB 14 \u2013 FEB 19');
+    expect(seasonLine(season({ state: 'upcoming', startsAt: '2027-02-15T05:00:00.000Z' }), true, 'Rutgers', 'America/New_York')).toBe('Opens Monday, Feb 15.');
+    // A zone the browser cannot read still gives a stamp.
+    expect(span('2027-02-15T17:00:00.000Z', '2027-02-19T17:00:00.000Z', 'Nowhere/Nope')).toBe('FEB 15 \u2013 FEB 19');
   });
 
   it("counts the viewer's own finds, and counts nothing for a visitor", () => {
@@ -21,13 +25,13 @@ describe('The Hunt: what it says', () => {
   });
 
   it('has one line for every state of the week', () => {
-    expect(seasonLine(season(), true, 'Rutgers')).toBe('Go to a spot and tap its tag.');
-    expect(seasonLine(season(), false, 'Rutgers')).toBe('Sign in with your Rutgers email, then go find them.');
-    expect(seasonLine(season({ spots: [] }), true, 'Rutgers')).toBe('The spots go up soon.');
-    expect(seasonLine(season({ state: 'upcoming' }), true, 'Rutgers')).toMatch(/^Opens Monday, Feb 15\.$/);
-    expect(seasonLine(season({ state: 'ended' }), true, 'Rutgers')).toBe('This hunt is over.');
-    expect(seasonLine(season({ state: 'ended', hunt: false }), true, 'Rutgers')).toBe('This season is over.');
-    expect(seasonLine(season({ state: 'ended', bonus: { item: spot(true).item, earned: true } }), true, 'Rutgers')).toBe('You found them all. The set is in your locker.');
+    expect(seasonLine(season(), true, 'Rutgers', 'America/New_York')).toBe('Go to a spot and tap its tag.');
+    expect(seasonLine(season(), false, 'Rutgers', 'America/New_York')).toBe('Sign in with your Rutgers email, then go find them.');
+    expect(seasonLine(season({ spots: [] }), true, 'Rutgers', 'America/New_York')).toBe('The spots go up soon.');
+    expect(seasonLine(season({ state: 'upcoming' }), true, 'Rutgers', 'America/New_York')).toMatch(/^Opens Monday, Feb 15\.$/);
+    expect(seasonLine(season({ state: 'ended' }), true, 'Rutgers', 'America/New_York')).toBe('This hunt is over.');
+    expect(seasonLine(season({ state: 'ended', hunt: false }), true, 'Rutgers', 'America/New_York')).toBe('This season is over.');
+    expect(seasonLine(season({ state: 'ended', bonus: { item: spot(true).item, earned: true } }), true, 'Rutgers', 'America/New_York')).toBe('You found them all. The set is in your locker.');
   });
 
   it('writes the settled week from its stored counts and nothing else', () => {

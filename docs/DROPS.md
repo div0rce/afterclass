@@ -125,7 +125,7 @@ An account that has already claimed sees its claim, tap or no tap, and spends no
 A season is a set of up to 12 spots that are open together, for at most 60 days, and one item for finding all of them. An admin makes the season, then makes each spot with the season picked; a spot's window sits inside its season's.
 
 - A spot's page shows the set **as the items themselves**: one small item per spot, in colour once the viewer holds it and a plain shape until then, with the bonus item last in a ring. There is no bar and no percentage. The same row in words is its label for a screen reader.
-- The claim that completes the set writes one row (`drop_set_claims`) and gives the bonus item in the same transaction. One row per account and season, so the bonus is given once.
+- The claim that completes the set writes one row (`drop_set_claims`) and gives the bonus item in the same transaction. Claims, a spot being ended and a spot being added take one lock per season, so two claims at the same moment still pay the bonus, and the 12-spot limit and "no new spot once someone holds the set" hold however many requests arrive at once. One row per account and season, so the bonus is given once.
 - A spot staff end early (a tag went missing) leaves the set, and every account that then holds the rest is given the bonus at that moment.
 - Once any account holds the set, the season takes no new spot.
 - `/drops` shows the campus's season now, the next one, or the last one.
@@ -138,7 +138,7 @@ The page shows the rare item and "1 in N claims gets this colour." N is the stor
 
 ## 11. The Hunt
 
-The Hunt is a weekly game: a season marked as a hunt, open Monday to Friday on the campus clock. A campus has one hunt at a time. Its game id is `hunt`, and its week is whichever one an admin opens it for.
+The Hunt is a weekly game: a season marked as a hunt, open Monday to Friday on the campus clock. A campus has one hunt at a time, checked and stored under one lock so two requests cannot both open the same week. The page shows its days on the campus clock, whatever zone the phone is in. Its game id is `hunt`, and its week is whichever one an admin opens it for.
 
 - **The page** (`/hunt`) is the street: a plinth per spot with its item on it and the place under it as the hint, and the bonus at the end. There is nothing to press; a spot is claimed by going to it.
 - **A find is a play.** Each new claim in a hunt is reported to the platform like any game's move (`recordPlay`), so the streak, the day's active count and profiles follow.

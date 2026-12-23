@@ -232,6 +232,8 @@ describe('a rotating code', () => {
     expect(drops.rotatingUrl('http://afterclass.localhost', a.code, r)).toBe(`http://afterclass.localhost/d/${a.code}?r=${r}`);
     expect(Date.parse(shown.body.nextAt) - world.clock.now).toBeGreaterThan(0);
     expect(Date.parse(shown.body.nextAt) - world.clock.now).toBeLessThanOrEqual(30_000);
+    // What is left is given as a length of time, so a phone whose clock is off still turns on time.
+    expect(shown.body.leftMs).toBe(Date.parse(shown.body.nextAt) - world.clock.now);
     expect((await call<drops.RotatingCode>(world, dean, 'GET', `/api/v1/staff/drops/${b.id}/rotating`)).body.code).not.toBe(r);
     world.clock.now += 30_000;
     expect((await call<drops.RotatingCode>(world, dean, 'GET', `/api/v1/staff/drops/${a.id}/rotating`)).body.code).not.toBe(shown.body.code);
@@ -347,6 +349,14 @@ describe('a season', () => {
     expect(both.filter((r) => r.body.setDone)).toHaveLength(1);
     expect(await owns(ana)).toEqual(['pin-easton', 'pin-george', 'pin-set']);
     expect(await prisma.dropSetClaim.count({ where: { seasonId: id, userId: ana.userId } })).toBe(1);
+  });
+
+  it('never takes more spots than its limit, however many are made at once', async () => {
+    const { id } = (await season()).body;
+    for (let n = 0; n < drops.SEASON_SPOTS_MAX - 1; n++) expect((await make({ seasonId: id, name: `Spot ${n}` })).status).toBe(201);
+    const last = await Promise.all([make({ seasonId: id, name: 'One more' }), make({ seasonId: id, name: 'And another' })]);
+    expect(last.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await prisma.drop.count({ where: { seasonId: id } })).toBe(drops.SEASON_SPOTS_MAX);
   });
 
   it('drops a spot staff ended from the set, and pays whoever then holds the rest', async () => {
@@ -479,6 +489,13 @@ describe('The Hunt', () => {
     // A settled hunt takes no new spot, and a tap after Friday is refused.
     expect((await spot(id, 3)).status).toBe(422);
     expect((await tap(ben, codes[1] as string, signed(codes[1] as string, 99))).status).toBe(409);
+  });
+
+  it('opens one hunt for a week when two are made at once, and names the campus clock its days are on', async () => {
+    const both = await Promise.all([season(WEEK), season({ ...WEEK, name: 'The Hunt: College Ave' })]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await prisma.dropSeason.count({ where: { hunt: true } })).toBe(1);
+    expect((await hunt(ana)).body.zone).toBe('America/New_York');
   });
 
   it('settles a week even when the next hunt was staged before it ended, and clears old holds', async () => {
