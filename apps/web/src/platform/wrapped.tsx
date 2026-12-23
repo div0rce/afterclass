@@ -60,7 +60,9 @@ function Cards({ term, cards }: { readonly term: NonNullable<wrapped.WrappedResp
   const name = wrapped.fileName(term.code, card.kind);
   // The file for the card in view is fetched before the tap, so Share can open the sheet while the tap still counts.
   const ready = useRef<{ src: string; file: Promise<File | null> } | null>(null);
+  const inView = useRef(src);
   useEffect(() => {
+    inView.current = src;
     ready.current = { src, file: cardFile(src, name) };
   }, [src, name]);
 
@@ -88,7 +90,8 @@ function Cards({ term, cards }: { readonly term: NonNullable<wrapped.WrappedResp
     // A fetch that failed before the tap is tried once more after it.
     const result = await shareCard({ src, name, text: wrapped.cardText(card, term), ready: held ? Promise.resolve(held) : undefined });
     setBusy(false);
-    setHanded(result === 'cancelled' ? null : result);
+    // The word belongs to the card that was handed over: a player who has moved on does not see it on the next one.
+    if (inView.current === src) setHanded(result === 'cancelled' ? null : result);
   };
 
   return (
