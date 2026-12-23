@@ -1,7 +1,8 @@
 'use client';
 
 // apps/web — the frame around every Afterclass room: the wordmark, the tabs, your tickets and you.
-// There are three places to be: the feed (what happened), the arcade (what to play) and you. On a
+// There are four places to be: the feed (what happened), the arcade (what to play), your room
+// (what you have kept) and you. On a
 // phone they are a tab bar under your thumb. Every other room is on one page, /you, that the You tab
 // and your avatar both open: no menus.
 import type { ReactElement, ReactNode } from 'react';
@@ -14,8 +15,8 @@ import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
-const BAR: readonly RoomKey[] = ['feed', 'games'];
-const TABS: readonly RoomKey[] = ['feed', 'games'];
+const BAR: readonly RoomKey[] = ['feed', 'games', 'room'];
+const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start'];

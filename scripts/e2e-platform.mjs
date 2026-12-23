@@ -4,10 +4,12 @@
 //   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
 //   first run (the phone step only where the server can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
+//   the room (a piece placed, a friend's stamp, a loft on loan, a shut door),
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
-//   a whole daily game played by a visitor with no account (when the daily game is on for the run)
+//   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
+//   the daily game is on for the run), counted as a game begun from a share
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -278,12 +280,12 @@ try {
 
   // ---- Guilds: start one, invite a friend, its Progress -------------------------------------------------
   await go(page, `${WEB}/guilds`);
-  await page.getByRole('button', { name: 'Start a guild' }).first().click();
+  await page.getByRole('button', { name: 'Start a crew' }).first().click();
   const sheet = page.locator('dialog[open]');
   await sheet.getByLabel('Name').fill(`Night ${run}`);
   await sheet.getByLabel('Tag').fill(run.slice(-5).toUpperCase());
   await shots(page, 'guild-new');
-  await sheet.getByRole('button', { name: 'Start the guild' }).click();
+  await sheet.getByRole('button', { name: 'Start the crew' }).click();
   await page.waitForURL(/\/guilds\/[^/]+$/);
   const guildUrl = page.url();
   check('a guild starts and opens its page', true, guildUrl);
@@ -297,7 +299,7 @@ try {
   check('Progress shows the weekly challenge and the streak', progressText.includes('challenge') && /Streak/.test(progressText));
   await shots(page, 'guild');
   await page.locator('.ac-crest-actions .ac-more').click();
-  await page.getByRole('button', { name: 'Edit guild' }).click();
+  await page.getByRole('button', { name: 'Edit crew' }).click();
   await page.getByRole('button', { name: 'Design the emblem' }).click();
   const locked = await page.locator('dialog[open] .ac-pick--locked .ac-pick-lock').allInnerTexts();
   check('locked emblem colors show the level that unlocks them', locked.length > 0 && locked.every((l) => /^L\d+$/.test(l.trim())), locked.join(' '));
@@ -308,6 +310,81 @@ try {
   await staff.getByRole('button', { name: 'Accept invitation' }).click();
   const members = async () => { const d = await json(staffContext, `/api/v1/guilds/${guildUrl.split('/').pop()}`); return (d.guild ?? d).members; };
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
+
+  // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
+  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.waitForURL((url) => url.pathname === '/room');
+  await page.locator('.rm-view').waitFor();
+  const room = () => json(playerContext, '/api/v1/room');
+  const standing = async () => (await room()).standing?.length ?? 0;
+  const dock = (target, name) => target.locator('.rm-dock-key', { hasText: name });
+  check('a new room has its starter set standing and one piece to place', (await page.locator('.rm-piece').count()) === 4 && Number(await text(page.locator('.rm-count'))) >= 1);
+  const covers = await page.locator('.rm-game').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const under = document.elementFromPoint(window.innerWidth / 2, window.innerHeight - 4);
+    return { fills: box.left <= 0 && box.top <= 0 && box.right >= window.innerWidth && box.bottom >= window.innerHeight, own: el.contains(under) };
+  });
+  check('the room is the whole screen, over the bar and the tabs', covers.fills && covers.own, JSON.stringify(covers));
+  await shots(page, 'room');
+  // From the tray: the piece is carried, the tiles it fits on light up, a tap sets it down.
+  await dock(page, 'Pieces').click();
+  await page.locator('.rm-tray .rm-slot').first().click();
+  await page.locator('.rm-tile--lit').first().waitFor();
+  await shots(page, 'room-carrying');
+  await page.getByRole('button', { name: 'Put it here: floor, column 4, row 3' }).click();
+  check('a piece from the tray is set down where it was tapped', (await until(standing, (n) => n === 5)) === 5);
+  const set = (await room()).standing.find((s) => s.surface === 'floor' && s.x === 3 && s.y === 2);
+  check('on the tile that was tapped', Boolean(set), JSON.stringify((await room()).standing));
+  // A tap on a piece says where it came from, and puts it away.
+  await page.locator('.rm-card').waitFor();
+  check('a piece says the day it was got and how', /\d{4} · Came with the room/.test(await text(page.locator('.rm-card'))), await text(page.locator('.rm-card')));
+  await page.getByRole('button', { name: 'Put away' }).click();
+  check('a piece is put away without being lost', (await until(standing, (n) => n === 4)) === 4);
+  // From a tile: tap where it should go, then pick it.
+  await page.getByRole('button', { name: 'Empty tile, column 7, row 4' }).click();
+  await page.locator('.rm-tile[data-aimed]').waitFor();
+  await page.locator('.rm-tray .rm-slot').first().click();
+  check('a tile tapped first takes the piece picked for it', (await until(async () => (await room()).standing?.some((s) => s.surface === 'floor' && s.x === 6 && s.y === 3), Boolean)) === true);
+
+  await go(staff, `${WEB}/room/${me}`);
+  await staff.locator('.rm-view').waitFor();
+  check('a friend is let in and sees the same room', (await staff.locator('.rm-piece').count()) === 5);
+  check('a visitor gets no keys to change it', (await staff.locator('.rm-dock-key').count()) === 0 && (await staff.locator('.rm-tile').count()) === 0);
+  await staff.getByRole('button', { name: 'Stamp: star' }).click();
+  check('the friend leaves one stamp', (await until(async () => (await room()).stamps?.length ?? 0, (n) => n === 1)) === 1);
+  await staff.locator('.rm-sticker').waitFor();
+  check('and is not asked for another', (await staff.getByRole('button', { name: 'Stamp: heart' }).count()) === 0);
+  await shots(staff, 'room-visit');
+  await go(staff, `${WEB}/room`); // the friend moves in, so they have a door of their own
+  await staff.locator('.rm-view').waitFor();
+
+  await go(page, `${WEB}/room`);
+  await page.locator('.rm-view').waitFor();
+  check('the stamp is on the owner\'s wall', (await page.locator('.rm-sticker').count()) === 1);
+  const pane = page.locator('.rm-out-pane--friend');
+  check('a friend with an open door has a window in the building, and it leads to their room', (await pane.count()) >= 1 && (await pane.first().getAttribute('href'))?.startsWith('/room/') === true, String(await pane.count()));
+  await dock(page, 'Door').click();
+  check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
+  await page.getByRole('button', { name: 'Close' }).click();
+  await dock(page, 'Grow').click();
+  await page.getByRole('button', { name: /^Add a loft/ }).click();
+  const grown = await until(room, (r) => r.layout?.loft === true);
+  check('a loft is added at once, on a loan with nothing paid', grown.layout?.loft === true && grown.own?.loan?.paid === 0 && grown.own?.loan?.amount > 0, JSON.stringify(grown.own?.loan));
+  await page.locator('.rm-loan').waitFor();
+  await page.locator('.rm-deck').waitFor();
+  await shots(page, 'room-loft');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await dock(page, 'Door').click();
+  await page.getByRole('button', { name: 'Nobody' }).click();
+  check('the room can be shut to everyone', (await until(async () => (await room()).own?.entry, (e) => e === 'nobody')) === 'nobody');
+  const other = await browser.newContext({ viewport: SIZES.phone });
+  await signInQuietly(other, `rm${run}`);
+  const door = await other.newPage();
+  await go(door, `${WEB}/room/${me}`);
+  await door.locator('.rm-door').waitFor();
+  check('a shut room shows a door and nothing of the room', (await door.locator('.rm-view').count()) === 0);
+  await shots(door, 'room-shut');
+  await other.close();
 
   // ---- Scores and achievements --------------------------------------------------------------------------
   await go(page, `${WEB}/scores`);
@@ -377,7 +454,7 @@ try {
   // ---- The staff desk and its rooms ------------------------------------------------------------------------
   await go(staff, `${WEB}/admin`);
   const doors = await staff.locator('.ad-door').allInnerTexts();
-  check('the desk has its rooms, Guilds and the Quad rules door among them', doors.some((d) => d.includes('Guilds')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
+  check('the desk has its rooms, Crews and the Quad rules door among them', doors.some((d) => d.includes('Crews')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
   await shots(staff, 'desk');
   for (const room of ['reports', 'guilds', 'events', 'tickets', 'scores', 'schools', 'texts', 'activity']) {
     await go(staff, `${WEB}/admin/${room}`);
@@ -434,11 +511,17 @@ try {
     const guest = await guestContext.newPage();
     guest.on('pageerror', (err) => errors.push(String(err)));
     guest.setDefaultTimeout(10000);
-    await go(guest, `${WEB}/daily?campus=rutgers`);
+    // The visitor arrives by the link a shared result carries.
+    const fromShare = async () => Number((await sql("SELECT coalesce(sum(n), 0)::int AS n FROM daily_counters WHERE metric = 'daily_source' AND key = 'daily/share' AND tenant_id = $1", [TENANT]))[0].n);
+    const sharedBefore = await fromShare();
+    await go(guest, `${WEB}/daily?campus=rutgers&utm_source=daily&utm_medium=share`);
     await guest.getByRole('button', { name: 'Start' }).waitFor();
+    check('the campaign tags are taken off the address once the arrival is counted', (await until(() => guest.url(), (u) => !u.includes('utm_'))).endsWith('/daily?campus=rutgers'), guest.url());
     check('the daily game opens on its artwork, with one main heading', (await guest.locator('.daily-scene').count()) === 1 && (await guest.locator('h1').count()) === 1);
     await shots(guest, 'daily-start');
     await guest.getByRole('button', { name: 'Start' }).click();
+    await guest.getByLabel('Prompt 1 of 5').waitFor();
+    check('a game begun from a shared result is counted as one, once', (await until(fromShare, (n) => n === sharedBefore + 1)) === sharedBefore + 1);
     for (let i = 1; i <= 5; i += 1) {
       await guest.getByLabel(`Prompt ${i} of 5`).waitFor();
       if (i === 1) await shots(guest, 'daily-prompt');

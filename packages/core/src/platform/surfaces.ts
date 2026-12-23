@@ -41,6 +41,8 @@ export const PAGE_SURFACES = [
   { id: 'hunt', route: '/hunt' },
   { id: 'daily', route: '/daily' },
   { id: 'feed', route: '/feed' },
+  { id: 'room', route: '/room' },
+  { id: 'room.visit', route: '/room/[handle]' },
   { id: 'rps', route: '/rps' },
   { id: 'rps.tournament', route: '/rps/[id]' },
   { id: 'schools', route: '/schools' },

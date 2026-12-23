@@ -1437,6 +1437,34 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "room",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The spring plan's third surface (M27): the thing a player keeps. Every other feature gives items, and until now an item had nowhere to stand; the room gives drops, the shop and the calendar a place to show. It costs five small tables and one branch in the ledger (a loan is paid from play). The first weeks read room/placed and room/visited against the hit bar on Feb 15.",
+      "evidence": [
+        {
+          "file": "docs/ROOM.md",
+          "has": "A room is not a place"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-room.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/room-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "room",
+          "room.visit"
+        ],
+        "modules": [
+          "makeRoomRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

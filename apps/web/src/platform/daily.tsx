@@ -49,6 +49,75 @@ export function seatQuery(campus: string | null, token: string | null): string {
  */
 export const shareUrl = (origin: string, campus: string): string => `${origin}/daily?campus=${encodeURIComponent(campus)}&utm_source=daily&utm_medium=share`;
 
+/** Where this tab keeps the tags of the link it arrived by until a game starts. Never sent anywhere but with that start. */
+export const SOURCE_STORE = 'daily:from';
+const TAG = /^[a-z0-9][a-z0-9._-]{0,39}$/;
+
+/**
+ * The campaign tags on the address this page was opened with, when it has a source: what a start
+ * sends so a game begun from a shared result can be counted (docs/DAILY.md §8). The API keeps only
+ * tags from its own short list.
+ */
+export function linkSource(search: string): { readonly source: string; readonly medium?: string } | null {
+  const q = new URLSearchParams(search);
+  const source = q.get('utm_source')?.toLowerCase() ?? '';
+  const medium = q.get('utm_medium')?.toLowerCase() ?? '';
+  if (!TAG.test(source)) return null;
+  return TAG.test(medium) ? { source, medium } : { source };
+}
+
+function keepSource(search: string): void {
+  const from = linkSource(search);
+  if (!from) return;
+  try {
+    window.sessionStorage.setItem(SOURCE_STORE, JSON.stringify(from));
+  } catch {
+    // Storage is off: the game plays, and this start is counted without a source.
+  }
+}
+
+/** The kept tags. They stay until a start succeeds (`dropSource`), so a start that failed and is tried again still says where it came from. */
+function readSource(): { readonly source?: string; readonly medium?: string } {
+  try {
+    const raw = window.sessionStorage.getItem(SOURCE_STORE);
+    if (!raw) return {};
+    const from = JSON.parse(raw) as { source?: unknown; medium?: unknown };
+    return typeof from.source === 'string' ? linkSource(`utm_source=${encodeURIComponent(from.source)}${typeof from.medium === 'string' ? `&utm_medium=${encodeURIComponent(from.medium)}` : ''}`) ?? {} : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A game began: a second game in this tab did not come from that link. */
+function dropSource(): void {
+  try {
+    window.sessionStorage.removeItem(SOURCE_STORE);
+  } catch {
+    // Storage is off: nothing was kept.
+  }
+}
+
+/** Hand a result over: the share sheet where there is one, else the clipboard. What happened, for the page to say. */
+async function hand(text: string, url: string): Promise<'shared' | 'cancelled' | 'copied' | 'failed'> {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ text, url });
+      return 'shared';
+    } catch (err) {
+      // The player closed the sheet: not an error, and not a share.
+      if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    return 'copied';
+  } catch {
+    return 'failed';
+  }
+}
+
+const SHARE_NOTE = { shared: '', cancelled: '', copied: 'Copied. Paste it anywhere.', failed: "Couldn't copy that. Select the result and copy it by hand." } as const;
+
 function readToken(campus: string): string | null {
   try {
     const token = window.localStorage.getItem(guestStore(campus));
@@ -161,26 +230,11 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
   const result = state.result;
   if (!result) return null;
   const share = async (): Promise<void> => {
-    const url = shareUrl(window.location.origin, campusSlug);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ text: result.share, url });
-        onShared();
-        return;
-      } catch (err) {
-        // The player closed the sheet: not an error, and not a share.
-        if (err instanceof Error && err.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(`${result.share}\n${url}`);
-      setNote('Copied. Paste it anywhere.');
-      onShared();
-    } catch {
-      setNote("Couldn't copy that. Select the result and copy it by hand.");
-    }
+    const how = await hand(result.share, shareUrl(window.location.origin, campusSlug));
+    setNote(SHARE_NOTE[how]);
+    if (how === 'shared' || how === 'copied') onShared();
   };
-  const placed = result.settled && result.rank !== undefined && result.topPercent !== undefined;
+  const placed = result.rank !== undefined && result.topPercent !== undefined;
   return (
     <>
       <section className="daily-stage" data-screen="done" aria-label={`Your result, ${dayLabel(result.day)}`}>
@@ -200,7 +254,8 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
         <p className="daily-place">
           {placed ? (
             <>
-              <strong>Top {result.topPercent}%</strong> at {state.campus} · #{result.rank} of {result.players}
+              <strong>Top {result.topPercent}%</strong> at {state.campus}
+              {result.settled ? ` · #${result.rank} of ${result.players}` : ' so far · Final at midnight'}
             </>
           ) : state.guest ? (
             <>{dayLabel(result.day)} · Guest game</>
@@ -261,16 +316,59 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
 const SCOPES: ReadonlyArray<{ readonly value: daily.DailyBoardScope; readonly label: string }> = [
   { value: 'campus', label: 'Campus' },
   { value: 'friends', label: 'Friends' },
-  { value: 'crew', label: 'My guild' },
+  { value: 'crew', label: 'My crew' },
 ];
 
-function Yesterday(): ReactElement | null {
+/** The player's own settled day: the tiles, the final place, and a key that shares it. Nothing when they did not play it. */
+function Settled({ day, campus, campusSlug }: { readonly day: string; readonly campus: string; readonly campusSlug: string }): ReactElement | null {
+  const mine = useApi<daily.DailyResult>(`/api/v1/daily/results/${day}`);
+  const [note, setNote] = useState('');
+  const result = mine.data;
+  if (!result?.settled) return null;
+  const share = async (): Promise<void> => {
+    const how = await hand(result.share, shareUrl(window.location.origin, campusSlug));
+    setNote(SHARE_NOTE[how]);
+    if (how === 'shared' || how === 'copied') void api('POST', '/api/v1/daily/shared', { day });
+  };
+  return (
+    <section className="daily-final" aria-label={`Your final result, ${dayLabel(day)}`}>
+      <ol className="daily-final-tiles" aria-hidden="true">
+        {result.answers.map((a) => (
+          <li key={a.position} className="daily-tile" data-tier={daily.tier(a.points)}>
+            {a.points}
+          </li>
+        ))}
+      </ol>
+      <p className="daily-final-place">
+        <strong>{result.score}</strong>
+        {result.topPercent !== undefined ? (
+          <span>
+            {dayLabel(day)} · Top {result.topPercent}% at {campus}
+          </span>
+        ) : (
+          <span>{dayLabel(day)}</span>
+        )}
+      </p>
+      <button type="button" className="daily-key" onClick={() => void share()}>
+        Share
+      </button>
+      {note ? (
+        <p className="daily-small" role="status">
+          {note}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function Yesterday({ campus, campusSlug }: { readonly campus: string; readonly campusSlug: string }): ReactElement | null {
   const [scope, setScope] = useState<daily.DailyBoardScope>('campus');
   const day = useApi<daily.DailyDayView>('/api/v1/daily/days/latest');
   const board = useApi<daily.DailyBoard>(day.data ? `/api/v1/daily/board?scope=${scope}&day=${day.data.day}` : null);
   if (!day.data) return null;
   return (
     <>
+      <Settled key={day.data.day} day={day.data.day} campus={campus} campusSlug={campusSlug} />
       <Section title={`What the campus said · ${dayLabel(day.data.day)}`}>
         <ol className="daily-splits">
           {day.data.prompts.map((p) => (
@@ -309,7 +407,7 @@ function Yesterday(): ReactElement | null {
             ))}
           </ol>
         ) : board.data ? (
-          <p className="daily-small">{scope === 'campus' ? 'Nobody is on this board yet.' : scope === 'friends' ? 'None of your friends played that day.' : 'Nobody in your guild played that day.'}</p>
+          <p className="daily-small">{scope === 'campus' ? 'Nobody is on this board yet.' : scope === 'friends' ? 'None of your friends played that day.' : 'Nobody in your crew played that day.'}</p>
         ) : null}
       </Section>
     </>
@@ -367,17 +465,22 @@ export function DailyRoom(): ReactElement {
     };
   }, [player, campus, load]);
 
+  // The link's tags are read while the address still has them (the arrival counter takes them off).
+  const arrived = useRef(search.toString());
+  useEffect(() => keepSource(arrived.current), []);
+
   const who = campus ? { campus, ...(token ? { guest: token } : {}) } : {};
 
   const start = async (): Promise<void> => {
     setBusy(true);
     setLate(false);
-    const res = await api<Started>('POST', '/api/v1/daily/start', who);
+    const res = await api<Started>('POST', '/api/v1/daily/start', { ...who, ...readSource() });
     setBusy(false);
     if (!res.ok || !res.data) {
       setError(res.message);
       return;
     }
+    dropSource();
     if (campus && res.data.guestToken) {
       writeToken(campus, res.data.guestToken);
       setToken(res.data.guestToken);
@@ -417,7 +520,7 @@ export function DailyRoom(): ReactElement {
                 <p className="daily-line">{missing ? 'Not open on this campus yet.' : 'No game today. Back tomorrow.'}</p>
               </div>
             </section>
-            {player && !missing ? <Yesterday /> : null}
+            {player && !missing ? <Yesterday campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}
           </>
         ) : (
           <>
@@ -472,7 +575,7 @@ export function DailyRoom(): ReactElement {
               </section>
             ) : null}
             {state.status === 'done' ? <Result state={state} campusSlug={campusSlug} onShared={() => void api('POST', '/api/v1/daily/shared')} /> : null}
-            {player && state.status !== 'playing' ? <Yesterday /> : null}
+            {player && state.status !== 'playing' ? <Yesterday campus={state.campus} campusSlug={campusSlug} /> : null}
           </>
         )}
       </Gate>

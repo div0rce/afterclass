@@ -12,7 +12,7 @@ import { noStore, requireAccount } from './http.js';
 
 export const ACHIEVEMENT_GROUPS = [
   { id: 'quad', name: 'Quad' },
-  { id: 'social', name: 'Friends and guilds' },
+  { id: 'social', name: 'Friends and crews' },
   { id: 'invites', name: 'Invites' },
   { id: 'shop', name: 'Shop and locker' },
   { id: 'events', name: 'Events' },
@@ -51,9 +51,9 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
 
   { id: 'social.first-friend', group: 'social', name: 'Plus one', description: 'Make your first friend.', stat: 'friends', need: 1, tickets: 25, points: 5 },
   { id: 'social.five-friends', group: 'social', name: 'Study group', description: 'Have five friends.', stat: 'friends', need: 5, tickets: 100, points: 20 },
-  { id: 'guild.join', group: 'social', name: 'Signed up', description: 'Join a guild.', stat: 'inGuild', need: 1, tickets: 50, points: 10 },
-  { id: 'guild.own', group: 'social', name: 'Guild master', description: 'Lead a guild as its owner.', stat: 'guildOwner', need: 1, tickets: 100, points: 20 },
-  { id: 'guild.ten', group: 'social', name: 'Full table', description: 'Be in a guild of ten or more.', stat: 'guildSize', need: 10, tickets: 150, points: 30 },
+  { id: 'guild.join', group: 'social', name: 'Signed up', description: 'Join a crew.', stat: 'inGuild', need: 1, tickets: 50, points: 10 },
+  { id: 'guild.own', group: 'social', name: 'Crew master', description: 'Lead a crew as its owner.', stat: 'guildOwner', need: 1, tickets: 100, points: 20 },
+  { id: 'guild.ten', group: 'social', name: 'Full table', description: 'Be in a crew of ten or more.', stat: 'guildSize', need: 10, tickets: 150, points: 30 },
 
   { id: 'invite.one', group: 'invites', name: 'Word of mouth', description: 'Invite someone who becomes a player.', stat: 'referrals', need: 1, tickets: 50, points: 10 },
   { id: 'invite.three', group: 'invites', name: 'Recruiter', description: 'Invite three people who become players.', stat: 'referrals', need: 3, tickets: 150, points: 30 },

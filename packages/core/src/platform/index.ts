@@ -122,7 +122,7 @@ export type TextSwitches = Readonly<Record<TextCategory, boolean>>;
 export const TEXT_CATEGORY_INFO: Readonly<Record<TextCategory, { readonly label: string; readonly about: string }>> = {
   game: { label: 'Game reminders', about: 'When your Quad battery is full or a reward unlocks. At most one a day.' },
   event: { label: 'Major events', about: 'When a big event is about to start. At most one a day.' },
-  social: { label: 'Friends and guilds', about: 'When someone adds you or invites you to a guild while you are away. At most one a day.' },
+  social: { label: 'Friends and crews', about: 'When someone adds you or invites you to a crew while you are away. At most one a day.' },
   release: { label: 'Weekly release', about: 'When the new game of the week opens. About one a week. This one is promotional.' },
 };
 
@@ -131,10 +131,10 @@ export const TEXT_CATEGORY_INFO: Readonly<Record<TextCategory, { readonly label:
  * change the number whenever a word changes. The screen also links /terms and /privacy.
  */
 export const TEXT_DISCLOSURE = {
-  version: 1,
+  version: 2,
   text:
     'Afterclass Texts. Turning a switch on means you agree to get automated text messages from Afterclass at the number you verified, ' +
-    'only for the kinds you turn on: game reminders, major event announcements, friend and guild invitations, and weekly release ' +
+    'only for the kinds you turn on: game reminders, major event announcements, friend and crew invitations, and weekly release ' +
     'announcements (promotional). Texts are optional and never needed to play. Message frequency varies. Msg & data rates may apply. ' +
     'Reply STOP to cancel, HELP for help.',
 } as const;

@@ -290,6 +290,26 @@
       "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, ending at \"You're caught up\" (docs/FEED.md)."
     },
     {
+      "id": "room",
+      "kind": "page",
+      "route": "/room",
+      "file": "apps/web/src/app/(platform)/room/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
+    },
+    {
+      "id": "room.visit",
+      "kind": "page",
+      "route": "/room/[handle]",
+      "file": "apps/web/src/app/(platform)/room/[handle]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Another player's room, when its owner lets you in: the room, its stamps and one stamp of your own; a shut door otherwise (docs/ROOM.md §7, §8)."
+    },
+    {
       "id": "rps",
       "kind": "page",
       "route": "/rps",

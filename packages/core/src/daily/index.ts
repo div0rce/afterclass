@@ -43,9 +43,25 @@ export const SMOOTHING_PLAYERS = 20;
 export const KEEP_ENTROPY_BITS = 3;
 /** ...and its most common answer stays under this share. */
 export const KEEP_TOP_SHARE = 0.4;
+/**
+ * Fewest listed answers a prompt must have been given before the check says anything. Under it the
+ * spread is noise: 3 bits needs eight different answers, so a quiet day would retire every prompt.
+ */
+export const KEEP_MIN_GIVEN = 30;
+/**
+ * Fewest counted players who must have finished before a provisional place is shown or shared. Under
+ * it "top N%" says nothing: the first to finish would be the top 100%.
+ */
+export const PLACE_MIN_PLAYERS = 5;
 
 export type PromptKind = 'fact' | 'opinion';
-export type PromptStatus = 'draft' | 'approved' | 'retired';
+/**
+ * Where a prompt stands. `draft` and `approved` are staff's. `proven` is set only by the entropy check
+ * when a prompt's day settles; the same check retires a prompt that failed it. Staff may retire any.
+ */
+export type PromptStatus = 'draft' | 'approved' | 'proven' | 'retired';
+/** What the entropy check made of a prompt's day: it passed, it failed, or too few answered to say. */
+export type PromptCheck = 'proven' | 'retired' | 'thin';
 
 /** One listed answer of a prompt: the name shown, and other spellings that mean it. */
 export interface ListedAnswer {
@@ -202,6 +218,8 @@ export interface PromptStats {
   readonly entropyBits: number;
   /** The most common answer's share of the listed answers given (0 when none were). */
   readonly topShare: number;
+  /** What the entropy check says of those numbers. */
+  readonly check: PromptCheck;
 }
 
 /** Spread of a set of counts in bits: H = −Σ p log₂ p. Eight equally common answers are 3 bits. */
@@ -216,6 +234,16 @@ export function entropyBits(counts: readonly number[]): number {
 /** Whether a prompt that has run is worth running again: spread wide enough and no answer dominating. */
 export function keepPrompt(stats: Pick<PromptStats, 'entropyBits' | 'topShare'>): boolean {
   return stats.entropyBits >= KEEP_ENTROPY_BITS && stats.topShare < KEEP_TOP_SHARE;
+}
+
+/**
+ * The entropy check on a prompt that has run (docs/DAILY.md §3): `proven` when its answers spread wide
+ * enough with none dominating, `retired` when they did not, `thin` when too few listed answers were
+ * given to tell either way.
+ */
+export function checkPrompt(stats: Pick<PromptStats, 'entropyBits' | 'topShare'> & { readonly given: number }): PromptCheck {
+  if (stats.given < KEEP_MIN_GIVEN) return 'thin';
+  return keepPrompt(stats) ? 'proven' : 'retired';
 }
 
 /**
@@ -241,7 +269,8 @@ export function settleDay(plays: readonly StoredPlay[]): { readonly plays: Settl
   const prompts = [...fields].map(([promptId, field]): PromptStats => {
     const counts = [...field.counts.values()];
     const given = counts.reduce((sum, c) => sum + c, 0);
-    return { promptId, players: field.players, counts: Object.fromEntries(field.counts), entropyBits: entropyBits(counts), topShare: given > 0 ? Math.max(...counts) / given : 0 };
+    const spread = { entropyBits: entropyBits(counts), topShare: given > 0 ? Math.max(...counts) / given : 0 };
+    return { promptId, players: field.players, counts: Object.fromEntries(field.counts), ...spread, check: checkPrompt({ ...spread, given }) };
   });
   return { plays: settled, prompts };
 }
@@ -278,11 +307,24 @@ export function topPercent(rank: number, players: number): number {
   return Math.min(100, Math.max(1, Math.ceil((100 * rank) / players)));
 }
 
-/** The text a player shares: the day, a square per prompt, the score and, once settled, where it placed. Never the answers. */
-export function shareText(result: { readonly dayLabel: string; readonly points: readonly number[]; readonly score: number; readonly topPercent?: number | undefined; readonly campus: string }): string {
+/**
+ * The text a player shares: the day, a square per prompt, the score and where it placed on campus.
+ * Before the day settles the place is the one held so far, and the line says so. Never the answers.
+ */
+export function shareText(result: { readonly dayLabel: string; readonly points: readonly number[]; readonly score: number; readonly topPercent?: number | undefined; readonly settled?: boolean | undefined; readonly campus: string }): string {
   const lines = [`Afterclass Daily · ${result.dayLabel}`, `${result.points.map(square).join('')} ${result.score}`];
-  if (result.topPercent !== undefined) lines.push(`Top ${result.topPercent}% at ${result.campus}`);
+  if (result.topPercent !== undefined) lines.push(`Top ${result.topPercent}% at ${result.campus}${result.settled === false ? ' so far' : ''}`);
   return lines.join('\n');
+}
+
+/**
+ * A place among `scores` (every counted player's score, the player's own included): one more than the
+ * number who scored higher, so a tie shares the better place. Undefined under `least` players.
+ */
+export function placeAmong(score: number, scores: readonly number[], least = 1): { readonly rank: number; readonly players: number; readonly topPercent: number } | undefined {
+  if (scores.length < Math.max(1, least)) return undefined;
+  const rank = 1 + scores.filter((other) => other > score).length;
+  return { rank, players: scores.length, topPercent: topPercent(rank, scores.length) };
 }
 
 // ---- What the API sends --------------------------------------------------------------------------
@@ -325,7 +367,10 @@ export interface DailyResult {
   readonly answers: readonly DailyAnswerView[];
   /** Counted players that day (settled) or so far (provisional). */
   readonly players: number;
-  /** Place among counted players and the "top N%" it makes. Settled days only. */
+  /**
+   * Place among counted players and the "top N%" it makes. Final on a settled day. Before that it is
+   * the place held so far among finished games, sent once `PLACE_MIN_PLAYERS` have finished.
+   */
   readonly rank?: number;
   readonly topPercent?: number;
   /** Tickets this game paid: for playing, and (once settled) for the score. */
@@ -409,22 +454,44 @@ export interface DailyPromptRow {
   readonly players: number | null;
   readonly entropyBits: number | null;
   readonly topShare: number | null;
-  /** Null until it has run. */
-  readonly keep: boolean | null;
+  /** What the entropy check made of its day, whatever staff did with the prompt since. Null until that day has settled. */
+  readonly check: PromptCheck | null;
 }
+
+/** One campus day of the game in counts, for staff: each step, and games begun from a tagged link by source. */
+export interface DailyDayCounts {
+  readonly day: string;
+  readonly steps: Readonly<Record<string, number>>;
+  readonly sources: Readonly<Record<string, number>>;
+}
+
+/** A prompt as a draft again: its text and every listed answer with its spellings, ready to save as a new prompt. */
+export function asDraft(p: { readonly kind: PromptKind; readonly text: string; readonly answers: readonly ListedAnswer[] }): DailyPromptDraft {
+  return { kind: p.kind, text: p.text, answers: p.answers.map((a) => (a.aliases.length > 0 ? { label: a.label, aliases: [...a.aliases] } : { label: a.label })) };
+}
+
+/** Most prompts one saved bank holds: about three years of days. */
+export const BANK_MOST = 5000;
+
+/** Most answers one prompt lists, in a draft and after the review queue has added to it. */
+export const MAX_ANSWERS = 400;
+
+/** Most other spellings one listed answer holds, in a draft and after the review queue has added to it. */
+export const MAX_ALIASES = 20;
 
 /** Why a draft cannot be saved, or null. Two listed answers must never read as the same answer. */
 export function draftProblem(draft: DailyPromptDraft): string | null {
   if (draft.kind !== 'fact' && draft.kind !== 'opinion') return 'kind is "fact" or "opinion".';
   const text = draft.text.trim();
   if (text.length < 8 || text.length > 140) return 'A prompt is 8 to 140 characters.';
-  if (!Array.isArray(draft.answers) || draft.answers.length < 2 || draft.answers.length > 400) return 'A prompt lists 2 to 400 answers.';
+  if (!Array.isArray(draft.answers) || draft.answers.length < 2 || draft.answers.length > MAX_ANSWERS) return `A prompt lists 2 to ${MAX_ANSWERS} answers.`;
   const seen = new Map<string, string>();
-  for (const answer of draft.answers) {
+  for (const answer of draft.answers as ReadonlyArray<DailyPromptDraft['answers'][number] | null>) {
+    if (answer === null || typeof answer !== 'object') return 'An answer is { label, aliases }.';
     const label = typeof answer.label === 'string' ? answer.label.trim() : '';
     if (label.length === 0 || label.length > MAX_ANSWER_LENGTH) return `An answer is 1 to ${MAX_ANSWER_LENGTH} characters.`;
     const aliases = answer.aliases ?? [];
-    if (!Array.isArray(aliases) || aliases.length > 20 || aliases.some((a) => typeof a !== 'string' || a.length > MAX_ANSWER_LENGTH)) return `"${label}" has a bad alias list.`;
+    if (!Array.isArray(aliases) || aliases.length > MAX_ALIASES || aliases.some((a) => typeof a !== 'string' || a.length > MAX_ANSWER_LENGTH)) return `"${label}" has a bad alias list.`;
     for (const spelling of [label, ...aliases]) {
       const key = normalize(spelling);
       if (key.length === 0) return `"${spelling}" has nothing to match once punctuation is dropped.`;
@@ -443,6 +510,8 @@ export interface DailyReviewRow {
   readonly typed: string;
   readonly players: number;
   readonly day: string;
+  /** The prompt's listed answers, to add the typed one to as another spelling. */
+  readonly answers: ReadonlyArray<{ readonly id: string; readonly label: string }>;
 }
 
 /** How deep the approved bank is: days of play left at the current rate, by the scarcer kind. */
