@@ -13,6 +13,7 @@ export interface RoomRow {
   readonly entry: string;
   readonly floorItemId: string | null;
   readonly wallpaperItemId: string | null;
+  readonly showcase: boolean;
 }
 
 /** Something a player owns that a room can use, with how it came to them. */
@@ -50,7 +51,7 @@ export interface StarterSet {
   readonly wallpaperItemId?: string;
 }
 
-const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true } as const;
+const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true, showcase: true } as const;
 const ITEM = { id: true, kind: true, name: true, rarity: true, art: true, status: true } as const;
 const LOAN = { id: true, expansion: true, amount: true, paid: true, paidAt: true } as const;
 /** The kinds a room reads from an inventory: its own, and collectibles for the corkboard. */
@@ -279,7 +280,68 @@ export function rooms(db: Db) {
     return new Map(rows.map((r) => [r.id, { name: r.name, place: r.place }]));
   }
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, dropsNamed };
+  /** Put the room up for room of the week, or take it down. */
+  async function setShowcase(roomId: string, on: boolean): Promise<void> {
+    await db.room.update({ where: { id: roomId }, data: { showcase: on } });
+  }
+
+  /**
+   * The room of the week on a campus, chosen on the first ask of the week and the same for everyone
+   * after: among rooms put up for it with enough standing, whose owner is an adult in good standing,
+   * and not last week's room when there is another. The order is a hash of the week and the room, so
+   * no room is favored and nothing about it can be bought. Null when no room qualifies; the next ask
+   * looks again.
+   */
+  async function weekPick(input: { tenantId: string; week: string; lastWeek: string; minPieces: number }): Promise<{ roomId: string; userId: string } | null> {
+    const had = await db.roomWeek.findUnique({ where: { tenantId_week: { tenantId: input.tenantId, week: input.week } }, select: { roomId: true, userId: true } });
+    if (had) return had;
+    return db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`room-week:${input.tenantId}:${input.week}`}, 0))`;
+      const again = await tx.roomWeek.findUnique({ where: { tenantId_week: { tenantId: input.tenantId, week: input.week } }, select: { roomId: true, userId: true } });
+      if (again) return again;
+      const rows = await tx.$queryRaw<{ id: string; user_id: string }[]>`
+        SELECT r.id, r.user_id
+        FROM rooms r
+        JOIN "User" u ON u.id = r.user_id
+        WHERE r.tenant_id = ${input.tenantId}
+          AND r.showcase
+          AND u.status = 'active'
+          AND NOT u."isSynthetic"
+          AND u."minorSaidAt" IS NULL
+          AND u."handleKey" IS NOT NULL
+          AND (SELECT count(*) FROM room_placements p WHERE p.room_id = r.id) >= ${input.minPieces}
+        ORDER BY (r.id = (SELECT w.room_id FROM room_weeks w WHERE w.tenant_id = ${input.tenantId} AND w.week = ${input.lastWeek})) ASC, md5(${input.week} || r.id) ASC
+        LIMIT 1`;
+      const pick = rows[0];
+      if (!pick) return null;
+      await tx.roomWeek.create({ data: { tenantId: input.tenantId, week: input.week, roomId: pick.id, userId: pick.user_id } });
+      return { roomId: pick.id, userId: pick.user_id };
+    });
+  }
+
+  /** Whether a room is this week's room of the week: an ask that never chooses one. */
+  async function isWeekPick(tenantId: string, week: string, roomId: string): Promise<boolean> {
+    return (await db.roomWeek.count({ where: { tenantId, week, roomId } })) === 1;
+  }
+
+  /** Keep a room as it stands, once per player and term. False when that term was already kept. */
+  async function keep(input: { roomId: string; userId: string; term: string; day: string; picture: unknown }): Promise<boolean> {
+    const res = await db.roomSnapshot.createMany({ data: [{ roomId: input.roomId, userId: input.userId, term: input.term, day: input.day, picture: input.picture as object }], skipDuplicates: true });
+    return res.count === 1;
+  }
+
+  /** The terms a player's room was kept for, newest first. */
+  const kept = (userId: string): Promise<{ term: string; day: string }[]> =>
+    db.roomSnapshot.findMany({ where: { userId }, orderBy: [{ day: 'desc' }, { id: 'desc' }], select: { term: true, day: true } });
+
+  const keptRoom = (userId: string, term: string): Promise<{ term: string; day: string; picture: unknown } | null> =>
+    db.roomSnapshot.findUnique({ where: { userId_term: { userId, term } }, select: { term: true, day: true, picture: true } });
+
+  /** Rooms of a term with nothing kept for it yet, oldest first: what the timed pass still has to keep. */
+  const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
+    db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
+
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, dropsNamed, setShowcase, weekPick, isWeekPick, keep, kept, keptRoom, unkept };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;

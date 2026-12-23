@@ -30,12 +30,72 @@ export function howOf(source: string, refId: string | null): rules.How {
   return 'purchase';
 }
 
+const KEEP_PER_PASS = 50;
+
+/**
+ * Keeping a room at the end of its term (ROOM §9c). `keepIfDue` is asked whenever the owner opens the
+ * room, and the timed pass asks it for every room nobody opened, so a room is kept on its keep day or,
+ * for a player who was away, by the pass that follows. Kept once: the second ask changes nothing.
+ */
+function keeper(platform: Platform) {
+  const { repo } = platform;
+
+  async function picture(room: RoomRow): Promise<rules.KeptRoom> {
+    const zone = campusZone(room.tenantId);
+    const [loans, standing, stampRows] = await Promise.all([repo.rooms.loans(room.userId), repo.rooms.standing(room.id), repo.rooms.stamps(room.id, STAMPS_SHOWN)]);
+    const laid = await repo.rooms.laid(room.userId, [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : [])));
+    const pattern = (id: string | null, kind: string): art.PatternArt | null => {
+      const row = id ? laid.get(id) : undefined;
+      const drawn = row?.kind === kind ? (row.art as art.ItemArt) : null;
+      return drawn?.type === 'pattern' ? drawn : null;
+    };
+    return {
+      layout: layoutOf(loans),
+      floor: pattern(room.floorItemId, 'floor'),
+      wallpaper: pattern(room.wallpaperItemId, 'wallpaper'),
+      standing: standing.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) })),
+      items: standing.map((h) => ({ id: h.id, kind: h.kind as art.ItemKind, name: h.name, rarity: h.rarity, art: h.art as art.ItemArt, ...rules.footprint(h.art as art.ItemArt) })),
+      stamps: stampRows.flatMap((s) => (rules.isStamp(s.stamp) ? [{ stamp: s.stamp, day: contracts.localDay(s.at, zone), userId: s.visitorUserId }] : [])),
+    };
+  }
+
+  /** Keep the room if its term's keep day has come on its campus and it has not been kept. True when this call kept it. */
+  async function keepIfDue(room: RoomRow, already?: ReadonlySet<string>): Promise<boolean> {
+    const term = contracts.termByLabel(room.term);
+    if (!term || already?.has(term.label)) return false;
+    const day = contracts.localDay(platform.now(), campusZone(room.tenantId));
+    if (day < rules.keepDay(term.label, contracts.addDays(term.endDay, -1))) return false;
+    return repo.rooms.keep({ roomId: room.id, userId: room.userId, term: term.label, day, picture: await picture(room) });
+  }
+
+  return { keepIfDue };
+}
+
+/** The timed pass: keep the rooms of every term whose keep day has passed and whose owner has not been by. */
+export async function sweepRooms(platform: Platform): Promise<void> {
+  const { keepIfDue } = keeper(platform);
+  const now = platform.now();
+  // The term today is in, and the one before it: a room is still its old term's until moving day.
+  const today = now.toISOString().slice(0, 10);
+  const terms = new Set([contracts.termOf(today).label, contracts.termOf(contracts.addDays(contracts.termOf(today).startDay, -1)).label]);
+  for (const label of terms) {
+    for (const room of await platform.repo.rooms.unkept(label, KEEP_PER_PASS)) {
+      try {
+        await keepIfDue(room);
+      } catch (err) {
+        platform.warn('a room was not kept', err);
+      }
+    }
+  }
+}
+
 export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
   const read = { preHandler: platform.limit('room', 120, 60) };
   const move = { preHandler: platform.limit('room-move', 120, 60) };
   const act = { preHandler: platform.limit('room-act', 20, 60) };
   const stamps = { preHandler: platform.limit('room-stamp', 20, 60) };
+  const { keepIfDue } = keeper(platform);
 
   const today = (tenantId: string, at: Date): string => contracts.localDay(at, campusZone(tenantId));
 
@@ -79,10 +139,13 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       repo.rooms.loans(room.userId), repo.rooms.standing(room.id), repo.rooms.stamps(room.id, STAMPS_SHOWN), repo.social.blockedWith(viewer.userId),
     ]);
     const visitorRows = mine ? await repo.rooms.visitors(room.id, VISITORS_SHOWN) : [];
+    const keptRows = mine ? await repo.rooms.kept(room.userId) : [];
+    const week = mine ? await weekRoom(room.tenantId) : null;
+    const weekShown = week && (week.userId === room.userId || !hidden.has(week.userId)) ? week : null;
     const neighborRows = mine ? await repo.rooms.neighbors({ tenantId: room.tenantId, userId: room.userId, day: contracts.localDay(now, zone), limit: NEIGHBORS_SHOWN }) : [];
     const held = mine ? await repo.rooms.holdings(room.userId) : standing;
     const laid = await repo.rooms.laid(room.userId, [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : [])));
-    const cards = await repo.accounts.cards([room.userId, ...stampRows.map((s) => s.visitorUserId), ...visitorRows.map((v) => v.visitorUserId), ...neighborRows.map((n) => n.userId)]);
+    const cards = await repo.accounts.cards([room.userId, ...stampRows.map((s) => s.visitorUserId), ...visitorRows.map((v) => v.visitorUserId), ...neighborRows.map((n) => n.userId), ...(weekShown ? [weekShown.userId] : [])]);
     const owner = cards.get(room.userId);
     if (!owner) return null;
     const pattern = (id: string | null, kind: string): art.PatternArt | null => {
@@ -128,11 +191,26 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
                 const card = cards.get(n.userId);
                 return card ? [{ card: toCard(card), lit: n.lit }] : [];
               }),
+              showcase: room.showcase,
+              ...(weekShown && cards.get(weekShown.userId) ? { week: { card: toCard(cards.get(weekShown.userId)!), mine: weekShown.userId === room.userId } } : {}),
+              kept: keptRows.map((k) => ({ term: k.term, name: contracts.termByLabel(k.term)?.name ?? k.term, day: k.day })),
               ...(party ? { party } : {}),
             },
           }
         : {}),
     };
+  }
+
+  /**
+   * This week's room of the week on a campus, or null: none was put up, or its owner has since taken
+   * it down. Taking it down ends the week's open door at once.
+   */
+  async function weekRoom(tenantId: string): Promise<{ roomId: string; userId: string } | null> {
+    const week = rules.weekOf(today(tenantId, platform.now()));
+    const pick = await repo.rooms.weekPick({ tenantId, week, lastWeek: contracts.addDays(week, -7), minPieces: rules.WEEK_MIN_PIECES });
+    if (!pick) return null;
+    const room = await repo.rooms.current(pick.userId);
+    return room && room.id === pick.roomId && room.showcase ? pick : null;
   }
 
   /** The caller's own room, opened on first use with the starter set. Null for an account with no username yet. */
@@ -169,6 +247,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const room = await mine(account);
+      if (room) await keepIfDue(room).catch((err: unknown) => platform.warn('a room was not kept', err));
       const shown = room ? await view(room, account, await partyFor(account)) : null;
       if (!shown) return fail(reply, request, 404, 'NOT_FOUND', noRoom);
       noStore(reply);
@@ -194,7 +273,9 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       if (!room) return reply.send({ closed: 'empty', owner: toCard(card) } satisfies rules.RoomResponse);
       const friend = (await repo.social.relations(account.tenantId, account.userId, [found.userId])).get(found.userId) === 'friend';
       const entry = (rules.ENTRIES as readonly string[]).includes(room.entry) ? (room.entry as rules.Entry) : rules.DEFAULT_ENTRY;
-      const invited = rules.mayEnter(entry, friend ? 'friend' : 'other');
+      // The room of the week is open to its campus for the week, whatever its door says (ROOM §9b).
+      const showpiece = room.showcase && (await weekRoom(account.tenantId))?.roomId === room.id;
+      const invited = showpiece || rules.mayEnter(entry, friend ? 'friend' : 'other');
       // Staff can look at any room of their campus (moderation); that look is not a visit.
       if (!invited && !isStaff(account)) return reply.send({ closed: entry, owner: toCard(card) } satisfies rules.RoomResponse);
       if (invited) {
@@ -283,6 +364,51 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ entry });
     });
 
+    // Put the room up for room of the week, or take it down. Off until the owner says so.
+    app.put('/api/v1/room/showcase', act, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const room = await mine(account);
+      if (!room) return fail(reply, request, 404, 'NOT_FOUND', noRoom);
+      const on = body(request)['on'];
+      if (typeof on !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'on is true or false.');
+      await repo.rooms.setShowcase(room.id, on);
+      return reply.send({ on });
+    });
+
+    // The owner's room as it was kept at the end of a term: a picture, with nothing in it to move.
+    app.get('/api/v1/room/kept/:term', read, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const term = contracts.termByLabel(param(request, 'term'));
+      const row = term ? await repo.rooms.keptRoom(account.userId, term.label) : null;
+      const kept = row?.picture as rules.KeptRoom | undefined;
+      const hidden = await repo.social.blockedWith(account.userId);
+      const cards = await repo.accounts.cards([account.userId, ...(kept?.stamps ?? []).map((s) => s.userId)]);
+      const owner = cards.get(account.userId);
+      if (!term || !row || !kept || !owner) return fail(reply, request, 404, 'NOT_FOUND', 'No room was kept for that term.');
+      noStore(reply);
+      return reply.send({
+        owner: toCard(owner),
+        mine: false,
+        keptOn: row.day,
+        term: term.name,
+        layout: kept.layout,
+        // The light of the last evening of classes, whatever the hour it is looked at.
+        sky: { season: rules.skyAt(contracts.dayStarts(row.day, campusZone(account.tenantId)), campusZone(account.tenantId)).season, light: 'dusk' },
+        floor: kept.floor,
+        wallpaper: kept.wallpaper,
+        standing: [...kept.standing],
+        items: [...kept.items],
+        // Someone who has left, or a block made since, is off the wall.
+        stamps: kept.stamps.flatMap((s) => {
+          const card = cards.get(s.userId);
+          return card && !hidden.has(s.userId) ? [{ stamp: s.stamp, day: s.day, by: toCard(card) }] : [];
+        }),
+        myStamp: null,
+      } satisfies rules.RoomView);
+    });
+
     // Take the loan for the next expansion. The room has it at once; play pays it down.
     app.post('/api/v1/room/loans', act, async (request, reply) => {
       const account = requireAccount(request, reply);
@@ -313,7 +439,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const friend = (await repo.social.relations(account.tenantId, account.userId, [found.userId])).get(found.userId) === 'friend';
       const entry = room && (rules.ENTRIES as readonly string[]).includes(room.entry) ? (room.entry as rules.Entry) : rules.DEFAULT_ENTRY;
       // Staff may look in, but only an invited visitor signs the wall.
-      if (!room || !rules.mayEnter(entry, friend ? 'friend' : 'other')) return fail(reply, request, 403, 'FORBIDDEN', "You can't come in to this room.");
+      const showpiece = room?.showcase === true && (await weekRoom(account.tenantId))?.roomId === room.id;
+      if (!room || !(showpiece || rules.mayEnter(entry, friend ? 'friend' : 'other'))) return fail(reply, request, 403, 'FORBIDDEN', "You can't come in to this room.");
       const created = await repo.rooms.stamp({ roomId: room.id, visitorUserId: account.userId, stamp, now: platform.now() });
       if (!created) return fail(reply, request, 409, 'CONFLICT', 'You have already stamped this room.');
       await count(account, 'stamped');

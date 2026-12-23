@@ -559,7 +559,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
   { id: 'wal_party_flake', kind: 'wall', name: 'Paper Snowflake', description: 'Cut from a syllabus, which finally got used.', rarity: 'common', price: 50, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: piece(16, 16, (s) => {
     s.rows(1, 1, ['      ww      ', '  w   ww   w  ', '   w wwww w   ', '    wwwwww    ', '  wwwwaawwww  ', ' w  wwaaww  w ', 'wwwwwaaaawwwww', 'wwwwwaaaawwwww', ' w  wwaaww  w ', '  wwwwaawwww  ', '    wwwwww    ', '   w wwww w   ', '  w   ww   w  ', '      ww      ']);
   }) },
-  { id: 'wal_party_lights', kind: 'wall', name: 'Paper Lanterns', description: 'Up since the party. Nobody will take them down.', rarity: 'rare', price: 180, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: piece(32, 16, (s) => {
+  { id: 'wal_party_lights', kind: 'wall', name: 'Paper Lanterns', description: 'Up since the party. Nobody will take them down.', rarity: 'rare', price: 200, availableFrom: PARTY_FROM, availableUntil: PARTY_UNTIL, art: piece(32, 16, (s) => {
     const inks: Ink[] = ['y', 'p', 'a', 'h', 'o', 'y', 'p', 'a'];
     inks.forEach((ink, i) => {
       const x = 1 + i * 4;

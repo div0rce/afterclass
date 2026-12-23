@@ -44,6 +44,7 @@ export function trayOf(view: Pick<rules.RoomView, 'items' | 'standing'>): rules.
 /** The one line over the room: what to do, or what is picked. */
 export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null, firstVisit: boolean): string {
   if (carrying) return carrying.kind === 'collectible' ? 'Tap the corkboard.' : 'Tap a lit tile.';
+  if (view.keptOn) return `As it stood on ${day(view.keptOn)}.`;
   if (!view.mine) return view.myStamp ? 'You stamped this room.' : 'Leave a stamp.';
   if (firstVisit) return 'Place your first piece.';
   if (view.own?.party?.favor.given) return `${view.own.party.name} favor: ${view.own.party.favor.name}. It is in your pieces.`;
@@ -51,7 +52,7 @@ export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null
 }
 
 type Act = (run: () => Promise<{ ok: boolean; message: string }>) => Promise<void>;
-type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps';
+type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
 
 /** The way out: the room covers the whole screen, so it carries its own. */
 function Leave(): ReactElement {
@@ -126,6 +127,26 @@ function DoorSheet({ view, act, busy }: { readonly view: rules.RoomView; readonl
           </button>
         ))}
       </div>
+      <h3 className="rm-label">Room of the week</h3>
+      <div className="rm-choices">
+        <button
+          type="button"
+          className="rm-choice"
+          aria-pressed={own.showcase}
+          disabled={busy}
+          onClick={() => void act(() => api('PUT', '/api/v1/room/showcase', { on: !own.showcase }))}
+        >
+          <Sprite name="star" size={16} />
+          {own.showcase ? 'Mine is up for it' : 'Put mine up'}
+        </button>
+        {own.week && !own.week.mine ? (
+          <Link className="rm-choice" href={`/room/${encodeURIComponent(own.week.card.handle)}`}>
+            <Avatar card={own.week.card} size={24} />
+            Visit @{own.week.card.handle}
+          </Link>
+        ) : null}
+      </div>
+      <p className="rm-small">{own.week?.mine ? 'Yours is the room of the week. Campus can visit until Monday.' : 'If yours is picked, campus can visit it for that week.'}</p>
       {own.visitors.length > 0 ? (
         <>
           <h3 className="rm-label">Stopped by</h3>
@@ -184,6 +205,9 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   const { player, refresh } = usePlayer();
   const path = player ? (handle ? `/api/v1/rooms/${encodeURIComponent(handle)}` : '/api/v1/room') : null;
   const loaded = useApi<rules.RoomResponse>(path);
+  // A term's kept room, looked at in place of the room as it is now. Only your own room has any.
+  const [keptTerm, setKeptTerm] = useState<string | null>(null);
+  const keptLoaded = useApi<rules.RoomView>(player && keptTerm ? `/api/v1/room/kept/${encodeURIComponent(keptTerm)}` : null);
   const [picked, setPicked] = useState<string | null>(null);
   const [carrying, setCarrying] = useState<string | null>(null);
   const [stampOf, setStampOf] = useState<string | null>(null);
@@ -239,7 +263,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
       </Shut>
     );
   } else {
-    const view = data;
+    const view = keptTerm && keptLoaded.data ? keptLoaded.data : data;
     const own = view.own;
     const byId = new Map(view.items.map((i) => [i.id, i]));
     const tray = view.mine ? trayOf(view) : [];
@@ -323,9 +347,16 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           <Leave />
           <div className="rm-plate">
             <h1 className="rm-name" {...(view.owner.handle.length > 12 ? { 'data-long': '' } : {})}>
-              {view.mine ? 'Your room' : `@${view.owner.handle}`}
+              {view.mine || view.keptOn ? 'Your room' : `@${view.owner.handle}`}
             </h1>
-            <p className="rm-term">{view.term}</p>
+            {own && own.kept.length > 0 ? (
+              <button type="button" className="rm-term rm-term--key" onClick={() => (sheet === 'kept' ? reset() : (reset(), setSheet('kept')))} aria-label={`${view.term}. Look back at a kept room`}>
+                {view.term}
+                <Sprite name="undo" size={12} />
+              </button>
+            ) : (
+              <p className="rm-term">{view.term}</p>
+            )}
             {view.own?.party ? (
               <Link className="rm-party" href="/shop" aria-label={`${view.own.party.name} party, to ${day(view.own.party.until)}. Open the shop`}>
                 <Sprite name="snow" size={16} />
@@ -333,7 +364,18 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
               </Link>
             ) : null}
           </div>
-          {view.mine && player ? (
+          {view.keptOn ? (
+            <button
+              type="button"
+              className="rm-key rm-now"
+              onClick={() => {
+                reset();
+                setKeptTerm(null);
+              }}
+            >
+              Now
+            </button>
+          ) : view.mine && player ? (
             <Link className="rm-purse" href="/shop" aria-label="Your tickets. Open the shop">
               <Tickets amount={player.tickets} />
             </Link>
@@ -418,7 +460,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
             </button>
           ) : null}
 
-          {!view.mine && view.myStamp === null && !stamp && !sheet ? (
+          {!view.mine && !view.keptOn && view.myStamp === null && !stamp && !sheet ? (
             <div className="rm-ink" role="group" aria-label="Leave a stamp">
               {rules.STAMPS.map((id) => (
                 <button key={id} type="button" className="rm-stamp" style={{ color: STAMP_INK[id] }} aria-label={`Stamp: ${id}`} disabled={busy} onClick={() => void act(() => api('POST', `/api/v1/rooms/${encodeURIComponent(view.owner.handle)}/stamp`, { stamp: id }))}>
@@ -544,6 +586,28 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           {sheet === 'grow' ? (
             <Sheet title="More room" onClose={reset}>
               <GrowSheet view={view} act={act} busy={busy} />
+            </Sheet>
+          ) : null}
+
+          {sheet === 'kept' && own ? (
+            <Sheet title="Kept rooms" onClose={reset}>
+              <div className="rm-choices">
+                {own.kept.map((k) => (
+                  <button
+                    key={k.term}
+                    type="button"
+                    className="rm-choice"
+                    onClick={() => {
+                      reset();
+                      setKeptTerm(k.term);
+                    }}
+                  >
+                    <Sprite name="bed" size={16} />
+                    {k.name}
+                  </button>
+                ))}
+              </div>
+              <p className="rm-small">Your room as it stood on the last day of classes.</p>
             </Sheet>
           ) : null}
 

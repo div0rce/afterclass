@@ -30,7 +30,7 @@ beforeEach(async () => {
   await seedWorld();
   await platformRepo.economy.syncCatalog(ROOM_CATALOG);
   await prisma.item.upsert({ where: { id: PIN }, create: { id: PIN, kind: 'collectible', name: 'Test pin', price: null, art: { type: 'pixels', palette: ['#ffd635'], rows: ['0'] } }, update: { status: 'active' } });
-  world = await makeWorld({ at: NOW, sessionTtlSeconds: 60 * 24 * 3600 });
+  world = await makeWorld({ at: NOW, sessionTtlSeconds: 200 * 24 * 3600 });
   ana = await signIn(world, 'ana');
   ben = await signIn(world, 'ben');
   cara = await signIn(world, 'cara');
@@ -79,6 +79,124 @@ describe('a campus party', () => {
     expect(await shelf(ana)).not.toContain('fur_party_punch');
     expect((await buy(ana, 'fur_party_punch')).status).toBe(410);
     expect((await mine(ana)).body.items.some((i) => i.id === 'fur_party_cake')).toBe(true); // what was bought is kept
+  });
+});
+
+describe('the room kept at the end of the term', () => {
+  const keptRoom = (p: Player, term: string) => call<room.RoomView>(world, p, 'GET', `/api/v1/room/kept/${term}`);
+
+  it('is not kept before the last day of classes', async () => {
+    world.clock.now = Date.parse('2027-05-02T22:00:00.000Z');
+    expect((await mine(ana)).body.own?.kept).toEqual([]);
+    expect((await keptRoom(ana, 'S27')).status).toBe(404);
+  });
+
+  it('is saved as it stands on May 3, once, and later changes do not touch it', async () => {
+    await mine(ana);
+    await befriend(world, ana, ben);
+    expect((await stamp(ben, 'ana', 'star')).status).toBe(201);
+    world.clock.now = Date.parse('2027-05-03T16:00:00.000Z');
+    const then = (await mine(ana)).body;
+    expect(then.own?.kept).toEqual([{ term: 'S27', name: 'Spring 2027', day: '2027-05-03' }]);
+    const stood = then.standing.map((s) => `${s.itemId}@${s.surface}:${s.x},${s.y}`).sort();
+
+    // The room goes on changing; the kept one does not.
+    expect((await put(ana, 'fur_fern', { auto: true })).status).toBe(200);
+    world.clock.now = Date.parse('2027-05-20T16:00:00.000Z');
+    expect((await mine(ana)).body.own?.kept).toHaveLength(1);
+    const kept = await keptRoom(ana, 'S27');
+    expect(kept.status, kept.raw).toBe(200);
+    expect(kept.body).toMatchObject({ mine: false, keptOn: '2027-05-03', term: 'Spring 2027', owner: { handle: 'ana' } });
+    expect(kept.body.own).toBeUndefined();
+    expect(kept.body.standing.map((s) => `${s.itemId}@${s.surface}:${s.x},${s.y}`).sort()).toEqual(stood);
+    expect(kept.body.standing.some((s) => s.itemId === 'fur_fern')).toBe(false);
+    for (const piece of kept.body.items) expect(Object.keys(piece).sort(), piece.id).toEqual(['art', 'h', 'id', 'kind', 'name', 'rarity', 'w']);
+    expect(kept.body.stamps).toEqual([{ stamp: 'star', day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), by: expect.objectContaining({ handle: 'ben' }) }]);
+
+    // It is the owner's alone, and a block made since takes that stamp off it.
+    expect((await keptRoom(ben, 'S27')).status).toBe(404);
+    expect((await keptRoom(ana, 'nonsense')).status).toBe(404);
+    await prisma.block.create({ data: { blockerUserId: ana.userId, blockedUserId: ben.userId } });
+    expect((await keptRoom(ana, 'S27')).body.stamps).toEqual([]);
+  });
+
+  it('is kept by the timed pass for a player who was away, and only after the day', async () => {
+    await mine(ana);
+    world.clock.now = Date.parse('2027-05-02T16:00:00.000Z');
+    await world.app.runEvents?.();
+    expect(await prisma.roomSnapshot.count()).toBe(0);
+    world.clock.now = Date.parse('2027-05-04T16:00:00.000Z');
+    await world.app.runEvents?.();
+    await world.app.runEvents?.();
+    expect(await prisma.roomSnapshot.findMany({ select: { userId: true, term: true, day: true } })).toEqual([{ userId: ana.userId, term: 'S27', day: '2027-05-04' }]);
+    // In the summer the room is still spring's, and the pass does not keep it twice.
+    world.clock.now = Date.parse('2027-07-04T16:00:00.000Z');
+    await world.app.runEvents?.();
+    expect(await prisma.roomSnapshot.count()).toBe(1);
+  });
+});
+
+describe('room of the week', () => {
+  const showcase = (p: Player, on: unknown) => call(world, p, 'PUT', '/api/v1/room/showcase', { on });
+  const furnish = async (p: Player): Promise<void> => {
+    await mine(p);
+    for (const id of ['fur_fern', 'fur_beanbag', 'fur_floor_lamp']) {
+      if (!(await prisma.inventoryItem.findFirst({ where: { userId: p.userId, itemId: id } }))) await own(p, id);
+      expect((await put(p, id, { auto: true })).status, id).toBe(200);
+    }
+  };
+
+  it('is off until the owner turns it on, and is never picked from rooms that are not up for it', async () => {
+    await furnish(ana);
+    const seen = (await mine(ana)).body;
+    expect(seen.own?.showcase).toBe(false);
+    expect(seen.own?.week).toBeUndefined();
+    expect(await prisma.roomWeek.count()).toBe(0);
+    expect((await showcase(ana, 'yes')).status).toBe(422);
+  });
+
+  it('picks one furnished room for the week, opens its door to the campus, and shuts it when the owner takes it down', async () => {
+    await furnish(ana);
+    await mine(ben); // up for it, but four pieces standing: too bare to be picked
+    expect((await showcase(ben, true)).status).toBe(200);
+    expect((await mine(cara)).body.own?.week).toBeUndefined();
+    expect((await showcase(ana, true)).status).toBe(200);
+
+    const mineNow = (await mine(ana)).body;
+    expect(mineNow.own).toMatchObject({ showcase: true, week: { card: { handle: 'ana' }, mine: true } });
+    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ana' }, mine: false });
+    expect(await prisma.roomWeek.count()).toBe(1);
+
+    // Ana's door says friends only, and Cara is no friend: the week opens it, stamps and all.
+    const inside = await visit(cara, 'ana');
+    expect('closed' in inside.body).toBe(false);
+    expect((await stamp(cara, 'ana', 'crown')).status).toBe(201);
+    // A block still shuts it.
+    await prisma.block.create({ data: { blockerUserId: ana.userId, blockedUserId: ben.userId } });
+    expect((await visit(ben, 'ana')).status).toBe(404);
+    expect((await mine(ben)).body.own?.week).toBeUndefined();
+
+    // Taken down: the door is the owner's own setting again, at once.
+    expect((await showcase(ana, false)).status).toBe(200);
+    expect((await visit(cara, 'ana')).body).toMatchObject({ closed: 'friends' });
+    expect((await mine(cara)).body.own?.week).toBeUndefined();
+  });
+
+  it('never picks a player who said they are under 18, and holds one pick for the whole week', async () => {
+    await furnish(ana);
+    await furnish(ben);
+    await showcase(ana, true);
+    await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
+    expect((await mine(cara)).body.own?.week).toBeUndefined();
+    expect((await showcase(ben, true)).status).toBe(200);
+    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ben' } });
+    await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: null } });
+    world.clock.now = Date.parse(NOW) + 2 * 24 * 3600_000; // Friday of the same week
+    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ben' } });
+    // Next week it is someone else's turn when there is someone else.
+    world.clock.now = Date.parse(NOW) + 7 * 24 * 3600_000;
+    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ana' } });
+    expect(await prisma.roomWeek.count()).toBe(2);
   });
 });
 

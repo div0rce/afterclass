@@ -1,0 +1,39 @@
+-- A piece can go on sale on a day, as it can come off on one (docs/ROOM.md §9a: a party's pieces).
+-- Additive: null means on sale already, which is every item so far.
+ALTER TABLE "items" ADD COLUMN "available_from" TIMESTAMP(3);
+
+-- Room of the week (docs/ROOM.md §9b): the owner's opt-in, and the one pick per campus and week.
+ALTER TABLE "rooms" ADD COLUMN "showcase" BOOLEAN NOT NULL DEFAULT false;
+
+CREATE TABLE "room_weeks" (
+    "tenant_id" TEXT NOT NULL,
+    "week" TEXT NOT NULL,
+    "room_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "room_weeks_pkey" PRIMARY KEY ("tenant_id","week")
+);
+
+CREATE INDEX "room_weeks_room_id_idx" ON "room_weeks"("room_id");
+
+ALTER TABLE "room_weeks" ADD CONSTRAINT "room_weeks_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- A room kept at the end of its term (docs/ROOM.md §9c): one per player and term.
+CREATE TABLE "room_snapshots" (
+    "id" TEXT NOT NULL,
+    "room_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "term" TEXT NOT NULL,
+    "day" TEXT NOT NULL,
+    "picture" JSONB NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "room_snapshots_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX "room_snapshots_room_id_idx" ON "room_snapshots"("room_id");
+
+CREATE UNIQUE INDEX "room_snapshots_user_id_term_key" ON "room_snapshots"("user_id", "term");
+
+ALTER TABLE "room_snapshots" ADD CONSTRAINT "room_snapshots_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -93,7 +93,7 @@ The owner chooses: **Friends** (the default), **Campus** (anyone signed in at th
 - Signed out, a room asks for a sign-in. Rooms are never public on the web, and the pages are `noindex`.
 - Staff of the school may look into any room to moderate it. That look is not a visit and staff cannot stamp.
 
-A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's window in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms.
+A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's window in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms; the one room of the week (§9b) is the only room shown to players who are not its owner's friends, and only by its owner's choice.
 
 ## 8. Visits and stamps
 
@@ -117,9 +117,27 @@ One party a month, a few whole campus days long (`PARTIES` in `packages/core/src
 - While a party is on, the owner's room shows its name under the term as a key to the shop. A visitor is told nothing about it.
 - The six launch pins (`col_pin_*`) are never sold: a drop hands one over, and it goes on the corkboard.
 
+## 9b. Room of the week
+
+Off until the owner turns it on in the Door sheet ("Put mine up"); they can take it down at any time.
+
+- Once a week, on the first ask after Monday begins on the campus clock, one room is picked for the campus among those put up for it: at least six pieces standing, an owner in good standing who has a username and has not said they are under 18, and not last week's room when there is another. The order is a hash of the week and the room. Nothing about it can be bought, and nobody is ranked.
+- For that week the picked room is open to everyone signed in at its school, whatever its door says, and they may stamp it. A block still shuts it. The owner takes it down and the door is their own setting again at once.
+- Each player's Door sheet shows the week's room as a key to visit it. A player with a block against its owner is shown none. The pick is stored as `room_weeks` (campus, week, room). The feed's card for it reads the same pick.
+- There is still no directory of rooms: one room, for one week, by its owner's own choice.
+
+## 9c. The kept room
+
+On the last day of classes the room is kept as it stands, under the term's name: for spring 2027 that is May 3 (`KEEP_DAYS`; a term not listed is kept on its last day).
+
+- It is kept the first time its owner opens the room on or after that day. A room nobody opened is kept by the timed pass that follows, as it stands then. Either way once: `room_snapshots` holds one row per player and term and it is never rewritten.
+- What is kept: the layout, the floor and wallpaper, each standing piece with its drawing as it was, and who stamped the wall, by account. Names are looked up when it is shown, so a player who has left, or a block made since, is off the wall.
+- Only the owner can look at it. The term on the room's plate becomes a key; the kept room is drawn in the evening light of that day with nothing in it to move, and a key back to now.
+- It goes when the room does, which is when the account does.
+
 ## 10. Later
 
-The spring plan's later parts, not built yet: a picture of the room to share, a snapshot kept at the end of a term, an opt-in room of the week, moving day each fall, and the room's cards in the feed.
+The spring plan's later parts, not built yet: a picture of the room to share, moving day each fall, and the room's cards in the feed.
 
 ## 11. Counting
 

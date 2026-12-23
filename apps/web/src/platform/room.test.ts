@@ -65,6 +65,20 @@ describe('the line under the room', () => {
     expect(promptLine(view({ mine: false, myStamp: 'star' }), null, false)).toBe('You stamped this room.');
   });
 
+  it('says when a kept room is from, and asks nothing of it', () => {
+    expect(promptLine(view({ mine: false, myStamp: null, keptOn: '2027-05-03' }), null, false)).toBe('As it stood on May 3, 2027.');
+  });
+
+  it('tells the owner a party favor has just arrived, once', () => {
+    const own = { ...view().own!, party: { name: 'Snow Day', until: '2027-02-14', favor: { id: 'fur_party_snowman', name: 'Indoor Snowman', given: true } } };
+    expect(promptLine(view({ own }), null, false)).toBe('Snow Day favor: Indoor Snowman. It is in your pieces.');
+    expect(promptLine(view({ own: { ...own, party: { ...own.party, favor: { ...own.party.favor, given: false } } } }), null, false)).not.toContain('favor');
+  });
+
+  it('reads a party favor as the party it came from', () => {
+    expect(historyLine({ got: '2027-02-12', how: 'party', from: { name: 'Snow Day', place: '' } })).toBe('Feb 12, 2027 · Snow Day favor');
+  });
+
   it('points the owner at the tray while it holds something', () => {
     expect(promptLine(view({ items: [lamp] }), null, true)).toBe('Place your first piece.');
     expect(promptLine(view({ items: [lamp] }), null, false)).toBe('Tap a tile to place something.');
