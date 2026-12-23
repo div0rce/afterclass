@@ -25,7 +25,7 @@ export function userMenuItems(profileHref: string, onSignOut: () => void): reado
   return [
     { key: 'profile', label: 'Profile', href: profileHref },
     { key: 'friends', label: 'Friends', href: '/friends' },
-    { key: 'guilds', label: 'Guilds', href: '/guilds' },
+    { key: 'guilds', label: 'Crews', href: '/guilds' },
     { key: 'shop', label: 'Shop', href: '/shop' },
     { key: 'settings', label: 'Settings', href: '/settings' },
     { key: 'signout', label: 'Sign out', action: onSignOut, separated: true, destructive: true },

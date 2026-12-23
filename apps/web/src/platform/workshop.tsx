@@ -23,7 +23,7 @@ type Cell = readonly [number, number];
 const KINDS: ReadonlyArray<{ readonly value: Kind; readonly label: string; readonly use: string }> = [
   { value: 'avatar', label: 'Avatar', use: 'A face, worn on every card and board.' },
   { value: 'banner', label: 'Banner', use: 'The strip across the top of a profile.' },
-  { value: 'emblem', label: 'Emblem', use: 'A badge a guild can fly.' },
+  { value: 'emblem', label: 'Emblem', use: 'A badge a crew can fly.' },
   { value: 'collectible', label: 'Collectible', use: 'For keeping in a locker, not wearing.' },
 ];
 
@@ -276,7 +276,7 @@ function Bench({ player, data, onSent }: { readonly player: Player; readonly dat
                 <p className="ws-flown">
                   <GuildEmblem emblem={{ ...platform.DEFAULT_GUILD_EMBLEM, art: made }} size={64} />
                   <GuildEmblem emblem={{ ...platform.DEFAULT_GUILD_EMBLEM, bg: '#2743ff', art: made }} size={40} />
-                  <span className="ac-dim ac-small">Flown by a guild, on its own colour.</span>
+                  <span className="ac-dim ac-small">Flown by a crew, on its own colour.</span>
                 </p>
               ) : null}
               <div className="ws-shelf">

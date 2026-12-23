@@ -31,7 +31,7 @@ const rankLine = (rank: number, was: number): string =>
 const text = (data: Data, key: string, otherwise = ''): string => (typeof data[key] === 'string' || typeof data[key] === 'number' ? String(data[key]) : otherwise);
 const who = (data: Data): string => (data['handle'] ? `@${text(data, 'handle')}` : 'Someone');
 const tickets = (data: Data): string => (Number(data['tickets']) > 0 ? ` (+${Number(data['tickets']).toLocaleString('en-US')} tickets)` : '');
-const guildOf = (data: Data): string => text(data, 'guild', 'a guild');
+const guildOf = (data: Data): string => text(data, 'guild', 'a crew');
 const guildPage = (data: Data): string => (data['slug'] ? `/guilds/${seg(text(data, 'slug'))}` : '/guilds');
 
 const eventOf = (data: Data): string => text(data, 'title', 'An event');
@@ -141,7 +141,7 @@ export default function NotificationsPage(): ReactElement {
   const items = inbox.data?.items ?? [];
 
   return (
-    <Room room="notifications" lede={unread > 0 ? `${unread} new since you last looked.` : 'Friends, guilds and rewards, as they happen.'}>
+    <Room room="notifications" lede={unread > 0 ? `${unread} new since you last looked.` : 'Friends, crews and rewards, as they happen.'}>
       <Gate loading={player === undefined || (player !== null && inbox.data === undefined)} signedOut={player === null} error={inbox.error}>
         {items.length === 0 ? (
           <Empty
@@ -153,7 +153,7 @@ export default function NotificationsPage(): ReactElement {
               </Link>
             }
           >
-            Friend requests, guild invitations and rewards show up here.
+            Friend requests, crew invitations and rewards show up here.
           </Empty>
         ) : (
           <ul className="ac-rows">
