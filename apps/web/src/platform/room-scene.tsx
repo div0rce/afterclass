@@ -282,8 +282,20 @@ export interface SceneProps {
   readonly onTile?: (spot: rules.Spot) => void;
   readonly onBoard?: () => void;
   readonly onStamp?: (handle: string) => void;
+  /** A tap on the count of stamps the wall has no room for. */
+  readonly onStamps?: () => void;
   readonly pickedStamp?: string | null;
   readonly stampInk?: Readonly<Record<rules.StampId, string>>;
+}
+
+/**
+ * What the short wall holds: two rows of four, or the one row that shows over a loft. When there are more
+ * stamps than places, the last place counts the rest and opens the whole list, so none is out of reach.
+ */
+export function stampWall<T>(stamps: readonly T[], loft: boolean): { readonly shown: readonly T[]; readonly more: number } {
+  const places = loft ? 4 : 8;
+  if (stamps.length <= places) return { shown: stamps, more: 0 };
+  return { shown: stamps.slice(0, places - 1), more: stamps.length - (places - 1) };
 }
 
 const BARE_WALL: CSSProperties = { background: '#2a3070' };
@@ -317,7 +329,7 @@ const px = (left: number, top: number, w: number, h: number, z?: number): CSSPro
 /** A flat sheet laid on a plane of the room: which way each of its edges runs on screen, and where its corner lands. */
 const plane = (a: number, b: number, c: number, d: number, at: { readonly x: number; readonly y: number }): string => `matrix(${a}, ${b}, ${c}, ${d}, ${at.x}, ${at.y})`;
 
-export function Scene({ view, picked = null, carry = null, target = null, onPiece, onSpot, onTile, onBoard, onStamp, pickedStamp = null, stampInk }: SceneProps): ReactElement {
+export function Scene({ view, picked = null, carry = null, target = null, onPiece, onSpot, onTile, onBoard, onStamp, onStamps, pickedStamp = null, stampInk }: SceneProps): ReactElement {
   const world = worldOf(view.layout);
   const frame = useRef<HTMLDivElement | null>(null);
   const board = useBoard(frame, world);
@@ -362,7 +374,7 @@ export function Scene({ view, picked = null, carry = null, target = null, onPiec
   };
 
   // Friends' stamps go on the short wall: two rows of four, or the one row that shows over a loft.
-  const shownStamps = view.stamps.slice(0, view.layout.loft ? 4 : 8);
+  const { shown: shownStamps, more: moreStamps } = stampWall(view.stamps, view.layout.loft);
   const deckAt = project(rules.LOFT.x, rules.LOFT.y, DECK_Z);
   const postAt = (x: number, y: number): CSSProperties => {
     const foot = project(x, y);
@@ -396,6 +408,18 @@ export function Scene({ view, picked = null, carry = null, target = null, onPiec
                 <Sprite name={s.stamp} size={10} />
               </button>
             ))}
+            {moreStamps > 0 ? (
+              <button
+                type="button"
+                className="rm-sticker rm-sticker--more"
+                style={px(short - 22 - (shownStamps.length % 4) * 17, 1 + Math.floor(shownStamps.length / 4) * 17, 14, 14)}
+                aria-label={`${moreStamps} more stamps`}
+                onClick={() => onStamps?.()}
+                disabled={!onStamps}
+              >
+                <Sprite name="plus" size={10} />
+              </button>
+            ) : null}
           </div>
           <div className="rm-wall" style={{ ...px(0, 0, long, WALL_H), transform: plane(1, 0.5, 0, 1, { x: 0, y: -WALL_H }) }}>
             <Surface art={view.wallpaper} bare={BARE_WALL} w={long} h={WALL_H} />

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { art, room as rules } from '@quad/core';
 import { historyLine, promptLine, trayOf } from './room';
 import { windowSlots } from './room-outside';
-import { clampCamera, drawnAt, fitCamera, openSpots, project, standingTile, worldOf } from './room-scene';
+import { clampCamera, drawnAt, fitCamera, openSpots, project, stampWall, standingTile, worldOf } from './room-scene';
 
 const pixels = (w: number, h: number): art.PixelArt => ({ type: 'pixels', palette: ['#000000'], rows: Array.from({ length: h }, () => '0'.repeat(w)) });
 /** A piece `up` cells tall: furniture drawn corner-on over its tiles, anything else flat on whole tiles. */
@@ -116,6 +116,18 @@ describe('the drawing', () => {
     expect(lofted.left).toBe(below.left);
     expect(lofted.top).toBe(below.top - 32);
     expect(lofted.z).toBeGreaterThan(drawnAt(stand(bed, 'floor', 0, 4), bed).z);
+  });
+});
+
+describe('the stamps on the short wall', () => {
+  it('shows every stamp while there is a place for each', () => {
+    expect(stampWall([1, 2, 3, 4, 5, 6, 7, 8], false)).toEqual({ shown: [1, 2, 3, 4, 5, 6, 7, 8], more: 0 });
+    expect(stampWall([1, 2, 3, 4], true)).toEqual({ shown: [1, 2, 3, 4], more: 0 });
+  });
+
+  it('gives the last place to the rest, so none is out of reach', () => {
+    expect(stampWall([1, 2, 3, 4, 5, 6, 7, 8, 9], false)).toEqual({ shown: [1, 2, 3, 4, 5, 6, 7], more: 2 });
+    expect(stampWall([1, 2, 3, 4, 5], true)).toEqual({ shown: [1, 2, 3], more: 2 });
   });
 });
 

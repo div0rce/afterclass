@@ -50,7 +50,7 @@ export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null
 }
 
 type Act = (run: () => Promise<{ ok: boolean; message: string }>) => Promise<void>;
-type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins';
+type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps';
 
 /** The way out: the room covers the whole screen, so it carries its own. */
 function Leave(): ReactElement {
@@ -306,6 +306,11 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
             reset();
             if (!open) setSheet('pins');
           }}
+          onStamps={() => {
+            const open = sheet === 'stamps';
+            reset();
+            if (!open) setSheet('stamps');
+          }}
           onStamp={(who) => {
             const same = stampOf === who;
             reset();
@@ -532,6 +537,37 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           {sheet === 'grow' ? (
             <Sheet title="More room" onClose={reset}>
               <GrowSheet view={view} act={act} busy={busy} />
+            </Sheet>
+          ) : null}
+
+          {sheet === 'stamps' ? (
+            <Sheet title="Stamps" onClose={reset}>
+              <ul className="rm-pins">
+                {view.stamps.map((left) => (
+                  <li key={left.by.handle} className="rm-pinned">
+                    <span className="rm-card-art" style={{ color: STAMP_INK[left.stamp] }}>
+                      <Sprite name={left.stamp} size={32} />
+                    </span>
+                    <span>
+                      <Link href={`/room/${encodeURIComponent(left.by.handle)}`}>
+                        <strong>@{left.by.handle}</strong>
+                      </Link>
+                      <span className="rm-small">{day(left.day)}</span>
+                    </span>
+                    {view.mine ? (
+                      <button
+                        type="button"
+                        className="rm-round rm-round--small"
+                        disabled={busy}
+                        aria-label={`Take down the stamp from @${left.by.handle}`}
+                        onClick={() => void act(() => api('DELETE', `/api/v1/room/stamps/${encodeURIComponent(left.by.handle)}`))}
+                      >
+                        <Sprite name="cross" size={16} />
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             </Sheet>
           ) : null}
 
