@@ -57,6 +57,11 @@ key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`
 `TEXTS_MONTHLY_BUDGET_CENTS`, `TEXTS_COST_PER_SEGMENT_MICROS`, `TEXTS_VERIFY_DAILY_CAP`,
 `TEXTS_HOLDOUT_PERCENT` (defaults apply when unset).
 
+Push to the installed app (`docs/NOTIFICATIONS.md` §14; without the pair nothing is asked or sent):
+`PUSH_VAPID_PUBLIC_KEY` and `PUSH_VAPID_PRIVATE_KEY`, printed by `node scripts/push-keys.mjs` (run it
+once and keep the pair: a new one ends every subscription), and `PUSH_CONTACT` if
+`AFTERCLASS_SUPPORT_EMAIL` is not set.
+
 Afterclass+, once the Stripe steps in `docs/PAYMENTS.md` §8 are done (without all three, subscriptions stay
 closed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_MONTHLY`.
 

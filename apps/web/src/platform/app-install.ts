@@ -1,0 +1,90 @@
+// apps/web — the installed app and its push, the parts with no screen (docs/FRONTEND.md §9g,
+// docs/NOTIFICATIONS.md §14): what this browser can do, and the calls that turn push on and off.
+// Nothing here asks the player anything by itself: `turnOn` is called only from a tap.
+import type { push } from '@quad/core';
+import { api } from './api';
+
+export const WORKER_PATH = '/sw.js';
+/** Set once this browser has reported itself as an installed app. */
+export const INSTALLED_KEY = 'app:installed';
+
+/** A base64url key as the bytes `pushManager.subscribe` takes. */
+export function keyBytes(key: string): Uint8Array<ArrayBuffer> {
+  const raw = atob(key.replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/** An iPhone or iPad, including an iPad that says it is a Mac. */
+export function isAppleTouch(userAgent: string, touchPoints: number): boolean {
+  return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
+}
+
+/**
+ * What this browser can do about push:
+ *  - `ready`: it can ask and subscribe here.
+ *  - `install`: an iPhone or iPad in Safari, where push works only once the site is on the Home Screen.
+ *  - `blocked`: the player said no to this site before; only the browser's own settings undo that.
+ *  - `none`: this browser has no push.
+ */
+export type PushSupport = 'ready' | 'install' | 'blocked' | 'none';
+
+export function supportOf(env: { readonly hasWorker: boolean; readonly hasPush: boolean; readonly permission: string | null; readonly appleTouch: boolean; readonly standalone: boolean }): PushSupport {
+  if (env.hasWorker && env.hasPush && env.permission !== null) return env.permission === 'denied' ? 'blocked' : 'ready';
+  return env.appleTouch && !env.standalone ? 'install' : 'none';
+}
+
+export function isStandalone(): boolean {
+  return window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+export function pushSupport(): PushSupport {
+  return supportOf({
+    hasWorker: 'serviceWorker' in navigator,
+    hasPush: 'PushManager' in window,
+    permission: 'Notification' in window ? Notification.permission : null,
+    appleTouch: isAppleTouch(navigator.userAgent, navigator.maxTouchPoints),
+    standalone: isStandalone(),
+  });
+}
+
+export type TurnedOn = { readonly ok: true; readonly state: push.PushState } | { readonly ok: false; readonly reason: 'blocked' | 'dismissed' | 'failed'; readonly message: string };
+
+/**
+ * Turn push on in this browser. Call it from a tap: the browser's own question appears now, for the
+ * first and only time. The subscription is made with the server's key and handed to the server.
+ */
+export async function turnOn(publicKey: string): Promise<TurnedOn> {
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission === 'denied') return { ok: false, reason: 'blocked', message: BLOCKED_LINE };
+    if (permission !== 'granted') return { ok: false, reason: 'dismissed', message: '' };
+    const registration = await navigator.serviceWorker.register(WORKER_PATH, { scope: '/' });
+    await navigator.serviceWorker.ready;
+    const subscription = (await registration.pushManager.getSubscription()) ?? (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
+    const sent = subscription.toJSON();
+    const res = await api<push.PushState>('POST', '/api/v1/push', { endpoint: sent.endpoint, keys: sent.keys });
+    if (res.ok && res.data) return { ok: true, state: res.data };
+    // The server did not keep it, so this browser must not either.
+    await subscription.unsubscribe().catch(() => false);
+    return { ok: false, reason: 'failed', message: res.message };
+  } catch {
+    return { ok: false, reason: 'failed', message: "Couldn't turn that on here. Try again." };
+  }
+}
+
+/** Off: the server forgets every device first, then this browser drops its own subscription. */
+export async function turnOff(): Promise<{ readonly ok: boolean; readonly state: push.PushState | null; readonly message: string }> {
+  const res = await api<push.PushState>('DELETE', '/api/v1/push');
+  if (!res.ok) return { ok: false, state: null, message: res.message };
+  try {
+    const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/') : undefined;
+    await (await registration?.pushManager?.getSubscription())?.unsubscribe();
+  } catch {
+    // The server has already stopped sending; a subscription left behind here receives nothing.
+  }
+  return { ok: true, state: res.data, message: '' };
+}
+
+export const BLOCKED_LINE = 'Notifications are blocked for Afterclass in this browser. Allow them in its site settings.';

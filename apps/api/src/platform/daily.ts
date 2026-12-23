@@ -15,7 +15,7 @@
 // enabled and offered at a campus, every route here answers 404 and the settle pass does nothing.
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { daily as rules, platform as core } from '@quad/core';
+import { daily as rules, platform as core, push as pushRules } from '@quad/core';
 import { campusOffers, getTenantById, getTenantBySlug, listTenants, universityName } from '@quad/config';
 import { dailyGameEnabled, dailyPromptSeconds } from '@quad/config/games';
 import type { DailyCounts, DailyDayRow, DailyPromptFull, DailyRunRow, RunOwner } from '@quad/db';
@@ -223,12 +223,40 @@ export function createDaily(platform: Platform) {
     return dayRow && run?.finishedAt ? result(run, dayRow) : null;
   }
 
+  /**
+   * The one push there is (docs/NOTIFICATIONS.md §14): a player who turned it on hears that last
+   * night's score settled, with the score and where it placed. Only for the day that just ended: a
+   * day settled late, after an outage, is old news and sends nothing. Never throws.
+   */
+  async function tell(tenantId: string, run: { readonly userId: string; readonly day: string; readonly score: number }, campusDay: string): Promise<void> {
+    if (!platform.push.available || run.day !== core.addDays(campusDay, -1)) return;
+    try {
+      if (!(await repo.push.isOn(run.userId))) return;
+      // The same rank and field the result page shows.
+      const [all, dayRow] = await Promise.all([repo.daily.scores(tenantId, run.day), repo.daily.openDay(tenantId, run.day, false)]);
+      const top = all.some((r) => r.id === run.userId) ? rules.topPercent(1 + all.filter((r) => r.score > run.score).length, dayRow?.players ?? all.length) : undefined;
+      await platform.push.notify({
+        userId: run.userId,
+        tenantId,
+        day: campusDay,
+        kind: 'daily.settled',
+        message: pushRules.settledMessage({ dayLabel: dayLabel(run.day), score: run.score, topPercent: top, campus: campusName(tenantId) }),
+      });
+    } catch (err) {
+      platform.warn('telling a player their score settled failed', err);
+    }
+  }
+
   async function sweep(): Promise<void> {
     if (!dailyGameEnabled(DAILY_GAME)) return;
     const now = platform.now();
     for (const campus of listTenants()) {
       if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
-      for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) await repo.daily.settle(campus.id, day, now, rules.settleDay);
+      for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) {
+        await repo.daily.settle(campus.id, day, now, rules.settleDay);
+        // Once a settled day: the push cap's old rows go.
+        await platform.push.prune().catch((err: unknown) => platform.warn('pruning push sends failed', err));
+      }
       // Paying is its own step, read from what is stored: a pass that stopped between settling and
       // paying is finished by the next one, and the ledger key pays each day's score once.
       for (const run of await repo.daily.unpaid(campus.id)) {
@@ -238,6 +266,7 @@ export function createDaily(platform: Platform) {
           await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
         }
         await repo.daily.paid(run.runId, tickets);
+        if (run.counted) await tell(campus.id, run, today(campus.id, now));
       }
     }
   }

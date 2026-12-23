@@ -5,6 +5,7 @@ import type { MailTransport } from '../auth/mail.js';
 import type { RewardsConfig } from './rewards.js';
 import type { StripeClient } from './stripe.js';
 import type { Texts } from './texts/service.js';
+import type { Push } from './push/service.js';
 import type { UCompute } from '../services/ucompute.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -39,6 +40,8 @@ export interface Platform {
   readonly limit: (bucket: string, limit: number, windowSec: number, by?: 'ip' | ((request: FastifyRequest) => string | null)) => PreHandler;
   /** Text messages: the one way any game asks for a text (`texts.request`). */
   readonly texts: Texts;
+  /** Push to an installed Afterclass: the one way anything sends a push (`push.notify`). */
+  readonly push: Push;
   /** Mail that is not a sign-in link. */
   readonly mail: MailTransport;
   /** Origin of the platform site, for links in mail: "https://afterclass.example". */

@@ -31,7 +31,7 @@ describe('isViewSurface', () => {
   it('takes the listed ids only, so a counter key can never hold a person', () => {
     expect(new Set([...PAGE_SURFACES.map((s) => s.id), ...CARD_SURFACES]).size).toBe(PAGE_SURFACES.length + CARD_SURFACES.length);
     expect(isViewSurface('home')).toBe(true);
-    for (const id of ['card.streak', 'card.rivalry', 'panel.texts', 'screen.tutorial']) expect(isViewSurface(id)).toBe(true);
+    for (const id of ['card.streak', 'card.rivalry', 'panel.texts', 'panel.app', 'screen.tutorial']) expect(isViewSurface(id)).toBe(true);
     for (const junk of ['someone@rutgers.edu', 'constructor', '', null, 3, '/u/ana']) expect(isViewSurface(junk)).toBe(false);
   });
 });

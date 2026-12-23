@@ -21,6 +21,7 @@ import { moneyGates } from './money-gates.js';
 import { pairing } from './pairing.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
+import { push } from './push.js';
 import { releases } from './releases.js';
 import { rivals } from './rivals.js';
 import { rps } from './rps.js';
@@ -55,6 +56,7 @@ export function createPlatformRepository(db: Db) {
     pairing: pairing(db),
     plus: plus(db),
     progress: progress(db),
+    push: push(db),
     releases: releases(db),
     rivals: rivals(db),
     rps: rps(db),
@@ -75,6 +77,7 @@ export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { ReleaseRecipient } from './releases.js';
+export type { PushTarget } from './push.js';
 export type { RpsChanges, RpsEntryRow, RpsMatchRow, RpsRepository, RpsTournamentRow } from './rps.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 /** How a day's stored plays are scored: @quad/core `daily.settleDay`, passed to `daily.settle`. */

@@ -1,0 +1,304 @@
+// Push through the real app and database (docs/NOTIFICATIONS.md §14): nothing is asked, kept or sent
+// without keys; the ask is refused until a first result; one browser's subscription is kept and moves
+// with the phone; off is one request and every device; the settle sends each player who turned it on
+// one push with their real score and placing, once, and never for an old day; a browser that is gone
+// is forgotten; and the rows go with the account.
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { daily, push } from '@quad/core';
+import type { PushOutcome, PushTargetKeys, PushTransport } from '../platform/push/transport.js';
+import { TENANT_ID, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+
+const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'push-')), 'games.json');
+writeFileSync(gamesFile, JSON.stringify({ daily: { enabled: true } }));
+
+// 10:00 on Tuesday Jan 19, 2027 in New York (the campus clock), and 01:00 the next two mornings.
+const MORNING = '2027-01-19T15:00:00.000Z';
+const NEXT_NIGHT = Date.parse('2027-01-20T06:00:00.000Z');
+const NIGHT_AFTER = Date.parse('2027-01-21T06:00:00.000Z');
+const NAMES = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima', 'mike'];
+
+/** A push service that keeps what it was handed, and answers as told. */
+class CapturePush implements PushTransport {
+  readonly publicKey = `B${'k'.repeat(86)}`;
+  readonly sent: Array<{ endpoint: string; message: Record<string, string>; ttlSeconds: number; topic?: string }> = [];
+  answer: (endpoint: string) => PushOutcome = () => 'sent';
+  async send(target: PushTargetKeys, payload: string, options: { ttlSeconds: number; topic?: string }): Promise<PushOutcome> {
+    this.sent.push({ endpoint: target.endpoint, message: JSON.parse(payload) as Record<string, string>, ...options });
+    return this.answer(target.endpoint);
+  }
+}
+
+let world: World;
+let service: CapturePush;
+let staff: Player;
+
+const device = (name: string): push.SubscribeCommand => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } });
+const state = async (p: Player): Promise<push.PushState> => (await call<push.PushState>(world, p, 'GET', '/api/v1/push')).body;
+const turnOn = (p: Player | null, command: unknown = device('one')) => call<push.PushState>(world, p, 'POST', '/api/v1/push', command as Record<string, unknown>);
+const turnOff = (p: Player | null) => call<push.PushState>(world, p, 'DELETE', '/api/v1/push');
+const counter = async (key: string): Promise<number> => (await prisma.dailyCounter.findMany({ where: { metric: 'app', key } })).reduce((sum, row) => sum + row.n, 0);
+
+async function bank(days = 1): Promise<void> {
+  const drafts: daily.DailyPromptDraft[] = [];
+  for (let d = 0; d < days; d++) {
+    for (let i = 0; i < 5; i++) drafts.push({ kind: i === 4 ? 'opinion' : 'fact', text: `Day ${d} prompt ${i}: name one`, answers: NAMES.map((n) => ({ label: `${n} station`, aliases: [n] })) });
+  }
+  const ids = await platformRepo.daily.createPrompts(TENANT_ID, drafts, staff.userId);
+  for (const [i, id] of ids.entries()) await platformRepo.daily.setStatus(TENANT_ID, id, 'approved', staff.userId, new Date(Date.parse(MORNING) - 100_000 + i));
+}
+
+async function playDay(p: Player, answers: readonly string[]): Promise<void> {
+  expect((await call(world, p, 'POST', '/api/v1/daily/start', {})).status).toBe(200);
+  for (const [i, text] of answers.entries()) expect((await call(world, p, 'POST', '/api/v1/daily/answer', { position: i + 1, text })).status).toBe(200);
+}
+const ALL = ['alpha', 'alpha', 'alpha', 'alpha', 'alpha'];
+const RARE = ['bravo', 'charlie', 'delta', 'echo', 'foxtrot'];
+
+const settle = async (at = NEXT_NIGHT): Promise<void> => {
+  world.clock.now = at;
+  await world.app.runDaily?.();
+};
+
+async function open(withPush = true, admin = 'staffer'): Promise<void> {
+  await world?.app.close();
+  service = new CapturePush();
+  world = await makeWorld({ at: MORNING, sessionTtlSeconds: 7 * 24 * 60 * 60, ...(withPush ? { pushTransport: service } : {}) });
+  staff = await signIn(world, admin);
+  await promote(staff, 'admin');
+}
+
+beforeEach(async () => {
+  await world?.app.close();
+  await reset();
+  await seedWorld();
+  process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+  await open();
+});
+afterEach(() => {
+  delete process.env['AFTERCLASS_GAMES_FILE'];
+});
+afterAll(async () => {
+  await world?.app.close();
+  await prisma.$disconnect();
+});
+
+describe('without keys', () => {
+  it('asks nothing, keeps nothing and sends nothing', async () => {
+    await open(false, 'staffer2');
+    await bank();
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    expect(await state(ana)).toEqual({ available: false, publicKey: null, on: false, earned: false });
+    expect((await turnOn(ana)).status).toBe(503);
+    expect(await prisma.pushSubscription.count()).toBe(0);
+    await settle();
+    expect(await prisma.pushSend.count()).toBe(0);
+    // Off is never refused.
+    expect((await turnOff(ana)).status).toBe(200);
+  });
+});
+
+describe('turning it on', () => {
+  it('needs an account', async () => {
+    expect((await call(world, null, 'GET', '/api/v1/push')).status).toBe(401);
+    expect((await turnOn(null)).status).toBe(401);
+    expect((await turnOff(null)).status).toBe(401);
+    expect((await call(world, null, 'POST', '/api/v1/app/installed')).status).toBe(401);
+  });
+
+  it('is refused until the player has finished a game, then kept', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    expect(await state(ana)).toEqual({ available: true, publicKey: service.publicKey, on: false, earned: false });
+    const early = await turnOn(ana);
+    expect(early.status, early.raw).toBe(409);
+    expect(await prisma.pushSubscription.count()).toBe(0);
+
+    await playDay(ana, ALL);
+    expect((await state(ana)).earned).toBe(true);
+    const on = await turnOn(ana);
+    expect(on.status, on.raw).toBe(200);
+    expect(on.body).toEqual({ available: true, publicKey: service.publicKey, on: true, earned: true });
+    expect(await prisma.pushSubscription.findMany({ select: { userId: true, endpoint: true } })).toEqual([{ userId: ana.userId, endpoint: device('one').endpoint }]);
+    // The same browser again is the same row, and "turned on" is counted once.
+    expect((await turnOn(ana)).status).toBe(200);
+    expect(await prisma.pushSubscription.count()).toBe(1);
+    expect(await counter('push_on')).toBe(1);
+  });
+
+  it('refuses an address that is not a push service and keys that are not keys', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    for (const bad of [
+      { ...device('x'), endpoint: 'https://evil.example/hook' },
+      { ...device('x'), endpoint: 'http://127.0.0.1:6379/' },
+      { ...device('x'), endpoint: 'https://fcm.googleapis.com@evil.example/x' },
+      { endpoint: device('x').endpoint },
+      { endpoint: device('x').endpoint, keys: { p256dh: 'short', auth: 'A'.repeat(22) } },
+      { endpoint: device('x').endpoint, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'short' } },
+      {},
+    ]) expect((await turnOn(ana, bad)).status, JSON.stringify(bad)).toBe(422);
+    expect(await prisma.pushSubscription.count()).toBe(0);
+  });
+
+  it('keeps five devices at most, and a phone signed in as someone else moves to them', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    await playDay(ana, ALL);
+    await playDay(ben, ALL);
+    for (let i = 1; i <= push.MAX_DEVICES + 1; i++) {
+      world.clock.now += 1000;
+      expect((await turnOn(ana, device(`d${i}`))).status).toBe(200);
+    }
+    const kept = (await prisma.pushSubscription.findMany({ where: { userId: ana.userId }, orderBy: { createdAt: 'asc' } })).map((r) => r.endpoint);
+    expect(kept).toEqual([2, 3, 4, 5, 6].map((i) => device(`d${i}`).endpoint));
+
+    expect((await turnOn(ben, device('d6'))).status).toBe(200);
+    expect((await prisma.pushSubscription.findUniqueOrThrow({ where: { endpoint: device('d6').endpoint } })).userId).toBe(ben.userId);
+    expect(await prisma.pushSubscription.count({ where: { userId: ana.userId } })).toBe(4);
+  });
+});
+
+describe('turning it off', () => {
+  it('is one request, takes every device, and stops the push', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    await turnOn(ana, device('phone'));
+    await turnOn(ana, device('laptop'));
+    const off = await turnOff(ana);
+    expect(off.status, off.raw).toBe(200);
+    expect(off.body.on).toBe(false);
+    expect(await prisma.pushSubscription.count()).toBe(0);
+    expect(await counter('push_off')).toBe(1);
+    await settle();
+    expect(service.sent).toEqual([]);
+    expect(await prisma.pushSend.count()).toBe(0);
+  });
+});
+
+describe('the settle', () => {
+  it('tells each player who turned it on their real score and placing, once', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    const cal = await signIn(world, 'cal');
+    await playDay(ana, RARE);
+    await playDay(ben, ALL);
+    await playDay(cal, ALL);
+    await turnOn(ana, device('ana-phone'));
+    await turnOn(ana, device('ana-laptop'));
+    await turnOn(ben, device('ben-phone'));
+    // Nothing before midnight.
+    await world.app.runDaily?.();
+    expect(service.sent).toEqual([]);
+
+    await settle();
+    const mine = (await call<daily.DailyResult>(world, ana, 'GET', '/api/v1/daily/results/2027-01-19')).body;
+    const bens = (await call<daily.DailyResult>(world, ben, 'GET', '/api/v1/daily/results/2027-01-19')).body;
+    expect(mine.settled).toBe(true);
+    expect(mine.score).toBeGreaterThan(bens.score);
+    const said = (r: daily.DailyResult) => ({ title: `Jan 19: ${r.score}`, body: `Your score settled. Top ${r.topPercent}% at Rutgers.`, path: '/daily', tag: 'daily-settled' });
+    expect(service.sent.filter((s) => s.endpoint.includes('ana-')).map((s) => s.message)).toEqual([said(mine), said(mine)]);
+    expect(service.sent.filter((s) => s.endpoint.includes('ben-')).map((s) => s.message)).toEqual([said(bens)]);
+    expect(service.sent).toHaveLength(3);
+    expect(service.sent.every((s) => s.ttlSeconds === 12 * 3600 && s.topic === 'daily-settled')).toBe(true);
+    // One push per player for the campus day, whoever asks and however often the pass runs.
+    expect(await prisma.pushSend.findMany({ orderBy: { userId: 'asc' }, select: { userId: true, day: true, kind: true } })).toEqual(
+      [ana.userId, ben.userId].sort().map((userId) => ({ userId, day: '2027-01-20', kind: 'daily.settled' })),
+    );
+    expect(await counter('push_sent')).toBe(2);
+    await world.app.runDaily?.();
+    world.clock.now += 3600_000;
+    await world.app.runDaily?.();
+    expect(service.sent).toHaveLength(3);
+    expect(await platformRepo.push.take(ana.userId, '2027-01-20', 'anything.else', new Date(world.clock.now))).toBe(false);
+  });
+
+  it('sends nothing for a day that settled late: old news is not a push', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    await turnOn(ana);
+    // The listener was down the first night; Jan 19 settles a day late.
+    await settle(NIGHT_AFTER);
+    expect((await call<daily.DailyResult>(world, ana, 'GET', '/api/v1/daily/results/2027-01-19')).body.settled).toBe(true);
+    expect(service.sent).toEqual([]);
+    expect(await prisma.pushSend.count()).toBe(0);
+  });
+
+  it('forgets a browser the push service says is gone, and keeps one that only failed', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    await turnOn(ana, device('gone'));
+    await turnOn(ana, device('flaky'));
+    await turnOn(ana, device('fine'));
+    service.answer = (endpoint) => (endpoint.endsWith('gone') ? 'gone' : endpoint.endsWith('flaky') ? 'failed' : 'sent');
+    await settle();
+    expect(service.sent).toHaveLength(3);
+    const left = await prisma.pushSubscription.findMany({ orderBy: { endpoint: 'asc' }, select: { endpoint: true, sentAt: true } });
+    expect(left.map((r) => r.endpoint)).toEqual([device('fine').endpoint, device('flaky').endpoint]);
+    expect(left.map((r) => r.sentAt !== null)).toEqual([true, false]);
+  });
+
+  it('never throws out of the settle when the push service does', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    await turnOn(ana);
+    service.answer = () => {
+      throw new Error('push service on fire');
+    };
+    await settle();
+    // The score is settled and paid whatever happened to the push.
+    expect((await call<daily.DailyResult>(world, ana, 'GET', '/api/v1/daily/results/2027-01-19')).body.tickets.score).not.toBeNull();
+  });
+
+  it('sends a load-test account nothing and counts it nowhere', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    const bot = await signIn(world, 'bot');
+    await prisma.user.update({ where: { id: bot.userId }, data: { isSynthetic: true } });
+    await playDay(ana, ALL);
+    await playDay(bot, ALL);
+    await turnOn(bot, device('bot'));
+    expect((await call(world, bot, 'POST', '/api/v1/app/installed')).status).toBe(204);
+    await settle();
+    expect(service.sent).toEqual([]);
+    expect(await counter('push_on')).toBe(0);
+    expect(await counter('installed')).toBe(0);
+  });
+
+  it('prunes the cap once it is no use', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    await prisma.pushSend.create({ data: { userId: ana.userId, day: '2026-12-01', kind: 'daily.settled', createdAt: new Date('2026-12-01T06:00:00.000Z') } });
+    await playDay(ana, ALL);
+    await settle();
+    expect(await prisma.pushSend.count()).toBe(0);
+  });
+});
+
+describe('an installed app', () => {
+  it('is counted for the campus day, where and never who', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await call(world, ana, 'POST', '/api/v1/app/installed')).status).toBe(204);
+    expect(await prisma.dailyCounter.findMany({ where: { metric: 'app' }, select: { tenantId: true, key: true, n: true } })).toEqual([{ tenantId: TENANT_ID, key: 'installed', n: 1 }]);
+  });
+});
+
+describe('the account', () => {
+  it('takes its subscriptions and sends with it', async () => {
+    const rules = await prisma.$queryRaw<{ table: string; rule: string }[]>`
+      SELECT c.conrelid::regclass::text AS "table", c.confdeltype::text AS rule FROM pg_constraint c
+      WHERE c.contype = 'f' AND c.conrelid::regclass::text IN ('push_subscriptions', 'push_sends') AND c.confrelid::regclass::text = '"User"'
+      ORDER BY 1`;
+    expect(rules).toEqual([{ table: 'push_sends', rule: 'c' }, { table: 'push_subscriptions', rule: 'c' }]);
+  });
+});
