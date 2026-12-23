@@ -5,8 +5,9 @@
 
 .wr {
   --sw-edge: color-mix(in srgb, var(--room) 56%, #000);
-  /* The tallest a card may stand: the screen, less the bars above and below it and the key. */
-  --sw-h: min(calc(100svh - 280px), 720px);
+  /* The tallest a card may stand: the screen, less the bars above and below it and the key. On a short
+     screen (a phone held sideways) it keeps a height its words and key fit in, and the page scrolls. */
+  --sw-h: clamp(400px, calc(100svh - 280px), 720px);
 
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
