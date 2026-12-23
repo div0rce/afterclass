@@ -473,6 +473,9 @@ export function asDraft(p: { readonly kind: PromptKind; readonly text: string; r
 /** Most prompts one saved bank holds: about three years of days. */
 export const BANK_MOST = 5000;
 
+/** Most answers one prompt lists, in a draft and after the review queue has added to it. */
+export const MAX_ANSWERS = 400;
+
 /** Most other spellings one listed answer holds, in a draft and after the review queue has added to it. */
 export const MAX_ALIASES = 20;
 
@@ -481,7 +484,7 @@ export function draftProblem(draft: DailyPromptDraft): string | null {
   if (draft.kind !== 'fact' && draft.kind !== 'opinion') return 'kind is "fact" or "opinion".';
   const text = draft.text.trim();
   if (text.length < 8 || text.length > 140) return 'A prompt is 8 to 140 characters.';
-  if (!Array.isArray(draft.answers) || draft.answers.length < 2 || draft.answers.length > 400) return 'A prompt lists 2 to 400 answers.';
+  if (!Array.isArray(draft.answers) || draft.answers.length < 2 || draft.answers.length > MAX_ANSWERS) return `A prompt lists 2 to ${MAX_ANSWERS} answers.`;
   const seen = new Map<string, string>();
   for (const answer of draft.answers as ReadonlyArray<DailyPromptDraft['answers'][number] | null>) {
     if (answer === null || typeof answer !== 'object') return 'An answer is { label, aliases }.';

@@ -511,6 +511,12 @@ describe('settling at the campus midnight', () => {
     expect([full.status, full.body.error.details.reason]).toEqual([409, 'full']);
     expect((await prisma.dailyAnswer.findUniqueOrThrow({ where: { id: annex.id } })).aliases).toHaveLength(daily.MAX_ALIASES);
     await prisma.dailyAnswer.update({ where: { id: annex.id }, data: { aliases: ['annex'] } });
+    // The same for a prompt's list of answers: at the most a draft may list, a new answer is refused.
+    const listed = await prisma.dailyAnswer.count({ where: { promptId } });
+    await prisma.dailyAnswer.createMany({ data: Array.from({ length: daily.MAX_ANSWERS - listed }, (_, i) => ({ promptId, label: `Filler hall ${i}` })) });
+    const over = await call<{ error: { details: { reason: string } } }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'somewhere new', label: 'Somewhere new' });
+    expect([over.status, over.body.error.details.reason]).toEqual([409, 'full']);
+    await prisma.dailyAnswer.deleteMany({ where: { promptId, label: { startsWith: 'Filler hall' } } });
     await settle();
     const res = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
     expect(res.answers[0]).toMatchObject({ answer: 'Annex', addedLate: true, unlisted: false, points: 10, count: 2, players: 2 });

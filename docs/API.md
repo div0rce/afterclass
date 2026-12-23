@@ -374,7 +374,7 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | GET | `/api/v1/staff/daily/proven` | admin | own university | — | `{prompts: DailyPromptDraft[]}`: every proven prompt, up to 5,000 | 401,403,404 | `DAILY` §6 |
 | GET | `/api/v1/staff/daily/days` | moderator | own university | `?days=` (1 to 60, default 7) | `{days: DailyDayCounts[]}` | 401,403,404 | `DAILY` §8 |
 | GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}`, each with its prompt's listed `answers` | 401,403,404 | `DAILY` §6 |
-| POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,409 (`listed`; `full`: that answer holds 20 spellings),422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,409 (`listed`; `full`: that answer holds 20 spellings, or the prompt 400 answers),422 | `DAILY` §6 |
 
 ### 12.3c Afterclass: drops
 

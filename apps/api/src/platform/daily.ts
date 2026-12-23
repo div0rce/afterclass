@@ -564,7 +564,7 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       }
       const rescored = await repo.daily.review({ tenantId: account.tenantId, promptId, typed, accept: answerId ? { answerId } : label ? { label } : null, now: platform.now() });
       if (rescored === null) return fail(reply, request, 404, 'NOT_FOUND', 'No such prompt or answer.');
-      if (rescored === 'full') return fail(reply, request, 409, 'CONFLICT', `That answer already has ${rules.MAX_ALIASES} spellings, the most one holds.`, { reason: 'full' });
+      if (rescored === 'full') return fail(reply, request, 409, 'CONFLICT', answerId ? `That answer already has ${rules.MAX_ALIASES} spellings, the most one holds.` : `That prompt already lists ${rules.MAX_ANSWERS} answers, the most one holds.`, { reason: 'full' });
       return reply.send({ accepted: Boolean(answerId || label), rescored });
     });
   };

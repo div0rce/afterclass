@@ -491,7 +491,7 @@ export function daily(db: Db) {
    * listed answer (`label`) or another spelling of one (`answerId`), and every play of it on a day that
    * has not settled is matched to it, so it is scored when that day settles. Returns how many plays
    * that was, null when the prompt or answer is not this campus's, or `full` when that answer already
-   * holds as many spellings as a draft may (so the bank still saves and comes back in whole).
+   * holds as many spellings, or the prompt as many answers, as a draft may (so the bank still saves and comes back in whole).
    */
   async function review(input: { tenantId: string; promptId: string; typed: string; accept: { answerId: string } | { label: string } | null; now: Date }): Promise<number | 'full' | null> {
     const { tenantId, promptId, typed, accept, now } = input;
@@ -505,6 +505,8 @@ export function daily(db: Db) {
         await tx.dailyAnswer.update({ where: { id: accept.answerId }, data: { aliases: { push: typed } } });
         answerId = accept.answerId;
       } else if (accept) {
+        await tx.$executeRaw`SELECT 1 FROM daily_prompts WHERE id = ${promptId} FOR UPDATE`;
+        if ((await tx.dailyAnswer.count({ where: { promptId } })) >= contracts.MAX_ANSWERS) return 'full';
         answerId = (await tx.dailyAnswer.create({ data: { promptId, label: accept.label, aliases: accept.label === typed ? [] : [typed] }, select: { id: true } })).id;
       }
       let rescored = 0;
