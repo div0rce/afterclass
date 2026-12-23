@@ -66,6 +66,7 @@ Architecture, contracts and engineering process.
 - [MULTI_TENANCY.md](MULTI_TENANCY.md): Multi-Tenancy: Model, Routing & Isolation
 - [AUTHENTICATION.md](AUTHENTICATION.md): Authentication, Membership, Sessions & Roles
 - [ANALYTICS.md](ANALYTICS.md): Analytics
+- [HIT_BAR.md](HIT_BAR.md): The Hit Bar
 - [UCOMPUTE.md](UCOMPUTE.md): UCompute sidecar
 - [TECH_BASELINE.md](TECH_BASELINE.md): Technology Baseline
 - [PERFORMANCE.md](PERFORMANCE.md): Performance Budgets & Scalability

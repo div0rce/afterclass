@@ -29,6 +29,9 @@ not your school, and we have no access to your education records.
 | **Rival and weekly notices we sent you**: for each day or week, the numbers in it (how many players passed you, your rank before and after, how many of your pixels were painted over and by how many players, or your campus's place and your points) and whether the email went out | To send each at most once, with true numbers | Only you (in your notifications and inbox) and the operator |
 | **When you last used Afterclass**, if you have text settings | So we don't text a reminder while you're playing | Only the operator |
 | **Handle and display name** (you choose them) | Your identity across Afterclass | Anyone who sees you in a game, list or scoreboard, including signed-out visitors on Quad's canvas and Quad's public scoreboards |
+| **Your graduation year** (you pick it when you set up your account and can change it in settings) | To show your class and to count by class year | You, on your card. Others see counts by class, not your year |
+| **Whether you said you are 18 or older, or under 18**, and when (a yes or no you give when you set up your account or in settings; we don't ask for a birthday) | If you say you are under 18: nothing in the feed names you, and you can't add an Instagram handle or buy Afterclass+ | Only you and the operator |
+| **Your Instagram handle**, only if you add one in settings and have said you are 18 or older (nothing is there unless you type it; removing it or changing your answer to under 18 deletes it) | So other students can find you | Whoever can see your full profile, on your profile and your room's door |
 | **Your player card**: the avatar, frame, banner and title you wear, and your guild tag | How you appear to other players | The same people who see your handle |
 | **Your profile**: bio, school, join date, friend count, guild and role, games you've played (first played, seasons, days played, game stats), achievements summary, and when you last played | Your profile page | Signed-in players at your school, as your profile setting allows (public, friends or private; public unless you change it). Anyone else sees only your card. Staff always see the full profile. When you last played is shown only to you, or to friends if you turn that on |
 | **Friends, friend requests and blocks** | Social features | Only you. Others see only your friend count |
@@ -160,7 +163,7 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
   you use it, or until you sign out.
 - **`ac_ref`** is set when you open someone's invite link. It holds their invite code (and the game), so they
   can be credited when you play. It lasts up to 30 days and is cleared when you sign in.
-- **`ac_src`** is set when you open a link carrying campaign tags (utm_source, utm_medium, utm_campaign). It
+- **`ac_src`** is set when you open a link carrying campaign tags (utm_source, utm_medium, utm_campaign), or a short address we chalk on campus (it says which part of campus). It
   holds those tags, so we can count which campaigns bring players who stay. Only the first such link counts: a
   later one doesn't replace it. It lasts up to 30 days and is cleared when you sign in.
 - **`ac_visit`** is set the first time a page counts your visit while you're signed out. It holds only `1`,
@@ -293,7 +296,8 @@ No system is perfect. If a breach affects your data, we'll tell you.
 ## 8. Children
 
 Afterclass is for students at the universities on our list. You must be at least 13, and if you're under
-18 you need a parent's or guardian's permission. We don't ask for your age, except that Afterclass+, the
+18 you need a parent's or guardian's permission. We don't ask for your birthday. When you set up your account we ask one
+yes or no: are you 18 or older. If you say you're under 18, you're still counted and ranked like everyone, but nothing in the feed names you, and you can't add an Instagram handle. Afterclass+, the
 paid subscription, asks you to confirm you are 18 or older and is refused if you don't. If you haven't confirmed you're 18 or older, offers on your homepage card only take turns: none is chosen from what players tap, and you are in no test group. We don't knowingly collect data
 from children under 13. If you believe we have, contact us and we'll delete it.
 

@@ -25,6 +25,14 @@ Public handle/display identity (**`DC2`**); contribution stats (placements, reta
 ## 5. Private / Self Profile Data
 The owner sees: own settings/preferences, own membership/verification status, own report/moderation-status views (as appropriate). **Own email is visible to self only, never public** (`DC3`). No password (none exists).
 
+## 5a. Details: class year, age answer, Instagram
+
+Three things a player says about themselves. Rules in `packages/core/src/platform/details.ts`; stored on `User` (`graduationYear`, `adultAttestedAt` / `minorSaidAt`, `instagramHandle`).
+
+- **Graduation year.** Asked at first run ("Pick your class") and changeable in Settings. One of eight years, from this year's class (next year's from July). Shown on the first-run card as "Class of YYYY". It is what Semester Wrapped and class-year cuts read.
+- **The age answer.** "Are you 18 or older?", asked at first run beside the year, changeable in Settings. It is a statement, not a check: no birthday is asked or stored. First run cannot end without both answers (`409 {reason: "details_required"}`). Accounts made before this exist with neither; they are not stopped, and answer in Settings. Saying "Under 18" means: no feed card names you (`FEED.md` §4), no Instagram handle (below), and the existing rules for accounts that have not confirmed 18 (no Afterclass+, offers only take turns). Saying "18 or older" here is the same record the Afterclass+ checkout writes.
+- **Instagram handle.** Optional and off by default: there is nothing until the player types one in Settings. Only a player who said they are 18 or older can set one (`403 {reason: "adult_required"}`); every account is a verified student already. Changing the answer to "Under 18" deletes it. It is cleaned to Instagram's own shape (letters, digits, dots, underscores, 30 at most; a leading `@` is dropped) and anything else is `422`. It is shown as a link on the player's profile and on their room door, to whoever may see the full profile (§4), and is never sent for a player who has not said they are 18 or older. Nothing is posted to or read from Instagram.
+
 ## 6. Public Handle Policy
 **`DC2` public, `DC3` never public** (`P-ATTR-4`, `AUTHENTICATION.md` §14). **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; a random `user_<hex>` placeholder until the member changes it in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**. This doc enforces the `DC2`/`DC3` boundary.
 

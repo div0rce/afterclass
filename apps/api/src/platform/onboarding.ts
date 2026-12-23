@@ -2,14 +2,15 @@
 //
 //   GET  /api/v1/account/onboarding            what first run offers: its reward, the starter avatars
 //   POST /api/v1/account/onboarding/avatar     start with one of the free avatars
-//   POST /api/v1/account/onboarding/complete   finished: mark it, pay once, say where to go (needs a verified phone where texts work)
+//   POST /api/v1/account/onboarding/complete   finished: mark it, pay once, say where to go (needs a verified phone where texts
+//                                              work, and a graduation year and an age answer, saved through PATCH /api/v1/account)
 //   GET  /api/v1/tutorials/:gameId             the game's current tutorial, and whether it is done
 //   POST /api/v1/tutorials/:gameId/complete    done: recorded and paid once per game and version
 //
 // "Once" is never a check-then-pay here: each payment has its own ledger key, so a second tab, a
 // retry or ten requests at the same instant all land on the same entry.
 import type { FastifyPluginAsync } from 'fastify';
-import type { art, domain, platform as contracts } from '@quad/core';
+import { platform as contracts, type art, type domain } from '@quad/core';
 import { GAMES, currentGame, platformOrigin, platformRootFor, safeReturnUrl } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount } from './http.js';
@@ -50,6 +51,7 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       const response: contracts.OnboardingResponse = {
         reward: rewards.onboarding,
         starters: (await starters(platform, account)).map((item) => ({ id: item.id, name: item.name, art: item.art as art.ItemArt })),
+        years: contracts.graduationYears(platform.now()),
       };
       noStore(reply);
       return reply.send(response);
@@ -76,6 +78,12 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       const phone = await platform.texts.preferences(account.userId);
       if (phone.available && !phone.phone.verified) {
         return fail(reply, request, 409, 'CONFLICT', 'Verify your phone number to finish setting up.', { reason: 'phone_required' });
+      }
+      // First run asks two things every account answers: graduation year and 18 or older
+      // (docs/PROFILES.md "Details"). An account that finished first run before they were asked is let through.
+      const row = await repo.accounts.get(account.userId);
+      if (row && !row.onboarded && (row.graduationYear === null || row.age === null)) {
+        return fail(reply, request, 409, 'CONFLICT', 'Pick your graduation year and say if you are 18 or older to finish setting up.', { reason: 'details_required' });
       }
       const now = platform.now();
       await repo.accounts.markOnboarded(account.userId, now);

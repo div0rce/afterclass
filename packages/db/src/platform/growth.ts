@@ -145,5 +145,30 @@ export function growth(db: Db) {
     return row!;
   }
 
-  return { count, countShare, countView, campusOfCode, setSource, counters, daily, signups, activeDays, campuses, mediaKit };
+  /**
+   * When each real player of a campus first played any game (docs/HIT_BAR.md "Players"): one instant
+   * per player and no player key, so the caller can only count them.
+   * ponytail: one row per player, fine to ~100k; count in SQL past that.
+   */
+  async function firstPlays(tenantId: string): Promise<Date[]> {
+    const rows = await db.$queryRaw<Array<{ at: Date }>>`
+      SELECT min(gp.first_at) AS at FROM game_participation gp
+      WHERE gp.tenant_id = ${tenantId} AND ${realPlayer('gp.user_id')}
+      GROUP BY gp.user_id`;
+    return rows.map((r) => r.at);
+  }
+
+  /**
+   * Real players' claims in [from, to) at each place with a drop open in that window, most claimed
+   * first (docs/HIT_BAR.md "Drop visits"). A claim is one per player per drop, so this counts people.
+   */
+  async function shopClaims(tenantId: string, from: Date, to: Date): Promise<Array<{ name: string; claims: number }>> {
+    return db.$queryRaw<Array<{ name: string; claims: number }>>`
+      SELECT d.place AS name, (count(c.user_id) FILTER (WHERE c.claimed_at >= ${from} AND c.claimed_at < ${to} AND ${realPlayer('c.user_id')}))::int AS claims
+      FROM drops d LEFT JOIN drop_claims c ON c.drop_id = d.id
+      WHERE d.tenant_id = ${tenantId} AND d.starts_at < ${to} AND d.ends_at > ${from}
+      GROUP BY d.place ORDER BY claims DESC, d.place`;
+  }
+
+  return { count, countShare, countView, campusOfCode, setSource, counters, daily, signups, activeDays, campuses, mediaKit, firstPlays, shopClaims };
 }
