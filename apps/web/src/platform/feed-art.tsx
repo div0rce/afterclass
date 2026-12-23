@@ -403,3 +403,161 @@ export function JoinScene(): ReactElement {
     </Board>
   );
 }
+
+/** A tag pinned to a scene at a tilt: paper, ink outline, hard shadow. */
+function tag(x: number, y: number, text: string, tilt = -8, fill: string = PAPER): ReactElement {
+  const w = Math.max(92, 34 + text.length * 22);
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${tilt})`}>
+      <rect x={-w / 2 + 5} y={-26 + 5} width={w} height="52" rx="12" fill={INK} />
+      <rect x={-w / 2} y="-26" width={w} height="52" rx="12" fill={fill} stroke={INK} strokeWidth="4" />
+      <text className="fd-art-num" x="0" y="13" textAnchor="middle" fontSize="34" fill={INK}>
+        {text}
+      </text>
+    </g>
+  );
+}
+
+/** The reader, when a card is about them and nobody else: the paper player. */
+function you(x: number, y: number, r: number, mood: Mood, look = 0, className?: string): ReactElement {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g className={className}>
+        <circle r={r} fill={PAPER} stroke={INK} strokeWidth="4" />
+        <path d={`M${-r} 0V${H}H${r}V0`} fill={PAPER} stroke={INK} strokeWidth="4" />
+        <path d={`M${-r + 2} 0H${r - 2}`} stroke={PAPER} strokeWidth="6" />
+        {eyes(r, mood, look)}
+        {mood === 'glad' ? <path d={`M${-r * 0.3} ${r * 0.32}Q0 ${r * 0.68} ${r * 0.3} ${r * 0.32}`} fill="none" stroke={INK} strokeWidth={r * 0.1} strokeLinecap="round" /> : null}
+        {mood === 'out' ? <path d={`M${-r * 0.24} ${r * 0.5}Q0 ${r * 0.28} ${r * 0.24} ${r * 0.5}`} fill="none" stroke={INK} strokeWidth={r * 0.1} strokeLinecap="round" /> : null}
+      </g>
+    </g>
+  );
+}
+
+/** The reader's patch of the canvas with cells painted over: theirs in yellow, the new paint blinking where it was lost. */
+export function TerritoryScene({ cells, where }: { readonly cells: number; readonly where: string }): ReactElement {
+  // A phone shows the lower part of the board, so the canvas sits low and stays whole.
+  const cell = 40;
+  const x0 = 60;
+  const y0 = 212;
+  // The lost patch sits where it is on the real canvas, and grows with what was lost.
+  const col = where.includes('left') ? 0 : where.includes('right') ? 3 : 1;
+  const row = where.startsWith('top') ? 0 : where.startsWith('bottom') ? 3 : 1;
+  const lost = new Set([0, 1, 5, 6, 2, 10, 7, 11, 12].slice(0, Math.max(1, Math.min(9, cells))).map((i) => (row + Math.floor(i / 5)) * 5 + col + (i % 5)).filter((i) => i < 25));
+  return (
+    <Board>
+      <rect x={x0 - 12 + 10} y={y0 - 12 + 10} width={5 * cell + 24} height={5 * cell + 24} rx="18" fill={INK} opacity="0.3" />
+      <rect x={x0 - 12} y={y0 - 12} width={5 * cell + 24} height={5 * cell + 24} rx="18" fill={INK} />
+      {Array.from({ length: 25 }, (_, i) => {
+        const x = x0 + (i % 5) * cell;
+        const y = y0 + Math.floor(i / 5) * cell;
+        return <rect key={i} className={lost.has(i) ? 'fd-a-blink' : undefined} x={x + 3} y={y + 3} width={cell - 6} height={cell - 6} rx="6" fill={lost.has(i) ? '#ff4d8f' : '#ffd635'} />;
+      })}
+      {tag(332, 262, `-${cells.toLocaleString('en-US')}`, 8)}
+      <g transform="translate(332 372)">
+        <rect x={-34 + 6} y={-34 + 6} width="68" height="68" rx="12" fill={INK} opacity="0.3" />
+        <rect className="fd-a-bob" x="-34" y="-34" width="68" height="68" rx="12" fill="#ff4d8f" stroke={INK} strokeWidth="4" />
+      </g>
+    </Board>
+  );
+}
+
+/** An answer added to the list late: the list on paper with a new green row, and the reader glad beside it. */
+export function AddedScene(): ReactElement {
+  return (
+    <Board>
+      {crowd(238, 26)}
+      <g transform="translate(138 318) rotate(-4)">
+        <rect x={-104 + 8} y={-84 + 8} width="208" height="176" rx="14" fill={INK} />
+        <rect x="-104" y="-84" width="208" height="176" rx="14" fill={PAPER} stroke={INK} strokeWidth="4" />
+        {[-52, -18].map((y) => (
+          <path key={y} d={`M-76 ${y}H${y === -18 ? 30 : 66}`} stroke={INK} strokeWidth="10" strokeLinecap="round" opacity="0.25" />
+        ))}
+        <g className="fd-a-say">
+          <rect x="-88" y="14" width="176" height="52" rx="12" fill="#7cf29a" stroke={INK} strokeWidth="4" />
+          <path d="M-66 40H-42M-54 28V52" stroke={INK} strokeWidth="8" strokeLinecap="round" />
+          <path d="M-22 40H62" stroke={INK} strokeWidth="10" strokeLinecap="round" />
+        </g>
+      </g>
+      {you(316, 346, 54, 'glad', -1, 'fd-a-bob')}
+    </Board>
+  );
+}
+
+/** The reader and the players who said the same, under one bubble with two tiles that match. */
+export function SharedScene({ people }: { readonly people: readonly Who[] }): ReactElement {
+  const shown = people.slice(0, 2);
+  const at = shown.length === 1 ? [{ x: 284, r: 52 }] : [{ x: 214, r: 44 }, { x: 322, r: 44 }];
+  return (
+    <Board>
+      {crowd(262, 26)}
+      {bubble(
+        200, 196, 180, 76,
+        <g>
+          <rect x="-70" y="16" width="44" height="44" rx="10" fill="#7cf29a" stroke={INK} strokeWidth="4" />
+          <path d="M-10 30H10M-10 46H10" stroke={INK} strokeWidth="8" strokeLinecap="round" />
+          <rect x="26" y="16" width="44" height="44" rx="10" fill="#7cf29a" stroke={INK} strokeWidth="4" />
+        </g>,
+        'fd-a-say',
+      )}
+      {you(shown.length === 1 ? 116 : 96, 372, shown.length === 1 ? 52 : 44, 'glad', 1)}
+      {shown.map((p, i) => {
+        const { x, r } = at[i] ?? { x: 284, r: 52 };
+        return player(p, x, 372, r, 'glad', -1);
+      })}
+    </Board>
+  );
+}
+
+/** A finished week: the canvas itself, played back in an ink frame the campus has gathered under. `film` is the canvas. */
+export function ResultScene({ film }: { readonly film: ReactNode }): ReactElement {
+  return (
+    <div className="fd-plinth-scene">
+      <Board>{crowd(372, 34)}</Board>
+      <span className="fd-frame">{film}</span>
+    </div>
+  );
+}
+
+/** An event coming up: a calendar page with its day, the campus behind it. `month` and `day` are the event's own. */
+export function EventScene({ month, day }: { readonly month: string; readonly day: string }): ReactElement {
+  return (
+    <Board>
+      {crowd(252, 30)}
+      <g transform="translate(200 322) rotate(-5)">
+        <g className="fd-a-bob">
+          <rect x={-84 + 8} y={-92 + 8} width="168" height="184" rx="18" fill={INK} />
+          <rect x="-84" y="-92" width="168" height="184" rx="18" fill={PAPER} stroke={INK} strokeWidth="4" />
+          <path d="M-84 -42V-74A18 18 0 0 1 -66 -92H66A18 18 0 0 1 84 -74V-42Z" fill="#ff4d8f" stroke={INK} strokeWidth="4" />
+          <circle cx="-42" cy="-92" r="8" fill={INK} />
+          <circle cx="42" cy="-92" r="8" fill={INK} />
+          <text className="fd-art-num" x="0" y="-54" textAnchor="middle" fontSize="28" fill={INK}>
+            {month}
+          </text>
+          <text className="fd-art-num" x="0" y="62" textAnchor="middle" fontSize="100" fill={INK}>
+            {day}
+          </text>
+        </g>
+      </g>
+    </Board>
+  );
+}
+
+/** A note from the people who run the campus: a sheet pinned up, the campus behind it. */
+export function NoteScene(): ReactElement {
+  return (
+    <Board>
+      {crowd(252, 30)}
+      <g transform="translate(200 326) rotate(3)">
+        <rect x={-112 + 8} y={-84 + 8} width="224" height="168" rx="14" fill={INK} />
+        <rect x="-112" y="-84" width="224" height="168" rx="14" fill="#ffd635" stroke={INK} strokeWidth="4" />
+        {[-30, 6, 42].map((y) => (
+          <path key={y} d={`M-78 ${y}H${y === 42 ? 16 : 78}`} stroke={INK} strokeWidth="12" strokeLinecap="round" />
+        ))}
+        <g className="fd-a-say">
+          <circle cx="0" cy="-84" r="15" fill="#ff4d8f" stroke={INK} strokeWidth="4" />
+        </g>
+      </g>
+    </Board>
+  );
+}
