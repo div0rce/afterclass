@@ -6,6 +6,7 @@
 import type { ItemArt } from '../art/index.js';
 import type { DailySplitRow } from '../daily/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
+import type { StampId } from '../room/index.js';
 import type { SponsoredCard, SponsorMixCard } from './sponsor.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
@@ -342,6 +343,20 @@ export interface SharedCard {
   readonly count: number;
 }
 
+/** Stamps left on the reader's wall since they last caught up (docs/ROOM.md): "3 people stamped your wall". */
+export interface StampedCard {
+  readonly id: string;
+  readonly kind: 'stamped';
+  /** Every stamp left in the window that the reader may see. */
+  readonly count: number;
+  /** Up to three of the visitors who may be named, the newest first. */
+  readonly people: readonly PlayerCard[];
+  /** The newest stamps themselves, to draw: at most STAMPS_DRAWN. */
+  readonly stamps: readonly StampId[];
+}
+/** The stamps a card draws on its wall. */
+export const STAMPS_DRAWN = 4;
+
 /** The Friday result: a week of Quad that has been archived, with its real totals. */
 export interface ResultCard {
   readonly id: string;
@@ -415,11 +430,11 @@ export type NewsCard = DailyCard | DropCard | KnockoutCard | QuickCard;
 /** The reader's own game and the campus's answers: drawn from the daily game's settled rows, not from events. */
 export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
-export type YoursCard = SettledCard | AddedCard | TerritoryCard | SharedCard | StandingCard;
+export type YoursCard = SettledCard | AddedCard | TerritoryCard | StampedCard | SharedCard | StandingCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
 export type CampusCard = SaidCard | ResultCard | EventCard | NoteCard;
 export type StoredCard = YoursCard | CampusCard;
-export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'shared', 'standing'];
+export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'stamped', 'shared', 'standing'];
 export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'event', 'note'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */

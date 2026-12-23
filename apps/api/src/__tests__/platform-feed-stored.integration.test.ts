@@ -3,7 +3,8 @@
 // pixels painted over. Each is read from the rows that already hold it and says only what they say.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { feed } from '@quad/core';
-import { PLATFORM_HOST, TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { ROOM_CATALOG } from '../platform/catalog-room.js';
+import { PLATFORM_HOST, TENANT_ID, befriend, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -39,6 +40,40 @@ beforeEach(async () => {
 afterAll(async () => {
   await world?.app.close();
   await prisma.$disconnect();
+});
+
+describe('stamps on the reader\'s wall', () => {
+  const stamp = (p: Player, handle: string, mark: string) => call(world, p, 'POST', `/api/v1/rooms/${handle}/stamp`, { stamp: mark });
+
+  it('counts the stamps left since the reader caught up, names who may be named, and is gone once seen', async () => {
+    await platformRepo.economy.syncCatalog(ROOM_CATALOG);
+    expect((await call(world, ana, 'GET', '/api/v1/room')).status).toBe(200);
+    expect(await card(ana, 'stamped')).toBeUndefined();
+    const dee = await signIn(world, 'dee');
+    for (const friend of [ben, cat, dee]) await befriend(world, ana, friend);
+    // cat said they are under 18: counted on the card, never named (§4).
+    await prisma.user.update({ where: { id: cat.userId }, data: { minorSaidAt: new Date(NOW) } });
+    expect((await stamp(ben, 'ana', 'flame')).status).toBe(201);
+    expect((await stamp(cat, 'ana', 'star')).status).toBe(201);
+    expect((await stamp(dee, 'ana', 'heart')).status).toBe(201);
+
+    const got = await card(ana, 'stamped');
+    expect(got).toMatchObject({ kind: 'stamped', count: 3 });
+    expect(got?.people.map((p) => p.handle).sort()).toEqual(['ben', 'dee']);
+    expect(got?.people.every((p) => !p.displayName)).toBe(true);
+    expect([...(got?.stamps ?? [])].sort()).toEqual(['flame', 'heart', 'star']);
+    // It is the owner's card: a visitor and the campus never get it.
+    expect(await card(ben, 'stamped')).toBeUndefined();
+    expect(await card(null, 'stamped', '?campus=rutgers')).toBeUndefined();
+
+    // A stamp from someone the reader then blocks is not theirs to see.
+    expect((await call(world, ana, 'PUT', '/api/v1/blocks/dee')).status).toBeLessThan(300);
+    expect(await card(ana, 'stamped')).toMatchObject({ count: 2, people: [expect.objectContaining({ handle: 'ben' })] });
+
+    const feedNow = await call<feed.FeedResponse>(world, ana, 'GET', '/api/v1/feed');
+    expect((await call(world, ana, 'POST', '/api/v1/feed/seen', { until: feedNow.body.until })).status).toBeLessThan(300);
+    expect(await card(ana, 'stamped')).toBeUndefined();
+  });
 });
 
 describe('a staff note', () => {

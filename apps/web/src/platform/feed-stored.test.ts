@@ -1,6 +1,6 @@
 // The stored cards' words (docs/FEED.md §3a): each line is worked out from the card's own numbers.
 import { describe, expect, it } from 'vitest';
-import { archiveHref, dayWord, eventPage, eventWhen, paintFrame, resultLine, sharedLine, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
+import { archiveHref, dayWord, eventPage, eventWhen, paintFrame, resultLine, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
 import { noteState } from './desk-notes';
 
 const who = (handle: string) => ({ handle });
@@ -22,6 +22,25 @@ describe('a shared moment', () => {
     // One may be named, three more are counted.
     expect(sharedLine({ people: [who('sam')], count: 4, answer: 'Livi' })).toBe('You, @sam and 3 more said Livi');
     expect(sharedLine({ people: [], count: 0, answer: 'Livi' })).toBe('');
+  });
+});
+
+describe('stamps on your wall', () => {
+  it('counts the people, and names them under the line', () => {
+    expect(stampedLine({ people: [who('sam'), who('jo'), who('al')], count: 3 })).toBe('3 people stamped your wall');
+    expect(stampedSub({ people: [who('sam'), who('jo'), who('al')], count: 3 })).toBe('@sam, @jo and @al');
+    expect(stampedSub({ people: [who('sam'), who('jo'), who('al')], count: 7 })).toBe('@sam, @jo, @al and 4 more');
+    expect(stampedSub({ people: [who('sam'), who('jo')], count: 2 })).toBe('@sam and @jo');
+  });
+
+  it('names the one who came, and only counts a visitor who may not be named', () => {
+    expect(stampedLine({ people: [who('sam')], count: 1 })).toBe('@sam stamped your wall');
+    expect(stampedSub({ people: [who('sam')], count: 1 })).toBe('');
+    expect(stampedLine({ people: [], count: 1 })).toBe('1 person stamped your wall');
+    expect(stampedLine({ people: [], count: 2 })).toBe('2 people stamped your wall');
+    expect(stampedSub({ people: [], count: 2 })).toBe('');
+    // One of three may be named: the other two are counted.
+    expect(stampedSub({ people: [who('sam')], count: 3 })).toBe('@sam and 2 more');
   });
 });
 

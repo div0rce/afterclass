@@ -46,10 +46,10 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
-/** Rooms reached from the You hub: every room but the feed and the arcade. The You tab stays lit in them. */
-export const TAB_YOU: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
-/** The bell lights itself, so the avatar leaves it alone. */
-export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'notifications');
+/** Rooms reached from the You hub: every room the tab bar does not hold. */
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
+/** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
+export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 
 /** The room a path belongs to, for lighting the right tab. */
 export function roomOfPath(pathname: string): RoomKey | null {

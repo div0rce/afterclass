@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
-import { AddedScene, DropScene, EventScene, NoteScene, ResultScene, SharedScene, TerritoryScene } from './feed-art';
+import { AddedScene, DropScene, EventScene, NoteScene, ResultScene, SharedScene, StampedScene, TerritoryScene } from './feed-art';
 import { Card } from './feed-card';
 import { GuildEmblem } from './social';
 
@@ -36,6 +36,22 @@ export function sharedLine(card: Pick<feed.SharedCard, 'people' | 'count' | 'ans
   if (card.count === 1) return `You and @${first.handle} both said ${card.answer}`;
   if (second && more === 0) return `You, @${first.handle} and @${second.handle} said ${card.answer}`;
   return `You, @${first.handle} and ${n(card.count - 1)} more said ${card.answer}`;
+}
+
+/** "3 people stamped your wall" / "@ana stamped your wall". */
+export function stampedLine(card: Pick<feed.StampedCard, 'people' | 'count'>): string {
+  const [first] = card.people;
+  if (card.count === 1) return first ? `@${first.handle} stamped your wall` : '1 person stamped your wall';
+  return `${n(card.count)} people stamped your wall`;
+}
+
+/** "@ana, @ben and 2 more": who they were, when more than one came. Empty when the line already says it. */
+export function stampedSub(card: Pick<feed.StampedCard, 'people' | 'count'>): string {
+  if (card.count < 2 || card.people.length === 0) return '';
+  const names = card.people.map((p) => `@${p.handle}`);
+  const more = card.count - names.length;
+  if (more > 0) return `${names.join(', ')} and ${n(more)} more`;
+  return names.length === 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
 }
 
 /** "86 players placed 4,210 pixels". */
@@ -172,6 +188,18 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
         </p>
         <Link className="fd-key" href="/daily">
           See the answers
+        </Link>
+      </Card>
+    );
+  }
+  if (card.kind === 'stamped') {
+    const sub = stampedSub(card);
+    return (
+      <Card room="room" kind="stamped" people={card.people} scene={<StampedScene stamps={card.stamps} />}>
+        <h2 className="fd-line">{stampedLine(card)}</h2>
+        {sub ? <p className="fd-sub">{sub}</p> : null}
+        <Link className="fd-key" href="/room">
+          See your wall
         </Link>
       </Card>
     );

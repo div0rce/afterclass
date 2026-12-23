@@ -194,16 +194,17 @@ try {
   const account = await json(playerContext, '/api/v1/account');
   check('finishing first run marks the account set up', account.onboarded === true, JSON.stringify(account).slice(0, 120));
 
-  // ---- Every room in reach: the You tab opens one page with all of them, no menus -------------------------
+  // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
   await go(page, `${WEB}/shop`);
-  await page.locator('.ac-tabs a[href="/you"]').click();
+  check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
+  await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
   const hub = await page.locator('main a').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
   const rooms = ['/locker', '/achievements', '/invite', '/workshop', '/guilds', '/events', '/schools', '/settings', `/u/${me}`];
-  check('the You tab opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
+  check('the You button opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
   check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
-  check('the You tab is lit on the hub', (await page.locator('.ac-tabs a[href="/you"]').getAttribute('aria-current')) === 'page');
+  check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
   // ---- One bar everywhere: leaving the arcade keeps the same bar, so it never flashes ----------------------

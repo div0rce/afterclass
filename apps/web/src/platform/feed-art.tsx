@@ -3,13 +3,14 @@
 // lit from the upper left. A player in a scene wears their own avatar and their own color, so a card
 // about @ana looks like @ana. Parts that move carry an `fd-a-*` class that feed.css animates.
 import type { ReactElement, ReactNode } from 'react';
-import type { art as Art, platform, rps } from '@quad/core';
+import type { art as Art, platform, room, rps } from '@quad/core';
 import { identicon, runs } from './pixels';
 
 const INK = '#0b0d1c';
 const PAPER = '#f7f4ea';
 
 type Who = Pick<platform.PlayerCard, 'handle' | 'avatar'>;
+type Stamp = room.StampId;
 type Mood = 'glad' | 'plain' | 'out' | 'asleep';
 
 /** A scene is drawn on a 400 wide board whose bottom edge is the counter the players stand behind. */
@@ -505,6 +506,44 @@ export function SharedScene({ people }: { readonly people: readonly Who[] }): Re
         const { x, r } = at[i] ?? { x: 284, r: 52 };
         return player(p, x, 372, r, 'glad', -1);
       })}
+    </Board>
+  );
+}
+
+const STAMP_INK: Readonly<Record<Stamp, string>> = { star: '#ffd635', heart: '#ff4d8f', bolt: '#7cf29a', crown: '#ffb14d', flame: '#ff6a3d', snow: '#8fd3ff' };
+/** A stamp's mark, drawn inside a 40 wide box around 0,0. */
+const STAMP_MARK: Readonly<Record<Stamp, string>> = {
+  star: 'M0 -18L5 -6H18L8 2L12 16L0 8L-12 16L-8 2L-18 -6H-5Z',
+  heart: 'M0 16L-16 0A9 9 0 0 1 0 -10A9 9 0 0 1 16 0Z',
+  bolt: 'M4 -18L-12 2H-1L-4 18L12 -2H1Z',
+  crown: 'M-16 12V-10L-7 0L0 -14L7 0L16 -10V12Z',
+  flame: 'M0 -18C10 -8 14 0 12 8A12 12 0 0 1 -12 8C-13 2 -9 -2 -6 -6C-5 -1 -2 0 -1 -2C-3 -9 -2 -14 0 -18Z',
+  snow: 'M-3 -18H3V-5L14 -12L17 -7L6 0L17 7L14 12L3 5V18H-3V5L-14 12L-17 7L-6 0L-17 -7L-14 -12L-3 -5Z',
+};
+
+/** Stamps on the reader's wall: their short wall as a sheet, the newest stamps pressed on it, and the reader glad beside it. The sheet keeps clear of the named players down the right edge. */
+export function StampedScene({ stamps }: { readonly stamps: readonly Stamp[] }): ReactElement {
+  const shown = stamps.slice(0, 4);
+  const at = [[-52, -38], [52, -38], [-52, 44], [52, 44]] as const;
+  return (
+    <Board>
+      {crowd(238, 26)}
+      <g transform="translate(202 320) rotate(4)">
+        <rect x={-104 + 8} y={-92 + 8} width="208" height="184" rx="14" fill={INK} />
+        <rect x="-104" y="-92" width="208" height="184" rx="14" fill={PAPER} stroke={INK} strokeWidth="4" />
+        {at.map(([x, y], i) => {
+          const stamp = shown[i];
+          return stamp ? (
+            <g key={i} transform={`translate(${x} ${y})`} className={i === 0 ? 'fd-a-say' : undefined}>
+              <circle r="34" fill={STAMP_INK[stamp]} stroke={INK} strokeWidth="4" />
+              <path d={STAMP_MARK[stamp]} fill={INK} />
+            </g>
+          ) : (
+            <circle key={i} cx={x} cy={y} r="32" fill="none" stroke={INK} strokeWidth="4" strokeDasharray="6 10" opacity="0.25" />
+          );
+        })}
+      </g>
+      {you(62, 352, 50, 'glad', 1, 'fd-a-bob')}
     </Board>
   );
 }

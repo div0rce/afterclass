@@ -1,7 +1,7 @@
 'use client';
 
 // You: the one page that holds everything that is yours, and every room the tab bar has no space
-// for. The You tab and your avatar both open it, so nothing on Afterclass is behind a menu. Visitors
+// for. Your avatar in the bar opens it, so nothing on Afterclass is behind a menu. Visitors
 // get the same map with a way in; rooms that need an account ask for one when opened.
 import type { ReactElement } from 'react';
 import Link from 'next/link';
