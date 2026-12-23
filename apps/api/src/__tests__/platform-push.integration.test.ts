@@ -15,9 +15,11 @@ const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'push-')), 'games.js
 writeFileSync(gamesFile, JSON.stringify({ daily: { enabled: true } }));
 
 // 10:00 on Tuesday Jan 19, 2027 in New York (the campus clock), and 01:00 the next two mornings.
+// A game finished at 10:00 is told about at 09:30 the next morning (DUE).
 const MORNING = '2027-01-19T15:00:00.000Z';
 const NEXT_NIGHT = Date.parse('2027-01-20T06:00:00.000Z');
 const NIGHT_AFTER = Date.parse('2027-01-21T06:00:00.000Z');
+const DUE = Date.parse('2027-01-20T14:30:00.000Z');
 const NAMES = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima', 'mike'];
 
 /** A push service that keeps what it was handed, and answers as told. */
@@ -65,6 +67,9 @@ const settle = async (at = NEXT_NIGHT): Promise<void> => {
   world.clock.now = at;
   await world.app.runDaily?.();
 };
+
+/** The pass that runs once the players' own time has come round. */
+const tell = (at = DUE): Promise<void> => settle(at);
 
 async function open(withPush = true, admin = 'staffer'): Promise<void> {
   await world?.app.close();
@@ -225,11 +230,16 @@ describe('the settle', () => {
     expect(service.sent).toEqual([]);
 
     await settle();
+    // Settled at midnight, and still nothing: they played at ten, so they hear at half past nine.
+    expect(service.sent).toEqual([]);
+    await tell(DUE - 60_000);
+    expect(service.sent).toEqual([]);
+    await tell();
     const mine = (await call<daily.DailyResult>(world, ana, 'GET', '/api/v1/daily/results/2027-01-19')).body;
     const bens = (await call<daily.DailyResult>(world, ben, 'GET', '/api/v1/daily/results/2027-01-19')).body;
     expect(mine.settled).toBe(true);
     expect(mine.score).toBeGreaterThan(bens.score);
-    const said = (r: daily.DailyResult) => ({ title: `Jan 19: ${r.score}`, body: `Your score settled. Top ${r.topPercent}% at Rutgers.`, path: '/daily', tag: 'daily-settled' });
+    const said = (r: daily.DailyResult) => ({ title: `Jan 19: ${r.score}`, body: `Top ${r.topPercent}% at Rutgers yesterday. Today's game is open.`, path: '/daily', tag: 'daily-settled' });
     expect(service.sent.filter((s) => s.endpoint.includes('ana-')).map((s) => s.message)).toEqual([said(mine), said(mine)]);
     expect(service.sent.filter((s) => s.endpoint.includes('ben-')).map((s) => s.message)).toEqual([said(bens)]);
     expect(service.sent).toHaveLength(3);
@@ -253,6 +263,7 @@ describe('the settle', () => {
     await turnOn(ana);
     // The listener was down the first night; Jan 19 settles a day late.
     await settle(NIGHT_AFTER);
+    await tell(DUE + 24 * 3600_000);
     expect((await call<daily.DailyResult>(world, ana, 'GET', '/api/v1/daily/results/2027-01-19')).body.settled).toBe(true);
     expect(service.sent).toEqual([]);
     expect(await prisma.pushSend.count()).toBe(0);
@@ -267,13 +278,14 @@ describe('the settle', () => {
     await turnOn(ana, device('fine'));
     service.answer = (endpoint) => (endpoint.endsWith('gone') ? 'gone' : endpoint.endsWith('flaky') ? 'failed' : 'sent');
     await settle();
+    await tell();
     expect(service.sent).toHaveLength(3);
     const left = await prisma.pushSubscription.findMany({ orderBy: { endpoint: 'asc' }, select: { endpoint: true, sentAt: true } });
     expect(left.map((r) => r.endpoint)).toEqual([device('fine').endpoint, device('flaky').endpoint]);
     expect(left.map((r) => r.sentAt !== null)).toEqual([true, false]);
   });
 
-  it('pays every score before the first push leaves, and says so when a push service refuses', async () => {
+  it('pays every score before the first push leaves, even in one late pass, and says so when a push service refuses', async () => {
     await bank(3);
     const players = [await signIn(world, 'ana'), await signIn(world, 'ben'), await signIn(world, 'cal')];
     for (const [i, p] of players.entries()) {
@@ -283,7 +295,8 @@ describe('the settle', () => {
     const unpaidAtSend: number[] = [];
     service.before = async () => void unpaidAtSend.push((await platformRepo.daily.unpaid(TENANT_ID)).length);
     service.answer = (endpoint) => (endpoint.endsWith('phone-0') ? 'failed' : 'sent');
-    await settle();
+    // The listener was down until the morning: the day settles, pays and tells in the one pass.
+    await settle(DUE);
     expect(unpaidAtSend).toEqual([0, 0, 0]);
     // The refused one is in the log by kind and count, never by address.
     const said = logged.filter((line) => line.includes('did not take'));
@@ -300,9 +313,67 @@ describe('the settle', () => {
     service.answer = () => {
       throw new Error('push service on fire');
     };
-    await settle();
+    await settle(DUE);
     // The score is settled and paid whatever happened to the push.
     expect((await call<daily.DailyResult>(world, ana, 'GET', '/api/v1/daily/results/2027-01-19')).body.tickets.score).not.toBeNull();
+  });
+
+  it('leaves out that today is open for a player who has already played it', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    await playDay(ana, ALL);
+    await playDay(ben, ALL);
+    await turnOn(ana, device('ana'));
+    await turnOn(ben, device('ben'));
+    await settle();
+    // Ben is up early and plays the 20th before his push is due.
+    world.clock.now = DUE - 3600_000;
+    await playDay(ben, ALL);
+    await tell();
+    const body = (who: string): string | undefined => service.sent.find((s) => s.endpoint.endsWith(who))?.message.body;
+    expect(body('ana')).toMatch(/Today's game is open\.$/);
+    expect(body('ben')).toMatch(/yesterday\.$/);
+  });
+
+  it('starts tomorrow for a player who turns it on after their time has passed', async () => {
+    await bank(3);
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    await settle();
+    world.clock.now = DUE + 3600_000;
+    await playDay(ana, ALL);
+    await turnOn(ana);
+    await tell(DUE + 2 * 3600_000);
+    expect(service.sent).toEqual([]);
+    // The 20th's game ended at 10:30, so the 21st's push leaves at 10:00.
+    await settle(NIGHT_AFTER);
+    await tell(DUE + 24 * 3600_000);
+    expect(service.sent).toEqual([]);
+    await tell(DUE + 24.5 * 3600_000);
+    expect(service.sent.map((s) => s.message['title'])).toEqual([expect.stringMatching(/^Jan 20: /)]);
+  });
+
+  it('keeps quiet from one to nine in the morning', async () => {
+    await bank(3);
+    const owl = await signIn(world, 'owl');
+    const lark = await signIn(world, 'lark');
+    // 02:30 and 06:00 on the 19th, campus time: half an hour short of a day later is 02:00 and 05:30.
+    world.clock.now = Date.parse('2027-01-19T07:30:00.000Z');
+    await playDay(owl, ALL);
+    await turnOn(owl, device('owl'));
+    world.clock.now = Date.parse('2027-01-19T11:00:00.000Z');
+    await playDay(lark, ALL);
+    await turnOn(lark, device('lark'));
+    const who = (): string[] => service.sent.map((s) => s.endpoint.split('/').pop() as string);
+    await settle(Date.parse('2027-01-20T05:01:00.000Z')); // 00:01
+    expect(who()).toEqual([]);
+    await tell(Date.parse('2027-01-20T05:50:00.000Z')); // 00:50: the night owl, before the quiet hours
+    expect(who()).toEqual(['owl']);
+    for (const at of ['2027-01-20T07:00:00.000Z', '2027-01-20T10:30:00.000Z', '2027-01-20T13:59:00.000Z']) await tell(Date.parse(at));
+    expect(who()).toEqual(['owl']);
+    await tell(Date.parse('2027-01-20T14:00:00.000Z')); // 09:00
+    expect(who()).toEqual(['owl', 'lark']);
   });
 
   it('sends a load-test account nothing and counts it nowhere', async () => {
@@ -315,6 +386,7 @@ describe('the settle', () => {
     await turnOn(bot, device('bot'));
     expect((await call(world, bot, 'POST', '/api/v1/app/installed')).status).toBe(204);
     await settle();
+    await tell();
     expect(service.sent).toEqual([]);
     expect(await counter('push_on')).toBe(0);
     expect(await counter('installed')).toBe(0);
@@ -352,6 +424,7 @@ describe('signing out', () => {
     expect((await call(world, ana, 'POST', '/api/v1/auth/signout-all')).status).toBe(200);
     expect((await prisma.pushSubscription.findMany({ select: { endpoint: true } })).map((r) => r.endpoint)).toEqual([device('ben-phone').endpoint]);
     await settle();
+    await tell();
     expect(service.sent.map((s) => s.endpoint)).toEqual([device('ben-phone').endpoint]);
   });
 });

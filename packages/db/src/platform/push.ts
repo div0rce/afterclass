@@ -3,6 +3,16 @@
 import { Prisma } from '../generated/prisma/client.js';
 import type { Db } from './shared.js';
 
+/** A settled game whose player has push on and has not been told yet. */
+export interface PushDue {
+  readonly userId: string;
+  readonly score: number;
+  readonly finishedAt: Date;
+  readonly playedToday: boolean;
+  /** When the first of the player's browsers that still has push on turned it on. */
+  readonly onSince: Date;
+}
+
 export interface PushTarget {
   readonly id: string;
   readonly endpoint: string;
@@ -69,6 +79,22 @@ export function push(db: Db) {
     await db.pushSubscription.deleteMany({ where: { id } });
   }
 
+  /**
+   * The counted players of a settled campus day who have push on and have not had `today`'s push:
+   * who may still be told how `day` went. `playedToday`: they have already started today's game.
+   */
+  function untold(tenantId: string, day: string, today: string): Promise<PushDue[]> {
+    return db.$queryRaw<PushDue[]>`
+      SELECT r.user_id AS "userId", r.settled AS score, r.finished_at AS "finishedAt",
+        (SELECT min(s.created_at) FROM push_subscriptions s WHERE s.user_id = r.user_id) AS "onSince",
+        EXISTS (SELECT 1 FROM daily_runs t WHERE t.tenant_id = r.tenant_id AND t.day = ${today}::date AND t.user_id = r.user_id) AS "playedToday"
+      FROM daily_runs r JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
+      WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND r.settled IS NOT NULL AND r.finished_at IS NOT NULL
+        AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = r.user_id)
+        AND NOT EXISTS (SELECT 1 FROM push_sends p WHERE p.user_id = r.user_id AND p.day = ${today})
+      ORDER BY r.finished_at, r.id`;
+  }
+
   /** One browser leaves the account (its owner signed out there): its row goes, the others stay. */
   async function leave(userId: string, endpoint: string): Promise<number> {
     return (await db.pushSubscription.deleteMany({ where: { userId, endpoint } })).count;
@@ -79,5 +105,5 @@ export function push(db: Db) {
     return (await db.pushSend.deleteMany({ where: { createdAt: { lt: before } } })).count;
   }
 
-  return { subscribe, off, isOn, earned, targets, take, delivered, forget, leave, prune };
+  return { subscribe, off, isOn, earned, targets, take, delivered, forget, leave, untold, prune };
 }

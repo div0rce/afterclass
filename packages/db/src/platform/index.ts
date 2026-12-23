@@ -77,7 +77,7 @@ export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { ReleaseRecipient } from './releases.js';
-export type { PushTarget } from './push.js';
+export type { PushDue, PushTarget } from './push.js';
 export type { RpsChanges, RpsEntryRow, RpsMatchRow, RpsRepository, RpsTournamentRow } from './rps.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
 /** How a day's stored plays are scored: @quad/core `daily.settleDay`, passed to `daily.settle`. */

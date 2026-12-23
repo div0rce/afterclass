@@ -223,55 +223,53 @@ export function createDaily(platform: Platform) {
     return dayRow && run?.finishedAt ? result(run, dayRow) : null;
   }
 
-  /** One settled game whose player may be told, with the campus day the pass ran on. */
-  interface Settled {
-    readonly tenantId: string;
-    readonly campusDay: string;
-    readonly run: { readonly userId: string; readonly day: string; readonly score: number };
-  }
   /** Pushes leave this many at a time: a push service that does not answer holds up a few, not all. */
   const TELL_AT_ONCE = 8;
 
   /**
-   * The one push there is (docs/NOTIFICATIONS.md §14): a player who turned it on hears that last
-   * night's score settled, with the score and where it placed. Only for the day that just ended: a
-   * day settled late, after an outage, is old news and sends nothing. It runs after every campus is
-   * settled and paid, so nothing a push service does can hold up a payout. Never throws.
+   * The one push there is (docs/NOTIFICATIONS.md §14): a player who turned it on hears how
+   * yesterday's game settled, with the score and where it placed, at the time of day they played it
+   * (`sendAt`), never in the quiet hours. Only for the day that just ended: a day settled late, after
+   * an outage, is old news. It asks the database who is still untold on every pass, so nothing rides
+   * on the pass that settled or paid the day, and nothing a push service does can hold up a payout.
+   * Never throws.
    */
-  async function tellAll(settled: readonly Settled[]): Promise<void> {
+  async function tellDue(now: Date): Promise<void> {
     if (!platform.push.available) return;
-    const fresh = settled.filter((s) => s.run.day === core.addDays(s.campusDay, -1));
-    // A day's scores and field are read once, however many of its players are told.
-    type DayField = { readonly all: Awaited<ReturnType<typeof repo.daily.scores>>; readonly players: number | null | undefined };
-    const days = new Map<string, Promise<DayField>>();
-    const dayOf = (tenantId: string, day: string): Promise<DayField> => {
-      const key = `${tenantId} ${day}`;
-      const found = days.get(key) ?? Promise.all([repo.daily.scores(tenantId, day), repo.daily.openDay(tenantId, day, false)]).then(([all, dayRow]): DayField => ({ all, players: dayRow?.players }));
-      days.set(key, found);
-      return found;
-    };
-    const tell = async ({ tenantId, campusDay, run }: Settled): Promise<void> => {
+    for (const campus of listTenants()) {
+      if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
       try {
-        if (!(await repo.push.isOn(run.userId))) return;
-        // The same rank and field the result page shows.
-        const { all, players } = await dayOf(tenantId, run.day);
-        const top = all.some((r) => r.id === run.userId) ? rules.topPercent(1 + all.filter((r) => r.score > run.score).length, players ?? all.length) : undefined;
-        await platform.push.notify({
-          userId: run.userId,
-          tenantId,
-          day: campusDay,
-          kind: 'daily.settled',
-          message: pushRules.settledMessage({ dayLabel: dayLabel(run.day), score: run.score, topPercent: top, campus: campusName(tenantId) }),
+        const zone = campusZone(campus.id);
+        const campusDay = today(campus.id, now);
+        const day = core.addDays(campusDay, -1);
+        // A player who turned it on after their time had passed starts tomorrow: turning it on is not
+        // answered with a push about a score they have just been looking at.
+        const due = (await repo.push.untold(campus.id, day, campusDay)).filter((r) => {
+          const at = pushRules.sendAt(r.finishedAt, zone).getTime();
+          return at <= now.getTime() && r.onSince.getTime() <= at;
         });
+        if (due.length === 0) continue;
+        // The same rank and field the result page shows, read once for the day.
+        const [all, dayRow] = await Promise.all([repo.daily.scores(campus.id, day), repo.daily.openDay(campus.id, day, false)]);
+        const tell = async (run: (typeof due)[number]): Promise<void> => {
+          const top = rules.topPercent(1 + all.filter((r) => r.score > run.score).length, dayRow?.players ?? all.length);
+          await platform.push.notify({
+            userId: run.userId,
+            tenantId: campus.id,
+            day: campusDay,
+            kind: 'daily.settled',
+            message: pushRules.settledMessage({ dayLabel: dayLabel(day), score: run.score, topPercent: top, campus: campusName(campus.id), open: !run.playedToday, variant: core.daysBetween('2027-01-01', campusDay) }),
+          });
+        };
+        let next = 0;
+        const worker = async (): Promise<void> => {
+          while (next < due.length) await tell(due[next++] as (typeof due)[number]);
+        };
+        await Promise.all(Array.from({ length: Math.min(TELL_AT_ONCE, due.length) }, worker));
       } catch (err) {
-        platform.warn('telling a player their score settled failed', err);
+        platform.warn('telling players their score settled failed', err);
       }
-    };
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      while (next < fresh.length) await tell(fresh[next++] as Settled);
-    };
-    await Promise.all(Array.from({ length: Math.min(TELL_AT_ONCE, fresh.length) }, worker));
+    }
   }
 
   async function sweep(): Promise<void> {
@@ -279,9 +277,7 @@ export function createDaily(platform: Platform) {
     await platform.push.prune().catch((err: unknown) => platform.warn('pruning push sends failed', err));
     if (!dailyGameEnabled(DAILY_GAME)) return;
     const now = platform.now();
-    const settled: Settled[] = [];
-    // Whatever stops the pass part-way, the players already paid are still told: once a game is
-    // marked paid no later pass would come back to it.
+    // Whatever stops the settling or paying part-way, the players who are due are still told.
     try {
       for (const campus of listTenants()) {
         if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
@@ -297,11 +293,10 @@ export function createDaily(platform: Platform) {
             await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
           }
           await repo.daily.paid(run.runId, tickets);
-          if (run.counted) settled.push({ tenantId: campus.id, campusDay: today(campus.id, now), run });
         }
       }
     } finally {
-      await tellAll(settled);
+      await tellDue(now);
     }
   }
 

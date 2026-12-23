@@ -494,8 +494,8 @@ is unticked by default: nobody else gets anything, in the inbox or by email. Loa
 
 ## 14. Push to an installed app
 
-A player who added Afterclass to their Home Screen can be told one thing: that last night's daily
-score settled. Code: `packages/core/src/push/` (rules and words), `apps/api/src/platform/push/`
+A player who added Afterclass to their Home Screen can be told one thing: how yesterday's daily
+game settled, at the time of day they played it. Code: `packages/core/src/push/` (rules and words), `apps/api/src/platform/push/`
 (`service.ts`, `transport.ts`, `routes.ts`), `packages/db/src/platform/push.ts`, and in the web app
 `src/platform/app.tsx`, `app-install.ts` and `public/sw.js` (`FRONTEND.md` §9g).
 
@@ -505,9 +505,19 @@ score settled. Code: `packages/core/src/push/` (rules and words), `apps/api/src/
   and campus day) before anything leaves. A second caller on the same day, or a second pass at the
   same moment, finds the row taken and sends nothing. The cap is the database's, not a counter read
   and then written.
-- **One kind.** `daily.settled`: "Jan 5: 412" and "Your score settled. Top 12% at Rutgers.",
-  the same score, rank and field the result page shows (`DAILY.md` §3). It opens `/daily`. No other
-  code calls `notify`, and a new kind shares the same one-a-day row.
+- **One kind.** `daily.settled`: "Jan 5: 412" and "Your score settled. Top 12% at Rutgers. Today's
+  is open.", the same score, rank and field the result page shows (`DAILY.md` §3). The player's own
+  number leads. "Today's is open." is left out for a player who has already started today's game.
+  The words turn over three ways by the campus day (`settledMessage`), so no two days running read
+  the same; the numbers never change with the wording. It opens `/daily`. No other code calls
+  `notify`, and a new kind shares the same one-a-day row.
+- **At the player's own time.** The push leaves 23.5 hours after the player finished yesterday's
+  game (`sendAt`): the time of day they played, a little early. A day settles at midnight, so a
+  time before that waits for it.
+- **Quiet from 1 AM to 9 AM**, on the campus's clock. A time that falls in the first half of those
+  hours moves back to 12:50 AM; the rest moves on to 9 AM.
+- **Turning it on is not answered with a push.** A player who turns it on after their time has
+  passed hears nothing that day and starts the next.
 - **Asked only after a first result.** The page offers the ask on a finished daily game, under the
   score, with one line saying what it sends ("Tell me when my score settles.") and one saying how
   often ("One a day at most."). The browser's own permission prompt opens only on that tap. The
@@ -531,8 +541,9 @@ score settled. Code: `packages/core/src/push/` (rules and words), `apps/api/src/
 - A push is never promotional, so LiveOps breaks do not hold it, and it is not part of the texts
   holdout. It replaces no email and adds none.
 
-A day settles just after midnight on the campus's clock (`DAILY.md` §1), so that is when the push
-leaves. The phone's own Focus and sleep settings decide whether it makes a sound.
+Why that time: the hour a player played is the best evidence there is of an hour they can play, and
+a fixed hour suits nobody in particular. The phone's own Focus and sleep settings still decide
+whether it makes a sound.
 
 ### iPhone
 
@@ -550,10 +561,12 @@ the browser dropped the subscription, and its row is deleted. Any other failure 
 and how many devices, never an address or the words) and not retried: the day's row is already
 taken, so a retry could not send twice, and a late "your score settled" is worth less than none.
 
-Pushes never hold up money. The daily pass settles and pays every campus first, then tells the
-players of the day that just ended, eight at a time, each player's devices together. If the pass
-stops part-way, the players it had already paid are still told. A push service
-gets ten seconds to answer. A day's scores are read once for all of its players.
+Pushes never hold up money. The daily pass (every minute) settles and pays every campus first, then
+asks the database which players of the day that just ended have push on, have not had today's push
+and are due (`repo.push.untold`), and tells them eight at a time, each player's devices together.
+Nothing rides on the pass that settled the day: a pass that stops part-way, or a listener that was
+down at a player's time, is made up by the next one, while it is still the same campus day. A push
+service gets ten seconds to answer. A day's scores are read once for all of its players.
 
 A subscription's endpoint is an address the browser gives us, and the server posts to it, so it is
 checked when stored and again when sent (`endpointProblem`): `https`, no port, and a host that is

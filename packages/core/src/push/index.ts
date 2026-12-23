@@ -51,10 +51,58 @@ export interface PushMessage {
 export const ASK_LINE = 'Tell me when my score settles.';
 export const ASK_DETAIL = 'One a day at most.';
 
-/** The push for a settled day: the score and where it placed, the real numbers (ADR-0015). */
-export function settledMessage(result: { readonly dayLabel: string; readonly score: number; readonly topPercent?: number | undefined; readonly campus: string }): PushMessage {
-  const placed = result.topPercent !== undefined && result.campus ? ` Top ${result.topPercent}% at ${result.campus}.` : '';
-  return { title: `${result.dayLabel}: ${result.score}`, body: `Your score settled.${placed}`, path: '/daily', tag: 'daily-settled' };
+/**
+ * The push for a settled day: the score and where it placed, the real numbers (ADR-0015), then, when
+ * the player has not played yet today, that today's game is open. The words turn over by `variant`
+ * (the campus day's number), so no player reads the same line two days running.
+ */
+export function settledMessage(result: { readonly dayLabel: string; readonly score: number; readonly topPercent?: number | undefined; readonly campus: string; readonly open?: boolean; readonly variant?: number }): PushMessage {
+  const placed = result.topPercent !== undefined && result.campus ? `Top ${result.topPercent}% at ${result.campus}` : '';
+  const turn = (((result.variant ?? 0) % 3) + 3) % 3;
+  const lead = [
+    placed ? `Your score settled. ${placed}.` : 'Your score settled.',
+    placed ? `${placed} yesterday.` : "Yesterday's score is in.",
+    placed ? `Final score. ${placed}.` : 'Your final score is in.',
+  ][turn] as string;
+  const next = result.open ? ` ${["Today's is open.", "Today's game is open.", "Today's is waiting."][turn] as string}` : '';
+  return { title: `${result.dayLabel}: ${result.score}`, body: `${lead}${next}`, path: '/daily', tag: 'daily-settled' };
+}
+
+// ---- When it is sent -----------------------------------------------------------------------------
+
+/** A push follows a game by this long: the same time of day, a little early. */
+export const SEND_AFTER_MS = 23.5 * 3600_000;
+/** Nobody is pushed from 1 AM to 9 AM on the campus clock. */
+export const QUIET_FROM_MINUTE = 60;
+export const QUIET_UNTIL_MINUTE = 9 * 60;
+/** A time in the first half of the quiet hours moves back to here (12:50 AM); the rest moves on to 9 AM. */
+const QUIET_SPLIT_MINUTE = 5 * 60;
+const BEFORE_QUIET_MINUTE = 50;
+
+const clocks = new Map<string, Intl.DateTimeFormat>();
+/** Minutes since midnight at `at` on a clock in `timeZone`. */
+function minuteOfDay(at: Date, timeZone: string): number {
+  let f = clocks.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    clocks.set(timeZone, f);
+  }
+  const [hour, minute] = f.format(at).split(':').map(Number) as [number, number];
+  return hour * 60 + minute;
+}
+
+/**
+ * When a player who finished a game at `finishedAt` is told how it settled: the time of day they
+ * played, the next day, on the reasoning that when they played is when they can play. A time in the
+ * quiet hours moves to the nearer edge of them. The day settles at midnight, so a time before that
+ * simply waits for it: the caller sends nothing for a day that has not settled.
+ */
+export function sendAt(finishedAt: Date, timeZone: string): Date {
+  const due = finishedAt.getTime() + SEND_AFTER_MS;
+  const minute = minuteOfDay(new Date(due), timeZone);
+  if (minute < QUIET_FROM_MINUTE || minute >= QUIET_UNTIL_MINUTE) return new Date(due);
+  const to = minute < QUIET_SPLIT_MINUTE ? BEFORE_QUIET_MINUTE : QUIET_UNTIL_MINUTE;
+  return new Date(due + (to - minute) * 60_000);
 }
 
 /** The message as the worker receives it. Bounded so the encrypted body always fits one push record. */

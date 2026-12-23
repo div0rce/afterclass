@@ -65,6 +65,52 @@ describe('the push for a settled day', () => {
     expect(push.settledMessage({ dayLabel: 'Jan 19', score: 5, topPercent: 50, campus: '' }).body).toBe('Your score settled.');
   });
 
+  it("adds that today's is open only when it is still to play", () => {
+    expect(push.settledMessage({ dayLabel: 'Jan 19', score: 412, topPercent: 8, campus: 'Rutgers', open: true }).body).toBe("Your score settled. Top 8% at Rutgers. Today's is open.");
+    expect(push.settledMessage({ dayLabel: 'Jan 19', score: 412, campus: 'Rutgers', open: true }).body).toBe("Your score settled. Today's is open.");
+    expect(push.settledMessage({ dayLabel: 'Jan 19', score: 412, topPercent: 8, campus: 'Rutgers', open: false }).body).not.toContain('open');
+  });
+
+  it('never reads the same two days running, and always says the same numbers', () => {
+    const on = (variant: number, topPercent?: number) => push.settledMessage({ dayLabel: 'Jan 19', score: 412, topPercent, campus: 'Rutgers', open: true, variant });
+    for (let day = -4; day < 12; day++) {
+      expect(on(day).body).not.toBe(on(day + 1).body);
+      expect(on(day, 8).body).not.toBe(on(day + 1, 8).body);
+      expect(on(day, 8).title).toBe('Jan 19: 412');
+      expect(on(day, 8).body).toContain('Top 8% at Rutgers');
+      expect(on(day).body).toMatch(/^[A-Z].*Today's .*\.$/);
+    }
+    expect(on(3).body).toBe(on(0).body);
+  });
+});
+
+describe('when it is sent', () => {
+  const zone = 'America/New_York';
+  const at = (finished: string): string => push.sendAt(new Date(finished), zone).toISOString();
+
+  it('is the time of day they played, half an hour early', () => {
+    expect(at('2027-01-19T15:00:00.000Z')).toBe('2027-01-20T14:30:00.000Z'); // 10:00 → 09:30
+    expect(at('2027-01-20T02:00:00.000Z')).toBe('2027-01-21T01:30:00.000Z'); // 21:00 → 20:30
+    expect(at('2027-01-19T05:20:00.000Z')).toBe('2027-01-20T04:50:00.000Z'); // 00:20 → 23:50
+  });
+
+  it('moves out of the quiet hours to the nearer edge', () => {
+    expect(at('2027-01-19T06:30:00.000Z')).toBe('2027-01-20T05:50:00.000Z'); // 01:30 → 01:00 → 00:50
+    expect(at('2027-01-19T06:29:00.000Z')).toBe('2027-01-20T05:59:00.000Z'); // 01:29 → 00:59, not quiet
+    expect(at('2027-01-19T07:30:00.000Z')).toBe('2027-01-20T05:50:00.000Z'); // 02:30 → 02:00 → 00:50
+    expect(at('2027-01-19T10:29:00.000Z')).toBe('2027-01-20T05:50:00.000Z'); // 05:29 → 04:59 → 00:50
+    expect(at('2027-01-19T10:30:00.000Z')).toBe('2027-01-20T14:00:00.000Z'); // 05:30 → 05:00 → 09:00
+    expect(at('2027-01-19T14:29:00.000Z')).toBe('2027-01-20T14:00:00.000Z'); // 09:29 → 08:59 → 09:00
+    expect(at('2027-01-19T14:30:00.000Z')).toBe('2027-01-20T14:00:00.000Z'); // 09:30 → 09:00
+  });
+
+  it('goes by the campus clock, whatever the season', () => {
+    expect(push.sendAt(new Date('2027-07-19T06:30:00.000Z'), zone).toISOString()).toBe('2027-07-20T04:50:00.000Z'); // 02:30 EDT → 00:50
+    expect(push.sendAt(new Date('2027-07-19T06:30:00.000Z'), 'America/Los_Angeles').toISOString()).toBe('2027-07-20T06:00:00.000Z'); // 23:30 → 23:00
+  });
+});
+
+describe('what the worker gets', () => {
   it('is sent as bounded JSON the worker can read', () => {
     const sent = JSON.parse(push.payloadOf({ title: 't'.repeat(500), body: 'b'.repeat(500), path: '/daily', tag: 'daily-settled' })) as Record<string, string>;
     expect(sent['title']).toHaveLength(80);
