@@ -339,7 +339,23 @@ describe('billing a shop', () => {
     expect((await desk(dean)).body.invoices[0]).toMatchObject({ status: 'open' });
   });
 
-  it('an invoice marked uncollectible keeps its placement until it is voided, so a late payment still counts', async () => {
+  it('an invoice marked uncollectible and then paid late starts its placement', async () => {
+    const { sponsorId, placementId } = await invoiced();
+    await threeCards();
+    const made = await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' });
+    const stripeId = [...stripe.invoices.keys()][0] as string;
+    const old = stripe.invoices.get(stripeId);
+    if (!old) throw new Error('no invoice at Stripe');
+    stripe.invoices.set(stripeId, { ...old, status: 'uncollectible' });
+    expect(await deliver('invoice.marked_uncollectible', { id: stripeId, object: 'invoice', metadata: { sponsor_invoice_id: made.body.invoice.id } })).toBe(200);
+    expect((await catchUp(ana)).body.sponsored).toBeUndefined();
+    stripe.pay(stripeId, new Date(world.clock.now));
+    expect(await paidEvent(stripeId, made.body.invoice.id)).toBe(200);
+    expect((await desk(dean)).body.placements.find((p) => p.id === placementId)).toMatchObject({ state: 'live', invoice: { status: 'paid' } });
+    expect((await catchUp(ana)).body.sponsored).toMatchObject({ sponsor: 'Hansel n Griddle' });
+  });
+
+  it('an invoice marked uncollectible keeps its placement until it is voided', async () => {
     const { sponsorId, placementId } = await invoiced();
     const made = await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' });
     const stripeId = [...stripe.invoices.keys()][0] as string;
