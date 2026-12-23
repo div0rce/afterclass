@@ -161,6 +161,8 @@ describe('visiting', () => {
     expect(seen.myStamp).toBeNull();
     // A visitor gets what stands in the room, not the owner's locker.
     expect(seen.items.map((i) => i.id).sort()).toEqual(STARTER.place.map((p) => p.itemId).sort());
+    // And not when or how the owner got any of it.
+    for (const piece of seen.items) expect(Object.keys(piece).sort(), piece.id).toEqual(['art', 'h', 'id', 'kind', 'name', 'rarity', 'w']);
   });
 
   it('follows the owner\'s setting: campus opens it, nobody shuts it, and junk is refused', async () => {
@@ -256,6 +258,19 @@ describe('stamps', () => {
     expect(await counter('stamped')).toBe(1);
     expect((await call(world, ana, 'DELETE', '/api/v1/room/stamps/ben')).status).toBe(204);
     expect((await mine(ana)).body.stamps).toEqual([]);
+  });
+
+  it('tells a visitor their own stamp however full the wall is', async () => {
+    await mine(ana);
+    await entry(ana, 'campus');
+    const crowd = Array.from({ length: 125 }, (_, i) => ({ id: `crowd_${i}`, email: `crowd_${i}@rutgers.edu`, status: 'active' }));
+    await prisma.user.createMany({ data: crowd });
+    const home = await prisma.room.findFirstOrThrow({ where: { userId: ana.userId } });
+    await prisma.roomStamp.createMany({ data: crowd.map((u, i) => ({ roomId: home.id, visitorUserId: u.id, stamp: 'star', at: new Date(Date.parse(NOW) - (200 - i) * 60_000) })) });
+    expect((await stamp(cara, 'ana', 'heart')).status).toBe(201);
+    const seen = (await visit(cara, 'ana')).body as room.RoomView;
+    expect(seen.stamps.length).toBeLessThanOrEqual(120);
+    expect(seen.myStamp).toBe('heart');
   });
 
   it('hides a stamp from a viewer who has a block with whoever left it', async () => {

@@ -47,7 +47,11 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     }
   }
 
-  async function items(tenantId: string, held: readonly RoomHolding[]): Promise<rules.RoomItem[]> {
+  /** The pieces as the page gets them. Only the owner is told when and how each was got (ROOM §3): a drop's day and place say where they were. */
+  async function items(tenantId: string, held: readonly RoomHolding[], withHistory: boolean): Promise<rules.RoomItem[]> {
+    if (!withHistory) {
+      return held.map((h) => ({ id: h.id, kind: h.kind as art.ItemKind, name: h.name, rarity: h.rarity, art: h.art as art.ItemArt, ...rules.footprint(h.art as art.ItemArt) }));
+    }
     const zone = campusZone(tenantId);
     const dropIds = held.flatMap((h) => (h.refId?.startsWith('drop:') ? [h.refId.slice(5)] : []));
     const drops = await repo.rooms.dropsNamed(dropIds);
@@ -93,7 +97,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const card = cards.get(s.visitorUserId);
       return card && !hidden.has(s.visitorUserId) ? [{ stamp: s.stamp as rules.StampId, day: contracts.localDay(s.at, zone), by: toCard(card) }] : [];
     });
-    const myStamp = stampRows.find((s) => s.visitorUserId === viewer.userId)?.stamp;
+    const myStamp = mine ? null : await repo.rooms.stampBy(room.id, viewer.userId);
     return {
       owner: toCard(owner),
       mine,
@@ -103,7 +107,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       floor: pattern(room.floorItemId, 'floor'),
       wallpaper: pattern(room.wallpaperItemId, 'wallpaper'),
       standing: asStanding(standing),
-      items: await items(room.tenantId, held),
+      items: await items(room.tenantId, held, mine),
       stamps: shownStamps,
       ...(mine ? {} : { myStamp: rules.isStamp(myStamp) ? myStamp : null }),
       ...(mine

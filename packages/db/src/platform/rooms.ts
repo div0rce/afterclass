@@ -145,6 +145,9 @@ export function rooms(db: Db) {
   async function place(input: { roomId: string; userId: string; itemId: string; spot: rules.Spot | 'auto' }): Promise<{ kind: 'ok'; spot: rules.Spot; moved: boolean } | { kind: 'not_owned' | 'listed' | 'full' | rules.SpotProblem }> {
     return db.$transaction(async (tx) => {
       await lock(tx, input.userId);
+      // A listing takes the item row for update before it removes the placement (market.ts), so holding
+      // it shared here means a listing and a placement of the same piece cannot pass each other.
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${input.itemId} FOR SHARE`;
       const owned = await tx.inventoryItem.findUnique({ where: { userId_itemId: { userId: input.userId, itemId: input.itemId } }, select: { item: { select: ITEM } } });
       if (!owned || owned.item.status === 'removed') return { kind: 'not_owned' as const };
       if ((await tx.marketListing.count({ where: { sellerId: input.userId, itemId: input.itemId, status: { in: ['open', 'frozen'] } } })) > 0) return { kind: 'listed' as const };
@@ -258,6 +261,10 @@ export function rooms(db: Db) {
   const stamps = (roomId: string, limit: number): Promise<{ visitorUserId: string; stamp: string; at: Date }[]> =>
     db.roomStamp.findMany({ where: { roomId }, orderBy: [{ at: 'asc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, stamp: true, at: true } });
 
+  /** The stamp one visitor left on a room, or null. Asked apart from the wall, which shows only so many. */
+  const stampBy = async (roomId: string, visitorUserId: string): Promise<string | null> =>
+    (await db.roomStamp.findUnique({ where: { roomId_visitorUserId: { roomId, visitorUserId } }, select: { stamp: true } }))?.stamp ?? null;
+
   /** The owner takes a visitor's stamp down. False when there was none. */
   async function removeStamp(roomId: string, visitorUserId: string): Promise<boolean> {
     return (await db.roomStamp.deleteMany({ where: { roomId, visitorUserId } })).count === 1;
@@ -270,7 +277,7 @@ export function rooms(db: Db) {
     return new Map(rows.map((r) => [r.id, { name: r.name, place: r.place }]));
   }
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, removeStamp, dropsNamed };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, dropsNamed };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;

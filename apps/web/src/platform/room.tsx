@@ -21,6 +21,7 @@ const HOW: Readonly<Record<rules.How, string>> = { purchase: 'From the shop', re
 
 /** Where a piece came from, in one line: the day, and the drop, shop or game behind it. */
 export function historyLine(item: Pick<rules.RoomItem, 'got' | 'how' | 'from'>): string {
+  if (!item.got || !item.how) return ''; // someone else's piece: its history is theirs
   const how = item.how === 'drop' && item.from ? `${item.from.name}, ${item.from.place}` : HOW[item.how];
   return `${day(item.got)} · ${how}`;
 }
@@ -341,7 +342,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
               <span className="rm-card-art">
                 <ItemArt art={shown.art} />
               </span>
-              <p className="rm-small">{historyLine(shown)}</p>
+              {view.mine ? <p className="rm-small">{historyLine(shown)}</p> : null}
               {view.mine && standing.has(shown.id) ? (
                 <span className="rm-card-keys">
                   {shown.kind === 'collectible' ? null : (
@@ -545,7 +546,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
                       </span>
                       <span>
                         <strong>{pin.name}</strong>
-                        <span className="rm-small">{view.mine ? historyLine(pin) : day(pin.got)}</span>
+                        {view.mine ? <span className="rm-small">{historyLine(pin)}</span> : null}
                       </span>
                       {view.mine ? (
                         <button

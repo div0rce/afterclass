@@ -206,9 +206,9 @@ export interface RoomItem {
   /** Its size in tiles. */
   readonly w: number;
   readonly h: number;
-  /** The campus day it was got, `YYYY-MM-DD`. */
-  readonly got: string;
-  readonly how: How;
+  /** The campus day it was got, `YYYY-MM-DD`. Sent to the owner only, as are `how` and `from`. */
+  readonly got?: string;
+  readonly how?: How;
   /** For a drop: its name and where it was. */
   readonly from?: { readonly name: string; readonly place: string };
 }
