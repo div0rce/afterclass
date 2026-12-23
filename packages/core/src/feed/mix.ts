@@ -47,6 +47,8 @@ export const FATIGUE = 0.7;
 export const LESS_DAYS = 14;
 export const LESS_FACTOR = 0.5;
 export const LESS_SHOWINGS = 2;
+/** Quick matches the pick may place in one campus day; past that a match only fills a slot nothing else can take. */
+export const MATCH_A_DAY = 3;
 /** A pixel card takes at most one slot in this many. */
 export const PIXEL_EVERY = 10;
 /** Rows of what a player was shown are deleted after this many days (docs/PRIVACY.md §5). */
@@ -193,6 +195,7 @@ export function allowedKinds(candidates: readonly Candidate[], before: MixInput[
     if (c.kind === last) return false; // never two of a kind together
     if (lastN(before, 5).filter((b) => b.kind === c.kind).length >= 2) return false; // at most two in any six
     if (c.kind === 'pixel' && lastN(before, PIXEL_EVERY - 1).some((b) => b.kind === 'pixel')) return false;
+    if (c.kind === 'match' && before.filter((b) => b.kind === 'match').length >= MATCH_A_DAY) return false; // three a day, then only as the filler
     return true;
   });
   // The quick match is the filler: when the rules leave nothing else, it takes the slot, so the

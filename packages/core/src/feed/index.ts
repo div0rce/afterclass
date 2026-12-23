@@ -17,7 +17,7 @@ export const CLOSENESS = { you: 4, friend: 3, crew: 2, campus: 1 } as const;
 export type Closeness = keyof typeof CLOSENESS;
 
 /** How much a kind of news counts against another of the same age and closeness. */
-export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps': 1, 'daily.finished': 0.7, 'drop.claimed': 0.7, 'quick.won': 0.4 };
+export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps': 1, 'drop.claimed': 0.7, 'daily.finished': 0.5, 'quick.won': 0.5 };
 
 /** News loses half its weight every this many hours. */
 export const HALF_LIFE_HOURS = 12;
@@ -165,6 +165,25 @@ export interface SettledCard {
   readonly players: number;
   readonly rank: number | null;
   readonly topPercent: number | null;
+  /** The reader's scored answer the fewest counted players gave, and how many gave it (the reader among them). */
+  readonly rare: { readonly answer: string; readonly count: number } | null;
+  /** Friends who played that day, and how many of them the reader outscored. Null when none played. */
+  readonly friends: { readonly beat: number; readonly of: number } | null;
+}
+
+/** The rarest of a settled game's scored answers: the fewest players, then the earliest prompt. */
+export function rarestAnswer(answers: ReadonlyArray<{ readonly answer: string | null; readonly points: number; readonly count?: number }>): { answer: string; count: number } | null {
+  let best: { answer: string; count: number } | null = null;
+  for (const a of answers) {
+    if (a.answer === null || a.points <= 0 || a.count === undefined || a.count < 1) continue;
+    if (best === null || a.count < best.count) best = { answer: a.answer, count: a.count };
+  }
+  return best;
+}
+
+/** How many of some friends' scores a score beats. Null when no friend played. */
+export function friendsBeaten(score: number, friends: readonly number[]): { beat: number; of: number } | null {
+  return friends.length === 0 ? null : { beat: friends.filter((f) => f < score).length, of: friends.length };
 }
 
 /** Answers a "what the campus said" card shows before it says how many more there were. */
@@ -240,11 +259,160 @@ export interface QuickCard extends CardBase {
   readonly you: { readonly won: number; readonly lost: number } | null;
 }
 
+/** "12 of your pixels were painted over." Counts only: nobody who painted is named or sent. */
+export interface TerritoryCard {
+  readonly id: string;
+  readonly kind: 'territory';
+  /** The reader's cells on the current canvas another player has painted over since they last caught up. */
+  readonly cells: number;
+  /** Different players who painted them. */
+  readonly painters: number;
+  /** The part of the canvas most of them are in. */
+  readonly where: CanvasPart;
+}
+
+export const CANVAS_PARTS = ['top-left', 'top', 'top-right', 'left', 'middle', 'right', 'bottom-left', 'bottom', 'bottom-right'] as const;
+export type CanvasPart = (typeof CANVAS_PARTS)[number];
+
+/** The ninth of a canvas the middle of some cells falls in. */
+export function canvasPart(cells: ReadonlyArray<{ readonly x: number; readonly y: number }>, width: number, height: number): CanvasPart {
+  if (cells.length === 0 || width <= 0 || height <= 0) return 'middle';
+  const third = (sum: number, size: number): number => Math.min(2, Math.max(0, Math.floor(((sum / cells.length + 0.5) / size) * 3)));
+  return CANVAS_PARTS[third(cells.reduce((a, c) => a + c.y, 0), height) * 3 + third(cells.reduce((a, c) => a + c.x, 0), width)] ?? 'middle';
+}
+
+/** How many frames a result's timelapse has, start to finish. */
+export const TIMELAPSE_FRAMES = 12;
+/** A timelapse frame is at most this many cells a side; a bigger canvas is sampled down by a whole step. */
+export const TIMELAPSE_SIDE = 128;
+
+/**
+ * A finished week of Quad as a short film: the canvas at evenly spaced moments of its own event log.
+ * A frame is base64 of one byte for each cell, row by row: an index into `palette`, where 0 is empty.
+ */
+export interface TimelapseResponse {
+  readonly term: string;
+  readonly width: number;
+  readonly height: number;
+  readonly palette: readonly string[];
+  readonly frames: readonly string[];
+}
+
+/** The moments of a log from `from` to `to` a timelapse shows: `n` of them, evenly spaced, ending on the last. */
+export function timelapseSeqs(from: number, to: number, n: number = TIMELAPSE_FRAMES): number[] {
+  if (to <= from || n <= 1) return [to];
+  // A short log is shown whole, one placement a frame.
+  if (to - from + 1 <= n) return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  return Array.from({ length: n }, (_, i) => Math.round(from + ((to - from) * (i + 1)) / n));
+}
+
+/** "You were right. We added it." An answer the reader typed that was not on the list and was added before the day settled. */
+export interface AddedCard {
+  readonly id: string;
+  readonly kind: 'added';
+  readonly day: string;
+  readonly yesterday: boolean;
+  readonly prompt: string;
+  readonly answer: string;
+  readonly points: number;
+}
+
+/** "You and @sam both said Livi." Players who gave the reader's answer to a settled day's opinion prompt. */
+export interface SharedCard {
+  readonly id: string;
+  readonly kind: 'shared';
+  readonly day: string;
+  readonly yesterday: boolean;
+  readonly answer: string;
+  /** Up to three of them who may be named, the nearest to the reader first. */
+  readonly people: readonly PlayerCard[];
+  /** Every counted player who gave it, the reader left out. */
+  readonly count: number;
+}
+
+/** The Friday result: a week of Quad that has been archived, with its real totals. */
+export interface ResultCard {
+  readonly id: string;
+  readonly kind: 'result';
+  readonly game: 'quad';
+  readonly term: string;
+  readonly placements: number;
+  readonly players: number;
+  /** The player who placed the most, when they may be named. */
+  readonly top: { readonly player: PlayerCard; readonly placed: number } | null;
+  readonly at: string;
+}
+
+/** An event at the campus that starts inside the next week. */
+export interface EventCard {
+  readonly id: string;
+  readonly kind: 'event';
+  readonly slug: string;
+  readonly title: string;
+  readonly startsAt: string;
+  /** Entering is open now. */
+  readonly open: boolean;
+}
+
+/** "Your crew is 2nd this week." The reader's guild on this week's real scores. */
+export interface StandingCard {
+  readonly id: string;
+  readonly kind: 'standing';
+  /** The game whose scores rank the guilds this week. */
+  readonly gameId: string;
+  readonly guild: GuildSummary;
+  readonly rank: number;
+  /** Guilds with a score this week. */
+  readonly of: number;
+}
+
+/** A line from the staff desk, shown to the whole campus while its window is open. */
+export interface NoteCard {
+  readonly id: string;
+  readonly kind: 'note';
+  readonly line: string;
+  /** A page of the site to open, or null. */
+  readonly href: string | null;
+  readonly at: string;
+}
+
+/** The longest line a staff note may be, and the notes one catch-up shows. */
+export const NOTE_MAX = 80;
+export const NOTES_SHOWN = 1;
+
+/** A staff note as the desk sees it. */
+export interface NoteRow {
+  readonly id: string;
+  readonly line: string;
+  readonly href: string | null;
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly endedAt: string | null;
+}
+
+/** POST /api/v1/staff/feed/notes */
+export interface NoteDraft {
+  readonly line: string;
+  readonly href?: string | null;
+  readonly startsAt?: string;
+  readonly endsAt: string;
+}
+
 /** A card of news: something that happened, by handle. */
 export type NewsCard = DailyCard | DropCard | KnockoutCard | QuickCard;
 /** The reader's own game and the campus's answers: drawn from the daily game's settled rows, not from events. */
 export type DailyNewsCard = SettledCard | SaidCard;
-export type FeedCard = TodayCard | DailyNewsCard | NewsCard;
+/** What happened to the reader, drawn from stored rows: it comes straight after Today. */
+export type YoursCard = SettledCard | AddedCard | TerritoryCard | SharedCard | StandingCard;
+/** What the whole campus is told, drawn from stored rows: it comes before the news. */
+export type CampusCard = SaidCard | ResultCard | EventCard | NoteCard;
+export type StoredCard = YoursCard | CampusCard;
+export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'shared', 'standing'];
+export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'event', 'note'];
+export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
+/** The news the catch-up always keeps room for, however many stored cards there are. */
+export const NEWS_FLOOR = 3;
+export type FeedCard = TodayCard | StoredCard | NewsCard;
 
 /** GET /api/v1/feed */
 export interface FeedResponse {
@@ -313,7 +481,13 @@ export interface SaidMixCard extends MixBase {
   readonly said: SaidCard;
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | MatchMixCard | SaidMixCard;
+/** An event coming up. It shares the crew card's place in the mix ("crew or event"): its counts, its worth and its once in three days. */
+export interface EventMixCard extends MixBase {
+  readonly kind: 'event';
+  readonly event: EventCard;
+}
+
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {

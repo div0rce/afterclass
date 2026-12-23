@@ -90,6 +90,10 @@ stretches (from, to, phase) with what LiveOps does on each, the current one mark
 `@quad/config` directly, the same data and rules the API uses, so it cannot disagree with what players
 see. Code: `apps/web/src/platform/desk-liveops.tsx`.
 
+The same room holds **feed notes** (`FEED.md` §3a): an admin writes one line for every player on their
+campus, with an optional page to open and how long it shows, and can take it down. Every staff role
+sees the list; only an admin writes. Code: `apps/web/src/platform/desk-notes.tsx`.
+
 ## 5. Tests
 
 - `packages/config/src/liveops.test.ts`: the data is ordered and nested; phase lookup at every kind of

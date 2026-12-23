@@ -163,6 +163,29 @@ html:has(.fd) body {
   filter: drop-shadow(calc(6 * var(--u)) calc(6 * var(--u)) 0 var(--ink));
 }
 
+.fd-frame {
+  position: absolute;
+  bottom: calc(44 * var(--u));
+  left: calc(50% - 104 * var(--u));
+  display: block;
+  width: calc(208 * var(--u));
+  height: calc(208 * var(--u));
+  padding: calc(8 * var(--u));
+  border-radius: calc(16 * var(--u));
+  background: var(--ink);
+  box-shadow: calc(8 * var(--u)) calc(8 * var(--u)) 0 rgb(11 13 28 / 35%);
+}
+
+.fd-film {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(8 * var(--u));
+  background: #1e2456;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
 .fd-emblem {
   position: absolute;
   inset: auto 0 32px;

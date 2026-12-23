@@ -63,6 +63,7 @@ import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
+import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
 import { makeQuickRoutes, sweepQuick } from './platform/quick.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
@@ -320,6 +321,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeDropsRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame));
     await app.register(makeFeedMixRoutes(platform));
+    await app.register(makeFeedNoteRoutes(platform));
+    await app.register(makeTimelapseRoutes(platform));
     await app.register(makeQuickRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
