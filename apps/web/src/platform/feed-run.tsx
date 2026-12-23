@@ -6,7 +6,7 @@
 // The reel moves on by itself a moment after a card is played, unless the reader has turned that off.
 import './feed-fx.css';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { feel, pref, setPref, usePref } from './feed-juice';
+import { feel, pref, setPref, useCalm, usePref } from './feed-juice';
 import { Sprite } from './pixels';
 
 /** The marks a run is counted toward. Past the last, every tenth. */
@@ -69,7 +69,8 @@ export function ReelRun({ reel, turn, children }: { readonly reel: RefObject<HTM
 /** The run, pinned over the reel: the number and a pip for each step to the next mark. Nothing at zero. */
 export function RunBadge(): ReactElement | null {
   const { run } = useReelRun();
-  if (run === 0) return null;
+  const calm = useCalm();
+  if (run === 0 || calm) return null;
   const from = lastMark(run);
   const to = nextMark(run);
   return (

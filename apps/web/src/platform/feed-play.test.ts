@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CALL_WORD, CLOSE, callLine, callOutcome } from './feed-call';
 import { AUTO_MS, MARKS, isMark, lastMark, nextMark } from './feed-run';
 import { MIX_ROOM } from './feed-mix';
-import { pref, setPref } from './feed-juice';
+import { isCalm, pref, prefDefault, setCalm, setPref } from './feed-juice';
 
 const card = (a: number, b: number) => ({ sides: [{ id: 'a', answer: 'Pizza', count: a }, { id: 'b', answer: 'Wings', count: b }] as const });
 
@@ -69,5 +69,20 @@ describe('feed: the reel\'s switches', () => {
     expect(pref('sound')).toBe(true);
     setPref('auto', true);
     expect(pref('auto')).toBe(true);
+  });
+});
+
+describe('feed: the calm reel', () => {
+  it('turns "Next card by itself" off until the reader turns it on, and leaves sound alone', () => {
+    expect(isCalm()).toBe(false);
+    expect(prefDefault('auto')).toBe(true);
+    setCalm(true);
+    expect(isCalm()).toBe(true);
+    expect(prefDefault('auto')).toBe(false);
+    expect(prefDefault('sound')).toBe(true);
+    // The test above left a choice of "on" for this visit: a choice wins over the default.
+    expect(pref('auto')).toBe(true);
+    setCalm(false);
+    expect(prefDefault('auto')).toBe(true);
   });
 });

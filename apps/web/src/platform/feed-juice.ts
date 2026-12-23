@@ -14,13 +14,28 @@ const listeners = new Set<() => void>();
 /** What the reader last chose this visit, for a browser that keeps nothing: the switch still works until the page is closed. */
 const chosen = new Map<Pref, boolean>();
 
+/**
+ * The calm reel (docs/FEED.md §7.13), for a player who said they are under 18: the next card does not
+ * come by itself unless they turn it on, and no run is counted. Set by the feed page once it knows who reads.
+ */
+let calm = false;
+export function setCalm(on: boolean): void {
+  if (calm === on) return;
+  calm = on;
+  listeners.forEach((f) => f());
+}
+export const isCalm = (): boolean => calm;
+/** What a switch is before the reader has touched it: on, except "Next card by itself" on the calm reel. */
+export const prefDefault = (name: Pref): boolean => !(calm && name === 'auto');
+
 export function pref(name: Pref): boolean {
   const here = chosen.get(name);
   if (here !== undefined) return here;
   try {
-    return window.localStorage.getItem(KEY(name)) !== 'off';
+    const kept = window.localStorage.getItem(KEY(name));
+    return kept === 'on' ? true : kept === 'off' ? false : prefDefault(name);
   } catch {
-    return true;
+    return prefDefault(name);
   }
 }
 
@@ -40,6 +55,11 @@ const subscribe = (f: () => void): (() => void) => {
 };
 
 /** One switch as it stands. On the server, and until the page is read on the device, it is on. */
+/** Whether this is the calm reel, as it stands. */
+export function useCalm(): boolean {
+  return useSyncExternalStore(subscribe, isCalm, () => false);
+}
+
 export function usePref(name: Pref): boolean {
   return useSyncExternalStore(subscribe, () => pref(name), () => true);
 }

@@ -15,7 +15,7 @@ import { campusOf } from './daily';
 import { COVERS } from './covers';
 import { DropScene, FinishedScene, JoinScene, KnockoutScene, QuietScene, TodayScene, WonScene } from './feed-art';
 import { Card, NIGHT, ReportPlayer } from './feed-card';
-import { play } from './feed-juice';
+import { play, setCalm } from './feed-juice';
 import { Mix, type NewsFrame } from './feed-mix';
 import { ReelRun, RunBadge } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
@@ -508,6 +508,9 @@ function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly t
 
 export function FeedRoom({ quadUrl = null, week = null }: { /** Where Quad is played, when it is open. */ readonly quadUrl?: string | null; /** This week's game, when one can be played now. */ readonly week?: WeekGame | null }): ReactElement {
   const { player } = usePlayer();
+  // A player who said they are under 18 reads the calm reel. Never asked is not an answer.
+  const minor = player?.details.age === 'minor';
+  useEffect(() => setCalm(minor), [minor]);
   const campus = campusOf(useSearchParams().toString());
   const { ref, turn, at } = useReel();
   const { report, dialog } = useReport();
