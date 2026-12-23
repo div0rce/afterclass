@@ -37,7 +37,7 @@ export function quick(db: Db) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`quick:${userId}`}))`;
       const before = await tx.quickPlay.count({ where: { userId, day } });
       if (before >= input.perDay) return null;
-      // The newest hand of each other player: real, active, named, not hidden, no block either way,
+      // The newest hand of each other player: real, active, named, not hidden, not under 18, no block either way,
       // and not a hand this player has met. A hand nobody has met yet goes first, so a waiting
       // player is the next one served.
       const found = await tx.$queryRaw<QuickFound[]>`
@@ -48,6 +48,7 @@ export function quick(db: Db) {
           AND NOT EXISTS (SELECT 1 FROM quick_plays q WHERE q.user_id = p.user_id AND (q.at > p.at OR (q.at = p.at AND q.id > p.id)))
           AND NOT u."isSynthetic" AND u.status = 'active' AND u."publicHandle" IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM feed_prefs f WHERE f.user_id = u.id AND f.hidden)
+          AND u."minorSaidAt" IS NULL
           AND NOT EXISTS (
             SELECT 1 FROM blocks b
             WHERE (b.blocker_user_id = ${userId} AND b.blocked_user_id = p.user_id) OR (b.blocked_user_id = ${userId} AND b.blocker_user_id = p.user_id))

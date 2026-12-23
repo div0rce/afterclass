@@ -8,6 +8,7 @@ import { CATALOG } from '../platform/catalog.js';
 import type { Payments } from '../platform/platform.js';
 import { signForTest, StripeError, type StripeCheckout, type StripeClient, type StripePrice } from '../platform/stripe.js';
 import { PLATFORM_HOST, call, give, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { FakeInvoices } from './fake-invoices.js';
 
 const SECRET = 'whsec_test_only_not_a_real_secret';
 const MIN = 60_000;
@@ -15,7 +16,7 @@ const MIN = 60_000;
 const START = Date.parse('2027-01-10T15:00:00.000Z');
 const PRICES = { starter: 'price_starter', season: 'price_season', 'drop:bnr_first_edition': 'price_drop' };
 
-class FakeStripe implements StripeClient {
+class FakeStripe extends FakeInvoices implements StripeClient {
   readonly sessions = new Map<string, StripeCheckout>();
   readonly created: Array<{ userId: string; purchaseId: string; priceId: string; expiresAt: Date }> = [];
   prices: Record<string, StripePrice | null> = {

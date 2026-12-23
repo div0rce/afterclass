@@ -58,7 +58,8 @@ key texts stay off): `TELNYX_API_KEY`, `TELNYX_FROM_NUMBER`, `TELNYX_PUBLIC_KEY`
 `TEXTS_HOLDOUT_PERCENT` (defaults apply when unset).
 
 Afterclass+, once the Stripe steps in `docs/PAYMENTS.md` §8 are done (without all three, subscriptions stay
-closed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_MONTHLY`.
+closed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_MONTHLY`. To invoice a shop, also
+`STRIPE_SPONSOR_INVOICE_TAX` (`none` or `stripe`; `docs/SPONSORS.md` §12).
 
 UCompute, optional (`docs/UCOMPUTE.md`; unset, the API never calls it): `UCOMPUTE_URL` (loopback only,
 `http://127.0.0.1:8192`), `UCOMPUTE_CHAT_MODEL`, optionally `UCOMPUTE_API_KEY`.

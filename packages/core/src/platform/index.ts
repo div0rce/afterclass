@@ -49,9 +49,17 @@ export type AccountResponse =
       readonly unread: number;
       readonly referralCode: string;
       readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: string };
+      /** Graduation year, age answer and Instagram handle: the player's own, sent to nobody else. */
+      readonly details: AccountDetails;
     };
 
 export interface UpdateAccountCommand {
+  /** One of `graduationYears(now)`. */
+  readonly graduationYear?: number;
+  /** true: "I am 18 or older". false: "I am under 18", which also removes an Instagram handle. */
+  readonly adult?: boolean;
+  /** An Instagram handle to show, or null for none. Refused unless the account said 18 or older. */
+  readonly instagram?: string | null;
   readonly handle?: string;
   readonly displayName?: string;
   readonly bio?: string;
@@ -283,6 +291,11 @@ export interface PlayerProfile {
   };
   /** RPS prediction accuracy (docs/RPS.md §7). On your own profile only; points have no value (ADR-0027). */
   readonly predictions?: PredictionRecord;
+  /**
+   * Their Instagram handle, without the @ (docs/PROFILES.md "Details"). Only when they chose to
+   * show one and said they are 18 or older. Every reader of a profile is a signed-in campus account.
+   */
+  readonly instagram?: string;
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------
@@ -772,6 +785,8 @@ export interface OnboardingResponse {
   readonly reward: number;
   /** Free avatars a new player may start with. Empty when the catalog has none. */
   readonly starters: ReadonlyArray<{ readonly id: string; readonly name: string; readonly art: ItemArt }>;
+  /** The graduation years on offer, soonest first. */
+  readonly years: readonly number[];
 }
 
 /** POST /api/v1/account/onboarding/complete */
@@ -1234,6 +1249,9 @@ export interface StaffActivityResponse {
   readonly nextCursor: string | null;
 }
 
+export * from './details.js';
+import type { AccountDetails } from './details.js';
+export * from './bar.js';
 export * from './growth.js';
 export * from './growth-report.js';
 export * from './surfaces.js';
