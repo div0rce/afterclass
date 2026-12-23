@@ -402,7 +402,9 @@ describe('visiting', () => {
   it('lets staff look in without leaving a visit, and not sign the wall', async () => {
     await mine(ana);
     await promote(cara, 'moderator');
-    expect((await visit(cara, 'ana')).body.closed).toBeUndefined();
+    const look = await visit(cara, 'ana');
+    expect(look.body.closed).toBeUndefined();
+    expect('myStamp' in look.body).toBe(false); // nothing asks them to stamp
     expect(await prisma.roomVisit.count()).toBe(0);
     expect((await stamp(cara, 'ana', 'star')).status).toBe(403);
   });
@@ -422,6 +424,18 @@ describe('stamps', () => {
     expect(await counter('stamped')).toBe(1);
     expect((await call(world, ana, 'DELETE', '/api/v1/room/stamps/ben')).status).toBe(204);
     expect((await mine(ana)).body.stamps).toEqual([]);
+  });
+
+  it('lets the owner take down the stamp of a player who has since been suspended', async () => {
+    await mine(ana);
+    await befriend(world, ana, ben);
+    expect((await stamp(ben, 'ana', 'bolt')).status).toBe(201);
+    await prisma.membership.updateMany({ where: { userId: ben.userId }, data: { status: 'suspended' } });
+    expect((await call(world, ana, 'DELETE', '/api/v1/room/stamps/ben')).status).toBe(204);
+    expect(await prisma.roomStamp.count()).toBe(0);
+    // A name that left no stamp is still a quiet 204, and takes nothing else down.
+    expect((await stamp(cara, 'ana', 'star')).status).toBe(403);
+    expect((await call(world, ana, 'DELETE', '/api/v1/room/stamps/nobody_here')).status).toBe(204);
   });
 
   it('tells a visitor their own stamp however full the wall is', async () => {

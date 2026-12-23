@@ -304,7 +304,7 @@ export interface RoomView {
   /** The pieces by id: those standing, and for the owner everything they could place or lay. */
   readonly items: readonly RoomItem[];
   readonly stamps: readonly RoomStamp[];
-  /** A visitor's own stamp here, or null when they have not left one. Absent for the owner. */
+  /** A visitor's own stamp here, or null when they have not left one. Absent for the owner, and for staff looking into a room they were not let into: they cannot stamp. */
   readonly myStamp?: StampId | null;
   /** Set on a kept room: the day it was saved. Such a view is a picture, and nothing in it answers a tap but a look. */
   readonly keptOn?: string;

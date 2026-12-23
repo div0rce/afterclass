@@ -131,7 +131,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     rows.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) }));
 
   /** The room as `viewer` sees it. The owner also gets their side of it. */
-  async function view(room: RoomRow, viewer: { userId: string; tenantId: string }, party?: NonNullable<rules.RoomView['own']>['party']): Promise<rules.RoomView | null> {
+  async function view(room: RoomRow, viewer: { userId: string; tenantId: string }, party?: NonNullable<rules.RoomView['own']>['party'], lookOnly = false): Promise<rules.RoomView | null> {
     const mine = room.userId === viewer.userId;
     const now = platform.now();
     const zone = campusZone(room.tenantId);
@@ -174,7 +174,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       standing: asStanding(standing),
       items: await items(room.tenantId, held, mine),
       stamps: shownStamps,
-      ...(mine ? {} : { myStamp: rules.isStamp(myStamp) ? myStamp : null }),
+      // A staff look into a room they were not let into carries no `myStamp`: they cannot stamp, so they are not asked to.
+      ...(mine || lookOnly ? {} : { myStamp: rules.isStamp(myStamp) ? myStamp : null }),
       ...(mine
         ? {
             own: {
@@ -283,7 +284,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
         const before = await repo.rooms.visit({ roomId: room.id, visitorUserId: account.userId, now });
         if (!before || today(account.tenantId, before) !== today(account.tenantId, now)) await count(account, 'visited');
       }
-      const shown = await view(room, account);
+      const shown = await view(room, account, undefined, !invited);
       return shown ? reply.send(shown satisfies rules.RoomResponse) : fail(reply, request, 404, 'NOT_FOUND', 'No player with that username.');
     });
 
@@ -452,8 +453,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const room = await repo.rooms.current(account.userId);
-      const found = await repo.accounts.findByHandle(account.tenantId, param(request, 'handle'));
-      if (room && found) await repo.rooms.removeStamp(room.id, found.userId);
+      // By the name on the stamp itself, so a stamp whose owner has since been suspended still comes down.
+      if (room) await repo.rooms.removeStampOf(room.id, param(request, 'handle'));
       return reply.status(204).send();
     });
   };

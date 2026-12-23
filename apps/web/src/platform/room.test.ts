@@ -63,6 +63,8 @@ describe('the line under the room', () => {
   it('asks a visitor for a stamp once', () => {
     expect(promptLine(view({ mine: false, myStamp: null }), null, false)).toBe('Leave a stamp.');
     expect(promptLine(view({ mine: false, myStamp: 'star' }), null, false)).toBe('You stamped this room.');
+    // Staff looking into a room they were not let into are not asked for one.
+    expect(promptLine({ ...view({ mine: false }), own: undefined } as rules.RoomView, null, false)).toBe('Looking in as staff.');
   });
 
   it('says when a kept room is from, and asks nothing of it', () => {

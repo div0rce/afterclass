@@ -273,6 +273,13 @@ export function rooms(db: Db) {
     return (await db.roomStamp.deleteMany({ where: { roomId, visitorUserId } })).count === 1;
   }
 
+  /** The owner takes down the stamp left under a username, whoever that account is today. */
+  async function removeStampOf(roomId: string, handle: string): Promise<boolean> {
+    const key = handle.trim().replace(/^@/, '').toLowerCase();
+    if (!key) return false;
+    return (await db.roomStamp.deleteMany({ where: { roomId, visitor: { handleKey: key } } })).count === 1;
+  }
+
   /** The name and place of drops, by id: where a dated item came from. */
   async function dropsNamed(ids: readonly string[]): Promise<Map<string, { name: string; place: string }>> {
     if (ids.length === 0) return new Map();
@@ -341,7 +348,7 @@ export function rooms(db: Db) {
   const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
     db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, dropsNamed, setShowcase, weekPick, isWeekPick, keep, kept, keptRoom, unkept };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, isWeekPick, keep, kept, keptRoom, unkept };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;

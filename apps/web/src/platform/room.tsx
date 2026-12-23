@@ -45,7 +45,7 @@ export function trayOf(view: Pick<rules.RoomView, 'items' | 'standing'>): rules.
 export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null, firstVisit: boolean): string {
   if (carrying) return carrying.kind === 'collectible' ? 'Tap the corkboard.' : 'Tap a lit tile.';
   if (view.keptOn) return `As it stood on ${day(view.keptOn)}.`;
-  if (!view.mine) return view.myStamp ? 'You stamped this room.' : 'Leave a stamp.';
+  if (!view.mine) return view.myStamp ? 'You stamped this room.' : view.myStamp === null ? 'Leave a stamp.' : 'Looking in as staff.';
   if (firstVisit) return 'Place your first piece.';
   if (view.own?.party?.favor.given) return `${view.own.party.name} favor: ${view.own.party.favor.name}. It is in your pieces.`;
   return trayOf(view).length > 0 ? 'Tap a tile to place something.' : 'Tap anything to see where it came from.';
