@@ -253,6 +253,19 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           </button>
         </Shut>
       );
+  } else if (keptTerm && keptLoaded.data === undefined) {
+    body = <Skeleton />;
+  } else if (keptTerm && !keptLoaded.data) {
+    body = (
+      <Shut title="Kept room" line={keptLoaded.error || 'That room would not open.'} mark="!">
+        <button type="button" className="rm-key" onClick={keptLoaded.reload}>
+          Try again
+        </button>
+        <button type="button" className="rm-key rm-key--quiet" onClick={() => setKeptTerm(null)}>
+          Now
+        </button>
+      </Shut>
+    );
   } else if (data.closed !== undefined) {
     const line = data.closed === 'empty' ? 'Has not moved in yet.' : data.closed === 'friends' ? 'Friends only.' : 'Not taking visitors.';
     body = (

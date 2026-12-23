@@ -343,6 +343,30 @@ export function rooms(db: Db) {
     return res.count === 1;
   }
 
+  /**
+   * Everything a kept picture is drawn from, read as of one moment: the room row, the loans, the
+   * pieces, the wall and the laid floor and paper. One snapshot, so a loan or a move made while the
+   * picture is taken is either all in it or not in it at all.
+   */
+  async function still(roomId: string, stampLimit: number): Promise<{ room: RoomRow; loans: RoomLoanRow[]; standing: RoomStanding[]; stamps: { visitorUserId: string; stamp: string; at: Date }[]; laid: Map<string, { kind: string; art: unknown }> } | null> {
+    return db.$transaction(
+      async (tx) => {
+        const room = await tx.room.findUnique({ where: { id: roomId }, select: ROOM });
+        if (!room) return null;
+        const ids = [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : []));
+        const loans = await tx.roomLoan.findMany({ where: { userId: room.userId }, orderBy: { takenAt: 'asc' }, select: LOAN });
+        const standing = await standingIn(tx, roomId);
+        const stamps = await tx.roomStamp.findMany({ where: { roomId }, orderBy: [{ at: 'asc' }, { visitorUserId: 'asc' }], take: stampLimit, select: { visitorUserId: true, stamp: true, at: true } });
+        const rows = ids.length === 0 ? [] : await tx.inventoryItem.findMany({ where: { userId: room.userId, itemId: { in: ids }, item: { status: { not: 'removed' } } }, select: { item: { select: { id: true, kind: true, art: true } } } });
+        return { room, loans, standing, stamps, laid: new Map(rows.map((r) => [r.item.id, { kind: r.item.kind, art: r.item.art }])) };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  /** Whether a player's room has been kept for a term. */
+  const isKept = async (userId: string, term: string): Promise<boolean> => (await db.roomSnapshot.count({ where: { userId, term } })) > 0;
+
   /** The terms a player's room was kept for, newest first. */
   const kept = (userId: string): Promise<{ term: string; day: string }[]> =>
     db.roomSnapshot.findMany({ where: { userId }, orderBy: [{ day: 'desc' }, { id: 'desc' }], select: { term: true, day: true } });
@@ -354,7 +378,7 @@ export function rooms(db: Db) {
   const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
     db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept, still, isKept };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;

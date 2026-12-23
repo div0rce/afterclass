@@ -40,10 +40,12 @@ const KEEP_PER_PASS = 50;
 function keeper(platform: Platform) {
   const { repo } = platform;
 
-  async function picture(room: RoomRow): Promise<rules.KeptRoom> {
+  /** The room as it stands, read as of one moment (`rooms.still`), so the picture never mixes two. */
+  async function picture(roomId: string): Promise<rules.KeptRoom | null> {
+    const now = await repo.rooms.still(roomId, STAMPS_SHOWN);
+    if (!now) return null;
+    const { room, loans, standing, stamps: stampRows, laid } = now;
     const zone = campusZone(room.tenantId);
-    const [loans, standing, stampRows] = await Promise.all([repo.rooms.loans(room.userId), repo.rooms.standing(room.id), repo.rooms.stamps(room.id, STAMPS_SHOWN)]);
-    const laid = await repo.rooms.laid(room.userId, [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : [])));
     const pattern = (id: string | null, kind: string): art.PatternArt | null => {
       const row = id ? laid.get(id) : undefined;
       const drawn = row?.kind === kind ? (row.art as art.ItemArt) : null;
@@ -65,7 +67,10 @@ function keeper(platform: Platform) {
     if (!term || already?.has(term.label)) return false;
     const day = contracts.localDay(platform.now(), campusZone(room.tenantId));
     if (day < rules.keepDay(term.label, contracts.addDays(term.endDay, -1))) return false;
-    return repo.rooms.keep({ roomId: room.id, userId: room.userId, term: term.label, day, picture: await picture(room) });
+    // Asked on every open: a room already kept is one small count, not a picture drawn again.
+    if (await repo.rooms.isKept(room.userId, term.label)) return false;
+    const drawn = await picture(room.id);
+    return drawn ? repo.rooms.keep({ roomId: room.id, userId: room.userId, term: term.label, day, picture: drawn }) : false;
   }
 
   return { keepIfDue };
