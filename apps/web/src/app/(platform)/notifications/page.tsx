@@ -49,7 +49,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'game.invite': (d) => ({
     room: 'games',
     text: `${who(d)} invited you to play ${text(d, 'game', 'a game')}`,
-    href: d['code'] && d['gameId'] ? `/r/${seg(text(d, 'code'))}/${seg(text(d, 'gameId'))}` : '/',
+    href: d['code'] && d['gameId'] ? `/r/${seg(text(d, 'code'))}/${seg(text(d, 'gameId'))}` : '/arcade',
     action: 'Play',
   }),
   'guild.request': (d) => ({ room: 'guilds', text: `${who(d)} asked to join ${guildOf(d)}`, href: guildPage(d), action: 'Review' }),
@@ -114,7 +114,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
     return { room: 'scores', icon: 'trophy', text: parts.join('. ') || 'Your Quad standing changed', href: Number(d['passed']) > 0 ? '/scores?board=quad.placed&period=week' : '/canvas', action: 'Play' };
   },
   // Release alert (docs/NOTIFICATIONS.md §13): one per new game, to players who asked.
-  'release.out': (d) => ({ room: 'games', text: `${text(d, 'name', 'A new game')} is out. ${text(d, 'tagline')}`.trim(), href: '/', action: 'Play' }),
+  'release.out': (d) => ({ room: 'games', text: `${text(d, 'name', 'A new game')} is out. ${text(d, 'tagline')}`.trim(), href: '/arcade', action: 'Play' }),
   'streak.comeback': (d) => ({ room: 'you', icon: 'flame', text: `Welcome back${tickets(d)}`, href: '/you' }),
   achievement: (d) => ({
     room: 'achievements',

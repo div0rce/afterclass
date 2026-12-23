@@ -253,7 +253,7 @@ export function Mix({ quadUrl, saidLine, renderNews }: {
           return (
             <Slot key={card.id} card={card} room="games" word="Quad" scene={<PixelScene />} onLess={onLess} style={QUAD}>
               <h2 className="fd-line">Your pixel is ready.</h2>
-              <a className="fd-key" href={quadUrl ? new URL('/canvas', quadUrl).toString() : '/'} data-done>
+              <a className="fd-key" href={quadUrl ? new URL('/canvas', quadUrl).toString() : '/arcade'} data-done>
                 Place it
               </a>
             </Slot>

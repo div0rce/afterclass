@@ -121,7 +121,7 @@ function Tiles({ points }: { readonly points: readonly number[] }): ReactElement
 
 
 function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
-  const href = card.daily === 'off' ? '/' : campus ? `/daily?campus=${campus}` : '/daily';
+  const href = card.daily === 'off' ? '/arcade' : campus ? `/daily?campus=${campus}` : '/daily';
   const done = card.daily === 'done';
   return (
     <Card
