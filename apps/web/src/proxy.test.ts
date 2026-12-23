@@ -39,4 +39,15 @@ describe('the proxy and growth measurement', () => {
     expect(open('https://afterclass.lol/?utm_source=tiktok', 'ac_src=instagram/social').cookies.get('ac_src')).toBeUndefined();
     expect(open('https://afterclass.lol/').cookies.get('ac_src')).toBeUndefined();
   });
+
+  it('sends a chalk address to today’s game and keeps its zone as the first-touch tags', () => {
+    const res = open('https://afterclass.lol/livi');
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe('https://afterclass.lol/daily?campus=rutgers&utm_source=chalk&utm_medium=street&utm_campaign=livi');
+    expect(res.cookies.get('ac_src')?.value).toBe('chalk/street/livi');
+    // An earlier tagged link stays the first touch.
+    expect(open('https://afterclass.lol/livi', 'ac_src=instagram/social').cookies.get('ac_src')).toBeUndefined();
+    // On a game host the word is not a chalk address.
+    expect(open('https://quad.afterclass.lol/livi').headers.get('location') ?? '').not.toContain('utm_source=chalk');
+  });
 });

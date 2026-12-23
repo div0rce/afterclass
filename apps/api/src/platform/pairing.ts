@@ -7,6 +7,7 @@ import { platform as contracts, type domain } from '@quad/core';
 import { currentGame, getGame } from '@quad/config';
 import type { DuoRow } from '@quad/db';
 import type { Platform } from './platform.js';
+import { campusZone } from './streaks.js';
 import { body, fail, noStore, param, requireAccount, toCard, weekStart } from './http.js';
 import { guildSummaries, permissionsOf } from './guilds.js';
 
@@ -45,7 +46,7 @@ export function makePairingRoutes(platform: Platform): FastifyPluginAsync {
     const top = contracts.rankByAffinity(scored, (g) => g.fit, (g) => g.id).slice(0, rewards.pairing.suggestions);
     const [rows, scores] = await Promise.all([
       repo.guilds.byIds(top.map((g) => g.id)),
-      repo.guilds.scores(account.tenantId, currentGame().id, weekStart(now), rewards.guild.scoreTop, rewards.guild.scoreMemberCap),
+      repo.guilds.scores(account.tenantId, currentGame().id, weekStart(now, campusZone(account.tenantId)), rewards.guild.scoreTop, rewards.guild.scoreMemberCap, { campus: true }),
     ]);
     const summaries = await guildSummaries(platform, rows, scores);
     return {

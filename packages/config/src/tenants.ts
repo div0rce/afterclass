@@ -27,8 +27,44 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
     termCadence: 'semester',
     status: 'active',
     timeZone: 'America/New_York',
+    // The spring 2027 launch (docs/LAUNCH_PLAN.md): classes start Jan 19 and spring recess starts
+    // Mar 13 on the university's academic calendar. The bar is read four weeks in.
+    launch: {
+      day: '2027-01-19',
+      readDay: '2027-02-15',
+      players: [
+        { by: '2027-01-31', hit: 150, worry: 75 },
+        { by: '2027-03-13', hit: 500 },
+      ],
+      chalk: [
+        { path: 'busch', name: 'Busch' },
+        { path: 'livi', name: 'Livingston' },
+        { path: 'cac', name: 'College Ave' },
+        { path: 'cook', name: 'Cook/Douglass' },
+      ],
+    },
   },
 ];
+
+/** A chalk address is one lowercase word, so it is easy to write big and to type. */
+const CHALK_PATH = /^[a-z][a-z0-9]{1,15}$/;
+
+/**
+ * The campus and zone a chalk address belongs to: `/busch` on the platform host. Null for any other
+ * path. An address is one word at the root, with or without a trailing slash, matched exactly: no
+ * campus is a default, and a path a page already uses can never be a chalk address
+ * (`tenants.test.ts` holds both).
+ */
+export function chalkZone(pathname: string): { readonly tenant: tenant.TenantConfig; readonly zone: tenant.ChalkZone } | null {
+  const word = /^\/([a-z0-9]+)\/?$/.exec(pathname)?.[1];
+  if (!word || !CHALK_PATH.test(word)) return null;
+  for (const t of configuredTenants()) {
+    if (t.status !== 'active') continue;
+    const zone = t.launch?.chalk.find((z) => z.path === word);
+    if (zone) return { tenant: t, zone };
+  }
+  return null;
+}
 
 function processEnv(): EnvShape {
   return (globalThis as { process?: { env?: EnvShape } }).process?.env ?? {};

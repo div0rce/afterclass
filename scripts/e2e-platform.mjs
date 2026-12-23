@@ -146,7 +146,7 @@ try {
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  const steps = 3 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
+  const steps = 4 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
   await page.locator('.st-progress').waitFor();
   check(`first run has ${steps} steps (texts ${prefs.available ? 'available' : 'not configured'})`, (await text(page.locator('.st-progress span'))) === `Step 1 of ${steps}`, await text(page.locator('.st-progress span')));
   await page.locator('#st-handle').fill(me);
@@ -167,6 +167,15 @@ try {
       await page.getByRole('button', { name: 'Verify number' }).click();
       check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
+    } else if (heading === 'Pick your class') {
+      await shots(page, 'start-class');
+      await page.locator('.st-class-go').click();
+      check('the class step asks for both answers before it moves on', (await until(() => text(page.locator('.st-step .ac-notice')), (t) => t !== '')).includes('Pick the year'));
+      await page.locator('.st-year').first().click();
+      await page.locator('.st-age-key').first().click();
+      await page.locator('.st-class-go').click();
+      const details = await until(async () => (await json(playerContext, '/api/v1/account')).details, (d) => d?.graduationYear !== null);
+      check('the class year and the age answer are saved', offer.years.includes(details.graduationYear) && details.age === 'adult', JSON.stringify(details));
     } else if (heading === 'Pick a look') {
       await shots(page, 'start-look');
       await page.locator('.st-step').getByRole('button', { name: 'Skip' }).click();
