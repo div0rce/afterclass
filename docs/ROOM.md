@@ -93,7 +93,7 @@ The owner chooses: **Friends** (the default), **Campus** (anyone signed in at th
 - Signed out, a room asks for a sign-in. Rooms are never public on the web, and the pages are `noindex`.
 - Staff of the school may look into any room to moderate it. That look is not a visit and staff cannot stamp.
 
-A room is reached by its owner's username: `/room/<handle>`. There is no directory of rooms.
+A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's window in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms.
 
 ## 8. Visits and stamps
 
@@ -110,7 +110,7 @@ A visitor may leave one stamp per room, chosen from six drawings (star, heart, b
 
 ## 10. Later
 
-The spring plan's later parts, not built yet: a door to the room from a profile and the friends list, a picture of the room to share, a snapshot kept at the end of a term, an opt-in room of the week, a campus party with a free piece, moving day each fall, and the room's cards in the feed.
+The spring plan's later parts, not built yet: a picture of the room to share, a snapshot kept at the end of a term, an opt-in room of the week, a campus party with a free piece, moving day each fall, and the room's cards in the feed.
 
 ## 11. Counting
 

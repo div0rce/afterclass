@@ -346,8 +346,11 @@ try {
   await page.locator('.rm-tray .rm-slot').first().click();
   check('a tile tapped first takes the piece picked for it', (await until(async () => (await room()).standing?.some((s) => s.surface === 'floor' && s.x === 6 && s.y === 3), Boolean)) === true);
 
-  await go(staff, `${WEB}/room/${me}`);
+  await go(staff, `${WEB}/friends`);
+  await staff.locator(`a[href="/room/${me}"]`).click(); // the door on the friends list
+  await staff.waitForURL((url) => url.pathname === `/room/${me}`);
   await staff.locator('.rm-view').waitFor();
+  check('a profile has a door to the room too', (await (async () => { const look = await staffContext.newPage(); await go(look, `${WEB}/u/${me}`); const n = await look.locator(`a[href="/room/${me}"]`).count(); await look.close(); return n; })()) === 1);
   check('a friend is let in and sees the same room', (await staff.locator('.rm-piece').count()) === 5);
   check('a visitor gets no keys to change it', (await staff.locator('.rm-dock-key').count()) === 0 && (await staff.locator('.rm-tile').count()) === 0);
   await staff.getByRole('button', { name: 'Stamp: star' }).click();

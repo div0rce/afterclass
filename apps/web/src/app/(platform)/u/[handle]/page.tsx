@@ -278,6 +278,9 @@ export default function ProfilePage(): ReactElement {
                       ) : (
                         <FriendButton handle={card.handle} relation={profile.relation} act={act} busy={busy} />
                       )}
+                      <Link className="ac-btn ac-btn--quiet" href={`/room/${seg(card.handle)}`}>
+                        <Sprite name="bed" size={14} /> Room
+                      </Link>
                       <Menu label={`@${card.handle}`}>
                         {profile.relation === 'friend' ? (
                           <MenuItem
