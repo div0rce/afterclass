@@ -37,6 +37,8 @@ export const PAGE_SURFACES = [
   { id: 'plus', route: '/plus' },
   { id: 'privacy', route: '/privacy' },
   { id: 'drop', route: '/d/[code]' },
+  { id: 'drops', route: '/drops' },
+  { id: 'hunt', route: '/hunt' },
   { id: 'daily', route: '/daily' },
   { id: 'feed', route: '/feed' },
   { id: 'room', route: '/room' },
