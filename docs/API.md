@@ -360,18 +360,21 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/daily` | participant, or a visitor with `?campus=` (and `&guest=`) | own or named university | — | `DailyState` (closed, ready, playing with the open prompt, or done with the result) | 404,429 | `DAILY` §1 |
-| POST | `/api/v1/daily/start` | participant, or a visitor with `{campus, guest?}` | own or named university | — | `DailyState`, plus `guestToken` when a visitor's game was just made | 404,429 | `DAILY` §1, §5 |
+| POST | `/api/v1/daily/start` | participant, or a visitor with `{campus, guest?}` | own or named university | `{source?, medium?}`: the tags of the link the page was opened with, counted once for a new game (`DAILY` §8) | `DailyState`, plus `guestToken` when a visitor's game was just made | 404,429 | `DAILY` §1, §5 |
 | POST | `/api/v1/daily/answer` | participant, or a visitor with `{campus, guest}` | own or named university | `{position, text}` | `DailyAnswerResponse` (the listed answer it was read as, whether it was late, the next state) | 404,409 (`not_open`: not the open prompt),422,429 | `DAILY` §1–§2 |
 | POST | `/api/v1/daily/claim` | participant | own university | `{guest}` | `DailyState` | 401,404 (no guest game today),409 (already played),422 | `DAILY` §5 |
-| POST | `/api/v1/daily/shared` | participant | own university | — | 204 | 401,404 | `DAILY` §8 |
+| POST | `/api/v1/daily/shared` | participant | own university | `{day?}` (an earlier day of the player's own; today without it) | 204 | 401,404 | `DAILY` §8 |
 | GET | `/api/v1/daily/results/{day}` | participant | own university | — | `DailyResult` (the caller's own game that day) | 401,404 | `DAILY` §3 |
 | GET | `/api/v1/daily/days/{day}` (`latest` for the last settled day) | participant | own university | — | `DailyDayView` (each prompt and the count behind each answer; no names) | 401,404 (not settled) | `DAILY` §7 |
 | GET | `/api/v1/daily/board` | participant | own university | `?scope=campus\|friends\|crew&day=` | `DailyBoard` | 401,404,422 | `DAILY` §7 |
-| GET | `/api/v1/staff/daily/prompts` | moderator | own university | — | `{prompts, bank}` (the bank counts approved prompts by kind and the days they fill) | 401,403,404,422 | `DAILY` §6 |
-| POST | `/api/v1/staff/daily/prompts` | admin | own university | `{prompts: DailyPromptDraft[]}` | `{ids}` (201) | 401,403,404,422 | `DAILY` §6 |
-| POST | `/api/v1/staff/daily/prompts/{id}/status` | admin | own university | `{status}` (draft, approved, retired) | `{status}` | 401,403,404,409 (`too_few_answers`),422 | `DAILY` §6 |
-| GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}` | 401,403,404 | `DAILY` §6 |
-| POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,422 | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/prompts` | moderator | own university | `?status=` `&limit=` (200, at most 500) | `{prompts, counts, bank}` (`counts` is the whole bank by status, whatever the list shows; the bank counts approved prompts by kind and the days they fill) | 401,403,404,422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts` | admin | own university | `{prompts: DailyPromptDraft[]}`, 1 to 200, in a body of up to 1 MiB (a draft lists up to 400 answers) | `{ids}` (201) | 401,403,404,413,422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts/{id}/status` | admin | own university | `{status}` (draft, approved, retired; `proven` is set only by the check) | `{status}` | 401,403,404,409 (`too_few_answers`, `ran`),422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts/{id}/reuse` | admin | own university | — | `{id}` of the new draft (201) | 401,403,404,409 (`not_proven`, `waiting`) | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/proven` | admin | own university | — | `{prompts: DailyPromptDraft[]}`: every proven prompt, up to 5,000 | 401,403,404 | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/days` | moderator | own university | `?days=` (1 to 60, default 7) | `{days: DailyDayCounts[]}` | 401,403,404 | `DAILY` §8 |
+| GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}`, each with its prompt's listed `answers` | 401,403,404 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,409 (`listed`; `full`: that answer holds 20 spellings, or the prompt 400 answers),422 | `DAILY` §6 |
 
 ### 12.3c Afterclass: drops
 

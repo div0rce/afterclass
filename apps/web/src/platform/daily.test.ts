@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { answerNote, campusOf, guestStore, seatQuery, secondsLeft, shareUrl } from './daily';
+import { answerNote, campusOf, guestStore, linkSource, seatQuery, secondsLeft, shareUrl } from './daily';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { ROOMS, roomOfPath } from './rooms';
 
@@ -50,6 +50,15 @@ describe('the daily room: a visitor', () => {
     const url = shareUrl('https://afterclass.lol', 'rutgers');
     expect(url).toBe('https://afterclass.lol/daily?campus=rutgers&utm_source=daily&utm_medium=share');
     expect(campusOf(new URL(url).search)).toBe('rutgers');
+  });
+
+  it('reads the tags off the link a shared result carries, and nothing off a link without a clean source', () => {
+    expect(linkSource(new URL(shareUrl('https://afterclass.lol', 'rutgers')).search)).toEqual({ source: 'daily', medium: 'share' });
+    expect(linkSource('?campus=rutgers&utm_source=QR&utm_medium=Sticker')).toEqual({ source: 'qr', medium: 'sticker' });
+    expect(linkSource('?utm_source=daily&utm_medium=not%20a%20tag')).toEqual({ source: 'daily' });
+    expect(linkSource('?campus=rutgers')).toBeNull();
+    expect(linkSource('?utm_source=someone%40example.edu')).toBeNull();
+    expect(linkSource('?utm_medium=share')).toBeNull();
   });
 });
 

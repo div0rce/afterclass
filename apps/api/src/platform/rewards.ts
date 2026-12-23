@@ -201,12 +201,14 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     comebackCooldownDays: 30,
     dailiesPerDay: 3,
     dailies: [
-      { count: 1, tickets: 15 },
-      { count: 5, tickets: 20 },
-      { count: 10, tickets: 30 },
-      { count: 15, tickets: 35 },
-      { count: 20, tickets: 45 },
-      { count: 30, tickets: 60 },
+      // The spring retune: the three richest tasks pay 50 together (they paid 140), so the daily game's
+      // 30 to 50 is the day's main earner (docs/ECONOMY.md §2).
+      { count: 1, tickets: 5 },
+      { count: 5, tickets: 10 },
+      { count: 10, tickets: 10 },
+      { count: 15, tickets: 15 },
+      { count: 20, tickets: 15 },
+      { count: 30, tickets: 20 },
     ],
   },
   schools: { reviewThreshold: 100 },
