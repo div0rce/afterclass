@@ -97,7 +97,7 @@ export function makeDropsRoutes(platform: Platform): FastifyPluginAsync {
         const day = contracts.localDay(now, campusZone(account.tenantId));
         const visit = (metric: string): Promise<void> => repo.sponsors.count({ day, tenantId: account.tenantId, metric, key: drop.id, userId: account.userId }).catch((err: unknown) => platform.warn('a visit count failed', err));
         await visit(contracts.DROP_VISIT_METRIC);
-        if (await repo.drops.visitedBefore(drop.sponsorId, account.userId, drop.id)) await visit(contracts.DROP_REPEAT_METRIC);
+        if (await repo.drops.visitedBefore(drop.sponsorId, account.userId, drop.id, now)) await visit(contracts.DROP_REPEAT_METRIC);
       }
       // The campus reads about it an hour on (docs/FEED.md): that someone found it, never that they are there.
       if (claimed.created) await noteFeed(platform, { tenantId: account.tenantId, kind: 'drop.claimed', actorUserId: account.userId, ref: drop.id, at: now });

@@ -91,7 +91,8 @@ export function Sponsored({ card }: { readonly card: feed.SponsoredCard }): Reac
     let sent = false;
     const watch = new IntersectionObserver((entries) => {
       clearTimeout(timer);
-      if (sent || !entries.some((e) => e.isIntersecting)) return;
+      // The threshold only says when to be told; the ratio says whether half the card is on screen.
+      if (sent || !entries.some((e) => e.isIntersecting && e.intersectionRatio >= 0.5)) return;
       timer = setTimeout(() => {
         sent = true;
         seen(card.id);

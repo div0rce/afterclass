@@ -103,14 +103,20 @@ export function drops(db: Db) {
     return new Map(rows.map((r) => [r.drop_id, r.n]));
   }
 
-  /** Has this account claimed another drop of the same shop? That makes a new claim there a repeat visit. */
-  async function visitedBefore(sponsorId: string, userId: string, exceptDropId: string): Promise<boolean> {
-    return (await db.dropClaim.count({ where: { userId, dropId: { not: exceptDropId }, drop: { sponsorId } } })) > 0;
+  /**
+   * Had this account claimed another drop of the same shop before its claim of this one at `at`? That
+   * makes this claim a repeat visit. Claims are put in one fixed order (the time, then the drop's id),
+   * so of two made at once exactly one is the first, and a later claim never makes an earlier one a repeat.
+   */
+  async function visitedBefore(sponsorId: string, userId: string, dropId: string, at: Date): Promise<boolean> {
+    return (await db.dropClaim.count({
+      where: { userId, drop: { sponsorId }, OR: [{ claimedAt: { lt: at }, dropId: { not: dropId } }, { claimedAt: at, dropId: { lt: dropId } }] },
+    })) > 0;
   }
 
-  /** The drop a feed card can hint at: this placement's, open now. The one that opened last when there are two. */
-  const liveOf = (placementId: string, now: Date): Promise<DropRow | null> =>
-    db.drop.findFirst({ where: { placementId, endedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], select: SELECT });
+  /** The drop a feed card can hint at: this placement's at the reader's campus, open now. The one that opened last when there are two. */
+  const liveOf = (placementId: string, tenantId: string, now: Date): Promise<DropRow | null> =>
+    db.drop.findFirst({ where: { placementId, tenantId, endedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], select: SELECT });
 
   return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, visitedBefore, liveOf };
 }

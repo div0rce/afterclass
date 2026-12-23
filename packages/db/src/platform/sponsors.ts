@@ -399,11 +399,21 @@ export function sponsors(db: Db) {
   /**
    * Put a placement in one spot of a player's campus day. The spot is filled once: a second request
    * for it (a reload, two tabs) gets the row already there, so the card never changes under the reader.
+   * Null when the sponsor already has `cap` showings to this player that day: the spot stays empty.
    */
-  async function serve(input: { userId: string; tenantId: string; day: string; spot: number; placementId: string; sponsorId: string; now: Date }): Promise<SponsorShowRow> {
-    const { now, ...data } = input;
-    await db.sponsorShow.createMany({ data: [{ ...data, servedAt: now }], skipDuplicates: true });
-    return db.sponsorShow.findUniqueOrThrow({ where: { userId_day_spot: { userId: input.userId, day: input.day, spot: input.spot } }, select: SHOW_SELECT });
+  async function serve(input: { userId: string; tenantId: string; day: string; spot: number; placementId: string; sponsorId: string; cap: number; now: Date }): Promise<SponsorShowRow | null> {
+    const { now, cap, ...data } = input;
+    return db.$transaction(async (tx) => {
+      // One player's day is filled one spot at a time, so two requests for different spots cannot both
+      // take a sponsor's last showing under the daily cap.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sponsor-show:${input.userId}:${input.day}`}))`;
+      const where = { userId_day_spot: { userId: input.userId, day: input.day, spot: input.spot } };
+      const had = await tx.sponsorShow.findUnique({ where, select: SHOW_SELECT });
+      if (had) return had;
+      if ((await tx.sponsorShow.count({ where: { userId: input.userId, day: input.day, sponsorId: input.sponsorId } })) >= cap) return null;
+      await tx.sponsorShow.create({ data: { ...data, servedAt: now } });
+      return tx.sponsorShow.findUniqueOrThrow({ where, select: SHOW_SELECT });
+    });
   }
 
   /**
@@ -520,7 +530,8 @@ export function sponsors(db: Db) {
             await audit(tx, { tenantId: row.tenantId, actorId: byUserId ?? row.createdByUserId, action: 'sponsor.invoice.paid', targetType: 'sponsor_invoice', targetId: row.id, details: { label: row.sponsor.name, by: 'stripe' } });
           }
           outcome = 'paid';
-        } else if (row.status !== 'paid' && status && status !== row.status) {
+        } else if (row.status !== 'paid' && status && status !== row.status && !(row.status === 'creating' && status === 'open')) {
+          // Finalized at Stripe is not sent: an invoice stays `creating`, and so can be sent again, until our own send succeeds.
           await tx.sponsorInvoice.update({ where: { id: row.id }, data: { status, stripeInvoiceId: at.id, hostedUrl: at.hostedUrl, ...(row.status === 'creating' ? { sentAt: now } : {}) } });
         }
       }

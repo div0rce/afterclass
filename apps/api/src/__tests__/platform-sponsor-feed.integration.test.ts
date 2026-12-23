@@ -183,6 +183,18 @@ describe('below the line', () => {
     expect(await prisma.sponsorShow.count({ where: { userId: ana.userId } })).toBe(feed.SPONSOR_DAILY_CAP);
   });
 
+  it('holds the daily cap when two requests fill different spots at once', async () => {
+    const placementId = await card(await shop('Hansel n Griddle'));
+    const row = await prisma.sponsorPlacement.findUniqueOrThrow({ where: { id: placementId } });
+    const fill = (spot: number) => platformRepo.sponsors.serve({ userId: ana.userId, tenantId: TENANT_ID, day: '2027-01-20', spot, placementId, sponsorId: row.sponsorId, cap: feed.SPONSOR_DAILY_CAP, now: new Date(NOW) });
+    expect(await fill(0)).not.toBeNull();
+    const raced = await Promise.all([fill(1), fill(2), fill(3)]);
+    expect(raced.filter((r) => r !== null)).toHaveLength(1);
+    expect(await prisma.sponsorShow.count({ where: { userId: ana.userId } })).toBe(feed.SPONSOR_DAILY_CAP);
+    // A spot already filled answers its own row, cap or no cap.
+    expect((await fill(0))?.spot).toBe(0);
+  });
+
   it('forgets which card a player was served after seven days', async () => {
     await card(await shop('Hansel n Griddle'));
     await threeCards();
@@ -285,6 +297,20 @@ describe('billing a shop', () => {
     expect((await call(world, dean, 'POST', `/api/v1/staff/sponsor-invoices/${made.body.invoice.id}/send`, {})).status).toBe(409);
   });
 
+  it('an invoice Stripe finalized but never sent can still be sent', async () => {
+    const { sponsorId, placementId } = await invoiced();
+    stripe.failAfterDraft = true;
+    const made = await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' });
+    const stripeId = [...stripe.invoices.keys()][0] as string;
+    // Stripe finalized it, the send failed, and the finalized event arrives.
+    stripe.invoices.set(stripeId, { id: stripeId, status: 'open', ref: made.body.invoice.id, paidAt: null, hostedUrl: `https://invoice.stripe.com/i/${stripeId}`, totalCents: 24_900 });
+    expect(await deliver('invoice.finalized', { id: stripeId, object: 'invoice', metadata: { sponsor_invoice_id: made.body.invoice.id } })).toBe(200);
+    expect((await desk(dean)).body.invoices[0]).toMatchObject({ status: 'creating', sentAt: null });
+    const again = await call<platform.InvoiceResponse>(world, dean, 'POST', `/api/v1/staff/sponsor-invoices/${made.body.invoice.id}/send`, {});
+    expect(again.status, again.raw).toBe(200);
+    expect(again.body.invoice.status).toBe('open');
+  });
+
   it('voids an unpaid invoice at Stripe first, and the placement can be billed again', async () => {
     const { sponsorId, placementId } = await invoiced();
     const made = await bill(dean, { sponsorId, placementIds: [placementId], amount: '249', email: 'owner@griddle.example.com' });
@@ -315,6 +341,11 @@ describe('what a shop is told', () => {
     expect((await call(world, ana, 'POST', `/api/v1/drops/${one}/claim`, {})).status).toBeLessThan(500);
     expect((await call(world, rosa, 'POST', `/api/v1/drops/${one}/claim`, {})).status).toBe(201);
     expect((await call(world, ana, 'POST', `/api/v1/drops/${two}/claim`, {})).status).toBe(201);
+    // The order of claims decides a repeat: the earlier claim is never one, whatever came after it.
+    const drops = await prisma.drop.findMany({ where: { sponsorId }, orderBy: { name: 'asc' } });
+    const [first, second] = [await prisma.dropClaim.findFirstOrThrow({ where: { userId: ana.userId, dropId: drops[0]?.id ?? '' } }), await prisma.dropClaim.findFirstOrThrow({ where: { userId: ana.userId, dropId: drops[1]?.id ?? '' } })];
+    expect(await platformRepo.drops.visitedBefore(sponsorId, ana.userId, first.dropId, first.claimedAt)).toBe(false);
+    expect(await platformRepo.drops.visitedBefore(sponsorId, ana.userId, second.dropId, second.claimedAt)).toBe(true);
     const report = await call<platform.SponsorReportResponse>(world, dean, 'GET', '/api/v1/staff/sponsor-report');
     expect(report.body.rows).toEqual([expect.objectContaining({ month: '2027-01', sponsor: { id: sponsorId, name: 'Hansel n Griddle' }, visits: 3, repeats: 1 })]);
     const listed = await call<{ drops: Array<{ shop: unknown }>; shops: unknown[] }>(world, dean, 'GET', '/api/v1/staff/drops');

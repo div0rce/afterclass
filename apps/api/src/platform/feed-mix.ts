@@ -272,7 +272,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         if (card) cards.push(card);
         // A sponsor slot follows every seventh card of the mix (§11). It takes no part in the pick above.
         const spot = rules.spotAfter(slot);
-        const ad = spot === null ? null : await sponsoredFor(platform, account, spot, ads, now);
+        const ad = spot === null || !card ? null : await sponsoredFor(platform, account, spot, ads, now);
         if (ad) cards.push({ ...ad, slot });
       }
       noStore(reply);

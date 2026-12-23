@@ -61,13 +61,15 @@ export async function sponsoredFor(platform: Platform, account: { userId: string
       rules.spotSeed(account.userId, state.day, spot),
     );
     if (!pick) return null;
-    row = await repo.sponsors.serve({ userId: account.userId, tenantId: account.tenantId, day: state.day, spot, placementId: pick.placementId, sponsorId: pick.sponsorId, now });
+    const filled = await repo.sponsors.serve({ userId: account.userId, tenantId: account.tenantId, day: state.day, spot, placementId: pick.placementId, sponsorId: pick.sponsorId, cap: rules.SPONSOR_DAILY_CAP, now });
+    if (!filled) return null;
+    row = filled;
     // Later spots in this request count it against the day's cap.
     if (!state.served.some((s) => s.id === (row as SponsorShowRow).id)) state.served.push(row);
   }
   const placement = state.live.find((p) => p.id === (row as SponsorShowRow).placementId);
   if (!placement) return null;
-  const drop = await repo.drops.liveOf(placement.id, now);
+  const drop = await repo.drops.liveOf(placement.id, account.tenantId, now);
   const item = drop && drop.tenantId === account.tenantId ? await repo.economy.getItem(drop.itemId) : null;
   return {
     id: row.id, kind: 'sponsor', spot, sponsor: placement.sponsor.name, text: placement.text, image: placement.imageUrl,
