@@ -94,13 +94,13 @@ describe('coupon codes', () => {
 describe('the monthly report', () => {
   it('writes one CSV row per sponsor per month, quoting names and defusing formulas', () => {
     const csv = p.sponsorReportCsv([
-      { month: '2027-01', sponsor: { id: 's1', name: 'Hansel, n "Griddle"' }, views: 3, clicks: 1, claimed: 2, redeemed: 1 },
-      { month: '2026-12', sponsor: { id: 's2', name: '=HYPERLINK("x")' }, views: 0, clicks: 0, claimed: 0, redeemed: 0 },
+      { month: '2027-01', sponsor: { id: 's1', name: 'Hansel, n "Griddle"' }, views: 3, clicks: 1, claimed: 2, redeemed: 1, visits: 9, repeats: 4 },
+      { month: '2026-12', sponsor: { id: 's2', name: '=HYPERLINK("x")' }, views: 0, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0 },
     ]);
     expect(csv.split('\r\n')).toEqual([
-      'month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed',
-      '2027-01,s1,"Hansel, n ""Griddle""",3,1,2,1',
-      `2026-12,s2,"'=HYPERLINK(""x"")",0,0,0,0`,
+      'month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed,drop_visits,drop_repeat_visits',
+      '2027-01,s1,"Hansel, n ""Griddle""",3,1,2,1,9,4',
+      `2026-12,s2,"'=HYPERLINK(""x"")",0,0,0,0,0,0`,
       '',
     ]);
   });
@@ -149,5 +149,40 @@ describe('the media kit', () => {
     }
     // An event placement belongs to one campus (§2), so no tier can offer events at every campus.
     for (const t of p.SPONSOR_TIERS) for (const line of t.includes) if (/event page/.test(line)) expect(line).not.toMatch(/every campus/);
+  });
+});
+
+describe('a billed placement', () => {
+  const window = { startsAt: new Date('2027-01-10T00:00:00Z'), endsAt: new Date('2027-01-17T00:00:00Z'), status: 'approved' as const };
+  const mid = new Date('2027-01-12T00:00:00Z');
+
+  it('is not live, approved and in its window, until its invoice is paid', () => {
+    expect(p.placementState({ ...window, billing: 'invoice', paidAt: null }, mid)).toBe('unpaid');
+    expect(p.placementState({ ...window, billing: 'invoice', paidAt: null }, new Date('2027-01-09T00:00:00Z'))).toBe('unpaid');
+    expect(p.placementState({ ...window, billing: 'invoice', paidAt: new Date('2027-01-11T00:00:00Z') }, mid)).toBe('live');
+    expect(p.placementState({ ...window, billing: 'invoice', paidAt: null }, new Date('2027-01-17T00:00:00Z'))).toBe('ended');
+  });
+
+  it('needs no invoice when the spot is free', () => {
+    expect(p.placementState({ ...window, billing: 'free', paidAt: null }, mid)).toBe('live');
+  });
+
+  it('reads an amount as typed, in cents, and refuses anything else', () => {
+    expect(p.readInvoiceCents('249')).toBe(24_900);
+    expect(p.readInvoiceCents('$1,249.50')).toBe(124_950);
+    expect(p.readInvoiceCents(24_900)).toBe(24_900);
+    for (const bad of ['0', '0.50', '12.5', '-20', '1e5', 'abc', '', '200000', 24_900.5, null]) expect(p.readInvoiceCents(bad)).toBeNull();
+    expect(p.invoiceMoney(24_900)).toBe('$249');
+    expect(p.invoiceMoney(124_950)).toBe('$1,249.50');
+  });
+
+  it('reads a billing email, and refuses a header-shaped one', () => {
+    expect(p.readBillingEmail(' Owner@Shop.example ')).toBe('owner@shop.example');
+    for (const bad of ['owner', 'a@b', 'a@b.example\nbcc: x@y.example', 'a b@c.example', 7]) expect(p.readBillingEmail(bad)).toBeNull();
+  });
+
+  it('prints the refund and tax terms on every invoice', () => {
+    expect(p.INVOICE_TERMS).toMatch(/refund/i);
+    expect(p.INVOICE_TAX_MODES).toEqual(['none', 'stripe']);
   });
 });

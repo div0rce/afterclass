@@ -109,6 +109,9 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
         games,
         achievements: achievementSummary(unlocked),
         ...(predictions && predictions.history.length ? { predictions } : {}),
+        // An Instagram handle is opt-in and 18 and over (docs/PROFILES.md "Details"). The age is read
+        // again here, so a handle stored before an "under 18" answer is never sent.
+        ...(row.instagram && contracts.mayShowInstagram(row.age) ? { instagram: row.instagram } : {}),
       };
       return reply.send(response);
     });

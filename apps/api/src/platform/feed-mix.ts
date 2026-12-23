@@ -19,6 +19,7 @@ import type { Platform } from './platform.js';
 import { asFeedEvent, newsCards, readerOf, saidWith } from './feed.js';
 import { storedCards } from './feed-stored.js';
 import { dailyOpen } from './daily.js';
+import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
 import { body, fail, intParam, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildSummaries } from './guilds.js';
 import { quickPerDay } from './quick.js';
@@ -101,7 +102,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     if (!row) return null;
     // By handle only, as every feed card is (ADR-0030): a display name can be a real name.
     return {
-      kind: 'board', item: `${board.id}:${weekStart(now).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
+      kind: 'board', item: `${board.id}:${weekStart(now, campusZone(tenantId)).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
       card: { kind: 'board', board: { id: board.id, name: board.name, unit: board.unit }, rank: own.rank, score: own.score, gap: Math.abs(other.score - own.score), ahead: at === 0, other: toCard({ ...row, displayName: null }) },
     };
   }
@@ -126,7 +127,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     if (open.length === 0) return [];
     const [rows, scores] = await Promise.all([
       repo.guilds.byIds(open.map((g) => g.id)),
-      repo.guilds.scores(tenantId, currentGame().id, weekStart(now), scoreTop, scoreMemberCap),
+      repo.guilds.scores(tenantId, currentGame().id, weekStart(now, campusZone(tenantId)), scoreTop, scoreMemberCap, { campus: true }),
     ]);
     const summaries = await guildSummaries(platform, rows, scores);
     // Busiest this week first, so the card is a guild that is playing.
@@ -231,6 +232,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       };
 
       const cards: rules.MixCard[] = [];
+      const ads = await sponsorDay(platform, account, now);
       let next: number | null = from + rules.MIX_PAGE;
       for (let slot = from; slot < from + rules.MIX_PAGE; slot++) {
         let row = today.get(slot);
@@ -268,6 +270,10 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         const card = build(row);
         // A stored card whose subject is gone (the guild filled, the cooldown started) is skipped; its slot stays taken.
         if (card) cards.push(card);
+        // A sponsor slot follows every seventh card of the mix (§11). It takes no part in the pick above.
+        const spot = rules.spotAfter(slot);
+        const ad = spot === null || !card ? null : await sponsoredFor(platform, account, spot, ads, now);
+        if (ad) cards.push({ ...ad, slot });
       }
       noStore(reply);
       return reply.send({

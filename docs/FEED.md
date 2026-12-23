@@ -78,8 +78,9 @@ An `added` or `shared` card about a day older than yesterday carries that date a
 
 1. **A player who turned on "Hide me from the feed".** The switch is in Settings and on the feed's "You're caught up" card. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
 2. **Anyone the reader has a block with**, in either direction. Nobody else's feed changes.
-3. **Load-test accounts**, accounts that are not active, and accounts without a handle.
-4. **A deleted account.** Its events are deleted with it.
+3. **A player who said they are under 18** (first run or Settings, `PROFILES.md` §5a). They are counted as players everywhere else (boards rank them by handle, staff totals include them), but, like a hidden player, what they do makes no feed card and is in no card's count. Their stored quick-match hand is not served to another player.
+4. **Load-test accounts**, accounts that are not active, and accounts without a handle.
+5. **A deleted account.** Its events are deleted with it.
 
 A drop is shown **an hour after the claim**, by the drop's name and item, never its place. A card says someone found it; it never says where anyone is now. For the catch-up window a drop counts from the hour it could be shown, so one claimed just before a reader caught up still reaches them.
 
@@ -186,6 +187,7 @@ Every card is a drawn scene in the color of the game it is about, standing on an
 | `daily_votes` | Per player and settled campus day: the answer they upvoted | Until the account, the campus or the answer is deleted |
 | `feed_notes` | Per campus: a staff note's line, link, window, when it was taken down, and the id of the admin who wrote it. No player on it | Kept |
 | `quick_plays` | Per player: each hand locked (campus day, three throws, time) | 90 days, or until the account is deleted |
+| `sponsor_shows` | Per player: each sponsored card served (campus day, slot, placement) and whether it was seen (§11) | 7 days, or until the account is deleted |
 | `quick_matches` | Each match: the two players, the two hands, how it went, the time | 90 days, or until either account is deleted |
 
 Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/opened`, `feed/caught_up`, `feed_mix/shown` and `feed_mix/done`.
@@ -206,8 +208,19 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 | `GET /api/v1/feed/mix` | Account | The next cards (`feed.MixResponse`). `?from=<slot>` carries on; without it, from the first card of today not yet seen. `next: null` with `opensAt` when nothing is left |
 | `POST /api/v1/feed/mix/:id` | Account, own card | `{ "ms"?, "done"?, "less"? }` (`feed.MixMark`). 204 |
 | `POST /api/v1/feed/reset` | Account | Lifts every "show less". 204 |
+| `POST /api/v1/feed/sponsor/:id/seen` | Account, own card | A sponsored card was half on screen for a second (§11). Counts one view, once. 204 |
 | `POST /api/v1/quick` | Account | `{ "moves": [three throws] }`. Locks a hand and answers how it went (`quick.QuickResponse`): `played` with both hands, the other player and the score, or `waiting`. 404 when off, 409 when today's hands are used, 422 for anything that is not three throws |
 
 ## 10. Tests
 
-`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns, the starter run, how evenly a campus split), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result; "upvoting what the campus said": one upvote each, only what the card shows, real counts, the split in the mix and the starter run) `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time), and for the stored cards `apps/api/src/platform/feed-stored.test.ts` and `feed-stored-rules.test.ts` (which answer is "you were right", a crew's place, what a note may be, how many fit, the part of a canvas, a film's moments and frames), `apps/api/src/__tests__/platform-feed-stored.integration.test.ts` (notes, events, crews, a finished week and its film, pixels painted over, through the real app and database), `platform-daily.integration.test.ts` ("what a settled day tells the reader in the feed") and `apps/web/src/platform/feed-stored.test.ts` (their words).
+`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns, the starter run, how evenly a campus split), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result; "upvoting what the campus said": one upvote each, only what the card shows, real counts, the split in the mix and the starter run) `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time), and for the stored cards `apps/api/src/platform/feed-stored.test.ts` and `feed-stored-rules.test.ts` (which answer is "you were right", a crew's place, what a note may be, how many fit, the part of a canvas, a film's moments and frames), `apps/api/src/__tests__/platform-feed-stored.integration.test.ts` (notes, events, crews, a finished week and its film, pixels painted over, through the real app and database), `platform-daily.integration.test.ts` ("what a settled day tells the reader in the feed") and `apps/web/src/platform/feed-stored.test.ts` (their words). Sponsored cards: `apps/api/src/platform/feed-sponsor-rules.test.ts`, `apps/api/src/__tests__/platform-sponsor-feed.integration.test.ts` and `apps/web/src/platform/feed-sponsor.test.tsx`.
+
+## 11. Sponsored cards
+
+A sponsored card is a shop's card, paid for or given, in a slot that is fixed in advance. The rules, the pipeline and the counts are `SPONSORS.md` §11; this is how it sits in the feed.
+
+- **It is never ranked.** Not above the line: it is not one of the catch-up's cards, is outside their cap of 12, and has no score. Not below it: it is not a kind of the mix, `pickSlot` never sees it, and it writes nothing to `feed_shows` or `feed_counts`, so it cannot teach the ranking anything.
+- **Where.** `GET /api/v1/feed` carries it as `sponsored`, apart from `cards`; the page draws it as the fourth card when three come before it. `GET /api/v1/feed/mix` puts one after every seventh slot of the mix (`spotAfter`), as a card of kind `sponsor`: at most one in eight slots, never two together, never first after the line or first in a response. The gap is counted in slots, which are fixed per player and day, so a reload carries on the same sequence. A slot whose card can no longer be built is left out, so a reader may meet fewer than seven cards between two sponsored ones; a sponsored card is sent only when the card of its own slot was.
+- **Who.** A signed-in reader who is not an Afterclass+ member, while the `sponsors` money gate is open. At most two cards from one sponsor in a campus day. With nothing to show, the slot is simply not there.
+- **Which shop.** A draw weighted by the shares each shop bought, fixed by the reader, the day and the slot (`pickSponsor`). Nothing the reader did moves it.
+- **How it looks.** One full screen like every card, in the feed's own room colour with a dashed frame: a drawn shopfront, a "Sponsored" sticker, "Sponsored · Presented by &lt;shop&gt;", the shop's line, and one key (Get my code, or Visit). It has no "show less" and is not reported like a player's card.

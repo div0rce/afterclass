@@ -7,7 +7,8 @@
 // Links inside the app can therefore stay relative ("/shop", "/canvas"): the proxy fixes the host.
 // A university host that is NOT a subdomain of the platform root shares no cookie with it, so it
 // keeps every page to itself and nothing is redirected away.
-import { GAMES, isPlatformHost, normalizeHost, platformHosts, platformRootFor, resolveTenantByHost } from '@quad/config';
+import { platform } from '@quad/core';
+import { GAMES, chalkZone, isPlatformHost, normalizeHost, platformHosts, platformRootFor, resolveTenantByHost } from '@quad/config';
 
 type Env = Record<string, string | undefined>;
 
@@ -123,6 +124,25 @@ export function routePage(rawHost: string | null, pathname: string, search: stri
   }
   if (path !== pathname) return { kind: 'redirect', to: `${proto}://${rawHost}${path}${search}` };
   return NEXT;
+}
+
+/**
+ * A chalk address (docs/LAUNCH_PLAN.md "Chalk addresses"): one word on the platform host, written on
+ * the ground in one part of a campus. It opens today's game at that campus, never a sign-up form,
+ * and carries the zone as campaign tags so the staff page can say which spot brought players.
+ * Null for any other path or host.
+ */
+export function chalkLanding(rawHost: string | null, pathname: string, proto: string, env: Env = process.env): { readonly to: string; readonly tags: platform.CampaignTags } | null {
+  if (!rawHost || !isPlatformHost(rawHost, env)) return null;
+  const found = chalkZone(pathname);
+  if (!found) return null;
+  const tags = { source: platform.CHALK_SOURCE, medium: platform.CHALK_MEDIUM, campaign: found.zone.path };
+  const to = new URL(`${siteOrigins(rawHost, proto, env).platform}/daily`);
+  to.searchParams.set('campus', found.tenant.slug);
+  to.searchParams.set('utm_source', tags.source);
+  to.searchParams.set('utm_medium', tags.medium);
+  to.searchParams.set('utm_campaign', tags.campaign);
+  return { to: to.toString(), tags };
 }
 
 /** An invite link: /r/CODE (the platform) or /r/CODE/<game> (a game). */

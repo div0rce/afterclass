@@ -13,6 +13,8 @@ export interface DropRow {
   readonly place: string;
   readonly itemId: string;
   readonly placementId: string | null;
+  /** The shop whose counter it sits on, when it sits on one. */
+  readonly sponsorId: string | null;
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly endedAt: Date | null;
@@ -25,12 +27,13 @@ export interface NewDrop {
   readonly place: string;
   readonly itemId: string;
   readonly placementId: string | null;
+  readonly sponsorId: string | null;
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly byUserId: string;
 }
 
-const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, startsAt: true, endsAt: true, endedAt: true } as const;
+const SELECT = { id: true, tenantId: true, code: true, name: true, place: true, itemId: true, placementId: true, sponsorId: true, startsAt: true, endsAt: true, endedAt: true } as const;
 
 export function drops(db: Db) {
   /** Store a new drop. Null when the code is already another drop's (the caller draws a new one). */
@@ -100,7 +103,25 @@ export function drops(db: Db) {
     return new Map(rows.map((r) => [r.drop_id, r.n]));
   }
 
-  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts };
+  /**
+   * Had this account claimed another drop of the same shop before its claim of this one at `at`? That
+   * makes this claim a repeat visit. Claims are put in one fixed order (the time, then the drop's id),
+   * so of two made at once exactly one is the first, and a later claim never makes an earlier one a repeat.
+   */
+  async function visitedBefore(sponsorId: string, userId: string, dropId: string, at: Date): Promise<boolean> {
+    return (await db.dropClaim.count({
+      where: { userId, drop: { sponsorId }, OR: [{ claimedAt: { lt: at }, dropId: { not: dropId } }, { claimedAt: at, dropId: { lt: dropId } }] },
+    })) > 0;
+  }
+
+  /**
+   * The drop a feed card can hint at, at the reader's campus and open now: one attached to this
+   * placement, or one of the same shop attached to none. The one that opened last when there are two.
+   */
+  const liveOf = (placementId: string, sponsorId: string, tenantId: string, now: Date): Promise<DropRow | null> =>
+    db.drop.findFirst({ where: { OR: [{ placementId }, { placementId: null, sponsorId }], tenantId, endedAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }], select: SELECT });
+
+  return { create, byCode, byId, list, givable, end, claim, claimOf, claimCounts, visitedBefore, liveOf };
 }
 
 export type DropsRepository = ReturnType<typeof drops>;

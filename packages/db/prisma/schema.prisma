@@ -98,6 +98,15 @@ model User {
   // When the player last confirmed they are 18 or older, at Afterclass+ checkout (docs/PAYMENTS.md
   // §4). Null: never. Checkout is refused without it; an under-18 answer is not stored.
   adultAttestedAt       DateTime?
+  // When the player last said they are under 18 (first run or Settings, docs/PROFILES.md "Age").
+  // Null: never, or they have since said 18 or older. While set, the feed counts them and never
+  // names them, and they cannot add an Instagram handle.
+  minorSaidAt           DateTime?
+  // The year the player expects to graduate, asked at first run. Null: not asked yet.
+  graduationYear        Int?
+  // An Instagram handle the player chose to show (lowercase, no @). Null: none, the default. Only an
+  // account that said it is 18 or older can hold one, and only signed-in players are ever sent it.
+  instagramHandle       String?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -113,6 +122,7 @@ model User {
   streak            Streak?
   rivalNotices      RivalNotice[]
   sponsorCoupons    SponsorCouponCode[]
+  sponsorShows      SponsorShow[]
   dropClaims        DropClaim[]
   feedActs          FeedEvent[]          @relation("feedActor")
   feedMentions      FeedEvent[]          @relation("feedSubject")
@@ -146,6 +156,7 @@ model User {
   releaseNotices    ReleaseNotice[]
   gameDays          GameDay[]
   activeDays        ActiveDay[]
+  campusDays        CampusDay[]
   phoneVerification PhoneVerification?
   staffActions      StaffAction[]
   textPreference    TextPreference?
@@ -599,8 +610,12 @@ model Sponsor {
   notes           String   @default("")
   createdAt       DateTime @default(now()) @map("created_at")
   createdByUserId String   @map("created_by_user_id")
+  // The shop's customer at Stripe, once it has been invoiced. Its billing address lives there only.
+  stripeCustomerId String? @unique @map("stripe_customer_id")
 
   placements SponsorPlacement[]
+  invoices   SponsorInvoice[]
+  drops      Drop[]
 
   @@map("sponsors")
 }
@@ -611,7 +626,7 @@ model SponsorPlacement {
   id               String    @id @default(cuid())
   sponsorId        String    @map("sponsor_id")
   tenantId         String?   @map("tenant_id") // null: every campus
-  slot             String // game | event
+  slot             String // game | event | feed
   eventSlug        String?   @map("event_slug")
   text             String
   imageUrl         String?   @map("image_url")
@@ -626,10 +641,16 @@ model SponsorPlacement {
   endedAt          DateTime? @map("ended_at")
   endedByUserId    String?   @map("ended_by_user_id")
   coupon           String? // the offer players claim a code for (3 to 80 characters); null: none
+  weight           Int       @default(1) // feed slot: the shares bought, 1 to 10 (docs/SPONSORS.md §11)
+  billing          String    @default("free") // free | invoice. An invoiced placement is live only once paid_at is set
+  invoiceId        String?   @map("invoice_id")
+  paidAt           DateTime? @map("paid_at") // set only by Stripe's signed paid event, with the invoice
 
   sponsor Sponsor             @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  invoice SponsorInvoice?     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   codes   SponsorCouponCode[]
   drops   Drop[]
+  shows   SponsorShow[]
 
   @@index([slot, status, endsAt])
   @@map("sponsor_placements")
@@ -656,6 +677,54 @@ model SponsorCouponCode {
   @@unique([placementId, userId])
   @@index([userId])
   @@map("sponsor_coupon_codes")
+}
+
+// One invoice to one shop for one or more of its placements (docs/SPONSORS.md §12). Stripe sends it and
+// collects it; `paid` is written only from Stripe's signed event, read back from Stripe. Money is cents.
+model SponsorInvoice {
+  id              String    @id @default(cuid())
+  sponsorId       String    @map("sponsor_id")
+  tenantId        String?   @map("tenant_id") // the campus of its placements; null: every campus
+  amountCents     Int       @map("amount_cents")
+  currency        String    @default("usd")
+  memo            String
+  dueDays         Int       @map("due_days")
+  status          String    @default("creating") // creating | open | paid | void | uncollectible
+  stripeInvoiceId String?   @unique @map("stripe_invoice_id")
+  hostedUrl       String?   @map("hosted_url")
+  createdAt       DateTime  @map("created_at")
+  createdByUserId String    @map("created_by_user_id")
+  sentAt          DateTime? @map("sent_at")
+  paidAt          DateTime? @map("paid_at")
+
+  sponsor    Sponsor            @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  placements SponsorPlacement[]
+
+  @@index([sponsorId])
+  @@map("sponsor_invoices")
+}
+
+// One sponsored card served to one player in one sponsor slot of their feed on one campus day
+// (docs/FEED.md §11). `spot` 0 is slot 4 of the catch-up; 1, 2, ... are the sponsor slots below the
+// line. Served once and kept, so a reload shows the same card. It holds the two-a-day cap per sponsor.
+// Deleted with the account, and SPONSOR_SHOW_KEEP_DAYS after it was served.
+model SponsorShow {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  tenantId    String    @map("tenant_id")
+  day         String
+  spot        Int
+  placementId String    @map("placement_id")
+  sponsorId   String    @map("sponsor_id")
+  servedAt    DateTime  @map("served_at")
+  shownAt     DateTime? @map("shown_at")
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placement SponsorPlacement @relation(fields: [placementId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, day, spot])
+  @@index([servedAt])
+  @@map("sponsor_shows")
 }
 
 // One recommendation delivered to one player (ADR-0021): the policy, every candidate it weighed (with
@@ -1324,6 +1393,23 @@ model GameDay {
   @@map("game_days")
 }
 
+// One row per player, game and campus-local day with that day's points: `game_days` on the campus
+// clock. Weekly boards read this one, so a week starts at Monday 00:00 where the campus is
+// (docs/LEADERBOARDS.md "Windows"). Written with `game_days`, by the same call.
+model CampusDay {
+  userId   String   @map("user_id")
+  gameId   String   @map("game_id")
+  day      DateTime @db.Date
+  tenantId String   @map("tenant_id")
+  score    Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, gameId, day])
+  @@index([tenantId, gameId, day])
+  @@map("campus_days")
+}
+
 // One row per player, campus and campus-local day with a play on any game (docs/ANALYTICS.md
 // §13.5): the source of DAU, WAU, MAU and release-week return. `first_at` and `last_at` are that
 // day's first and last play, so a day that spans a release puts the player in the right week(s).
@@ -1927,6 +2013,7 @@ model Drop {
   place           String
   itemId          String    @map("item_id")
   placementId     String?   @map("placement_id")
+  sponsorId       String?   @map("sponsor_id") // the shop whose counter it sits on; its claims are that shop's visits
   startsAt        DateTime  @map("starts_at")
   endsAt          DateTime  @map("ends_at")
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -1936,10 +2023,12 @@ model Drop {
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item      Item              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  sponsor   Sponsor?          @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
   placement SponsorPlacement? @relation(fields: [placementId], references: [id], onDelete: Restrict)
   claims    DropClaim[]
 
   @@index([tenantId, startsAt])
+  @@index([sponsorId])
   @@map("drops")
 }
 

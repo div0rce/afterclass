@@ -1,11 +1,12 @@
 'use client';
 
-// apps/web — first run: the first minute of Afterclass. A new account picks a name (the one thing a
-// player must do), then may pick a look, see how the place works and bring friends. Everything after
-// the name can be skipped, and the player card they are building stays in view the whole way.
+// apps/web — first run: the first minute of Afterclass. A new account picks a name and its class
+// (graduation year, and whether they are 18 or older: two taps), then may pick a look, see how the
+// place works and bring friends. Everything after the class can be skipped, and the player card
+// they are building stays in view the whole way.
 import './start.css';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { COVERS } from './covers';
 import { ShareLink } from './invite';
@@ -15,15 +16,16 @@ import { usePlayer, type Player } from './player';
 import { Gate, Notice, Tickets, roomStyle } from './ui';
 
 /**
- * The steps, in order. `name` is required, and so is `phone` where texts can be sent (the server will
- * not finish first run without it); every other step shows Skip. `look` and `phone`
+ * The steps, in order. `name` and `class` are required, and so is `phone` where texts can be sent (the
+ * server will not finish first run without them); every other step shows Skip. `look` and `phone`
  * are left out when there is nothing to offer (see <Flow>).
  */
-const STEPS = ['name', 'look', 'how', 'phone', 'friends'] as const;
+const STEPS = ['name', 'class', 'look', 'how', 'phone', 'friends'] as const;
 type Step = (typeof STEPS)[number];
 
 const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: string }>> = {
   name: { title: 'Pick your name', lede: 'This is how every player sees you, in every game.' },
+  class: { title: 'Pick your class', lede: 'The year you graduate.' },
   look: { title: 'Pick a look', lede: 'A starter, on the house. Swap it whenever you like.' },
   how: { title: 'How Afterclass works', lede: 'Three things, then you play.' },
   phone: { title: 'Verify your phone', lede: 'Needed to finish: one account per player. It earns tickets, and no texts are sent unless you switch them on.' },
@@ -170,6 +172,86 @@ function NameStep({
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
       {/* On a phone this sits on the field's own row (see start.css), clear of any keyboard. */}
       <button type="submit" className="ac-btn" disabled={busy}>
+        {busy ? 'Saving…' : 'Continue'}
+      </button>
+    </form>
+  );
+}
+
+/** One class year as a felt pennant on the string: the year is the artwork. */
+function Pennant({ year }: { readonly year: number }): ReactElement {
+  return (
+    <svg className="st-pennant" viewBox="0 0 72 88" aria-hidden="true">
+      <path className="st-pennant-shade" d="M10 14h60v44L40 84 10 58z" />
+      <path className="st-pennant-felt" d="M6 10h60v44L36 80 6 54z" />
+      <path className="st-pennant-band" d="M6 10h60v10H6z" />
+      <text x="36" y="50" textAnchor="middle">
+        {`’${String(year).slice(-2)}`}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * Graduation year and the age answer (docs/PROFILES.md "Details"): two taps, saved together. The
+ * server will not end first run without both, so there is no Skip here.
+ */
+function ClassStep({ player, years, onDone }: { readonly player: Player; readonly years: readonly number[]; readonly onDone: () => void }): ReactElement {
+  const { refresh } = usePlayer();
+  const [year, setYear] = useState<number | null>(player.details.graduationYear);
+  const [adult, setAdult] = useState<boolean | null>(player.details.age === null ? null : player.details.age === 'adult');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  // Four fit a phone's width at a size worth tapping; the later classes come up on request.
+  const [all, setAll] = useState(year !== null && years.indexOf(year) > 3);
+  const shown = all ? years : years.slice(0, 4);
+
+  async function save(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    if (year === null || adult === null) {
+      setProblem(year === null ? 'Pick the year you graduate.' : 'Say if you are 18 or older.');
+      return;
+    }
+    setBusy(true);
+    setProblem('');
+    const res = await api<platform.AccountResponse>('PATCH', '/api/v1/account', { graduationYear: year, adult });
+    if (!res.ok) {
+      setBusy(false);
+      setProblem(res.message);
+      return;
+    }
+    await refresh();
+    onDone();
+  }
+
+  return (
+    <form className="st-step" onSubmit={(e) => void save(e)} noValidate>
+      <fieldset className="st-years">
+        <legend className="ac-sr">Graduation year</legend>
+        {shown.map((y) => (
+          <label key={y} className="st-year">
+            <input type="radio" name="year" className="ac-sr" checked={year === y} onChange={() => setYear(y)} />
+            <Pennant year={y} />
+            <span className="ac-sr">Class of {y}</span>
+          </label>
+        ))}
+      </fieldset>
+      {all ? null : (
+        <button type="button" className="st-later" onClick={() => setAll(true)}>
+          Later than {shown.at(-1)}
+        </button>
+      )}
+      <fieldset className="st-age">
+        <legend>Are you 18 or older?</legend>
+        {([true, false] as const).map((answer) => (
+          <label key={String(answer)} className="st-age-key">
+            <input type="radio" name="adult" className="ac-sr" checked={adult === answer} onChange={() => setAdult(answer)} />
+            <span>{answer ? '18 or older' : 'Under 18'}</span>
+          </label>
+        ))}
+      </fieldset>
+      {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      <button type="submit" className="ac-btn st-class-go" disabled={busy}>
         {busy ? 'Saving…' : 'Continue'}
       </button>
     </form>
@@ -365,7 +447,10 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
   // A tab left on the phone step comes back with the number verified and that step gone: go on from it.
   const resumed: Step = named ? (steps.find((s) => s === at) ?? (at === 'phone' ? 'friends' : (steps[1] ?? 'name'))) : 'name';
   // Nothing after the phone step opens until the number is verified, whatever the tab remembers.
-  const step: Step = phone && !player.phoneVerified && steps.indexOf(resumed) > steps.indexOf('phone') ? 'phone' : resumed;
+  const verified: Step = phone && !player.phoneVerified && steps.indexOf(resumed) > steps.indexOf('phone') ? 'phone' : resumed;
+  // The same for the class step: an account that has not answered it goes no further.
+  const answered = player.details.graduationYear !== null && player.details.age !== null;
+  const step: Step = !answered && steps.indexOf(verified) > steps.indexOf('class') ? 'class' : verified;
   const index = steps.indexOf(step);
 
   function onward(): void {
@@ -430,6 +515,7 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
         <span className="st-card-text">
           <strong>@{handle}</strong>
           {step === 'name' ? <span className="st-card-sub">Your mark is drawn from your name</span> : null}
+          {step !== 'name' && player.details.graduationYear ? <span className="st-card-sub">Class of {player.details.graduationYear}</span> : null}
           {offer && offer.reward > 0 ? (
             <span className="st-card-prize">
               <Tickets amount={offer.reward} sign />
@@ -441,6 +527,7 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
 
       <div key={step} className="st-body">
         {step === 'name' ? <NameStep player={player} draft={draft} onDraft={setDraft} onDone={onward} /> : null}
+        {step === 'class' ? <ClassStep player={player} years={offer?.years.length ? offer.years : platform.graduationYears(new Date())} onDone={onward} /> : null}
         {step === 'look' ? <LookStep player={player} starters={starters} pick={pick} onPick={setPick} onDone={onward} /> : null}
         {step === 'how' ? <HowStep player={player} onDone={onward} /> : null}
         {step === 'phone' ? <PhoneStep onDone={onward} /> : null}
