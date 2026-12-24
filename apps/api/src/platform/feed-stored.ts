@@ -13,7 +13,8 @@ import type { Platform } from './platform.js';
 import { readResult } from './drops.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
-import { wrappedFor } from './wrapped.js';
+import { bracketReleased } from './campus-bracket.js';
+import { wrappedFor, wrappedOpen } from './wrapped.js';
 import { campusZone } from './streaks.js';
 import { body, campusMidnight, cleanText, fail, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 
@@ -179,8 +180,10 @@ export function storedCards(platform: Platform) {
     return { id: `hunt:${season.id}`, kind: 'hunt', result: settled };
   }
 
-  /** A campus bracket that finished inside the window: what won, with its stored counts. A bracket nobody voted in is no news. */
+  /** A campus bracket that finished inside the window: what won, with its stored counts. A bracket nobody voted in is no news, and neither is one at a campus where the bracket is off. */
   async function bracket({ tenantId, since, now }: StoredInput): Promise<rules.BracketCard | null> {
+    // The card's key opens the bracket's page, which answers only where the bracket is on.
+    if (!bracketReleased(tenantId, now)) return null;
     const done = await repo.bracket.result(tenantId);
     if (!done || done.voters === 0) return null;
     if (done.settledAt.getTime() <= since.getTime() || done.settledAt.getTime() > now.getTime()) return null;
@@ -193,11 +196,13 @@ export function storedCards(platform: Platform) {
    */
   async function wrapped({ tenantId, userId, since, now }: StoredInput): Promise<rules.WrappedOpenCard | null> {
     if (userId === null) return null;
+    // The calendar answers first, so a read that cannot be told counts none of the term's rows.
+    const term = wrappedOpen(tenantId, now);
+    // Told once: only to a reader whose last catch-up was on a campus day before the one it opened on.
+    if (!term || contracts.localDay(since, campusZone(tenantId)) >= term.opensOn) return null;
     const mine = await wrappedFor(platform, { userId, tenantId }, now);
     const first = mine.cards[0];
     if (mine.state !== 'open' || !mine.term || !first) return null;
-    // Told once: only to a reader whose last catch-up was on a campus day before the one it opened on.
-    if (contracts.localDay(since, campusZone(tenantId)) >= mine.term.opensOn) return null;
     return { id: `wrapped:${mine.term.code}`, kind: 'wrapped', term: mine.term.title, first: { kind: first.kind, n: first.n } };
   }
 

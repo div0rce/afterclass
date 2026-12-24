@@ -1,7 +1,10 @@
 // The feed's stored cards through the real app and database (docs/FEED.md §3a): a staff note, an
 // event coming up, the reader's crew on the week's board, a finished week of Quad and the reader's
 // pixels painted over. Each is read from the rows that already hold it and says only what they say.
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { feed } from '@quad/core';
 import { ROOM_CATALOG } from '../platform/catalog-room.js';
 import { PLATFORM_HOST, TENANT_ID, befriend, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
@@ -43,6 +46,15 @@ afterAll(async () => {
 });
 
 describe('a finished campus bracket', () => {
+  const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'feed-bracket-')), 'games.json');
+  writeFileSync(gamesFile, JSON.stringify({ bracket: { enabled: true } }));
+  beforeEach(() => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+  });
+  afterEach(() => {
+    delete process.env['AFTERCLASS_GAMES_FILE'];
+  });
+
   const finish = async (over: { settledAt: string; votes: number; voters: number }): Promise<string> => {
     const b = await prisma.campusBracket.create({
       data: { tenantId: TENANT_ID, title: 'Best spot on campus', status: 'done', startDay: '2027-01-11', votes: over.votes, voters: over.voters, settledAt: new Date(over.settledAt), entries: { create: [{ seed: 1, name: 'The Yard', color: '#ffd635' }, { seed: 2, name: 'The Bridge', color: '#19c2a0' }] } },
@@ -62,6 +74,9 @@ describe('a finished campus bracket', () => {
     expect((await call(world, ben, 'POST', '/api/v1/feed/seen', { until: NOW })).status).toBeLessThan(300);
     expect(await card(ben, 'bracket')).toBeUndefined();
     expect(await card(ana, 'bracket')).toEqual(want);
+    // Where the bracket is off, its page answers nobody, so the card that leads there is not told.
+    delete process.env['AFTERCLASS_GAMES_FILE'];
+    expect(await card(ana, 'bracket')).toBeUndefined();
   });
 
   it('says nothing about a bracket nobody voted in, or one that settles after the read', async () => {

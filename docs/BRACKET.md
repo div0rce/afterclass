@@ -26,7 +26,7 @@ The whole game sits behind its registry entry (`bracket` in `@quad/config` `GAME
 1. A pass runs each minute. For each bracket that is on, every round whose day has ended is closed in order: the side with more votes goes through.
 2. **A tie, or a matchup nobody voted on, goes to the better seed.**
 3. A late pass is harmless: a round closes from its stored votes whenever the pass runs, and a pass that missed several days closes them all.
-4. When the final is closed the bracket is done: the winner, the number of counted votes and the number of players who cast them are stamped with the time. `repo.bracket.result(tenantId)` returns that stamp (`id`, `title`, `winner`, `votes`, `voters`, `settledAt`) for the feed's result card (`FEED.md` §3a, `bracket`): what won, with those two counts, told once to everyone on the campus in the catch-up that follows the final, and not at all when nobody voted. The bracket writes no feed event of its own.
+4. When the final is closed the bracket is done: the winner, the number of counted votes and the number of players who cast them are stamped with the time. `repo.bracket.result(tenantId)` returns that stamp (`id`, `title`, `winner`, `votes`, `voters`, `settledAt`) for the feed's result card (`FEED.md` §3a, `bracket`): what won, with those two counts, told once to everyone on the campus in the catch-up that follows the final, and not at all when nobody voted or the bracket is off at that campus. The bracket writes no feed event of its own.
 
 ## 4. What a vote is worth
 
