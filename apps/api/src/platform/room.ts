@@ -190,7 +190,12 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     const myStamp = mine ? null : await repo.rooms.stampBy(room.id, viewer.userId);
     // The owner's Instagram, when they gave one and said they are 18 or over (PROFILES "Details").
     const details = await repo.accounts.get(room.userId);
-    const instagram = details?.instagram && contracts.mayShowInstagram(details.age) ? details.instagram : null;
+    // Shown to whoever may see the owner's full profile (PROFILES §4), which is not the same as who may come in.
+    const seesProfile =
+      mine ||
+      details?.profileVisibility === 'public' ||
+      (details?.profileVisibility === 'friends' && (await repo.social.relations(room.tenantId, viewer.userId, [room.userId])).get(room.userId) === 'friend');
+    const instagram = details?.instagram && contracts.mayShowInstagram(details.age) && seesProfile ? details.instagram : null;
     return {
       owner: toCard(owner),
       ...(instagram ? { instagram } : {}),

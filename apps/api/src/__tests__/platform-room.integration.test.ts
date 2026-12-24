@@ -291,6 +291,14 @@ describe('placing', () => {
     await prisma.user.update({ where: { id: ana.userId }, data: { instagramHandle: 'ana.draws', adultAttestedAt: new Date(NOW), minorSaidAt: null } });
     expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBe('ana.draws');
     expect((await mine(ana)).body.instagram).toBe('ana.draws');
+    // A room open to the campus does not open a private profile: the handle goes to who may see the profile.
+    await prisma.user.update({ where: { id: ana.userId }, data: { profileVisibility: 'private' } });
+    expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBeUndefined();
+    expect((await mine(ana)).body.instagram).toBe('ana.draws');
+    await prisma.user.update({ where: { id: ana.userId }, data: { profileVisibility: 'friends' } });
+    expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBeUndefined();
+    await befriend(world, ana, ben);
+    expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBe('ana.draws');
     await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
     expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBeUndefined();
   });
