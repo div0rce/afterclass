@@ -34,6 +34,27 @@ export function split(votesA: number, votesB: number): readonly [number, number]
 }
 
 /** "6h", "40m": how long until `at`, for the line under the round's name. Empty once it has passed. */
+/** How soon a waiting round is asked for again: the closing pass runs once a minute. */
+const RETRY_MS = 20_000;
+/** A browser timer holds about 24 days; a wait longer than that is left to the next visit. */
+const TIMER_MAX_MS = 2_000_000_000;
+
+/**
+ * When an open page should ask the server again, in milliseconds from `now`; null for never. At the
+ * moment voting starts or today's round closes, and then every few seconds while the next round's
+ * matchups are still being decided, so a page left open moves on by itself.
+ */
+export function refreshIn(view: Pick<View, 'state' | 'at' | 'round' | 'matchups'> | null, now: number): number | null {
+  if (!view || (view.state !== 'soon' && view.state !== 'voting')) return null;
+  const waiting = view.state === 'voting' && !(view.matchups ?? []).some((m) => m.round === view.round && m.a !== null && m.b !== null);
+  if (waiting) return RETRY_MS;
+  if (!view.at) return null;
+  const until = Date.parse(view.at) - now;
+  if (Number.isNaN(until) || until > TIMER_MAX_MS) return null;
+  // A second past the deadline, so the server's clock has passed it too; a deadline already behind is a round still closing.
+  return until > 0 ? until + 1000 : RETRY_MS;
+}
+
 export function timeLeft(at: string, now: number): string {
   const ms = Date.parse(at) - now;
   if (!Number.isFinite(ms) || ms <= 0) return '';
@@ -187,6 +208,14 @@ export function BracketRoom(): ReactElement {
       active = false;
     };
   }, [player, campus, turn]);
+
+  // A page left open moves on when voting starts, when today's round closes, and once the next one is ready.
+  useEffect(() => {
+    const wait = refreshIn(view, Date.now());
+    if (wait === null) return undefined;
+    const timer = setTimeout(() => setTurn((t) => t + 1), wait);
+    return () => clearTimeout(timer);
+  }, [view, asOf]);
 
   const entries = new Map((view?.entries ?? []).map((e) => [e.id, e]));
   const todays = view ? (view.matchups ?? []).filter((m) => m.round === view.round && m.a !== null && m.b !== null) : [];

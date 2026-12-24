@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import type { vote } from '@quad/core';
-import { ballot, campusOf, shareUrl, split, timeLeft } from './bracket';
+import { ballot, campusOf, refreshIn, shareUrl, split, timeLeft } from './bracket';
 import { BracketTree, blankField, layout } from './bracket-art';
 import { nextMonday, readField } from './desk-bracket';
 
@@ -90,5 +90,29 @@ describe('the staff desk', () => {
     expect(nextMonday('2026-12-23')).toBe('2026-12-28');
     expect(nextMonday('2026-12-28')).toBe('2027-01-04');
     expect(nextMonday('2026-12-27')).toBe('2026-12-28');
+  });
+});
+
+describe('refreshIn', () => {
+  const now = Date.parse('2027-02-01T15:00:00Z');
+  const pair = { round: 1, slot: 0, a: 'a', b: 'b', winner: null, votesA: 0, votesB: 0 } as unknown as vote.BracketMatchup;
+
+  it('asks again a second after voting starts or today\'s round closes', () => {
+    expect(refreshIn({ state: 'soon', at: '2027-02-01T15:00:30Z' }, now)).toBe(31_000);
+    expect(refreshIn({ state: 'voting', round: 1, at: '2027-02-02T05:00:00Z', matchups: [pair] }, now)).toBe(14 * 3_600_000 + 1000);
+  });
+
+  it('keeps asking while a round is still being closed', () => {
+    // The deadline has passed and the closing pass has not run yet.
+    expect(refreshIn({ state: 'voting', round: 1, at: '2027-02-01T14:59:50Z', matchups: [pair] }, now)).toBe(20_000);
+    // The next round is on the clock but its matchups have no entries yet.
+    expect(refreshIn({ state: 'voting', round: 2, at: '2027-02-02T05:00:00Z', matchups: [{ ...pair, round: 2, a: null, b: null }] }, now)).toBe(20_000);
+  });
+
+  it('never asks again for a finished bracket, none at all, or a start too far off for a timer', () => {
+    expect(refreshIn({ state: 'done' }, now)).toBeNull();
+    expect(refreshIn({ state: 'none' }, now)).toBeNull();
+    expect(refreshIn(null, now)).toBeNull();
+    expect(refreshIn({ state: 'soon', at: '2027-06-01T05:00:00Z' }, now)).toBeNull();
   });
 });

@@ -127,11 +127,13 @@ export function createCampusBracket(platform: Platform) {
     return { matchup, left };
   }
 
-  /** Close every round whose day has ended, at every campus where the bracket is on. */
+  /** Close every round whose day has ended, at every campus that offers the bracket while it is on. */
   async function sweep(): Promise<void> {
     const now = platform.now();
     if (!withStatus(loadGames(), now.getTime()).some((g) => g.id === BRACKET_GAME && g.playable)) return;
     for (const b of await repo.bracket.live()) {
+      // A campus that does not offer the bracket cannot vote, so its rounds are never decided for it.
+      if (!campusOffers(b.tenantId, BRACKET_GAME)) continue;
       const rounds = rules.roundsOf(b.entries.length);
       const due = (row: CampusBracketRow): number => Math.min(rules.roundOn(row.startDay, rounds, today(row.tenantId, now)) - 1, rounds);
       if (due(b) < 1 || !b.matches.some((m) => m.round <= due(b) && m.status === 'ready')) continue;
