@@ -290,7 +290,7 @@ These run on the Afterclass account, not on one game. "Own university" means the
 | GET | `/api/v1/streak` | participant | own university | — | `StreakResponse` | 401,429 | `RETENTION` |
 | POST | `/api/v1/streak/freezes` ⁴ | participant | own university | `{expectedPrice?}` (refusal only: the charge is always the server's price) | `BuyFreezeResponse` (201) | 401,**409** (`full`, `insufficient`, `price_changed`),422,429 | `RETENTION` |
 
-No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells a retired item from an unknown one.
+No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells an item that is not on sale (retired, past its last day, or before its first) from an unknown one.
 
 ### 12.2 Afterclass: phone and text messages
 
@@ -426,13 +426,15 @@ A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`R
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the windows round the room, `{card, lit}` (`ROOM` §2a) | 401,404,429 | `ROOM` §1, §4 |
-| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView`, or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
+| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the windows round the room, `{card, lit}` (`ROOM` §2a); `own.party` the party on today and its favor (§9a); `own.showcase` and `own.week` the room of the week (§9b); `own.kept` the terms kept (§9c) | 401,404,429 | `ROOM` §1, §4 |
+| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView` (`instagram` when the owner shows one), or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
 | PUT | `/api/v1/room/placements/{itemId}` | account | own room | `{surface, x, y}` or `{auto: true}` | `{itemId, surface, x, y}` | 401,404 (not owned),409 (taken, no loft, no space, listed on the market),422,429 | `ROOM` §2, §5 |
 | DELETE | `/api/v1/room/placements/{itemId}` | account | own room | — | 204 | 401,404,429 | `ROOM` §5 |
 | POST | `/api/v1/room/clear` | account | own room | — | `{cleared}` | 401,404,429 | `ROOM` §5 |
 | PUT | `/api/v1/room/floor`, `/api/v1/room/wallpaper` | account | own room | `{itemId}` (null lifts it) | `{kind, itemId}` | 401,404 (not owned),422,429 | `ROOM` §2 |
 | PUT | `/api/v1/room/entry` | account | own room | `{entry}` (`friends`, `campus`, `nobody`) | `{entry}` | 401,404,422,429 | `ROOM` §7 |
+| PUT | `/api/v1/room/showcase` | account | own room | `{on}` (boolean) | `{on}`: the room is up for room of the week, or not | 401,404,422,429 | `ROOM` §9b |
+| GET | `/api/v1/room/kept/{term}` | account | self | — | `RoomView` of the room as it was kept for a term label (`S27`), with `keptOn` and `mine: false` | 401,404,429 | `ROOM` §9c |
 | POST | `/api/v1/room/loans` | account | own room | `{expansion}` (`loft`, then `nook`) | `RoomLoan` (201) | 401,404,409 (have it, a loan is open, loft first),422,429 | `ROOM` §6 |
 | POST | `/api/v1/rooms/{handle}/stamp` | account | a room the caller may enter | `{stamp}` | `{stamp}` (201) | 401,403 (may not come in),404,409 (own room, already stamped),422,429 | `ROOM` §8 |
 | DELETE | `/api/v1/room/stamps/{handle}` | account | own room | — | 204 | 401,404,429 | `ROOM` §8 |

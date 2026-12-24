@@ -136,6 +136,7 @@ model User {
   quickPlays        QuickPlay[]
   rooms             Room[]
   roomStamps        RoomStamp[]
+  roomKeptStamps    RoomSnapshotStamp[]
   roomVisits        RoomVisit[]
   roomLoans         RoomLoan[]
   quickChallenges   QuickMatch[]         @relation("quickChallenger")
@@ -871,6 +872,7 @@ model Item {
   art              Json
   status           String    @default("active") // active | retired | pending | rejected | removed
   featured         Boolean   @default(false)
+  availableFrom    DateTime? @map("available_from")
   availableUntil   DateTime? @map("available_until")
   maxSupply        Int?      @map("max_supply")
   sold             Int       @default(0)
@@ -2338,10 +2340,16 @@ model Room {
   entry           String   @default("friends") // friends | campus | nobody
   floorItemId     String?  @map("floor_item_id")
   wallpaperItemId String?  @map("wallpaper_item_id")
+  // The owner put the room up for room of the week (docs/ROOM.md §9b). Off until they say so.
+  showcase        Boolean  @default(false)
+  // When the owner's own third piece went up: the hit bar's "room setup" is counted from it, once.
+  setupAt         DateTime? @map("setup_at")
   createdAt       DateTime @default(now()) @map("created_at")
 
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  snapshots  RoomSnapshot[]
+  weeks      RoomWeek[]
   placements RoomPlacement[]
   stamps     RoomStamp[]
   visits     RoomVisit[]
@@ -2349,6 +2357,42 @@ model Room {
   @@unique([userId, term])
   @@index([tenantId])
   @@map("rooms")
+}
+
+// A room as it stood on the day its term was kept (docs/ROOM.md §9c): one per player and term, never
+// changed after. `picture` is a KeptRoom: the layout, the drawings and who stamped the wall by user id.
+// Goes with the room, so with the account.
+model RoomSnapshot {
+  id        String   @id @default(cuid())
+  roomId    String   @map("room_id")
+  userId    String   @map("user_id")
+  term      String // a term label: "S27"
+  day       String // the campus day it was taken, YYYY-MM-DD
+  picture   Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  room   Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  stamps RoomSnapshotStamp[]
+
+  @@unique([userId, term])
+  @@index([roomId])
+  @@map("room_snapshots")
+}
+
+// The room of the week on a campus (docs/ROOM.md §9b): one per campus and week, chosen once among
+// the rooms put up for it. `week` is the Monday that begins it, YYYY-MM-DD.
+model RoomWeek {
+  tenantId  String   @map("tenant_id")
+  week      String
+  roomId    String   @map("room_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, week])
+  @@index([roomId])
+  @@map("room_weeks")
 }
 
 // One piece standing in a room: which surface and which tile. The composite foreign key means only
@@ -2383,6 +2427,23 @@ model RoomStamp {
 
   @@id([roomId, visitorUserId])
   @@map("room_stamps")
+}
+
+// The wall of a kept room: who had stamped it when it was kept. Rows, not part of the picture, so a
+// visitor's stamp goes with their account as the live one does. Deleted with the kept room too.
+model RoomSnapshotStamp {
+  snapshotId    String @map("snapshot_id")
+  visitorUserId String @map("visitor_user_id")
+  stamp         String
+  day           String // the campus day it was left, YYYY-MM-DD
+  at            DateTime // when it was left: the wall keeps its order
+
+  snapshot RoomSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  visitor  User         @relation(fields: [visitorUserId], references: [id], onDelete: Cascade)
+
+  @@id([snapshotId, visitorUserId])
+  @@index([visitorUserId])
+  @@map("room_snapshot_stamps")
 }
 
 // Who has been in a room: one row per visitor and room, with the first and the latest time. Only the

@@ -499,6 +499,54 @@ html:has(.rm-game) {
   color: var(--room);
 }
 
+/* The owner's Instagram on the door plate: one quiet line, a full-height tap. */
+.rm-ig {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--paper);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm-ig:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 2px;
+}
+
+/* A party is on: a key under the term that opens the shelves where its pieces are. */
+.rm-party {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 4px -4px -4px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 2px 2px 0 var(--room);
+}
+
+.rm-party:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.rm-party:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
 .rm-purse {
   display: inline-flex;
   align-items: center;
@@ -1176,4 +1224,31 @@ html:has(.rm-game) {
 
 .rm-purse .ac-tix > svg {
   color: var(--ink);
+}
+
+/* The term on the plate, when there is a kept room to look back at: it is a key. */
+.rm-term--key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: -12px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--room);
+  cursor: pointer;
+}
+
+.rm-term--key:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.rm-now {
+  flex: none;
+}
+
+a.rm-choice {
+  text-decoration: none;
 }

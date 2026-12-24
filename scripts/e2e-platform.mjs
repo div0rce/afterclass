@@ -349,8 +349,11 @@ try {
   await page.locator('.rm-tray .rm-slot').first().click();
   check('a tile tapped first takes the piece picked for it', (await until(async () => (await room()).standing?.some((s) => s.surface === 'floor' && s.x === 6 && s.y === 3), Boolean)) === true);
 
-  await go(staff, `${WEB}/room/${me}`);
+  await go(staff, `${WEB}/friends`);
+  await staff.locator(`a[href="/room/${me}"]`).click(); // the door on the friends list
+  await staff.waitForURL((url) => url.pathname === `/room/${me}`);
   await staff.locator('.rm-view').waitFor();
+  check('a profile has a door to the room too', (await (async () => { const look = await staffContext.newPage(); await go(look, `${WEB}/u/${me}`); const n = await look.locator(`a[href="/room/${me}"]`).count(); await look.close(); return n; })()) === 1);
   check('a friend is let in and sees the same room', (await staff.locator('.rm-piece').count()) === 5);
   check('a visitor gets no keys to change it', (await staff.locator('.rm-dock-key').count()) === 0 && (await staff.locator('.rm-tile').count()) === 0);
   await staff.getByRole('button', { name: 'Stamp: star' }).click();
@@ -368,6 +371,11 @@ try {
   check('a friend with an open door has a window in the building, and it leads to their room', (await pane.count()) >= 1 && (await pane.first().getAttribute('href'))?.startsWith('/room/') === true, String(await pane.count()));
   await dock(page, 'Door').click();
   check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
+  await page.getByRole('button', { name: 'Put mine up' }).click();
+  check('the room can be put up for room of the week', (await until(async () => (await room()).own?.showcase, (on) => on === true)) === true);
+  await shots(page, 'room-door');
+  await page.getByRole('button', { name: 'Mine is up for it' }).click();
+  check('and taken down again', (await until(async () => (await room()).own?.showcase, (on) => on === false)) === false);
   await page.getByRole('button', { name: 'Close' }).click();
   await dock(page, 'Grow').click();
   await page.getByRole('button', { name: /^Add a loft/ }).click();

@@ -61,7 +61,7 @@ import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { makeDropsRoutes } from './platform/drops.js';
-import { makeRoomRoutes } from './platform/room.js';
+import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
@@ -349,6 +349,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepFeed(events);
       await sweepSponsorShows(events);
       await sweepQuick(events);
+      await sweepRooms(events);
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));

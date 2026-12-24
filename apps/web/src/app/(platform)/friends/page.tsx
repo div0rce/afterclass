@@ -9,6 +9,7 @@ import { currentGame, getGame } from '@quad/config';
 import { useApi } from '@/platform/api';
 import { usePlayer } from '@/platform/player';
 import { FriendButton, Menu, MenuItem, Toast, dayLabel, seg, timeAgo, useAct, useConfirm, type Act } from '@/platform/social';
+import { Sprite } from '@/platform/pixels';
 import { Empty, Gate, PlayerChip, Room, Section } from '@/platform/ui';
 
 /** Find a player by username and do the next thing about them. */
@@ -167,6 +168,9 @@ export default function FriendsPage(): ReactElement {
                               {sent ? 'Invited' : <span>Invite<span className="ac-wide"> to {game.name}</span></span>}
                             </button>
                           )}
+                          <Link className="ac-btn ac-btn--small ac-btn--quiet" href={`/room/${seg(f.card.handle)}`} aria-label={`@${f.card.handle}'s room`}>
+                            <Sprite name="bed" size={16} />
+                          </Link>
                           <Menu label={`@${f.card.handle}`}>
                             <Link className="ac-menu-out ac-menu-item" href={`/u/${seg(f.card.handle)}`}>
                               See profile
