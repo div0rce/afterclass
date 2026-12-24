@@ -252,7 +252,7 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
       <Card room="hunt" kind="hunt" word="Hunt" scene={<HuntScene finds={card.result.finds} />}>
         <h2 className="fd-line">{huntLine(card)}</h2>
         {sub ? <p className="fd-sub">{sub}</p> : null}
-        <Link className="fd-key" href="/hunt">
+        <Link className="fd-key" href={campus ? `/hunt?campus=${encodeURIComponent(campus)}` : '/hunt'}>
           See The Hunt
         </Link>
       </Card>
