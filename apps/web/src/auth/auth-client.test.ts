@@ -23,12 +23,12 @@ describe('retainSignInToken', () => {
 });
 
 describe('sign-in messages', () => {
-  it('says what happened for each answer to a link request', () => {
+  it('says what happened for each answer to a sign-in request', () => {
     expect(requestMessage(202)).toMatch(/check your email/i);
     expect(requestMessage(422)).toMatch(/valid email/i);
     expect(requestMessage(403)).toMatch(/university email/i);
     expect(requestMessage(429)).toMatch(/too many/i);
-    expect(requestMessage(503)).toMatch(/no link was sent/i);
+    expect(requestMessage(503)).toMatch(/no code was sent/i);
     expect(requestMessage(0)).toMatch(/connection/i);
     expect(requestMessage(500)).toMatch(/couldn't send/i);
   });

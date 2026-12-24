@@ -17,11 +17,12 @@ export interface EmailContent {
   /** The line inbox lists show after the subject. */
   readonly preheader: string;
   readonly heading: string;
-  /** Before the button. */
+  /** Before the code and the button. */
   readonly lead: readonly EmailPart[];
-  readonly button: { readonly label: string; readonly href: string };
-  /** A code to type instead of pressing the button: its line, then the digits, large and spaced. */
-  readonly code?: { readonly label: string; readonly value: string };
+  /** Absent: the email has nothing to press (a sign-in code for the app, which a link would leave). */
+  readonly button?: { readonly label: string; readonly href: string };
+  /** A code to type: the digits, large and spaced, before the button. Its line, if any, goes above. */
+  readonly code?: { readonly label?: string; readonly value: string };
   /** After the button, quieter. */
   readonly after?: readonly EmailPart[];
   /** Print the button's address under it, for clients that will not open the button. */
@@ -61,7 +62,7 @@ const plain = (p: EmailPart): string => (typeof p === 'string' ? p : `${p.label}
 export function renderEmail(email: EmailContent): { readonly html: string; readonly text: string } {
   const site = new URL(email.siteUrl);
   const home = escapeHtml(site.origin);
-  const href = escapeHtml(email.button.href);
+  const href = email.button ? escapeHtml(email.button.href) : '';
   const after = email.after ?? [];
   const links = email.footerLinks ?? [];
 
@@ -107,15 +108,15 @@ export function renderEmail(email: EmailContent): { readonly html: string; reado
       <tr><td class="ac-pad" bgcolor="${DECK}" style="padding:34px 34px 30px 34px;background-color:${DECK};border-radius:18px;">
         <h1 class="ac-h1" style="margin:0 0 14px 0;font-family:${DISPLAY};font-size:26px;line-height:32px;font-weight:900;color:${PAPER};">${escapeHtml(email.heading)}</h1>
         ${email.lead.map((p) => part(p, PAPER, 17)).join('\n        ')}
-        <table role="presentation" class="ac-btn" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0 0;">
+        ${email.code ? `${email.code.label ? `<p style="margin:12px 0 0 0;font-family:${TEXT};font-size:15px;line-height:22px;color:${DIM};">${escapeHtml(email.code.label)}</p>` : ''}
+        <p style="margin:10px 0 ${email.button ? 18 : 0}px 0;font-family:${MONO};font-size:34px;line-height:40px;font-weight:700;letter-spacing:8px;color:${TICKET};">${escapeHtml(email.code.value)}</p>` : ''}
+        ${email.button ? `<table role="presentation" class="ac-btn" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0 0;">
           <tr><td bgcolor="${TICKET}" style="mso-padding-alt:15px 30px;background-color:${TICKET};border:2px solid ${INK};border-radius:999px;box-shadow:4px 5px 0 #04050f;">
             <a href="${href}" style="display:inline-block;padding:15px 30px;font-family:${TEXT};font-size:17px;line-height:20px;font-weight:800;color:${INK};text-decoration:none;border-radius:999px;">${escapeHtml(email.button.label)}</a>
           </td></tr>
-        </table>
-        ${email.code ? `<p style="margin:26px 0 8px 0;font-family:${TEXT};font-size:15px;line-height:22px;color:${DIM};">${escapeHtml(email.code.label)}</p>
-        <p style="margin:0;font-family:${MONO};font-size:34px;line-height:40px;font-weight:700;letter-spacing:8px;color:${TICKET};">${escapeHtml(email.code.value)}</p>` : ''}
+        </table>` : ''}
         ${after.length ? `<div style="height:26px;line-height:26px;font-size:0;">&nbsp;</div>\n        ${after.map((p) => part(p, DIM, 15)).join('\n        ')}` : ''}
-        ${email.fallback ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:${after.length ? 10 : 26}px;">
+        ${email.fallback && email.button ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:${after.length ? 10 : 26}px;">
           <tr><td style="border-top:1px solid ${LINE};padding-top:18px;font-family:${TEXT};font-size:13px;line-height:20px;">
             <p style="margin:0 0 6px 0;color:${DIM};">Button not working? Paste this into your browser:</p>
             <p style="margin:0;font-family:${MONO};font-size:12px;line-height:18px;color:${TICKET};word-break:break-all;">${href}</p>
@@ -140,8 +141,8 @@ export function renderEmail(email: EmailContent): { readonly html: string; reado
   const text = [
     email.heading,
     ...email.lead.map(plain),
-    `${email.button.label}: ${email.button.href}`,
-    ...(email.code ? [`${email.code.label}: ${email.code.value}`] : []),
+    ...(email.code ? [email.code.label ? `${email.code.label}: ${email.code.value}` : email.code.value] : []),
+    ...(email.button ? [`${email.button.label}: ${email.button.href}`] : []),
     ...after.map(plain),
     '--',
     `Afterclass · ${site.host}`,
