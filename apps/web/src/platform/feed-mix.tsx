@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
 import { api } from './api';
-import { BoardScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
+import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen } from './feed-stored';
 import { CALL_WORD, CallScene, callLine, callOutcome } from './feed-call';
 import { Card, NIGHT } from './feed-card';
@@ -22,7 +22,7 @@ import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', hint: 'drop', sponsor: 'feed' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', hint: 'drop', room: 'room', sponsor: 'feed' };
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -355,6 +355,17 @@ export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
               </p>
               <Link className="fd-key" href="/scores" data-done>
                 See the board
+              </Link>
+            </Slot>
+          );
+        }
+        if (card.kind === 'room') {
+          return (
+            <Slot key={card.id} card={card} room="room" word="Room" scene={<DoorScene owner={card.owner} lit={card.lit} />} people={[card.owner]} onLess={onLess} tag={tag}>
+              <h2 className="fd-line">{card.lit ? `@${card.owner.handle} is in` : `@${card.owner.handle}'s door is open`}</h2>
+              <p className="fd-sub">{card.lit ? 'They played today. Go leave a stamp.' : 'Go see the place.'}</p>
+              <Link className="fd-key" href={`/room/${encodeURIComponent(card.owner.handle)}`} data-done>
+                Visit
               </Link>
             </Slot>
           );

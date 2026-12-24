@@ -33,6 +33,7 @@ describe('feed: a call', () => {
     expect(CALL_WORD).toEqual({ open: 'Call it', right: 'Right', close: 'Close', wrong: 'Miss' });
     expect(MIX_ROOM.call).toBe('daily');
     expect(MIX_ROOM.hint).toBe('drop');
+    expect(MIX_ROOM.room).toBe('room');
   });
 });
 
