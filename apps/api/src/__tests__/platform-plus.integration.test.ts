@@ -21,6 +21,8 @@ class FakeStripe extends FakeInvoices implements StripeClient {
   readonly cancels: string[] = [];
   price: StripePrice | null = { amountCents: 499, currency: 'usd', interval: 'month' };
   down = false;
+  /** Set to make a cancel be refused (a 4xx such as a rate limit), leaving the subscription as it is. */
+  refuse = false;
   /** Set to make the next read take its snapshot, say so on `read`, then wait for `release`. */
   hold: { read: () => void; release: Promise<void> } | null = null;
 
@@ -45,6 +47,7 @@ class FakeStripe extends FakeInvoices implements StripeClient {
   }
   async cancelSubscription(id: string): Promise<StripeSubscription | null> {
     if (this.down) throw new StripeError(500);
+    if (this.refuse) throw new StripeError(429);
     const sub = this.subs.get(id);
     if (!sub) return null;
     if (sub.status === 'canceled') throw new StripeError(400);
@@ -388,6 +391,11 @@ describe('entitlement, managing and counts', () => {
     expect(stripe.cancels).toEqual([]);
     expect((await call(world, ana, 'GET', '/api/v1/account')).body).toMatchObject({ authenticated: true, card: { handle: 'ana' } });
     stripe.down = false;
+    // A refused cancel leaves it billing: reading it back as active is not an ended subscription.
+    stripe.refuse = true;
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(503);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).status).toBe('active');
+    stripe.refuse = false;
     expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
     expect(stripe.cancels).toEqual([sub.id]);
     // The payment record stays, ended, on the emptied account.

@@ -209,7 +209,7 @@ async function switchCategories(
     }),
   });
   if (changed.includes('release')) {
-    await tx.user.update({ where: { id: input.userId }, data: { smsMarketingConsentAt: input.changes.release ? input.now : null } });
+    await tx.user.updateMany({ where: { id: input.userId, status: { not: 'deleted' } }, data: { smsMarketingConsentAt: input.changes.release ? input.now : null } });
   }
   return { changed, first };
 }
@@ -351,7 +351,9 @@ export function texts(db: Db) {
         }
         await tx.phoneVerification.delete({ where: { userId } });
         if ((await tx.user.count({ where: { phoneE164: row.phone_e164, NOT: { id: userId } } })) > 0) return { kind: 'taken' as const };
-        await tx.user.update({ where: { id: userId }, data: { phoneE164: row.phone_e164, phoneVerifiedAt: now } });
+        // A deleted account takes no number (a request that began before the deletion ends here).
+        const set = await tx.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { phoneE164: row.phone_e164, phoneVerifiedAt: now } });
+        if (set.count === 0) return { kind: 'taken' as const };
         if (input.reward <= 0) return { kind: 'ok' as const, rewarded: 0 };
         const paid = await applyLedger(tx, { userId, delta: input.reward, kind: 'phone.verified', memo: 'Verified your phone', idempotencyKey: 'phone:verified' }, undefined, now);
         return { kind: 'ok' as const, rewarded: paid.kind === 'applied' ? paid.delta : 0 };

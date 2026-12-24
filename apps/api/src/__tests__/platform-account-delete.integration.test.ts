@@ -34,8 +34,13 @@ describe('DELETE /api/v1/account', () => {
     await prisma.notification.create({ data: { userId: ana.userId, type: 'test', data: {} } });
     await prisma.block.create({ data: { blockerUserId: ben.userId, blockedUserId: ana.userId } });
 
+    // Ben's inbox names Ana (the friend request she sent).
+    const named = { userId: ben.userId, data: { path: ['handle'], equals: 'ana' } };
+    expect(await prisma.notification.count({ where: named })).toBeGreaterThan(0);
+
     const gone = await call(world, ana, 'DELETE', '/api/v1/account', { confirm: '@Ana' });
     expect(gone.status, gone.raw).toBe(204);
+    expect(await prisma.notification.count({ where: named })).toBe(0);
     expect(gone.setCookie.some((c) => c.startsWith('ac_session=;'))).toBe(true);
 
     // Every session of theirs is over, on both hosts.
@@ -49,6 +54,10 @@ describe('DELETE /api/v1/account', () => {
       referralCode: null, phoneE164: null, instagramHandle: null, graduationYear: null, signupSource: null,
     });
     expect(row.deletedAt).not.toBeNull();
+    // A write that was already under way when the account went cannot name it again.
+    await platformRepo.accounts.update(ana.userId, { handle: 'ana', displayName: 'Ana', bio: 'back' }, new Date());
+    await platformRepo.accounts.ensureDefaults(ana.userId);
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).toMatchObject({ publicHandle: null, handleKey: null, displayName: null, bio: null });
     expect(JSON.stringify(row)).not.toContain(ana.email);
     expect(await prisma.membership.findMany({ where: { userId: ana.userId }, select: { status: true } })).toEqual([{ status: 'deleted' }]);
 

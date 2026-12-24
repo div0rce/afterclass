@@ -173,7 +173,7 @@ export function plus(db: Db) {
 
   /** Record that the player confirmed they are 18 or older, now. */
   async function attestAdult(userId: string, now: Date): Promise<void> {
-    await db.user.update({ where: { id: userId }, data: { adultAttestedAt: now } });
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { adultAttestedAt: now } });
   }
 
   async function attestedAt(userId: string): Promise<Date | null> {

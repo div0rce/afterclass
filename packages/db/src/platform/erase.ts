@@ -124,8 +124,8 @@ export function erasure(db: Db) {
   function erase(userId: string, now: Date): Promise<'ok' | 'gone' | 'not_found'> {
     return db.$transaction(async (tx: Tx) => {
       // One deletion at a time for this account, and nothing reads it half done.
-      const locked = await tx.$queryRaw<Array<{ status: string; referralCode: string | null }>>`
-        SELECT status, "referralCode" FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const locked = await tx.$queryRaw<Array<{ status: string; referralCode: string | null; publicHandle: string | null }>>`
+        SELECT status, "referralCode", "publicHandle" FROM "User" WHERE id = ${userId} FOR UPDATE`;
       const row = locked[0];
       if (!row) return 'not_found';
       if (row.status === 'deleted') return 'gone';
@@ -136,6 +136,9 @@ export function erasure(db: Db) {
         const [model, field] = column.split('.') as [string, string];
         await (tx as unknown as Record<string, Deleter>)[delegate(model)]!.deleteMany({ where: { [field]: userId } });
       }
+      // Other players' inboxes hold the name as it was written (a friend request, a crew invite):
+      // those notices go, so the name is not shown on, or linked from, after someone else takes it.
+      if (row.publicHandle) await tx.notification.deleteMany({ where: { userId: { not: userId }, data: { path: ['handle'], equals: row.publicHandle } } });
       await tx.marketListing.updateMany({ where: { sellerId: userId, status: { in: LISTED } }, data: { status: 'cancelled', closedAt: now } });
       await tx.ambassador.updateMany({ where: { userId }, data: { reason: '' } });
       // How often their invite link was opened is counted under the code; the code goes too.

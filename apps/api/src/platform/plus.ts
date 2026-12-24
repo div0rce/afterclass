@@ -251,13 +251,21 @@ async function readSubscription(stripe: StripeClient, id: string, fromSession: s
  */
 /**
  * End a subscription with Stripe now and store what Stripe then has (account deletion, PRIVACY.md §6).
- * Throws when Stripe cannot be reached, so the caller deletes nothing while billing could go on.
+ * Throws when Stripe cannot be reached or still has it billing, so the caller deletes nothing while billing could go on.
  */
 export async function cancelPlusNow(platform: Platform, subscriptionId: string): Promise<void> {
   const { repo, rewards, payments } = platform;
   if (!payments) throw new Error('payments are not configured');
-  await repo.plus.refresh(subscriptionId, () => readSubscription(payments.stripe, subscriptionId, null, (s) => cancelled(payments.stripe, s)), rewards.plus, platform.now());
+  let after: StripeSubscription | null = null;
+  await repo.plus.refresh(subscriptionId, () => readSubscription(payments.stripe, subscriptionId, null, async (s) => (after = await cancelled(payments.stripe, s))), rewards.plus, platform.now());
+  // A refused cancel (a 4xx such as a rate limit) falls back to reading the subscription, which can
+  // still be billing. Only an ended one, or one Stripe does not know, lets the deletion go on.
+  const left = after as StripeSubscription | null;
+  if (left && !ENDED.has(left.status)) throw new Error(`the subscription is still ${left.status} after the cancel`);
 }
+
+/** Stripe statuses that can never bill again. */
+const ENDED = new Set(['canceled', 'incomplete_expired']);
 
 export async function runPlusSweep(platform: Platform): Promise<void> {
   const { repo, rewards, payments } = platform;
