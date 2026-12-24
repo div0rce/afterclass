@@ -133,7 +133,9 @@ export function advanceSitting(open: OpenSitting | null, signal: SittingSignal, 
   }
   const base = { ...current, lastAt: Math.max(current.lastAt, at) };
   if (signal.kind === 'view') return { open: { ...base, lastSurface: signal.surface, views: current.views + 1, reached: withSurface(current.reached, signal.surface) }, closed };
-  if (signal.kind === 'did') return { open: { ...base, lastSurface: signal.surface, did: current.did + 1, didOn: withSurface(current.didOn, signal.surface), lastDid: signal.did }, closed };
+  // A thing done does not move the last page: a share from Quad's panel is filed under the invite
+  // page, and the visit still ended where the player was.
+  if (signal.kind === 'did') return { open: { ...base, did: current.did + 1, didOn: withSurface(current.didOn, signal.surface), lastDid: signal.did }, closed };
   // A page that was left adds its time and nothing else: its report can arrive after the next page's
   // view, and must not become the last page again.
   // Time in front is the page's word, so it is held to what the clock allows: never more than the

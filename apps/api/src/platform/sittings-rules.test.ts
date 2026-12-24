@@ -146,4 +146,12 @@ describe('the report', () => {
     expect(c?.lastSurface).toBe('daily');
     expect(c?.activeMs).toBe(5000);
   });
+
+  it('keeps the page the player is on as the last one when a thing done is filed under another page', () => {
+    const a = advanceSitting(null, { kind: 'view', surface: 'canvas' }, 0).open;
+    const b = advanceSitting(a, { kind: 'did', surface: 'invite', did: 'share' }, 1000).open;
+    expect(b?.lastSurface).toBe('canvas');
+    expect(b?.didOn).toEqual(['invite']);
+    expect(b?.lastDid).toBe('share');
+  });
 });
