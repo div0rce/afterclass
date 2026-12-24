@@ -28,6 +28,8 @@ import { BOARDS } from './scores.js';
 import { campusZone } from './streaks.js';
 
 const DAY_MS = 86_400_000;
+/** Friends' rooms read for the room card. */
+const ROOM_DOORS = 6;
 /** The counter the Feb 15 read uses (docs/ANALYTICS.md §13.1): mix cards seen and done, per campus day. */
 export const MIX_METRIC = 'feed_mix';
 /** The board a board card reads: this week's pixels on Quad. */
@@ -64,7 +66,8 @@ type Source =
   | { kind: 'crew'; item: string; known: false; card: Omit<rules.CrewMixCard, 'id' | 'slot'> | Omit<rules.EventMixCard, 'id' | 'slot'> }
   | { kind: 'said'; item: string; known: false; card: Omit<rules.SaidMixCard, 'id' | 'slot'> }
   | { kind: 'call'; item: string; known: false; card: Omit<rules.CallMixCard, 'id' | 'slot'> }
-  | { kind: 'hint'; item: string; known: false; card: Omit<rules.HintMixCard, 'id' | 'slot'> };
+  | { kind: 'hint'; item: string; known: false; card: Omit<rules.HintMixCard, 'id' | 'slot'> }
+  | { kind: 'room'; item: string; known: true; card: Omit<rules.RoomMixCard, 'id' | 'slot'> };
 
 export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
@@ -201,6 +204,24 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     return rules.callOrder(out, userId);
   }
 
+  /**
+   * Friends' rooms the reader may walk into (`repo.rooms.neighbors`, ROOM.md §2a): those who played
+   * today first. A friend who asked not to be named in the feed, or who said they are under 18, is
+   * not put on a card. By handle only.
+   */
+  async function doors(tenantId: string, userId: string, day: string): Promise<Source[]> {
+    const near = await repo.rooms.neighbors({ tenantId, userId, day, limit: ROOM_DOORS });
+    if (near.length === 0) return [];
+    const ids = near.map((n) => n.userId);
+    const [hidden, rows, accounts] = await Promise.all([repo.feed.hiddenAmong(ids), repo.accounts.cards(ids), Promise.all(ids.map((id) => repo.accounts.get(id)))]);
+    const minor = new Set(ids.filter((_, i) => accounts[i]?.age === 'minor'));
+    return near.flatMap((n): Source[] => {
+      const row = rows.get(n.userId);
+      if (!row || hidden.has(n.userId) || minor.has(n.userId)) return [];
+      return [{ kind: 'room', item: n.userId, known: true, card: { kind: 'room', owner: toCard({ ...row, displayName: null }), lit: n.lit } }];
+    });
+  }
+
   /** Drops out now that carry a hint and that the reader has not claimed, the newest first. */
   async function hints(tenantId: string, userId: string, now: Date): Promise<Source[]> {
     const live = await repo.drops.liveHints(tenantId, now, userId);
@@ -243,7 +264,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       }
 
       // What could be shown, read once. A kind's list is in the order its items would be shown.
-      const [pixel, hands, board, old, seats, soon, splits, pairs, clues, campus, mine] = await Promise.all([
+      const [pixel, hands, board, old, seats, soon, splits, pairs, clues, rooms, campus, mine] = await Promise.all([
         pixelReady(tenantId, userId, now),
         // Hands the player may still lock today in a quick match. Zero when it is off.
         quickPerDay(platform) > 0 ? repo.quick.playedOn(userId, day).then((played) => quick.handsLeft(quickPerDay(platform), played)) : 0,
@@ -254,13 +275,14 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         saids(tenantId, userId, day, now),
         calls(tenantId, userId, day, now, used),
         hints(tenantId, userId, now),
+        doors(tenantId, userId, day),
         repo.feed.campusCounts(tenantId, situation),
         repo.feed.myCounts(userId, situation, rules.LESS_SHOWINGS),
       ]);
       // A crew with a seat and an event coming up take turns in the one kind they share.
       const open: Source[] = [];
       for (let i = 0; i < Math.max(seats.length, soon.length); i++) open.push(...(seats[i] ? [seats[i] as Source] : []), ...(soon[i] ? [soon[i] as Source] : []));
-      const sources: Source[] = [...splits, ...pairs, ...(board ? [board] : []), ...old, ...open, ...clues];
+      const sources: Source[] = [...splits, ...pairs, ...(board ? [board] : []), ...old, ...open, ...clues, ...rooms];
       // The starter run: a player who has never been sent a mix before today gets one of each kind first.
       // Shown cards are kept 90 days, so an empty history alone could be an old player back; the account's age settles it.
       const starter = !history.some((h) => h.day !== day) && now.getTime() - joined.getTime() < rules.SHOWN_KEEP_DAYS * DAY_MS;
@@ -288,7 +310,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
           // One quick match card for each hand left, the cards already waiting unseen counted in.
           const waiting = [...today.values()].filter((h) => h.kind === 'match' && h.shownAt === null).length;
           if (hands - waiting > 0) candidates.push({ kind: 'match', item: `${day}:${slot}` });
-          for (const kind of ['said', 'call', 'board', 'earlier', 'crew', 'hint'] as const) {
+          for (const kind of ['said', 'call', 'board', 'earlier', 'crew', 'hint', 'room'] as const) {
             const first = sources.find((s) => s.kind === kind && !used.has(`${s.kind}:${s.item}`));
             if (first) candidates.push({ kind, item: first.item, known: first.known });
           }

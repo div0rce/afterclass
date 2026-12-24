@@ -494,6 +494,13 @@ export interface BoardMixCard extends MixBase {
   readonly other: PlayerCard;
 }
 
+/** A friend's room whose door is open to the reader. `lit`: they played today. */
+export interface RoomMixCard extends MixBase {
+  readonly kind: 'room';
+  readonly owner: PlayerCard;
+  readonly lit: boolean;
+}
+
 /** News from before the catch-up's window. */
 export interface EarlierMixCard extends MixBase {
   readonly kind: 'earlier';
@@ -555,7 +562,7 @@ export interface CallMixCard extends MixBase {
   readonly sides: readonly [CallSide, CallSide];
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | SponsorMixCard;
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | RoomMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {
