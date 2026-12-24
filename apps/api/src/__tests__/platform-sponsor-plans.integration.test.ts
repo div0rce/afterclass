@@ -412,7 +412,11 @@ describe('the shop\'s own address', () => {
   });
 
   it('SPONSOR-PLAN-11: a wrong address opens nothing, a new one replaces the old, and Stripe\'s page comes back to it', async () => {
-    const { planId, token } = await running();
+    const { sponsorId, planId, token } = await running();
+    // The shop's page is drawn as that shop: its look goes with the plan.
+    expect((await view(token)).body.look).toMatchObject({ kind: 'shop', logo: null });
+    expect((await call(world, dean, 'POST', `/api/v1/staff/sponsors/${sponsorId}/look`, { kind: 'pancakes', color: '#e5484d' })).status).toBe(200);
+    expect((await view(token)).body.look).toEqual({ kind: 'pancakes', color: '#e5484d', logo: null });
     expect((await view('x'.repeat(43))).status).toBe(404);
     expect((await view('short')).status).toBe(404);
     expect((await act('x'.repeat(43), 'cancel')).status).toBe(404);

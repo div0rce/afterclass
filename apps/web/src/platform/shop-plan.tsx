@@ -9,7 +9,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { useParams } from 'next/navigation';
 import { platform } from '@quad/core';
 import { api, useApi } from './api';
-import { Sprite } from './pixels';
+import { ShopScene } from './shop-art';
 import { roomStyle } from './ui';
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -87,11 +87,13 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
   return (
     <>
       <section className="spl-stage" data-face={face} data-lit={lit}>
-        <p className="spl-shop">{plan.shop}</p>
-        <div className="spl-coupon" aria-hidden="true">
-          <Sprite name="ticket" size="100%" />
-          <span className="spl-lamp">{lit ? 'ON' : 'OFF'}</span>
+        <div className="spl-front">
+          <ShopScene className="spl-scene" look={plan.look} name={plan.shop} sign shut={!lit} fit="xMidYMid meet" height={376} />
+          <span className="spl-lamp" aria-hidden="true">
+            {lit ? 'ON' : 'OFF'}
+          </span>
         </div>
+        <p className="ac-sr">{plan.shop}</p>
         <h1 className="spl-state">Your code is {lit ? 'on' : 'off'}</h1>
         <p className="spl-line">{face === 'pending' && justPaid ? 'Waiting for Stripe to confirm the payment. This takes a few seconds.' : planLine(plan, face)}</p>
         {face === 'pending' && !justPaid ? (
@@ -147,11 +149,7 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
       ) : null}
 
       {plan.status !== 'ended' ? (
-        <ul className="spl-terms">
-          {plan.terms.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
+        <p className="spl-terms">{plan.terms.join(' ')}</p>
       ) : null}
       <p className="spl-help">
         {plan.status === 'ended' ? 'Want it back on? ' : 'Stuck? '}
@@ -198,7 +196,7 @@ export function ShopPlanRoom(): ReactElement {
         </p>
       ) : !plan ? (
         <section className="spl-stage" data-face="none" data-lit="false">
-          <div className="spl-coupon" aria-hidden="true">
+          <div className="spl-none" aria-hidden="true">
             <span className="spl-missing">?</span>
           </div>
           <h1 className="spl-state">{loaded.status === 404 ? 'This link is not a plan' : 'This did not load'}</h1>

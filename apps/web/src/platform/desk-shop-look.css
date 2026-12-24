@@ -1,0 +1,38 @@
+/* apps/web — the staff desk's shop looks (dsl-*): the drawing beside its three settings. */
+
+.dsl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.dsl-art {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--room);
+
+  --fd-far: color-mix(in srgb, var(--room) 80%, #000);
+}
+
+.dsl-scene {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  margin: 12px auto 0;
+}
+
+.dsl-color {
+  width: 64px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+@media (min-width: 720px) {
+  .dsl-row {
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: start;
+  }
+}

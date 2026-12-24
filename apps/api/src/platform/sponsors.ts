@@ -196,9 +196,9 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const handle = (id: string): string => cards.get(id)?.handle ?? 'former staff';
       noStore(reply);
       return reply.send({
-        sponsors: list.map((s) => ({ ...s, category: s.category as contracts.SponsorCategory })),
+        sponsors: list.map((s) => ({ id: s.id, name: s.name, notes: s.notes, category: s.category as contracts.SponsorCategory, look: contracts.shopLook(s.name, s), lookSet: Boolean(s.artKind || s.artColor || s.logoUrl) })),
         placements: rows.map((r) => ({
-          id: r.id, sponsor: r.sponsor, campus: r.tenantId, slot: r.slot as contracts.PlacementSlot, event: r.eventSlug, text: r.text, image: r.imageUrl, link: r.link,
+          id: r.id, sponsor: { id: r.sponsor.id, name: r.sponsor.name, category: r.sponsor.category }, campus: r.tenantId, slot: r.slot as contracts.PlacementSlot, event: r.eventSlug, text: r.text, image: r.imageUrl, link: r.link,
           startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), state: contracts.placementState(r, now),
           createdBy: handle(r.createdByUserId), reviewedBy: r.reviewedByUserId ? handle(r.reviewedByUserId) : null, mine: r.createdByUserId === account.userId,
           coupon: r.coupon, weight: r.weight, billing: r.billing,
@@ -228,6 +228,22 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (refused) return fail(reply, request, 422, 'VALIDATION_ERROR', refused);
       const row = await repo.sponsors.createSponsor({ name, category: input['category'] as string, notes, byUserId: account.userId, tenantId: account.tenantId });
       return reply.status(201).send(row);
+    });
+
+    // How a shop is drawn wherever it shows: what its keeper holds, its color, its logo (a file of ours).
+    app.post('/api/v1/staff/sponsors/:id/look', act, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      const input = body(request);
+      const kind = input['kind'] ?? null;
+      const color = input['color'] ?? null;
+      const logo = cleanText(input['logo'], 100) ?? null;
+      if (kind !== null && !contracts.isShopArtKind(kind)) return fail(reply, request, 422, 'VALIDATION_ERROR', `Pick what the shop sells: ${contracts.SHOP_ART_KINDS.join(', ')}.`);
+      if (color !== null && !contracts.isShopColor(color)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'A color is six hex digits, like #ff7a1a.');
+      if (logo && !contracts.isCreativePath(logo)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'A logo must be a file under /sponsors/ on Afterclass, like /sponsors/name.png.');
+      const row = await repo.sponsors.setLook({ id: param(request, 'id'), artKind: kind, artColor: color === null ? null : color.toLowerCase(), logoUrl: logo, byUserId: account.userId, tenantId: account.tenantId });
+      if (!row) return fail(reply, request, 404, 'NOT_FOUND', 'No sponsor by that id.');
+      return reply.send({ look: contracts.shopLook(row.name, row) } satisfies { look: contracts.ShopLook });
     });
 
     app.post('/api/v1/staff/sponsor-placements', act, async (request, reply) => {
