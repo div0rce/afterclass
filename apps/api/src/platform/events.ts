@@ -113,8 +113,8 @@ const CONFLICTED = [403, 'FORBIDDEN', 'You are in this event. Another staff memb
 const REFUSALS: Readonly<Record<contracts.EventEntryRefusal, readonly [number, dto.ErrorCode, string]>> = {
   not_open: [409, 'CONFLICT', 'Registration is not open.'],
   entered: [409, 'CONFLICT', 'You are already in this event.'],
-  no_guild: [409, 'CONFLICT', 'This is a guild event. Join or found a guild first.'],
-  not_officer: [403, 'FORBIDDEN', 'Only a guild owner or officer can enter or withdraw the guild.'],
+  no_guild: [409, 'CONFLICT', 'This is a crew event. Join or found a crew first.'],
+  not_officer: [403, 'FORBIDDEN', 'Only a crew owner or officer can enter or withdraw the crew.'],
   too_new: [403, 'FORBIDDEN', 'Your account is too new for this event.'],
   not_played: [403, 'FORBIDDEN', 'Play the game once before you enter.'],
   full: [409, 'CONFLICT', 'This event is full.'],

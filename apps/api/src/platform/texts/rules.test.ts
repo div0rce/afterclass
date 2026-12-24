@@ -80,7 +80,7 @@ describe('one segment', () => {
     expect(helpReply('help@afterclass.example')).toContain('help@afterclass.example');
     expect(helpReply('help@afterclass.example')).toMatch(/Msg & data rates may apply.*STOP/);
     // A name a text cannot carry is left out, not sent broken.
-    expect(guildInvite('Ünïcödé 🎉').body).toBe('{who} invited you to a guild on Afterclass.');
+    expect(guildInvite('Ünïcödé 🎉').body).toBe('{who} invited you to a crew on Afterclass.');
   });
 
   it('a tracked link only ever stands for a path on our own site', () => {

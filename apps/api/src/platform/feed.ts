@@ -32,29 +32,36 @@ export async function readerOf(platform: Platform, userId: string | null, tenant
   return { userId, friends: new Set(friends), crew: new Set(crew) };
 }
 
-/**
- * The players a day's quick matches card names, newest first, each once: the winners, or for the
- * reader's own matches the players they met.
- */
-function quickPeople(fold: rules.Fold, readerId: string | null): string[] {
-  const mine = fold.closeness === 'you' && readerId !== null;
-  const ids = fold.events.map((e) => (mine && e.actorId === readerId ? e.subjectId : e.actorId)).filter((id): id is string => id !== null);
-  return [...new Set(ids)];
+const quickPeople = rules.foldPeople;
+
+/** Players the rows mark as counted and never named: they said they are under 18 (docs/FEED.md §4). */
+export function silentIn(rows: Iterable<FeedEventRow>): Set<string> {
+  const silent = new Set<string>();
+  for (const row of rows) {
+    if (row.actorMinor) silent.add(row.actorUserId);
+    if (row.subjectMinor && row.subjectUserId) silent.add(row.subjectUserId);
+  }
+  return silent;
 }
 
 /** The cards for folded news, in the folds' order. A fold whose people or drop are gone gives no card. */
 export async function newsCards(platform: Platform, tenantId: string, folds: readonly rules.Fold[], byId: ReadonlyMap<string, FeedEventRow>, readerId: string | null = null): Promise<rules.NewsCard[]> {
   const { repo } = platform;
+  const silent = silentIn(byId.values());
+  const named = (ids: readonly string[]): string[] => ids.filter((id) => !silent.has(id)).slice(0, rules.NAMED_MAX);
   const people = new Set<string>();
   for (const f of folds) {
     if (f.kind === 'quick.won') {
-      for (const id of quickPeople(f, readerId).slice(0, rules.NAMED_MAX)) people.add(id);
+      for (const id of named(quickPeople(f, readerId))) people.add(id);
       continue;
     }
-    for (const e of f.events.slice(0, f.kind === 'knockout.rps' ? 1 : rules.NAMED_MAX)) {
-      people.add(e.actorId);
-      if (e.subjectId) people.add(e.subjectId);
+    if (f.kind !== 'knockout.rps') {
+      for (const id of named(f.events.map((e) => e.actorId))) people.add(id);
+      continue;
     }
+    const newest = f.events[0] as rules.FeedEvent;
+    people.add(newest.actorId);
+    if (newest.subjectId) people.add(newest.subjectId);
   }
   const cards = await repo.accounts.cards([...people]);
   // The feed names players by handle only (ADR-0030): a display name can be a real name, so it is never sent.
@@ -74,22 +81,22 @@ export async function newsCards(platform: Platform, tenantId: string, folds: rea
     }
     if (f.kind === 'quick.won') {
       const everyone = quickPeople(f, readerId);
-      const met = everyone.slice(0, rules.NAMED_MAX).flatMap((id) => card(id) ?? []);
+      const met = named(everyone).flatMap((id) => card(id) ?? []);
       if (met.length === 0) continue;
       const mine = f.closeness === 'you' && readerId !== null;
       const won = f.events.filter((e) => e.actorId === readerId).length;
       out.push({ ...base, kind: f.kind, day: f.ref, people: met, count: everyone.length, matches: f.events.length, you: mine ? { won, lost: f.events.length - won } : null });
       continue;
     }
-    const named = f.events.slice(0, rules.NAMED_MAX).flatMap((e) => card(e.actorId) ?? []);
-    if (named.length === 0) continue;
+    const shown = named(f.events.map((e) => e.actorId)).flatMap((id) => card(id) ?? []);
+    if (shown.length === 0) continue;
     if (f.kind === 'daily.finished') {
-      out.push({ ...base, kind: f.kind, day: f.ref, people: named, count: f.events.length });
+      out.push({ ...base, kind: f.kind, day: f.ref, people: shown, count: f.events.length });
     } else {
       const drop = await repo.drops.byId(tenantId, f.ref);
       if (!drop) continue;
       const item = await repo.economy.getItem(drop.itemId);
-      out.push({ ...base, kind: f.kind, drop: { name: drop.name, item: item ? { name: item.name, art: item.art as art.ItemArt } : null }, people: named, count: f.events.length });
+      out.push({ ...base, kind: f.kind, drop: { name: drop.name, item: item ? { name: item.name, art: item.art as art.ItemArt } : null }, people: shown, count: f.events.length });
     }
   }
   return out;
@@ -177,17 +184,20 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       platform.warn(`a feed card was left out: ${what}`, err);
       return empty;
     });
-    const [day, land, crew, week, next, notes] = await Promise.all([
+    const [day, land, wall, crew, week, hunted, showpiece, next, notes] = await Promise.all([
       settled(input),
       safe('territory', stored.territory(input), null),
+      safe('stamped', stored.stamped(input), null),
       safe('standing', stored.standing(input), null),
       safe('result', stored.result(input), null),
+      safe('hunt', stored.hunt(input), null),
+      safe('roomweek', stored.roomWeek(input), null),
       safe('event', stored.event(input), null),
       safe('notes', stored.notes(input), []),
     ]);
     const [own, ...rest] = day.yours;
-    const yours: rules.YoursCard[] = [...(own ? [own] : []), ...(land ? [land] : []), ...rest, ...(crew ? [crew] : [])];
-    const campus: rules.CampusCard[] = [...(day.said ? [day.said] : []), ...(week ? [week] : []), ...(next ? [next] : []), ...notes];
+    const yours: rules.YoursCard[] = [...(own ? [own] : []), ...(land ? [land] : []), ...(wall ? [wall] : []), ...rest, ...(crew ? [crew] : [])];
+    const campus: rules.CampusCard[] = [...(day.said ? [day.said] : []), ...(week ? [week] : []), ...(hunted ? [hunted] : []), ...(showpiece ? [showpiece] : []), ...(next ? [next] : []), ...notes];
     return fitStored(yours, campus);
   }
 
@@ -210,7 +220,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       ]);
       const byId = new Map(rows.map((r) => [r.id, r]));
       // The cap counts every card: today, the stored cards, then the news.
-      const folds = rules.catchUp(rows.flatMap((r) => asEvent(r) ?? []), reader, now, rules.CATCH_UP_MAX - 1 - daily.length);
+      const folds = rules.catchUp(rows.flatMap((r) => asEvent(r) ?? []), reader, now, rules.CATCH_UP_MAX - 1 - daily.length, silentIn(rows));
 
       const out: rules.FeedCard[] = [first, ...daily, ...(await newsCards(platform, tenantId, folds, byId, userId))];
       if (userId === null || !(await repo.accounts.isSynthetic(userId))) {

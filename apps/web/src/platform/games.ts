@@ -5,14 +5,28 @@
 //
 // The dates themselves (Week 01, break-aware weekly slots, operator overrides) come from
 // `@quad/config/games`, which the API's release alerts read too.
-import { withStatus, type GameDefinition, type ScheduledGame } from '@quad/config/games';
+import { getGame } from '@quad/config';
+import { withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from '@quad/config/games';
 
-export { dailyGameEnabled, dailyPromptSeconds, launchAt, loadGames, releaseSlots, withStatus, type GameDefinition, type GameStatus, type ScheduledGame } from '@quad/config/games';
+export { dailyGameEnabled, dailyPromptSeconds, launchAt, loadGames, loadWeeks, weekSlots, withStatus, type GameDefinition, type GameRun, type GameStatus, type ScheduledGame, type WeekSlot } from '@quad/config/games';
 
 /** In early access: playable before launch is set, so not "out" and not "released". */
 export function isEarlyAccess(g: ScheduledGame): boolean {
   return g.playable && g.releaseAt === null;
 }
+
+/** One week ahead on the arcade's schedule. */
+export interface ComingWeek {
+  readonly week: number;
+  /** Null until launch is set: the week is then named by its number. */
+  readonly startsAt: string | null;
+  /** The game that runs; null for a re-run week whose game has not been named. */
+  readonly game: Pick<ScheduledGame, 'id' | 'name' | 'tagline'> | null;
+  readonly rerun: boolean;
+}
+
+/** How many weeks ahead the arcade lists. */
+export const WEEKS_AHEAD = 4;
 
 export interface Lineup {
   /** The live game, else the most recent playable one (early access before launch); null before Week 01. */
@@ -20,18 +34,35 @@ export interface Lineup {
   /** The next game to release (earliest future release date), for the countdown. */
   readonly next: ScheduledGame | null;
   readonly games: readonly ScheduledGame[];
+  /** The weeks still to come, soonest first, at most `WEEKS_AHEAD`. Empty when no schedule was passed. */
+  readonly coming: readonly ComingWeek[];
+  /** Games whose week is over, the latest first, without the featured one. */
+  readonly past: readonly ScheduledGame[];
 }
 
-export function lineup(games: readonly GameDefinition[], now: number): Lineup {
+export function lineup(games: readonly GameDefinition[], now: number, weeks: readonly WeekSlot[] = []): Lineup {
   const scheduled = [...withStatus(games, now)].sort((a, b) => a.week - b.week);
   const live = scheduled.filter((g) => g.status === 'live');
   const played = scheduled.filter((g) => g.playable);
   // A disabled game whose date has passed is delayed, not "next": the countdown would sit at zero.
   // Before launch no game has a date, so there is no next release and no countdown.
   const upcoming = scheduled.filter((g): g is ScheduledGame & { releaseAt: string } => g.status === 'upcoming' && g.releaseAt !== null && Date.parse(g.releaseAt) > now);
-  return {
-    featured: live.at(-1) ?? played.at(-1) ?? null,
-    next: [...upcoming].sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt))[0] ?? null,
-    games: scheduled,
-  };
+  const lastEnd = (g: ScheduledGame): number => Math.max(0, ...g.runs.filter((r) => Date.parse(r.endsAt) <= now).map((r) => Date.parse(r.endsAt)));
+  // Between weeks the game whose run ended last stays on top: a game that came back is the latest, whatever its first week was.
+  const featured = live.at(-1) ?? [...played].sort((a, b) => lastEnd(a) - lastEnd(b) || a.week - b.week).at(-1) ?? null;
+  const next = [...upcoming].sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt))[0] ?? null;
+  const shown = featured ?? next;
+  const byId = new Map(scheduled.map((g) => [g.id, g]));
+  // With dates, a week is ahead while it has not opened. Without them (launch not set) every week
+  // but the first is ahead: Week 1 is the game already in early access.
+  const coming = weeks
+    .filter((w) => (w.startsAt === null ? w.week > 1 : Date.parse(w.startsAt) > now))
+    // A pinned date can move a week past the one after it: the soonest opening comes first.
+    .sort((a, b) => (a.startsAt === null || b.startsAt === null ? a.week - b.week : Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.week - b.week))
+    .slice(0, WEEKS_AHEAD)
+    .map((w): ComingWeek => ({ week: w.week, startsAt: w.startsAt, game: w.gameId ? byId.get(w.gameId) ?? getGame(w.gameId) ?? null : null, rerun: w.rerun }));
+  const past = scheduled
+    .filter((g) => g.id !== shown?.id && (g.status === 'ended' || g.status === 'archived'))
+    .sort((a, b) => lastEnd(b) - lastEnd(a));
+  return { featured, next, games: scheduled, coming, past };
 }

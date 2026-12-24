@@ -55,7 +55,7 @@ export class FakeInvoices {
       this.invoices.delete(id);
       return { ...had, status: 'void' };
     }
-    if (had.status === 'open') this.invoices.set(id, { ...had, status: 'void' });
+    if (had.status === 'open' || had.status === 'uncollectible') this.invoices.set(id, { ...had, status: 'void' });
     return this.invoices.get(id) ?? null;
   }
   /** The shop paid on Stripe's page. */

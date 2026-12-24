@@ -8,11 +8,16 @@ export interface PixelArt {
   readonly type: 'pixels';
   readonly palette: readonly string[];
   readonly rows: readonly string[];
+  /**
+   * For furniture: the floor tiles it stands on, across and deep. The drawing is corner-on, a tile a
+   * diamond 32 cells wide and 16 high, so it is `(across + deep) * 16` cells wide (docs/ROOM.md §2).
+   */
+  readonly foot?: readonly [number, number];
 }
 
 export type BannerPattern = 'solid' | 'stripes' | 'checker' | 'grid' | 'rays' | 'dots' | 'waves' | 'stars';
 
-/** A banner painted from a pattern and up to four colors. */
+/** A banner, a floor or a wallpaper, painted from a pattern and up to four colors. */
 export interface PatternArt {
   readonly type: 'pattern';
   readonly pattern: BannerPattern;
@@ -45,9 +50,12 @@ export interface ReticleArt {
 
 export type ItemArt = PixelArt | PatternArt | FrameArt | TitleArt | ReticleArt;
 
-export type ItemKind = 'avatar' | 'frame' | 'banner' | 'title' | 'collectible' | 'emblem' | 'reticle';
+export type ItemKind = 'avatar' | 'frame' | 'banner' | 'title' | 'collectible' | 'emblem' | 'reticle' | 'furniture' | 'wall' | 'floor' | 'wallpaper';
 
-export const ITEM_KINDS: readonly ItemKind[] = ['avatar', 'frame', 'banner', 'title', 'collectible', 'emblem', 'reticle'];
+export const ITEM_KINDS: readonly ItemKind[] = ['avatar', 'frame', 'banner', 'title', 'collectible', 'emblem', 'reticle', 'furniture', 'wall', 'floor', 'wallpaper'];
+
+/** The kinds that live in a room (docs/ROOM.md): they are placed there, never worn. */
+export const ROOM_KINDS: readonly ItemKind[] = ['furniture', 'wall', 'floor', 'wallpaper'];
 
 /** The slot an item of each kind is equipped into; a collectible is shown, never equipped. */
 export const SLOT_FOR_KIND: Readonly<Record<ItemKind, string | null>> = {
@@ -58,6 +66,10 @@ export const SLOT_FOR_KIND: Readonly<Record<ItemKind, string | null>> = {
   collectible: null,
   emblem: null, // chosen on a guild, by an officer who owns it
   reticle: 'quad.reticle',
+  furniture: null, // placed in a room, like everything below
+  wall: null,
+  floor: null,
+  wallpaper: null,
 };
 
 /** Largest pixel grid per kind (width x height). Small on purpose: this is badge art, not uploads. */
@@ -66,6 +78,9 @@ export const PIXEL_LIMITS: Readonly<Partial<Record<ItemKind, { readonly w: numbe
   collectible: { w: 16, h: 16 },
   emblem: { w: 12, h: 12 },
   banner: { w: 32, h: 10 },
+  // Furniture is drawn corner-on: a footprint of up to four tiles across and deep together, and its height.
+  furniture: { w: 64, h: 64 },
+  wall: { w: 32, h: 32 },
 };
 
 export const MAX_PALETTE = 16;
@@ -110,7 +125,14 @@ function validatePixels(kind: ItemKind, art: Record<string, unknown>): PixelArt 
     }
   }
   if (painted === 0) return null; // an empty drawing is not a cosmetic
-  return { type: 'pixels', palette: palette.map((c) => c.toLowerCase()), rows: rows as string[] };
+  const clean = { type: 'pixels' as const, palette: palette.map((c) => c.toLowerCase()), rows: rows as string[] };
+  if (kind !== 'furniture') return clean;
+  // Furniture says which tiles it stands on, and its drawing is exactly as wide as that footprint seen corner-on.
+  const foot = art['foot'];
+  if (!Array.isArray(foot) || foot.length !== 2 || !foot.every((n) => Number.isInteger(n) && n >= 1)) return null;
+  const [across, deep] = foot as [number, number];
+  if ((across + deep) * 16 !== width || rows.length < (across + deep) * 8) return null;
+  return { ...clean, foot: [across, deep] };
 }
 
 /**
@@ -124,7 +146,7 @@ export function validateArt(kind: ItemKind, input: unknown): ItemArt | null {
       return validatePixels(kind, input);
     case 'pattern': {
       const colors = input['colors'];
-      if (kind !== 'banner' || !PATTERNS.includes(input['pattern'] as string)) return null;
+      if ((kind !== 'banner' && kind !== 'floor' && kind !== 'wallpaper') || !PATTERNS.includes(input['pattern'] as string)) return null;
       if (!Array.isArray(colors) || colors.length < 1 || colors.length > 4 || !colors.every(isHex)) return null;
       return { type: 'pattern', pattern: input['pattern'] as BannerPattern, colors: colors.map((c) => c.toLowerCase()) };
     }

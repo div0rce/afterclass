@@ -1,0 +1,384 @@
+/* apps/web — the campus bracket's room (bk-*). Art first (docs/DESIGN.md): one stage in the room's
+   gold holding either two slabs to press or the whole field as a tree, standing on an ink counter
+   with the one line and the one key. Four type sizes (name, slab, body, small); gaps are
+   multiples of 4. Hard shadows fall down and to the right. */
+
+.bk {
+  --shade: color-mix(in srgb, var(--room) 62%, #000);
+  --bleed: clamp(20px, 4vw, 40px);
+
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.bk > * {
+  width: min(100%, 760px);
+}
+
+.bk ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bk-small {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.bk-small strong {
+  color: #fff;
+}
+
+/* ---- The stage ------------------------------------------------------------------------------------ */
+
+.bk-stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: var(--bleed) var(--bleed) 0;
+  border-radius: clamp(18px, 2.4vw, 32px);
+  background: var(--room);
+  color: var(--room-ink);
+  overflow: hidden;
+}
+
+.bk-stage :focus-visible {
+  outline: 3px solid var(--room-ink);
+  outline-offset: 3px;
+}
+
+.bk-top {
+  display: grid;
+  gap: 8px;
+}
+
+.bk-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2.5rem, 11vw, 5rem);
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.bk-meta {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.bk-meta strong {
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.bk-tree {
+  margin: 0 calc(-1 * var(--bleed) + 8px);
+}
+
+.bk-tree svg,
+.bk-crown svg {
+  width: 100%;
+  height: auto;
+}
+
+.bk-crown {
+  display: grid;
+  gap: 16px;
+}
+
+.bk-crown .bk-slab {
+  min-height: 112px;
+}
+
+/* The counter everything stands on. */
+.bk-front {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  margin: 8px calc(-1 * var(--bleed)) 0;
+  padding: 24px var(--bleed) clamp(24px, 4vw, 40px);
+  background: var(--room-ink);
+  color: #fff;
+}
+
+.bk-front :focus-visible {
+  outline-color: #fff;
+}
+
+.bk-line {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.bk-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 6px 0 var(--shade);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.bk-key:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--shade);
+}
+
+.bk-key:active {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.bk-key:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- A matchup: two slabs ------------------------------------------------------------------------- */
+
+.bk-duel {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+
+.bk-slab {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 96px;
+  padding: 12px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: var(--c);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: 6px 6px 0 var(--ink);
+  overflow: hidden;
+}
+
+button.bk-slab {
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+button.bk-slab:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+button.bk-slab:active:not(:disabled) {
+  transform: translate(6px, 6px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+/* Once the split is in, the slab is a meter: its colour fills to the side's share, the rest is paper. */
+.bk-slab:not([data-open]) {
+  background: linear-gradient(to right, var(--c) calc(var(--share, 1) * 100%), var(--paper) 0);
+}
+
+.bk-slab[data-lost] {
+  box-shadow: none;
+  opacity: 0.6;
+}
+
+.bk-seed {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.bk-entry {
+  grid-column: 2 / -1;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.bk-share {
+  grid-column: 2;
+  grid-row: 2;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.bk-yours {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: center;
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.bk-vs {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.875rem;
+  line-height: 1;
+  text-transform: uppercase;
+  transform: translateY(-50%) rotate(-8deg);
+}
+
+.bk-stage[data-screen='vote'] .bk-slab {
+  min-height: clamp(96px, 18svh, 160px);
+}
+
+/* ---- The field, round by round -------------------------------------------------------------------- */
+
+.bk-field {
+  display: grid;
+  gap: 32px;
+}
+
+.bk-round {
+  display: grid;
+  gap: 12px;
+}
+
+.bk-h {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.bk-pairs {
+  display: grid;
+  gap: 16px;
+}
+
+.bk-field .bk-duel {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.bk-field .bk-slab {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-width: 2px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.bk-field .bk-seed,
+.bk-field .bk-vs {
+  display: none;
+}
+
+.bk-field .bk-entry,
+.bk-field .bk-share {
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.15;
+}
+
+.bk-field .bk-entry {
+  grid-column: 1;
+}
+
+.bk-field .bk-share {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.bk-field .bk-yours {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+@media (min-width: 720px) {
+  .bk-stage[data-screen='vote'] .bk-duel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .bk-stage[data-screen='vote'] .bk-slab {
+    align-content: center;
+    min-height: 240px;
+  }
+
+  .bk-stage[data-screen='vote'] .bk-vs {
+    right: 50%;
+    transform: translate(50%, -50%) rotate(-8deg);
+  }
+
+  .bk-pairs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .bk-front {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .bk-front > .bk-small {
+    grid-column: 1;
+  }
+
+  .bk-front > .bk-key {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bk-key,
+  button.bk-slab {
+    transition: none;
+  }
+}
+
+/* A tag with no percent beside it (the winner's slab) sits under the name. */
+.bk-slab[data-open] .bk-yours {
+  grid-column: 2 / -1;
+}

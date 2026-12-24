@@ -3,13 +3,14 @@
 // lit from the upper left. A player in a scene wears their own avatar and their own color, so a card
 // about @ana looks like @ana. Parts that move carry an `fd-a-*` class that feed.css animates.
 import type { ReactElement, ReactNode } from 'react';
-import type { art as Art, platform, rps } from '@quad/core';
+import type { art as Art, platform, room, rps } from '@quad/core';
 import { identicon, runs } from './pixels';
 
 const INK = '#0b0d1c';
 const PAPER = '#f7f4ea';
 
 type Who = Pick<platform.PlayerCard, 'handle' | 'avatar'>;
+type Stamp = room.StampId;
 type Mood = 'glad' | 'plain' | 'out' | 'asleep';
 
 /** A scene is drawn on a 400 wide board whose bottom edge is the counter the players stand behind. */
@@ -509,6 +510,76 @@ export function SharedScene({ people }: { readonly people: readonly Who[] }): Re
   );
 }
 
+const STAMP_INK: Readonly<Record<Stamp, string>> = { star: '#ffd635', heart: '#ff4d8f', bolt: '#7cf29a', crown: '#ffb14d', flame: '#ff6a3d', snow: '#8fd3ff' };
+/** A stamp's mark, drawn inside a 40 wide box around 0,0. */
+const STAMP_MARK: Readonly<Record<Stamp, string>> = {
+  star: 'M0 -18L5 -6H18L8 2L12 16L0 8L-12 16L-8 2L-18 -6H-5Z',
+  heart: 'M0 16L-16 0A9 9 0 0 1 0 -10A9 9 0 0 1 16 0Z',
+  bolt: 'M4 -18L-12 2H-1L-4 18L12 -2H1Z',
+  crown: 'M-16 12V-10L-7 0L0 -14L7 0L16 -10V12Z',
+  flame: 'M0 -18C10 -8 14 0 12 8A12 12 0 0 1 -12 8C-13 2 -9 -2 -6 -6C-5 -1 -2 0 -1 -2C-3 -9 -2 -14 0 -18Z',
+  snow: 'M-3 -18H3V-5L14 -12L17 -7L6 0L17 7L14 12L3 5V18H-3V5L-14 12L-17 7L-6 0L-17 -7L-14 -12L-3 -5Z',
+};
+
+/** Stamps on the reader's wall: their short wall as a sheet, the newest stamps pressed on it, and the reader glad beside it. The sheet keeps clear of the named players down the right edge. */
+export function StampedScene({ stamps }: { readonly stamps: readonly Stamp[] }): ReactElement {
+  const shown = stamps.slice(0, 4);
+  const at = [[-52, -38], [52, -38], [-52, 44], [52, 44]] as const;
+  return (
+    <Board>
+      {crowd(238, 26)}
+      <g transform="translate(202 320) rotate(4)">
+        <rect x={-104 + 8} y={-92 + 8} width="208" height="184" rx="14" fill={INK} />
+        <rect x="-104" y="-92" width="208" height="184" rx="14" fill={PAPER} stroke={INK} strokeWidth="4" />
+        {at.map(([x, y], i) => {
+          const stamp = shown[i];
+          return stamp ? (
+            <g key={i} transform={`translate(${x} ${y})`} className={i === 0 ? 'fd-a-say' : undefined}>
+              <circle r="34" fill={STAMP_INK[stamp]} stroke={INK} strokeWidth="4" />
+              <path d={STAMP_MARK[stamp]} fill={INK} />
+            </g>
+          ) : (
+            <circle key={i} cx={x} cy={y} r="32" fill="none" stroke={INK} strokeWidth="4" strokeDasharray="6 10" opacity="0.25" />
+          );
+        })}
+      </g>
+      {you(62, 352, 50, 'glad', 1, 'fd-a-bob')}
+    </Board>
+  );
+}
+
+/** The room of the week: a room seen from its corner, both walls and the floor, with the week's rosette pinned where the walls meet. It keeps clear of the named player down the right edge. */
+export function RoomWeekScene(): ReactElement {
+  const WOOD = '#c9783a';
+  const GOLD = '#ffd23f';
+  return (
+    <Board>
+      {crowd(236, 26)}
+      <g transform="translate(196 0)">
+        <path d="M-100 372L0 322L100 372L0 422Z" fill={INK} transform="translate(8 8)" />
+        <path d="M-100 372L0 322V222L-100 272Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M0 322L100 372V272L0 222Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-100 372L0 322L100 372L0 422Z" fill={WOOD} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-50 347L50 397M0 322L100 372M-100 372L0 422" stroke={INK} strokeWidth="2" opacity="0.25" />
+        {/* a window on the left wall, a poster on the right */}
+        <path d="M-78 290L-36 269V309L-78 330Z" fill="#59e3f0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-57 279.5V319.5" stroke={INK} strokeWidth="3" />
+        <path d="M34 262L72 281V323L34 304Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        {/* a bed along the right wall */}
+        <path d="M14 352L62 376L32 391L-16 367Z" fill="#7ce495" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-16 367L32 391V403L-16 379Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M32 391L62 376V388L32 403Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <g transform="translate(0 230)" className="fd-a-say">
+          <path d="M-14 14L-22 52L-8 42L0 54V14ZM14 14L22 52L8 42L0 54V14Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+          <circle r="26" fill={GOLD} stroke={INK} strokeWidth="4" />
+          <path d={STAMP_MARK.star} fill={INK} transform="scale(0.8)" />
+        </g>
+      </g>
+      {you(54, 366, 44, 'glad', 1, 'fd-a-bob')}
+    </Board>
+  );
+}
+
 /** A finished week: the canvas itself, played back in an ink frame the campus has gathered under. `film` is the canvas. */
 export function ResultScene({ film }: { readonly film: ReactNode }): ReactElement {
   return (
@@ -516,6 +587,34 @@ export function ResultScene({ film }: { readonly film: ReactNode }): ReactElemen
       <Board>{crowd(372, 34)}</Board>
       <span className="fd-frame">{film}</span>
     </div>
+  );
+}
+
+/** The Hunt, over: a street map with its spots flagged and the week's finds counted on it, the campus behind. `finds` is the stored count. */
+export function HuntScene({ finds }: { readonly finds: number }): ReactElement {
+  const spots = [[-72, -40], [80, -56], [-66, 54], [70, 50]] as const;
+  return (
+    <Board>
+      {crowd(246, 28)}
+      <g transform="translate(200 324) rotate(-3)">
+        <rect x={-116 + 8} y={-92 + 8} width="232" height="184" rx="16" fill={INK} />
+        <rect x="-116" y="-92" width="232" height="184" rx="16" fill={PAPER} stroke={INK} strokeWidth="4" />
+        <path d="M-116 -12H116M-28 -92V92M36 -92L84 92" stroke={INK} strokeWidth="10" opacity="0.14" />
+        {spots.map(([x, y], i) => (
+          <g key={i} transform={`translate(${x} ${y})`} className={i === 1 ? 'fd-a-bob' : undefined}>
+            <path d="M0 14V-20" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+            <path d="M0 -22H24L16 -12L24 -2H0Z" fill="#19c2a0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+            <ellipse cx="0" cy="15" rx="9" ry="4" fill={INK} />
+          </g>
+        ))}
+        <g transform="translate(0 2) rotate(6)" className="fd-a-say">
+          <rect x="-44" y="-26" width="88" height="52" rx="14" fill="#ffd635" stroke={INK} strokeWidth="4" />
+          <text className="fd-art-num" x="0" y="13" textAnchor="middle" fontSize="36" fill={INK}>
+            {finds > 999 ? '999+' : finds}
+          </text>
+        </g>
+      </g>
+    </Board>
   );
 }
 

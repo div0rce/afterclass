@@ -1,5 +1,5 @@
 // apps/api — the daily game (docs/DAILY.md, ADR-0029): five prompts a day, the same for everyone on a
-// campus, twenty seconds each on the server's clock, scored by how few other players gave the answer.
+// campus, ten seconds each on the server's clock (a setting), scored by how few other players gave the answer.
 //
 // The server keeps everything that decides a score. A prompt's text leaves here only when the one
 // before it is answered or timed out, an answer is judged by when it arrived, and points come from
@@ -15,7 +15,7 @@
 // enabled and offered at a campus, every route here answers 404 and the settle pass does nothing.
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { daily as rules, platform as core } from '@quad/core';
+import { daily as rules, platform as core, push as pushRules } from '@quad/core';
 import { campusOffers, getTenantById, getTenantBySlug, listTenants, universityName } from '@quad/config';
 import { dailyGameEnabled, dailyPromptSeconds } from '@quad/config/games';
 import type { DailyCounts, DailyDayRow, DailyPromptFull, DailyRunRow, RunOwner } from '@quad/db';
@@ -32,6 +32,22 @@ export const PROMPT_SECONDS = dailyPromptSeconds('daily');
 export const ANSWER_LIMIT_MS = PROMPT_SECONDS * 1000 + rules.ANSWER_GRACE_MS;
 /** The counter the hit bar reads (docs/ANALYTICS.md §13.1): one per day, campus and step. Where, never who. */
 export const DAILY_METRIC = 'daily';
+/**
+ * Games begun from a tagged link, by where the link came from (`daily/share` is a shared result): one a
+ * day per campus and source. The tags a link may carry here are a short fixed list, so a counter key
+ * is never free text.
+ */
+export const DAILY_SOURCE_METRIC = 'daily_source';
+/** Room for a request of drafts, and how many proven prompts the bank is read at a time. */
+const DRAFTS_BODY_BYTES = 1024 * 1024;
+const PROVEN_PAGE = 500;
+export const DAILY_SOURCES: readonly string[] = ['daily', 'qr', 'chalk', 'invite'];
+
+/** The counter key for a game begun from a tagged link, or null when the tags are not ones we count. */
+export function playSource(source: unknown, medium: unknown): string | null {
+  const tags = core.cleanTags(source, medium, undefined);
+  return tags && DAILY_SOURCES.includes(tags.source) ? core.encodeTags(tags) : null;
+}
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BOARD_ROWS = 50;
 
@@ -127,13 +143,21 @@ export function createDaily(platform: Platform) {
     });
     const score = (settled ? run.settled : run.provisional) ?? 0;
     let rank: number | undefined;
+    let top: number | undefined;
     let players = Math.max(0, ...[...counts.values()].map((c) => c.players));
     if (settled) {
       const all = await repo.daily.scores(run.tenantId, run.day);
       players = dayRow.players ?? all.length;
       if (all.some((r) => r.id === run.userId)) rank = 1 + all.filter((r) => r.score > score).length;
+      top = rank === undefined ? undefined : rules.topPercent(rank, players);
+    } else if (run.userId !== null) {
+      // Before the settle: the place held so far among counted players who have finished, once there
+      // are enough of them for a share of the field to mean something. `players` stays the day's count.
+      const all = await repo.daily.standing(run.tenantId, run.day);
+      const place = all.some((r) => r.id === run.userId) ? rules.placeAmong(score, all.map((r) => r.score), rules.PLACE_MIN_PLAYERS) : undefined;
+      rank = place?.rank;
+      top = place?.topPercent;
     }
-    const top = rank === undefined ? undefined : rules.topPercent(rank, players);
     return {
       day: run.day,
       settled,
@@ -143,7 +167,7 @@ export function createDaily(platform: Platform) {
       ...(rank !== undefined ? { rank } : {}),
       ...(top !== undefined ? { topPercent: top } : {}),
       tickets: { play: run.userId === null ? 0 : platform.rewards.daily.play, score: settled ? (run.scorePaid ?? 0) : null },
-      share: rules.shareText({ dayLabel: dayLabel(run.day), points: answers.map((a) => a.points), score, topPercent: top, campus: campusName(run.tenantId) }),
+      share: rules.shareText({ dayLabel: dayLabel(run.day), points: answers.map((a) => a.points), score, topPercent: top, settled, campus: campusName(run.tenantId) }),
     };
   }
 
@@ -189,14 +213,18 @@ export function createDaily(platform: Platform) {
   }
 
   /** Start the day's game, or carry on after a prompt timed out: the next prompt is sent and its clock starts. */
-  async function start(seat: Seat & { owner: RunOwner }): Promise<rules.DailyState> {
+  async function start(seat: Seat & { owner: RunOwner }, from: string | null = null): Promise<rules.DailyState> {
     const now = platform.now();
     const day = today(seat.tenantId, now);
     const dayRow = dailyOpen(seat.tenantId) ? await repo.daily.openDay(seat.tenantId, day, true) : null;
     if (!dayRow) return view(seat, day, now, 'closed');
-    const before = await repo.daily.run(seat.tenantId, day, seat.owner);
     const run = await repo.daily.advance({ tenantId: seat.tenantId, day, owner: seat.owner, promptIds: dayRow.prompts.map((p) => p.id), now, limitMs: ANSWER_LIMIT_MS });
-    if (!before) count(day, seat.tenantId, seat.userId === null ? 'guest_started' : (await counted(run)) ? 'started' : 'synthetic');
+    if (run.created) {
+      const step = seat.userId === null ? 'guest_started' : (await counted(run)) ? 'started' : 'synthetic';
+      count(day, seat.tenantId, step);
+      // Where the game came from, when its link said: a load-test game says nothing.
+      if (from !== null && step !== 'synthetic') void repo.growth.count(day, seat.tenantId, DAILY_SOURCE_METRIC, from).catch((err: unknown) => platform.warn('a daily game counter failed', err));
+    }
     return stateOf(seat, dayRow, run, now);
   }
 
@@ -223,22 +251,84 @@ export function createDaily(platform: Platform) {
     return dayRow && run?.finishedAt ? result(run, dayRow) : null;
   }
 
-  async function sweep(): Promise<void> {
-    if (!dailyGameEnabled(DAILY_GAME)) return;
-    const now = platform.now();
+  /** Pushes leave this many at a time: a push service that does not answer holds up a few, not all. */
+  const TELL_AT_ONCE = 8;
+
+  /**
+   * The one push there is (docs/NOTIFICATIONS.md §14): a player who turned it on hears how
+   * yesterday's game settled, with the score and where it placed, at the time of day they played it
+   * (`sendAt`), never in the quiet hours. Only for the day that just ended: a day settled late, after
+   * an outage, is old news. It asks the database who is still untold on every pass, so nothing rides
+   * on the pass that settled or paid the day, and nothing a push service does can hold up a payout.
+   * Never throws.
+   */
+  async function tellDue(now: Date): Promise<void> {
+    if (!platform.push.available) return;
     for (const campus of listTenants()) {
       if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
-      for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) await repo.daily.settle(campus.id, day, now, rules.settleDay);
-      // Paying is its own step, read from what is stored: a pass that stopped between settling and
-      // paying is finished by the next one, and the ledger key pays each day's score once.
-      for (const run of await repo.daily.unpaid(campus.id)) {
-        // A load-test account's score is worked out and never paid (docs/TESTING.md "Synthetic accounts").
-        const tickets = run.counted ? rules.scoreTickets(run.score, platform.rewards.daily.scoreMax) : 0;
-        if (tickets > 0) {
-          await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
-        }
-        await repo.daily.paid(run.runId, tickets);
+      try {
+        const zone = campusZone(campus.id);
+        // The quiet hours hold for a push that is overdue too: one missed at 12:50 waits for 9.
+        if (pushRules.quiet(now, zone)) continue;
+        const campusDay = today(campus.id, now);
+        const day = core.addDays(campusDay, -1);
+        // A player who turned it on after their time had passed starts tomorrow: turning it on is not
+        // answered with a push about a score they have just been looking at.
+        const due = (await repo.push.untold(campus.id, day, campusDay)).filter((r) => {
+          const at = pushRules.sendAt(r.finishedAt, zone).getTime();
+          return at <= now.getTime() && r.onSince.getTime() <= at;
+        });
+        if (due.length === 0) continue;
+        // The same rank and field the result page shows, read once for the day.
+        const [all, dayRow, todayRow, left] = await Promise.all([repo.daily.scores(campus.id, day), repo.daily.openDay(campus.id, day, false), repo.daily.openDay(campus.id, campusDay, false), repo.daily.bank(campus.id)]);
+        // "Today's is open" is said only when it is: the day is already picked, or the bank can fill it.
+        const canOpen = todayRow !== null || (left.fact >= 4 && left.opinion >= 1);
+        const tell = async (run: (typeof due)[number]): Promise<void> => {
+          const top = rules.topPercent(1 + all.filter((r) => r.score > run.score).length, dayRow?.players ?? all.length);
+          await platform.push.notify({
+            userId: run.userId,
+            tenantId: campus.id,
+            day: campusDay,
+            kind: 'daily.settled',
+            message: pushRules.settledMessage({ dayLabel: dayLabel(day), score: run.score, topPercent: top, campus: campusName(campus.id), open: canOpen && !run.playedToday, variant: core.daysBetween('2027-01-01', campusDay) }),
+          });
+        };
+        let next = 0;
+        const worker = async (): Promise<void> => {
+          while (next < due.length) await tell(due[next++] as (typeof due)[number]);
+        };
+        await Promise.all(Array.from({ length: Math.min(TELL_AT_ONCE, due.length) }, worker));
+      } catch (err) {
+        platform.warn('telling players their score settled failed', err);
       }
+    }
+  }
+
+  async function sweep(): Promise<void> {
+    // The push cap's old rows go on a clock of their own, whether or not a game is on.
+    await platform.push.prune().catch((err: unknown) => platform.warn('pruning push sends failed', err));
+    if (!dailyGameEnabled(DAILY_GAME)) return;
+    const now = platform.now();
+    // Whatever stops the settling or paying part-way, the players who are due are still told.
+    try {
+      for (const campus of listTenants()) {
+        if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
+        for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) {
+          await repo.daily.settle(campus.id, day, now, rules.settleDay);
+        }
+        // Paying is its own step, read from what is stored: a pass that stopped between settling and
+        // paying is finished by the next one, and the ledger key pays each day's score once.
+        for (const run of await repo.daily.unpaid(campus.id)) {
+          // A load-test account's score is worked out and never paid (docs/TESTING.md "Synthetic accounts").
+          const tickets = run.counted ? rules.scoreTickets(run.score, platform.rewards.daily.scoreMax) : 0;
+          if (tickets > 0) {
+            await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
+          }
+          await repo.daily.paid(run.runId, tickets);
+        }
+      }
+    } finally {
+      await tellDue(now);
     }
   }
 
@@ -287,13 +377,16 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
     });
 
     app.post('/api/v1/daily/start', begin, async (request, reply) => {
-      const seat = seatOf(request, reply, body(request));
+      const input = body(request);
+      const seat = seatOf(request, reply, input);
       if (!seat) return reply;
       noStore(reply);
-      if (seat.owner) return reply.send(await game.start({ ...seat, owner: seat.owner }));
+      // The tags of the link this game was opened from, when the page still had them (a shared result).
+      const from = playSource(input['source'], input['medium']);
+      if (seat.owner) return reply.send(await game.start({ ...seat, owner: seat.owner }, from));
       // A visitor with no token gets one: it names their run, and only their browser holds it.
       const guest = mintGuest();
-      return reply.send({ ...(await game.start({ ...seat, owner: { guestKey: guestKey(guest) } })), guestToken: guest });
+      return reply.send({ ...(await game.start({ ...seat, owner: { guestKey: guestKey(guest) } }, from)), guestToken: guest });
     });
 
     app.post('/api/v1/daily/answer', play, async (request, reply) => {
@@ -335,8 +428,12 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       const account = requireAccount(request, reply);
       if (!account) return reply;
       if (!dailyOpen(account.tenantId)) return fail(reply, request, 404, 'NOT_FOUND', "The daily game isn't open on your campus yet.");
+      // Counted on the day the share happened, whichever day's result it was: today's, or an earlier
+      // one of the player's own (`day`), shared once it settled.
       const day = core.localDay(platform.now(), campusZone(account.tenantId));
-      const run = await repo.daily.run(account.tenantId, day, { userId: account.userId });
+      const asked = body(request)['day'];
+      const of = typeof asked === 'string' && DAY_RE.test(asked) && asked <= day ? asked : day;
+      const run = await repo.daily.run(account.tenantId, of, { userId: account.userId });
       if (run?.finishedAt && !(await repo.accounts.isSynthetic(account.userId))) await repo.growth.count(day, account.tenantId, DAILY_METRIC, 'shared');
       return reply.status(204).send();
     });
@@ -417,16 +514,19 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       if (!account) return reply;
       const q = query(request);
       const status = q['status'];
-      if (status !== undefined && !['draft', 'approved', 'retired'].includes(status)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'status is draft, approved or retired.');
-      const [rows, bank] = await Promise.all([repo.daily.listPrompts(account.tenantId, (status as rules.PromptStatus | undefined) ?? null, intParam(q['limit'], 200, 1, 500)), repo.daily.bank(account.tenantId)]);
+      if (status !== undefined && !['draft', 'approved', 'proven', 'retired'].includes(status)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'status is draft, approved, proven or retired.');
+      const [rows, bank, counts] = await Promise.all([repo.daily.listPrompts(account.tenantId, (status as rules.PromptStatus | undefined) ?? null, intParam(q['limit'], 200, 1, 500)), repo.daily.bank(account.tenantId), repo.daily.statusCounts(account.tenantId)]);
       noStore(reply);
       return reply.send({
-        prompts: rows.map((r): rules.DailyPromptRow => ({ ...r, keep: r.entropyBits === null || r.topShare === null ? null : rules.keepPrompt({ entropyBits: r.entropyBits, topShare: r.topShare }) })),
+        prompts: rows,
+        counts,
         bank: { ...bank, days: rules.daysOfPrompts(bank) },
       });
     });
 
-    app.post('/api/v1/staff/daily/prompts', act, async (request, reply) => {
+    // A draft lists up to 400 answers with their spellings, so drafts need more room than the API's
+    // 16 KiB default: this route takes 1 MiB. The page sends a bank in requests that fit (docs/DAILY.md §6).
+    app.post('/api/v1/staff/daily/prompts', { ...act, bodyLimit: DRAFTS_BODY_BYTES }, async (request, reply) => {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
       const drafts = body(request)['prompts'];
@@ -443,12 +543,61 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
       const status = body(request)['status'];
+      // `proven` is never set by hand: only the entropy check gives it, when the prompt's day settles.
       if (status !== 'draft' && status !== 'approved' && status !== 'retired') return fail(reply, request, 422, 'VALIDATION_ERROR', 'status is draft, approved or retired.');
       const prompt = await repo.daily.prompt(account.tenantId, param(request, 'id'));
       if (!prompt) return fail(reply, request, 404, 'NOT_FOUND', 'No such prompt.');
+      // A prompt that has run is never asked again (docs/DAILY.md §6): it can be retired, and nothing else.
+      // To ask it again, use it again as a new draft.
+      if (prompt.lastDay !== null && status !== 'retired') return fail(reply, request, 409, 'CONFLICT', 'That prompt has run. Use it again as a new draft instead.', { reason: 'ran' });
       if (status === 'approved' && prompt.answers.length < rules.MIN_ANSWERS) return fail(reply, request, 409, 'CONFLICT', `A prompt needs ${rules.MIN_ANSWERS} listed answers before it can be approved; this one has ${prompt.answers.length}.`, { reason: 'too_few_answers' });
       await repo.daily.setStatus(account.tenantId, prompt.id, status, account.userId, platform.now());
       return reply.send({ id: prompt.id, status });
+    });
+
+    // The proven bank as drafts: every prompt that passed the entropy check, with its answers and their
+    // spellings, in the shape `POST /staff/daily/prompts` takes. This is how a bank moves to another
+    // campus or another year: saved here, read and edited by a person, sent there as drafts.
+    app.get('/api/v1/staff/daily/proven', desk, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      const rows: Awaited<ReturnType<typeof repo.daily.listPrompts>> = [];
+      // The whole bank, read a page at a time: a year of days proves more prompts than one page holds.
+      for (;;) {
+        const page = await repo.daily.listPrompts(account.tenantId, 'proven', PROVEN_PAGE, rows.length);
+        rows.push(...page);
+        if (page.length < PROVEN_PAGE || rows.length >= rules.BANK_MOST) break;
+      }
+      noStore(reply);
+      return reply.send({ prompts: rows.slice(0, rules.BANK_MOST).map(rules.asDraft) });
+    });
+
+    // Use a proven prompt again: a new draft with the same text and answers. It is a new prompt, so it
+    // waits for approval like any draft and the one that ran keeps its record.
+    app.post('/api/v1/staff/daily/prompts/:id/reuse', act, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      const made = await repo.daily.reuse(account.tenantId, param(request, 'id'), account.userId);
+      if (made === 'missing') return fail(reply, request, 404, 'NOT_FOUND', 'No such prompt.');
+      if (made === 'not_proven') return fail(reply, request, 409, 'CONFLICT', 'Only a prompt that passed the check can be used again.', { reason: 'not_proven' });
+      if (made === 'waiting') return fail(reply, request, 409, 'CONFLICT', 'A copy of that prompt is already waiting to be asked.', { reason: 'waiting' });
+      return reply.status(201).send(made);
+    });
+
+    // The game in numbers, a campus day a row: started, finished, shared, guest games, and games begun
+    // from a tagged link by source (`daily/share` is a shared result). Counts only (docs/DAILY.md §8).
+    app.get('/api/v1/staff/daily/days', desk, async (request, reply) => {
+      const account = requireStaff(request, reply);
+      if (!account) return reply;
+      const days = intParam(query(request)['days'], 7, 1, 60);
+      const since = core.addDays(core.localDay(platform.now(), campusZone(account.tenantId)), -(days - 1));
+      const [steps, sources] = await Promise.all([repo.growth.daily(since, account.tenantId, DAILY_METRIC), repo.growth.daily(since, account.tenantId, DAILY_SOURCE_METRIC)]);
+      const byDay = new Map<string, { steps: Record<string, number>; sources: Record<string, number> }>();
+      const at = (day: string) => byDay.get(day) ?? (byDay.set(day, { steps: {}, sources: {} }).get(day) as { steps: Record<string, number>; sources: Record<string, number> });
+      for (const row of steps) if (row.key !== null) at(row.day).steps[row.key] = row.n;
+      for (const row of sources) if (row.key !== null) at(row.day).sources[row.key] = row.n;
+      noStore(reply);
+      return reply.send({ days: [...byDay].sort(([a], [b]) => b.localeCompare(a)).map(([day, v]): rules.DailyDayCounts => ({ day, ...v })) });
     });
 
     app.get('/api/v1/staff/daily/reviews', desk, async (request, reply) => {
@@ -477,6 +626,7 @@ export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPlu
       }
       const rescored = await repo.daily.review({ tenantId: account.tenantId, promptId, typed, accept: answerId ? { answerId } : label ? { label } : null, now: platform.now() });
       if (rescored === null) return fail(reply, request, 404, 'NOT_FOUND', 'No such prompt or answer.');
+      if (rescored === 'full') return fail(reply, request, 409, 'CONFLICT', answerId ? `That answer already has ${rules.MAX_ALIASES} spellings, the most one holds.` : `That prompt already lists ${rules.MAX_ANSWERS} answers, the most one holds.`, { reason: 'full' });
       return reply.send({ accepted: Boolean(answerId || label), rescored });
     });
   };

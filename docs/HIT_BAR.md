@@ -12,7 +12,7 @@ Code: `packages/core/src/platform/bar.ts` (the levels and the arithmetic, pure),
 | Week-4 retention | Of launch-week players (launch day and the six after), the share who play in the seven days before the read day | 40% | under 20% | `active_days` |
 | Daily stickiness | Daily players over the players of the seven days ending that day, averaged over the fourth week. Before the fourth week is over: the last seven days that are, marked "So far" | 35% | under 20% | `active_days` |
 | Weekly-game return | Of one release week's players, the share who play in the next (`ANALYTICS.md` §13.6). The newest pair of weeks that has closed | 40% | under 20% | release weeks |
-| Caught-up rate | Feed visits that reach "You're caught up", since launch | 50% | under 25% | counters `feed/caught_up` over `feed/opened` |
+| Caught-up rate | Feed visits that reach the end of the catch-up, since launch | 50% | under 25% | counters `feed/caught_up` over `feed/opened` |
 | Room setup | New players who place three or more items in their first seven days, of players who joined at least eight campus days ago (their week is over). Both sides are the same players | 60% | under 30% | counter `room/setup` over sign-ups |
 | Room visits | Visits a room gets from someone else, per active player, over the last seven days. The plan judges it from week 6 | 1 | under 0.3 | counter `room/visited` over weekly players |
 | Share rate | Finished daily games whose result is shared, since launch | 8% | under 2% | counters `daily/shared` over `daily/finished` |

@@ -30,6 +30,8 @@ export function contentSecurityPolicy({ nonce, origin, apiBase, dev = false }: C
     "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src ${connect.join(' ')}`,
+    // The service worker that shows a push (public/sw.js): this site's own file and nothing else.
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

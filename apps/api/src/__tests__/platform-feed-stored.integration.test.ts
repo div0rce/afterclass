@@ -3,7 +3,8 @@
 // pixels painted over. Each is read from the rows that already hold it and says only what they say.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { feed } from '@quad/core';
-import { PLATFORM_HOST, TENANT_ID, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { ROOM_CATALOG } from '../platform/catalog-room.js';
+import { PLATFORM_HOST, TENANT_ID, befriend, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -39,6 +40,133 @@ beforeEach(async () => {
 afterAll(async () => {
   await world?.app.close();
   await prisma.$disconnect();
+});
+
+describe('the room of the week', () => {
+  const showcase = (p: Player, on: boolean) => call(world, p, 'PUT', '/api/v1/room/showcase', { on });
+  const furnish = async (p: Player): Promise<void> => {
+    expect((await call(world, p, 'GET', '/api/v1/room')).status).toBe(200);
+    for (const itemId of ['fur_fern', 'fur_beanbag', 'fur_floor_lamp']) {
+      // The starter set already holds some of these.
+      if (!(await prisma.inventoryItem.findFirst({ where: { userId: p.userId, itemId } }))) await prisma.inventoryItem.create({ data: { userId: p.userId, itemId, source: 'purchase', refId: null } });
+      expect((await call(world, p, 'PUT', `/api/v1/room/placements/${itemId}`, { auto: true })).status, itemId).toBe(200);
+    }
+  };
+
+  it('tells a signed-in reader whose room it is, once, and never names an owner the reader may not be shown', async () => {
+    await platformRepo.economy.syncCatalog(ROOM_CATALOG);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    await furnish(ana);
+    expect((await showcase(ana, true)).status).toBe(200);
+
+    // Monday Jan 18 began the week; nobody has caught up since.
+    const got = await card(ben, 'roomweek');
+    expect(got).toMatchObject({ id: 'roomweek:2027-01-18', kind: 'roomweek', week: '2027-01-18', owner: { handle: 'ana' }, mine: false });
+    expect(got?.owner.displayName ?? null).toBeNull();
+    expect(await card(ana, 'roomweek')).toMatchObject({ owner: { handle: 'ana' }, mine: true });
+    // A room is visited signed in: a visitor is not told.
+    expect(await card(null, 'roomweek', '?campus=rutgers')).toBeUndefined();
+
+    // A block between them, a hidden owner and an owner who said they are under 18 are each no card: the card is the name.
+    expect((await call(world, cat, 'PUT', '/api/v1/blocks/ana')).status).toBeLessThan(300);
+    expect(await card(cat, 'roomweek')).toBeUndefined();
+    await platformRepo.feed.setHidden(ana.userId, true);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    await platformRepo.feed.setHidden(ana.userId, false);
+    await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    // Her own card is still hers.
+    expect(await card(ana, 'roomweek')).toMatchObject({ mine: true });
+    await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: null } });
+
+    // Taken down, it is gone; put back up, it is told again until the reader has caught up this week.
+    expect((await showcase(ana, false)).status).toBe(200);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    expect((await showcase(ana, true)).status).toBe(200);
+    expect(await card(ben, 'roomweek')).toMatchObject({ owner: { handle: 'ana' } });
+    expect((await call(world, ben, 'POST', '/api/v1/feed/seen', { until: NOW })).status).toBeLessThan(300);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+  });
+});
+
+describe('stamps on the reader\'s wall', () => {
+  const stamp = (p: Player, handle: string, mark: string) => call(world, p, 'POST', `/api/v1/rooms/${handle}/stamp`, { stamp: mark });
+
+  it('counts the stamps left since the reader caught up, names who may be named, and is gone once seen', async () => {
+    await platformRepo.economy.syncCatalog(ROOM_CATALOG);
+    expect((await call(world, ana, 'GET', '/api/v1/room')).status).toBe(200);
+    expect(await card(ana, 'stamped')).toBeUndefined();
+    const dee = await signIn(world, 'dee');
+    for (const friend of [ben, cat, dee]) await befriend(world, ana, friend);
+    // cat said they are under 18: counted on the card, never named (§4).
+    await prisma.user.update({ where: { id: cat.userId }, data: { minorSaidAt: new Date(NOW) } });
+    expect((await stamp(ben, 'ana', 'flame')).status).toBe(201);
+    expect((await stamp(cat, 'ana', 'star')).status).toBe(201);
+    expect((await stamp(dee, 'ana', 'heart')).status).toBe(201);
+
+    const got = await card(ana, 'stamped');
+    expect(got).toMatchObject({ kind: 'stamped', count: 3 });
+    expect(got?.people.map((p) => p.handle).sort()).toEqual(['ben', 'dee']);
+    expect(got?.people.every((p) => !p.displayName)).toBe(true);
+    expect([...(got?.stamps ?? [])].sort()).toEqual(['flame', 'heart', 'star']);
+    // It is the owner's card: a visitor and the campus never get it.
+    expect(await card(ben, 'stamped')).toBeUndefined();
+    expect(await card(null, 'stamped', '?campus=rutgers')).toBeUndefined();
+
+    // A stamp from someone the reader then blocks is not theirs to see.
+    expect((await call(world, ana, 'PUT', '/api/v1/blocks/dee')).status).toBeLessThan(300);
+    expect(await card(ana, 'stamped')).toMatchObject({ count: 2, people: [expect.objectContaining({ handle: 'ben' })] });
+
+    // More stamps than one card reads: the count is still of every visitor the reader may see, wherever a blocked one falls.
+    const crowd = Array.from({ length: 60 }, (_, i) => ({ id: `crowd_${i}`, email: `crowd_${i}@rutgers.edu`, status: 'active' }));
+    await prisma.user.createMany({ data: crowd });
+    const home = await prisma.room.findFirstOrThrow({ where: { userId: ana.userId } });
+    await prisma.roomStamp.createMany({ data: crowd.map((u, i) => ({ roomId: home.id, visitorUserId: u.id, stamp: 'snow', at: new Date(Date.parse(NOW) - (i + 1) * 1000) })) });
+    expect((await card(ana, 'stamped'))?.count).toBe(62);
+    await platformRepo.social.block(TENANT_ID, ana.userId, 'crowd_59', new Date(NOW)); // the oldest, outside the newest fifty
+    expect((await card(ana, 'stamped'))?.count).toBe(61);
+    // A load-test account's stamp is no visit to tell the owner about.
+    await prisma.user.update({ where: { id: 'crowd_58' }, data: { isSynthetic: true } });
+    expect((await card(ana, 'stamped'))?.count).toBe(60);
+
+    const feedNow = await call<feed.FeedResponse>(world, ana, 'GET', '/api/v1/feed');
+    expect((await call(world, ana, 'POST', '/api/v1/feed/seen', { until: feedNow.body.until })).status).toBeLessThan(300);
+    expect(await card(ana, 'stamped')).toBeUndefined();
+  });
+});
+
+describe('The Hunt, settled', () => {
+  const season = (settledAt: string | null, result: unknown) =>
+    prisma.dropSeason.create({ data: { id: 'hunt_1', tenantId: TENANT_ID, name: 'Easton Hunt', bonusItemId: BONUS, hunt: true, startsAt: new Date(at(-24 * 5)), endsAt: new Date(at(-2)), createdByUserId: admin.userId, ...(settledAt ? { settledAt: new Date(settledAt), result: result as never } : {}) } });
+  const BONUS = 'feed_hunt_bonus';
+  beforeEach(async () => {
+    await prisma.item.upsert({ where: { id: BONUS }, create: { id: BONUS, kind: 'collectible', name: 'Hunt pin', price: null, art: { type: 'pixels', palette: ['#19c2a0'], rows: ['0'] } }, update: { status: 'active' } });
+  });
+
+  it('is told to the whole campus with its stored counts, once, and only when somebody found a spot', async () => {
+    expect(await card(ana, 'hunt')).toBeUndefined();
+    const stored = { finders: 41, finds: 120, fullSets: 9, topCrew: { id: 'g1', name: 'Night Owls', tag: 'OWL', finds: 31 } };
+    await season(at(-1), stored);
+    const got = await card(ana, 'hunt');
+    expect(got).toEqual({ id: 'hunt:hunt_1', kind: 'hunt', result: { settledAt: at(-1), ...stored } });
+    expect(await card(null, 'hunt', '?campus=rutgers')).toEqual(got);
+
+    // Caught up after it settled: it is not told again.
+    expect((await call(world, ana, 'POST', '/api/v1/feed/seen', { until: NOW })).status).toBeLessThan(300);
+    expect(await card(ana, 'hunt')).toBeUndefined();
+    expect(await card(ben, 'hunt')).toBeDefined();
+
+    await prisma.dropSeason.update({ where: { id: 'hunt_1' }, data: { result: { finders: 0, finds: 0, fullSets: 0, topCrew: null } } });
+    expect(await card(ben, 'hunt')).toBeUndefined();
+  });
+
+  it('settles a hunt that has ended when the feed is read, and counts nobody when nobody played', async () => {
+    await season(null, null);
+    expect(await card(ana, 'hunt')).toBeUndefined();
+    const row = await prisma.dropSeason.findUniqueOrThrow({ where: { id: 'hunt_1' } });
+    expect(row.settledAt).not.toBeNull();
+    expect(row.result).toMatchObject({ finders: 0, finds: 0 });
+  });
 });
 
 describe('a staff note', () => {

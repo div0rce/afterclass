@@ -34,9 +34,11 @@ try {
 const cover = (id) => renderToStaticMarkup(createElement(COVERS[id].Art));
 
 // Every game but the one named on campus pages: Afterclass mail only ever says Afterclass.
-const SHELF = ['rps', 'sixdegrees', 'outbreak', 'hitman', 'button'];
-const TILT = [-4, 3, -2.5, 4, -3];
-const LIFT = [6, -4, 8, -6, 4];
+const SHELF = ['rps', 'bracket', 'hunt'];
+const TILT = [-4, 3, -2.5];
+const LIFT = [6, -4, 8];
+// Three cards, centred on the 600px shelf.
+const LEFT = [90, 248, 406];
 const NIGHT = '#0b0e24';
 
 // Canvas pixels behind the shelf, on a 10px grid, from a fixed seed so every build is the same.
@@ -59,15 +61,13 @@ const page = `<!doctype html><html><head>
   .ac-art-display { font-family: var(--font-display), 'Arial Black', sans-serif; }
   .ac-art-poster { font-family: var(--font-poster), Impact, sans-serif; }
   .ac-art-pixel { font-family: var(--font-pixel), monospace; }
-  .ac-b-reset { opacity: 0; }
-  .ac-h-mark { stroke-dasharray: 1; }
   #wordmark { display: inline-block; background: ${NIGHT}; color: #f7f4ea; font: 400 62px/1 'Dela Gothic One'; letter-spacing: -1px; padding: 6px 14px 6px 0; }
   #shelf { position: relative; width: 600px; height: 230px; background: ${NIGHT}; overflow: hidden; }
   #shelf i { position: absolute; display: block; }
   .card { position: absolute; top: 34px; width: 104px; height: 139px; border-radius: 10px; overflow: hidden; box-shadow: 5px 6px 0 #04050f; outline: 2px solid #04050f; }
 </style></head><body>
 <div id="wordmark">AFTERCLASS</div>
-<div id="shelf">${pixels}${SHELF.map((id, i) => `<div class="card" style="left:${22 + i * 115}px;transform:translateY(${LIFT[i]}px) rotate(${TILT[i]}deg)">${cover(id)}</div>`).join('')}</div>
+<div id="shelf">${pixels}${SHELF.map((id, i) => `<div class="card" style="left:${LEFT[i]}px;transform:translateY(${LIFT[i]}px) rotate(${TILT[i]}deg)">${cover(id)}</div>`).join('')}</div>
 </body></html>`;
 
 const browser = await chromium.launch({ channel: 'chrome' });

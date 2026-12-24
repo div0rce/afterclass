@@ -87,6 +87,16 @@ describe('feed: the catch-up', () => {
     expect(cards[0]?.ref).toBe('m0');
   });
 
+  it('gives no place to a fold that could name nobody, so one that can is not pushed out', () => {
+    const quiet = event('drop.claimed', 'kid', 1, { ref: 'd1' });
+    const loud = event('daily.finished', 'zed', 5, { ref: '2027-01-19' });
+    expect(feed.catchUp([quiet, loud], ME, NOW, 1).map((f) => f.kind)).toEqual(['drop.claimed']);
+    expect(feed.catchUp([quiet, loud], ME, NOW, 1, new Set(['kid'])).map((f) => f.kind)).toEqual(['daily.finished']);
+    // Counted beside someone who can be named: the fold stays, with both events.
+    const both = feed.catchUp([quiet, event('drop.claimed', 'zed', 2, { ref: 'd1' })], ME, NOW, 1, new Set(['kid']));
+    expect(both.map((f) => f.events.length)).toEqual([2]);
+  });
+
   it('gives the same order for the same events, whatever order they arrive in', () => {
     const events = [event('daily.finished', 'a', 2, { ref: 'x' }), event('daily.finished', 'b', 2, { ref: 'y' }), event('drop.claimed', 'c', 2, { ref: 'z' })];
     const order = (list: feed.FeedEvent[]) => feed.catchUp(list, ME, NOW).map((c) => `${c.kind}:${c.ref}`);

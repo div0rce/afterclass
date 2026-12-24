@@ -2,7 +2,8 @@
 // HTTP on the server's clock, one go per account, the settle at the campus's midnight checked against
 // an independent scorer, what a game pays and that it pays once, guests (never counted, deleted at the
 // settle unless claimed), load-test accounts kept out of the counts, a late-added answer, the boards,
-// and one campus never seeing another's game.
+// the place held before the settle, games counted by the link they came from, the entropy check and the
+// proven bank, and one campus never seeing another's game.
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -267,6 +268,64 @@ describe('upvoting what the campus said', () => {
     const dan = await signIn(world, 'dan');
     expect((await mix(dan)).map((c) => c.kind)).not.toContain('said');
   });
+
+  it('cuts "Call it" cards from a settled day: two real answers with the stored counts, each pair once, never a level pair', async () => {
+    await bank(2);
+    const [ana, ben, cat, dan] = [await signIn(world, 'ana'), await signIn(world, 'ben'), await signIn(world, 'cat'), await signIn(world, 'dan')];
+    const eve = await signIn(world, 'eve');
+    await playDay(ana, ['alpha', 'alpha', 'alpha', 'alpha', 'echo']);
+    await playDay(ben, ['alpha', 'bravo', 'alpha', 'alpha', 'echo']);
+    await playDay(cat, ['alpha', 'charlie', 'bravo', 'alpha', 'golf']);
+    // Nothing is called on before the day settles.
+    expect((await mix(eve)).map((c) => c.kind)).not.toContain('call');
+    await playDay(dan, ['bravo', 'charlie', 'charlie', 'alpha', 'golf']);
+    await settle();
+
+    const page = (from: number) => call<feed.MixResponse>(world, eve, 'GET', `/api/v1/feed/mix?from=${from}`);
+    const calls: feed.CallMixCard[] = [];
+    let first: feed.MixCard | undefined;
+    for (let from: number | null = 0, pages = 0; from !== null && pages < 10; pages++) {
+      const res: { body: feed.MixResponse } = await page(from);
+      first ??= res.body.cards[0];
+      for (const c of res.body.cards) if (c.kind === 'call') calls.push(c);
+      from = res.body.next;
+    }
+    // A new player's first card below the line is a call.
+    expect(first?.kind).toBe('call');
+
+    // What the database holds, counted here and not by the code under test.
+    const plays = await prisma.dailyPlay.findMany({ where: { answerId: { not: null } }, select: { answer: { select: { label: true } }, prompt: { select: { text: true } } } });
+    const stored = (prompt: string, label: string): number => plays.filter((p) => p.prompt.text === prompt && p.answer?.label === label).length;
+    const key = (c: feed.CallMixCard): string => `${c.prompt}|${c.sides.map((s) => s.answer).sort().join('~')}`;
+    for (const c of calls) {
+      expect(c.day).toBe(DAY);
+      expect(c.players).toBe(4);
+      for (const side of c.sides) expect(side.count, key(c)).toBe(stored(c.prompt, side.answer));
+      expect(c.sides[0].count).not.toBe(c.sides[1].count);
+    }
+    // Prompt 0: alpha 3, bravo 1. Prompt 1: charlie 2 over alpha 1 and bravo 1, which are level with each other.
+    // Prompt 2: alpha 2 over bravo 1 and charlie 1, level again. Prompt 3 has one answer; prompt 4 is two against two.
+    expect(calls.map(key).sort()).toEqual([
+      'Day 0 prompt 0: name one|alpha station~bravo station',
+      'Day 0 prompt 1: name one|alpha station~charlie station',
+      'Day 0 prompt 1: name one|bravo station~charlie station',
+      'Day 0 prompt 2: name one|alpha station~bravo station',
+      'Day 0 prompt 2: name one|alpha station~charlie station',
+    ]);
+
+    // A page that loads again before any card was seen gets the same calls back, not an empty reel.
+    const again = await call<feed.MixResponse>(world, eve, 'GET', '/api/v1/feed/mix');
+    expect(again.body.cards.map((c) => c.id)).toEqual((await page(0)).body.cards.map((c) => c.id));
+    expect(again.body.cards[0]?.kind).toBe('call');
+
+    // A call made is not asked again, that day or the next.
+    const made = calls[0];
+    expect((await call(world, eve, 'POST', `/api/v1/feed/mix/${made?.id}`, { done: true, ms: 1500 })).status).toBe(204);
+    world.clock.now += 24 * 3600_000;
+    const later = (await mix(eve)).filter((c): c is feed.CallMixCard => c.kind === 'call');
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.map(key)).not.toContain(made ? key(made) : '');
+  });
 });
 
 describe('playing a day', () => {
@@ -492,6 +551,8 @@ describe('settling at the campus midnight', () => {
     await playDay(ben, ['annex', 'alpha', 'alpha', 'alpha', 'nonsense']);
     const queue = await call<{ reviews: daily.DailyReviewRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews');
     expect(queue.body.reviews.map((r) => [r.typed, r.players, r.prompt])).toEqual([['annex', 2, 'Day 0 prompt 0: name one'], ['nonsense', 1, 'Day 0 prompt 4: name one']]);
+    // Each row carries its prompt's listed answers, to add the typed one to as another spelling.
+    expect(queue.body.reviews[0]?.answers.map((a) => a.label)).toEqual(NAMES.map((n) => `${n} station`));
     const promptId = queue.body.reviews[0]?.promptId as string;
     // A player cannot decide a review.
     expect((await call(world, ana, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'annex', label: 'Annex' })).status).toBe(403);
@@ -500,6 +561,20 @@ describe('settling at the campus midnight', () => {
     const dismissed = await call<{ accepted: boolean }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId: queue.body.reviews[1]?.promptId, typed: 'nonsense' });
     expect(dismissed.body.accepted).toBe(false);
     expect((await call<{ reviews: unknown[] }>(world, staff, 'GET', '/api/v1/staff/daily/reviews')).body.reviews).toEqual([]);
+    // An answer holds as many spellings as a draft may, so the bank can always be saved and brought back in.
+    const annex = await prisma.dailyAnswer.findFirstOrThrow({ where: { promptId, label: 'Annex' } });
+    await prisma.dailyAnswer.update({ where: { id: annex.id }, data: { aliases: Array.from({ length: daily.MAX_ALIASES - 1 }, (_, i) => `annex ${i}`) } });
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'anx', answerId: annex.id })).status).toBe(200);
+    const full = await call<{ error: { details: { reason: string } } }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'annx', answerId: annex.id });
+    expect([full.status, full.body.error.details.reason]).toEqual([409, 'full']);
+    expect((await prisma.dailyAnswer.findUniqueOrThrow({ where: { id: annex.id } })).aliases).toHaveLength(daily.MAX_ALIASES);
+    await prisma.dailyAnswer.update({ where: { id: annex.id }, data: { aliases: ['annex'] } });
+    // The same for a prompt's list of answers: at the most a draft may list, a new answer is refused.
+    const listed = await prisma.dailyAnswer.count({ where: { promptId } });
+    await prisma.dailyAnswer.createMany({ data: Array.from({ length: daily.MAX_ANSWERS - listed }, (_, i) => ({ promptId, label: `Filler hall ${i}` })) });
+    const over = await call<{ error: { details: { reason: string } } }>(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId, typed: 'somewhere new', label: 'Somewhere new' });
+    expect([over.status, over.body.error.details.reason]).toEqual([409, 'full']);
+    await prisma.dailyAnswer.deleteMany({ where: { promptId, label: { startsWith: 'Filler hall' } } });
     await settle();
     const res = (await call<daily.DailyResult>(world, ana, 'GET', `/api/v1/daily/results/${DAY}`)).body;
     expect(res.answers[0]).toMatchObject({ answer: 'Annex', addedLate: true, unlisted: false, points: 10, count: 2, players: 2 });
@@ -588,11 +663,182 @@ describe('the prompt bank', () => {
     expect(refused.status).toBe(409);
     expect(refused.body.error.details.reason).toBe('too_few_answers');
     const list = await call<{ prompts: daily.DailyPromptRow[]; bank: { fact: number; opinion: number; draft: number; days: number } }>(world, staff, 'GET', '/api/v1/staff/daily/prompts');
-    expect(list.body.prompts.map((p) => [p.text, p.status, p.keep])).toEqual([['Name a bus route here', 'approved', null], ['Name a dining hall here', 'draft', null]]);
+    expect(list.body.prompts.map((p) => [p.text, p.status, p.check])).toEqual([['Name a bus route here', 'approved', null], ['Name a dining hall here', 'draft', null]]);
     expect(list.body.bank).toEqual({ fact: 1, opinion: 0, draft: 1, days: 0 });
     // A draft is never asked.
     expect((await get(ana)).status).toBe('closed');
   });
+});
+
+describe('the place a result is shared with', () => {
+  it('gives no place until five have finished, then the place so far, and the final one once settled', async () => {
+    await bank();
+    const names = ['ana', 'ben', 'cyd', 'dee', 'eli'];
+    const players: Player[] = [];
+    for (const n of names) players.push(await signIn(world, n));
+    const typed = [
+      ['alpha', 'alpha', 'alpha', 'alpha', 'alpha'],
+      ['bravo', 'bravo', 'alpha', 'alpha', 'alpha'],
+      ['charlie', 'charlie', 'charlie', 'alpha', 'alpha'],
+      ['delta', 'delta', 'delta', 'delta', 'alpha'],
+    ];
+    for (const [i, row] of typed.entries()) await playDay(players[i] as Player, row);
+    // Four have finished: "top N%" would say nothing yet, so it is not sent and not in the share.
+    const early = (await get(players[3] as Player)).result as daily.DailyResult;
+    expect(early.settled).toBe(false);
+    expect(early.rank).toBeUndefined();
+    expect(early.topPercent).toBeUndefined();
+    expect(early.share).not.toContain('Top');
+
+    // A fifth finishes, with an answer nobody else gave to every prompt.
+    const last = (await playDay(players[4] as Player, ['echo', 'echo', 'echo', 'echo', 'echo'])).result as daily.DailyResult;
+    const standing = await platformRepo.daily.standing(TENANT_ID, DAY);
+    expect(standing).toHaveLength(5);
+    expect(last.rank).toBe(1);
+    expect(last.topPercent).toBe(20);
+    expect(last.share.split('\n')[2]).toBe('Top 20% at Rutgers so far');
+    // Everyone's place is now the one the stored provisional scores give, the player's own included.
+    for (const p of players) {
+      const mine = (await get(p)).result as daily.DailyResult;
+      const own = standing.find((r) => r.id === p.userId)?.score;
+      expect(mine.score).toBe(own);
+      expect(mine.rank).toBe(1 + standing.filter((r) => r.score > (own as number)).length);
+      expect(mine.share).toContain(`Top ${mine.topPercent}% at Rutgers so far`);
+    }
+    // A guest and a load-test account are in nobody's field and get no place.
+    const guest = (await playDay(null, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha'], { campus: 'rutgers' })).result as daily.DailyResult;
+    expect(guest.rank).toBeUndefined();
+    expect(await platformRepo.daily.standing(TENANT_ID, DAY)).toHaveLength(5);
+
+    await settle();
+    const final = (await call<daily.DailyResult>(world, players[4] as Player, 'GET', `/api/v1/daily/results/${DAY}`)).body;
+    expect(final).toMatchObject({ settled: true, rank: 1, topPercent: 20, players: 5 });
+    expect(final.share.split('\n')[2]).toBe('Top 20% at Rutgers');
+    // Sharing yesterday's settled result counts as a share on the day it happened; a day never played counts nothing.
+    expect((await call(world, players[4] as Player, 'POST', '/api/v1/daily/shared', { day: DAY })).status).toBe(204);
+    expect((await call(world, players[4] as Player, 'POST', '/api/v1/daily/shared', { day: '2027-01-18' })).status).toBe(204);
+    expect((await call(world, players[4] as Player, 'POST', '/api/v1/daily/shared', { day: '2027-02-18' })).status).toBe(204);
+    expect((await prisma.dailyCounter.findMany({ where: { metric: 'daily', key: 'shared' } })).map((c) => [c.day.toISOString().slice(0, 10), c.n])).toEqual([['2027-01-20', 1]]);
+  });
+});
+
+describe('games begun from a tagged link', () => {
+  it('counts a new game by the link it came from, once, and only for tags on the list', async () => {
+    await bank();
+    const [ana, ben, cyd] = [await signIn(world, 'ana'), await signIn(world, 'ben'), await signIn(world, 'cyd')];
+    await start(ana, { source: 'daily', medium: 'share' });
+    // Asking again, or carrying on after a timeout, is not another game.
+    await start(ana, { source: 'daily', medium: 'share' });
+    await start(ben, { source: 'someone@example.edu', medium: 'share' });
+    await start(cyd, { source: 'made-up', medium: 'share' });
+    await start(null, { campus: 'rutgers', source: 'DAILY', medium: 'Share' });
+    await start(null, { campus: 'rutgers', source: 'qr', medium: 'sticker', campaign: 'c0ffee' });
+    await start(null, { campus: 'rutgers' });
+    const bySource = async (): Promise<Array<[string, number]>> => (await prisma.dailyCounter.findMany({ where: { metric: 'daily_source' }, orderBy: { key: 'asc' } })).map((c) => [c.key, c.n]);
+    expect(await bySource()).toEqual([['daily/share', 2], ['qr/sticker', 1]]);
+    // Two starts of one game at the same moment are one game from one link.
+    const dee = await signIn(world, 'dee');
+    await Promise.all([start(dee, { source: 'chalk', medium: 'quad' }), start(dee, { source: 'chalk', medium: 'quad' })]);
+    expect(await bySource()).toEqual([['chalk/quad', 1], ['daily/share', 2], ['qr/sticker', 1]]);
+    await prisma.dailyCounter.deleteMany({ where: { metric: 'daily_source', key: 'chalk/quad' } });
+    // A load-test account's game says nothing about where it came from.
+    const bot = await signIn(world, 'loadbot');
+    await prisma.user.update({ where: { id: bot.userId }, data: { isSynthetic: true } });
+    await start(bot, { source: 'daily', medium: 'share' });
+    expect(await bySource()).toEqual([['daily/share', 2], ['qr/sticker', 1]]);
+
+    // Staff read the day in counts; a player cannot.
+    expect((await call(world, ana, 'GET', '/api/v1/staff/daily/days')).status).toBe(403);
+    const days = await call<{ days: daily.DailyDayCounts[] }>(world, staff, 'GET', '/api/v1/staff/daily/days');
+    expect(days.status, days.raw).toBe(200);
+    expect(days.body.days).toEqual([{ day: DAY, steps: { guest_started: 3, started: 4, synthetic: 1 }, sources: { 'daily/share': 2, 'qr/sticker': 1 } }]);
+  });
+});
+
+describe('the entropy check and the proven bank', () => {
+  it('proves a prompt whose answers spread, retires one that one answer took, and leaves a quiet one alone', async () => {
+    await bank();
+    // 32 players. Prompt 1: spread over 13 answers. Prompt 2: everyone says alpha. Prompt 3: 12 answer, 20 let
+    // the clock run out by saying nothing. Prompts 4 and 5: spread.
+    for (let i = 0; i < 32; i++) {
+      const p = await signIn(world, `p${String(i).padStart(2, '0')}`);
+      const spread = NAMES[i % NAMES.length] as string;
+      await playDay(p, [spread, 'alpha', i < 12 ? spread : '', spread, spread]);
+    }
+    await settle();
+    const rows = await prisma.dailyPrompt.findMany({ orderBy: { text: 'asc' }, select: { id: true, text: true, status: true, entropyBits: true, topShare: true } });
+    expect(rows.map((r) => r.status)).toEqual(['proven', 'retired', 'approved', 'proven', 'proven']);
+    expect(rows[0]?.entropyBits).toBeGreaterThanOrEqual(daily.KEEP_ENTROPY_BITS);
+    expect(rows[1]).toMatchObject({ entropyBits: 0, topShare: 1 });
+
+    const list = await call<{ prompts: daily.DailyPromptRow[]; counts: Record<string, number> }>(world, staff, 'GET', '/api/v1/staff/daily/prompts');
+    expect(list.body.prompts.map((p) => p.check)).toEqual(['proven', 'retired', 'thin', 'proven', 'proven']);
+    // The counts are of the whole bank, whatever one list shows: a one-row list still says three are proven.
+    expect(list.body.counts).toEqual({ draft: 0, approved: 1, proven: 3, retired: 1 });
+    expect((await call<{ prompts: unknown[]; counts: Record<string, number> }>(world, staff, 'GET', '/api/v1/staff/daily/prompts?limit=1')).body).toMatchObject({ prompts: { length: 1 }, counts: { proven: 3 } });
+    const onlyProven = await call<{ prompts: daily.DailyPromptRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/prompts?status=proven');
+    expect(onlyProven.body.prompts.map((p) => p.text)).toEqual(['Day 0 prompt 0: name one', 'Day 0 prompt 3: name one', 'Day 0 prompt 4: name one']);
+
+    const [proven, retired, thin] = rows as [typeof rows[number], typeof rows[number], typeof rows[number]];
+    const reason = async (res: Promise<{ status: number; body: unknown }>): Promise<[number, string | undefined]> => {
+      const r = await res;
+      return [r.status, (r.body as { error?: { details?: { reason?: string } } }).error?.details?.reason];
+    };
+    // A prompt that has run is never asked again: it cannot go back to a draft or be approved, by hand
+    // or by naming the status the check gives.
+    expect(await reason(call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/status`, { status: 'approved' }))).toEqual([409, 'ran']);
+    expect(await reason(call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${retired.id}/status`, { status: 'draft' }))).toEqual([409, 'ran']);
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${thin.id}/status`, { status: 'proven' })).status).toBe(422);
+
+    // Using a proven prompt again makes a new draft with the same answers and spellings. Admins only.
+    const mod = await signIn(world, 'moddy');
+    await promote(mod, 'moderator');
+    expect((await call(world, mod, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/reuse`)).status).toBe(403);
+    expect((await call(world, mod, 'GET', '/api/v1/staff/daily/proven')).status).toBe(403);
+    expect(await reason(call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${retired.id}/reuse`))).toEqual([409, 'not_proven']);
+    expect(await reason(call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${thin.id}/reuse`))).toEqual([409, 'not_proven']);
+    const again = await call<{ id: string }>(world, staff, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/reuse`);
+    expect(again.status, again.raw).toBe(201);
+    const copy = await platformRepo.daily.prompt(TENANT_ID, again.body.id);
+    expect(copy).toMatchObject({ status: 'draft', text: proven.text, lastDay: null, entropyBits: null });
+    expect(copy?.answers.map((a) => [a.label, a.aliases])).toEqual(NAMES.map((n) => [`${n} station`, [n]]));
+    // One copy waits at a time, and the prompt that ran keeps its record.
+    expect(await reason(call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/reuse`))).toEqual([409, 'waiting']);
+    // Asked for twice at the same moment, another proven prompt is still copied once.
+    const other = rows[3] as (typeof rows)[number];
+    const both = await Promise.all([0, 1].map(() => platformRepo.daily.reuse(TENANT_ID, other.id, staff.userId)));
+    expect(both.filter((r) => r === 'waiting')).toHaveLength(1);
+    expect(await prisma.dailyPrompt.count({ where: { text: other.text, lastDay: null } })).toBe(1);
+    expect((await platformRepo.daily.prompt(TENANT_ID, proven.id))?.status).toBe('proven');
+
+    // The bank as a file: the proven prompts as drafts, which another campus's admin can send in as they are.
+    const file = await call<{ prompts: daily.DailyPromptDraft[] }>(world, staff, 'GET', '/api/v1/staff/daily/proven');
+    expect(file.body.prompts.map((d) => d.text)).toEqual(onlyProven.body.prompts.map((p) => p.text));
+    expect(file.body.prompts.every((d) => daily.draftProblem(d) === null)).toBe(true);
+    expect(JSON.stringify(file.body)).not.toMatch(/"id"|entropy|players/);
+    // A request of drafts has room for a long list: this one is past the API's 16 KiB default.
+    const long: daily.DailyPromptDraft = { kind: 'fact', text: 'Name a room number in the long hall', answers: Array.from({ length: 400 }, (_, i) => ({ label: `Room number ${1000 + i} in the long hall`, aliases: [`hall room ${1000 + i}`] })) };
+    expect(JSON.stringify({ prompts: [long] }).length).toBeGreaterThan(16 * 1024);
+    expect(daily.draftProblem(long)).toBeNull();
+    expect((await call(world, staff, 'POST', '/api/v1/staff/daily/prompts', { prompts: [long] })).status).toBe(201);
+
+    // Staff may still retire a proven prompt; it then leaves the bank.
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${proven.id}/status`, { status: 'retired' })).status).toBe(200);
+    expect((await call<{ prompts: unknown[] }>(world, staff, 'GET', '/api/v1/staff/daily/proven')).body.prompts).toHaveLength(2);
+    // Retiring by hand changes the status only: what the check made of each day stays as measured.
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${thin.id}/status`, { status: 'retired' })).status).toBe(200);
+    const after = await call<{ prompts: daily.DailyPromptRow[] }>(world, staff, 'GET', '/api/v1/staff/daily/prompts?status=retired');
+    expect(after.body.prompts.map((p) => [p.text.slice(0, 14), p.check])).toEqual([['Day 0 prompt 0', 'proven'], ['Day 0 prompt 1', 'retired'], ['Day 0 prompt 2', 'thin']]);
+  }, 120_000);
+
+  it('never proves a prompt that staff retired while its day was still open', async () => {
+    await bank();
+    for (let i = 0; i < 32; i++) await playDay(await signIn(world, `p${String(i).padStart(2, '0')}`), Array(5).fill(NAMES[i % NAMES.length]) as string[]);
+    const first = await prisma.dailyPrompt.findFirstOrThrow({ where: { text: 'Day 0 prompt 0: name one' } });
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${first.id}/status`, { status: 'retired' })).status).toBe(200);
+    await settle();
+    expect((await prisma.dailyPrompt.findMany({ orderBy: { text: 'asc' }, select: { status: true } })).map((r) => r.status)).toEqual(['retired', 'proven', 'proven', 'proven', 'proven']);
+  }, 120_000);
 });
 
 describe('campus isolation', () => {
@@ -608,6 +854,7 @@ describe('campus isolation', () => {
     const theirs = await prisma.dailyPrompt.findFirstOrThrow({ where: { tenantId: 'ten_other' } });
     expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${theirs.id}/status`, { status: 'approved' })).status).toBe(404);
     expect((await call(world, staff, 'POST', '/api/v1/staff/daily/reviews', { promptId: theirs.id, typed: 'x', label: 'X' })).status).toBe(404);
+    expect((await call(world, staff, 'POST', `/api/v1/staff/daily/prompts/${theirs.id}/reuse`)).status).toBe(404);
     await settle();
     expect(await platformRepo.daily.scores('ten_other', DAY)).toEqual([]);
   });

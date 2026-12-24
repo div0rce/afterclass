@@ -43,12 +43,16 @@ model Tenant {
   dailyRuns         DailyRun[]
   dailyVotes        DailyVote[]
   drops             Drop[]
+  dropSeasons       DropSeason[]
   feedEvents FeedEvent[]
   feedNotes  FeedNote[]
   feedShows  FeedShow[]
   feedCounts FeedCount[]
   quickPlays   QuickPlay[]
+  rooms        Room[]
   quickMatches QuickMatch[]
+  campusBrackets     CampusBracket[]
+  campusBracketVotes CampusBracketVote[]
 }
 
 model User {
@@ -124,14 +128,22 @@ model User {
   sponsorCoupons    SponsorCouponCode[]
   sponsorShows      SponsorShow[]
   dropClaims        DropClaim[]
+  dropHolds         DropHold[]
+  dropSetClaims     DropSetClaim[]
   feedActs          FeedEvent[]          @relation("feedActor")
   feedMentions      FeedEvent[]          @relation("feedSubject")
   feedPref          FeedPref?
   feedShows         FeedShow[]
   feedMutes         FeedMute[]
   quickPlays        QuickPlay[]
+  rooms             Room[]
+  roomStamps        RoomStamp[]
+  roomKeptStamps    RoomSnapshotStamp[]
+  roomVisits        RoomVisit[]
+  roomLoans         RoomLoan[]
   quickChallenges   QuickMatch[]         @relation("quickChallenger")
   quickDefences     QuickMatch[]         @relation("quickDefender")
+  campusBracketVotes CampusBracketVote[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -160,6 +172,8 @@ model User {
   phoneVerification PhoneVerification?
   staffActions      StaffAction[]
   textPreference    TextPreference?
+  pushSubscriptions PushSubscription[]
+  pushSends         PushSend[]
   textConsents      TextConsent[]
   textMessages      TextMessage[]
   quadStates        QuadPlayerState[]
@@ -861,6 +875,7 @@ model Item {
   art              Json
   status           String    @default("active") // active | retired | pending | rejected | removed
   featured         Boolean   @default(false)
+  availableFrom    DateTime? @map("available_from")
   availableUntil   DateTime? @map("available_until")
   maxSupply        Int?      @map("max_supply")
   sold             Int       @default(0)
@@ -875,6 +890,8 @@ model Item {
   creator  User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
   owners   InventoryItem[]
   drops    Drop[]
+  rareDrops    Drop[]       @relation("dropRareItem")
+  dropSeasons  DropSeason[] @relation("dropSeasonBonus")
   listings MarketListing[]
 
   @@index([status, kind])
@@ -894,6 +911,7 @@ model InventoryItem {
   user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
   item     Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
   equipped EquippedItem[]
+  placed   RoomPlacement[]
 
   @@unique([userId, itemId])
   @@map("inventory_items")
@@ -1889,6 +1907,9 @@ model DailyPrompt {
   players     Int?
   entropyBits Float?    @map("entropy_bits")
   topShare    Float?    @map("top_share")
+  /// What the entropy check made of that day: proven, retired (failed) or thin. Kept apart from the
+  /// status, which staff can change afterwards.
+  checked     String?
 
   tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   answers DailyAnswer[]
@@ -2017,14 +2038,29 @@ model Drop {
   createdByUserId String    @map("created_by_user_id")
   endedAt         DateTime? @map("ended_at")
   endedByUserId   String?   @map("ended_by_user_id")
+  // How it is reached (docs/DROPS.md §8): code (a printed QR) | tag (an NFC tag that signs each tap) | rotating (a code on a staff phone).
+  kind            String    @default("code")
+  seasonId        String?   @map("season_id")
+  // The rare colour a claim may roll, and its odds (1 in N). Both or neither.
+  rareItemId      String?   @map("rare_item_id")
+  rareOneIn       Int?      @map("rare_one_in")
+  // A tag's own id, kept from its first signed tap, and the highest tap counter the server has taken.
+  tagUid          String?   @map("tag_uid")
+  tagCounter      Int       @default(0) @map("tag_counter")
+  // A line staff wrote for the feed's hint card: what to look for, never where.
+  hint            String?
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   item      Item              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  rareItem  Item?             @relation("dropRareItem", fields: [rareItemId], references: [id], onDelete: Restrict)
   sponsor   Sponsor?          @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
   placement SponsorPlacement? @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  season    DropSeason?       @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   claims    DropClaim[]
+  holds     DropHold[]
 
   @@index([tenantId, startsAt])
+  @@index([seasonId])
   @@index([sponsorId])
   @@map("drops")
 }
@@ -2036,6 +2072,8 @@ model DropClaim {
   userId    String   @map("user_id")
   tenantId  String   @map("tenant_id")
   claimedAt DateTime @map("claimed_at")
+  // The claim rolled the drop's rare colour, and got that item in place of the usual one.
+  rare      Boolean  @default(false)
 
   drop Drop @relation(fields: [dropId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2062,6 +2100,65 @@ model FeedNote {
 
   @@index([tenantId, startsAt, endsAt])
   @@map("feed_notes")
+}
+
+// A verified tap or rotating code, held for fifteen minutes so its holder can sign in and claim
+// (docs/DROPS.md §8). Only the hash of its token is stored. One hold makes one claim.
+model DropHold {
+  id           String    @id @default(cuid())
+  dropId       String    @map("drop_id")
+  tokenHash    String    @unique @map("token_hash")
+  createdAt    DateTime  @map("created_at")
+  expiresAt    DateTime  @map("expires_at")
+  usedAt       DateTime? @map("used_at")
+  usedByUserId String?   @map("used_by_user_id")
+
+  drop   Drop  @relation(fields: [dropId], references: [id], onDelete: Cascade)
+  usedBy User? @relation(fields: [usedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([dropId, expiresAt])
+  @@index([expiresAt])
+  @@index([usedByUserId])
+  @@map("drop_holds")
+}
+
+// A season (docs/DROPS.md §9): a set of spots open together, and the item an account gets for
+// finding them all. A hunt is a season that is the week's game; its week is settled once, into `result`.
+model DropSeason {
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  name            String
+  bonusItemId     String    @map("bonus_item_id")
+  hunt            Boolean   @default(false)
+  startsAt        DateTime  @map("starts_at")
+  endsAt          DateTime  @map("ends_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdByUserId String    @map("created_by_user_id")
+  settledAt       DateTime? @map("settled_at")
+  result          Json?
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bonusItem Item           @relation("dropSeasonBonus", fields: [bonusItemId], references: [id], onDelete: Restrict)
+  drops     Drop[]
+  sets      DropSetClaim[]
+
+  @@index([tenantId, startsAt])
+  @@map("drop_seasons")
+}
+
+// One account's full set of a season: written once, with the bonus item, when its last spot is claimed.
+model DropSetClaim {
+  seasonId    String   @map("season_id")
+  userId      String   @map("user_id")
+  tenantId    String   @map("tenant_id")
+  completedAt DateTime @map("completed_at")
+
+  season DropSeason @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([seasonId, userId])
+  @@index([userId])
+  @@map("drop_set_claims")
 }
 
 // The feed (docs/FEED.md): one row per thing that happened that a campus may read about. Append-only.
@@ -2200,4 +2297,250 @@ model QuickMatch {
   @@index([defenderPlayId])
   @@index([at])
   @@map("quick_matches")
+}
+
+// Push to an installed Afterclass (docs/NOTIFICATIONS.md §14): one row per browser a player turned
+// push on in. `endpoint` is the address the browser's push service gave it; `p256dh` and `auth` are
+// that browser's public key and secret, which only encrypt messages to it. Turning push off deletes
+// the player's rows. Deleted with the account.
+model PushSubscription {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  endpoint  String    @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime  @default(now()) @map("created_at")
+  sentAt    DateTime? @map("sent_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("push_subscriptions")
+}
+
+// One push per player per campus day, taken before anything is sent: the key is the cap.
+model PushSend {
+  userId    String   @map("user_id")
+  day       String
+  kind      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([createdAt])
+  @@map("push_sends")
+}
+
+// The room (docs/ROOM.md): a player's dorm room for a term, who may come in, and what is laid on its
+// floor and wall. One row per player and term; the newest is the room they live in. Deleted with the
+// account.
+model Room {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  tenantId        String   @map("tenant_id")
+  term            String // a term label: "S27"
+  entry           String   @default("friends") // friends | campus | nobody
+  floorItemId     String?  @map("floor_item_id")
+  wallpaperItemId String?  @map("wallpaper_item_id")
+  // The owner put the room up for room of the week (docs/ROOM.md §9b). Off until they say so.
+  showcase        Boolean  @default(false)
+  // When the owner's own third piece went up: the hit bar's "room setup" is counted from it, once.
+  setupAt         DateTime? @map("setup_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  snapshots  RoomSnapshot[]
+  weeks      RoomWeek[]
+  placements RoomPlacement[]
+  stamps     RoomStamp[]
+  visits     RoomVisit[]
+
+  @@unique([userId, term])
+  @@index([tenantId])
+  @@map("rooms")
+}
+
+// A room as it stood on the day its term was kept (docs/ROOM.md §9c): one per player and term, never
+// changed after. `picture` is a KeptRoom: the layout, the drawings and who stamped the wall by user id.
+// Goes with the room, so with the account.
+model RoomSnapshot {
+  id        String   @id @default(cuid())
+  roomId    String   @map("room_id")
+  userId    String   @map("user_id")
+  term      String // a term label: "S27"
+  day       String // the campus day it was taken, YYYY-MM-DD
+  picture   Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  room   Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  stamps RoomSnapshotStamp[]
+
+  @@unique([userId, term])
+  @@index([roomId])
+  @@map("room_snapshots")
+}
+
+// The room of the week on a campus (docs/ROOM.md §9b): one per campus and week, chosen once among
+// the rooms put up for it. `week` is the Monday that begins it, YYYY-MM-DD.
+model RoomWeek {
+  tenantId  String   @map("tenant_id")
+  week      String
+  roomId    String   @map("room_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, week])
+  @@index([roomId])
+  @@map("room_weeks")
+}
+
+// One piece standing in a room: which surface and which tile. The composite foreign key means only
+// something the player owns can stand there, and it leaves the room when it leaves the inventory.
+model RoomPlacement {
+  roomId   String   @map("room_id")
+  itemId   String   @map("item_id")
+  userId   String   @map("user_id")
+  surface  String // floor | wall | loft | board
+  x        Int
+  y        Int
+  placedAt DateTime @default(now()) @map("placed_at")
+
+  room  Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  owned InventoryItem @relation(fields: [userId, itemId], references: [userId, itemId], onDelete: Cascade)
+
+  @@id([roomId, itemId])
+  @@index([userId, itemId])
+  @@map("room_placements")
+}
+
+// A visitor's mark on a room: one per visitor and room, from a fixed set, no words. The owner can
+// take one down. Deleted with either account.
+model RoomStamp {
+  roomId        String   @map("room_id")
+  visitorUserId String   @map("visitor_user_id")
+  stamp         String
+  at            DateTime
+
+  room    Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  visitor User @relation(fields: [visitorUserId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, visitorUserId])
+  @@map("room_stamps")
+}
+
+// The wall of a kept room: who had stamped it when it was kept. Rows, not part of the picture, so a
+// visitor's stamp goes with their account as the live one does. Deleted with the kept room too.
+model RoomSnapshotStamp {
+  snapshotId    String @map("snapshot_id")
+  visitorUserId String @map("visitor_user_id")
+  stamp         String
+  day           String // the campus day it was left, YYYY-MM-DD
+  at            DateTime // when it was left: the wall keeps its order
+
+  snapshot RoomSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  visitor  User         @relation(fields: [visitorUserId], references: [id], onDelete: Cascade)
+
+  @@id([snapshotId, visitorUserId])
+  @@index([visitorUserId])
+  @@map("room_snapshot_stamps")
+}
+
+// Who has been in a room: one row per visitor and room, with the first and the latest time. Only the
+// owner reads it. Deleted with either account.
+model RoomVisit {
+  roomId        String   @map("room_id")
+  visitorUserId String   @map("visitor_user_id")
+  firstAt       DateTime @map("first_at")
+  lastAt        DateTime @map("last_at")
+  visits        Int      @default(1)
+
+  room    Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  visitor User @relation(fields: [visitorUserId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, visitorUserId])
+  @@index([roomId, lastAt])
+  @@map("room_visits")
+}
+
+// An expansion of the room, taken as a loan (docs/ROOM.md §6): the room grows at once and half of
+// every ticket earned by playing pays it down. No interest, no date. One per player and expansion.
+model RoomLoan {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  expansion String // loft | nook
+  amount    Int
+  paid      Int       @default(0)
+  takenAt   DateTime  @map("taken_at")
+  paidAt    DateTime? @map("paid_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, expansion])
+  @@map("room_loans")
+}
+
+// The campus bracket (docs/BRACKET.md): a field of campus things voted down to one, a round a
+// campus day. `matches` is the shared bracket shape (@quad/core platform/bracket.ts) as JSON, the
+// way RPS keeps its own. `votes` and `voters` are stamped when the last round closes.
+model CampusBracket {
+  id            String    @id @default(cuid())
+  tenantId      String    @map("tenant_id")
+  title         String
+  status        String    @default("draft")
+  startDay      String    @map("start_day")
+  matches       Json      @default("[]")
+  winnerEntryId String?   @map("winner_entry_id")
+  votes         Int?
+  voters        Int?
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  settledAt     DateTime? @map("settled_at")
+
+  tenant    Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entries   CampusBracketEntry[]
+  ballots   CampusBracketVote[]
+
+  @@index([tenantId, status, startDay])
+  @@map("campus_brackets")
+}
+
+// One thing in the field. Seed 1 is the top of the draw. The name is written by staff.
+model CampusBracketEntry {
+  id        String @id @default(cuid())
+  bracketId String @map("bracket_id")
+  seed      Int
+  name      String
+  color     String
+
+  bracket CampusBracket @relation(fields: [bracketId], references: [id], onDelete: Cascade)
+
+  @@unique([bracketId, seed])
+  @@map("campus_bracket_entries")
+}
+
+// One player's vote on one matchup: once, never changed. `counted` is false for a load-test
+// account, whose votes are kept and never tallied. Deleted with the account.
+model CampusBracketVote {
+  id        String   @id @default(cuid())
+  bracketId String   @map("bracket_id")
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  round     Int
+  slot      Int
+  entryId   String   @map("entry_id")
+  counted   Boolean  @default(true)
+  at        DateTime
+
+  bracket CampusBracket @relation(fields: [bracketId], references: [id], onDelete: Cascade)
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bracketId, round, slot, userId])
+  @@index([bracketId, userId])
+  @@index([userId])
+  @@map("campus_bracket_votes")
 }

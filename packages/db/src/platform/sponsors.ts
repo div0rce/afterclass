@@ -463,7 +463,7 @@ export function sponsors(db: Db) {
       const taken = await tx.sponsorPlacement.updateMany({
         where: {
           id: { in: [...input.placementIds] }, sponsorId: input.sponsorId, billing: 'invoice', status: { in: ['draft', 'approved'] }, endsAt: { gt: input.now }, paidAt: null,
-          OR: [{ invoiceId: null }, { invoice: { status: { in: ['void', 'uncollectible'] } } }],
+          OR: [{ invoiceId: null }, { invoice: { status: 'void' } }],
         },
         data: { invoiceId: made.id },
       });
@@ -550,7 +550,7 @@ export function sponsors(db: Db) {
       let outcome: 'void' | 'dropped' | null = null;
       // Only the row the caller saw. The lock holds it still: one that gained a Stripe draft since is left, so the draft is cancelled first.
       const seen = { id: input.id, status: 'creating', stripeInvoiceId: input.stripeInvoiceId };
-      if ((await tx.sponsorInvoice.updateMany({ where: { id: input.id, status: 'open' }, data: { status: 'void' } })).count === 1) outcome = 'void';
+      if ((await tx.sponsorInvoice.updateMany({ where: { id: input.id, status: { in: ['open', 'uncollectible'] } }, data: { status: 'void' } })).count === 1) outcome = 'void';
       else if ((await tx.sponsorInvoice.updateMany({ where: seen, data: { status: 'creating' } })).count === 1) {
         await tx.sponsorPlacement.updateMany({ where: { invoiceId: input.id }, data: { invoiceId: null } });
         await tx.sponsorInvoice.deleteMany({ where: seen });

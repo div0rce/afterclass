@@ -60,12 +60,15 @@ import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { makeDropsRoutes } from './platform/drops.js';
+import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
 import { makeFeedSponsorRoutes, sweepSponsorShows } from './platform/feed-sponsor.js';
 import { makeQuickRoutes, sweepQuick } from './platform/quick.js';
+import { makeWrappedRoutes } from './platform/wrapped.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
@@ -82,6 +85,9 @@ import { makeNextRoutes, sweepDecisions } from './platform/next.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
+import { makePushRoutes } from './platform/push/routes.js';
+import { createPush } from './platform/push/service.js';
+import type { PushTransport } from './platform/push/transport.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -125,6 +131,8 @@ export interface BuildAppOptions {
     readonly hashSecret?: string;
     /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
     readonly texts?: Texts;
+    /** Push to an installed app. Left out, push is "not available": nothing is asked, stored or sent. */
+    readonly pushTransport?: PushTransport;
     /** Afterclass+ through Stripe. Left out, subscriptions are "not open": every money route answers 503. */
     readonly payments?: Payments;
     /** The local UCompute sidecar. Left out, names are checked by the rules alone (docs/UCOMPUTE.md). */
@@ -260,6 +268,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       warn,
       limit: (bucket, limit, windowSec, by) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(by ? { by } : {}) }),
       texts,
+      push: createPush({ repo: opts.platform.repo, now, warn, ...(opts.platform.pushTransport ? { transport: opts.platform.pushTransport } : {}) }),
       mail: opts.platform.mail ?? new NullMailTransport(),
       siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
@@ -284,6 +293,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
         rateLimit: authRateLimit,
         // A short secret is no secret: the endpoint stays off rather than guessable.
         ...(opts.auth.syntheticSecret && opts.auth.syntheticSecret.length >= 32 ? { syntheticSecret: opts.auth.syntheticSecret } : {}),
+        // No session anywhere means no push anywhere: a phone left signed out shows nobody's score.
+        ...(platform ? { onSignOutEverywhere: (userId: string) => platform.push.signedOut(userId) } : {}),
         ...(accounts ? { isOnboarded: async (userId: string) => (await accounts.get(userId))?.onboarded ?? false } : {}),
       }),
     );
@@ -319,13 +330,19 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const dailyGame = createDaily(platform);
     app.decorate('runDaily', dailyGame.sweep);
     await app.register(makeDailyRoutes(platform, dailyGame));
+    // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
+    const campusBracket = createCampusBracket(platform);
+    app.decorate('runBracket', campusBracket.sweep);
+    await app.register(makeCampusBracketRoutes(platform, campusBracket));
     await app.register(makeDropsRoutes(platform));
+    await app.register(makeRoomRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame));
     await app.register(makeFeedMixRoutes(platform));
     await app.register(makeFeedNoteRoutes(platform));
     await app.register(makeTimelapseRoutes(platform));
     await app.register(makeFeedSponsorRoutes(platform));
     await app.register(makeQuickRoutes(platform));
+    await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
     // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing
@@ -339,6 +356,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepFeed(events);
       await sweepSponsorShows(events);
       await sweepQuick(events);
+      await sweepRooms(events);
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
@@ -353,6 +371,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeMarketRoutes(platform));
     await app.register(makeTextRoutes(platform));
+    await app.register(makePushRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));
     await app.register(makePlusRoutes(platform));
     await app.register(makePlusWebhookRoutes(platform));
