@@ -100,10 +100,15 @@ export function push(db: Db) {
     return (await db.pushSubscription.deleteMany({ where: { userId, endpoint } })).count;
   }
 
+  /** This browser's subscription is one the account still has. */
+  async function has(userId: string, endpoint: string): Promise<boolean> {
+    return (await db.pushSubscription.count({ where: { userId, endpoint } })) > 0;
+  }
+
   /** Sends older than `before` are of no more use: the cap they kept is a day's. */
   async function prune(before: Date): Promise<number> {
     return (await db.pushSend.deleteMany({ where: { createdAt: { lt: before } } })).count;
   }
 
-  return { subscribe, off, isOn, earned, targets, take, delivered, forget, leave, untold, prune };
+  return { subscribe, off, isOn, earned, targets, take, delivered, forget, leave, has, untold, prune };
 }

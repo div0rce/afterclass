@@ -118,6 +118,25 @@ describe('turning push on and off', () => {
     expect(await subscribedHere()).toBe(false);
   });
 
+  it('drops a subscription the account no longer has, so the key comes back', async () => {
+    const page = setup();
+    page.give();
+    // Push was turned off on another device: the server has none of this account's browsers.
+    const gone = vi.fn(async () => new Response(JSON.stringify({ here: false }), { status: 200 }));
+    vi.stubGlobal('fetch', gone);
+    expect(await subscribedHere()).toBe(false);
+    const [url, init] = gone.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain('/api/v1/push/here');
+    expect(JSON.parse(String(init.body))).toEqual({ endpoint: 'https://fcm.googleapis.com/fcm/send/x' });
+    expect(page.subscription.unsubscribe).toHaveBeenCalledTimes(1);
+    // Still there, or the server could not be asked: the browser keeps it.
+    for (const answer of [new Response(JSON.stringify({ here: true }), { status: 200 }), new Response('{}', { status: 503 })]) {
+      vi.stubGlobal('fetch', vi.fn(async () => answer));
+      expect(await subscribedHere()).toBe(true);
+    }
+    expect(page.subscription.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
   it('takes this browser off the account before a sign-out, and never stands in its way', async () => {
     const page = setup();
     await leaveHere();

@@ -58,6 +58,17 @@ export function makePushRoutes(platform: Platform): FastifyPluginAsync {
       return reply.status(204).send();
     });
 
+    // A browser that holds a subscription asks whether the account still has it: off on another
+    // device took it away, and this one is then offered the key again. A POST, so the address is
+    // never in a URL or a log.
+    app.post('/api/v1/push/here', write, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const endpoint = body(request)['endpoint'];
+      if (typeof endpoint !== 'string' || endpoint.length === 0 || endpoint.length > rules.ENDPOINT_MAX) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That is not a subscription.');
+      return reply.send({ here: await push.here(account.userId, endpoint) });
+    });
+
     // A browser saw Afterclass open from a Home Screen for the first time: one more for the day.
     app.post('/api/v1/app/installed', write, async (request, reply) => {
       const account = requireAccount(request, reply);

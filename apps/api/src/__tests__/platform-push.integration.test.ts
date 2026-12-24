@@ -428,6 +428,28 @@ describe('the settle', () => {
   });
 });
 
+describe('a second device', () => {
+  it('can find out that off somewhere else took it along', async () => {
+    await bank(1);
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    await playDay(ana, ALL);
+    await turnOn(ana, device('ana-phone'));
+    await turnOn(ana, device('ana-laptop'));
+    const here = async (p: Player | null, name: string) => call<{ here: boolean }>(world, p, 'POST', '/api/v1/push/here', { endpoint: device(name).endpoint });
+    expect((await here(ana, 'ana-phone')).body.here).toBe(true);
+    // Nobody learns about anyone else's browser.
+    expect((await here(ben, 'ana-phone')).body.here).toBe(false);
+    expect((await here(null, 'ana-phone')).status).toBe(401);
+    expect((await call(world, ana, 'POST', '/api/v1/push/here', {})).status).toBe(422);
+    // Off on the laptop, then on again there: the phone is no longer one of them.
+    await turnOff(ana);
+    await turnOn(ana, device('ana-laptop'));
+    expect((await here(ana, 'ana-phone')).body.here).toBe(false);
+    expect((await here(ana, 'ana-laptop')).body.here).toBe(true);
+  });
+});
+
 describe('signing out', () => {
   it('takes this browser off the account and leaves the others, and everywhere takes them all', async () => {
     await bank(3);

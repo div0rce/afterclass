@@ -531,7 +531,9 @@ game settled, at the time of day they played it. Code: `packages/core/src/push/`
   had push on still sees its switch, on, and can turn it off.
 - **Each device asks for itself.** "On" is the account's. A second browser or phone is still
   offered the key on a finished game, and Settings has "Turn on for this device too"; adding one
-  removes none of the others (five at most).
+  removes none of the others (five at most). Off takes every device, and the other browsers
+  still hold their own subscriptions: each asks the server whether it is still one of the
+  account's (`POST /api/v1/push/here`), drops its own when it is not, and is offered the key again.
 - **Signing out takes it along.** Signing out of a browser removes that browser's subscription
   first (`POST /api/v1/push/leave`, then the browser's own unsubscribe); "sign out everywhere"
   deletes them all on the server. A phone that changes hands shows the next person nothing of the

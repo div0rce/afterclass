@@ -58,6 +58,14 @@ export function createPush({ repo, transport, now, warn }: PushDeps) {
    * score: one browser when its owner signs out there (`endpoint`), every browser on "sign out
    * everywhere". Not counted as turning push off: the player did not ask for that.
    */
+  /**
+   * Whether a browser's own subscription is still one of the account's. Off on one device deletes
+   * them all, and the other browsers still hold theirs: this is how one of those finds out.
+   */
+  function here(userId: string, endpoint: string): Promise<boolean> {
+    return repo.push.has(userId, endpoint);
+  }
+
   async function signedOut(userId: string, endpoint?: string): Promise<void> {
     if (endpoint === undefined) await repo.push.off(userId);
     else await repo.push.leave(userId, endpoint);
@@ -106,5 +114,5 @@ export function createPush({ repo, transport, now, warn }: PushDeps) {
     await repo.push.prune(new Date(at - SEND_KEEP_DAYS * 86_400_000));
   }
 
-  return { available: transport !== undefined, state, subscribe, off, signedOut, notify, prune, count };
+  return { available: transport !== undefined, state, subscribe, off, here, signedOut, notify, prune, count };
 }

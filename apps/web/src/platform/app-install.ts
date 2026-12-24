@@ -75,14 +75,22 @@ export async function turnOn(publicKey: string): Promise<TurnedOn> {
 }
 
 /**
- * Whether this browser holds a subscription of its own. The server's `on` is the account's: on a
- * laptop says nothing about this phone, which is still offered its own key.
+ * Whether this browser is one of the account's devices. The server's `on` is the account's: on a
+ * laptop says nothing about this phone, which is still offered its own key. And a subscription the
+ * browser holds says nothing either once push was turned off elsewhere, which deletes every device
+ * on the server: so the server is asked, and a subscription it no longer has is dropped here, which
+ * brings the key back. When the server cannot be asked, the browser's word stands.
  */
 export async function subscribedHere(): Promise<boolean> {
   try {
     if (!('serviceWorker' in navigator)) return false;
     const registration = await navigator.serviceWorker.getRegistration('/');
-    return (await registration?.pushManager?.getSubscription()) != null;
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) return false;
+    const res = await api<{ here?: boolean }>('POST', '/api/v1/push/here', { endpoint: subscription.endpoint });
+    if (!res.ok || res.data?.here !== false) return true;
+    await subscription.unsubscribe().catch(() => false);
+    return false;
   } catch {
     return false;
   }
