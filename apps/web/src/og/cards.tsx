@@ -253,29 +253,32 @@ export function quadCard({ canvas }: { readonly canvas: string | null }): ReactE
  * field (the same Q as the cover). `rounded` for a browser tab; the Apple icon is square because iOS
  * rounds it itself. Both stay legible at 16px.
  */
-export function siteIcon({ quad, px, rounded }: { readonly quad: boolean; readonly px: number; readonly rounded: boolean }): ReactElement {
+export function siteIcon({ quad, px, rounded, inset = 0 }: { readonly quad: boolean; readonly px: number; readonly rounded: boolean; readonly inset?: number }): ReactElement {
   const radius = rounded ? Math.round(px * 0.22) : 0;
+  // `inset` keeps the mark inside the middle of the square (a maskable icon's safe zone); the field still fills it.
+  const edge = Math.round(px * inset);
+  const mark = px - 2 * edge;
   if (quad) {
-    const cell = Math.floor((px * 0.74) / 5);
+    const cell = Math.floor((mark * 0.74) / 5);
     // The drop shadow is noise at tab size, so only the big icons get it.
     const drop = px >= 96 ? Math.round(cell * 0.3) : 0;
-    const inset = Math.floor((px - 5 * cell - drop) / 2);
+    const start = edge + Math.floor((mark - 5 * cell - drop) / 2);
     const q = WORDMARK_CELLS.filter(([c]) => c < 5);
     return (
       <div style={{ width: '100%', height: '100%', display: 'flex', position: 'relative', background: QUAD_RED, borderRadius: radius }}>
         {[QUAD_SHADOW, '#fff'].map((color, layer) =>
           q.map(([c, r]) => (
-            <div key={`${layer}-${c}-${r}`} style={{ position: 'absolute', left: inset + c * cell + (layer ? 0 : drop), top: inset + r * cell + (layer ? 0 : drop), width: cell, height: cell, background: color }} />
+            <div key={`${layer}-${c}-${r}`} style={{ position: 'absolute', left: start + c * cell + (layer ? 0 : drop), top: start + r * cell + (layer ? 0 : drop), width: cell, height: cell, background: color }} />
           )),
         )}
       </div>
     );
   }
-  const spark = Math.max(3, Math.round(px * 0.16));
+  const spark = Math.max(3, Math.round(mark * 0.16));
   return (
     <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', background: NIGHT, borderRadius: radius }}>
-      <div style={{ ...display, display: 'flex', fontSize: px * 0.8, lineHeight: 1, color: PAPER, marginBottom: Math.round(px * 0.14) }}>A</div>
-      <div style={{ position: 'absolute', right: Math.round(px * 0.1), top: Math.round(px * 0.1), width: spark, height: spark, background: TICKET }} />
+      <div style={{ ...display, display: 'flex', fontSize: mark * 0.8, lineHeight: 1, color: PAPER, marginBottom: Math.round(mark * 0.14) }}>A</div>
+      <div style={{ position: 'absolute', right: edge + Math.round(mark * 0.1), top: edge + Math.round(mark * 0.1), width: spark, height: spark, background: TICKET }} />
     </div>
   );
 }

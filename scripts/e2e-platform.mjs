@@ -10,6 +10,8 @@
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
 //   the daily game is on for the run), counted as a game begun from a share
+//   the web app manifest, its icons and the service worker; push offered after a first result, on in one
+//   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -538,6 +540,62 @@ try {
     check('the result is still there after a reload', (await text(guest.locator('.daily-total strong'))) === String(state.result.score));
     await unfurls(guestContext, `${WEB}/daily?campus=rutgers`);
     await guestContext.close();
+  }
+
+  // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
+  const manifestRes = await playerContext.request.get(`${WEB}/manifest.webmanifest`);
+  const manifest = manifestRes.status() === 200 ? await manifestRes.json() : {};
+  check('the site has a web app manifest that opens full screen from the Home Screen', manifest.display === 'standalone' && manifest.scope === '/' && manifest.start_url?.startsWith('/'), `${manifestRes.status()} ${manifest.display}`);
+  const icons = await Promise.all((manifest.icons ?? []).map(async (icon) => ({ icon, res: await playerContext.request.get(`${WEB}${icon.src}`) })));
+  check('every manifest icon answers a PNG, one of them maskable', icons.length >= 3 && icons.every(({ res }) => res.status() === 200 && res.headers()['content-type'] === 'image/png') && icons.some(({ icon }) => icon.purpose === 'maskable'), icons.map(({ icon, res }) => `${icon.src} ${res.status()}`).join(', '));
+  check('the homepage links the manifest', /<link rel="manifest" href="\/manifest\.webmanifest"/.test(await (await playerContext.request.get(`${WEB}/`)).text()));
+  const worker = await playerContext.request.get(`${WEB}/sw.js`);
+  check('the service worker is served as a script', worker.status() === 200 && /javascript/.test(worker.headers()['content-type'] ?? ''), `${worker.status()} ${worker.headers()['content-type']}`);
+
+  // ---- Push (docs/NOTIFICATIONS.md §14): asked only after a first result, on in one tap, off in one tap ----
+  const pushBefore = await json(playerContext, '/api/v1/push');
+  if (!pushBefore.available || !dailyOpen) {
+    check('push and the daily game are on for this run', !process.env.E2E_REQUIRE_PUSH, 'set PUSH_DEV_LOG=1 on the API, and turn the daily game on');
+  } else {
+    const device = { endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${run}`, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } };
+    check('a player with no result yet is not asked, and the server refuses a subscription', pushBefore.earned === false && pushBefore.on === false && (await playerContext.request.post(`${WEB}/api/v1/push`, { data: device })).status() === 409);
+    await playerContext.request.post(`${WEB}/api/v1/daily/start`, { data: {} });
+    for (let i = 1; i <= 5; i += 1) await playerContext.request.post(`${WEB}/api/v1/daily/answer`, { data: { position: i, text: 'alpha' } });
+    // A headless browser refuses notifications and has no push service to subscribe with, so the
+    // browser's answer and the subscription are stood in for. Everything else is real: the worker's
+    // registration under the page's policy, the request and what the server keeps.
+    const result = await playerContext.newPage();
+    result.on('pageerror', (err) => errors.push(String(err)));
+    result.setDefaultTimeout(10000);
+    await result.addInitScript((made) => {
+      if (!window.PushManager || !window.Notification) return;
+      let permission = 'default';
+      Object.defineProperty(window.Notification, 'permission', { get: () => permission });
+      window.Notification.requestPermission = async () => (permission = 'granted');
+      // Kept across page loads the way a browser keeps a subscription.
+      const KEPT = 'e2e-push-kept';
+      const subscription = { endpoint: made.endpoint, toJSON: () => made, unsubscribe: async () => (window.sessionStorage.removeItem(KEPT), true) };
+      window.PushManager.prototype.subscribe = async () => (window.sessionStorage.setItem(KEPT, '1'), subscription);
+      window.PushManager.prototype.getSubscription = async () => (window.sessionStorage.getItem(KEPT) ? subscription : null);
+    }, device);
+    await go(result, `${WEB}/daily`);
+    const ask = result.locator('.pw-ask--key');
+    await ask.waitFor();
+    check('a finished game offers push with one key and one line that says what it sends', (await result.locator('.pw-ask').count()) === 1 && (await text(ask)).startsWith('Tell me when my score settles.'), await text(ask));
+    await shots(result, 'daily-push-ask');
+    await ask.click();
+    await result.locator('.pw-ask--on').waitFor();
+    const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
+    check('one tap turns it on: the server keeps this browser, and the worker is registered', kept.length === 1 && kept[0].endpoint === device.endpoint && (await result.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL ?? '')).endsWith('/sw.js'), JSON.stringify(kept));
+    await go(result, `${WEB}/settings`);
+    const pushSwitch = result.getByLabel(/Tell me when my daily score settles/);
+    await pushSwitch.waitFor();
+    check('Settings shows the switch on', await pushSwitch.isChecked());
+    await pushSwitch.click();
+    await result.getByText('Off on every device.').waitFor();
+    check('one tap in Settings turns it off everywhere', (await sql('SELECT 1 FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email])).length === 0 && !(await pushSwitch.isChecked()));
+    await shots(result, 'settings-push');
+    await result.close();
   }
 
   // ---- Drops: staff make a code and its sticker, a player scans it and claims once ---------------------------

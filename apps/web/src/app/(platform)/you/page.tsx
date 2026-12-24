@@ -10,6 +10,7 @@ import { api } from '@/platform/api';
 import { Avatar, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
 import { ROOMS, type RoomKey } from '@/platform/rooms';
+import { leaveHere } from '@/platform/app-install';
 import { MyCoupons } from '@/platform/sponsor-line';
 import { StreakCard } from '@/platform/streak';
 import { Section, SignInLink, roomStyle } from '@/platform/ui';
@@ -93,6 +94,7 @@ export default function YouPage(): ReactElement | null {
   if (player === undefined) return null;
 
   async function signOut(): Promise<void> {
+    await leaveHere();
     await api('POST', '/api/v1/auth/signout');
     await refresh();
     router.push('/');

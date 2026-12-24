@@ -1,0 +1,119 @@
+/* apps/web — the installed app's own pieces (pw-*): the push ask on a finished daily game and the
+   install steps. One quiet key beside the room's main one; gaps are multiples of 4. */
+
+.pw-ask {
+  --pw-bell: #ffd635;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 16px;
+  border: 2px solid currentColor;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.pw-ask small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.pw-ask--key {
+  min-height: 56px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 currentColor;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.pw-ask--key:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 currentColor;
+}
+
+.pw-ask--key:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 currentColor;
+}
+
+.pw-ask--key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: 0 4px 0 currentColor;
+}
+
+.pw-ask--key:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+.pw-ask--quiet {
+  padding: 0;
+  border: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pw-bell {
+  flex: none;
+  overflow: visible;
+}
+
+.pw-bell-body {
+  transform-origin: 16px 3px;
+}
+
+.pw-bell[data-on] .pw-bell-body {
+  animation: pw-swing 600ms ease-out 1;
+}
+
+@keyframes pw-swing {
+  0% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(16deg);
+  }
+  50% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(6deg);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-bell[data-on] .pw-bell-body {
+    animation: none;
+  }
+
+  .pw-ask--key {
+    transition: none;
+  }
+}
+
+.pw-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pw-steps svg {
+  flex: none;
+}

@@ -168,6 +168,8 @@ model User {
   phoneVerification PhoneVerification?
   staffActions      StaffAction[]
   textPreference    TextPreference?
+  pushSubscriptions PushSubscription[]
+  pushSends         PushSend[]
   textConsents      TextConsent[]
   textMessages      TextMessage[]
   quadStates        QuadPlayerState[]
@@ -2290,6 +2292,39 @@ model QuickMatch {
   @@index([defenderPlayId])
   @@index([at])
   @@map("quick_matches")
+}
+
+// Push to an installed Afterclass (docs/NOTIFICATIONS.md §14): one row per browser a player turned
+// push on in. `endpoint` is the address the browser's push service gave it; `p256dh` and `auth` are
+// that browser's public key and secret, which only encrypt messages to it. Turning push off deletes
+// the player's rows. Deleted with the account.
+model PushSubscription {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  endpoint  String    @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime  @default(now()) @map("created_at")
+  sentAt    DateTime? @map("sent_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("push_subscriptions")
+}
+
+// One push per player per campus day, taken before anything is sent: the key is the cap.
+model PushSend {
+  userId    String   @map("user_id")
+  day       String
+  kind      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([createdAt])
+  @@map("push_sends")
 }
 
 // The room (docs/ROOM.md): a player's dorm room for a term, who may come in, and what is laid on its

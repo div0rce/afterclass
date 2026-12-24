@@ -13,7 +13,7 @@ describe('the page Content-Security-Policy', () => {
 
   it('refuses frames, plugins, a rebased page and a form posted elsewhere', () => {
     const policy = contentSecurityPolicy({ nonce: 'abc' });
-    for (const part of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "default-src 'self'"]) expect(policy).toContain(part);
+    for (const part of ["worker-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "default-src 'self'"]) expect(policy).toContain(part);
   });
 
   it('lets the page open a socket to its own host and the configured API, and nowhere else', () => {
