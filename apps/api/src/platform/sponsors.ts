@@ -29,6 +29,7 @@ import { body, cleanText, fail, noStore, param, requireAccount, requireStaff } f
 import { moneyOpen } from './money-gates.js';
 import { campusZone } from './streaks.js';
 import { StripeError } from './stripe.js';
+import { planSales, staffPlans } from './sponsor-plans.js';
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 /** The calendar day at a campus ('' — signed out — is UTC). Every sponsor count is filed under it. */
@@ -211,6 +212,8 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
         operator,
         invoices: bills.map((b) => invoiceView(b, handle(b.createdByUserId))),
         billing: billingOpen(platform),
+        plans: await staffPlans(platform, operator ? null : account.tenantId, now),
+        planSales: await planSales(platform),
       } satisfies contracts.StaffSponsorsResponse);
     });
 
@@ -241,7 +244,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
         return fail(reply, request, 422, 'VALIDATION_ERROR', `Shares are a whole number from 1 to ${contracts.FEED_WEIGHT_MAX}, for a feed card only.`);
       }
       const billing = input['billing'] === undefined ? 'free' : input['billing'];
-      if (!contracts.isPlacementBilling(billing)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Billing is "free" or "invoice".');
+      if (!contracts.isPlacementBilling(billing)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Billing is "free", "invoice" or "plan".');
       // An admin places on their own campus; only the operator places on another or on every campus.
       let tenantId: string | null = account.tenantId;
       if (account.role === 'operator') {

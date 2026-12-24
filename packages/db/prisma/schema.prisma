@@ -630,8 +630,38 @@ model Sponsor {
   placements SponsorPlacement[]
   invoices   SponsorInvoice[]
   drops      Drop[]
+  plan       SponsorPlan?
 
   @@map("sponsors")
+}
+
+// A shop's plan (docs/SPONSORS.md §14): it pays by the month or the year to keep its discount code in
+// the game. Stripe holds the subscription and the card. `live_until` is the end of the last period
+// Stripe said was paid; it is written only from Stripe's own view, read after a signed event or one of
+// our own calls. The shop manages the plan from a page whose address holds a secret; only its hash is here.
+model SponsorPlan {
+  id                   String    @id @default(cuid())
+  sponsorId            String    @unique @map("sponsor_id")
+  tenantId             String    @map("tenant_id") // the campus whose desk started it
+  interval             String // month | year
+  status               String    @default("pending") // pending | active | past_due | ended
+  stripeSubscriptionId String?   @unique @map("stripe_subscription_id")
+  amountCents          Int?      @map("amount_cents") // what it renews at, as Stripe has it
+  currency             String?
+  periodEnd            DateTime? @map("period_end")
+  liveUntil            DateTime? @map("live_until")
+  cancelAtPeriodEnd    Boolean   @default(false) @map("cancel_at_period_end")
+  pausedUntil          DateTime? @map("paused_until")
+  manageHash           String    @unique @map("manage_hash")
+  createdAt            DateTime  @map("created_at")
+  createdByUserId      String    @map("created_by_user_id")
+  startedAt            DateTime? @map("started_at")
+  endedAt              DateTime? @map("ended_at")
+  updatedAt            DateTime  @map("updated_at")
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+
+  @@map("sponsor_plans")
 }
 
 // One labelled line in one slot for one window. Stored status: draft -> approved (by a second staff
@@ -656,7 +686,7 @@ model SponsorPlacement {
   endedByUserId    String?   @map("ended_by_user_id")
   coupon           String? // the offer players claim a code for (3 to 80 characters); null: none
   weight           Int       @default(1) // feed slot: the shares bought, 1 to 10 (docs/SPONSORS.md §11)
-  billing          String    @default("free") // free | invoice. An invoiced placement is live only once paid_at is set
+  billing          String    @default("free") // free | invoice | plan. Invoiced: live only once paid_at is set. Plan: live while the shop's plan is paid
   invoiceId        String?   @map("invoice_id")
   paidAt           DateTime? @map("paid_at") // set only by Stripe's signed paid event, with the invoice
 
