@@ -548,6 +548,38 @@ export function StampedScene({ stamps }: { readonly stamps: readonly Stamp[] }):
   );
 }
 
+/** The room of the week: a room seen from its corner, both walls and the floor, with the week's rosette pinned where the walls meet. It keeps clear of the named player down the right edge. */
+export function RoomWeekScene(): ReactElement {
+  const WOOD = '#c9783a';
+  const GOLD = '#ffd23f';
+  return (
+    <Board>
+      {crowd(236, 26)}
+      <g transform="translate(196 0)">
+        <path d="M-100 372L0 322L100 372L0 422Z" fill={INK} transform="translate(8 8)" />
+        <path d="M-100 372L0 322V222L-100 272Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M0 322L100 372V272L0 222Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-100 372L0 322L100 372L0 422Z" fill={WOOD} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-50 347L50 397M0 322L100 372M-100 372L0 422" stroke={INK} strokeWidth="2" opacity="0.25" />
+        {/* a window on the left wall, a poster on the right */}
+        <path d="M-78 290L-36 269V309L-78 330Z" fill="#59e3f0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-57 279.5V319.5" stroke={INK} strokeWidth="3" />
+        <path d="M34 262L72 281V323L34 304Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        {/* a bed along the right wall */}
+        <path d="M14 352L62 376L32 391L-16 367Z" fill="#7ce495" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M-16 367L32 391V403L-16 379Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M32 391L62 376V388L32 403Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <g transform="translate(0 230)" className="fd-a-say">
+          <path d="M-14 14L-22 52L-8 42L0 54V14ZM14 14L22 52L8 42L0 54V14Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+          <circle r="26" fill={GOLD} stroke={INK} strokeWidth="4" />
+          <path d={STAMP_MARK.star} fill={INK} transform="scale(0.8)" />
+        </g>
+      </g>
+      {you(54, 366, 44, 'glad', 1, 'fd-a-bob')}
+    </Board>
+  );
+}
+
 /** A finished week: the canvas itself, played back in an ink frame the campus has gathered under. `film` is the canvas. */
 export function ResultScene({ film }: { readonly film: ReactNode }): ReactElement {
   return (

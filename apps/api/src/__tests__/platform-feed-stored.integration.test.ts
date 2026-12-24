@@ -42,6 +42,53 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('the room of the week', () => {
+  const showcase = (p: Player, on: boolean) => call(world, p, 'PUT', '/api/v1/room/showcase', { on });
+  const furnish = async (p: Player): Promise<void> => {
+    expect((await call(world, p, 'GET', '/api/v1/room')).status).toBe(200);
+    for (const itemId of ['fur_fern', 'fur_beanbag', 'fur_floor_lamp']) {
+      // The starter set already holds some of these.
+      if (!(await prisma.inventoryItem.findFirst({ where: { userId: p.userId, itemId } }))) await prisma.inventoryItem.create({ data: { userId: p.userId, itemId, source: 'purchase', refId: null } });
+      expect((await call(world, p, 'PUT', `/api/v1/room/placements/${itemId}`, { auto: true })).status, itemId).toBe(200);
+    }
+  };
+
+  it('tells a signed-in reader whose room it is, once, and never names an owner the reader may not be shown', async () => {
+    await platformRepo.economy.syncCatalog(ROOM_CATALOG);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    await furnish(ana);
+    expect((await showcase(ana, true)).status).toBe(200);
+
+    // Monday Jan 18 began the week; nobody has caught up since.
+    const got = await card(ben, 'roomweek');
+    expect(got).toMatchObject({ id: 'roomweek:2027-01-18', kind: 'roomweek', week: '2027-01-18', owner: { handle: 'ana' }, mine: false });
+    expect(got?.owner.displayName ?? null).toBeNull();
+    expect(await card(ana, 'roomweek')).toMatchObject({ owner: { handle: 'ana' }, mine: true });
+    // A room is visited signed in: a visitor is not told.
+    expect(await card(null, 'roomweek', '?campus=rutgers')).toBeUndefined();
+
+    // A block between them, a hidden owner and an owner who said they are under 18 are each no card: the card is the name.
+    expect((await call(world, cat, 'PUT', '/api/v1/blocks/ana')).status).toBeLessThan(300);
+    expect(await card(cat, 'roomweek')).toBeUndefined();
+    await platformRepo.feed.setHidden(ana.userId, true);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    await platformRepo.feed.setHidden(ana.userId, false);
+    await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    // Her own card is still hers.
+    expect(await card(ana, 'roomweek')).toMatchObject({ mine: true });
+    await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: null } });
+
+    // Taken down, it is gone; put back up, it is told again until the reader has caught up this week.
+    expect((await showcase(ana, false)).status).toBe(200);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    expect((await showcase(ana, true)).status).toBe(200);
+    expect(await card(ben, 'roomweek')).toMatchObject({ owner: { handle: 'ana' } });
+    expect((await call(world, ben, 'POST', '/api/v1/feed/seen', { until: NOW })).status).toBeLessThan(300);
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+  });
+});
+
 describe('stamps on the reader\'s wall', () => {
   const stamp = (p: Player, handle: string, mark: string) => call(world, p, 'POST', `/api/v1/rooms/${handle}/stamp`, { stamp: mark });
 
