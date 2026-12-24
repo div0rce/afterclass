@@ -43,6 +43,8 @@ describe('a draft', () => {
     for (const bad of [
       { startDay: '2027-02-01', entries: entries(4) },
       { title: 'x', startDay: '2027-02-30x', entries: entries(4) },
+      // Not on the calendar: it would roll into March 1, a Monday that fits.
+      { title: 'x', startDay: '2027-02-29', entries: entries(4) },
       { title: 'x', startDay: '2027-02-01', entries: entries(6) },
       { title: 'x', startDay: '2027-02-01', entries: 'four' },
       { title: 'x', startDay: '2027-02-03', entries: entries(32) },

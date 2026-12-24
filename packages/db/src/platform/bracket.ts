@@ -118,6 +118,8 @@ export function bracket(db: Db): BracketRepository {
   async function publish(id: string, tenantId: string, draw: (seeded: readonly string[]) => BracketMatch[]): Promise<CampusBracketRow | 'not_found' | 'not_draft' | 'busy'> {
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`campus-bracket-tenant:${tenantId}`}))`;
+      // The bracket's own lock too, after the campus's: a delete running at the same moment then sees it live.
+      await lock(tx, id);
       const b = await tx.campusBracket.findFirst({ where: { id, tenantId }, select: SELECT });
       if (!b) return 'not_found';
       if (b.status !== 'draft') return 'not_draft';

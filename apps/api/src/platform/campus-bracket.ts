@@ -41,7 +41,8 @@ export function readDraft(input: Record<string, unknown>): { title: string; star
   const title = cleanText(input['title'], rules.TITLE_MAX);
   if (!title) return `title is the bracket's name, at most ${rules.TITLE_MAX} characters.`;
   const startDay = input['startDay'];
-  if (typeof startDay !== 'string' || !DAY_RE.test(startDay) || Number.isNaN(Date.parse(`${startDay}T00:00:00Z`))) return 'startDay is the first day, as YYYY-MM-DD.';
+  // A day the calendar does not have (Feb 29 in a common year) parses as the next month: it must read back as written.
+  if (typeof startDay !== 'string' || !DAY_RE.test(startDay) || Number.isNaN(Date.parse(`${startDay}T00:00:00Z`)) || new Date(`${startDay}T00:00:00Z`).toISOString().slice(0, 10) !== startDay) return 'startDay is the first day, as YYYY-MM-DD.';
   const raw = input['entries'];
   if (!Array.isArray(raw) || rules.roundsOf(raw.length) === 0) return `entries is the field, in seed order: ${rules.FIELD_SIZES.join(', ')} of them.`;
   if (!rules.fitsWeek(startDay, rules.roundsOf(raw.length))) return 'A round a day has to fit Monday to Friday: start a field of 32 on a Monday.';
