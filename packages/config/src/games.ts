@@ -64,7 +64,7 @@ const CAMPUS_TZ = campusCalendar(undefined)?.timeZone ?? 'America/New_York';
 type Env = Record<string, string | undefined>;
 
 /** Per-game overrides an operator may set in the JSON file (keyed by game id). */
-type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly seconds?: unknown };
+type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly seconds?: unknown; readonly firstDay?: unknown; readonly revealAt?: unknown };
 
 /** The file's one key that is not a game: which game each later week runs (`{ "schedule": { "4": "rps" } }`). */
 const SCHEDULE_KEY = 'schedule';
@@ -268,4 +268,26 @@ export function dailyGameEnabled(id: string, env: Env = process.env): boolean {
  */
 export function dailyPromptSeconds(id: string, env: Env = process.env): number {
   return daily.promptSeconds(readOverrides(env)[id]?.seconds);
+}
+
+/**
+ * Whether a seasonal game is on: enabled by an operator in AFTERCLASS_GAMES_FILE
+ * (`{ "valentine": { "enabled": true } }`) and offered by at least one active campus. Its days are the
+ * calendar's, so turning it on never sets a date: it only lets the season it is in be played.
+ */
+export function seasonalGameEnabled(id: string, env: Env = process.env): boolean {
+  const seed = GAMES.find((g) => g.id === id && g.cadence === 'seasonal');
+  if (!seed) return false;
+  const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));
+  return (readOverrides(env)[id]?.enabled ?? seed.enabled ?? false) && offered;
+}
+
+/**
+ * The days an operator pinned for a seasonal game in AFTERCLASS_GAMES_FILE
+ * (`{ "valentine": { "firstDay": "2027-01-29", "revealAt": "2027-02-12T22:00:00Z" } }`). Unpinned, the
+ * game keeps its own calendar days. The game's rules decide whether a pin is usable.
+ */
+export function seasonPins(id: string, env: Env = process.env): { readonly firstDay?: string; readonly revealAt?: string } {
+  const o = readOverrides(env)[id] ?? {};
+  return { ...(typeof o.firstDay === 'string' ? { firstDay: o.firstDay } : {}), ...(typeof o.revealAt === 'string' ? { revealAt: o.revealAt } : {}) };
 }
