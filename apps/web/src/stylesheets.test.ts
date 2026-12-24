@@ -14,7 +14,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
  * Classes two sheets style today, on purpose or not yet untangled. This list may only shrink: give a new
  * sheet its own prefix (see FRONTEND.md) instead of adding to it.
  */
-const KNOWN = new Set(['ac-bar', 'ac-foot', 'ac-marquee', 'ac-page', 'ac-root', 'ac-section-head', 'ac-tabs', 'quad-hud-btn', 'quad-swatch']);
+const KNOWN = new Set(['ac-bar', 'ac-foot', 'ac-marquee', 'ac-page', 'ac-root', 'ac-section-head', 'ac-tabs']);
 
 function sheets(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -42,6 +42,36 @@ function owners(): Map<string, Set<string>> {
   return found;
 }
 
+/** Every file under `dir` whose name ends in one of `ends`. */
+function files(dir: string, ends: readonly string[]): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return files(full, ends);
+    return ends.some((end) => entry.name.endsWith(end)) ? [full] : [];
+  });
+}
+
+/**
+ * Variables a sheet reads with no fallback (`var(--name)`) that nothing sets: not a sheet (`--name: …`)
+ * and not the code (a quoted `'--name'`, which is how a font, an inline style and `setProperty` name
+ * one). A declaration that reads such a variable is thrown away whole, so a renamed token or a font
+ * that is no longer loaded silently takes a color, a border or a typeface with it.
+ */
+function unset(): string[] {
+  const set = new Set<string>();
+  const read = new Map<string, string>();
+  for (const file of sheets(SRC)) {
+    const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const made of css.matchAll(/(--[\w-]+)\s*:/g)) set.add(made[1] ?? '');
+    for (const use of css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) read.set(use[1] ?? '', path.relative(SRC, file));
+  }
+  for (const file of files(SRC, ['.ts', '.tsx'])) {
+    if (/\.test\.tsx?$/.test(file)) continue;
+    for (const made of readFileSync(file, 'utf8').matchAll(/['"`](--[\w-]+)['"`]/g)) set.add(made[1] ?? '');
+  }
+  return [...read].filter(([name]) => !set.has(name)).map(([name, file]) => `${name} is read in ${file} and set nowhere`);
+}
+
 describe('stylesheets', () => {
   const shared = [...owners()].filter(([, files]) => files.size > 1);
 
@@ -52,6 +82,10 @@ describe('stylesheets', () => {
   it('never styles one class from two sheets', () => {
     const fresh = shared.filter(([name]) => !KNOWN.has(name)).map(([name, files]) => `.${name} is styled in ${[...files].sort().join(' and ')}`);
     expect(fresh).toEqual([]);
+  });
+
+  it('never reads a variable that nothing sets', () => {
+    expect(unset()).toEqual([]);
   });
 
   it('keeps the known list honest', () => {

@@ -1,0 +1,80 @@
+// apps/web — the way back from every Afterclass screen.
+//
+// Three tabs and You stand at the top: the feed, the arcade, your room, and the page behind your avatar
+// that every other room opens from. Any other screen shows one round key, top left, and that key always
+// goes somewhere: to the screen you came from when you came from inside Afterclass, and otherwise to the
+// screen it hangs from here (You for its rooms, the arcade for its games, the list for one of its rows).
+// A new screen needs no entry: it hangs from You until it is given another place.
+
+/** Screens with nothing above them: the tabs and You. */
+const TOP = ['/', '/arcade', '/feed', '/you'];
+
+/** Screens that draw their own way out (the room is the whole screen and carries its own keys) or are
+ *  one job with no detours (sign-in, first run). The bar leaves them alone. */
+const OWN = ['/room', '/signin', '/start'];
+
+/** Where a screen hangs, most specific first. A path matches its own entry and everything under it. */
+const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
+  ['/admin/events/', '/admin/events'],
+  ['/admin/', '/admin'],
+  ['/ambassadors/', '/ambassadors'],
+  ['/partners/', '/partners'],
+  ['/guilds/', '/guilds'],
+  ['/events/', '/events'],
+  ['/schools/', '/schools'],
+  ['/rps/', '/rps'],
+  // A scanned tag opens its drop; the season's spots are the list it belongs to.
+  ['/d/', '/drops'],
+  // The arcade's own games.
+  ['/daily', '/arcade'],
+  ['/bracket', '/arcade'],
+  ['/hunt', '/arcade'],
+  ['/rps', '/arcade'],
+  // Pages a visitor reaches from outside (a shop's pitch, a link in a mail): the front door is behind them.
+  ['/partners', '/arcade'],
+  ['/unsubscribe', '/arcade'],
+];
+
+const under = (pathname: string, prefix: string): boolean => (prefix.endsWith('/') ? pathname.startsWith(prefix) : pathname === prefix || pathname.startsWith(`${prefix}/`));
+
+/** The screen `pathname` hangs from, or null where the bar shows no way back (TOP and OWN). */
+export function parentOf(pathname: string): string | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  if (TOP.includes(path) || OWN.some((p) => under(path, p))) return null;
+  return UNDER.find(([prefix]) => under(path, prefix))?.[1] ?? '/you';
+}
+
+/**
+ * Whether the key should step back through history instead of following its link: only when the entry
+ * before this one is another Afterclass screen a player can stand on. A sign-in or first-run page is not
+ * one (stepping back onto it would bounce straight forward again), and neither is this same screen.
+ * `previous` is the path of the entry before this one, or null when there is none or it cannot be known.
+ */
+export function stepsBack(previous: string | null, here: string): boolean {
+  if (previous === null || previous === here) return false;
+  return !['/signin', '/start'].some((p) => under(previous, p));
+}
+
+/** A browser's own record of where this tab has been on this site (the Navigation API), as far as we read it. */
+export interface Trail {
+  readonly currentEntry: { readonly index: number } | null;
+  entries(): readonly { readonly url: string | null }[];
+}
+
+/** The path of the entry before this one on this site, or null: no entry, or a browser that keeps no trail. */
+export function previousPath(trail: Trail | undefined): string | null {
+  const index = trail?.currentEntry?.index ?? 0;
+  const url = index > 0 ? trail?.entries()[index - 1]?.url : null;
+  if (!url) return null;
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return null;
+  }
+}
+
+/** The parent's address for a visitor whose address names a campus: the campus comes along. */
+export function withCampus(href: string, search: string): string {
+  const campus = new URLSearchParams(search).get('campus');
+  return campus ? `${href}?campus=${encodeURIComponent(campus)}` : href;
+}

@@ -9,6 +9,7 @@ import '@/moderation/quad-admin.css';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { gameplay } from '@quad/core';
+import { GameMe } from '@/components/game-bar';
 import { AppBar } from '@/components/ui/app-bar';
 import { useTenant } from '@/components/tenant-provider';
 import { api, useApi } from '@/platform/api';
@@ -68,9 +69,16 @@ export default function QuadAdminPage(): React.ReactElement {
   );
 
   if (!data) {
+    // Not an admin, signed out or still loading: the bar is still there with the way back and the way to
+    // sign in, so the page is never a dead end.
     return (
       <main className="quad-page quad-admin">
-        <p role="status">{data === undefined ? 'Loading…' : status === 401 ? 'Sign in as an admin to see the game controls.' : status === 403 ? 'The game controls are for admins.' : error}</p>
+        <div className="quad-panel">
+          <AppBar tenantLabel={tenant?.title ?? null} right={<GameMe />} />
+          <div className="quad-admin__body">
+            <p role="status">{data === undefined ? 'Loading…' : status === 401 ? 'Sign in as an admin to see the game controls.' : status === 403 ? 'The game controls are for admins.' : error}</p>
+          </div>
+        </div>
       </main>
     );
   }
@@ -91,7 +99,7 @@ export default function QuadAdminPage(): React.ReactElement {
     <main className="quad-page quad-admin">
       <p className="quad-board-label">Moderation / Quad game controls</p>
       <div className="quad-panel">
-        <AppBar variant="dark" tenantLabel={tenant?.title ?? null} right={
+        <AppBar tenantLabel={tenant?.title ?? null} right={
             <>
               <Link href="/admin">◂ Staff desk</Link>
               <a href="/moderation">Reports ▸</a>

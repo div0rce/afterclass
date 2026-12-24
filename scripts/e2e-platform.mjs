@@ -7,6 +7,8 @@
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   the room (a piece placed, a friend's stamp, a loft on loan, a shut door),
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
+//   the way back: a round key on every screen that is not a tab or You, which steps back to where the
+//   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
@@ -233,11 +235,56 @@ try {
   await page.waitForURL((url) => url.pathname === '/feed');
   check('Arcade to Feed keeps the same bar (no flash)', (await page.locator('.ac-tabs').getAttribute('data-kept')) === 'yes');
 
+  // ---- The way back: one round key on every screen that is not a tab or You (docs/FRONTEND.md) ----------
+  {
+    const back = (tab) => tab.locator('.ac-bar a.ac-back');
+    const press = async (tab, to) => {
+      await back(tab).click();
+      return tab.waitForURL((url) => url.pathname === to, { timeout: 8000 }).then(() => true, () => false);
+    };
+    // Opened cold (a link from a message, a bookmark), there is no screen behind this one: the key goes up.
+    const cold = await playerContext.newPage();
+    await go(cold, `${WEB}/shop`);
+    check('a room opened cold shows a back key to You', (await back(cold).getAttribute('href')) === '/you' && (await back(cold).isVisible()));
+    check('and pressing it lands on You', await press(cold, '/you'), cold.url());
+    check('You itself, a top screen, shows no back key', (await back(cold).count()) === 0);
+    await go(cold, `${WEB}/daily`);
+    check('a game opened cold goes back to the arcade', (await back(cold).getAttribute('href')) === '/arcade' && (await press(cold, '/arcade')), cold.url());
+    check('the arcade, a tab, shows no back key', (await back(cold).count()) === 0);
+    await cold.close();
+    // Reached from inside, the key steps back to the screen the player came from, not up.
+    const walk = await playerContext.newPage();
+    await go(walk, `${WEB}/you`);
+    await walk.locator('main a[href="/settings"]').first().click();
+    await walk.waitForURL((url) => url.pathname === '/settings');
+    await walk.locator('.ac-foot a[href="/terms"], main a[href="/terms"]').first().click();
+    await walk.waitForURL((url) => url.pathname === '/terms');
+    const depth = () => walk.evaluate(() => window.navigation?.currentEntry?.index ?? -1);
+    const before = await depth();
+    check('from a page two steps in, the key steps back one screen', await press(walk, '/settings'), walk.url());
+    check('by going back in history, not by opening a new page', before < 0 || (await depth()) === before - 1, `entry ${before} then ${await depth()}`);
+    check('and again, to where the player started', await press(walk, '/you'), walk.url());
+    await walk.setViewportSize(SIZES.desktop);
+    await go(walk, `${WEB}/shop`);
+    check('at a desk the bar keeps its name and rooms instead of the key', !(await back(walk).isVisible()) && (await walk.locator('.ac-bar a.ac-bar-mark').isVisible()) && (await walk.locator('.ac-nav').isVisible()));
+    await walk.close();
+  }
+
   // ---- One account across games: the Quad host already knows them --------------------------------------
   await go(page, `${GAME}/canvas`);
   const there = await page.evaluate(async () => (await fetch('/api/v1/account')).json());
   check('arriving on the Quad host signed in, as the same player', there.handle === me || there.card?.handle === me, JSON.stringify(there).slice(0, 120));
   await shots(page, 'quad-signed-in');
+  // A game on its own host still carries Afterclass: the way back to the arcade, your tickets and you.
+  const hud = page.locator('.quad-game-hud');
+  check('Quad shows your tickets, linked to the shop', (await hud.locator('a.quad-tix').getAttribute('href')) === '/shop' && (await text(hud.locator('a.quad-tix'))) === Number(there.tickets).toLocaleString('en-US'), await text(hud.locator('a.quad-tix')));
+  check('Quad shows your avatar, linked to You', (await hud.locator('a.quad-me').getAttribute('href')) === '/you' && (await hud.locator('a.quad-me svg, a.quad-me img').count()) > 0);
+  // A new player's practice round opens over the game; it is put away first, as a player would.
+  const practice = page.locator('dialog[open] .quad-tutorial__skip');
+  if (await practice.count()) await practice.click();
+  await hud.locator('a.quad-back').click();
+  const home = await page.waitForURL((url) => url.origin === WEB && url.pathname === '/arcade', { timeout: 8000 }).then(() => true, () => false);
+  check('the back key in Quad lands on the arcade', home, page.url());
 
   // ---- Their profile: a name, never an email or a phone --------------------------------------------------
   await go(page, `${WEB}/u/${me}`);

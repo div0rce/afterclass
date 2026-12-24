@@ -1,6 +1,6 @@
 // apps/web — content policy for players and moderators (LG-2). Mirrors docs/CONTENT_POLICY.md;
 // the repository doc is authoritative. Static page (no data), linked from the Terms and the moderator console.
-import { SessionBadge } from '@/auth/session-badge';
+import { GameMe } from '@/components/game-bar';
 import { AppBar } from '@/components/ui/app-bar';
 import { mainNav } from '@/components/main-nav';
 import { resolveCurrentTenant } from '@/lib/tenant';
@@ -17,7 +17,7 @@ export default async function PolicyPage(): Promise<React.ReactElement> {
         <AppBar
           tenantLabel={tenant?.title ?? null}
           nav={mainNav()}
-          right={<SessionBadge />}
+          right={<GameMe />}
         />
         <div style={{ padding: 'clamp(20px, 4vw, 32px)', maxWidth: 720, lineHeight: 1.5 }}>
       <h1>Afterclass content policy</h1>

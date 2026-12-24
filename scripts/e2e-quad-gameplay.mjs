@@ -131,7 +131,7 @@ async function placeAt(page, x, y) {
   return text(toast(page));
 }
 async function menu(page, item) {
-  await page.locator('.quad-hud--menu').click();
+  await page.locator('button.quad-plate').click();
   await page.locator('#quad-game-menu button', { hasText: item }).click();
 }
 
@@ -338,13 +338,13 @@ try {
   check('the rules sheet states the rules in force', rules.includes('You bank up to 3 charges') && rules.includes('Tickets never buy'), rules.slice(0, 80));
   await shots(page, 'game-how-it-works', ['phone', 'small', 'desktop']);
   await sheet.getByRole('button', { name: 'Close' }).click();
-  await page.locator('.quad-hud--menu').click();
+  await page.locator('button.quad-plate').click();
   await page.locator('#quad-game-menu button', { hasText: 'Sound: on' }).click();
   check('the sound switch turns off', (await page.locator('#quad-game-menu button', { hasText: 'Sound: off' }).count()) === 1);
   await page.keyboard.press('Escape');
   await page.reload({ waitUntil: 'networkidle' });
   await battery(page).waitFor();
-  await page.locator('.quad-hud--menu').click();
+  await page.locator('button.quad-plate').click();
   check('and stays off after a reload', (await page.locator('#quad-game-menu button', { hasText: 'Sound: off' }).count()) === 1);
   await page.locator('#quad-game-menu button', { hasText: 'Practice round' }).click();
   await page.locator('dialog.quad-tutorial[open]').waitFor();
@@ -372,6 +372,37 @@ try {
   check('every admin change was audited', audited.quad_event === 3 && audited.quad_event_cancel === 3 && audited.quad_rules === 1 && audited.quad_emergency === 2, JSON.stringify(audited));
   // A shared link to the game unfurls into Quad's card, with the canvas this run painted.
   await unfurls(playerContext, `${WEB}/canvas`);
+
+  // ---- The archive ---------------------------------------------------------------------------------
+  // A finished term whose name has a space in it (as "Fall 2026" does) and one pixel on it. Its card
+  // paints the term's picture, and its picture and its replay open from the card: the address carries
+  // the name encoded, and the page has to read it back as the name.
+  const pastTerm = `Fall ${run}`;
+  const pastId = `cv_e2e_past_${run}`;
+  await sql(`INSERT INTO "Canvas"(id, "tenantId", "termLabel", status, width, height, "archivedAt", "updatedAt") VALUES ($1, $2, $3, 'archived', 16, 12, now(), now())`, [pastId, TENANT, pastTerm]);
+  await sql(
+    `INSERT INTO pixel_events(id, tenant_id, canvas_id, user_id, type, seq, x, y, prev_color, new_color, idempotency_key) VALUES ($1, $2, $3, $4, 'PixelPlaced', 1, 3, 2, NULL, 2, $1)`,
+    [`pe_e2e_past_${run}`, TENANT, pastId, playerId],
+  );
+  await sql(
+    `INSERT INTO pixels(tenant_id, canvas_id, x, y, color, owner_user_id, last_event_id, seq, placed_at) VALUES ($1, $2, 3, 2, 2, $3, $4, 1, now())`,
+    [TENANT, pastId, playerId, `pe_e2e_past_${run}`],
+  );
+  await page.goto(`${WEB}/archives`, { waitUntil: 'networkidle' });
+  const card = page.locator('ul[aria-label="Past terms"] > li', { hasText: pastTerm });
+  await card.waitFor();
+  const painted = await until(() => card.locator('.quad-thumb').getAttribute('data-painted'), (v) => v === 'yes', 10000);
+  check('a past term’s card paints its finished picture', painted === 'yes', painted ?? '');
+  check('the archive has the way back and the player’s corner', (await page.locator('a.quad-back').isVisible()) && (await page.locator('a.quad-me').isVisible()));
+  await shots(page, 'archives', ['phone']);
+  await card.getByRole('link', { name: `${pastTerm} final image` }).click();
+  await page.waitForURL((url) => url.pathname === `/archives/${encodeURIComponent(pastTerm)}`);
+  await page.locator('canvas.quad-canvas').waitFor();
+  check('a term with a space in its name opens its picture', (await text(page.locator('h1'))).includes(pastTerm) && (await page.getByText('No archive for that term.').count()) === 0, await text(page.locator('h1')));
+  await shots(page, 'archive-term', ['phone']);
+  await page.goto(`${WEB}/archives/${encodeURIComponent(pastTerm)}/replay`, { waitUntil: 'networkidle' });
+  check('and its replay', (await page.getByText('No archive for that term.').count()) === 0 && (await page.getByRole('button', { name: /play/i }).count()) > 0);
+  await shots(page, 'archive-replay', ['phone']);
   check('no script error on either page', errors.length === 0, errors.join(' | '));
 } catch (err) {
   failed += 1;
