@@ -119,7 +119,8 @@ guard() {
   # No secret is shared with production. The mail key is the one exception, and only while the
   # setting above limits who the site may write to.
   for k in $(sed -n 's/^\([A-Z0-9_]*\(KEY\|SECRET\|PASSWORD\|TOKEN\|KEYRING\|URL\)\)=.*/\1/p' "$ENVF"); do
-    [ "$k" != RESEND_API_KEY ] || continue
+    # QUAD_LOG_MAIL_TOKEN is a switch that ends in TOKEN, not a secret: 0 on both sides is right.
+    case "$k" in RESEND_API_KEY | QUAD_LOG_MAIL_TOKEN) continue ;; esac
     ours=$(mine "$k"); theirs=$(setting "$Q/quad.env" "$k")
     [ -z "$ours" ] || [ "$ours" != "$theirs" ] || fail "$k has production's value; the test site keeps its own"
   done
