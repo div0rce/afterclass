@@ -114,6 +114,12 @@ export const IDENTITY_KEEP_DAYS = 30;
 const LISTED = ['open', 'frozen'];
 const delegate = (model: string): string => model.charAt(0).toLowerCase() + model.slice(1);
 
+/** Postgres ended this transaction to break a deadlock or a write conflict; running it again is safe. */
+function lockConflict(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  return e?.code === 'P2034' || (typeof e?.message === 'string' && /40P01|40001|deadlock detected/.test(e.message));
+}
+
 type Deleter = { deleteMany(args: { where: Record<string, string> }): Promise<{ count: number }> };
 
 /** Delete everything that was only theirs (the `delete` entries of the plan), in the plan's order. */
@@ -130,11 +136,25 @@ export function erasure(db: Db) {
    * Delete an account, all or nothing. `gone` when it is already deleted, `not_found` when there is
    * no such account. The caller has cancelled billing and ends the sessions.
    */
-  function erase(userId: string, now: Date): Promise<'ok' | 'gone' | 'not_found'> {
+  async function erase(userId: string, now: Date): Promise<'ok' | 'gone' | 'not_found'> {
+    // The caller has already ended the sessions, so a deletion must not be lost to a passing lock
+    // conflict with another transaction: it is all or nothing, and is simply run again.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await eraseOnce(userId, now);
+      } catch (err) {
+        if (attempt >= 4 || !lockConflict(err)) throw err;
+      }
+    }
+  }
+
+  function eraseOnce(userId: string, now: Date): Promise<'ok' | 'gone' | 'not_found'> {
     return db.$transaction(async (tx: Tx) => {
-      // One deletion at a time for this account, and nothing reads it half done.
+      // One deletion at a time for this account, and no other write to its row meanwhile. NO KEY:
+      // a row that only points at the account (a notice a crew leaves its new owner) can still be
+      // inserted, so two members of one crew deleting at once do not wait on each other in a ring.
       const locked = await tx.$queryRaw<Array<{ status: string; referralCode: string | null; publicHandle: string | null }>>`
-        SELECT status, "referralCode", "publicHandle" FROM "User" WHERE id = ${userId} FOR UPDATE`;
+        SELECT status, "referralCode", "publicHandle" FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
       const row = locked[0];
       if (!row) return 'not_found';
       if (row.status === 'deleted') return 'gone';

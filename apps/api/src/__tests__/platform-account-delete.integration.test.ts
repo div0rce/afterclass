@@ -124,6 +124,25 @@ describe('DELETE /api/v1/account', () => {
     expect(await prisma.guild.findFirstOrThrow({ where: { slug: 'night-owls' } })).toMatchObject({ status: 'disbanded', tag: null });
   });
 
+  it('an owner and their heir deleting at the same moment both go, and the crew passes on', async () => {
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    const cy = await signIn(world, 'cyd');
+    await give(ana, 100);
+    expect((await call(world, ana, 'POST', '/api/v1/guilds', { name: 'Night Owls', tag: 'OWL' })).status).toBe(201);
+    expect((await call(world, ben, 'POST', '/api/v1/guilds/night-owls/join')).status).toBe(200);
+    expect((await call(world, cy, 'POST', '/api/v1/guilds/night-owls/join')).status).toBe(200);
+    await prisma.guildMember.updateMany({ where: { userId: ben.userId }, data: { role: 'officer' } });
+
+    const both = await Promise.all([
+      call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' }),
+      call(world, ben, 'DELETE', '/api/v1/account', { confirm: 'ben' }),
+    ]);
+    expect(both.map((r) => r.status)).toEqual([204, 204]);
+    expect((await prisma.user.findMany({ where: { id: { in: [ana.userId, ben.userId] } }, select: { status: true } })).map((u) => u.status)).toEqual(['deleted', 'deleted']);
+    expect(await prisma.guildMember.findMany({ where: { guild: { slug: 'night-owls' } }, select: { userId: true, role: true } })).toEqual([{ userId: cy.userId, role: 'owner' }]);
+  });
+
   it('a banned officer does not inherit the crew ahead of a member who can sign in', async () => {
     const ana = await signIn(world, 'ana');
     const ben = await signIn(world, 'ben');
