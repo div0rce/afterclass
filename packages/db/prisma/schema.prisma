@@ -111,6 +111,9 @@ model User {
   // An Instagram handle the player chose to show (lowercase, no @). Null: none, the default. Only an
   // account that said it is 18 or older can hold one, and only signed-in players are ever sent it.
   instagramHandle       String?
+  // When the player deleted the account (docs/PRIVACY.md §6). Set with status `deleted`: the row stays
+  // with nothing that says who it was, because pixels, the ticket history and results point at it.
+  deletedAt             DateTime?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]

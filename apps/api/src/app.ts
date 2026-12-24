@@ -37,13 +37,14 @@ import type { PlacementDeps } from './services/placement.js';
 import type { SessionStore } from './auth/session-store.js';
 import type { AuthService } from './auth/auth-service.js';
 import { makeAuthRoutes } from './routes/auth.js';
+import { clearSessionCookies } from './auth/cookies.js';
 import csrfPlugin from './plugins/csrf.js';
 import type { PlatformRepository } from '@quad/db';
 import { DEV_PLATFORM_HOST } from '@quad/config';
 import { NullMailTransport, type MailTransport } from './auth/mail.js';
 import type { Payments, Platform } from './platform/platform.js';
 import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
-import { makeAccountRoutes } from './platform/account.js';
+import { makeAccountRoutes, sweepDeletedAccounts } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
 import { makePairingRoutes, runPairingSweep } from './platform/pairing.js';
@@ -306,7 +307,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeAmbassadorRoutes(platform));
     await app.register(makeSponsorRoutes(platform));
     await app.register(makeOnboardingRoutes(platform));
-    await app.register(makeAccountRoutes(platform));
+    const sessionStore = opts.auth?.sessionStore;
+    await app.register(makeAccountRoutes(platform, sessionStore ? { endAll: (userId) => sessionStore.revokeAllForUser(userId), clearCookies: clearSessionCookies } : undefined));
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makePairingRoutes(platform));
@@ -357,6 +359,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepSponsorShows(events);
       await sweepQuick(events);
       await sweepRooms(events);
+      await sweepDeletedAccounts(events);
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));

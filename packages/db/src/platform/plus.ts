@@ -147,7 +147,7 @@ export function plus(db: Db) {
       where: {
         status: 'past_due', cancelAtPeriodEnd: false, pastDueSince: { gt: new Date(now.getTime() - rules.PLUS_GRACE_MS) },
         OR: rules.PLUS_REMINDER_MS.map((at, step) => ({ remindersSent: { lte: step }, pastDueSince: { lte: new Date(now.getTime() - at) } })),
-        user: { isSynthetic: false, memberships: { none: { status: 'banned' } } },
+        user: { isSynthetic: false, memberships: { none: { status: { in: ['banned', 'deleted'] } } } },
       },
       select: { id: true, userId: true, pastDueSince: true, remindersSent: true, user: { select: { email: true } } },
       orderBy: { pastDueSince: 'asc' },
@@ -221,7 +221,7 @@ export function plus(db: Db) {
    */
   async function bannedBilling(limit = 50): Promise<string[]> {
     const rows = await db.plusSubscription.findMany({
-      where: { status: { in: BILLABLE }, user: { memberships: { some: { status: 'banned' } } } },
+      where: { status: { in: BILLABLE }, user: { memberships: { some: { status: { in: ['banned', 'deleted'] } } } } },
       select: { id: true },
       orderBy: { updatedAt: 'asc' },
       take: limit,

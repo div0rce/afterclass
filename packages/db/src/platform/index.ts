@@ -13,6 +13,7 @@ import { bracket } from './bracket.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
+import { erasure } from './erase.js';
 import { experiments } from './experiments.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
@@ -52,6 +53,7 @@ export function createPlatformRepository(db: Db) {
     bracket: bracket(db),
     decisions: decisions(db),
     economy: economy(db),
+    erasure: erasure(db),
     experiments: experiments(db),
     events: events(db),
     growth: growth(db),
@@ -79,6 +81,7 @@ export function createPlatformRepository(db: Db) {
 }
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
+export { ERASE_PLAN, IDENTITY_KEEP_DAYS, erasedEmail } from './erase.js';
 export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';

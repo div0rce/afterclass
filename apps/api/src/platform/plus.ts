@@ -249,6 +249,16 @@ async function readSubscription(stripe: StripeClient, id: string, fromSession: s
  * as it was and tried again on the next pass, so a ban always ends the billing. The same pass then
  * settles store purchases whose checkout hold has ended.
  */
+/**
+ * End a subscription with Stripe now and store what Stripe then has (account deletion, PRIVACY.md §6).
+ * Throws when Stripe cannot be reached, so the caller deletes nothing while billing could go on.
+ */
+export async function cancelPlusNow(platform: Platform, subscriptionId: string): Promise<void> {
+  const { repo, rewards, payments } = platform;
+  if (!payments) throw new Error('payments are not configured');
+  await repo.plus.refresh(subscriptionId, () => readSubscription(payments.stripe, subscriptionId, null, (s) => cancelled(payments.stripe, s)), rewards.plus, platform.now());
+}
+
 export async function runPlusSweep(platform: Platform): Promise<void> {
   const { repo, rewards, payments } = platform;
   if (!payments) return;
@@ -257,7 +267,7 @@ export async function runPlusSweep(platform: Platform): Promise<void> {
       const now = platform.now();
       await repo.plus.refresh(id, () => readSubscription(payments.stripe, id, null, (s) => cancelled(payments.stripe, s)), rewards.plus, now);
     } catch (err) {
-      platform.warn(`plus: could not cancel a banned player's subscription; will retry`, err);
+      platform.warn(`plus: could not cancel a banned or deleted player's subscription; will retry`, err);
     }
   }
   await runPlusReminders(platform);

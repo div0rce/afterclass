@@ -7,6 +7,9 @@ import { fileFlag, prescreen, type Checked } from './prescreen.js';
 import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, requireAccount, toCard } from './http.js';
+import { cancelPlusNow } from './plus.js';
+import { IDENTITY_KEEP_DAYS } from '@quad/db';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 const PROFILE_VISIBILITY = ['public', 'friends', 'private'];
 const FRIEND_POLICY = ['everyone', 'nobody'];
@@ -47,8 +50,51 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
   };
 }
 
-export function makeAccountRoutes(platform: Platform): FastifyPluginAsync {
+/** What deleting an account needs from the sign-in side: end every session, clear this browser's cookies. */
+export interface AccountSessions {
+  readonly endAll: (userId: string) => Promise<void>;
+  readonly clearCookies: (reply: FastifyReply, request: FastifyRequest) => void;
+}
+
+/** Timed pass: a deleted account's identity hash goes after `IDENTITY_KEEP_DAYS` (PRIVACY.md §6). */
+export async function sweepDeletedAccounts(platform: Platform): Promise<void> {
+  await platform.repo.erasure.forgetIdentities(new Date(platform.now().getTime() - IDENTITY_KEEP_DAYS * 86_400_000));
+}
+
+export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions): FastifyPluginAsync {
   return async (app) => {
+    // Delete the account (docs/PRIVACY.md §6). The player types their username to confirm. Billing is
+    // ended first and nothing is deleted if Stripe cannot confirm it; then every session ends, and the
+    // account is emptied in one transaction. It cannot be undone.
+    app.delete('/api/v1/account', { preHandler: platform.limit('account-delete', 5, 3600) }, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      if (!sessions) return fail(reply, request, 503, 'INTERNAL', 'Deleting an account is not available right now.');
+      const row = await platform.repo.accounts.get(account.userId);
+      if (!row) return fail(reply, request, 401, 'UNAUTHENTICATED', 'Not signed in.');
+      const typed = body(request)['confirm'];
+      const confirm = typeof typed === 'string' ? typed.trim().replace(/^@/, '').toLowerCase() : '';
+      if (confirm === '' || confirm !== row.handle.toLowerCase()) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', 'Type your username to delete your account.');
+      }
+      const billing = await platform.repo.plus.billing(account.userId);
+      if (billing) {
+        try {
+          await cancelPlusNow(platform, billing.id);
+        } catch (err) {
+          platform.warn('account: could not cancel Afterclass+ before deleting; nothing was deleted', err);
+          return fail(reply, request, 503, 'INTERNAL', 'Afterclass+ could not be cancelled just now, so nothing was deleted. Try again in a minute.');
+        }
+      }
+      // Sessions first: from here no other request of theirs can write into what is being deleted.
+      await sessions.endAll(account.userId);
+      await platform.repo.erasure.erase(account.userId, platform.now());
+      sessions.clearCookies(reply, request);
+      request.log.info({ userId: account.userId }, 'account deleted');
+      noStore(reply);
+      return reply.status(204).send();
+    });
+
     app.get('/api/v1/account', async (request, reply) => {
       noStore(reply);
       if (!request.account) return reply.send({ authenticated: false } satisfies contracts.AccountResponse);

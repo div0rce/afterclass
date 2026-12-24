@@ -229,6 +229,7 @@ These belong to the Afterclass account, not to a game: they answer on the platfo
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/account` | — | `AccountResponse` (own card, tickets, unread count, privacy, consents, mail switches, guild) | 401 |
 | PATCH | `/api/v1/account` | `UpdateAccountCommand` (`mail: { rivalEmail?, rivalInbox?, weeklyEmail? }` turns rival and weekly mail off or on, `NOTIFICATIONS` §12; `graduationYear`, `adult` (the age answer; `false` also deletes the Instagram handle) and `instagram` (a handle, or `null` to remove it), `PROFILES` §5a) | `AccountResponse` (with `details: { graduationYear, age, instagram }`) | 403 (`{reason: 'adult_required'}`: an Instagram handle without the 18-or-older answer), 409 (username taken), 422 (also an unknown mail switch, a year first run does not offer, a handle Instagram would not accept) |
+| DELETE | `/api/v1/account` | `{ confirm }`: the player's own username (`PRIVACY` §6, `AUTHENTICATION` §16) | 204; the account is deleted, every session ended and the session cookie cleared. Cannot be undone | 401,422,429,503 (Afterclass+ could not be cancelled: nothing deleted) |
 | POST | `/api/v1/auth/signout-all` | — | — | 401 |
 | GET | `/api/v1/players?q=` | 2 to 24 characters of a username | `PlayerSearchResponse` (cards and how you stand with each) | 422, 429 |
 | GET | `/api/v1/players/{username}` | — | `PlayerProfile` (limited to the card when the owner's privacy says so) | 404 |

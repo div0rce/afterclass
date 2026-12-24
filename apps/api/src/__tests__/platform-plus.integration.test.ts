@@ -380,6 +380,21 @@ describe('entitlement, managing and counts', () => {
     expect(stripe.cancels).toEqual([sub.id]);
   });
 
+  it('deleting an account ends its subscription with Stripe first, and deletes nothing while Stripe is down', async () => {
+    const sub = subscribe(ana);
+    await updated(sub);
+    stripe.down = true;
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(503);
+    expect(stripe.cancels).toEqual([]);
+    expect((await call(world, ana, 'GET', '/api/v1/account')).body).toMatchObject({ authenticated: true, card: { handle: 'ana' } });
+    stripe.down = false;
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    expect(stripe.cancels).toEqual([sub.id]);
+    // The payment record stays, ended, on the emptied account.
+    expect(await prisma.plusSubscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: 'canceled', userId: ana.userId });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).status).toBe('deleted');
+  });
+
   it('Manage subscription opens the portal for their own customer; nothing to manage is a 404', async () => {
     expect((await call(world, ana, 'POST', '/api/v1/plus/portal', {})).status).toBe(404);
     await updated(subscribe(ana));

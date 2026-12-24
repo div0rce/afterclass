@@ -422,6 +422,21 @@ try {
     await typedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await typedPage.waitForURL(/\/start/);
     check('the typed code signs a new account in', new URL(typedPage.url()).pathname === '/start', typedPage.url());
+
+    // ---- Delete that account from Settings: typed username, signed out, gone for good ---------------------
+    const mine = await typedPage.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).card.handle);
+    await go(typedPage, `${WEB}/settings`);
+    await typedPage.getByRole('button', { name: 'Delete account', exact: true }).click();
+    const last = typedPage.getByRole('button', { name: 'Delete my account' });
+    check('deleting waits for the username', await last.isDisabled());
+    await typedPage.getByLabel(/Type your username/).fill('not-me');
+    check('a wrong username keeps the key shut', await last.isDisabled());
+    await shots(typedPage, 'settings-delete');
+    await typedPage.getByLabel(/Type your username/).fill(mine);
+    await last.click();
+    await typedPage.waitForURL((u) => new URL(u).pathname !== '/settings');
+    const after = await typedPage.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).authenticated);
+    check('deleting the account signs the player out', after === false);
     await typed.close();
   }
 

@@ -120,6 +120,35 @@ async function openRequest(tx: Tx, g: Opened, userId: string, kind: 'invite' | '
   return true;
 }
 
+/**
+ * Take a player out of their crew for good, inside the caller's transaction (account deletion). An
+ * owner with members left hands the crew on first, to the officer who joined earliest, or else the
+ * member who did; an owner alone closes it. Not in a crew: nothing happens.
+ */
+export async function departGuild(tx: Tx, userId: string, now: Date): Promise<void> {
+  const mine = await tx.guildMember.findMany({ where: { userId }, select: { tenantId: true, guild: { select: { slug: true } } } });
+  for (const m of mine) {
+    const g = await open(tx, m.tenantId, m.guild.slug, userId);
+    if (!g || !g.role) continue;
+    if (g.role === 'owner' && g.members > 1) {
+      const rest = await tx.guildMember.findMany({ where: { guildId: g.id, userId: { not: userId } }, orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }], select: { id: true, userId: true, role: true } });
+      const heir = rest.find((r) => r.role === 'officer') ?? rest[0];
+      if (heir) {
+        await tx.guildMember.update({ where: { id: heir.id }, data: { role: 'owner' } });
+        await record(tx, g, 'transferred', userId, heir.userId);
+        await notify(tx, heir.userId, 'guild.role', { guild: g.name, slug: g.slug, role: 'owner' });
+      }
+    }
+    await tx.guildMember.deleteMany({ where: { guildId: g.id, userId } });
+    await record(tx, g, 'left', userId);
+    if (g.role === 'owner' && g.members <= 1) {
+      await tx.guildRequest.updateMany({ where: { guildId: g.id, status: 'pending' }, data: { status: 'cancelled', decidedAt: now } });
+      await tx.guild.update({ where: { id: g.id }, data: { status: 'disbanded', tag: null } });
+      await record(tx, g, 'disbanded', userId);
+    }
+  }
+}
+
 export function guilds(db: Db) {
   // ---- Reads ---------------------------------------------------------------------------------------
 

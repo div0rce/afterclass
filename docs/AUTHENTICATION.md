@@ -247,6 +247,7 @@ Cross-tenant attempts resolve to **`404`** (no existence leak, `API-INV-11`).
 - **Membership status changes** → active ↔ suspended ↔ banned; role grants/revocations (audited).
 - **Suspension** → temporary block on writes; session invalidated for the duration; reads per policy.
 - **Ban** → permanent block; sessions invalidated; account retained for attribution/history (no hard delete, `PRIN-NO-INVISIBLE-LOSS`).
+- **Deletion** → the player deletes their own account (`DELETE /api/v1/account`, typed username; [`PRIVACY.md`](PRIVACY.md) §6). Billing is ended first, every session is revoked, and one transaction empties the row (email becomes an undeliverable `deleted-<id>@deleted.invalid`, handle and every private column cleared, `status` and every membership `deleted`, `deletedAt` set), deletes what was only theirs and leaves the shared records pointing at the nameless row. What happens to each table is `ERASE_PLAN` in `packages/db/src/platform/erase.ts`; a table that points at an account and is not named there fails `apps/api/src/platform/erase.test.ts`. A `deleted` membership is never changed by a moderation action. The same address signing in again creates a new account.
 - **Leaving / losing access** → graduation/eligibility changes; re-verification or membership expiry (the policy for cross-term eligibility is open, `P-Q-7`).
 
 ---

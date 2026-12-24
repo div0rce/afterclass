@@ -293,26 +293,31 @@ export default function PrivacyPage(): React.ReactElement {
             reply STOP to any text to stop them all.
           </li>
           <li>
-            <strong>Delete your account:</strong> email {mail} from the university address you sign in with. The
-            operator does this by hand. We will:
+            <strong>Delete your account:</strong> in <a href="/settings">Settings</a>, under Delete account, on the site or in
+            the iPhone app. You type your username to confirm, and it happens at once; it can&apos;t be undone. If you
+            can&apos;t sign in, email {mail} from the university address you signed in with. Deleting:
             <ul>
-              <li>cancel your Afterclass+ subscription at Stripe, so nothing renews;</li>
-              <li>delete your email address (and the hash of it used for invites), mobile number, sessions, how you found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador applications, your sponsor coupon codes, your push notification addresses and keys, and your 18+ confirmation;</li>
+              <li>cancels your Afterclass+ subscription at Stripe first, so nothing renews. If Stripe can&apos;t confirm it, nothing is deleted and you are asked to try again;</li>
+              <li>signs you out everywhere;</li>
+              <li>deletes your email address, mobile number, how you found Afterclass, your invite code and the open counts of its link, the reasons you wrote in ambassador applications, your graduation year, age answer, Instagram handle and 18+ confirmation, your streak, achievements, notifications and what you had equipped, your sponsor coupon codes, your predictions, votes, daily games and answers, the drops you claimed, your room and the stamps you left, the feed&apos;s record of you and your feed settings, your quick matches, your push notification addresses and keys, and your text switches;</li>
               <li>
-                remove you from friends and your crew, take down your open market listings, and delete your
-                &ldquo;looking for a crew&rdquo; flag and any place in the duo queue;
+                removes you from friends and your crew (a crew you own passes to its longest-standing officer, or else
+                member; alone, it closes), deletes blocks in both directions, takes down your open market listings,
+                and deletes your &ldquo;looking for a crew&rdquo; flag, crew requests and any place in the duo queue;
               </li>
               <li>
-                replace your handle, display name and bio with an anonymous label, everywhere they appear, except the
-                staff log: an entry about you keeps the handle you had when the action was taken, because that log
-                can&apos;t be edited.
+                removes your handle, display name and bio everywhere they appear, except the staff log: an entry about
+                you keeps the handle you had when the action was taken, because that log can&apos;t be edited.
               </li>
             </ul>
-            Some records stay, tied to that anonymous label instead of you, because they can&apos;t be deleted or
+            Some records stay, on an account with no name, email or handle, because they can&apos;t be deleted or
             other players depend on them: Quad pixels and the canvas archive (a shared artwork other people built
-            on), your ticket history, market sales, guild histories, event results, invite records, your text consent record
-            (including its IP addresses), the stop list, and the moderation and staff logs. Workshop items you made
-            stay in buyers&apos; lockers unless staff hide them everywhere or refund the buyers.
+            on), your ticket history and the items it bought, market sales, Afterclass+ and store records, the days
+            you played, guild histories, event and tournament results, invite records, the record of texts sent, your
+            text consent record (including its IP addresses), the stop list, and the moderation and staff logs.
+            Workshop items you made stay in buyers&apos; lockers unless staff hide them everywhere or refund the
+            buyers. The one-way hash of your address that invites use is kept for 30 days, then deleted. Signing in
+            with the same address later makes a new, empty account.
           </li>
           <li><strong>Questions or a copy of your data:</strong> email {mail}.</li>
         </ul>

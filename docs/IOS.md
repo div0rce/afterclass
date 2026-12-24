@@ -32,7 +32,7 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 | Rule | What it asks | State |
 | --- | --- | --- |
 | 4.2 | More than a repackaged website | Needs native push, haptics and tag reading in the shell |
-| 5.1.1(v) | Delete the account inside the app | No delete route or page yet |
+| 5.1.1(v) | Delete the account inside the app | Done on the site, so in the app too: Settings, Delete account ([PRIVACY.md](PRIVACY.md) §6) |
 | 1.2 | Report content, block a player, filter, a contact address | Reports and blocks exist; walk every place a name or a room shows |
 | 2.1 | A working sign-in for the reviewer | Sign-in needs a campus address; a review account is needed |
 | 3.1.1 | Digital goods bought in the app use in-app purchase | Afterclass+ and tickets are Stripe; see [PAYMENTS.md](PAYMENTS.md) before any buy key shows in the app |

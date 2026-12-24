@@ -1,0 +1,188 @@
+// @quad/db — deleting an account (docs/PRIVACY.md §6, docs/AUTHENTICATION.md §16).
+//
+// The account's row is never removed: pixels, the ticket history, market sales, event and tournament
+// results and the staff logs point at it and other players depend on them. Deleting an account empties
+// the row of everything that says who it was, deletes what was only theirs, and leaves the rest tied
+// to a row with no name. `ERASE_PLAN` says which is which for every column that points at an account,
+// and `apps/api/src/platform/erase.test.ts` fails when the schema gains one this plan does not name.
+import type { Db, Tx } from './shared.js';
+import { markGuildWeeks } from './shared.js';
+import { departGuild } from './guilds.js';
+
+/**
+ * What deleting an account does with each column that points at it.
+ * - `delete`: every row naming the account there is deleted, in this order.
+ * - `keep`: the row stays, tied to the now-nameless account.
+ * - `special`: handled by its own step in `erase` (named beside the entry).
+ */
+export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>> = {
+  // ---- Only theirs: deleted -------------------------------------------------------------------------
+  'PhoneVerification.userId': 'delete',
+  'TextPreference.userId': 'delete',
+  'PushSubscription.userId': 'delete',
+  'PushSend.userId': 'delete',
+  'Notification.userId': 'delete',
+  'RivalNotice.userId': 'delete',
+  'ReleaseAlert.userId': 'delete',
+  'ReleaseNotice.userId': 'delete',
+  'TutorialCompletion.userId': 'delete',
+  'UserAchievement.userId': 'delete',
+  'EquippedItem.userId': 'delete',
+  'Streak.userId': 'delete',
+  'SponsorCouponCode.userId': 'delete',
+  'SponsorShow.userId': 'delete',
+  'Decision.userId': 'delete',
+  'ExperimentExposure.userId': 'delete',
+  'RpsPrediction.userId': 'delete',
+  'CampusBracketVote.userId': 'delete',
+  'DailyVote.userId': 'delete',
+  'DailyRun.userId': 'delete', // its plays go with it
+  'DropSetClaim.userId': 'delete',
+  'DropClaim.userId': 'delete',
+  'DropHold.usedByUserId': 'delete',
+  'FeedShow.userId': 'delete',
+  'FeedMute.userId': 'delete',
+  'FeedPref.userId': 'delete',
+  'FeedEvent.actorUserId': 'delete',
+  'FeedEvent.subjectUserId': 'delete',
+  'QuickPlay.userId': 'delete',
+  'QuickMatch.challengerUserId': 'delete',
+  'QuickMatch.defenderUserId': 'delete',
+  'RoomStamp.visitorUserId': 'delete',
+  'RoomSnapshotStamp.visitorUserId': 'delete',
+  'RoomVisit.visitorUserId': 'delete',
+  'RoomLoan.userId': 'delete',
+  'Room.userId': 'delete', // its placements, saved rooms, stamps and visits go with it
+  'QuadPlayerState.userId': 'delete',
+  // ---- Between them and other players: ended ---------------------------------------------------------
+  'Friendship.requesterUserId': 'delete',
+  'Friendship.addresseeUserId': 'delete',
+  'Block.blockerUserId': 'delete',
+  'Block.blockedUserId': 'delete',
+  'GuildRequest.userId': 'delete',
+  'GuildSeeker.userId': 'delete',
+  'GuildMembership.userId': 'delete',
+  'DuoEntry.userId': 'delete',
+  'DuoPair.userA': 'delete',
+  'DuoPair.userB': 'delete',
+  'GuildMember.userId': 'special', // departGuild: the crew gets a new owner, or closes if they were alone
+  'MarketListing.sellerId': 'special', // open listings are taken down; sales stay
+  'Membership.userId': 'special', // status becomes `deleted`: off every board, count and mailing
+  'Ambassador.userId': 'special', // the reason they wrote is blanked; the term's record stays
+  // ---- Records other players or the books depend on: kept, with no name ------------------------------
+  'Pixel.ownerUserId': 'keep',
+  'PixelEvent.actorUserId': 'keep',
+  'QuadShield.userId': 'keep', // the relock rule reads ended shields
+  'QuadPowerupUse.userId': 'keep', // a canvas's replay record
+  'Wallet.userId': 'keep',
+  'LedgerEntry.userId': 'keep',
+  'InventoryItem.userId': 'keep',
+  'Item.creatorUserId': 'keep',
+  'MarketListing.buyerId': 'keep',
+  'CataloguePurchase.userId': 'keep',
+  'PlusSubscription.userId': 'keep',
+  'SeasonClaim.userId': 'keep',
+  'PlatformReferral.referrerUserId': 'keep',
+  'PlatformReferral.referredUserId': 'keep',
+  'GameReferral.referrerUserId': 'keep',
+  'GameReferral.referredUserId': 'keep',
+  'GameParticipation.userId': 'keep',
+  'GameBuff.userId': 'keep',
+  'GameDay.userId': 'keep',
+  'ActiveDay.userId': 'keep',
+  'CampusDay.userId': 'keep',
+  'Guild.createdByUserId': 'keep',
+  'EventEntry.userId': 'keep',
+  'EventEntryMember.userId': 'keep',
+  'RpsEntry.userId': 'keep',
+  'RpsMatch.seatA': 'keep',
+  'RpsMatch.seatB': 'keep',
+  'ModerationAction.actorUserId': 'keep',
+  'Report.reporterUserId': 'keep',
+  'ContentReport.reporterUserId': 'keep',
+  'StaffAction.actorId': 'keep',
+  'TextConsent.userId': 'keep',
+  'TextMessage.userId': 'keep',
+};
+
+/** The address a deleted account's row holds: never deliverable, never a campus address, unique. */
+export const erasedEmail = (userId: string): string => `deleted-${userId}@deleted.invalid`;
+
+/** How long a deleted account's identity hash stays, so re-making it earns no invite credit (INVITES.md). */
+export const IDENTITY_KEEP_DAYS = 30;
+
+const LISTED = ['open', 'frozen'];
+const delegate = (model: string): string => model.charAt(0).toLowerCase() + model.slice(1);
+
+type Deleter = { deleteMany(args: { where: Record<string, string> }): Promise<{ count: number }> };
+
+export function erasure(db: Db) {
+  /**
+   * Delete an account, all or nothing. `gone` when it is already deleted, `not_found` when there is
+   * no such account. The caller has cancelled billing and ends the sessions.
+   */
+  function erase(userId: string, now: Date): Promise<'ok' | 'gone' | 'not_found'> {
+    return db.$transaction(async (tx: Tx) => {
+      // One deletion at a time for this account, and nothing reads it half done.
+      const locked = await tx.$queryRaw<Array<{ status: string; referralCode: string | null }>>`
+        SELECT status, "referralCode" FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const row = locked[0];
+      if (!row) return 'not_found';
+      if (row.status === 'deleted') return 'gone';
+
+      await departGuild(tx, userId, now);
+      for (const [column, how] of Object.entries(ERASE_PLAN)) {
+        if (how !== 'delete') continue;
+        const [model, field] = column.split('.') as [string, string];
+        await (tx as unknown as Record<string, Deleter>)[delegate(model)]!.deleteMany({ where: { [field]: userId } });
+      }
+      await tx.marketListing.updateMany({ where: { sellerId: userId, status: { in: LISTED } }, data: { status: 'cancelled', closedAt: now } });
+      await tx.ambassador.updateMany({ where: { userId }, data: { reason: '' } });
+      // How often their invite link was opened is counted under the code; the code goes too.
+      if (row.referralCode) await tx.dailyCounter.deleteMany({ where: { metric: 'invite_open', key: row.referralCode } });
+
+      const memberships = await tx.membership.findMany({ where: { userId }, select: { tenantId: true } });
+      await tx.membership.updateMany({ where: { userId }, data: { status: 'deleted' } });
+      // Only active accounts count toward a guild: its stored weeks are recounted.
+      for (const m of memberships) await markGuildWeeks(tx, m.tenantId, userId);
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: erasedEmail(userId),
+          status: 'deleted',
+          deletedAt: now,
+          publicHandle: null,
+          handleKey: null,
+          displayName: null,
+          bio: null,
+          referralCode: null,
+          phoneE164: null,
+          phoneVerifiedAt: null,
+          smsMarketingConsentAt: null,
+          releaseEmailOptInAt: null,
+          rivalEmailOffAt: now,
+          rivalInboxOffAt: now,
+          weeklyEmailOffAt: now,
+          signupSource: null,
+          signupMedium: null,
+          signupCampaign: null,
+          adultAttestedAt: null,
+          minorSaidAt: null,
+          graduationYear: null,
+          instagramHandle: null,
+          // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
+        },
+      });
+      return 'ok';
+    }, { timeout: 30_000 });
+  }
+
+  /** Drop the identity hash of accounts deleted before `before`. Returns how many. */
+  async function forgetIdentities(before: Date): Promise<number> {
+    const done = await db.user.updateMany({ where: { status: 'deleted', deletedAt: { lt: before }, identityKey: { not: null } }, data: { identityKey: null } });
+    return done.count;
+  }
+
+  return { erase, forgetIdentities };
+}
