@@ -1,11 +1,11 @@
 // apps/api — verification + session issuance (the auth front-door). The magic-link flow:
 //   request → validate the email domain against the university allowlist (AUTH-INV-4) → single-use
-//   token → confirm → find/create the account + participant membership → issue a session, but only
+//   token (and a six-digit code only the asking browser may type) → confirm → find/create the account + participant membership → issue a session, but only
 //   if the membership is ACTIVE (a suspended/banned email never gets a session).
 // One account signs a player into every game (ADR-0011). All collaborators are injected, so the
 // logic is unit-testable and tenant-neutral.
 import type { SessionStore } from './session-store.js';
-import { newVerificationToken, type VerificationStore } from './verification-store.js';
+import { CODE_PATTERN, HANDLE_PATTERN, newCodeHandle, newVerificationCode, newVerificationToken, type VerificationStore } from './verification-store.js';
 import type { MailTransport } from './mail.js';
 
 export interface AuthRepository {
@@ -43,12 +43,15 @@ export interface AuthServiceDeps {
   readonly sessionTtlSeconds: number;
   /** Injectable token generator (tests). */
   readonly newToken?: () => string;
+  /** Injectable code generator (tests). */
+  readonly newCode?: () => string;
   /** Runs after the account exists and before the session is issued. A failure here never blocks sign-in. */
   readonly onSignIn?: (event: SignInEvent) => Promise<void>;
 }
 
 export type RequestVerificationResult =
-  | { readonly ok: true }
+  /** `handle` goes to the asking browser alone (an HttpOnly cookie): the mailed code works only with it. */
+  | { readonly ok: true; readonly handle: string }
   | { readonly ok: false; readonly reason: 'INVALID_EMAIL' | 'DOMAIN_NOT_ALLOWED' };
 
 export interface RequestVerificationOptions {
@@ -87,6 +90,10 @@ export class AuthService {
     this.#deps = deps;
   }
 
+  get verificationTtlSeconds(): number {
+    return this.#deps.verificationTtlSeconds;
+  }
+
   get sessionTtlSeconds(): number {
     return this.#deps.sessionTtlSeconds;
   }
@@ -111,8 +118,20 @@ export class AuthService {
       token,
       this.#deps.verificationTtlSeconds,
     );
-    await this.#deps.mail.sendVerificationLink(email, token);
-    return { ok: true };
+    // The code is a second way to spend the same token: for a player whose mail opens somewhere the
+    // sign-in was not asked from (the iPhone app, another browser). It is useless without the handle.
+    const code = (this.#deps.newCode ?? newVerificationCode)();
+    const handle = newCodeHandle();
+    await this.#deps.verifications.createCode(handle, code, token, this.#deps.verificationTtlSeconds);
+    await this.#deps.mail.sendVerificationLink(email, token, code);
+    return { ok: true, handle };
+  }
+
+  /** Confirm with the typed code. Same result as the link; null for a wrong, spent or expired code. */
+  async confirmSignInByCode(handle: string, code: string, expectedTenantId?: string): Promise<ConfirmedSignIn | null> {
+    if (!HANDLE_PATTERN.test(handle) || !CODE_PATTERN.test(code)) return null;
+    const token = await this.#deps.verifications.tryCode(handle, code);
+    return token === null ? null : this.confirmSignIn(token, expectedTenantId);
   }
 
   /**

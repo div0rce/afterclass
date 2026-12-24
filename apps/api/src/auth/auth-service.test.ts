@@ -4,9 +4,9 @@ import { InMemoryVerificationStore } from './verification-store.js';
 import { AuthService, type AuthRepository, type AuthTenant } from './auth-service.js';
 
 class CaptureMail {
-  readonly sent: Array<{ email: string; token: string }> = [];
-  sendVerificationLink(email: string, token: string): Promise<void> {
-    this.sent.push({ email, token });
+  readonly sent: Array<{ email: string; token: string; code?: string }> = [];
+  sendVerificationLink(email: string, token: string, code?: string): Promise<void> {
+    this.sent.push({ email, token, ...(code ? { code } : {}) });
     return Promise.resolve();
   }
 }
@@ -92,5 +92,68 @@ describe('AuthService', () => {
     expect(await service.confirm(token, 'ten_rutgers')).not.toBeNull();
     expect(await service.confirm(token, 'ten_rutgers')).toBeNull();
     expect(await service.confirm('garbage', 'ten_rutgers')).toBeNull();
+  });
+
+  describe('the mailed code', () => {
+    async function asked(): Promise<{ service: AuthService; handle: string; code: string; token: string; sessions: InMemorySessionStore }> {
+      const { service, mail, sessions } = makeService();
+      const result = await service.requestVerification('me@scarletmail.rutgers.edu', tenant);
+      if (!result.ok) throw new Error('request refused');
+      const sent = mail.sent[0]!;
+      return { service, handle: result.handle, code: sent.code!, token: sent.token, sessions };
+    }
+    const wrong = (code: string): string => (code === '000000' ? '000001' : '000000');
+
+    it('is six digits and signs in the browser that holds the handle', async () => {
+      const { service, handle, code } = await asked();
+      expect(code).toMatch(/^\d{6}$/);
+      expect(handle).toMatch(/^[0-9a-f]{32}$/);
+      const signedIn = await service.confirmSignInByCode(handle, code);
+      expect(signedIn?.tenantId).toBe('ten_rutgers');
+    });
+
+    it('is no use without the handle, or with the handle of another request', async () => {
+      const a = await asked();
+      expect(await a.service.confirmSignInByCode('', a.code)).toBeNull();
+      expect(await a.service.confirmSignInByCode('f'.repeat(32), a.code)).toBeNull();
+      // The right handle still works after those: a stranger's guesses spend nothing of it.
+      expect(await a.service.confirmSignInByCode(a.handle, a.code)).not.toBeNull();
+    });
+
+    it('works once, and spends the link with it', async () => {
+      const { service, handle, code, token } = await asked();
+      expect(await service.confirmSignInByCode(handle, code)).not.toBeNull();
+      expect(await service.confirmSignInByCode(handle, code)).toBeNull();
+      expect(await service.confirmSignIn(token)).toBeNull();
+    });
+
+    it('is gone after five wrong tries, even for the right code', async () => {
+      const { service, handle, code } = await asked();
+      for (let i = 0; i < 5; i++) expect(await service.confirmSignInByCode(handle, wrong(code))).toBeNull();
+      expect(await service.confirmSignInByCode(handle, code)).toBeNull();
+    });
+
+    it('still works on the fifth try', async () => {
+      const { service, handle, code } = await asked();
+      for (let i = 0; i < 4; i++) expect(await service.confirmSignInByCode(handle, wrong(code))).toBeNull();
+      expect(await service.confirmSignInByCode(handle, code)).not.toBeNull();
+    });
+
+    it('does not spend a try on something that is not six digits', async () => {
+      const { service, handle, code } = await asked();
+      for (const junk of ['', '12345', '1234567', 'abcdef', '12 345']) expect(await service.confirmSignInByCode(handle, junk)).toBeNull();
+      expect(await service.confirmSignInByCode(handle, code)).not.toBeNull();
+    });
+
+    it('stays bound to the university it was asked for', async () => {
+      const { service, handle, code } = await asked();
+      expect(await service.confirmSignInByCode(handle, code, 'ten_other')).toBeNull();
+    });
+
+    it('a used link leaves the code dead', async () => {
+      const { service, handle, code, token } = await asked();
+      expect(await service.confirmSignIn(token)).not.toBeNull();
+      expect(await service.confirmSignInByCode(handle, code)).toBeNull();
+    });
   });
 });

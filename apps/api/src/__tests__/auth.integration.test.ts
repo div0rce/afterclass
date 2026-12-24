@@ -13,9 +13,9 @@ const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 const repo = createPlacementRepository(prisma);
 
 class CaptureMail {
-  readonly sent: Array<{ email: string; token: string }> = [];
-  sendVerificationLink(email: string, token: string): Promise<void> {
-    this.sent.push({ email, token });
+  readonly sent: Array<{ email: string; token: string; code?: string }> = [];
+  sendVerificationLink(email: string, token: string, code?: string): Promise<void> {
+    this.sent.push({ email, token, ...(code ? { code } : {}) });
     return Promise.resolve();
   }
 }
@@ -149,6 +149,67 @@ describe('auth verification front-door (HTTP)', () => {
         payload: { token: 'garbage' },
       });
       expect(res.statusCode).toBe(409);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('signs in with the mailed code, only in the browser that asked (ac_verify)', async () => {
+    await seed();
+    const { app, mail } = await build();
+    try {
+      const headers = { host: 'rutgers.localhost', 'content-type': 'application/json' };
+      const requested = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/request', headers, payload: { email: 'me@scarletmail.rutgers.edu' } });
+      expect(requested.statusCode).toBe(202);
+      const handle = requested.cookies.find((c) => c.name === 'ac_verify');
+      expect(handle).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/api/v1/auth/verify' });
+      expect(handle?.domain).toBeUndefined();
+      const code = mail.sent[0]?.code ?? '';
+      expect(code).toMatch(/^\d{6}$/);
+      // The body never carries the handle or the code.
+      expect(requested.body).not.toContain(handle!.value);
+      expect(requested.body).not.toContain(code);
+
+      // Another browser that learned the code has no handle: refused, and nothing is spent.
+      const stranger = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers, payload: { code } });
+      expect(stranger.statusCode).toBe(409);
+      const missing = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers, payload: {} });
+      expect(missing.statusCode).toBe(422);
+
+      const mine = { ...headers, cookie: `ac_verify=${handle!.value}` };
+      const wrong = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers: mine, payload: { code: code === '000000' ? '000001' : '000000' } });
+      expect(wrong.statusCode).toBe(409);
+      expect(wrong.cookies.find((c) => c.name === 'ac_session')).toBeUndefined();
+
+      // Typed with a space in the middle, as a phone shows it.
+      const confirmed = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers: mine, payload: { code: `${code.slice(0, 3)} ${code.slice(3)}` } });
+      expect(confirmed.statusCode).toBe(200);
+      expect(confirmed.json()).toMatchObject({ status: 'authenticated', authenticated: true });
+      expect(confirmed.headers['cache-control']).toBe('no-store');
+      expect(confirmed.cookies.find((c) => c.name === 'ac_session')?.value).toBeTruthy();
+      expect(confirmed.cookies.find((c) => c.name === 'ac_verify')?.value).toBe('');
+
+      // Once: neither the code nor the link it shared a token with works again.
+      const again = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers: mine, payload: { code } });
+      expect(again.statusCode).toBe(409);
+      const link = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/confirm', headers, payload: { token: mail.sent[0]?.token } });
+      expect(link.statusCode).toBe(409);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('kills the code after five wrong tries', async () => {
+    await seed();
+    const { app, mail } = await build();
+    try {
+      const headers = { host: 'rutgers.localhost', 'content-type': 'application/json' };
+      const requested = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/request', headers, payload: { email: 'me@scarletmail.rutgers.edu' } });
+      const mine = { ...headers, cookie: `ac_verify=${requested.cookies.find((c) => c.name === 'ac_verify')!.value}` };
+      const code = mail.sent[0]?.code ?? '';
+      const bad = code === '000000' ? '000001' : '000000';
+      for (let i = 0; i < 5; i++) expect((await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers: mine, payload: { code: bad } })).statusCode).toBe(409);
+      expect((await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers: mine, payload: { code } })).statusCode).toBe(409);
     } finally {
       await app.close();
     }

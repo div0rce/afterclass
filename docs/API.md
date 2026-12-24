@@ -150,6 +150,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/session` | public | resolved | — | `SessionResponse` | — | `AUTHENTICATION` |
 | POST | `/api/v1/auth/verify/request` | public | resolved | `RequestVerificationCommand` | `VerificationStartedResponse` | 403,422,429,503 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/verify/confirm` | public | resolved | `ConfirmVerificationCommand` | `SessionResponse` | 422,409 | `AUTHENTICATION` |
+| POST | `/api/v1/auth/verify/code` | public, with the `ac_verify` cookie the request set | resolved | `{code}` (six digits; spaces ignored) | `SessionResponse` | 422,409 (wrong, expired, used up after five tries, or asked from another browser),429 | `AUTHENTICATION` §6 |
 | POST | `/api/v1/auth/signout` | participant | resolved | — | `SignOutResponse` | 401 | `AUTHENTICATION` |
 | POST | `/api/v1/auth/synthetic` | load-test secret (`x-synthetic-secret`) | resolved | `{ name }` | `{ status: 'authenticated' }` + session cookie | 403 (any production host, wrong secret),404,422 | `TESTING` §8b |
 | GET | `/api/v1/invites` | participant | account | — | `InvitesResponse` (DC2) | 401,404,429 | `INVITES` |

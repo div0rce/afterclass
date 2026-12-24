@@ -16,6 +16,21 @@ export const SOURCE_COOKIE = 'ac_src';
 /** This browser already counted as a visit (docs/ANALYTICS.md §13). Value `1`; a browser-session cookie. */
 export const VISIT_COOKIE = 'ac_visit';
 
+/**
+ * The asking browser's right to type the mailed sign-in code (docs/AUTHENTICATION.md §8a). Host-only,
+ * HttpOnly, sent to the sign-in endpoints alone, and gone when the code is.
+ */
+export const VERIFY_COOKIE = 'ac_verify';
+const VERIFY_PATH = '/api/v1/auth/verify';
+
+export function setVerifyCookie(reply: FastifyReply, handle: string, opts: SessionCookieOptions): void {
+  void reply.setCookie(VERIFY_COOKIE, handle, { httpOnly: true, secure: opts.secure, sameSite: 'lax', path: VERIFY_PATH, maxAge: opts.maxAgeSeconds });
+}
+
+export function clearVerifyCookie(reply: FastifyReply): void {
+  void reply.clearCookie(VERIFY_COOKIE, { path: VERIFY_PATH });
+}
+
 export interface SessionCookieOptions {
   readonly secure: boolean;
   readonly maxAgeSeconds: number;
