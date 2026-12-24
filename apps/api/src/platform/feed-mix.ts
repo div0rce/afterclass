@@ -28,7 +28,8 @@ import { BOARDS } from './scores.js';
 import { campusZone } from './streaks.js';
 
 const DAY_MS = 86_400_000;
-/** Friends' rooms read for the room card. */
+/** Friends' rooms read for the room card (the windows round a room, ROOM.md §2a), and how many of them may be cards. */
+const ROOM_LOOK = 24;
 const ROOM_DOORS = 6;
 /** The counter the Feb 15 read uses (docs/ANALYTICS.md §13.1): mix cards seen and done, per campus day. */
 export const MIX_METRIC = 'feed_mix';
@@ -210,7 +211,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
    * not put on a card. By handle only.
    */
   async function doors(tenantId: string, userId: string, day: string): Promise<Source[]> {
-    const near = await repo.rooms.neighbors({ tenantId, userId, day, limit: ROOM_DOORS });
+    const near = await repo.rooms.neighbors({ tenantId, userId, day, limit: ROOM_LOOK });
     if (near.length === 0) return [];
     const ids = near.map((n) => n.userId);
     const [hidden, rows, accounts] = await Promise.all([repo.feed.hiddenAmong(ids), repo.accounts.cards(ids), Promise.all(ids.map((id) => repo.accounts.get(id)))]);
@@ -219,7 +220,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       const row = rows.get(n.userId);
       if (!row || hidden.has(n.userId) || minor.has(n.userId)) return [];
       return [{ kind: 'room', item: n.userId, known: true, card: { kind: 'room', owner: toCard({ ...row, displayName: null }), lit: n.lit } }];
-    });
+    }).slice(0, ROOM_DOORS);
   }
 
   /** Drops out now that carry a hint and that the reader has not claimed, the newest first. */
