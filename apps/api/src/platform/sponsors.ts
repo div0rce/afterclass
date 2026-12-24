@@ -453,7 +453,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (!reason) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say why: { reason }.');
       const row = await repo.sponsors.getInvoice(param(request, 'id'));
       if (!row || !mayAct(account, row)) return fail(reply, request, 404, 'NOT_FOUND', 'No invoice by that id here.');
-      if (row.status !== 'creating' && row.status !== 'open') return fail(reply, request, 409, 'CONFLICT', row.status === 'paid' ? 'It is paid. A refund is made in Stripe.' : 'It is already void.');
+      if (row.status !== 'creating' && row.status !== 'open' && row.status !== 'uncollectible') return fail(reply, request, 409, 'CONFLICT', row.status === 'paid' ? 'It is paid. A refund is made in Stripe.' : 'It is already void.');
       // Stripe first: an invoice the shop can still pay is never left behind a row that says void.
       if (row.stripeInvoiceId) {
         const stripe = platform.payments?.stripe;

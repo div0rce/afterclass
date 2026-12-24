@@ -1,0 +1,295 @@
+// @quad/db — the room (docs/ROOM.md): a player's room, what stands in it, who has been in, the marks
+// they left, and the loans that grew it. Where a piece may stand is @quad/core `room`'s rule; it is
+// applied here inside the transaction that writes, so two moves at once cannot share a tile.
+import { room as rules, type art } from '@quad/core';
+import { applyLedgerRaw, grantItem, lockWallets } from './economy.js';
+import type { Conn, Db, Tx } from './shared.js';
+
+export interface RoomRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly term: string;
+  readonly entry: string;
+  readonly floorItemId: string | null;
+  readonly wallpaperItemId: string | null;
+}
+
+/** Something a player owns that a room can use, with how it came to them. */
+export interface RoomHolding {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly rarity: string;
+  readonly art: unknown;
+  readonly acquiredAt: Date;
+  readonly source: string;
+  readonly refId: string | null;
+}
+
+export interface RoomStanding extends RoomHolding {
+  readonly surface: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface RoomLoanRow {
+  readonly id: string;
+  readonly expansion: string;
+  readonly amount: number;
+  readonly paid: number;
+  readonly paidAt: Date | null;
+}
+
+export interface StarterSet {
+  /** Items every new room is given. */
+  readonly grant: readonly string[];
+  /** Where some of them already stand. */
+  readonly place: ReadonlyArray<{ readonly itemId: string; readonly surface: string; readonly x: number; readonly y: number }>;
+  readonly floorItemId?: string;
+  readonly wallpaperItemId?: string;
+}
+
+const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true } as const;
+const ITEM = { id: true, kind: true, name: true, rarity: true, art: true, status: true } as const;
+const LOAN = { id: true, expansion: true, amount: true, paid: true, paidAt: true } as const;
+/** The kinds a room reads from an inventory: its own, and collectibles for the corkboard. */
+const USED: readonly string[] = ['furniture', 'wall', 'floor', 'wallpaper', 'collectible'];
+
+const lock = (tx: Tx, userId: string): Promise<number> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`room:${userId}`}))`;
+
+/** The layout a player's loans have bought. An expansion is theirs from the moment the loan is taken. */
+export function layoutOf(loans: readonly { readonly expansion: string }[]): rules.Layout {
+  return { loft: loans.some((l) => l.expansion === 'loft'), nook: loans.some((l) => l.expansion === 'nook') };
+}
+
+async function standingIn(conn: Conn, roomId: string): Promise<RoomStanding[]> {
+  const rows = await conn.roomPlacement.findMany({
+    where: { roomId, owned: { item: { status: { not: 'removed' } } } },
+    orderBy: [{ placedAt: 'asc' }, { itemId: 'asc' }],
+    select: { surface: true, x: true, y: true, owned: { select: { acquiredAt: true, source: true, refId: true, item: { select: ITEM } } } },
+  });
+  return rows.map((r) => ({
+    id: r.owned.item.id, kind: r.owned.item.kind, name: r.owned.item.name, rarity: r.owned.item.rarity, art: r.owned.item.art,
+    acquiredAt: r.owned.acquiredAt, source: r.owned.source, refId: r.owned.refId, surface: r.surface, x: r.x, y: r.y,
+  }));
+}
+
+const asStanding = (rows: readonly RoomStanding[]): rules.Standing[] =>
+  rows.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) }));
+
+/**
+ * Pay an open loan from tickets just earned by playing (docs/ROOM.md §6). Called by the ledger, inside
+ * its transaction and under its wallet lock, right after it wrote an entry of one of the play kinds.
+ * Returns what was taken: zero with no open loan.
+ */
+export async function payLoan(tx: Tx, input: { userId: string; earned: number; key: string; now: Date }): Promise<number> {
+  const loan = await tx.roomLoan.findFirst({ where: { userId: input.userId, paidAt: null }, orderBy: { takenAt: 'asc' }, select: LOAN });
+  if (!loan) return 0;
+  const pay = rules.loanPayment(input.earned, loan.amount - loan.paid);
+  if (pay === 0) return 0;
+  await applyLedgerRaw(tx, { userId: input.userId, delta: -pay, kind: rules.LOAN_KIND, idempotencyKey: `loan:${input.key}`, refType: 'room', refId: loan.id, memo: loan.expansion === 'loft' ? 'Loft loan' : 'Desk nook loan' }, input.now);
+  const paid = loan.paid + pay;
+  await tx.roomLoan.update({ where: { id: loan.id }, data: { paid, ...(paid >= loan.amount ? { paidAt: input.now } : {}) } });
+  return pay;
+}
+
+export function rooms(db: Db) {
+  /** The room a player lives in: their newest. Null before they have opened one. */
+  const current = (userId: string): Promise<RoomRow | null> => db.room.findFirst({ where: { userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: ROOM });
+
+  /**
+   * The player's room, made on the first call: a room for `term`, the starter set in their inventory
+   * and part of it already standing. A player who has a room gets it back unchanged.
+   */
+  async function open(input: { userId: string; tenantId: string; term: string; starter: StarterSet }): Promise<{ room: RoomRow; created: boolean }> {
+    const had = await current(input.userId);
+    if (had) return { room: had, created: false };
+    return db.$transaction(async (tx) => {
+      await lock(tx, input.userId);
+      const again = await tx.room.findFirst({ where: { userId: input.userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: ROOM });
+      if (again) return { room: again, created: false };
+      for (const itemId of input.starter.grant) await grantItem(tx, input.userId, itemId, 'grant', 'room:starter');
+      const room = await tx.room.create({
+        data: { userId: input.userId, tenantId: input.tenantId, term: input.term, floorItemId: input.starter.floorItemId ?? null, wallpaperItemId: input.starter.wallpaperItemId ?? null },
+        select: ROOM,
+      });
+      await tx.roomPlacement.createMany({ data: input.starter.place.map((p) => ({ ...p, roomId: room.id, userId: input.userId })) });
+      return { room, created: true };
+    });
+  }
+
+  const standing = (roomId: string): Promise<RoomStanding[]> => standingIn(db, roomId);
+
+  /** Everything a player owns that a room can use, newest first. */
+  async function holdings(userId: string): Promise<RoomHolding[]> {
+    const rows = await db.inventoryItem.findMany({
+      where: { userId, item: { kind: { in: [...USED] }, status: { not: 'removed' } } },
+      orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],
+      select: { acquiredAt: true, source: true, refId: true, item: { select: ITEM } },
+    });
+    return rows.map((r) => ({ id: r.item.id, kind: r.item.kind, name: r.item.name, rarity: r.item.rarity, art: r.item.art, acquiredAt: r.acquiredAt, source: r.source, refId: r.refId }));
+  }
+
+  /** The art of floors and wallpapers a player owns, by item id: a room lays only what its owner still has. */
+  async function laid(userId: string, itemIds: readonly string[]): Promise<Map<string, { kind: string; art: unknown }>> {
+    if (itemIds.length === 0) return new Map();
+    const rows = await db.inventoryItem.findMany({ where: { userId, itemId: { in: [...itemIds] }, item: { status: { not: 'removed' } } }, select: { item: { select: { id: true, kind: true, art: true } } } });
+    return new Map(rows.map((r) => [r.item.id, { kind: r.item.kind, art: r.item.art }]));
+  }
+
+  /**
+   * Stand a piece at a spot, or move it there. The piece must be the player's, not listed on the
+   * market, and the spot free under the room's rule; `auto` takes the first free spot instead.
+   */
+  async function place(input: { roomId: string; userId: string; itemId: string; spot: rules.Spot | 'auto' }): Promise<{ kind: 'ok'; spot: rules.Spot; moved: boolean } | { kind: 'not_owned' | 'listed' | 'full' | rules.SpotProblem }> {
+    return db.$transaction(async (tx) => {
+      await lock(tx, input.userId);
+      // A listing takes the item row for update before it removes the placement (market.ts), so holding
+      // it shared here means a listing and a placement of the same piece cannot pass each other.
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${input.itemId} FOR SHARE`;
+      const owned = await tx.inventoryItem.findUnique({ where: { userId_itemId: { userId: input.userId, itemId: input.itemId } }, select: { item: { select: ITEM } } });
+      if (!owned || owned.item.status === 'removed') return { kind: 'not_owned' as const };
+      if ((await tx.marketListing.count({ where: { sellerId: input.userId, itemId: input.itemId, status: { in: ['open', 'frozen'] } } })) > 0) return { kind: 'listed' as const };
+      const layout = layoutOf(await tx.roomLoan.findMany({ where: { userId: input.userId }, select: { expansion: true } }));
+      const all = await standingIn(tx, input.roomId);
+      const others = asStanding(all.filter((s) => s.id !== input.itemId));
+      const piece = { kind: owned.item.kind as art.ItemKind, ...rules.footprint(owned.item.art as unknown as art.ItemArt) };
+      const spot = input.spot === 'auto' ? rules.firstFree(layout, others, piece) : input.spot;
+      if (!spot) return { kind: rules.surfacesFor(piece.kind).length === 0 ? ('kind' as const) : ('full' as const) };
+      const problem = rules.spotProblem(layout, others, piece, spot);
+      if (problem) return { kind: problem };
+      const key = { roomId_itemId: { roomId: input.roomId, itemId: input.itemId } };
+      const moved = all.some((s) => s.id === input.itemId);
+      await tx.roomPlacement.upsert({ where: key, create: { roomId: input.roomId, itemId: input.itemId, userId: input.userId, ...spot }, update: { ...spot } });
+      return { kind: 'ok' as const, spot, moved };
+    });
+  }
+
+  /** Take a piece out of the room, back to the locker. False when it was not standing there. */
+  async function putAway(roomId: string, itemId: string): Promise<boolean> {
+    return (await db.roomPlacement.deleteMany({ where: { roomId, itemId } })).count === 1;
+  }
+
+  /** Empty the room. Returns how many pieces went back to the locker. */
+  async function clear(roomId: string): Promise<number> {
+    return (await db.roomPlacement.deleteMany({ where: { roomId } })).count;
+  }
+
+  /** Lay a floor or hang a wallpaper the player owns, or go back to the bare one with null. */
+  async function lay(input: { roomId: string; userId: string; kind: 'floor' | 'wallpaper'; itemId: string | null }): Promise<'ok' | 'not_owned'> {
+    if (input.itemId !== null) {
+      const owned = await db.inventoryItem.findUnique({ where: { userId_itemId: { userId: input.userId, itemId: input.itemId } }, select: { item: { select: { kind: true, status: true } } } });
+      if (!owned || owned.item.status === 'removed' || owned.item.kind !== input.kind) return 'not_owned';
+    }
+    await db.room.update({ where: { id: input.roomId }, data: input.kind === 'floor' ? { floorItemId: input.itemId } : { wallpaperItemId: input.itemId } });
+    return 'ok';
+  }
+
+  const setEntry = (roomId: string, entry: string): Promise<unknown> => db.room.update({ where: { id: roomId }, data: { entry } });
+
+  const loans = (userId: string): Promise<RoomLoanRow[]> => db.roomLoan.findMany({ where: { userId }, orderBy: { takenAt: 'asc' }, select: LOAN });
+
+  /**
+   * Take the loan for an expansion: the room has it from now. One loan is open at a time, and each
+   * expansion is taken once. Nothing is charged here; play pays it down (`payLoan`).
+   */
+  async function takeLoan(input: { userId: string; expansion: string; amount: number; now: Date }): Promise<'ok' | 'have' | 'open'> {
+    return db.$transaction(async (tx) => {
+      await lockWallets(tx, [input.userId]);
+      const mine = await tx.roomLoan.findMany({ where: { userId: input.userId }, select: LOAN });
+      if (mine.some((l) => l.expansion === input.expansion)) return 'have';
+      if (mine.some((l) => l.paidAt === null)) return 'open';
+      await tx.roomLoan.create({ data: { userId: input.userId, expansion: input.expansion, amount: input.amount, takenAt: input.now } });
+      return 'ok';
+    });
+  }
+
+  /** Note that a visitor came in. Returns when they were last in before this, or null on their first time. */
+  async function visit(input: { roomId: string; visitorUserId: string; now: Date }): Promise<Date | null> {
+    return db.$transaction(async (tx) => {
+      const made = await tx.roomVisit.createMany({ data: [{ roomId: input.roomId, visitorUserId: input.visitorUserId, firstAt: input.now, lastAt: input.now }], skipDuplicates: true });
+      if (made.count === 1) return null;
+      const key = { roomId_visitorUserId: { roomId: input.roomId, visitorUserId: input.visitorUserId } };
+      // The row is held while its last time is read and moved on, so two arrivals at once see each
+      // other: the second reads the first's time, and the day's visit is counted once.
+      const [before] = await tx.$queryRaw<{ last_at: Date }[]>`SELECT last_at FROM room_visits WHERE room_id = ${input.roomId} AND visitor_user_id = ${input.visitorUserId} FOR UPDATE`;
+      await tx.roomVisit.update({ where: key, data: { lastAt: input.now, visits: { increment: 1 } } });
+      return before?.last_at ?? null;
+    });
+  }
+
+  /** Who has been in, newest first. */
+  const visitors = (roomId: string, limit: number): Promise<{ visitorUserId: string; lastAt: Date }[]> =>
+    db.roomVisit.findMany({ where: { roomId }, orderBy: [{ lastAt: 'desc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, lastAt: true } });
+
+  /**
+   * The friends whose doors are open to `userId`: accepted friends, no block either way, who have a
+   * room that is not shut to everyone. `lit` is whether they played on `day`, and is never true for
+   * a player who asked not to be named in the feed. Those who played come first.
+   */
+  async function neighbors(input: { tenantId: string; userId: string; day: string; limit: number }): Promise<{ userId: string; lit: boolean }[]> {
+    const { tenantId, userId } = input;
+    const pairs = await db.friendship.findMany({
+      where: { tenantId, status: 'accepted', OR: [{ requesterUserId: userId }, { addresseeUserId: userId }] },
+      select: { requesterUserId: true, addresseeUserId: true },
+    });
+    const friends = [...new Set(pairs.map((r) => (r.requesterUserId === userId ? r.addresseeUserId : r.requesterUserId)))];
+    if (friends.length === 0) return [];
+    const [blocks, homes, played, quiet] = await Promise.all([
+      db.block.findMany({ where: { OR: [{ blockerUserId: userId, blockedUserId: { in: friends } }, { blockedUserId: userId, blockerUserId: { in: friends } }] }, select: { blockerUserId: true, blockedUserId: true } }),
+      db.room.findMany({ where: { userId: { in: friends }, tenantId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { userId: true, entry: true } }),
+      db.streak.findMany({ where: { userId: { in: friends }, lastDay: new Date(`${input.day}T00:00:00.000Z`) }, select: { userId: true } }),
+      db.feedPref.findMany({ where: { userId: { in: friends }, hidden: true }, select: { userId: true } }),
+    ]);
+    const blocked = new Set(blocks.flatMap((b) => [b.blockerUserId, b.blockedUserId]));
+    const lit = new Set(played.map((p) => p.userId));
+    for (const q of quiet) lit.delete(q.userId);
+    const entry = new Map<string, string>();
+    for (const home of homes) if (!entry.has(home.userId)) entry.set(home.userId, home.entry); // the newest room is the one they live in
+    return friends
+      .filter((id) => !blocked.has(id) && entry.has(id) && entry.get(id) !== 'nobody')
+      .map((id) => ({ userId: id, lit: lit.has(id) }))
+      .sort((a, b) => Number(b.lit) - Number(a.lit) || (a.userId < b.userId ? -1 : 1))
+      .slice(0, input.limit);
+  }
+
+  /** Leave a stamp: one per visitor and room, for good. False when they had already left one. */
+  async function stamp(input: { roomId: string; visitorUserId: string; stamp: string; now: Date }): Promise<boolean> {
+    return (await db.roomStamp.createMany({ data: [{ roomId: input.roomId, visitorUserId: input.visitorUserId, stamp: input.stamp, at: input.now }], skipDuplicates: true })).count === 1;
+  }
+
+  /** The stamps on a room, oldest first: the wall fills in the order people came. */
+  const stamps = (roomId: string, limit: number): Promise<{ visitorUserId: string; stamp: string; at: Date }[]> =>
+    db.roomStamp.findMany({ where: { roomId }, orderBy: [{ at: 'asc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, stamp: true, at: true } });
+
+  /** The stamps left on a room inside a window, newest first, and how many there were in all. `except` are visitors left out of both, as load-test accounts and accounts no longer active always are. */
+  async function stampsSince(roomId: string, since: Date, until: Date, limit: number, except: readonly string[] = []): Promise<{ count: number; rows: { visitorUserId: string; stamp: string; at: Date }[] }> {
+    const where = { roomId, at: { gt: since, lte: until }, visitor: { isSynthetic: false, status: 'active' }, ...(except.length > 0 ? { visitorUserId: { notIn: [...except] } } : {}) };
+    const [count, rows] = await Promise.all([
+      db.roomStamp.count({ where }),
+      db.roomStamp.findMany({ where, orderBy: [{ at: 'desc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, stamp: true, at: true } }),
+    ]);
+    return { count, rows };
+  }
+
+  /** The stamp one visitor left on a room, or null. Asked apart from the wall, which shows only so many. */
+  const stampBy = async (roomId: string, visitorUserId: string): Promise<string | null> =>
+    (await db.roomStamp.findUnique({ where: { roomId_visitorUserId: { roomId, visitorUserId } }, select: { stamp: true } }))?.stamp ?? null;
+
+  /** The owner takes a visitor's stamp down. False when there was none. */
+  async function removeStamp(roomId: string, visitorUserId: string): Promise<boolean> {
+    return (await db.roomStamp.deleteMany({ where: { roomId, visitorUserId } })).count === 1;
+  }
+
+  /** The name and place of drops, by id: where a dated item came from. */
+  async function dropsNamed(ids: readonly string[]): Promise<Map<string, { name: string; place: string }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await db.drop.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true, place: true } });
+    return new Map(rows.map((r) => [r.id, { name: r.name, place: r.place }]));
+  }
+
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampsSince, stampBy, removeStamp, dropsNamed };
+}
+
+export type RoomsRepository = ReturnType<typeof rooms>;

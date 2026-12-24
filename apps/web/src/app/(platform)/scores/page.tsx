@@ -13,7 +13,7 @@ import { Avatar, ItemArt, Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, SignInLink } from '@/platform/ui';
 
-const SCOPES: Readonly<Record<platform.ScoreScope, string>> = { university: 'Everyone', friends: 'Friends', guild: 'My guild' };
+const SCOPES: Readonly<Record<platform.ScoreScope, string>> = { university: 'Everyone', friends: 'Friends', guild: 'My crew' };
 const PERIODS: Readonly<Record<platform.ScorePeriod, string>> = { week: 'This week', season: 'This season', all: 'All time' };
 const NOBODY: Readonly<Record<platform.ScorePeriod, string>> = {
   week: 'Nobody has scored this week yet',
@@ -26,7 +26,7 @@ const HOW: Readonly<Record<string, string>> = {
   'quad.standing': 'Place a pixel and keep it standing',
   points: 'Unlock an achievement',
   invites: 'Invite a friend',
-  guilds: 'Play with your guild',
+  guilds: 'Play with your crew',
 };
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -197,14 +197,14 @@ function Board(): ReactElement {
       <Section title={board.game ? `${board.game.name}: ${board.name.toLowerCase()}` : board.name}>
         {needsAccount ? (
           <Empty icon="person" title="Sign in to see this board" action={<SignInLink />}>
-            Friends, guild and account boards need to know who you are.
+            Friends, crew and account boards need to know who you are.
           </Empty>
         ) : player === null && !campus ? (
           <Empty icon="trophy" title="Pick a university">
             Every board belongs to one campus.
           </Empty>
         ) : noGuild ? (
-          <Empty icon="banner" title="You are not in a guild yet" action={<Link className="ac-btn" href="/guilds">Find a guild</Link>}>
+          <Empty icon="banner" title="You are not in a crew yet" action={<Link className="ac-btn" href="/guilds">Find a crew</Link>}>
             Join one to see how you rank inside it.
           </Empty>
         ) : (
@@ -244,7 +244,7 @@ function Board(): ReactElement {
               </button>
             ) : null}
             {you && !rows.some(isYou) ? (
-              <div className="ac-row sc-row ac-row--you sc-you" role="group" aria-label={board.kind === 'guilds' ? 'Your guild' : 'Your rank'}>
+              <div className="ac-row sc-row ac-row--you sc-you" role="group" aria-label={board.kind === 'guilds' ? 'Your crew' : 'Your rank'}>
                 <Ranked row={you} unit={unit} />
               </div>
             ) : null}

@@ -29,8 +29,8 @@ describe('the staff desk', () => {
   it('has a room to look up any guild by its address', () => {
     role = 'moderator';
     const html = renderToStaticMarkup(<DeskSection />);
-    expect(html).toContain('Guild address');
-    expect(html).toContain('Suspended guilds show here too');
+    expect(html).toContain('Crew address');
+    expect(html).toContain('Suspended crews show here too');
   });
 });
 

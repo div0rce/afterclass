@@ -176,3 +176,116 @@
     print-color-adjust: exact;
   }
 }
+
+/* ---- A tag, a rotating code, and seasons ----------------------------------------------------------- */
+
+.dd-tag {
+  --sticker: #f7f4ea;
+}
+
+/* A tag's counter runs to eight digits, so nothing on the card may be wider than the card. */
+.dd-tag > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dd-tag-taps {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+}
+
+.dd-tag-taps strong {
+  display: block;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.dd-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.dd-check input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.dd-seasons {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.dd-seasons li {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.dd-seasons li[data-state='ended'] {
+  opacity: 0.6;
+}
+
+.dd-season-name {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+/* The screen a staff phone holds up: nothing on it but the code, as large as the phone allows. */
+.dd-rotating {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+}
+
+/* Laid out only while open, so a closed dialog stays hidden. */
+.dd-rotating[open] {
+  display: grid;
+  gap: 16px;
+  place-content: center;
+  justify-items: center;
+  padding: 24px;
+  background: #fff;
+  color: #0b0d1c;
+  text-align: center;
+}
+
+.dd-rotating-name {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.dd-rotating-code {
+  width: min(80vw, 60vh, 480px);
+  aspect-ratio: 1;
+}
+
+.dd-rotating-left {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}

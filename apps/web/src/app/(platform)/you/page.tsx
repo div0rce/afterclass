@@ -1,7 +1,7 @@
 'use client';
 
 // You: the one page that holds everything that is yours, and every room the tab bar has no space
-// for. The You tab and your avatar both open it, so nothing on Afterclass is behind a menu. Visitors
+// for. Your avatar in the bar opens it, so nothing on Afterclass is behind a menu. Visitors
 // get the same map with a way in; rooms that need an account ask for one when opened.
 import type { ReactElement } from 'react';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import { api } from '@/platform/api';
 import { Avatar, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
 import { ROOMS, type RoomKey } from '@/platform/rooms';
+import { leaveHere } from '@/platform/app-install';
 import { MyCoupons } from '@/platform/sponsor-line';
 import { StreakCard } from '@/platform/streak';
 import { Section, SignInLink, roomStyle } from '@/platform/ui';
@@ -93,6 +94,7 @@ export default function YouPage(): ReactElement | null {
   if (player === undefined) return null;
 
   async function signOut(): Promise<void> {
+    await leaveHere();
     await api('POST', '/api/v1/auth/signout');
     await refresh();
     router.push('/');

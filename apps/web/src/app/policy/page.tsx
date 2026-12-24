@@ -24,7 +24,7 @@ export default async function PolicyPage(): Promise<React.ReactElement> {
       <p>
         What is allowed in anything you make or write on Afterclass and its games, what is prohibited, and how
         moderators respond — proportionately and accountably. It covers pixels on Quad&apos;s canvas; handles,
-        display names and bios; guild names, tags and descriptions; Workshop drawings, names and descriptions;
+        display names and bios; crew names, tags and descriptions; Workshop drawings, names and descriptions;
         and report notes. This is the platform baseline; a school may add stricter rules but never weaken these
         prohibitions. Viewing is public; making anything requires an eligible, signed-in account, so everything
         is attributable.
@@ -46,7 +46,7 @@ export default async function PolicyPage(): Promise<React.ReactElement> {
       <h2>How moderators respond</h2>
       <p>Choose the least severe action that addresses the violation. Every action is recorded in the audit log (actor, action, target, reason, time) — nothing is silent.</p>
       <p><strong>On content:</strong> revert a placement (pixel rollback) or a region (region rollback). Reverted content is removed from public history.</p>
-      <p><strong>Elsewhere on Afterclass:</strong> staff can also take down or hide Workshop items and refund buyers, suspend, restore or disband guilds, remove a player from scoreboards, and grant or remove tickets.</p>
+      <p><strong>Elsewhere on Afterclass:</strong> staff can also take down or hide Workshop items and refund buyers, suspend, restore or disband crews, remove a player from scoreboards, and grant or remove tickets.</p>
       <p><strong>On member conduct (escalating):</strong></p>
       <ol>
         <li>Resolve or dismiss a report (triage; dismiss non-violations).</li>
