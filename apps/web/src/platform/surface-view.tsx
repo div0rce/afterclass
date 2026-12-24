@@ -5,6 +5,10 @@
 // who looked. With no `id` it follows the page: one count each time the path lands on another page
 // (the root layout mounts it once for every page). With an `id` it counts that card once per mount.
 // A count that fails is dropped; it is never the visitor's problem.
+//
+// Following the page, it also says how long the page was in front (docs/ANALYTICS.md §13.9,
+// ADR-0032): when the tab is hidden or the path moves on, it sends the surface and the milliseconds
+// it was visible. The API adds that to a signed-in player's visit and ignores everyone else's.
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { platform } from '@quad/core';
@@ -18,5 +22,30 @@ export function SurfaceView({ id }: { readonly id?: platform.ViewSurface }): nul
   useEffect(() => {
     if (surface) void api('POST', '/api/v1/views', { surface });
   }, [surface, shown]);
+  useEffect(() => {
+    if (id || !surface) return undefined;
+    let since = document.visibilityState === 'visible' ? Date.now() : 0;
+    // `keepalive` lets the report finish when the tab is closing.
+    const tell = (): void => {
+      if (!since) return;
+      const ms = Date.now() - since;
+      since = 0;
+      if (ms < 1000) return;
+      void fetch('/api/v1/views/left', {
+        method: 'POST', credentials: 'include', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ surface, ms }),
+      }).catch(() => undefined);
+    };
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') since = Date.now();
+      else tell();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', tell);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', tell);
+      tell();
+    };
+  }, [id, surface, shown]);
   return null;
 }
