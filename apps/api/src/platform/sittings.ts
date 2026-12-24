@@ -44,6 +44,7 @@ export function createSittings(deps: { readonly repo: Pick<PlatformRepository, '
   let waiting: NewSitting[] = [];
   let dropped = 0;
   let purgedAt = 0;
+  let told = 0;
 
   const keep = (userId: string, tenantId: string, closed: contracts.ClosedSitting): void => {
     if (waiting.length >= MAX_WAITING) dropped += 1;
@@ -92,6 +93,11 @@ export function createSittings(deps: { readonly repo: Pick<PlatformRepository, '
       keep(userId, held.tenantId, contracts.closeSitting(held.sitting));
     }
     await store();
+    // Past a cap, sittings are dropped; say so once per pass in which the count grew.
+    if (dropped > told) {
+      deps.warn('sittings dropped at the cap', new Error(`${dropped - told} dropped since the last pass, ${dropped} in all`));
+      told = dropped;
+    }
     if (at - purgedAt >= PURGE_EVERY_MS) {
       purgedAt = at;
       await deps.repo.sittings.sweep(new Date(at - contracts.SITTING_KEEP_DAYS * DAY_MS));

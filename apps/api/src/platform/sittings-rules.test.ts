@@ -138,4 +138,12 @@ describe('the report', () => {
     expect(report.activeSeconds).toBeNull();
     expect(report.surfaces).toEqual([]);
   });
+
+  it('keeps the newer page as the last one when the old page reports its time late', () => {
+    const a = advanceSitting(null, { kind: 'view', surface: 'feed' }, 0).open;
+    const b = advanceSitting(a, { kind: 'view', surface: 'daily' }, 5000).open;
+    const c = advanceSitting(b, { kind: 'left', surface: 'feed', ms: 5000 }, 5100).open;
+    expect(c?.lastSurface).toBe('daily');
+    expect(c?.activeMs).toBe(5000);
+  });
 });

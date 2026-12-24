@@ -131,9 +131,11 @@ export function advanceSitting(open: OpenSitting | null, signal: SittingSignal, 
     };
     return { open: fresh, closed };
   }
-  const base = { ...current, lastAt: Math.max(current.lastAt, at), lastSurface: signal.surface };
-  if (signal.kind === 'view') return { open: { ...base, views: current.views + 1, reached: withSurface(current.reached, signal.surface) }, closed };
-  if (signal.kind === 'did') return { open: { ...base, did: current.did + 1, didOn: withSurface(current.didOn, signal.surface), lastDid: signal.did }, closed };
+  const base = { ...current, lastAt: Math.max(current.lastAt, at) };
+  if (signal.kind === 'view') return { open: { ...base, lastSurface: signal.surface, views: current.views + 1, reached: withSurface(current.reached, signal.surface) }, closed };
+  if (signal.kind === 'did') return { open: { ...base, lastSurface: signal.surface, did: current.did + 1, didOn: withSurface(current.didOn, signal.surface), lastDid: signal.did }, closed };
+  // A page that was left adds its time and nothing else: its report can arrive after the next page's
+  // view, and must not become the last page again.
   // Time in front is the page's word, so it is held to what the clock allows: never more than the
   // time since the last report that was counted, and never negative.
   const room = Math.max(0, at - current.countedUntil);
