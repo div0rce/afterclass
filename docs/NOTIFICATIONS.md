@@ -324,9 +324,11 @@ one leaves less room in the segment and more texts are refused as `too_long`.
 ## 11. Adding a channel (native push)
 
 The service decides *whether* to tell a player something; a channel is only *how*. `transport.ts`
-names two channels, `sms` and `push`, and `push` has no sender yet, so it can never be picked.
+names two channels, `sms` and `push`, and `push` has no sender there, so it can never be picked.
 
-To add push:
+Push to an installed Afterclass exists, and is deliberately not a channel of this service: it has
+its own storage, its own switch and one message (§14). The steps below are what it would take to
+send *texts'* kinds over push as well, which nothing does today:
 
 1. Store device tokens per player (a new table) with their own on/off record, the way
    `text_preferences` and `text_consents` do for texts.
@@ -489,3 +491,129 @@ is unticked by default: nobody else gets anything, in the inbox or by email. Loa
   inside winter break; the one-click unsubscribe withdraws the opt-in.
 - `apps/api/src/platform/releases.test.ts`: a release pinned inside a break is not fresh even when the
   pass runs after the break ends.
+
+## 14. Push to an installed app
+
+A player who added Afterclass to their Home Screen can be told one thing: how yesterday's daily
+game settled, at the time of day they played it. Code: `packages/core/src/push/` (rules and words), `apps/api/src/platform/push/`
+(`service.ts`, `transport.ts`, `routes.ts`), `packages/db/src/platform/push.ts`, and in the web app
+`src/platform/app.tsx`, `app-install.ts` and `public/sw.js` (`FRONTEND.md` §9g).
+
+### The rules
+
+- **One push a day at most.** `notify` takes the player's row in `push_sends` (primary key: player
+  and campus day) before anything leaves. A second caller on the same day, or a second pass at the
+  same moment, finds the row taken and sends nothing. The cap is the database's, not a counter read
+  and then written.
+- **One kind.** `daily.settled`: "Jan 5: 412" and "Your score settled. Top 12% at Rutgers. Today's
+  is open.", the same score, rank and field the result page shows (`DAILY.md` §3). The player's own
+  number leads. "Today's is open." is left out for a player who has already started today's game, and for
+  everyone when the prompt bank cannot fill today (`DAILY.md` §2: no game that day).
+  The words turn over three ways by the campus day (`settledMessage`), so no two days running read
+  the same; the numbers never change with the wording. It opens `/daily`. No other code calls
+  `notify`, and a new kind shares the same one-a-day row.
+- **At the player's own time.** The push leaves 23.5 hours after the player finished yesterday's
+  game (`sendAt`): the time of day they played, a little early. A day settles at midnight, so a
+  time before that waits for it.
+- **Quiet from 1 AM to 9 AM**, on the campus's clock. A time that falls in the first half of those
+  hours moves back to 12:50 AM; the rest moves on to 9 AM. A push that was missed before them (the
+  listener was down) waits for 9 AM too: nothing leaves in those hours.
+- **Turning it on is not answered with a push.** A player who turns it on after their time has
+  passed hears nothing that day and starts the next.
+- **Asked only after a first result.** The page offers the ask on a finished daily game, under the
+  score, with one line saying what it sends ("Tell me when my score settles.") and one saying how
+  often ("One a day at most."). The browser's own permission prompt opens only on that tap. The
+  server checks it again: `POST /api/v1/push` answers `409 not_yet` for an account that has never
+  finished a game.
+- **Off in one tap.** The switch under App in Settings turns push off on every device at once
+  (`DELETE /api/v1/push` deletes the account's subscriptions), then unsubscribes this browser. Off
+  is never refused, with or without keys configured: if the keys are taken away, an account that
+  had push on still sees its switch, on, and can turn it off.
+- **Each device asks for itself.** "On" is the account's. A second browser or phone is still
+  offered the key on a finished game, and Settings has "Turn on for this device too"; adding one
+  removes none of the others (five at most). Off takes every device, and the other browsers
+  still hold their own subscriptions: each asks the server whether it is still one of the
+  account's (`POST /api/v1/push/here`), drops its own when it is not, and is offered the key again.
+- **Signing out takes it along.** Signing out of a browser removes that browser's subscription
+  first (`POST /api/v1/push/leave`, then the browser's own unsubscribe); "sign out everywhere"
+  deletes them all on the server. A phone that changes hands shows the next person nothing of the
+  last one's. Ending one other device's session from Settings does not: that device's push stays
+  until it signs out itself, push is turned off, or everything is signed out.
+- **No old news.** Only the day that just ended is announced. A day settled late (after an outage)
+  sends nothing. A push waits 12 hours at the push service for a phone that is off, then is dropped.
+- **Who is skipped.** A load-test account, a game that was not counted, and a player with push off.
+- A push is never promotional, so LiveOps breaks do not hold it, and it is not part of the texts
+  holdout. It replaces no email and adds none.
+
+Why that time: the hour a player played is the best evidence there is of an hour they can play, and
+a fixed hour suits nobody in particular. The phone's own Focus and sleep settings still decide
+whether it makes a sound.
+
+### iPhone
+
+iOS delivers web push only to a site added to the Home Screen (16.4 and later), and only after a
+tap. In Safari the ask is therefore the install step: a drawn Share glyph and "Tap Share, then Add
+to Home Screen." Opened from the Home Screen, the same place shows the ask. A browser with no push
+at all shows nothing. The Home Screen app keeps its own sign-in, separate from Safari's, so a
+player signs in once more there.
+
+### Sending
+
+No SDK. `transport.ts` encrypts the message for the one browser (RFC 8291, `aes128gcm`), signs the
+request with the server's key pair (VAPID, RFC 8292) and posts it with `fetch`. `404` or `410` means
+the browser dropped the subscription, and its row is deleted. Any other failure is logged (the kind
+and how many devices, never an address or the words) and not retried: the day's row is already
+taken, so a retry could not send twice, and a late "your score settled" is worth less than none.
+
+Pushes never hold up money. The daily pass (every minute) settles and pays every campus first, then
+asks the database which players of the day that just ended have push on, have not had today's push
+and are due (`repo.push.untold`), and tells them eight at a time, each player's devices together.
+Nothing rides on the pass that settled the day: a pass that stops part-way, or a listener that was
+down at a player's time, is made up by the next one, while it is still the same campus day. A push
+service gets ten seconds to answer. A day's scores are read once for all of its players.
+
+A subscription's endpoint is an address the browser gives us, and the server posts to it, so it is
+checked when stored and again when sent (`endpointProblem`): `https`, no port, and a host that is
+one of the push services browsers use (Google's FCM, Apple, Mozilla, Windows). Anything else is
+`422`, and redirects are refused. This is the control that keeps the route from being used to make
+the server call an address of someone's choosing (`SECURITY.md` §15c).
+
+### Storage and retention
+
+| Table | Holds | Kept |
+| --- | --- | --- |
+| `push_subscriptions` | Per browser: the account, the endpoint and the two keys the browser made for it, when it was added and last sent to | Until push is turned off, that browser signs out, the browser drops it, or the account is deleted. Five per account; the oldest goes when a sixth is added |
+| `push_sends` | Per account and campus day: that the day's one push was taken, and its kind | 14 days, pruned at most once an hour by the daily pass whether or not a game is on. Deleted with the account |
+
+The words of a push are not stored. The push service carries them encrypted and cannot read them.
+
+### What is counted
+
+`daily_counters`, metric `app`, per campus day, no account on it (`ANALYTICS.md` §13.1):
+`installed`, `push_on`, `push_off`, `push_sent`.
+
+### Configuration
+
+| Key | Default | |
+| --- | --- | --- |
+| `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY` | unset | The pair `node scripts/push-keys.mjs` prints. The private one is a secret. Unset, or not a pair, means push is not available: nothing is asked, stored or sent |
+| `PUSH_CONTACT` | `mailto:AFTERCLASS_SUPPORT_EMAIL` | Who a push service can write to about our traffic: a `mailto:` or `https:` address. With neither set, push is not available |
+| `PUSH_DEV_LOG` | unset | `1` outside production: a throwaway key pair is made at start and pushes are printed to the API log instead of sent |
+
+Make the pair once and keep it: changing it silently ends every subscription made under the old one.
+
+### Tests
+
+- `apps/api/src/platform/push-rules.test.ts`: which endpoints and keys are accepted, the message's
+  words, the size of a payload.
+- `apps/api/src/platform/push/transport.test.ts`: a message decrypts with the browser's keys and
+  only them, the signed header's shape and expiry, `410` reads as gone, a bad key pair or contact
+  means no transport.
+- `apps/api/src/__tests__/platform-push.integration.test.ts`: refused before a first result, on and
+  off, one push per player for a settled day with the result page's own score and placing, none on a later pass and no second kind the same day, nothing for a day
+  settled late, a gone browser is forgotten, five devices at most, rows deleted with the account,
+  every score paid before the first push leaves, a refusal logged without an address, a kept
+  subscription shown and turned off without keys, and the prune running with no game on.
+- `apps/web/src/platform/app-install.test.ts`, `apps/web/src/app/manifest.test.ts`,
+  `scripts/e2e-platform.mjs` (the manifest and its icons answer, the worker registers under the
+  page policy, the ask appears only on a finished game, on and off in one tap each).

@@ -14,6 +14,10 @@ export const KIND_LABEL: Readonly<Record<art.ItemKind, string>> = {
   collectible: 'Collectible',
   emblem: 'Crew emblem',
   reticle: 'Quad reticle',
+  furniture: 'Furniture',
+  wall: 'Wall piece',
+  floor: 'Floor',
+  wallpaper: 'Wallpaper',
 };
 
 /** The kinds in the order shelves and the locker show them, named in the plural. */
@@ -25,6 +29,10 @@ export const KINDS: ReadonlyArray<{ readonly value: art.ItemKind; readonly label
   { value: 'reticle', label: 'Reticles' },
   { value: 'emblem', label: 'Emblems' },
   { value: 'collectible', label: 'Collectibles' },
+  { value: 'furniture', label: 'Furniture' },
+  { value: 'wall', label: 'Wall pieces' },
+  { value: 'floor', label: 'Floors' },
+  { value: 'wallpaper', label: 'Wallpaper' },
 ];
 
 /** Rarity is said in a word and echoed in a color, never color alone. Unknown words read as common. */

@@ -39,8 +39,11 @@ export interface GameSeed {
   /**
    * A daily game is played every day and is not part of the weekly lineup: it has no week, no release
    * slot and no cover on the landing page, and it is never "the current game" a guild's week scores.
+   *
+   * A staged game runs in the week staff open it for (The Hunt: when an admin makes its season), so
+   * it has no release slot of its own either.
    */
-  readonly cadence?: 'weekly' | 'daily';
+  readonly cadence?: 'weekly' | 'daily' | 'staged';
   /** When players are asked to come at once, in campus time. */
   readonly liveWindows?: readonly platform.LiveWindowRule[];
 }
@@ -59,10 +62,12 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Five days. Find them all.', week: 5, path: '/hunt' },
   // The daily game (docs/DAILY.md). Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'daily', slug: 'daily', name: 'CAMPUS RARITY', tagline: 'Say what nobody else will.', week: 0, cadence: 'daily', path: '/daily' },
+  // The Hunt (docs/DROPS.md §11): a Monday-to-Friday week of tags to find. Its week is the one staff open it for.
+  { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', path: '/hunt' },
 ];
 
-/** The weekly lineup: every game but the daily ones. */
-export const WEEKLY_GAMES: readonly GameSeed[] = GAMES.filter((g) => g.cadence !== 'daily');
+/** The weekly lineup: every game that has a release slot. */
+export const WEEKLY_GAMES: readonly GameSeed[] = GAMES.filter((g) => g.cadence === undefined || g.cadence === 'weekly');
 
 /**
  * Weeks of the lineup that bring a game back instead of opening a new one (ADR-0031). Which game
