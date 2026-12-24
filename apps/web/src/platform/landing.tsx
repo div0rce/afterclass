@@ -8,7 +8,7 @@ import './arcade.css';
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
-import { COVERS, ENCORE } from './covers';
+import { COVERS, ENCORE, LATER, type LaterGame } from './covers';
 import { DailyScene } from './daily-art';
 import { isEarlyAccess, type ComingWeek, type Lineup, type ScheduledGame } from './games';
 import { Countdown } from './landing-client';
@@ -92,6 +92,20 @@ function Week({ week, isNext, now }: { readonly week: ComingWeek; readonly isNex
   );
 }
 
+/** A game for later: its cover and its line. No day, no countdown, no link: nothing is promised. */
+function Later({ game }: { readonly game: LaterGame }) {
+  const { Art } = game;
+  return (
+    <li className="ac-game" style={{ '--game': game.color, '--game-ink': game.ink ?? '#fff' } as CSSProperties}>
+      <div className="ac-cover">
+        <Art />
+      </div>
+      <h3 className="ac-sr">{game.name}</h3>
+      <p className="ac-tagline">{game.tagline}</p>
+    </li>
+  );
+}
+
 /** A game whose week is over. It stays open to anyone who wants another go. */
 function PastGame({ game, now }: { readonly game: ScheduledGame; readonly now: number }) {
   const Art = COVERS[game.id]?.Art;
@@ -157,6 +171,17 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
             </section>
           ) : null}
           </div>
+
+        <section className="ar-later" aria-labelledby="ar-later-h">
+          <h2 id="ar-later-h" className="ar-h">
+            Later
+          </h2>
+          <ol className="ac-shelf ar-shelf">
+            {LATER.map((g) => (
+              <Later key={g.id} game={g} />
+            ))}
+          </ol>
+        </section>
 
         {past.length > 0 ? (
           <section className="ar-past" aria-labelledby="ar-past-h">

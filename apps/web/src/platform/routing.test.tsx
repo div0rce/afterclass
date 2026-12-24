@@ -119,9 +119,18 @@ describe('Landing', () => {
     // The Hunt is staged, so it is not in the weekly lineup: its registry entry names it in its planned week.
     expect(html).toContain(escaped(getGame('hunt')!.tagline));
     // Quad is the hero on its own canvas; RPS, the bracket, the re-run week and the hunt are ahead.
-    expect(html.match(/class="ac-art"/g)).toHaveLength(4);
+    const next = html.slice(html.indexOf('id="ar-next-h"'), html.indexOf('id="ar-later-h"'));
+    expect(next.match(/class="ac-art"/g)).toHaveLength(4);
     for (const date of ['Dec 7', 'Dec 14', 'Dec 21', 'Jan 25']) expect(html).toContain(`>${date}</time>`);
     expect(html).toContain('One of these comes back.');
+  });
+
+  it('lists the games for later by their covers, with no day, no countdown and no link', () => {
+    const html = render(WEEK1 + 3600_000);
+    const later = html.slice(html.indexOf('id="ar-later-h"'), html.indexOf('</main>'));
+    expect(later.match(/class="ac-art"/g)).toHaveLength(4);
+    for (const name of ['SIX DEGREES', 'OUTBREAK', 'HITMAN', 'THE BUTTON']) expect(later).toContain(`>${name}</h3>`);
+    expect(later).not.toMatch(/<time|<a |ac-when|ac-next/);
   });
 
   it('links only playable games, and lists nothing as played while the first week is still on', () => {

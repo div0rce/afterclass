@@ -79,6 +79,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
+  .ar-later .ar-shelf,
   .ar-past .ar-shelf {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     margin: 0 auto;
