@@ -511,7 +511,7 @@ describe('a friend\'s room in the feed', () => {
     expect((await rooms(ana)).map((c) => c.id)).toEqual(cards.map((c) => c.id));
   });
 
-  it('never puts a friend who is hidden, under 18 or behind a shut door on a card', async () => {
+  it('never puts a friend who is hidden, under 18, suspended or behind a shut door on a card', async () => {
     await mine(ana);
     await mine(ben);
     await befriend(world, ana, ben);
@@ -525,8 +525,17 @@ describe('a friend\'s room in the feed', () => {
     await prisma.user.update({ where: { id: ben.userId }, data: { minorSaidAt: null } });
 
     world.clock.now += 24 * 3600 * 1000;
+    await prisma.user.update({ where: { id: ben.userId }, data: { status: 'suspended' } });
+    expect(await rooms(ana)).toEqual([]);
+    await prisma.user.update({ where: { id: ben.userId }, data: { status: 'active' } });
+
+    world.clock.now += 24 * 3600 * 1000;
     await entry(ben, 'nobody');
     expect(await rooms(ana)).toEqual([]);
+
+    // With the door open again and nothing against them, the card is back: the checks above were not luck.
+    await entry(ben, 'friends');
+    expect(await rooms(ana)).toHaveLength(1);
   });
 });
 

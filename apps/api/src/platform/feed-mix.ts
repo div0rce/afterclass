@@ -28,9 +28,8 @@ import { BOARDS } from './scores.js';
 import { campusZone } from './streaks.js';
 
 const DAY_MS = 86_400_000;
-/** Friends' rooms read for the room card (the windows round a room, ROOM.md §2a), and how many of them may be cards. */
+/** Friends' rooms read for the room card: as many as the windows round a room (ROOM.md §2a). */
 const ROOM_LOOK = 24;
-const ROOM_DOORS = 6;
 /** The counter the Feb 15 read uses (docs/ANALYTICS.md §13.1): mix cards seen and done, per campus day. */
 export const MIX_METRIC = 'feed_mix';
 /** The board a board card reads: this week's pixels on Quad. */
@@ -207,20 +206,20 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
 
   /**
    * Friends' rooms the reader may walk into (`repo.rooms.neighbors`, ROOM.md §2a): those who played
-   * today first. A friend who asked not to be named in the feed, or who said they are under 18, is
-   * not put on a card. By handle only.
+   * today first. A friend the feed never names (§4) is not put on a card. By handle only. Every
+   * friend who may be on a card is sent on, so a slot filled earlier today is rebuilt whoever has
+   * played since.
    */
   async function doors(tenantId: string, userId: string, day: string): Promise<Source[]> {
     const near = await repo.rooms.neighbors({ tenantId, userId, day, limit: ROOM_LOOK });
     if (near.length === 0) return [];
     const ids = near.map((n) => n.userId);
-    const [hidden, rows, accounts] = await Promise.all([repo.feed.hiddenAmong(ids), repo.accounts.cards(ids), Promise.all(ids.map((id) => repo.accounts.get(id)))]);
-    const minor = new Set(ids.filter((_, i) => accounts[i]?.age === 'minor'));
+    const [hidden, gone, rows] = await Promise.all([repo.feed.hiddenAmong(ids), repo.feed.goneAmong(tenantId, ids), repo.accounts.cards(ids)]);
     return near.flatMap((n): Source[] => {
       const row = rows.get(n.userId);
-      if (!row || hidden.has(n.userId) || minor.has(n.userId)) return [];
+      if (!row || hidden.has(n.userId) || gone.has(n.userId)) return [];
       return [{ kind: 'room', item: n.userId, known: true, card: { kind: 'room', owner: toCard({ ...row, displayName: null }), lit: n.lit } }];
-    }).slice(0, ROOM_DOORS);
+    });
   }
 
   /** Drops out now that carry a hint and that the reader has not claimed, the newest first. */
