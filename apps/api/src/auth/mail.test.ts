@@ -37,6 +37,10 @@ describe('mail transports', () => {
     expect(payload?.text).toContain('https://quad-canvas-web-test.vercel.app/signin/confirm?token=tok+en%2F%3F');
     expect(payload?.html).toContain('href="https://quad-canvas-web-test.vercel.app/signin/confirm?token=tok+en%2F%3F"');
     expect(logs).toEqual(['verification email submitted for *@scarletmail.rutgers.edu (resend id email_123)']);
+    // Both pictures ride inside the email, named as the HTML names them.
+    const attached = (payload as { attachments?: Array<{ contentId: string; filename: string }> }).attachments ?? [];
+    expect(attached.map((a) => a.contentId).sort()).toEqual(['afterclass-shelf', 'afterclass-wordmark']);
+    for (const a of attached) expect(payload?.html).toContain(`src="cid:${a.contentId}"`);
   });
 
   it('leads with the code, and keeps the link below it, for a sign-in asked from a browser', async () => {

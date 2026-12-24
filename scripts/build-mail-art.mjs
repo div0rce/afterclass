@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { writeMailArt } from './mail-art-module.mjs';
 
 const REPO = new URL('..', import.meta.url).pathname;
 const OUT = join(REPO, 'apps/web/public/mail');
@@ -82,3 +83,4 @@ try {
 } finally {
   await browser.close();
 }
+writeMailArt();

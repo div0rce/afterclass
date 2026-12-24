@@ -1,6 +1,8 @@
 // apps/api — the one look every Afterclass email has: the wordmark and the game shelf on night navy,
 // then a card with the message and one button. Email clients ignore most CSS, so this is tables and
-// inline styles; the art is two PNGs the web app serves from public/mail (scripts/build-mail-art.mjs).
+// inline styles; the art is two PNGs (scripts/build-mail-art.mjs) that travel inside the email itself
+// (`cid:` images, attached by the transport from mail-art.ts), so they show wherever the site is: a
+// mail app cannot fetch a picture from a site behind a sign-in wall, a local one, or one that is down.
 // Every word a reader needs is live text, so the email still works with images blocked.
 
 export function escapeHtml(value: string): string {
@@ -11,7 +13,7 @@ export function escapeHtml(value: string): string {
 export type EmailPart = string | { readonly label: string; readonly href: string };
 
 export interface EmailContent {
-  /** The site the art and the footer link point at (`https://afterclass.lol`). */
+  /** The site the wordmark and the footer link point at (`https://afterclass.lol`). */
   readonly siteUrl: string;
   readonly subject: string;
   /** The line inbox lists show after the subject. */
@@ -40,15 +42,19 @@ const PAPER = '#f7f4ea';
 const DIM = '#a3a8c8';
 const TICKET = '#ffd635';
 const INK = '#0b0d1c';
-const DISPLAY = "'Dela Gothic One','Arial Black',Impact,Helvetica,Arial,sans-serif";
-const TEXT = 'Figtree,Helvetica,Arial,sans-serif';
+// Mail apps do not load the site's typefaces (Gmail loads none at all), so each stack names the
+// closest face a phone or a computer already has: wide and heavy for Dela Gothic One (Arial Black on
+// a computer, Avenir Next Heavy on an iPhone, Roboto Black on Android), never a condensed one.
+const DISPLAY = "'Dela Gothic One','Arial Black','Avenir Next','Helvetica Neue',Roboto,Helvetica,Arial,sans-serif";
+const TEXT = "Figtree,'Avenir Next','Helvetica Neue',Roboto,Helvetica,Arial,sans-serif";
 const MONO = "Menlo,Consolas,'Courier New',monospace";
 /** The canvas strip across the top: table cells, so it shows with images off too. */
 const STRIP = ['#2743ff', '#ff4d8f', '#a8ff24', '#0fa697', '#ffcc00', '#ffd635', '#3ddc84', '#51e9f4', '#ff4500', '#f7f4ea', '#2743ff', '#ff4d8f', '#a8ff24', '#0fa697', '#ffcc00', '#ff4500', '#51e9f4', '#f7f4ea', '#ffd635', '#3ddc84'];
 
 const AFFILIATION = 'Afterclass is a student project. It is not affiliated with Rutgers University.';
 
-const asset = (siteUrl: string, name: string): string => escapeHtml(new URL(`/mail/${name}`, siteUrl).toString());
+/** The content ids of the art, as `mail-art.ts` attaches it. */
+export const ART_IDS = { wordmark: 'afterclass-wordmark', shelf: 'afterclass-shelf' } as const;
 
 function part(p: EmailPart, color: string, size: number): string {
   const style = `margin:0 0 14px 0;font-family:${TEXT};font-size:${size}px;line-height:${Math.round(size * 1.5)}px;color:${color};`;
@@ -97,11 +103,11 @@ export function renderEmail(email: EmailContent): { readonly html: string; reado
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${STRIP.map((c) => `<td bgcolor="${c}" height="12" style="height:12px;background-color:${c};font-size:0;line-height:0;">&nbsp;</td>`).join('')}</tr></table>
   </td></tr>
   <tr><td class="ac-side" bgcolor="${NIGHT}" style="padding:36px 32px 0 56px;background-color:${NIGHT};">
-    <a href="${home}" style="text-decoration:none;"><img src="${asset(email.siteUrl, 'wordmark.png')}" width="400" height="53" alt="AFTERCLASS" style="display:block;width:100%;max-width:400px;height:auto;border:0;background-color:${NIGHT};color:${PAPER};font-family:${DISPLAY};font-size:40px;line-height:54px;font-weight:900;"></a>
+    <a href="${home}" style="text-decoration:none;"><img src="cid:${ART_IDS.wordmark}" width="400" height="53" alt="AFTERCLASS" style="display:block;width:100%;max-width:400px;height:auto;border:0;background-color:${NIGHT};color:${PAPER};font-family:${DISPLAY};font-size:40px;line-height:54px;font-weight:900;"></a>
   </td></tr>
   <tr><td class="ac-side" bgcolor="${NIGHT}" style="padding:10px 32px 0 56px;background-color:${NIGHT};font-family:${TEXT};font-size:17px;line-height:24px;font-weight:700;color:${PAPER};">New game every week.</td></tr>
   <tr><td bgcolor="${NIGHT}" style="padding:10px 0 0 0;background-color:${NIGHT};font-size:0;line-height:0;">
-    <img src="${asset(email.siteUrl, 'shelf.png')}" width="600" height="230" alt="Afterclass games: RPS, The Bracket and The Hunt" style="display:block;width:100%;max-width:600px;height:auto;border:0;background-color:${NIGHT};color:${DIM};font-family:${TEXT};font-size:14px;line-height:20px;">
+    <img src="cid:${ART_IDS.shelf}" width="600" height="230" alt="Afterclass games: RPS, The Bracket and The Hunt" style="display:block;width:100%;max-width:600px;height:auto;border:0;background-color:${NIGHT};color:${DIM};font-family:${TEXT};font-size:14px;line-height:20px;">
   </td></tr>
   <tr><td class="ac-gut" bgcolor="${NIGHT}" style="padding:8px 20px 0 20px;background-color:${NIGHT};">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${DECK}" style="background-color:${DECK};border:2px solid ${LINE};border-radius:18px;">
@@ -109,7 +115,7 @@ export function renderEmail(email: EmailContent): { readonly html: string; reado
         <h1 class="ac-h1" style="margin:0 0 14px 0;font-family:${DISPLAY};font-size:26px;line-height:32px;font-weight:900;color:${PAPER};">${escapeHtml(email.heading)}</h1>
         ${email.lead.map((p) => part(p, PAPER, 17)).join('\n        ')}
         ${email.code ? `${email.code.label ? `<p style="margin:12px 0 0 0;font-family:${TEXT};font-size:15px;line-height:22px;color:${DIM};">${escapeHtml(email.code.label)}</p>` : ''}
-        <p style="margin:10px 0 ${email.button ? 18 : 0}px 0;font-family:${MONO};font-size:34px;line-height:40px;font-weight:700;letter-spacing:8px;color:${TICKET};">${escapeHtml(email.code.value)}</p>` : ''}
+        <p style="margin:10px 0 ${email.button ? 18 : 0}px 0;font-family:${DISPLAY};font-size:34px;line-height:40px;font-weight:900;letter-spacing:6px;color:${TICKET};">${escapeHtml(email.code.value)}</p>` : ''}
         ${email.button ? `<table role="presentation" class="ac-btn" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0 0;">
           <tr><td bgcolor="${TICKET}" style="mso-padding-alt:15px 30px;background-color:${TICKET};border:2px solid ${INK};border-radius:999px;box-shadow:4px 5px 0 #04050f;">
             <a href="${href}" style="display:inline-block;padding:15px 30px;font-family:${TEXT};font-size:17px;line-height:20px;font-weight:800;color:${INK};text-decoration:none;border-radius:999px;">${escapeHtml(email.button.label)}</a>

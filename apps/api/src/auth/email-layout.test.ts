@@ -15,10 +15,10 @@ const email = {
 };
 
 describe('renderEmail', () => {
-  it('sets the message in the Afterclass frame, art served by the site', () => {
+  it('sets the message in the Afterclass frame, art carried inside the email', () => {
     const { html } = renderEmail(email);
-    expect(html).toContain('src="https://afterclass.example/mail/wordmark.png"');
-    expect(html).toContain('src="https://afterclass.example/mail/shelf.png"');
+    expect(html).toContain('src="cid:afterclass-wordmark"');
+    expect(html).toContain('src="cid:afterclass-shelf"');
     expect(html).toContain('<title>Sign in to Afterclass</title>');
     expect(html).toContain('Your sign-in link.');
     expect(html).toContain('Use this &lt;link&gt;.');
