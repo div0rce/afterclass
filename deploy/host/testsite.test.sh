@@ -48,11 +48,12 @@ is() { # what got want
 says() { grep -c -- "$1" "$T/out" || true; }
 set_env() { sed -i "s|^$1=.*|$1=$2|" "$S/test.env"; }
 
-# Production, as far as the script can see it: ready, with a platform host, a mail key and a secret.
+# Production, as far as the script can see it: ready, with a platform host, a mail key, a secret,
+# and the journal switch off as the test site has it (a switch the two share is not a shared secret).
 echo '{"status":"ok","ready":true}' > "$T/prod"
 printf '%s\n' AFTERCLASS_PLATFORM_HOST=live.example QUAD_TENANT_HOSTS=rutgers=quad.live.example \
   RESEND_API_KEY=re_live_mail "EMAIL_FROM='Afterclass <hello@live.example>'" \
-  AFTERCLASS_HASH_SECRET=live-hash-secret DATABASE_URL=postgresql://q:pw@127.0.0.1:5432/quad > "$Q/quad.env"
+  QUAD_LOG_MAIL_TOKEN=0 AFTERCLASS_HASH_SECRET=live-hash-secret DATABASE_URL=postgresql://q:pw@127.0.0.1:5432/quad > "$Q/quad.env"
 cp "$Q/quad.env" "$T/quad.env.before"
 
 run check
