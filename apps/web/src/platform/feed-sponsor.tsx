@@ -6,7 +6,7 @@
 // it (SPONSOR-INV-1). The scene is the shop's counter: its drop's item stands on it when the shop has
 // a drop open, and its coupon is the ticket the keeper holds out. The way out goes through our counter.
 import './feed-sponsor.css';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import type { feed, platform } from '@quad/core';
 import { api } from './api';
 import { Card } from './feed-card';
@@ -23,6 +23,9 @@ const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 export function codeLine(code: Pick<platform.PlayerCoupon, 'redeemBy' | 'redeemedAt'>): string {
   return code.redeemedAt ? 'This code has been used.' : `Show it at the counter by ${DAY.format(new Date(code.redeemBy))}`;
 }
+
+/** How many letters the backdrop must fit on one line: the name's longest word, never fewer than 4. */
+export const wordSpan = (name: string): number => Math.max(4, ...name.split(/\s+/).map((w) => w.length));
 
 /** Where the shop's drop is waiting, in the fewest words. */
 export const dropLine = (drop: NonNullable<feed.SponsoredCard['drop']>): string => `${drop.item?.name ?? drop.name} is waiting at ${drop.place}`;
@@ -136,11 +139,14 @@ export function Sponsored({ card }: { readonly card: feed.SponsoredCard }): Reac
       cardRef={ref}
       room="feed"
       kind="sponsor"
-      word={card.sponsor}
       sceneRead
       aria-label={`Sponsored: presented by ${card.sponsor}`}
       scene={
         <div className="fsp-scene">
+          {/* The shop's name as the backdrop. A name is as long as the shop wrote it, so its size follows its longest word. */}
+          <span className="fsp-word" aria-hidden="true" style={{ '--fsp-n': wordSpan(card.sponsor) } as CSSProperties}>
+            {card.sponsor}
+          </span>
           <Shopfront />
           <span className="fd-tag fsp-tag">Sponsored</span>
           {/* A file on Afterclass itself (docs/SPONSORS.md §3): no third party sees who looked. */}

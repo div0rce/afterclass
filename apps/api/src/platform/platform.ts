@@ -27,6 +27,11 @@ export interface Payments {
    * It has no default: unset, no shop can be invoiced (docs/SPONSORS.md §12.4).
    */
   readonly sponsorTax?: 'none' | 'stripe';
+  /**
+   * The recurring prices of a shop's plan (docs/SPONSORS.md §14), `STRIPE_PRICE_SHOP_MONTHLY` and
+   * `STRIPE_PRICE_SHOP_YEARLY`. The amount is Stripe's: nothing here holds a number. Unset, that plan is not sold.
+   */
+  readonly shopPrices?: { readonly month?: string; readonly year?: string };
 }
 
 export interface Platform {

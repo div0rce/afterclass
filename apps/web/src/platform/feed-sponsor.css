@@ -6,6 +6,20 @@
   inset: 0;
 }
 
+/* The shop's name behind the scene, in the feed's poster face. Sized so its longest word fits the
+   width, and cut at the scene's edge, so a long name never pushes anything. */
+.fsp-word {
+  position: absolute;
+  inset: 12px 16px;
+  overflow: hidden;
+  color: var(--fd-far);
+  font-family: var(--font-poster), 'Arial Narrow', sans-serif;
+  font-size: min(calc(170cqw / var(--fsp-n, 6)), 44cqw, 52cqh);
+  line-height: 0.8;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
 .fsp-scene::after {
   content: '';
   position: absolute;

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { feed } from '@quad/core';
-import { Sponsored, codeLine, dropLine } from './feed-sponsor';
+import { Sponsored, codeLine, dropLine, wordSpan } from './feed-sponsor';
 
 const card: feed.SponsoredCard = {
   id: 's1', kind: 'sponsor', spot: 0, sponsor: 'Hansel n Griddle', text: 'Pancakes after class, every night.', image: null,
@@ -19,6 +19,13 @@ describe('a sponsored card in the feed', () => {
     expect(html).toContain('data-kind="sponsor"');
     expect(html).not.toContain('<img');
     expect(html).not.toContain('Get my code');
+  });
+
+  it("sizes the shop's name behind the scene by its longest word, so a long name fits", () => {
+    expect(wordSpan('Hansel n Griddle')).toBe(7);
+    expect(wordSpan('Boba')).toBe(4);
+    expect(wordSpan('Q')).toBe(4);
+    expect(wordSpan('Thai Noodle Housewarming')).toBe(12);
   });
 
   it('holds out the coupon as a ticket, with the offer in words and one button', () => {

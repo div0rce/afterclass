@@ -43,6 +43,7 @@ export const SIZES = { phone: { width: 375, height: 667 }, tablet: { width: 768,
 const PARTS = {
   '/u/[handle]': ['me'],
   '/d/[code]': ['n0tadr0p0000'],
+  '/partners/plan/[token]': ['not-a-plan'],
   '/room/[handle]': ['me', 'no_such_player'],
   '/admin/[section]': ['plus', 'growth', 'visits', 'reports'],
   '/admin/events/[slug]': ['no-such-event'],

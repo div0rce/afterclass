@@ -96,17 +96,16 @@ admin can revoke it from the staff desk (Money gates) at once.
 
 `/partners` on the platform host (linked from the site footer as "Sponsor us") is the sales page; `/partners/media-kit` is the same offer on one printable page (its print stylesheet drops the site around it). Both are public and read only real counts. The owner does the outreach and signs every agreement; the page only describes the offer and links to **hello@afterclass.lol**.
 
-### 8.1 Tiers
+### 8.1 What a shop is offered
 
-Per month, billed by invoice. No card is taken on the site: the shop is emailed an invoice and pays it on Stripe's page (§12). Each tier is built only from the `game` and `event` slots in §1 and is staffed through the normal pipeline (§2): a tier buys placements, never a number of views. The list lives in `SPONSOR_TIERS` (`@quad/core`); the page reads it.
+Two things, in this order. The list lives in `SHOP_OFFERS` (`@quad/core`); the page reads it.
 
-| Tier | A month | What it is, in placements |
+| Offer | Price | What it is |
 | --- | --- | --- |
-| Event | $99 | One `event` placement at one campus for the event's run. Name, line, link. Totals when it ends |
-| Campus | $249 | A `game` placement at one campus for the month, plus up to two `event` placements there. Optional image (§3). Totals every month |
-| Founding | $499 | A `game` placement for every campus (the operator's to make, and a second operator account's to approve under the two-person rule, §2) for the month, so signed-out visitors see it too, plus an `event` placement on every event at the sponsor's campus. Optional image. Totals every month |
+| In the game | Free | A sticker or tap tag for the shop's counter (`DROPS.md`). Students scan it and collect the shop's item. The shop's name is on the item, and the shop gets a true count of scans (§13) |
+| Your code in the game | A plan, by the month or the year (§14) | The shop's discount in the feed (§11) and on its item's page (§9), labelled Sponsored. A code per student that works once, and the monthly report (§10) |
 
-When two placements share a slot, each view picks one at random (§1); the page says so, and a sponsor's totals are its own placement's.
+No price is written in the code or in this doc. The page shows the plan's price as Stripe has it and shows "Ask us for the price" when none is set (§14). Neither offer promises a number of views, visits or sales. The older `game` and `event` lines (§1) are still made and approved the same way; they are no longer sold as tiers, and are either a free spot or billed by invoice (§12).
 
 ### 8.2 The media kit numbers
 
@@ -169,7 +168,7 @@ A `feed` placement is a card in the feed (`FEED.md` §11). It goes through the s
 
 ## 12. Billing a shop
 
-A placement is either **free** (the default: the spring's first three shops, and anything given away) or **billed by invoice**. Which it is is written into the draft and cannot be changed after.
+A placement is **free** (the default: the spring's first three shops, and anything given away), **billed by invoice**, or **on the shop's plan** (§14). Which it is is written into the draft and cannot be changed after.
 
 1. **An invoiced placement serves nothing until it is paid.** Approved and inside its window, it is "Waiting for payment" until `paid_at` is set. Only the webhook sets it (step 4). No staff route can mark a placement or an invoice paid.
 2. **Making the invoice.** An admin picks the shop's invoiced placements (1 to 20, one campus), an amount ($1 to $100,000), days to pay (14 by default, 90 at most), an optional memo, and, the first time, the email the shop wants it sent to (`POST /api/v1/staff/sponsor-invoices`). A placement is on one live invoice at a time. A shop has one billing address, shared by every campus that bills it: once it is set, only the operator changes it, and an admin who sends another address is refused (403).
@@ -190,3 +189,28 @@ Real counts only, from the monthly report (§10): **shown** (`sponsor_view`), **
 - A drop may name the shop whose counter it sits on (`drops.sponsor_id`, set when the drop is made, or taken from its placement). A drop cannot be claimed without scanning the sticker in the shop, so a claim is a visit.
 - **Visit:** one for each player and drop, counted when the claim is first made. **Repeat visit:** a visit by a player who had already claimed another drop of the same shop.
 - Both are day counts with no account on them, like every other number here. A load-test account adds nothing. Who visited is never told to the shop.
+
+## 14. A shop's plan
+
+A shop pays to keep its discount code in the game: by the month, or by the year. A placement billed `plan` is served only while its shop's plan is live. A shop has one plan.
+
+1. **Opening it.** An admin picks the shop, monthly or yearly, and, the first time, the email the shop wants receipts sent to (`POST /api/v1/staff/sponsor-plans`). Afterclass answers with two addresses, each shown once: a Stripe Checkout page where the shop pays by card, and the shop's own page. The billing address rule is §12's: once set, only the operator changes it. A shop whose plan is running is not opened a second one. An admin sees, reopens and makes a new address for only the plans opened at their own campus; the operator for any. A Stripe Price that does not recur every one month (or one year) is not sold.
+2. **The price is a setting.** Two Stripe Prices, named by `STRIPE_PRICE_SHOP_MONTHLY` and `STRIPE_PRICE_SHOP_YEARLY` (`PAYMENTS.md` §14). Every price a shop sees on Afterclass is read from Stripe, so it is the amount charged. With neither set, plans are not sold and the desk says why. The yearly price is the owner's to set; it is meant to already leave the quiet months out, and a yearly plan does not pause.
+3. **The code follows payment.** A plan is stored only as Stripe has it, after a signed event (`PAYMENTS.md` §5) or the answer to one of our own calls. The code is on until the end of the last period whose invoice Stripe says is paid (`live_until`). A renewal moves that date only once its invoice is paid. Returning from Stripe's page marks nothing.
+4. **A failed renewal** (`past_due`) keeps the code on for three more days (`PLAN_GRACE_DAYS`) while Stripe retries the card, then turns it off. When a retry goes through, it is back on for the period paid. A running plan that is not behind gets only the six hours Stripe can take to settle a renewal's invoice (`PLAN_SETTLE_HOURS`), so a plan coming back from a pause gets no days it did not pay for.
+5. **Pausing is staff's to set.** The shop's page does not offer a pause: a monthly shop that wants the quiet months off cancels and comes back, or takes the year. A shop that asks us for one gets it from an admin at its campus (`POST …/pause`, 1 to 4 months, `PLAN_PAUSE_MONTHS_MAX`, with a reason on the staff record). Stripe stops charging (`pause_collection`, invoices in between are voided) and starts again by itself on the date shown. The month already paid runs out, then the code is off until a payment is made again. The shop's page shows the pause and lets the shop start again early; an admin can too.
+6. **Cancelling.** The shop cancels on its own page in two taps: once to ask, once to confirm what happens. The plan ends when the paid period ends, the code stays on until then, and it can be taken back before that. Nothing is refunded and nothing more is charged. When the renewal has already failed there is nothing paid left, so cancelling ends the plan at once and Stripe stops trying the card.
+7. **The shop's own page** (`/partners/plan/<token>`). A shop has no account. The address holds 32 random bytes and only their SHA-256 is stored, so it cannot be read back out of the database or the desk; an admin can make a new one, which kills the old. Whoever holds the address can pay, cancel, take a cancellation back and open Stripe's page for the card and receipts, and nothing else. The page is not indexed and sends no referrer. Each route has a per-address rate limit.
+8. **Renewal terms are on the page**, next to the price and the buttons (`PLAN_TERMS`): it renews at the price shown until cancelled; cancel there at any time; cancelling a yearly plan does not refund the part of the year that is left.
+9. **Ending one from our side.** Only the operator, with a reason on the staff record (`POST …/end`): cancelled at Stripe now, code off at once, any refund made in Stripe.
+10. **A second subscription** naming a plan that already has one (a shop that paid twice) is never bound to it, even when both arrive at once; the webhook logs a warning for the owner to refund it in Stripe.
+11. **A plan is what was bought.** Monthly or yearly is read from Stripe's subscription when it is bound, so an older payment link paid after the plan was reopened at the other interval gives the plan the interval that was paid for. If Stripe cannot make the shop a customer, nothing is opened and no address is handed out.
+
+Sales tax is §12's setting: until `STRIPE_SPONSOR_INVOICE_TAX` is decided, no plan is sold.
+
+What is stored: `sponsor_plans` (the shop, monthly or yearly, the status, Stripe's subscription id, the amount and currency Stripe renews at, the period end, `live_until`, whether it is set to end, `paused_until`, the hash of the shop's address, who opened it and when). Status changes are on the staff record as `sponsor.plan.*`. The shop's email and card are at Stripe only.
+
+**The free spring spots.** A `free` placement still exists: it is a spot the owner gives. Giving a shop's *code* away free is the one thing that cuts across this section, because the code is what the plan sells. The first three spring shops' codes are free placements the owner chose to give; each is moved to `plan` by ending it and making a new one when its free time is up.
+
+- **`SPONSOR-INV-10`** A placement on a shop's plan is served only while Stripe's own word says the plan's period is paid (or within three days of a failed renewal); no route marks a plan paid; the price shown is the price Stripe charges; a shop can cancel or pause without writing to anyone. Tested (`platform-sponsor-plans.integration.test.ts`, `sponsors.test.ts`, `shop-plan.test.tsx`, `partners.test.tsx`).
+

@@ -23,6 +23,12 @@ export interface StripeSubscription {
    * not mean the new period was paid. Needs `latest_invoice` expanded; unexpanded reads as false.
    */
   readonly latestInvoicePaid: boolean;
+  /** `metadata.sponsor_plan_id`, set by a shop's checkout (docs/SPONSORS.md §14). */
+  readonly planId?: string | null;
+  /** How often its price recurs (`month`, `year`), as Stripe has it. */
+  readonly interval?: string | null;
+  /** Payment collection is paused until then (`pause_collection`); a pause with no end reads as far in the future. */
+  readonly pausedUntil?: Date | null;
 }
 
 export interface StripePrice {
@@ -30,6 +36,8 @@ export interface StripePrice {
   readonly currency: string;
   /** `month` for a recurring price; null for a one-time price (the paid catalogue). */
   readonly interval: string | null;
+  /** How many intervals pass between charges (`recurring.interval_count`); 1 when Stripe does not say. */
+  readonly intervalCount?: number;
 }
 
 /** A Checkout Session in `payment` mode (the paid catalogue), as Stripe has it now. */
@@ -99,6 +107,59 @@ export interface StripeClient {
   getInvoice(id: string): Promise<StripeInvoice | null>;
   /** Call off an unpaid invoice: a draft is deleted, an open one voided. The invoice as it then is; null when Stripe has none. */
   cancelInvoice(id: string): Promise<StripeInvoice | null>;
+  /** A Checkout Session (`mode=subscription`) where a shop pays for its plan by card. Afterclass is the seller. */
+  createPlanCheckout(input: PlanCheckoutInput): Promise<{ url: string }>;
+  /** Stop charging a shop until `until`: invoices in between are voided, and charging starts again by itself. */
+  pauseSubscription(id: string, until: Date): Promise<StripeSubscription | null>;
+  resumeSubscription(id: string): Promise<StripeSubscription | null>;
+  /** End at the close of the paid period (true), or take that back (false). Nothing is refunded or charged. */
+  setCancelAtPeriodEnd(id: string, cancel: boolean): Promise<StripeSubscription | null>;
+}
+
+/** What it takes to start a shop's plan. `planId` is ours: it rides on the session and the subscription. */
+export interface PlanCheckoutInput {
+  readonly customerId: string;
+  readonly priceId: string;
+  readonly planId: string;
+  readonly successUrl: string;
+  readonly cancelUrl: string;
+  readonly tax: 'none' | 'stripe';
+}
+
+/** The form for a shop's plan checkout. No Managed Payments: this is a sale to a business, with Afterclass as the seller. */
+export function planCheckoutForm(input: PlanCheckoutInput): Record<string, string> {
+  return {
+    mode: 'subscription',
+    customer: input.customerId,
+    'line_items[0][price]': input.priceId,
+    'line_items[0][quantity]': '1',
+    client_reference_id: input.planId,
+    'metadata[sponsor_plan_id]': input.planId,
+    // Copied onto the subscription, so every later event names the plan even if it arrives first.
+    'subscription_data[metadata][sponsor_plan_id]': input.planId,
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    ...(input.tax === 'stripe' ? { 'automatic_tax[enabled]': 'true', 'customer_update[address]': 'auto', billing_address_collection: 'required' } : {}),
+  };
+}
+
+/** A pause with no end date, read as a date: far enough out that nothing treats it as over. */
+const PAUSED_FOR_GOOD = new Date(Date.UTC(9999, 0, 1));
+
+/**
+ * The shop plan an event is about: the subscription, and our plan id when the object carries it
+ * (a subscription's own metadata, a checkout session's, or the copy an invoice keeps). Null when the
+ * event names no subscription.
+ */
+export function planEventOf(event: { type: string; object: Json }): { subscriptionId: string; planId: string | null } | null {
+  const subscriptionId = subscriptionIdOf(event);
+  if (!subscriptionId) return null;
+  const o = event.object;
+  const own = isRecord(o['metadata']) ? str(o['metadata']['sponsor_plan_id']) : null;
+  const parent = isRecord(o['parent']) && isRecord(o['parent']['subscription_details']) ? o['parent']['subscription_details'] : {};
+  const details = isRecord(o['subscription_details']) ? o['subscription_details'] : {};
+  const kept = [parent['metadata'], details['metadata']].map((m) => (isRecord(m) ? str(m['sponsor_plan_id']) : null)).find((v) => v) ?? null;
+  return { subscriptionId, planId: own ?? kept };
 }
 
 export class StripeError extends Error {
@@ -142,9 +203,12 @@ export function parseSubscription(raw: unknown): StripeSubscription | null {
     currentPeriodEnd: new Date(end * 1000),
     cancelAtPeriodEnd: raw['cancel_at_period_end'] === true || num(raw['cancel_at']) !== null,
     amountCents: num(price['unit_amount']),
+    interval: isRecord(price['recurring']) ? str(price['recurring']['interval']) : null,
     currency: str(price['currency']),
     userId: str(metadata['user_id']),
     latestInvoicePaid: isRecord(invoice) && invoice['status'] === 'paid',
+    planId: str(metadata['sponsor_plan_id']),
+    pausedUntil: isRecord(raw['pause_collection']) ? (num(raw['pause_collection']['resumes_at']) !== null ? new Date((num(raw['pause_collection']['resumes_at']) as number) * 1000) : PAUSED_FOR_GOOD) : null,
   };
 }
 
@@ -338,13 +402,36 @@ export class StripeRest implements StripeClient {
     return parseSubscription(await this.#call('DELETE', `/subscriptions/${encodeURIComponent(id)}`));
   }
 
+  async createPlanCheckout(input: PlanCheckoutInput): Promise<{ url: string }> {
+    const url = str((await this.#call('POST', '/checkout/sessions', planCheckoutForm(input)))?.['url']);
+    if (!url) throw new StripeError(502);
+    return { url };
+  }
+
+  async #updateSubscription(id: string, form: Record<string, string>): Promise<StripeSubscription | null> {
+    return parseSubscription(await this.#call('POST', `/subscriptions/${encodeURIComponent(id)}?expand%5B%5D=latest_invoice`, form));
+  }
+
+  async pauseSubscription(id: string, until: Date): Promise<StripeSubscription | null> {
+    return this.#updateSubscription(id, { 'pause_collection[behavior]': 'void', 'pause_collection[resumes_at]': String(Math.floor(until.getTime() / 1000)) });
+  }
+
+  async resumeSubscription(id: string): Promise<StripeSubscription | null> {
+    // An empty value unsets it (Stripe's documented way to resume collection).
+    return this.#updateSubscription(id, { pause_collection: '' });
+  }
+
+  async setCancelAtPeriodEnd(id: string, cancel: boolean): Promise<StripeSubscription | null> {
+    return this.#updateSubscription(id, { cancel_at_period_end: cancel ? 'true' : 'false' });
+  }
+
   async getPrice(id: string): Promise<StripePrice | null> {
     const price = await this.#call('GET', `/prices/${encodeURIComponent(id)}`);
     const recurring = isRecord(price?.['recurring']) ? price['recurring'] : {};
     const amountCents = num(price?.['unit_amount']);
     const currency = str(price?.['currency']);
     const interval = str(recurring['interval']);
-    return amountCents !== null && currency && price?.['active'] !== false ? { amountCents, currency, interval } : null;
+    return amountCents !== null && currency && price?.['active'] !== false ? { amountCents, currency, interval, intervalCount: num(recurring['interval_count']) ?? 1 } : null;
   }
 
   async createPaymentCheckout(input: { userId: string; purchaseId: string; priceId: string; expiresAt: Date; successUrl: string; cancelUrl: string }): Promise<{ id: string; url: string }> {

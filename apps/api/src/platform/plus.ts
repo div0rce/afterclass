@@ -11,6 +11,7 @@ import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
 import type { PlusReminder } from '@quad/db';
 import { handleStoreEvent, isStoreEvent, runStoreSweep } from './store.js';
 import { handleSponsorInvoiceEvent, isSponsorInvoiceEvent } from './sponsors.js';
+import { handlePlanEvent } from './sponsor-plans.js';
 import type { MailMessage } from '../auth/mail.js';
 import { renderEmail } from '../auth/email-layout.js';
 import { moneyOpen } from './money-gates.js';
@@ -213,6 +214,13 @@ export function makePlusWebhookRoutes(platform: Platform): FastifyPluginAsync {
           throw err;
         }
         return reply.send({ received: true });
+      }
+      // A shop's plan (docs/SPONSORS.md §14): its subscription is not a player's, and is stored apart.
+      try {
+        if (await handlePlanEvent(platform, { id, type, object }, now)) return reply.send({ received: true });
+      } catch (err) {
+        if (err instanceof StripeError) return fail(reply, request, 503, 'INTERNAL', 'Stripe did not answer; retry.');
+        throw err;
       }
       const subId = subscriptionIdOf({ type, object });
       if (!subId) {

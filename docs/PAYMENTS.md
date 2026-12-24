@@ -221,7 +221,9 @@ period's close. `stripe trigger` and the Dashboard's *Send test event* also reac
 | `STRIPE_SECRET_KEY` | unset | Secret. `sk_test_…`/`rk_test_…` in a sandbox, `sk_live_…`/`rk_live_…` live. API only; the web app never sees it |
 | `STRIPE_WEBHOOK_SECRET` | unset | Secret. The webhook endpoint's signing secret |
 | `STRIPE_PRICE_PLUS_MONTHLY` | unset | The monthly Price id. The amount shown comes from Stripe, never from config |
-| `STRIPE_SPONSOR_INVOICE_TAX` | unset | `none` or `stripe`: how sales tax is handled on a shop's invoice (§13). It has no default; unset, no shop can be invoiced |
+| `STRIPE_SPONSOR_INVOICE_TAX` | unset | `none` or `stripe`: how sales tax is handled on what a shop pays, by invoice (§13) or by plan (§14). It has no default; unset, no shop can be invoiced or sold a plan |
+| `STRIPE_PRICE_SHOP_MONTHLY` | unset | The Stripe Price of a shop's monthly plan (§14): recurring, every month. The amount is whatever the Price says. Unset, the monthly plan is not sold |
+| `STRIPE_PRICE_SHOP_YEARLY` | unset | The Stripe Price of a shop's yearly plan (§14): recurring, every year. Unset, the yearly plan is not sold |
 | `STRIPE_CATALOGUE_PRICES` | unset | The store's one-time Price ids, as JSON: `{"starter":"price_…","season":"price_…","drop:bnr_first_edition":"price_…"}`. A product with no entry is not on sale; anything that is not a `price_` id is ignored (§11) |
 
 The first three must be set, or Afterclass+ and the store are off: the page says subscriptions are not open and the checkout,
@@ -394,6 +396,16 @@ A sponsor placement can be billed by invoice (`SPONSORS.md` §12). It is the one
 - **Paid.** Only the webhook marks an invoice paid, after reading it from Stripe (§5). A placement billed by invoice serves nothing before that.
 - **Setup the owner does.** The API key needs write access to Customers, Invoices and Invoice Items. The webhook endpoint (§8 step 3) also sends `invoice.voided` and `invoice.marked_uncollectible` (`invoice.paid` is already on it). Decide sales tax and set `STRIPE_SPONSOR_INVOICE_TAX`; `stripe` needs Stripe Tax turned on. Invoice branding (name, logo, support address) is Settings > Business > Branding.
 - **Not MRR.** A shop's payment is gross revenue only (`ANALYTICS.md` §14).
+
+## 14. A shop's plan
+
+A shop keeps its discount code in the game by a plan, paid by the month or the year (`SPONSORS.md` §14). It is a Stripe subscription with Afterclass as the seller, started on Stripe Checkout. It is not Managed Payments (§2), which covers sales to players.
+
+- **The price is a setting.** `STRIPE_PRICE_SHOP_MONTHLY` and `STRIPE_PRICE_SHOP_YEARLY` name two recurring Prices. No amount is written in the code: `GET /api/v1/partners/plans` reads each Price from Stripe (kept ten minutes) and a Price that is missing, one-time or at the wrong interval is not sold. Changing what new shops pay is making a new Price and changing the setting; a running plan keeps the Price it started on.
+- **Calls.** `POST /v1/checkout/sessions` (`mode=subscription`, the shop's customer, one line, `metadata[sponsor_plan_id]` on the session and on `subscription_data`, `automatic_tax[enabled]` from `STRIPE_SPONSOR_INVOICE_TAX`), `GET /v1/subscriptions/{id}` with `latest_invoice` expanded, `POST /v1/subscriptions/{id}` (`pause_collection[behavior]=void` with `resumes_at`, or cleared; `cancel_at_period_end`), `DELETE /v1/subscriptions/{id}` (the operator ending one now, or a shop cancelling after a failed renewal), `POST /v1/billing_portal/sessions`.
+- **Paid.** Only the webhook (§5) and our own calls' answers store a plan, always as Stripe has it. Events about a subscription or invoice that carries `sponsor_plan_id`, or whose subscription is already a plan's, go to the plan and never to Afterclass+. The code is on to the end of the last period whose invoice Stripe says is paid, plus three days while a failed renewal is being retried. Returning from Checkout marks nothing.
+- **Setup the owner does.** Make the two Prices and set the two settings. The API key also needs write access to Checkout Sessions, Subscriptions and Customer portal sessions. The webhook endpoint already sends `customer.subscription.created`, `.updated`, `.deleted`, `invoice.paid` and `invoice.payment_failed` for Afterclass+; a plan uses the same ones. The customer portal must let a customer update a payment method and see invoices; cancelling and pausing are done on the shop's own page, so the portal need not offer them. For a yearly plan, turn on Stripe's renewal reminder email (Settings, Billing, Subscriptions and emails).
+- **Not MRR.** A shop's payment is gross revenue only (`ANALYTICS.md` §14), as an invoice's is.
 
 ## Document control
 
