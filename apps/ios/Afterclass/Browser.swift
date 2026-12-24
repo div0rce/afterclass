@@ -13,6 +13,7 @@ final class Browser: NSObject, ObservableObject {
     let site: Site
     let view: WKWebView
     private var watch: NSKeyValueObservation?
+    private var saved: [ObjectIdentifier: URL] = [:]
 
     init(site: Site = .current) {
         self.site = site
@@ -71,6 +72,12 @@ final class Browser: NSObject, ObservableObject {
 extension Browser: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
+        // A file one of our pages made for the player (an archive image): save it, then offer where it goes.
+        if action.shouldPerformDownload {
+            let from = action.sourceFrame.securityOrigin
+            let ours = URL(string: "\(from.protocol)://\(from.host)").map(site.owns) ?? false
+            return decisionHandler(ours ? .download : .cancel)
+        }
         // Only the top page is held to our hosts; a frame inside it is the page policy's business.
         guard action.targetFrame?.isMainFrame ?? true else { return decisionHandler(.allow) }
         if url.scheme == "about" || site.staysInApp(url) { return decisionHandler(.allow) }
@@ -93,6 +100,36 @@ extension Browser: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         again()
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+}
+
+extension Browser: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        // Its own folder each time, so a second save of the same name never collides; only the last part of the name is kept.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let name = (suggestedFilename as NSString).lastPathComponent
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent(name.isEmpty ? "afterclass" : name)
+            saved[ObjectIdentifier(download)] = file
+            completionHandler(file)
+        } catch {
+            completionHandler(nil)
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = saved.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        present(sheet, otherwise: {})
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        saved.removeValue(forKey: ObjectIdentifier(download))
     }
 }
 
@@ -124,7 +161,7 @@ extension Browser: WKUIDelegate {
         present(alert) { completionHandler(false) }
     }
 
-    private func present(_ alert: UIAlertController, otherwise: @escaping () -> Void) {
+    private func present(_ alert: UIViewController, otherwise: @escaping () -> Void) {
         guard var top = view.window?.rootViewController else { return otherwise() }
         while let next = top.presentedViewController { top = next }
         top.present(alert, animated: true)

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isAppleTouch, keyBytes, leaveHere, subscribedHere, supportOf, turnOff, turnOn } from './app-install';
+import { isAppleTouch, isNativeShell, keyBytes, leaveHere, subscribedHere, supportOf, turnOff, turnOn } from './app-install';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const IPAD_AS_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
@@ -28,6 +28,10 @@ describe('what this browser can do about push', () => {
     const safari = { hasWorker: true, hasPush: false, permission: null, appleTouch: true, standalone: false };
     expect(supportOf(safari)).toBe('install');
     expect(supportOf({ ...safari, standalone: true })).toBe('none');
+    // The iPhone app's web view has no Share control, so it is never told to add the site to the Home Screen.
+    expect(supportOf({ ...safari, nativeShell: true })).toBe('none');
+    expect(isNativeShell('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 AfterclassApp/0.1.0')).toBe(true);
+    expect(isNativeShell('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')).toBe(false);
   });
 
   it('is none where a browser has no push at all', () => {

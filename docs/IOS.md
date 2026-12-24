@@ -12,8 +12,9 @@ Afterclass on an iPhone is the site inside a small native shell. The server stil
 | No signal | `Lost` in `Shell.swift` | The mark, "No signal." and one key, "Again", which reloads where the player was. |
 | Opening | `Mark` in `Shell.swift` | The night field and the mark until the first page has loaded. |
 | Sign-in | `Shell.swift` | The mail's link opens Safari until the app has universal links (§3). On `/signin`, when a link is on the clipboard, an "Open copied link" key opens it in the app if it is ours. The clipboard is read only on that tap. |
+| Saving a file | `Browser.swift` | A file one of our pages makes (an archive image) is saved to a temporary folder and handed to the iOS share sheet. A download from any other origin is refused. |
 | Camera | `Browser.swift` | Offered to our own pages only (scanning a drop code). iOS asks the player once. |
-| Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app. |
+| Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app: `isNativeShell` in `apps/web/src/platform/app-install.ts` stops the "Add to Home Screen" step ([FRONTEND.md](FRONTEND.md) §9g). |
 
 The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of its own: the session is the site's cookie in the web view's store.
 
