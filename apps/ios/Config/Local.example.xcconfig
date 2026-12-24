@@ -1,0 +1,11 @@
+// Copy to Local.xcconfig (ignored by git) and fill in. Leave a line out to keep the default.
+
+// The ten-character team id from Xcode > Settings > Accounts.
+// DEVELOPMENT_TEAM = ABCDE12345
+
+// A free personal team cannot use a bundle id someone else holds; make it your own.
+// AFTERCLASS_BUNDLE_ID = lol.afterclass.app.dev
+
+// Point the app at another root, and let its sign-in wall load inside the app.
+// AFTERCLASS_ROOT_HOST = test.example
+// AFTERCLASS_GATE_HOSTS = cloudflareaccess.com github.com

@@ -60,6 +60,7 @@ Architecture, contracts and engineering process.
 - [PLATFORM.md](PLATFORM.md): the platform interface for games
 - [BACKEND.md](BACKEND.md): Backend Architecture (`apps/api`)
 - [FRONTEND.md](FRONTEND.md): Frontend Architecture (`apps/web`)
+- [IOS.md](IOS.md): The iPhone app (`apps/ios`)
 - [API.md](API.md): REST API Contract
 - [WEBSOCKETS.md](WEBSOCKETS.md): WebSocket Protocol & Realtime Contract
 - [DATABASE.md](DATABASE.md): Database & Persistence Architecture
