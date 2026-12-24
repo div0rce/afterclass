@@ -45,7 +45,7 @@ const PARTS = {
   '/d/[code]': ['n0tadr0p0000'],
   '/partners/plan/[token]': ['not-a-plan'],
   '/room/[handle]': ['me', 'no_such_player'],
-  '/admin/[section]': ['plus', 'growth', 'reports'],
+  '/admin/[section]': ['plus', 'growth', 'visits', 'reports'],
   '/admin/events/[slug]': ['no-such-event'],
   '/events/[slug]': ['no-such-event'],
   '/guilds/[slug]': ['no-such-guild'],
