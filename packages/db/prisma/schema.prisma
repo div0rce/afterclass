@@ -50,6 +50,7 @@ model Tenant {
   feedCounts FeedCount[]
   quickPlays   QuickPlay[]
   sittings     Sitting[]
+  moneyEvents  MoneyEvent[]
   rooms        Room[]
   quickMatches QuickMatch[]
   campusBrackets     CampusBracket[]
@@ -138,6 +139,7 @@ model User {
   feedMutes         FeedMute[]
   quickPlays        QuickPlay[]
   sittings          Sitting[]
+  moneyEvents       MoneyEvent[]
   rooms             Room[]
   roomStamps        RoomStamp[]
   roomKeptStamps    RoomSnapshotStamp[]
@@ -637,6 +639,7 @@ model Sponsor {
   invoices   SponsorInvoice[]
   drops      Drop[]
   plan       SponsorPlan?
+  moneyEvents MoneyEvent[]
 
   @@map("sponsors")
 }
@@ -2609,4 +2612,34 @@ model Sitting {
   @@index([userId, startedAt])
   @@index([startedAt])
   @@map("sittings")
+}
+
+// The money ledger (ADR-0033): one row per payment received or taken back, posted by the timed pass
+// from the records the Stripe webhook keeps. Never written on a request. The person can go (the
+// account is deleted) and the payment stays.
+model MoneyEvent {
+  id             String   @id
+  source         String // plus | store | shop_invoice | shop_plan
+  kind           String // paid | reversed
+  ref            String // the source record, and its period for a subscription
+  amountCents    Int      @map("amount_cents") // signed: a reversal is negative
+  currency       String
+  at             DateTime
+  tenantId       String?  @map("tenant_id")
+  userId         String?  @map("user_id")
+  sponsorId      String?  @map("sponsor_id")
+  // The offer this payer was last shown on the homepage card in the 24 hours before, if any.
+  decisionAction String?  @map("decision_action")
+  decisionPolicy String?  @map("decision_policy")
+  postedAt       DateTime @map("posted_at")
+
+  tenant  Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sponsor Sponsor? @relation(fields: [sponsorId], references: [id], onDelete: SetNull)
+
+  @@unique([source, kind, ref])
+  @@index([at])
+  @@index([tenantId, at])
+  @@index([userId])
+  @@map("money_events")
 }
