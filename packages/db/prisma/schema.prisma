@@ -631,6 +631,10 @@ model Sponsor {
   createdByUserId String   @map("created_by_user_id")
   // The shop's customer at Stripe, once it has been invoiced. Its billing address lives there only.
   stripeCustomerId String? @unique @map("stripe_customer_id")
+  // The shop's own look wherever it is drawn (docs/SPONSORS.md §15). Null: the default from its name.
+  artKind  String? @map("art_kind")
+  artColor String? @map("art_color")
+  logoUrl  String? @map("logo_url")
 
   placements SponsorPlacement[]
   invoices   SponsorInvoice[]

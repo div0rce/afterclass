@@ -40,19 +40,6 @@
   color: var(--paper);
 }
 
-/* The shop's own mark, as a patch on the keeper's apron (the keeper is 400 by 440 units, bottom centre). */
-.fsp-logo {
-  position: absolute;
-  bottom: calc(100 * var(--u));
-  left: calc(50% - 20 * var(--u));
-  width: calc(40 * var(--u));
-  height: calc(40 * var(--u));
-  border: calc(3 * var(--u)) solid var(--ink);
-  border-radius: calc(8 * var(--u));
-  background: var(--paper);
-  object-fit: contain;
-}
-
 /* The drop's item, standing on the counter to the left (the counter's top is 92 units up). */
 .fsp-item {
   position: absolute;
