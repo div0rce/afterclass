@@ -67,6 +67,32 @@ Commands, on the host: `staging.sh up` (builds the tree if it has no `dist`, ref
 
 What it does not isolate: Postgres itself (same cluster, same WAL and disk, so staging's writes compete with production's commits) and the machine's CPU and memory. Run it when real traffic is near zero. A staging host of its own, with the shape above, is still the target.
 
+## 6a. The private test site
+Staging above is an API for load runs. The private test site is the whole app (web, API, edge, a database and a Redis of its own) on the operator host, opened from a phone through a tunnel of its own, with real sign-in and data that stays. It is where a build is used before it replaces the live site. `deploy/host/testsite.sh` owns it; nothing of it lives under `~/quad`.
+
+| Part | Test site | Production, untouched |
+| --- | --- | --- |
+| Files | `~/afterclass-test` (mode 700): the tree, the release, `test.env`, the data | `~/quad`, read for its programs (`bin/`, `env/bin/`) and compared against, never written |
+| Database | its own Postgres server on `127.0.0.1:5442`, its own data directory, user and password; database `afterclass_test`, empty until someone signs in. No archive, and a commit does not wait for the disk | `127.0.0.1:5432`, WAL archived |
+| Redis | its own server on `127.0.0.1:6392`, append-only, 96 MB at most, never evicting | `127.0.0.1:6379` |
+| API, web, edge | `actest-api` on 3031, `actest-web` on 3032, `actest-edge` on 8098, loopback only | 3001, 3002, 8088 |
+| Hosts | a root host of its own and `quad.<root>` under it, the same shape as production. The root is a domain of its own: Cloudflare's free certificate covers a domain and one name below it, so a root under the production domain would leave the game host without a certificate, and would share the production domain's cookies | the public hosts |
+| Tunnel | its own tunnel and credentials (`~/afterclass-test/tunnel/`), DNS names created without overwriting any that exist | `quad-tunnel`, its token and its routes |
+| Who gets in | one person. A Cloudflare Access application covers both hosts, and the tunnel itself checks the Access sign-in on every request (`originRequest.access.required`), so removing or misnaming the application closes the site instead of opening it. `open` asks both hosts as a stranger and stops the tunnel again unless each answers with the sign-in page | everyone |
+| Mail | production's sender, limited by `AFTERCLASS_MAIL_ONLY_TO` to the one address given at setup: the API sends nobody else anything (§10). Without that setting naming an address, no command starts the site, however the mail key is given | every player |
+| Payments, texts | none: no Stripe and no Telnyx key. A live Stripe key (`sk_live_`, `rk_live_`) or any Telnyx key in `test.env` stops every command. Test-mode Stripe keys are allowed | live |
+| Edge | sends to the test API and web ports only (`QUAD_API_UPSTREAM`, `QUAD_WEB_UPSTREAM`; any other value stops every command), with a Caddy admin socket of its own under `run/` | `quad-edge`, Caddy's default admin address |
+| Secrets | generated at setup. A value that equals production's, the mail key aside, stops every command | `~/quad/quad.env` |
+| Priority | every unit runs at `Nice=10` with idle disk priority, a memory ceiling, and first in line when the kernel must free memory. Builds run at the lowest CPU and disk priority, one task at a time | default |
+
+Commands, on the host: `check` (read-only: programs present, production ready, load, memory, free disk, how long a durable write takes, ports free), `setup <root host> <owner's email>` (the address must be one the campus signs in with, and the root may not be production's host, sit under it or hold it), `take <commit>`, `build`, `up`, `status`, `staff <username>`, `tunnel-login`, `tunnel-create`, `access <team> <aud tag>`, `open`, `close`, `down`, `destroy --yes`. The header of the script has the one line that sends a committed tree. `build` refuses, every time, with less memory available than the build wants or with under 15% of the disk free. `build`, `up` and `open` log production's `/readyz`, the load, free memory and free disk to `~/afterclass-test/run/health.log` before and after, and stop if production is not ready or the load stays above the core count.
+
+It steps aside by itself. `actest-watch.timer` runs `testsite.sh watch` every two minutes: when production fails `/readyz` twice running, under 200 MB of memory is available, or under 12% of the disk is free, the test site stops a build that is running (a build runs in a session of its own, and the timer starts with it) and all its units, writes why to `run/stepped-aside`, and stays down until someone runs `up`.
+
+What it needs, measured on the tree of 2026-12-23: about 1.5 GB of disk (1.0 GB of `node_modules`, 0.25 GB for the release; `check` wants 6 GB free and 15% of the disk free afterwards), about 2 GB of memory at the peak of the web build, and about 0.5 GB to run when idle. What it does not isolate: the machine. Its build and its database share production's disk, CPU and memory at lower priority, and the disk priority only holds under a scheduler that honours it. Build when real traffic is near zero.
+
+The owner's part, once: a domain for it on Cloudflare; approving `tunnel-login`'s link in a browser; and an Access application for `<root>` and `*.<root>` whose only policy allows their own address, from which `access` takes the team name and the application's audience tag. Neither is a secret. `bash deploy/host/testsite.test.sh` runs the refusals, the wall and stepping aside against stand-ins (CI runs it).
+
 ## 7. Production Topology
 | Component | Role |
 | --- | --- |
@@ -122,6 +148,8 @@ flowchart TB
 | Observability | telemetry ingest tokens |
 
 **`AFTERCLASS_HASH_SECRET`** (API only; 32 characters or more, e.g. `openssl rand -hex 32`) keys the hash that school requests are stored under and signs their unsubscribe links (`MULTI_TENANCY.md` §14a). It is the one exception to rotation: **set it once and keep it**. Changing it makes every earlier address hash unmatchable, so a student could be counted twice and old unsubscribe links stop working. It also keys every NFC drop tag (`DROPS.md` §8): changing it changes each tag's keys, and every tag already written stops working until it is written again. Without it a production API still starts, logs a warning, and answers `503` to new school requests; searching and the counts keep working. Back it up with the other secrets.
+
+**`AFTERCLASS_MAIL_ONLY_TO`** (API only, **the private test site only**, §6a) lists the addresses a deployment may write to, comma-separated. Set, mail for anyone else never reaches the provider: a sign-in link for another address fails the way a missing provider does, so the page says no link was sent, and any other mail is dropped and logged with the recipient masked. Unset or empty, there is no limit. Set to something that names no address (a typo, a missing `@`), it closes mail: nobody is sent anything. Never set it on production: every player's sign-in would stop.
 
 **`SYNTHETIC_SIGNIN_SECRET`** (API only, **staging only**; 32 characters or more) turns on load-test sign-in for the socket load harness (`TESTING.md` §8b, `PERFORMANCE.md` §21a). Never set it on production: production hosts refuse load-test sign-in whatever it says, but an unset secret is the first line. Set it for a load run and unset it afterwards; the API logs a warning while it is on.
 
