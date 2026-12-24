@@ -446,6 +446,25 @@
       ]
     },
     {
+      "id": "bracket",
+      "kind": "page",
+      "route": "/bracket",
+      "file": "apps/web/src/app/(platform)/bracket/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus bracket: today's matchups to vote on, the field as a tree, the winner (docs/BRACKET.md). Shut until the game is released."
+    },
+    {
+      "id": "desk.bracket",
+      "kind": "page",
+      "route": "/admin/bracket",
+      "file": "apps/web/src/app/(platform)/admin/bracket/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "desk.daily",
       "kind": "page",
       "route": "/admin/daily",

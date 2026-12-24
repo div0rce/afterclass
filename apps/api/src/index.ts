@@ -59,6 +59,10 @@ async function main(): Promise<void> {
   // settles from its stored plays whenever this runs. One early return while the game is not enabled.
   const runDaily = app.runDaily;
   if (runDaily) every(60_000, 'daily', runDaily);
+  // The campus bracket closes a round once its campus day has ended (docs/BRACKET.md §4). Late is
+  // harmless: a round closes from its stored votes whenever this runs. One early return while it is off.
+  const runBracket = app.runBracket;
+  if (runBracket) every(60_000, 'bracket', runBracket);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.
