@@ -6,7 +6,7 @@ Short rules for anyone, person or agent, changing Afterclass. The long versions 
 
 Afterclass is a campus arcade: one account, a new game every week. Quad (a shared pixel canvas) is the first game. One Next.js app serves two kinds of host: the platform root (Afterclass) and a game host per campus (Quad). The repository is public.
 
-- `apps/api`: Fastify API. `apps/web`: Next.js app (`src/proxy.ts` is the middleware). `packages/core`: shared rules and contracts. `packages/db`: Prisma and Postgres. `packages/config`: hosts and tenants.
+- `apps/api`: Fastify API. `apps/web`: Next.js app (`src/proxy.ts` is the middleware). `apps/ios`: the iPhone shell ([IOS.md](docs/IOS.md)). `packages/core`: shared rules and contracts. `packages/db`: Prisma and Postgres. `packages/config`: hosts and tenants.
 - The docs in `docs/` are the source of truth ([index](docs/README.md)). Read the owning doc before changing a feature, and change it in the same PR.
 
 ## Before you write code

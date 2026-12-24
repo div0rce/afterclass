@@ -21,18 +21,23 @@ export function isAppleTouch(userAgent: string, touchPoints: number): boolean {
   return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
 }
 
+/** Inside the iPhone app (docs/IOS.md): its web view names itself in the user agent. Only hides steps; decides nothing. */
+export function isNativeShell(userAgent: string): boolean {
+  return /\bAfterclassApp\//.test(userAgent);
+}
+
 /**
  * What this browser can do about push:
  *  - `ready`: it can ask and subscribe here.
  *  - `install`: an iPhone or iPad in Safari, where push works only once the site is on the Home Screen.
  *  - `blocked`: the player said no to this site before; only the browser's own settings undo that.
- *  - `none`: this browser has no push.
+ *  - `none`: this browser has no push. The iPhone app's web view is one: there is no Home Screen step to offer inside it.
  */
 export type PushSupport = 'ready' | 'install' | 'blocked' | 'none';
 
-export function supportOf(env: { readonly hasWorker: boolean; readonly hasPush: boolean; readonly permission: string | null; readonly appleTouch: boolean; readonly standalone: boolean }): PushSupport {
+export function supportOf(env: { readonly hasWorker: boolean; readonly hasPush: boolean; readonly permission: string | null; readonly appleTouch: boolean; readonly standalone: boolean; readonly nativeShell?: boolean }): PushSupport {
   if (env.hasWorker && env.hasPush && env.permission !== null) return env.permission === 'denied' ? 'blocked' : 'ready';
-  return env.appleTouch && !env.standalone ? 'install' : 'none';
+  return env.appleTouch && !env.standalone && !env.nativeShell ? 'install' : 'none';
 }
 
 export function isStandalone(): boolean {
@@ -46,6 +51,7 @@ export function pushSupport(): PushSupport {
     permission: 'Notification' in window ? Notification.permission : null,
     appleTouch: isAppleTouch(navigator.userAgent, navigator.maxTouchPoints),
     standalone: isStandalone(),
+    nativeShell: isNativeShell(navigator.userAgent),
   });
 }
 
