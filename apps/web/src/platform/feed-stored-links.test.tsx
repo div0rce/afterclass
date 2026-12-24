@@ -17,3 +17,16 @@ describe("The Hunt's result card", () => {
     expect(html).not.toContain('href="/hunt"');
   });
 });
+
+describe('the room of the week card', () => {
+  const week: feed.RoomWeekCard = { id: 'roomweek:2027-01-18', kind: 'roomweek', week: '2027-01-18', owner: { handle: 'ana' }, mine: false };
+
+  it("opens the owner's room, and the reader's own room when it is theirs", () => {
+    const theirs = renderToStaticMarkup(<Stored card={week} quadUrl={null} />);
+    expect(theirs).toContain('href="/room/ana"');
+    expect(theirs).toContain('@ana has the room of the week');
+    const own = renderToStaticMarkup(<Stored card={{ ...week, mine: true }} quadUrl={null} />);
+    expect(own).toContain('href="/room"');
+    expect(own).not.toContain('href="/room/ana"');
+  });
+});

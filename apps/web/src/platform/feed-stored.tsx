@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
-import { AddedScene, DropScene, EventScene, HuntScene, NoteScene, ResultScene, SharedScene, StampedScene, TerritoryScene } from './feed-art';
+import { AddedScene, DropScene, EventScene, HuntScene, NoteScene, ResultScene, RoomWeekScene, SharedScene, StampedScene, TerritoryScene } from './feed-art';
 import { Card } from './feed-card';
 import { GuildEmblem } from './social';
 
@@ -52,6 +52,11 @@ export function stampedSub(card: Pick<feed.StampedCard, 'people' | 'count'>): st
   const more = card.count - names.length;
   if (more > 0) return `${names.join(', ')} and ${n(more)} more`;
   return names.length === 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
+}
+
+/** "@ana has the room of the week" / "Your room is the room of the week". */
+export function roomWeekLine(card: Pick<feed.RoomWeekCard, 'owner' | 'mine'>): string {
+  return card.mine ? 'Your room is the room of the week' : `@${card.owner.handle} has the room of the week`;
 }
 
 /** "41 players found a spot". */
@@ -211,6 +216,16 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
         {sub ? <p className="fd-sub">{sub}</p> : null}
         <Link className="fd-key" href="/room">
           See your wall
+        </Link>
+      </Card>
+    );
+  }
+  if (card.kind === 'roomweek') {
+    return (
+      <Card room="room" kind="roomweek" people={card.mine ? [] : [card.owner]} scene={<RoomWeekScene />}>
+        <h2 className="fd-line">{roomWeekLine(card)}</h2>
+        <Link className="fd-key" href={card.mine ? '/room' : `/room/${encodeURIComponent(card.owner.handle)}`}>
+          {card.mine ? 'See your room' : 'Visit'}
         </Link>
       </Card>
     );

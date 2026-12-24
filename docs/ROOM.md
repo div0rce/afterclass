@@ -125,7 +125,7 @@ Off until the owner turns it on in the Door sheet ("Put mine up"); they can take
 
 - Once a week, on the first ask after Monday begins on the campus clock, one room is picked for the campus among those put up for it: at least six pieces standing, an owner in good standing who has a username and has not said they are under 18, and not last week's room when there is another. The order is a hash of the week and the room. Nothing about it can be bought, and nobody is ranked.
 - For that week the picked room is open to everyone signed in at its school, whatever its door says, and they may stamp it. A block still shuts it. The owner takes it down and the door is their own setting again at once.
-- Each player's Door sheet shows the week's room as a key to visit it. A player with a block against its owner is shown none. The pick is stored as `room_weeks` (campus, week, room). The feed's card for it reads the same pick.
+- Each player's Door sheet shows the week's room as a key to visit it. A player with a block against its owner is shown none. The pick is stored as `room_weeks` (campus, week, room). The feed tells it once a week as a card (`FEED.md` §3a, `roomweek`), from the same pick and the same checks.
 - There is still no directory of rooms: one room, for one week, by its owner's own choice.
 
 ## 9c. The kept room

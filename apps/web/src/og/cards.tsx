@@ -10,6 +10,7 @@ import { ImageResponse } from 'next/og';
 import { RIVAL_CELLS, WORDMARK_CELLS } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
+import { BracketTree, blankField } from '@/platform/bracket-art';
 
 export const CARD = { width: 1200, height: 630 } as const;
 
@@ -140,6 +141,32 @@ export function huntCard(): ReactElement {
       ))}
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 40, fontSize: 168, lineHeight: 1, letterSpacing: -6, color: INK }}>THE HUNT</div>
       <div style={{ ...display, display: 'flex', position: 'absolute', right: 56, top: 232, padding: '12px 22px 16px', borderRadius: 14, fontSize: 32, lineHeight: 1, color: '#fff', background: INK }}>AFTERCLASS</div>
+    </div>
+  );
+}
+
+/** A field of 32 with its first two rounds played out, top side through: the picture on the bracket's card. */
+const SAMPLE = (() => {
+  const field = blankField(32);
+  const winners = new Map<string, string | null>();
+  const matchups = field.matchups.map((m) => {
+    const a = m.round === 1 ? m.a : (winners.get(`${m.round - 1}:${m.slot * 2}`) ?? null);
+    const b = m.round === 1 ? m.b : (winners.get(`${m.round - 1}:${m.slot * 2 + 1}`) ?? null);
+    const winner = m.round <= 2 ? ((m.slot + m.round) % 3 === 0 ? b : a) : null;
+    winners.set(`${m.round}:${m.slot}`, winner);
+    return { ...m, a, b, winner };
+  });
+  return { entries: field.entries, matchups };
+})();
+
+/** The bracket's link preview: its name over the field drawn as a tree, on its own gold. */
+export function bracketCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: TICKET, position: 'relative' }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 220, top: 160 }}>
+        <BracketTree entries={SAMPLE.entries} matchups={SAMPLE.matchups} width={760} height={456} />
+      </div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 28, fontSize: 120, lineHeight: 1, letterSpacing: -5, color: INK }}>THE BRACKET</div>
     </div>
   );
 }

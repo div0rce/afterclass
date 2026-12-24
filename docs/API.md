@@ -353,6 +353,19 @@ Brackets of rock, paper, scissors with commit-reveal moves, a spectator stream a
 
 No RPS route moves, buys, grants or redeems prediction points (ADR-0027).
 
+### 12.3a2 Afterclass: the campus bracket
+
+A field of campus things voted down to one, a round a campus day (`BRACKET.md`). Until the game is on at the campus, every player route answers `404`. A signed-in player reads and votes at their own campus. A visitor may read a campus named by slug (`campus`).
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/bracket` | participant, or a visitor with `?campus=` | own or named university | — | `BracketView` (none, soon, voting or done; a matchup's split only once it is closed or the caller has voted on it) | 404,429 | `BRACKET` §2 |
+| POST | `/api/v1/bracket/vote` | participant | own university | `{id, round, slot, entry}` | `BracketVoteResponse` (the matchup with its split, and how many of today's are left) | 401,404,409 (`closed`, `voted`),422,429 | `BRACKET` §2, §4 |
+| GET | `/api/v1/staff/bracket` | moderator | own university | — | `{brackets: StaffBracket[], released}` | 401,403 | `BRACKET` §6 |
+| POST | `/api/v1/staff/bracket` | admin | own university | `{title, startDay, entries: [{name, color?}]}` | `StaffBracket` (201, a draft) | 401,403,422 | `BRACKET` §1 |
+| POST | `/api/v1/staff/bracket/{id}/publish` | admin | own university | — | `StaffBracket` | 401,403,404,409 (`late`, `not_draft`, `busy`) | `BRACKET` §1 |
+| DELETE | `/api/v1/staff/bracket/{id}` | admin | own university | — | 204 | 401,403,404,409 (`started`) | `BRACKET` §1 |
+
 ### 12.3b Afterclass: the daily game
 
 Five prompts a day, scored by how rare each answer is and settled at the campus's midnight (`DAILY.md`). Until the game is on at the campus, every route answers `404`. A signed-in player plays at their own campus. A visitor names a campus by slug (`campus`) and holds a guest token (`guest`, 32 URL-safe characters, minted by `start`); there is no default campus.

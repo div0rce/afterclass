@@ -378,6 +378,18 @@ export interface HuntCard {
   readonly result: HuntResult;
 }
 
+/** The campus's room of the week (docs/ROOM.md §8): whose room it is, told once as the week begins. */
+export interface RoomWeekCard {
+  readonly id: string;
+  readonly kind: 'roomweek';
+  /** The Monday the week began, a campus date. */
+  readonly week: string;
+  /** Whose room it is, by handle. */
+  readonly owner: PlayerCard;
+  /** The reader's own room is the one. */
+  readonly mine: boolean;
+}
+
 /** An event at the campus that starts inside the next week. */
 export interface EventCard {
   readonly id: string;
@@ -440,10 +452,10 @@ export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
 export type YoursCard = SettledCard | AddedCard | TerritoryCard | StampedCard | SharedCard | StandingCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
-export type CampusCard = SaidCard | ResultCard | HuntCard | EventCard | NoteCard;
+export type CampusCard = SaidCard | ResultCard | HuntCard | RoomWeekCard | EventCard | NoteCard;
 export type StoredCard = YoursCard | CampusCard;
 export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'stamped', 'shared', 'standing'];
-export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'event', 'note'];
+export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'roomweek', 'event', 'note'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
 export const NEWS_FLOOR = 3;

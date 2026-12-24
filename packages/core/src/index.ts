@@ -22,3 +22,4 @@ export * as quick from './quick/index.js';
 export * as wrapped from './wrapped/index.js';
 export * as push from './push/index.js';
 export * as room from './room/index.js';
+export * as vote from './vote/index.js';

@@ -8,7 +8,7 @@ import { placementBatchConfig } from '@quad/config';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus, RedisRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { AuthService } from './auth/auth-service.js';
-import { LogMailTransport, NullMailTransport, ResendMailTransport, type MailTransport } from './auth/mail.js';
+import { LogMailTransport, NullMailTransport, OnlyToMailTransport, onlyToSetting, ResendMailTransport, type MailTransport } from './auth/mail.js';
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
@@ -197,6 +197,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   let platformRepo: PlatformRepository | undefined;
   let platformMail: MailTransport | undefined;
   let mailWarning: string | undefined;
+  let mailNote = '';
   let texts: Texts | undefined;
   let textsNote = '';
   let pushTransport: PushTransport | undefined;
@@ -293,7 +294,11 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       ...(SIGN_IN_BASE_URL ? { webBaseUrl: SIGN_IN_BASE_URL } : {}),
       log: logAuth,
     });
-    const mail = mailSelection.mail;
+    // A private test site names the only addresses it may write to; everyone else gets nothing.
+    // A setting that is there but names no address closes mail; it never opens it to everyone.
+    const onlyTo = onlyToSetting(process.env['AFTERCLASS_MAIL_ONLY_TO']);
+    const mail = onlyTo ? new OnlyToMailTransport(mailSelection.mail, onlyTo, logAuth) : mailSelection.mail;
+    if (onlyTo) mailNote = onlyTo.size > 0 ? `mail goes to ${onlyTo.size} named address${onlyTo.size === 1 ? '' : 'es'} only (AFTERCLASS_MAIL_ONLY_TO).` : 'AFTERCLASS_MAIL_ONLY_TO names no address, so no mail is sent.';
     platformMail = mail;
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
     platformRepo = createPlatformRepository(prisma);
@@ -413,6 +418,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     );
   }
   textsWarn = (message, err) => app.log.warn({ err }, message);
+  if (mailNote) app.log.info(mailNote);
   if (textsNote) app.log.info(textsNote);
   if (pushNote) app.log.info(pushNote);
   if (platformRepo) app.log.info(payments.note);

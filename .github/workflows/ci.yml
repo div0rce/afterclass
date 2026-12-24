@@ -100,6 +100,10 @@ jobs:
       - name: WAL compression (walpack.sh)
         run: bash deploy/host/walpack.test.sh
 
+      # The private test site's refusals, its sign-in wall and stepping aside, against stand-ins.
+      - name: Host test site script
+        run: bash deploy/host/testsite.test.sh
+
       # Turbo schedules independent workspace checks in parallel while respecting package build
       # dependencies. The root ESLint invocation covers scripts/config outside workspaces.
       - name: Lint, typecheck, and unit tests

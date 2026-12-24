@@ -4,9 +4,9 @@
 // something the stored row does not.
 //
 //   yours    settled (in feed.ts), added, territory, shared, standing
-//   campus   said (in feed.ts), result, event, note
+//   campus   said (in feed.ts), result, hunt, roomweek, event, note
 import type { FastifyPluginAsync } from 'fastify';
-import { feed as rules, room as room_, type daily } from '@quad/core';
+import { feed as rules, platform as contracts, room as room_, type daily } from '@quad/core';
 import { campusOffers, colorHexForValue, currentGame, getTenantBySlug, listTenants } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
@@ -14,7 +14,7 @@ import { readResult } from './drops.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
 import { campusZone } from './streaks.js';
-import { body, cleanText, fail, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
+import { body, campusMidnight, cleanText, fail, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 
 const DAY_MS = 86_400_000;
 /** An event is news from this long before it starts. */
@@ -178,6 +178,30 @@ export function storedCards(platform: Platform) {
     return { id: `hunt:${season.id}`, kind: 'hunt', result: settled };
   }
 
+  /**
+   * The campus's room of the week, told once: to a reader who last caught up before the week began.
+   * The same checked read as the room page: still put up, its owner still a member. A room is visited
+   * signed in, so a visitor is not told; an owner the reader may not be shown (hidden, under 18, or a
+   * block between them) is no card at all, because the card is the name.
+   */
+  async function roomWeek({ tenantId, userId, since, now }: StoredInput): Promise<rules.RoomWeekCard | null> {
+    if (userId === null) return null;
+    const zone = campusZone(tenantId);
+    if (campusMidnight(weekStart(now, zone), zone).getTime() <= since.getTime()) return null;
+    const week = room_.weekOf(contracts.localDay(now, zone));
+    const pick = await repo.rooms.weekPick({ tenantId, week, lastWeek: contracts.addDays(week, -7), minPieces: room_.WEEK_MIN_PIECES });
+    if (!pick) return null;
+    const room = await repo.rooms.current(pick.userId);
+    if (!room || room.id !== pick.roomId || !room.showcase || !(await repo.rooms.memberOf(tenantId, pick.userId))) return null;
+    const mine = pick.userId === userId;
+    if (!mine) {
+      const [hidden, blocked] = await Promise.all([repo.feed.hiddenAmong([pick.userId]), repo.social.blockedWith(userId)]);
+      if (hidden.has(pick.userId) || blocked.has(pick.userId)) return null;
+    }
+    const row = (await repo.accounts.cards([pick.userId])).get(pick.userId);
+    return row ? { id: `roomweek:${week}`, kind: 'roomweek', week, owner: toCard({ ...row, displayName: null }), mine } : null;
+  }
+
   /** Published events of the campus that start inside a week, the soonest first. */
   async function events({ tenantId, now }: Pick<StoredInput, 'tenantId' | 'now'>): Promise<rules.EventCard[]> {
     return (await repo.events.list(tenantId, false))
@@ -195,7 +219,7 @@ export function storedCards(platform: Platform) {
     return (await repo.feed.openNotes(tenantId, now, rules.NOTES_SHOWN)).map((n) => ({ id: `note:${n.id}`, kind: 'note', line: n.line, href: n.href, at: n.startsAt.toISOString() }));
   }
 
-  return { territory, stamped, shared, standing, result, hunt, event, events, notes };
+  return { territory, stamped, shared, standing, result, hunt, roomWeek, event, events, notes };
 }
 
 /** One moment of a canvas as a timelapse frame: a byte for each kept cell, numbered into `palette` as colors are met. */
