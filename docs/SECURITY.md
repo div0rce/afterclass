@@ -254,6 +254,7 @@ Every page the web app serves carries a policy with a nonce made for that respon
 
 - **Scripts** run only with the nonce (`script-src 'self' 'nonce-…' 'strict-dynamic'`). Markup that reaches a page (a name, a guild description) cannot run script: an inline handler or an injected `<script>` tag has no nonce. No `unsafe-inline`, and `unsafe-eval` only in the development build.
 - **Connections** go to the page's own origin, its socket, and the configured API origin (`NEXT_PUBLIC_API_BASE`) if there is one. A host we do not serve is never written into the policy.
+- **Workers** are our own file only (`worker-src 'self'`): the one service worker, `/sw.js`, which shows a push and caches nothing (`NOTIFICATIONS.md` §14).
 - **Images and fonts** are our own (`'self'`, plus `data:` and `blob:` for the canvas and exports). No frames, plugins, rebased pages or forms posted elsewhere.
 - **Styles** allow inline, because React writes style attributes (a campus color, a cover's color) and a nonce cannot cover an attribute.
 
@@ -264,6 +265,10 @@ Anything a proxy in front of the site adds to a page (Cloudflare's email obfusca
 Tests: `apps/web/src/security/csp.test.ts`; the browser suites fail on any script error, which a blocked script of our own would be.
 
 ---
+
+### 15c. Addresses the server is asked to call
+
+One route stores an address the server later posts to: a push subscription's endpoint (`POST /api/v1/push`, `NOTIFICATIONS.md` §14). It is accepted only if it is `https`, has no port or sign-in part, and its host is a push service a browser uses (`endpointProblem` in `@quad/core`: Google's FCM, Apple, Mozilla, Windows). The same check runs again before each send, and a redirect is an error, so a stored row cannot point the server at an inside address. The message is encrypted for the one browser; the signing key (`PUSH_VAPID_PRIVATE_KEY`) is a secret like any other (§17) and is never sent to a page. What a push opens is a path on our own site, checked in the worker.
 
 ## 16. Logging & Telemetry Rules
 

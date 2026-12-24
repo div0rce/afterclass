@@ -213,6 +213,41 @@
           "has": "repo.texts.request("
         }
       ]
+    },
+    "push_sent": {
+      "stored": "daily_counters metric app, key push_sent: one per player a push reached, per campus day (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/push/service.ts",
+          "has": "count(input.day, input.tenantId, 'push_sent')"
+        }
+      ]
+    },
+    "push_switch": {
+      "stored": "daily_counters metric app, keys push_on and push_off (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/app-install.ts",
+          "has": "api<push.PushState>('POST', '/api/v1/push'"
+        },
+        {
+          "file": "apps/api/src/platform/push/service.ts",
+          "has": "count(account.day, account.tenantId, 'push_on')"
+        }
+      ]
+    },
+    "app_installed": {
+      "stored": "daily_counters metric app, key installed (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/app.tsx",
+          "has": "api('POST', '/api/v1/app/installed')"
+        },
+        {
+          "file": "apps/api/src/platform/push/routes.ts",
+          "has": "'installed')"
+        }
+      ]
     }
   },
   "surfaces": [
@@ -987,6 +1022,32 @@
           "has": "await channel.send({ to: text.phone, body })"
         }
       ]
+    },
+    {
+      "id": "push.settled",
+      "kind": "notification",
+      "events": [
+        "push_sent"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/daily.ts",
+          "has": "kind: 'daily.settled'"
+        }
+      ],
+      "note": "The one push: a player's daily score settled, with the score and where it placed. One a day at most (docs/NOTIFICATIONS.md §14)."
+    },
+    {
+      "id": "panel.app",
+      "kind": "panel",
+      "component": "AppSettings",
+      "file": "apps/web/src/platform/app.tsx",
+      "events": [
+        "card_view",
+        "push_switch",
+        "app_installed"
+      ],
+      "note": "The App section of Settings: the push switch (off in one tap) and how to add Afterclass to a Home Screen. The same switch is offered once on a finished daily game (PushAsk)."
     }
   ],
   "exempt": [

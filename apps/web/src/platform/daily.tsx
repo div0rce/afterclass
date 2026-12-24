@@ -12,6 +12,7 @@ import { useSearchParams } from 'next/navigation';
 import { daily } from '@quad/core';
 import { api, useApi } from './api';
 import { usePlayer } from './player';
+import { PushAsk } from './app';
 import { AskScene, DailyScene } from './daily-art';
 import { Gate, Notice, Pills, Section, SignInLink, Tickets, roomStyle } from './ui';
 
@@ -291,6 +292,8 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
                 {note}
               </p>
             ) : null}
+            {/* Until the score settles there is something to wait for, so this is where push is offered. */}
+            {result.settled ? null : <PushAsk />}
           </div>
         )}
         </div>

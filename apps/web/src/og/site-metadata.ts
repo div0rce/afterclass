@@ -34,6 +34,8 @@ export function siteMetadata(host: string, forwardedProto: string | null): Metad
     title: site.title,
     description: site.description,
     applicationName: 'Afterclass',
+    // On an iPhone's Home Screen it opens as its own app, without Safari's bars (app/manifest.ts).
+    appleWebApp: { capable: true, title: resolveTenantByHost(host) ? 'Quad' : 'Afterclass', statusBarStyle: 'black' },
     openGraph: { siteName: 'Afterclass', type: 'website', title: site.title.default, description: site.description },
     twitter: { card: 'summary_large_image', title: site.title.default, description: site.description },
   };

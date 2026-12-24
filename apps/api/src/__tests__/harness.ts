@@ -20,6 +20,7 @@ import type { PlacementDeps } from '../services/placement.js';
 import type { RateCounter } from '../services/rate-counter.js';
 import type { UCompute } from '../services/ucompute.js';
 import { batched } from './batch-env.js';
+import type { PushTransport } from '../platform/push/transport.js';
 import { DATABASE_URL } from './test-database.js';
 
 export const prisma = createPrismaClient({ connectionString: DATABASE_URL });
@@ -117,7 +118,7 @@ export const SITE_URL = `http://${PLATFORM_HOST}`;
  * `batch` picks the placement path (group commit or not); left out, `QUAD_PLACE_BATCH` does.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -161,6 +162,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
       ...(over.hashSecret === null ? {} : { hashSecret: 'test-only-key-for-hashing-school-request-addresses' }),
       ...(over.payments ? { payments: over.payments } : {}),
       ...(over.ucompute ? { ucompute: over.ucompute } : {}),
+      ...(over.pushTransport ? { pushTransport: over.pushTransport } : {}),
     },
     authRateLimit: { limit: 10_000, windowSec: 60 },
   });

@@ -1465,6 +1465,46 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "app-push",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The spring plan's path to iOS, steps one and two: the site installs to a Home Screen from its own manifest, and an installed player can ask for one push a day, when their daily score settles. It is the only way to reach a player who did not open the site, and it costs two small tables, one worker file and no vendor: the message is encrypted and signed here and handed to the browser's own push service. The ask comes only after a first result and off is one tap, so it cannot become a nag. Read on Feb 15 with the hit bar: app/installed and app/push_on against verified players, and next-day return of players with push on against those without.",
+      "evidence": [
+        {
+          "file": "docs/NOTIFICATIONS.md",
+          "has": "One push a day at most"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-push.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/push/transport.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/app-install.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "push.settled",
+          "panel.app"
+        ],
+        "modules": [
+          "makePushRoutes"
+        ],
+        "env": [
+          "PUSH_VAPID_PUBLIC_KEY",
+          "PUSH_VAPID_PRIVATE_KEY",
+          "PUSH_CONTACT",
+          "PUSH_DEV_LOG"
+        ],
+        "metadata": [
+          "manifest.ts"
+        ]
+      },
+      "deployed": null
     }
   ]
 }
