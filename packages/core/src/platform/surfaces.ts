@@ -35,6 +35,7 @@ export const PAGE_SURFACES = [
   { id: 'notifications', route: '/notifications' },
   { id: 'partners', route: '/partners' },
   { id: 'partners.media-kit', route: '/partners/media-kit' },
+  { id: 'partners.plan', route: '/partners/plan/[token]' },
   { id: 'plus', route: '/plus' },
   { id: 'privacy', route: '/privacy' },
   { id: 'drop', route: '/d/[code]' },

@@ -1,0 +1,64 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { platform } from '@quad/core';
+import { ShopPlan, planFace, planLine, planPrice } from './shop-plan';
+
+const base: platform.ShopPlanResponse = {
+  shop: 'Griddle House', interval: 'month', status: 'active', live: true, amountCents: 4900, currency: 'usd',
+  periodEnd: '2027-03-12T15:00:00.000Z', liveUntil: '2027-03-12T15:00:00.000Z', cancelAtPeriodEnd: false, pausedUntil: null,
+  terms: platform.PLAN_TERMS.month,
+};
+const page = (over: Partial<platform.ShopPlanResponse>, justPaid = false): string =>
+  renderToStaticMarkup(<ShopPlan plan={{ ...base, ...over }} token={'t'.repeat(43)} justPaid={justPaid} onChange={() => undefined} />);
+
+describe("a shop's plan page", () => {
+  it('says on, the renewal date and the price, with cancel and the card one tap away, and no pause', () => {
+    const html = page({});
+    expect(html).toContain('Your code is on');
+    expect(html).toContain('Renews Mar 12, 2027 at $49 a month.');
+    for (const key of ['Cancel', 'Card and receipts']) expect(html).toContain(key);
+    expect(html).not.toContain('Pause');
+    for (const line of platform.PLAN_TERMS.month) expect(html).toContain(line.replace(/'/g, '&#x27;'));
+  });
+
+  it('shows a plan that is not paid as off, with one way to pay and no way to pause', () => {
+    const html = page({ status: 'pending', live: false, amountCents: null, currency: null, periodEnd: null, liveUntil: null });
+    expect(html).toContain('Your code is off');
+    expect(html).toContain('Pay on Stripe');
+    expect(html).not.toContain('Pause');
+    expect(page({ status: 'pending', live: false }, true)).toContain('Waiting for Stripe');
+    expect(page({ status: 'pending', live: false }, true)).not.toContain('Pay on Stripe');
+  });
+
+  it('never says paid or on because the shop came back from Stripe', () => {
+    expect(page({ status: 'pending', live: false }, true)).toContain('Your code is off');
+  });
+
+  it('tells a paused, a cancelled, a late and an ended plan apart', () => {
+    const paused = { pausedUntil: '2027-06-10T12:00:00.000Z' };
+    expect(planFace({ ...base, ...paused })).toBe('paused');
+    expect(planLine({ ...base, ...paused })).toBe('On until Mar 12, 2027, then off. No charge until Jun 10, 2027, then $49 a month again.');
+    expect(page(paused)).toContain('Start again now');
+    expect(planLine({ ...base, ...paused, live: false })).toContain('Off. No charge until Jun 10, 2027');
+    const ending = { cancelAtPeriodEnd: true };
+    expect(planFace({ ...base, ...ending })).toBe('ending');
+    expect(page(ending)).toContain('Keep my code on');
+    expect(page(ending)).toContain('you are not charged again');
+    // Paused and then cancelled: the end shows, with the way back.
+    expect(planFace({ ...base, ...paused, ...ending })).toBe('ending');
+    expect(page({ ...paused, ...ending })).toContain('Keep my code on');
+    expect(page({ ...paused, ...ending })).not.toContain('Start again now');
+    expect(page({ status: 'past_due' })).toContain('Fix your card');
+    expect(planFace({ ...base, status: 'past_due', live: false })).toBe('late');
+    const ended = page({ status: 'ended', live: false });
+    expect(ended).toContain('Ended. You are not being charged.');
+    expect(ended).not.toContain('Cancel');
+  });
+
+  it('gives a yearly plan no pause, and shows no price it was not given', () => {
+    const html = page({ interval: 'year', amountCents: 39900, terms: platform.PLAN_TERMS.year });
+    expect(html).toContain('$399 a year');
+    expect(html).not.toContain('Pause');
+    expect(planPrice({ ...base, amountCents: null })).toBe('');
+  });
+});

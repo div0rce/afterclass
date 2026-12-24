@@ -75,6 +75,7 @@ import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
+import { makeSponsorPlanRoutes } from './platform/sponsor-plans.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { makeStoreRoutes } from './platform/store.js';
@@ -306,6 +307,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeInviteRoutes(platform));
     await app.register(makeAmbassadorRoutes(platform));
     await app.register(makeSponsorRoutes(platform));
+    await app.register(makeSponsorPlanRoutes(platform));
     await app.register(makeOnboardingRoutes(platform));
     const sessionStore = opts.auth?.sessionStore;
     await app.register(makeAccountRoutes(platform, sessionStore ? { endAll: (userId) => sessionStore.revokeAllForUser(userId), clearCookies: clearSessionCookies } : undefined));

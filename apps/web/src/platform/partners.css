@@ -23,7 +23,7 @@
   line-height: 1.4;
 }
 
-.pt-tier[data-tier='founding'] {
+.pt-tier[data-tier='code'] {
   outline: 3px solid var(--room);
 }
 
@@ -44,6 +44,16 @@
 }
 
 .pt-price span {
+  font-weight: 800;
+}
+
+.pt-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.pt-price--ask {
   font-weight: 800;
 }
 
@@ -175,7 +185,7 @@
   color: #3a3f5c;
 }
 
-.pt-sheet .pt-tier[data-tier='founding'] {
+.pt-sheet .pt-tier[data-tier='code'] {
   outline-color: var(--ink);
 }
 

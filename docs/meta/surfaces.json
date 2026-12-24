@@ -624,6 +624,15 @@
       ]
     },
     {
+      "id": "partners.plan",
+      "kind": "page",
+      "route": "/partners/plan/[token]",
+      "file": "apps/web/src/app/(platform)/partners/plan/[token]/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "plus",
       "kind": "page",
       "route": "/plus",

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
-import { KitFigures, MediaKit, Partners, figureText } from './partners';
+import { KitFigures, MediaKit, Offers, Partners, PlanPrices, figureText } from './partners';
 
 describe('the media kit block', () => {
   it('shows an exact count, or "under N" for a count below the floor, never a small number', () => {
@@ -22,10 +22,26 @@ describe('the media kit block', () => {
 describe('the partners page', () => {
   const html = renderToStaticMarkup(<Partners />);
 
-  it('names the three monthly tiers, invoiced, with no checkout', () => {
-    for (const price of ['$99', '$249', '$499']) expect(html).toContain(`<b>${price}</b>`);
-    expect(html).toContain('Prices are per month, billed by invoice');
-    expect(html).not.toMatch(/checkout|stripe/i);
+  it('offers the free item and the paid code, and says how a plan renews and ends', () => {
+    expect(html).toContain('<b>Free</b>');
+    expect(html).toContain(platform.SHOP_OFFERS.code.name);
+    expect(html).toContain('renews at the price shown until you cancel');
+    expect(html).toContain('without writing to us');
+    // Before Stripe has answered, no price is on the page.
+    expect(html).not.toMatch(/\$\d/);
+  });
+
+  it('shows the price Stripe gave, and asks instead of inventing one', () => {
+    const both = renderToStaticMarkup(<Offers prices={{ month: { amountCents: 4900, currency: 'usd' }, year: { amountCents: 39900, currency: 'usd' } }} />);
+    expect(both).toContain('<b>$49</b><span>a month</span>');
+    expect(both).toContain('<b>$399</b><span>a year</span>');
+    const none = renderToStaticMarkup(<PlanPrices prices={{ month: null, year: null }} />);
+    expect(none).toContain('Ask us for the price');
+    expect(none).not.toMatch(/\$\d/);
+    expect(renderToStaticMarkup(<PlanPrices prices={null} />)).toContain('Ask us for the price');
+    const monthOnly = renderToStaticMarkup(<PlanPrices prices={{ month: { amountCents: 4900, currency: 'usd' }, year: null }} />);
+    expect(monthOnly).toContain('a month');
+    expect(monthOnly).not.toContain('a year');
   });
 
   it('lists every banned category and shows a labelled sample line', () => {
@@ -35,7 +51,7 @@ describe('the partners page', () => {
   });
 
   it('points only at hello@afterclass.lol and the printable kit', () => {
-    expect(html).toContain('href="mailto:hello@afterclass.lol?subject=Sponsoring%20Afterclass"');
+    expect(html).toContain('href="mailto:hello@afterclass.lol?subject=My%20shop%20in%20Afterclass"');
     expect(html.match(/mailto:[^"?]+/g)).toEqual(['mailto:hello@afterclass.lol']);
     expect(html).toContain('href="/partners/media-kit"');
   });

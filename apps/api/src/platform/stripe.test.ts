@@ -2,7 +2,7 @@
 // which subscription an event is about. Nothing here reaches Stripe.
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { parseInvoice, parseSubscription, signForTest, sponsorInvoiceForm, StripeRest, subscriptionIdOf, verifySignature } from './stripe.js';
+import { parseInvoice, parseSubscription, planCheckoutForm, planEventOf, signForTest, sponsorInvoiceForm, StripeRest, subscriptionIdOf, verifySignature } from './stripe.js';
 
 const SECRET = 'whsec_test_only_not_a_real_secret';
 const NOW = new Date('2026-12-18T12:00:00Z');
@@ -44,9 +44,17 @@ describe('parseSubscription', () => {
     for (const sub of [now, old]) {
       expect(sub).toEqual({
         id: 'sub_1', customerId: 'cus_1', status: 'active', userId: 'u1', cancelAtPeriodEnd: false, latestInvoicePaid: false, amountCents: null, currency: null,
-        currentPeriodStart: new Date(1_800_000_000_000), currentPeriodEnd: new Date(1_802_592_000_000),
+        currentPeriodStart: new Date(1_800_000_000_000), currentPeriodEnd: new Date(1_802_592_000_000), planId: null, pausedUntil: null, interval: null,
       });
     }
+  });
+
+  it("reads a shop's plan id and a pause, and a pause with no end as far in the future", () => {
+    const period = { items: { data: [{ current_period_start: 1_800_000_000, current_period_end: 1_802_592_000 }] } };
+    const plan = parseSubscription({ ...base, ...period, metadata: { sponsor_plan_id: 'plan_1' }, pause_collection: { behavior: 'void', resumes_at: 1_810_000_000 } });
+    expect(plan).toMatchObject({ planId: 'plan_1', userId: null, pausedUntil: new Date(1_810_000_000_000) });
+    const open = parseSubscription({ ...base, ...period, pause_collection: { behavior: 'void', resumes_at: null } });
+    expect(open?.pausedUntil?.getUTCFullYear()).toBe(9999);
   });
 
   it("reads what it renews at from its own item's price", () => {
@@ -225,5 +233,21 @@ describe("a shop's invoice", () => {
     expect((await paid.client.cancelInvoice('in_1'))?.status).toBe('paid');
     expect(paid.calls).toHaveLength(1);
     expect(await stripeWith(null).client.cancelInvoice('in_1')).toBeNull();
+  });
+});
+
+describe("a shop's plan at Stripe", () => {
+  it('starts as a subscription checkout that names the plan on the session and the subscription, with no Managed Payments', () => {
+    const form = planCheckoutForm({ customerId: 'cus_shop_1', priceId: 'price_shop_month', planId: 'plan_1', successUrl: 'https://afterclass.example/ok', cancelUrl: 'https://afterclass.example/back', tax: 'none' });
+    expect(form).toMatchObject({ mode: 'subscription', customer: 'cus_shop_1', 'line_items[0][price]': 'price_shop_month', 'metadata[sponsor_plan_id]': 'plan_1', 'subscription_data[metadata][sponsor_plan_id]': 'plan_1' });
+    expect(Object.keys(form).join(' ')).not.toMatch(/managed_payments|automatic_tax/);
+    expect(planCheckoutForm({ customerId: 'c', priceId: 'p', planId: 'plan_1', successUrl: 'https://a.example', cancelUrl: 'https://a.example', tax: 'stripe' })['automatic_tax[enabled]']).toBe('true');
+  });
+
+  it('finds the plan an event is about on the subscription, or on what an invoice kept of it', () => {
+    expect(planEventOf({ type: 'customer.subscription.updated', object: { id: 'sub_1', object: 'subscription', metadata: { sponsor_plan_id: 'plan_1' } } })).toEqual({ subscriptionId: 'sub_1', planId: 'plan_1' });
+    expect(planEventOf({ type: 'invoice.paid', object: { id: 'in_1', object: 'invoice', parent: { subscription_details: { subscription: 'sub_1', metadata: { sponsor_plan_id: 'plan_1' } } } } })).toEqual({ subscriptionId: 'sub_1', planId: 'plan_1' });
+    expect(planEventOf({ type: 'invoice.paid', object: { id: 'in_1', object: 'invoice', subscription: 'sub_1' } })).toEqual({ subscriptionId: 'sub_1', planId: null });
+    expect(planEventOf({ type: 'invoice.paid', object: { id: 'in_1', object: 'invoice' } })).toBeNull();
   });
 });
