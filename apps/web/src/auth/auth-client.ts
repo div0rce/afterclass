@@ -36,6 +36,27 @@ export function requestMessage(status: number): string {
 }
 
 /** What to tell the player when a sign-in link did not work. */
+/** What the player typed, as the six digits it should be, or null. Spaces and dashes are how a phone shows a code. */
+export function cleanCode(raw: string): string | null {
+  const digits = raw.replace(/[\s-]/g, '');
+  return /^\d{6}$/.test(digits) ? digits : null;
+}
+
+export function codeMessage(status: number): string {
+  switch (status) {
+    case 409:
+      return "That code didn't work. Check the newest email, or send a new one.";
+    case 422:
+      return 'Type the six digits from the email.';
+    case 429:
+      return 'Too many tries. Wait a minute, then try again.';
+    case 0:
+      return "Can't reach Afterclass. Check your connection and try again.";
+    default:
+      return "We couldn't sign you in. Send a new code.";
+  }
+}
+
 export function confirmMessage(status: number): string {
   switch (status) {
     case 409:

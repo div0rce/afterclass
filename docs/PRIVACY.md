@@ -166,6 +166,9 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
 
 - **`ac_session`** keeps you signed in on Afterclass and every game. It lasts 30 days from sign-in, even if
   you use it, or until you sign out.
+- **`ac_verify`** is set when you ask to sign in. It lets this browser, and no other, use the code in the
+  sign-in email. It holds a random value, not your address. It lasts as long as the code does and is cleared
+  when you sign in.
 - **`ac_ref`** is set when you open someone's invite link. It holds their invite code (and the game), so they
   can be credited when you play. It lasts up to 30 days and is cleared when you sign in.
 - **`ac_src`** is set when you open a link carrying campaign tags (utm_source, utm_medium, utm_campaign), or a short address we chalk on campus (it says which part of campus). It
@@ -326,7 +329,7 @@ notice in the app or email you. When a new game opens, this policy will say what
 
 - **Grounded in:**
   - `AUTHENTICATION.md`, `apps/api/src/auth/` and `packages/config/src/tenants.ts`: sign-in by school email
-    domain, magic links, the 30-day session, the `ac_session`, `ac_ref`, `ac_visit` and `quad_session` cookies, and
+    domain, magic links, the 30-day session, the `ac_session`, `ac_verify`, `ac_ref`, `ac_visit` and `quad_session` cookies, and
     `DC3` email never public.
   - `PROFILES.md`, `apps/api/src/platform/account.ts` and `profile.ts`: `DC2` public identity, the player
     card, profile visibility, friend-request and activity settings.

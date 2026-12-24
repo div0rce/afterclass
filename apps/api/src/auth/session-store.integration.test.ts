@@ -60,3 +60,46 @@ describe('RedisVerificationStore', () => {
     expect(await redis.get('quad:verify:bad-shape')).toBeNull();
   });
 });
+
+describe('RedisVerificationStore codes', () => {
+  const handle = (): string => `h${Math.random().toString(16).slice(2)}`;
+
+  it('returns the token for the right code, once', async () => {
+    const h = handle();
+    await verifications.createCode(h, '123456', 'tok-a', 60);
+    expect(await verifications.tryCode(h, '123456')).toBe('tok-a');
+    expect(await verifications.tryCode(h, '123456')).toBeNull();
+    expect(await redis.exists(`quad:verifycode:${h}`, `quad:verifycode:${h}:left`)).toBe(0);
+  });
+
+  it('removes the code after five wrong tries and stores no code in the clear', async () => {
+    const h = handle();
+    await verifications.createCode(h, '123456', 'tok-b', 60);
+    expect(await redis.get(`quad:verifycode:${h}`)).not.toContain('123456');
+    for (let i = 0; i < 5; i++) expect(await verifications.tryCode(h, '654321')).toBeNull();
+    expect(await verifications.tryCode(h, '123456')).toBeNull();
+    expect(await redis.exists(`quad:verifycode:${h}`, `quad:verifycode:${h}:left`)).toBe(0);
+  });
+
+  it('gives guesses sent at once no more than five tries between them', async () => {
+    const h = handle();
+    await verifications.createCode(h, '123456', 'tok-c', 60);
+    const guesses = Array.from({ length: 40 }, (_, i) => verifications.tryCode(h, String(i).padStart(6, '0')));
+    expect((await Promise.all(guesses)).every((r) => r === null)).toBe(true);
+    expect(await verifications.tryCode(h, '123456')).toBeNull();
+  });
+
+  it('leaves nothing behind for a handle that never had a code', async () => {
+    const h = handle();
+    expect(await verifications.tryCode(h, '123456')).toBeNull();
+    expect(await redis.exists(`quad:verifycode:${h}`, `quad:verifycode:${h}:left`)).toBe(0);
+  });
+
+  it('expires with its TTL', async () => {
+    const h = handle();
+    await verifications.createCode(h, '123456', 'tok-d', 60);
+    expect(await redis.ttl(`quad:verifycode:${h}`)).toBeGreaterThan(0);
+    expect(await redis.ttl(`quad:verifycode:${h}:left`)).toBeGreaterThan(0);
+  });
+});
+

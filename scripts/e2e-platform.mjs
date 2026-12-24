@@ -1,7 +1,8 @@
 // Afterclass — the platform site in a real browser (docs/PLATFORM.md, docs/TESTING.md). Two signed-in
 // people, a player on a phone and a staff admin, against a running API and web app:
 //
-//   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
+//   sign-in by emailed link on the platform root (and by the code in the same mail, typed where it was
+//   asked for), and arriving signed in on the Quad host
 //   first run (the phone step only where the server can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   the room (a piece placed, a friend's stamp, a loft on loan, a shut door),
@@ -142,6 +143,19 @@ try {
   await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
   await page.getByRole('heading', { name: 'Check your email' }).waitFor();
   check('asking for a link says where it went', (await text(page.locator('.ac-card'))).includes(email));
+  // The mail also carries a code, typed in the browser that asked. A wrong one says so and signs nobody in.
+  const mailed = await fromLog(from, /\) code (\d{6})/g);
+  await page.getByLabel('Six-digit code from the email').fill(mailed === '000000' ? '000001' : '000000');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  check('a wrong code says so', (await until(() => text(page.locator('.ac-card')), (t) => t.includes("didn't work"))).includes("That code didn't work."));
+  await shots(page, 'signin-code');
+  {
+    // A second browser that learned the code cannot use it: it never asked.
+    const thief = await browser.newContext({ viewport: SIZES.phone });
+    const stolen = await thief.request.post(`${WEB}/api/v1/auth/verify/code`, { data: { code: mailed } });
+    check('the code is no use to a browser that did not ask', stolen.status() === 409, String(stolen.status()));
+    await thief.close();
+  }
   const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
   await go(page, `${WEB}/signin/confirm?token=${encodeURIComponent(token)}`);
   await page.waitForURL(/\/start/);
@@ -389,6 +403,24 @@ try {
   await dock(page, 'Door').click();
   await page.getByRole('button', { name: 'Nobody' }).click();
   check('the room can be shut to everyone', (await until(async () => (await room()).own?.entry, (e) => e === 'nobody')) === 'nobody');
+  {
+    // ---- A whole sign-in with the typed code, as the iPhone app does it ---------------------------------
+    const typed = await browser.newContext({ viewport: SIZES.phone });
+    const typedPage = await typed.newPage();
+    typedPage.setDefaultTimeout(10000);
+    await go(typedPage, `${WEB}/signin`);
+    await typedPage.getByLabel('University email').fill(`cd${run}@rutgers.edu`);
+    const asked = logLength();
+    await typedPage.getByRole('button', { name: 'Email me a sign-in link' }).click();
+    await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
+    const digits = await fromLog(asked, /\) code (\d{6})/g);
+    await typedPage.getByLabel('Six-digit code from the email').fill(`${digits.slice(0, 3)} ${digits.slice(3)}`);
+    await typedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await typedPage.waitForURL(/\/start/);
+    check('the typed code signs a new account in', new URL(typedPage.url()).pathname === '/start', typedPage.url());
+    await typed.close();
+  }
+
   const other = await browser.newContext({ viewport: SIZES.phone });
   await signInQuietly(other, `rm${run}`);
   const door = await other.newPage();

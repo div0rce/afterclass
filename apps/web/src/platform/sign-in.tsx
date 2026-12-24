@@ -1,10 +1,10 @@
 'use client';
 
-// apps/web — the front door. One university email, one emailed link, and you are signed in to every
-// Afterclass game. No password exists to steal or forget.
+// apps/web — the front door. One university email, one emailed link (or the code beside it, typed
+// here), and you are signed in to every Afterclass game. No password exists to steal or forget.
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { platform } from '@quad/core';
-import { afterSignIn, confirmMessage, isLikelyEmail, requestMessage, retainSignInToken } from '@/auth/auth-client';
+import { afterSignIn, cleanCode, codeMessage, confirmMessage, isLikelyEmail, requestMessage, retainSignInToken } from '@/auth/auth-client';
 import { api } from './api';
 import { usePlayer } from './player';
 import { Notice, Room } from './ui';
@@ -15,6 +15,7 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
   const [sentTo, setSentTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [code, setCode] = useState('');
 
   // Already signed in (here or in another tab): carry on to where they were headed.
   useEffect(() => {
@@ -32,8 +33,29 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
     setProblem('');
     const res = await api('POST', '/api/v1/auth/verify/request', { email: address, next });
     setBusy(false);
-    if (res.status === 202) setSentTo(address);
-    else setProblem(requestMessage(res.status));
+    if (res.status === 202) {
+      setSentTo(address);
+      setCode('');
+    } else setProblem(requestMessage(res.status));
+  }
+
+  // The code from the mail, typed in the browser that asked: for a mail that opens somewhere else.
+  async function enter(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    const digits = cleanCode(code);
+    if (!digits) {
+      setProblem(codeMessage(422));
+      return;
+    }
+    setBusy(true);
+    setProblem('');
+    const res = await api<platform.ConfirmSignInResponse>('POST', '/api/v1/auth/verify/code', { code: digits });
+    if (res.ok && res.data) {
+      window.location.replace(afterSignIn(res.data, next));
+      return;
+    }
+    setBusy(false);
+    setProblem(codeMessage(res.status));
   }
 
   return (
@@ -43,9 +65,30 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
           {sentTo ? (
             <>
               <p>
-                We sent a sign-in link to <strong>{sentTo}</strong>. Open it on this device and you are in. The link works once and expires
-                in a few minutes.
+                We sent a link and a code to <strong>{sentTo}</strong>. Open the link, or type the code here. Both work once and expire in
+                a few minutes.
               </p>
+              <form className="ac-form" onSubmit={(e) => void enter(e)} noValidate>
+                <label className="ac-field">
+                  <span>Code</span>
+                  <input
+                    className="ac-input ac-input--code"
+                    type="text"
+                    name="code"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    pattern="[0-9 ]*"
+                    maxLength={7}
+                    placeholder="000000"
+                    aria-label="Six-digit code from the email"
+                  />
+                </label>
+                <button type="submit" className="ac-btn ac-btn--wide" disabled={busy}>
+                  {busy ? 'One moment…' : 'Sign in'}
+                </button>
+              </form>
               <div className="ac-actions">
                 <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void send()}>
                   {busy ? 'Sending…' : 'Send it again'}

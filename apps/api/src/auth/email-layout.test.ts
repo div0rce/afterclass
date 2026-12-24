@@ -45,4 +45,12 @@ describe('renderEmail', () => {
     const { html } = renderEmail({ ...email, fallback: false });
     expect(html).not.toContain('Button not working?');
   });
+
+  it('shows a code to type, in the HTML and the plain text, only when one is given', () => {
+    const withCode = renderEmail({ ...email, code: { label: 'Or type this code', value: '048213' } });
+    expect(withCode.html).toContain('048213');
+    expect(withCode.html).toContain('Or type this code');
+    expect(withCode.text).toContain('Or type this code: 048213');
+    expect(renderEmail(email).html).not.toContain('Or type this code');
+  });
 });
