@@ -4,7 +4,7 @@ import type { feed } from '@quad/core';
 import { Sponsored, codeLine, dropLine, wordSpan } from './feed-sponsor';
 
 const card: feed.SponsoredCard = {
-  id: 's1', kind: 'sponsor', spot: 0, sponsor: 'Hansel n Griddle', text: 'Pancakes after class, every night.', image: null,
+  id: 's1', kind: 'sponsor', spot: 0, sponsor: 'Hansel n Griddle', look: { kind: 'pancakes', color: '#e5484d', logo: null }, text: 'Pancakes after class, every night.', image: null,
   href: '/api/v1/slots/go/p1', coupon: null, drop: null,
 };
 
@@ -17,7 +17,11 @@ describe('a sponsored card in the feed', () => {
     expect(html).toContain('href="/api/v1/slots/go/p1"');
     expect(html).toContain('rel="sponsored noopener noreferrer"');
     expect(html).toContain('data-kind="sponsor"');
+    // Drawn as that shop: its food and its color, and nothing loaded from anywhere.
+    expect(html).toContain('data-kind="pancakes"');
+    expect(html).toContain('fill="#e5484d"');
     expect(html).not.toContain('<img');
+    expect(html).not.toContain('<image');
     expect(html).not.toContain('Get my code');
   });
 
@@ -42,8 +46,11 @@ describe('a sponsored card in the feed', () => {
     expect(renderToStaticMarkup(<Sponsored card={{ ...card, drop }} />)).toContain('Griddle pin is waiting at the counter on Easton Ave');
   });
 
-  it('shows the shop\'s own mark only when the placement has one', () => {
-    expect(renderToStaticMarkup(<Sponsored card={{ ...card, image: '/sponsors/griddle.png' }} />)).toContain('src="/sponsors/griddle.png"');
+  it('shows the shop\'s own logo on its awning: the shop\'s first, else the placement\'s image', () => {
+    expect(renderToStaticMarkup(<Sponsored card={{ ...card, image: '/sponsors/griddle.png' }} />)).toContain('<image href="/sponsors/griddle.png"');
+    const own = renderToStaticMarkup(<Sponsored card={{ ...card, image: '/sponsors/griddle.png', look: { ...card.look, logo: '/sponsors/own.svg' } }} />);
+    expect(own).toContain('<image href="/sponsors/own.svg"');
+    expect(own).not.toContain('griddle.png');
   });
 
   it('says when a code is good until, or that it was used', () => {

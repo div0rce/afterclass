@@ -36,7 +36,7 @@ Clean-room, after the owner's ops pattern: nothing is published until a review s
 - **The line:** 3 to 140 characters, after "Presented by &lt;name&gt;".
 - **A coupon offer (optional):** 3 to 80 characters, like "Free syrup with any stack". Checked for banned words like the line, and approved with it (§9).
 - **The link:** an `https` address on a named host, no credentials in it.
-- **An image (optional):** only a file of ours under `/sponsors/` (`apps/web/public/sponsors/<name>.png|jpg|webp|svg`, added by a PR). A third-party image URL is refused, so a sponsor's server never sees who looked.
+- **An image (optional):** only a file of ours under `/sponsors/` (`apps/web/public/sponsors/<name>.png|jpg|webp|svg`, added by a PR). A third-party image URL is refused, so a sponsor's server never sees who looked. Files under `/sponsors/` are static and served as they are. A shop's logo (§15) follows the same rule.
 - No contact details are stored for a sponsor: a business name, its category and staff notes only. The address a shop's invoice goes to is given to Stripe and kept there, never here (§12).
 
 ## 4. Counts
@@ -94,7 +94,9 @@ admin can revoke it from the staff desk (Money gates) at once.
 
 ## 8. Selling it: the partners page and media kit
 
-`/partners` on the platform host (linked from the site footer as "Sponsor us") is the sales page; `/partners/media-kit` is the same offer on one printable page (its print stylesheet drops the site around it). Both are public and read only real counts. The owner does the outreach and signs every agreement; the page only describes the offer and links to **hello@afterclass.lol**.
+`/partners` on the platform host (linked from the site footer as "Sponsor us") is the sales page; `/partners/media-kit` is the longer version on one printable page (its print stylesheet drops the site around it). Both are public and read only real counts.
+
+The sales page is a picture, not a brochure (`DESIGN.md` §1, §3). It carries what an owner needs to say yes and nothing else: a shop drawn in the game, three drawn steps (students scan the sticker, the shop is in their game, they show the code), the prices (Free for the sticker and item; the plan's monthly and yearly price), one line on how a plan renews and is cancelled, and one button to **hello@afterclass.lol**. The lists of what each offer includes, the categories we accept and refuse (§3), and the labelling rules (§6) are on the media kit, in the Terms and in this doc; they are not repeated on the page. The kit is linked from the page only once the player count is a real number and not "under 50" (§8.2). The owner does the outreach and signs every agreement; the page only describes the offer and links to **hello@afterclass.lol**.
 
 ### 8.1 What a shop is offered
 
@@ -105,7 +107,7 @@ Two things, in this order. The list lives in `SHOP_OFFERS` (`@quad/core`); the p
 | In the game | Free | A sticker or tap tag for the shop's counter (`DROPS.md`). Students scan it and collect the shop's item. The shop's name is on the item, and the shop gets a true count of scans (§13) |
 | Your code in the game | A plan, by the month or the year (§14) | The shop's discount in the feed (§11) and on its item's page (§9), labelled Sponsored. A code per student that works once, and the monthly report (§10) |
 
-No price is written in the code or in this doc. The page shows the plan's price as Stripe has it and shows "Ask us for the price" when none is set (§14). Neither offer promises a number of views, visits or sales. The older `game` and `event` lines (§1) are still made and approved the same way; they are no longer sold as tiers, and are either a free spot or billed by invoice (§12).
+No price is written in the code or in this doc. The page shows the plan's price as Stripe has it and shows "Ask us" when none is set (§14); the renewal line is shown with the price. Neither offer promises a number of views, visits or sales. The older `game` and `event` lines (§1) are still made and approved the same way; they are no longer sold as tiers, and are either a free spot or billed by invoice (§12).
 
 ### 8.2 The media kit numbers
 
@@ -214,3 +216,17 @@ What is stored: `sponsor_plans` (the shop, monthly or yearly, the status, Stripe
 
 - **`SPONSOR-INV-10`** A placement on a shop's plan is served only while Stripe's own word says the plan's period is paid (or within three days of a failed renewal); no route marks a plan paid; the price shown is the price Stripe charges; a shop can cancel or pause without writing to anyone. Tested (`platform-sponsor-plans.integration.test.ts`, `sponsors.test.ts`, `shop-plan.test.tsx`, `partners.test.tsx`).
 
+## 15. A shop's own look
+
+A shop is drawn the same way everywhere it shows: on its sponsored card in the feed (§11), on its own plan page (§14) and on the staff desk. The drawing is one shopfront in the feed's hand (`apps/web/src/platform/shop-art.tsx`), and four things make it that shop's:
+
+1. **What it sells** (`art_kind`): the food its keeper holds up. One of `SHOP_ART_KINDS` in `@quad/core`: a shopping bag for any shop, pancakes, pizza, a fat sandwich, a burger, tacos, a bagel, coffee, bubble tea, ice cream. A new kind is a drawing added in code.
+2. **Its color** (`art_color`, `#rrggbb`): the awning and the keeper's apron.
+3. **Its name**, on the sign over the awning (on the feed card the name is the backdrop instead).
+4. **Its logo** (`logo_url`), as the roundel on the awning, once the shop has agreed to it. Only a file of ours under `/sponsors/` (§3), added by a PR: nothing is loaded from a shop's site. A shop is never drawn with a logo or photo it has not given us. On the feed card a placement's own image stands in when the shop has no logo.
+
+An admin sets these on the Sponsors desk (`POST /api/v1/staff/sponsors/{id}/look`, on the staff record). Until they do, the shop is a shopping-bag shop in a color picked from `SHOP_COLORS` by its name (`shopLook`), so every shop is drawn finished from the day it is added and two shops rarely look the same. A value that is not a kind we draw, a color, or a file of ours is refused at the route and ignored when read.
+
+On the shop's plan page the shop is open while its code is on and has its shutter down while it is off.
+
+- **`SPONSOR-INV-11`** A shop's drawing loads nothing from outside Afterclass, and a shop's logo is shown only from a file of ours.

@@ -48,7 +48,7 @@ export const planView = (p: PlanRow, createdBy: string, now: Date): contracts.St
 });
 
 const shopView = (p: PlanRow, now: Date): contracts.ShopPlanResponse => ({
-  shop: p.sponsor.name, interval: p.interval, status: p.status, live: contracts.planLive(p, now),
+  shop: p.sponsor.name, look: contracts.shopLook(p.sponsor.name, p.sponsor), interval: p.interval, status: p.status, live: contracts.planLive(p, now),
   amountCents: p.amountCents, currency: p.currency, periodEnd: p.periodEnd?.toISOString() ?? null, liveUntil: p.liveUntil?.toISOString() ?? null,
   cancelAtPeriodEnd: p.cancelAtPeriodEnd, pausedUntil: p.pausedUntil?.toISOString() ?? null,
   terms: contracts.PLAN_TERMS[p.interval],

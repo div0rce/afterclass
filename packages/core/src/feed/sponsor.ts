@@ -7,6 +7,7 @@
 // and the slot: nothing a player did, and nothing a sponsor paid, moves any other card. Pure.
 import type { ItemArt } from '../art/index.js';
 import { fnv1a } from '../platform/pulse.js';
+import type { ShopLook } from '../platform/sponsors.js';
 import { seeded } from '../platform/offers.js';
 
 /** The catch-up's sponsor slot: the fourth card. A catch-up with fewer than three cards before it has none. */
@@ -80,6 +81,8 @@ export interface SponsoredCard {
   readonly kind: 'sponsor';
   readonly spot: number;
   readonly sponsor: string;
+  /** The shop's own look: its food, its color, its logo. */
+  readonly look: ShopLook;
   readonly text: string;
   /** A file of ours under /sponsors/, or null. */
   readonly image: string | null;

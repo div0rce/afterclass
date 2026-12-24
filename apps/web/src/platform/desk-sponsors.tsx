@@ -4,6 +4,7 @@
 // second admin approve it before it can go live. Counts are the true aggregate views, clicks and coupon
 // codes claimed and redeemed. Staff redeem a code here, and read or download the monthly report.
 // Every refusal (a banned category, the maker approving their own, a code used twice) comes from the API.
+import { ShopLooks } from './desk-shop-look';
 import './admin.css';
 import { useState, type ReactElement } from 'react';
 import { platform } from '@quad/core';
@@ -652,6 +653,9 @@ function SponsorsDesk(): ReactElement {
                   ))}
                 </ul>
               )}
+            </Section>
+            <Section title="How each shop looks">
+              <ShopLooks sponsors={data.sponsors} onSaved={list.reload} />
             </Section>
             <Section title="Shop plans">
               <Plans
