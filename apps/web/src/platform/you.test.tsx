@@ -53,51 +53,53 @@ describe('the You hub', () => {
 });
 
 describe('the way to You', () => {
-  it('is a plain link from the avatar and the last tab, never a menu', () => {
+  it('is a plain link from the avatar in the bar, never a menu and never a tab', () => {
     player = ada('participant');
     pathname = '/feed';
     const bar = renderToStaticMarkup(<BarEnd />);
     const tabs = renderToStaticMarkup(<TabBar />);
     expect(bar).toContain('href="/you"');
+    expect(tab(bar, '/you')).not.toContain('aria-current');
     expect(bar + tabs).not.toContain('popover');
-    expect(tabs).toContain('href="/you"');
-    expect(tab(tabs, '/you')).not.toContain('aria-current');
+    // Three tabs: Feed, Arcade, Room.
+    expect([...tabs.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/feed', '/arcade', '/room']);
   });
 
   it('stays lit in every room the hub opens, and on your own profile', () => {
     player = ada('participant');
     for (const path of ['/you', '/locker', '/settings', '/guilds', '/u/ada']) {
       pathname = path;
-      expect(tab(renderToStaticMarkup(<TabBar />), '/you'), path).toContain('aria-current');
+      expect(tab(renderToStaticMarkup(<BarEnd />), '/you'), path).toContain('aria-current');
     }
     pathname = '/u/someone-else';
-    expect(tab(renderToStaticMarkup(<TabBar />), '/you')).not.toContain('aria-current');
+    expect(tab(renderToStaticMarkup(<BarEnd />), '/you')).not.toContain('aria-current');
   });
 
-  it('lights the tab in every hub room and the avatar only in rooms the bar has no other light for', () => {
+  it('lights the button in every hub room but the one the bell lights', () => {
     player = ada('participant');
     const lit = (html: string): boolean => tab(html, '/you').includes('aria-current');
     // Written out, not read from rooms.ts, so a wrong list there fails here.
     const hub = ['shop', 'scores', 'friends', 'guilds', 'events', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'schools', 'terms', 'privacy'];
-    const tabOnly = ['notifications']; // the bell lights itself
     for (const key of Object.keys(ROOMS)) {
       if (key === 'you') continue;
       for (const path of [ROOMS[key as keyof typeof ROOMS].href, `${ROOMS[key as keyof typeof ROOMS].href}/nested`]) {
         pathname = path;
-        expect(lit(renderToStaticMarkup(<TabBar />)), `tab on ${path}`).toBe(hub.includes(key) || tabOnly.includes(key));
-        expect(lit(renderToStaticMarkup(<BarEnd />)), `avatar on ${path}`).toBe(hub.includes(key));
+        expect(lit(renderToStaticMarkup(<BarEnd />)), `button on ${path}`).toBe(hub.includes(key));
       }
     }
     for (const path of ['/you', '/u/ada']) {
       pathname = path;
-      expect(lit(renderToStaticMarkup(<BarEnd />)), `avatar on ${path}`).toBe(true);
+      expect(lit(renderToStaticMarkup(<BarEnd />)), `button on ${path}`).toBe(true);
     }
   });
 
-  it('reads You for visitors too, so the rooms are never out of reach', () => {
+  it('gives a visitor the same button beside Sign in, so the rooms are never out of reach', () => {
     pathname = '/shop';
-    const tabs = renderToStaticMarkup(<TabBar />);
-    expect(tabs).toContain('href="/you"');
-    expect(tabs).toContain('>You<');
+    const bar = renderToStaticMarkup(<BarEnd />);
+    expect(bar).toContain('href="/signin');
+    expect(tab(bar, '/you')).toContain('aria-label="You"');
+    expect(tab(bar, '/you')).toContain('aria-current');
+    pathname = '/feed';
+    expect(tab(renderToStaticMarkup(<BarEnd />), '/you')).not.toContain('aria-current');
   });
 });

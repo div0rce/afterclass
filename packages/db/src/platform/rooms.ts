@@ -263,6 +263,16 @@ export function rooms(db: Db) {
   const stamps = (roomId: string, limit: number): Promise<{ visitorUserId: string; stamp: string; at: Date }[]> =>
     db.roomStamp.findMany({ where: { roomId }, orderBy: [{ at: 'asc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, stamp: true, at: true } });
 
+  /** The stamps left on a room inside a window, newest first, and how many there were in all. `except` are visitors left out of both, as load-test accounts and accounts no longer active always are. */
+  async function stampsSince(roomId: string, since: Date, until: Date, limit: number, except: readonly string[] = []): Promise<{ count: number; rows: { visitorUserId: string; stamp: string; at: Date }[] }> {
+    const where = { roomId, at: { gt: since, lte: until }, visitor: { isSynthetic: false, status: 'active' }, ...(except.length > 0 ? { visitorUserId: { notIn: [...except] } } : {}) };
+    const [count, rows] = await Promise.all([
+      db.roomStamp.count({ where }),
+      db.roomStamp.findMany({ where, orderBy: [{ at: 'desc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, stamp: true, at: true } }),
+    ]);
+    return { count, rows };
+  }
+
   /** The stamp one visitor left on a room, or null. Asked apart from the wall, which shows only so many. */
   const stampBy = async (roomId: string, visitorUserId: string): Promise<string | null> =>
     (await db.roomStamp.findUnique({ where: { roomId_visitorUserId: { roomId, visitorUserId } }, select: { stamp: true } }))?.stamp ?? null;
@@ -279,7 +289,7 @@ export function rooms(db: Db) {
     return new Map(rows.map((r) => [r.id, { name: r.name, place: r.place }]));
   }
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampBy, removeStamp, dropsNamed };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampsSince, stampBy, removeStamp, dropsNamed };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;
