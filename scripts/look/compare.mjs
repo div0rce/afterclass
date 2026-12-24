@@ -19,10 +19,6 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const [baseDir, headDir, reportDir] = process.argv.slice(2);
-if (!baseDir || !headDir || !reportDir) {
-  console.error('usage: node scripts/look/compare.mjs <base folder> <head folder> <report folder>');
-  process.exit(2);
-}
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CHANGES = path.join(REPO, 'look', 'changes');
 /** A pixel differs when a channel is this far off; a screen differs when this many pixels do. Antialiasing noise stays under both. */
@@ -92,6 +88,10 @@ async function differ(browser) {
 const escape = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 async function main() {
+  if (!baseDir || !headDir || !reportDir) {
+    console.error('usage: node scripts/look/compare.mjs <base folder> <head folder> <report folder>');
+    process.exit(2);
+  }
   const base = JSON.parse(readFileSync(path.join(baseDir, 'manifest.json'), 'utf8'));
   const head = JSON.parse(readFileSync(path.join(headDir, 'manifest.json'), 'utf8'));
   const before = new Map(base.screens.map((s) => [s.name, s]));

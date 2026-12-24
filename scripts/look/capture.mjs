@@ -11,7 +11,7 @@
 //
 // The database must be a fresh local one (migrated, with the campus row): the seed signs its own
 // accounts up, and the same accounts on the same build give the same pictures.
-/* global document, window */
+/* global document */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -92,6 +92,7 @@ async function still(page) {
         [/\bin\s\d+\s(seconds?|minutes?|mins?|hours?|hrs?)\b/gi, zero],
         [/\bjust now\b/gi, '0 minutes ago'],
         [/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`],
+        [/\blocalhost:\d{2,5}/g, 'localhost'], // the port this stack happens to run on
       ];
       const walker = document.createTreeWalker(document.body, 4);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -104,7 +105,8 @@ async function still(page) {
         input.value = input.type === 'time' ? '00:00' : input.type === 'date' ? '2000-01-01' : '2000-01-01T00:00';
       }
       for (const input of document.querySelectorAll('input[type="text"], input:not([type]), input[type="url"]')) {
-        if (/\/r\/[0-9A-Z]{2,}/.test(input.value)) input.value = input.value.replace(/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`);
+        const value = input.value.replace(/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`).replace(/\blocalhost:\d{2,5}/g, 'localhost');
+        if (value !== input.value) input.value = value;
       }
     })
     .catch(() => {});
@@ -225,14 +227,18 @@ try {
     const catalogue = path.join(MAIL, 'auth', 'email-catalogue.js');
     if (existsSync(catalogue)) {
       const { emailCatalogue } = await import(pathToFileURL(catalogue).href);
+      // The mail is written for the real site, word for word as it is sent; its pictures are asked of this stack.
+      const SITE = 'https://afterclass.lol';
+      const here = (address) => (address.startsWith(`${SITE}/`) ? `${WEB}${address.slice(SITE.length)}` : address);
       const outside = await browser.newContext(); // no cookie, no referrer: a stranger, as a mail app is
-      for (const mail of await emailCatalogue(WEB)) {
+      for (const mail of await emailCatalogue(SITE)) {
         const sources = [...mail.html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
         const pictures = [];
         for (const src of sources) {
           const problem = await (async () => {
-            if (!/^https?:\/\//.test(src)) return 'is not a full address, so a mail app cannot fetch it';
-            const res = await outside.request.get(src, { maxRedirects: 0 }).catch((err) => ({ failed: String(err.message).split('\n')[0] }));
+            if (!/^https:\/\//.test(src)) return 'is not a full https address, so a mail app cannot fetch it';
+            if (!src.startsWith(`${SITE}/`)) return 'is not served by the site';
+            const res = await outside.request.get(here(src), { maxRedirects: 0 }).catch((err) => ({ failed: String(err.message).split('\n')[0] }));
             if (res.failed) return `did not answer (${res.failed})`;
             if (res.status() !== 200) return `answered ${res.status()} to a stranger`;
             const type = res.headers()['content-type'] ?? '';
@@ -243,6 +249,7 @@ try {
         }
         for (const [deviceName, device] of Object.entries(DEVICES)) {
           const context = await browser.newContext({ ...device, viewport: deviceName === 'desktop' ? { width: 800, height: 900 } : device.viewport });
+          await context.route(`${SITE}/**`, async (route) => route.fulfill({ response: await outside.request.get(here(route.request().url()), { maxRedirects: 0 }) }));
           const page = await context.newPage();
           await page.setContent(mail.html, { waitUntil: 'load' });
           await settle(page);

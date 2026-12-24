@@ -25,23 +25,26 @@ Afterclass is a campus arcade: one account, a new game every week. Quad (a share
 - No hardcoded campus. No person's real name in the product.
 - Commits and PR text carry no tool or authorship attribution and no co-author trailers ([CONTRIBUTING.md](CONTRIBUTING.md)).
 - Never skip, disable or weaken a test or a check to get green.
+- **Regression tests for everything.** No change lands without a test that would fail if the change were undone or broken later: a bug fix ships with the test that would have caught the bug; a new or changed screen is covered by the look check; a new journey is walked by a browser suite; a new email is in the email catalogue. "It looked right when I ran it" is not a test. If something cannot be tested, say so in the PR and say what was checked by hand.
 
 ## How a change lands
 
 1. Branch from `main`. One thing per branch.
-2. Write the tests [TESTING.md](docs/TESTING.md) asks for. Update the docs in the same PR.
+2. Write the tests [TESTING.md](docs/TESTING.md) asks for, the regression test first. Update the docs in the same PR.
 3. Run what you touched, then the gates:
    - `pnpm check` (lint, typecheck, unit tests, build)
    - `pnpm --filter api test:integration` when the database or realtime path changed (needs Postgres and Redis)
    - `pnpm check:meta`, `check:null`, `check:copy`, `check:docs-index`, `check:migrations`, `check:invariants`
    - the browser suites when a page changed: `pnpm test:e2e:platform`, `pnpm test:e2e:quad`, `pnpm test:e2e:layout` (the header of each script has the stack recipe)
+   - `pnpm test:look` when anything a player sees changed, an email included ([TESTING.md](docs/TESTING.md) §5.3)
 4. Open a PR from the template with the commands you ran and their real results. Squash merge once `verify` is green and the branch is up to date.
 5. Merging does not deploy. A deploy is a separate, deliberate step ([DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 
 ## Things that bite
 
+- **Every screen is compared with `main` on every PR** (the look check, `pnpm test:look`). A screen that changes without a file in `look/changes/` naming it fails the PR; so does an email whose picture a mail app cannot fetch. Meant the change? Add `look/changes/<short-name>.txt` (a `#` line saying why, then the page paths). Did not mean it? That is the regression: fix it. Anything on a page that moves by itself gets `data-look="live"`. Empty pages prove little: give your feature a step in `scripts/look/seed.mjs`, and a flow in `scripts/look/flows.mjs` for screens behind a tap.
 - **Stylesheets are global.** Every sheet a player has loaded stays on the page. Give a new sheet its own class prefix; `apps/web/src/stylesheets.test.ts` fails when two sheets style one class.
-- **A new page is walked for fit the day it is added.** A path with a `[part]` needs an entry in `PARTS` in `scripts/e2e-layout.mjs`. Art meant to bleed opts out with `data-layout="free"`.
+- **A new page is walked for fit and photographed the day it is added.** A path with a `[part]` needs an entry in `PARTS` in `scripts/pages.mjs`. Art meant to bleed opts out with `data-layout="free"`.
 - **A new page, route module, env var or metadata route** must be named in `docs/meta/surfaces.json` or the latest review in `docs/meta/null/`; `pnpm check:meta` and `check:null` say which.
 - **Migrations are additive** and checked by `pnpm check:migrations`. Number a new one after the newest on `main`, and renumber it if `main` gains one first.
 - **Two hosts, one app.** Anything that builds an address reads the host it was asked on and trusts it only if it is a host we serve (`isTrustedHost`).
