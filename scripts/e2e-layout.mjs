@@ -4,7 +4,7 @@
 // or presses is off the screen, no text runs out of its box, and no two pieces of text overlap.
 //
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
-// with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
+// with a `[part]` in its path needs an entry in PARTS in scripts/pages.mjs; without one this script fails and says so.
 //
 // It needs the same LOCAL, non-production stack as scripts/e2e-platform.mjs:
 //
@@ -12,11 +12,10 @@
 //   E2E_SHOTS=<folder> saves a screenshot of every page that fails. E2E_ONLY=/start,/plus walks only those.
 /* global document */
 import { createRequire } from 'node:module';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { auditLayout } from './layout-audit.mjs';
+import { addresses, pages, uncovered } from './pages.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -34,41 +33,6 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(DATABASE_URL)) {
 }
 
 export const SIZES = { phone: { width: 375, height: 667 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1440, height: 900 } };
-
-/**
- * What stands in for each `[part]` of a page's path. A value that names nothing real still walks the
- * page: its "not found" state is a screen a player can land on, and has to fit like any other.
- * `me` is replaced by the signed-in player's handle.
- */
-const PARTS = {
-  '/u/[handle]': ['me'],
-  '/d/[code]': ['n0tadr0p0000'],
-  '/partners/plan/[token]': ['not-a-plan'],
-  '/room/[handle]': ['me', 'no_such_player'],
-  '/admin/[section]': ['plus', 'growth', 'reports'],
-  '/admin/events/[slug]': ['no-such-event'],
-  '/events/[slug]': ['no-such-event'],
-  '/guilds/[slug]': ['no-such-guild'],
-  '/schools/[slug]': ['no-such-school'],
-  '/rps/[id]': ['no-such-bracket'],
-  '/ambassadors/certificate/[term]': ['f26'],
-  '/archives/[term]': ['f26'],
-  '/archives/[term]/replay': ['f26'],
-};
-
-/** Every page path under apps/web/src/app: route groups `(x)` drop out, `[part]` stays for PARTS. */
-function pages() {
-  const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'web', 'src', 'app');
-  const found = [];
-  const walk = (dir, route) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory()) walk(path.join(dir, entry.name), /^\(.*\)$/.test(entry.name) ? route : `${route}/${entry.name}`);
-      else if (entry.name === 'page.tsx') found.push(route || '/');
-    }
-  };
-  walk(app, '');
-  return found.sort();
-}
 
 let failed = 0;
 let walked = 0;
@@ -146,9 +110,9 @@ async function open(page, url) {
 }
 
 const routes = pages();
-const missing = routes.filter((r) => r.includes('[') && !PARTS[r]);
+const missing = uncovered(routes);
 if (missing.length > 0) {
-  console.error(`These pages have a [part] in their path and no entry in PARTS (scripts/e2e-layout.mjs), so they would go unwalked:\n  ${missing.join('\n  ')}`);
+  console.error(`These pages have a [part] in their path and no entry in PARTS (scripts/pages.mjs), so they would go unwalked:\n  ${missing.join('\n  ')}`);
   process.exit(1);
 }
 
@@ -163,7 +127,7 @@ try {
   const player = await signIn(browser, me, true);
   await db.query(`UPDATE "Membership" m SET role = 'admin' FROM "User" u WHERE u.id = m."userId" AND u.email = $1 AND m."tenantId" = $2`, [`${me}@rutgers.edu`, TENANT]);
   const guest = await browser.newContext({ viewport: SIZES.phone });
-  const urls = routes.flatMap((r) => (r.includes('[') ? PARTS[r].map((v) => r.replace(/\[[^\]]+\]/, v === 'me' ? me : v)) : [r])).filter((u) => !ONLY || ONLY.includes(u));
+  const urls = addresses(routes, me).filter((u) => !ONLY || ONLY.includes(u));
 
   for (const [who, context] of [['signed out', guest], ['signed in', player]]) {
     const page = await context.newPage();
