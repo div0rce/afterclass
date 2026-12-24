@@ -285,8 +285,8 @@ without an account, a random token for that game, so the game can be found again
   - deletes your email address, mobile number, how you found Afterclass, your invite code and the open
     counts of its link, the reasons you wrote in ambassador applications, your graduation year, age answer,
     Instagram handle and 18+ confirmation, your streak, achievements, notifications and what you had
-    equipped, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS
-    predictions, your bracket votes, your daily games and the answers you typed, the drops you claimed,
+    equipped, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS predictions, your
+    bracket votes, your daily games and the answers you typed, the drops you claimed,
     your room, its saved terms and the stamps you left in other rooms, the feed's record of what you did,
     what it showed you and your feed settings, your quick match hands and matches, your upvotes, your
     test group records, your push notification addresses and keys, and your text switches;
@@ -301,8 +301,8 @@ without an account, a random token for that game, so the game can be found again
   Some records stay, on an account with no name, email or handle, because they can't be deleted or other
   players depend on them: Quad pixels and the canvas archive (a shared artwork other people built on), your
   ticket history and the items it bought, market sales, Afterclass+ and store records, the days you played
-  (they keep each day's counts true; you are on no board), guild histories, event results, RPS tournament
-  results and match logs, invite records, the record of texts sent, your text consent record (including its
+  (they keep each day's counts true; you are on no board), guild histories, event results, RPS tournament results
+  and match logs, invite records, the record of texts sent, your text consent record (including its
   IP addresses), the stop list, and the moderation and staff logs. Workshop items you made stay in buyers'
   lockers unless staff hide them everywhere or refund the buyers.
 
