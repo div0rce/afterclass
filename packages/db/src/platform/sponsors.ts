@@ -191,7 +191,8 @@ const SHOW_SELECT = { id: true, spot: true, placementId: true, sponsorId: true, 
 const planLiveAt = (now: Date) => ({
   OR: [
     { liveUntil: { gt: now } },
-    { status: { in: ['active', 'past_due'] }, pausedUntil: null, liveUntil: { gt: new Date(now.getTime() - contracts.PLAN_GRACE_DAYS * 86_400_000) } },
+    { status: 'past_due', pausedUntil: null, liveUntil: { gt: new Date(now.getTime() - contracts.PLAN_GRACE_DAYS * 86_400_000) } },
+    { status: 'active', pausedUntil: null, liveUntil: { gt: new Date(now.getTime() - contracts.PLAN_SETTLE_HOURS * 3_600_000) } },
   ],
 });
 
@@ -632,11 +633,13 @@ export function sponsors(db: Db) {
    * shop's manage address. A shop has one plan; one that never got paid, or has ended, is opened
    * again. Null while the shop's plan is running.
    */
-  async function openPlan(input: { sponsorId: string; tenantId: string; interval: contracts.PlanInterval; manageHash: string; byUserId: string; now: Date }): Promise<PlanRow | null> {
+  async function openPlan(input: { sponsorId: string; tenantId: string; anyCampus: boolean; interval: contracts.PlanInterval; manageHash: string; byUserId: string; now: Date }): Promise<PlanRow | null> {
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sponsor-plan-of:${input.sponsorId}`}))`;
-      const had = await tx.sponsorPlan.findUnique({ where: { sponsorId: input.sponsorId }, select: { id: true, status: true } });
+      const had = await tx.sponsorPlan.findUnique({ where: { sponsorId: input.sponsorId }, select: { id: true, status: true, tenantId: true } });
       if (had && had.status !== 'pending' && had.status !== 'ended') return null;
+      // Reopening replaces the shop's address, so a plan another campus opened is that campus's (or the operator's) to reopen.
+      if (had && had.tenantId !== input.tenantId && !input.anyCampus) return null;
       const fresh = {
         tenantId: input.tenantId, interval: input.interval, status: 'pending', stripeSubscriptionId: null, amountCents: null, currency: null, periodEnd: null, liveUntil: null,
         cancelAtPeriodEnd: false, pausedUntil: null, manageHash: input.manageHash, createdAt: input.now, createdByUserId: input.byUserId, startedAt: null, endedAt: null, updatedAt: input.now,
@@ -660,14 +663,16 @@ export function sponsors(db: Db) {
     return row ? asPlan(row) : null;
   }
 
-  async function listPlans(limit: number): Promise<PlanRow[]> {
-    return (await db.sponsorPlan.findMany({ select: PLAN_SELECT, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: limit })).map(asPlan);
+  /** Plans opened at one campus, or every plan (`null`: the operator). */
+  async function listPlans(tenantId: string | null, limit: number): Promise<PlanRow[]> {
+    return (await db.sponsorPlan.findMany({ where: tenantId ? { tenantId } : {}, select: PLAN_SELECT, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: limit })).map(asPlan);
   }
 
   /** A new manage address for a shop: the old one stops working. */
-  async function relinkPlan(input: { id: string; manageHash: string; byUserId: string; actorTenantId: string; now: Date }): Promise<PlanRow | null> {
+  async function relinkPlan(input: { id: string; manageHash: string; byUserId: string; actorTenantId: string; anyCampus: boolean; now: Date }): Promise<PlanRow | null> {
     return db.$transaction(async (tx) => {
-      if ((await tx.sponsorPlan.updateMany({ where: { id: input.id }, data: { manageHash: input.manageHash, updatedAt: input.now } })).count !== 1) return null;
+      // The address is the key to a shop's billing: only the campus that opened the plan (or the operator) replaces it.
+      if ((await tx.sponsorPlan.updateMany({ where: { id: input.id, ...(input.anyCampus ? {} : { tenantId: input.actorTenantId }) }, data: { manageHash: input.manageHash, updatedAt: input.now } })).count !== 1) return null;
       const row = asPlan(await tx.sponsorPlan.findUniqueOrThrow({ where: { id: input.id }, select: PLAN_SELECT }));
       await audit(tx, { tenantId: input.actorTenantId, actorId: input.byUserId, action: 'sponsor.plan.relink', targetType: 'sponsor_plan', targetId: row.id, details: { label: row.sponsor.name } });
       return row;

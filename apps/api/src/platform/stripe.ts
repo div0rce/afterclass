@@ -36,6 +36,8 @@ export interface StripePrice {
   readonly currency: string;
   /** `month` for a recurring price; null for a one-time price (the paid catalogue). */
   readonly interval: string | null;
+  /** How many intervals pass between charges (`recurring.interval_count`); 1 when Stripe does not say. */
+  readonly intervalCount?: number;
 }
 
 /** A Checkout Session in `payment` mode (the paid catalogue), as Stripe has it now. */
@@ -429,7 +431,7 @@ export class StripeRest implements StripeClient {
     const amountCents = num(price?.['unit_amount']);
     const currency = str(price?.['currency']);
     const interval = str(recurring['interval']);
-    return amountCents !== null && currency && price?.['active'] !== false ? { amountCents, currency, interval } : null;
+    return amountCents !== null && currency && price?.['active'] !== false ? { amountCents, currency, interval, intervalCount: num(recurring['interval_count']) ?? 1 } : null;
   }
 
   async createPaymentCheckout(input: { userId: string; purchaseId: string; priceId: string; expiresAt: Date; successUrl: string; cancelUrl: string }): Promise<{ id: string; url: string }> {

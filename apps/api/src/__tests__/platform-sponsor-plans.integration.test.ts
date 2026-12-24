@@ -6,7 +6,7 @@ import type { feed, platform } from '@quad/core';
 import type { Payments } from '../platform/platform.js';
 import { signForTest, type StripeClient, type StripePrice, type StripeSubscription } from '../platform/stripe.js';
 import { FakeInvoices } from './fake-invoices.js';
-import { PLATFORM_HOST, call, makeWorld, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { PLATFORM_HOST, call, makeWorld, outsider, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-01-20T18:00:00.000Z';
 const DAY = 24 * 3600_000;
@@ -119,6 +119,10 @@ describe('opening a plan', () => {
   it('SPONSOR-PLAN-1: the price a shop is shown is the one Stripe charges, and none is shown when none is set', async () => {
     const res = await call<platform.PlanPricesResponse>(world, null, 'GET', '/api/v1/partners/plans');
     expect(res.body).toEqual({ month: { amountCents: 4900, currency: 'usd' }, year: { amountCents: 39900, currency: 'usd' } });
+    // A price that bills every three months is not a monthly price.
+    await fresh();
+    stripe.prices.set('price_shop_month', { amountCents: 12000, currency: 'usd', interval: 'month', intervalCount: 3 });
+    expect((await call<platform.PlanPricesResponse>(world, null, 'GET', '/api/v1/partners/plans')).body.month).toBeNull();
     // A yearly setting that points at a monthly price is not sold as a year.
     await fresh({ shopPrices: { month: 'price_shop_month', year: 'price_shop_month' } });
     expect((await call<platform.PlanPricesResponse>(world, null, 'GET', '/api/v1/partners/plans')).body).toEqual({ month: { amountCents: 4900, currency: 'usd' }, year: null });
@@ -256,6 +260,9 @@ describe('the code follows payment', () => {
     const back = await act(token, 'resume');
     expect(back.status, back.raw).toBe(200);
     expect(back.body.pausedUntil).toBeNull();
+    // Coming back from a pause pays for nothing by itself: the code stays off until an invoice is paid.
+    expect(back.body.live).toBe(false);
+    expect(await stateOf(placementId)).toBe('unpaid');
     expect((await act(token, 'resume')).status).toBe(409);
     stripe.planSub(SUB, { planId, currentPeriodStart: at(11), currentPeriodEnd: at(41), latestInvoicePaid: true });
     expect(await deliver('invoice.paid', { id: 'in_plan_3', object: 'invoice', subscription: SUB })).toBe(200);
@@ -367,6 +374,23 @@ describe('the code follows payment', () => {
 });
 
 describe('the shop\'s own address', () => {
+  it('SPONSOR-PLAN-19: an admin sees, reopens and re-addresses only plans opened at their own campus; the operator any', async () => {
+    const { sponsorId, planId, token } = await running();
+    await outsider('zed');
+    await prisma.sponsorPlan.updateMany({ where: { id: planId }, data: { tenantId: 'ten_other' } });
+    expect((await desk(dean)).body.plans).toEqual([]);
+    expect((await call(world, dean, 'POST', `/api/v1/staff/sponsor-plans/${planId}/link`, {})).status).toBe(404);
+    expect((await view(token)).status).toBe(200);
+    // Nor reopen it once it has ended, which would also replace the address.
+    await prisma.sponsorPlan.updateMany({ where: { id: planId }, data: { status: 'ended', liveUntil: at(-1), endedAt: at(-1) } });
+    expect((await open(dean, { sponsorId, interval: 'month' })).status).toBe(409);
+    expect((await view(token)).status).toBe(200);
+    await promote(dean, 'operator');
+    expect((await desk(dean)).body.plans).toHaveLength(1);
+    expect((await call(world, dean, 'POST', `/api/v1/staff/sponsor-plans/${planId}/link`, {})).status).toBe(200);
+    expect((await view(token)).status).toBe(404);
+  });
+
   it('SPONSOR-PLAN-11: a wrong address opens nothing, a new one replaces the old, and Stripe\'s page comes back to it', async () => {
     const { planId, token } = await running();
     expect((await view('x'.repeat(43))).status).toBe(404);

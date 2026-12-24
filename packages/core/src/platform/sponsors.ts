@@ -269,14 +269,27 @@ export interface PlanClock {
 }
 
 /**
+ * Stripe keeps a renewed subscription `active` for about an hour while the new invoice is a draft.
+ * For these hours after a paid period a running plan's code stays on, so a renewal never blinks it off.
+ */
+export const PLAN_SETTLE_HOURS = 6;
+
+/** How long after the paid period a plan's code stays on, in ms: days for a failed renewal, hours for one settling, none otherwise. */
+export function planGraceMs(plan: Pick<PlanClock, 'status' | 'pausedUntil'>): number {
+  if (plan.pausedUntil) return 0;
+  if (plan.status === 'past_due') return PLAN_GRACE_DAYS * 86_400_000;
+  return plan.status === 'active' ? PLAN_SETTLE_HOURS * 3_600_000 : 0;
+}
+
+/**
  * Whether a shop's plan keeps its code on at `now`: inside a paid period, or within the grace after
- * one while the plan is still running and not paused. A paused or ended plan stops at the paid period's end.
+ * one. The days of grace belong to a renewal whose charge failed and is being retried (`past_due`).
+ * A paused or ended plan stops at the paid period's end, and a plan that comes back from a pause
+ * gets no days it did not pay for.
  */
 export function planLive(plan: PlanClock | null, now: Date): boolean {
   if (!plan?.liveUntil) return false;
-  if (now < plan.liveUntil) return true;
-  const running = (plan.status === 'active' || plan.status === 'past_due') && !plan.pausedUntil;
-  return running && now.getTime() < plan.liveUntil.getTime() + PLAN_GRACE_DAYS * 86_400_000;
+  return now.getTime() < plan.liveUntil.getTime() + planGraceMs(plan);
 }
 
 /** When a pause of `months` whole months from `now` ends, or null when it is not 1 to PLAN_PAUSE_MONTHS_MAX. */

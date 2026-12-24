@@ -56,8 +56,8 @@ let priced: { at: number; of: Payments; prices: contracts.PlanPricesResponse } |
 
 /**
  * What a plan costs now: each price is read from Stripe (and kept for ten minutes), so the number a
- * shop is shown is the number Stripe charges. A price that is not set, is not recurring at the right
- * interval, or cannot be read is null, and that plan is not on sale.
+ * shop is shown is the number Stripe charges. A price that is not set, does not recur every one month
+ * (or one year), or cannot be read is null, and that plan is not on sale.
  */
 export async function planPrices(platform: Platform): Promise<contracts.PlanPricesResponse> {
   const payments = platform.payments;
@@ -69,7 +69,7 @@ export async function planPrices(platform: Platform): Promise<contracts.PlanPric
     if (!id) return null;
     try {
       const price = await payments.stripe.getPrice(id);
-      return price && price.interval === interval && price.amountCents > 0 ? { amountCents: price.amountCents, currency: price.currency } : null;
+      return price && price.interval === interval && (price.intervalCount ?? 1) === 1 && price.amountCents > 0 ? { amountCents: price.amountCents, currency: price.currency } : null;
     } catch (err) {
       platform.warn(`sponsor plans: the ${interval} price could not be read from Stripe`, err);
       return null;
@@ -210,8 +210,8 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       const now = platform.now();
       const token = newToken();
       // Opened first: a shop whose plan is running is refused before anything reaches Stripe.
-      const plan = await repo.sponsors.openPlan({ sponsorId: sponsor.id, tenantId: account.tenantId, interval, manageHash: planTokenHash(token), byUserId: account.userId, now });
-      if (!plan) return fail(reply, request, 409, 'CONFLICT', 'This shop already has a plan running. It manages it from its own link.');
+      const plan = await repo.sponsors.openPlan({ sponsorId: sponsor.id, tenantId: account.tenantId, anyCampus: account.role === 'operator', interval, manageHash: planTokenHash(token), byUserId: account.userId, now });
+      if (!plan) return fail(reply, request, 409, 'CONFLICT', 'This shop already has a plan, running or opened at another campus. A running plan is managed from the shop\'s own link.');
       const handle = (await repo.accounts.cards([account.userId])).get(account.userId)?.handle ?? 'staff';
       try {
         if (customerId && email && !made) {
@@ -232,7 +232,7 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const now = platform.now();
       const token = newToken();
-      const plan = await repo.sponsors.relinkPlan({ id: param(request, 'id'), manageHash: planTokenHash(token), byUserId: account.userId, actorTenantId: account.tenantId, now });
+      const plan = await repo.sponsors.relinkPlan({ id: param(request, 'id'), manageHash: planTokenHash(token), byUserId: account.userId, actorTenantId: account.tenantId, anyCampus: account.role === 'operator', now });
       if (!plan) return fail(reply, request, 404, 'NOT_FOUND', 'No plan by that id.');
       const handle = (await repo.accounts.cards([plan.createdByUserId])).get(plan.createdByUserId)?.handle ?? 'former staff';
       noStore(reply);
@@ -337,9 +337,9 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
   };
 }
 
-/** Plans for the staff desk, newest change first. */
-export async function staffPlans(platform: Platform, now: Date): Promise<contracts.StaffPlan[]> {
-  const rows = await platform.repo.sponsors.listPlans(LIST_MAX);
+/** Plans for the staff desk, newest change first: a campus's own, or all of them for the operator (`null`). */
+export async function staffPlans(platform: Platform, tenantId: string | null, now: Date): Promise<contracts.StaffPlan[]> {
+  const rows = await platform.repo.sponsors.listPlans(tenantId, LIST_MAX);
   const cards = await platform.repo.accounts.cards(rows.map((r) => r.createdByUserId));
   return rows.map((r) => planView(r, cards.get(r.createdByUserId)?.handle ?? 'former staff', now));
 }

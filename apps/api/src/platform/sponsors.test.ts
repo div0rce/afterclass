@@ -160,6 +160,10 @@ describe('the media kit', () => {
     expect(p.planLive({ status: 'past_due', liveUntil: days(-2), pausedUntil: null }, now)).toBe(true);
     expect(p.planLive({ status: 'past_due', liveUntil: days(-4), pausedUntil: null }, now)).toBe(false);
     expect(p.planLive({ status: 'active', liveUntil: days(-1), pausedUntil: days(60) }, now)).toBe(false);
+    // Back from a pause with nothing paid since: no days of grace, only the hours a renewal takes to settle.
+    expect(p.planLive({ status: 'active', liveUntil: days(-1), pausedUntil: null }, now)).toBe(false);
+    expect(p.planLive({ status: 'active', liveUntil: new Date(now.getTime() - 3_600_000), pausedUntil: null }, now)).toBe(true);
+    expect(p.planLive({ status: 'active', liveUntil: new Date(now.getTime() - 7 * 3_600_000), pausedUntil: null }, now)).toBe(false);
     expect(p.planLive({ status: 'ended', liveUntil: days(-1), pausedUntil: null }, now)).toBe(false);
     expect(p.planLive({ status: 'pending', liveUntil: null, pausedUntil: null }, now)).toBe(false);
     expect(p.planLive(null, now)).toBe(false);

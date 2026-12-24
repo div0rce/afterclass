@@ -212,7 +212,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
         operator,
         invoices: bills.map((b) => invoiceView(b, handle(b.createdByUserId))),
         billing: billingOpen(platform),
-        plans: await staffPlans(platform, now),
+        plans: await staffPlans(platform, operator ? null : account.tenantId, now),
         planSales: await planSales(platform),
       } satisfies contracts.StaffSponsorsResponse);
     });
