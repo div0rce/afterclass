@@ -644,8 +644,11 @@ export function sponsors(db: Db) {
         tenantId: input.tenantId, interval: input.interval, status: 'pending', stripeSubscriptionId: null, amountCents: null, currency: null, periodEnd: null, liveUntil: null,
         cancelAtPeriodEnd: false, pausedUntil: null, manageHash: input.manageHash, createdAt: input.now, createdByUserId: input.byUserId, startedAt: null, endedAt: null, updatedAt: input.now,
       };
+      // A payment can land between the read above and this write (it binds under another lock). The
+      // reset is one statement that only matches a plan still unpaid or ended, so it never wipes a paid one.
+      if (had && (await tx.sponsorPlan.updateMany({ where: { id: had.id, status: { in: ['pending', 'ended'] } }, data: fresh })).count !== 1) return null;
       const row = had
-        ? await tx.sponsorPlan.update({ where: { id: had.id }, data: fresh, select: PLAN_SELECT })
+        ? await tx.sponsorPlan.findUniqueOrThrow({ where: { id: had.id }, select: PLAN_SELECT })
         : await tx.sponsorPlan.create({ data: { sponsorId: input.sponsorId, ...fresh }, select: PLAN_SELECT });
       await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.plan.open', targetType: 'sponsor_plan', targetId: row.id, details: { label: row.sponsor.name, interval: input.interval } });
       return asPlan(row);

@@ -348,6 +348,20 @@ describe('the code follows payment', () => {
     expect(await prisma.staffAction.count({ where: { action: 'sponsor.plan.active' } })).toBe(1);
   });
 
+  it('SPONSOR-PLAN-20: reopening an unpaid plan while its payment lands never wipes the payment', async () => {
+    const sponsorId = await shop('Griddle House');
+    const made = await open(dean, { sponsorId, interval: 'month', email: 'owner@griddle.example.com' });
+    const planId = made.body.plan.id;
+    stripe.planSub(SUB, { planId, currentPeriodStart: at(0), currentPeriodEnd: at(30), amountCents: 4900 });
+    const [again, event] = await Promise.all([open(dean, { sponsorId, interval: 'month' }), subEvent('customer.subscription.created', planId)]);
+    expect(event).toBe(200);
+    expect([201, 409]).toContain(again.status);
+    const row = await prisma.sponsorPlan.findUniqueOrThrow({ where: { id: planId } });
+    expect(row).toMatchObject({ status: 'active', stripeSubscriptionId: SUB, liveUntil: at(30) });
+    // And once it is paid, reopening is refused.
+    expect((await open(dean, { sponsorId, interval: 'month' })).status).toBe(409);
+  });
+
   it('SPONSOR-PLAN-17: when Stripe cannot make the shop a customer nothing is opened, and no link is handed out', async () => {
     const sponsorId = await shop('Griddle House');
     stripe.invoicesDown = true;
