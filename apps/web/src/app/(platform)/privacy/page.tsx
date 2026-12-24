@@ -192,6 +192,7 @@ export default function PrivacyPage(): React.ReactElement {
         </p>
         <ul>
           <li><strong><code>ac_session</code></strong> keeps you signed in on Afterclass and every game. It lasts 30 days from sign-in, even if you use it, or until you sign out.</li>
+          <li><strong><code>ac_verify</code></strong> is set when you ask to sign in. It lets this browser, and no other, use the code in the sign-in email. It holds a random value, not your address. It lasts as long as the code does and is cleared when you sign in.</li>
           <li><strong><code>ac_ref</code></strong> is set when you open someone&apos;s invite link. It holds their invite code (and the game), so they can be credited when you play. It lasts up to 30 days and is cleared when you sign in.</li>
           <li><strong><code>ac_src</code></strong> is set when you open a link carrying campaign tags (utm_source, utm_medium, utm_campaign), or a short address we chalk on campus (it says which part of campus). It holds those tags, so we can count which campaigns bring players who stay. Only the first such link counts: a later one doesn&apos;t replace it. It lasts up to 30 days and is cleared when you sign in.</li>
           <li><strong><code>ac_visit</code></strong> is set the first time a page counts your visit while you&apos;re signed out. It holds only <code>1</code>, so a visit that moves between afterclass.lol and a game isn&apos;t counted twice. It&apos;s gone when you close your browser.</li>
@@ -200,7 +201,7 @@ export default function PrivacyPage(): React.ReactElement {
         <p>
           Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
           last few Quad placements, which tutorials you&apos;ve seen, an unsent Workshop draft, and your step in
-          account setup, and, for as long as a tab is open, that it already counted as a visit. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
+          account setup, that a sign-in email is on its way (the time only, not your address, until the tab closes), and, for as long as a tab is open, that it already counted as a visit. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
         </p>
 
         <h2>5. How long we keep it</h2>

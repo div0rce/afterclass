@@ -62,13 +62,13 @@ export async function seedWorld(): Promise<string> {
 }
 
 export class CaptureMail {
-  readonly sent: Array<{ email: string; token: string }> = [];
+  readonly sent: Array<{ email: string; token: string; code?: string }> = [];
   /** Everything that is not a sign-in link. */
   readonly messages: MailMessage[] = [];
   /** Set to make general sends fail, as a mail provider outage would. */
   failing = false;
-  sendVerificationLink(email: string, token: string): Promise<void> {
-    this.sent.push({ email, token });
+  sendVerificationLink(email: string, token: string, code?: string): Promise<void> {
+    this.sent.push({ email, token, ...(code ? { code } : {}) });
     return Promise.resolve();
   }
   send(message: MailMessage): Promise<void> {

@@ -1,5 +1,5 @@
 // apps/api — sign-in endpoints (the magic-link front-door), per the API.md catalog:
-// POST /auth/verify/request, POST /auth/verify/confirm, POST /auth/signout, POST /auth/signout-all.
+// POST /auth/verify/request, POST /auth/verify/confirm, POST /auth/verify/code, POST /auth/signout, POST /auth/signout-all.
 //
 // One sign-in covers the platform and every game (ADR-0011). A request may arrive on the platform
 // root (the university is then read from the email's domain) or on a university's own game host (the
@@ -9,10 +9,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { platform as contracts, type dto } from '@quad/core';
 import { isPlatformHost, isProductionHost, resolveTenantByEmailDomain, safeReturnUrl } from '@quad/config';
-import type { AuthService } from '../auth/auth-service.js';
+import type { AuthService, ConfirmedSignIn } from '../auth/auth-service.js';
 import { MailUnavailableError } from '../auth/mail.js';
 import type { SessionStore } from '../auth/session-store.js';
-import { clearReferralCookie, clearSessionCookies, clearSourceCookie, presentedSession, REFERRAL_COOKIE, setSessionCookie, SOURCE_COOKIE } from '../auth/cookies.js';
+import { clearReferralCookie, clearSessionCookies, clearSourceCookie, clearVerifyCookie, presentedSession, REFERRAL_COOKIE, setSessionCookie, setVerifyCookie, SOURCE_COOKIE, VERIFY_COOKIE } from '../auth/cookies.js';
 
 /** A preHandler hook (e.g. the rate limiter). */
 type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -89,19 +89,14 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       if (!result.ok && result.reason === 'DOMAIN_NOT_ALLOWED') {
         return err(reply, request, 403, 'FORBIDDEN', 'This email domain is not eligible for this tenant.');
       }
+      // Only this browser may type the mailed code: the handle never reaches a script or the mail.
+      if (result.ok) setVerifyCookie(reply, result.handle, { secure: opts.cookieSecure, maxAgeSeconds: service.verificationTtlSeconds });
       return reply.status(202).send({ status: 'sent' });
     });
 
-    app.post('/api/v1/auth/verify/confirm', verifyOpts, async (request, reply) => {
-      if (!request.tenant && !isPlatformHost(request.headers.host)) {
-        return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
-      }
-      const body = (request.body ?? {}) as { token?: unknown };
-      if (typeof body.token !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'token is required.');
-      // On a university's own host, confirmation stays bound to it: a token for another one is rejected.
-      const signedIn = await service.confirmSignIn(body.token, request.tenant?.id);
-      if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Invalid, expired, or already-used token.');
+    const signedInReply = async (request: FastifyRequest, reply: FastifyReply, signedIn: ConfirmedSignIn): Promise<FastifyReply> => {
       setSessionCookie(reply, request, signedIn.sessionId, cookie);
+      clearVerifyCookie(reply);
       clearReferralCookie(reply, request); // attribution is recorded; the cookie has done its job
       clearSourceCookie(reply, request);
       const onboarded = opts.isOnboarded ? await opts.isOnboarded(signedIn.userId) : true;
@@ -114,6 +109,32 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       };
       void reply.header('Cache-Control', 'no-store');
       return reply.status(200).send(response);
+    };
+
+    // The mailed code, typed in the browser that asked for it. Five tries per request, then the code
+    // is gone and only a new mail helps; the per-IP budget above applies as well.
+    app.post('/api/v1/auth/verify/code', verifyOpts, async (request, reply) => {
+      if (!request.tenant && !isPlatformHost(request.headers.host)) {
+        return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      }
+      const body = (request.body ?? {}) as { code?: unknown };
+      if (typeof body.code !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'code is required.');
+      const handle = request.cookies?.[VERIFY_COOKIE];
+      const signedIn = typeof handle === 'string' ? await service.confirmSignInByCode(handle, body.code.replace(/\s/g, ''), request.tenant?.id) : null;
+      if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Wrong, expired, or already-used code.');
+      return signedInReply(request, reply, signedIn);
+    });
+
+    app.post('/api/v1/auth/verify/confirm', verifyOpts, async (request, reply) => {
+      if (!request.tenant && !isPlatformHost(request.headers.host)) {
+        return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      }
+      const body = (request.body ?? {}) as { token?: unknown };
+      if (typeof body.token !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'token is required.');
+      // On a university's own host, confirmation stays bound to it: a token for another one is rejected.
+      const signedIn = await service.confirmSignIn(body.token, request.tenant?.id);
+      if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Invalid, expired, or already-used token.');
+      return signedInReply(request, reply, signedIn);
     });
 
     // Load-test sign-in (docs/TESTING.md "Synthetic accounts"). Refused on every production host

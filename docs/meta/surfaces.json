@@ -966,7 +966,7 @@
       "evidence": [
         {
           "file": "apps/api/src/auth/auth-service.ts",
-          "has": "this.#deps.mail.sendVerificationLink(email, token)"
+          "has": "this.#deps.mail.sendVerificationLink(email, token, code)"
         }
       ]
     },

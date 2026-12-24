@@ -20,6 +20,8 @@ export interface EmailContent {
   /** Before the button. */
   readonly lead: readonly EmailPart[];
   readonly button: { readonly label: string; readonly href: string };
+  /** A code to type instead of pressing the button: its line, then the digits, large and spaced. */
+  readonly code?: { readonly label: string; readonly value: string };
   /** After the button, quieter. */
   readonly after?: readonly EmailPart[];
   /** Print the button's address under it, for clients that will not open the button. */
@@ -110,6 +112,8 @@ export function renderEmail(email: EmailContent): { readonly html: string; reado
             <a href="${href}" style="display:inline-block;padding:15px 30px;font-family:${TEXT};font-size:17px;line-height:20px;font-weight:800;color:${INK};text-decoration:none;border-radius:999px;">${escapeHtml(email.button.label)}</a>
           </td></tr>
         </table>
+        ${email.code ? `<p style="margin:26px 0 8px 0;font-family:${TEXT};font-size:15px;line-height:22px;color:${DIM};">${escapeHtml(email.code.label)}</p>
+        <p style="margin:0;font-family:${MONO};font-size:34px;line-height:40px;font-weight:700;letter-spacing:8px;color:${TICKET};">${escapeHtml(email.code.value)}</p>` : ''}
         ${after.length ? `<div style="height:26px;line-height:26px;font-size:0;">&nbsp;</div>\n        ${after.map((p) => part(p, DIM, 15)).join('\n        ')}` : ''}
         ${email.fallback ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:${after.length ? 10 : 26}px;">
           <tr><td style="border-top:1px solid ${LINE};padding-top:18px;font-family:${TEXT};font-size:13px;line-height:20px;">
@@ -137,6 +141,7 @@ export function renderEmail(email: EmailContent): { readonly html: string; reado
     email.heading,
     ...email.lead.map(plain),
     `${email.button.label}: ${email.button.href}`,
+    ...(email.code ? [`${email.code.label}: ${email.code.value}`] : []),
     ...after.map(plain),
     '--',
     `Afterclass · ${site.host}`,
