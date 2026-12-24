@@ -60,8 +60,9 @@ export function makePushRoutes(platform: Platform): FastifyPluginAsync {
 
     // A browser that holds a subscription asks whether the account still has it: off on another
     // device took it away, and this one is then offered the key again. A POST, so the address is
-    // never in a URL or a log.
-    app.post('/api/v1/push/here', write, async (request, reply) => {
+    // never in a URL or a log. It changes nothing and a page asks it on opening, so it spends the
+    // read budget: looking at Settings can never use up what turning push off needs.
+    app.post('/api/v1/push/here', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const endpoint = body(request)['endpoint'];
