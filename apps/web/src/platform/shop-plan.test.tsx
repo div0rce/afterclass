@@ -43,6 +43,10 @@ describe("a shop's plan page", () => {
     expect(planFace({ ...base, ...ending })).toBe('ending');
     expect(page(ending)).toContain('Keep my code on');
     expect(page(ending)).toContain('you are not charged again');
+    // Paused and then cancelled: the end shows, with the way back.
+    expect(planFace({ ...base, ...paused, ...ending })).toBe('ending');
+    expect(page({ ...paused, ...ending })).toContain('Keep my code on');
+    expect(page({ ...paused, ...ending })).not.toContain('Start again now');
     expect(page({ status: 'past_due' })).toContain('Fix your card');
     expect(planFace({ ...base, status: 'past_due', live: false })).toBe('late');
     const ended = page({ status: 'ended', live: false });

@@ -36,7 +36,7 @@ const newToken = (): string => randomBytes(32).toString('base64url');
 
 const planAt = (s: StripeSubscription): PlanAtStripe => ({
   id: s.id, status: s.status, ref: s.planId ?? null, periodEnd: s.currentPeriodEnd, cancelAtPeriodEnd: s.cancelAtPeriodEnd,
-  amountCents: s.amountCents, currency: s.currency, latestInvoicePaid: s.latestInvoicePaid, pausedUntil: s.pausedUntil ?? null,
+  amountCents: s.amountCents, currency: s.currency, interval: s.interval ?? null, latestInvoicePaid: s.latestInvoicePaid, pausedUntil: s.pausedUntil ?? null,
 });
 
 export const planView = (p: PlanRow, createdBy: string, now: Date): contracts.StaffPlan => ({
@@ -143,14 +143,20 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
     return { plan, token };
   };
 
+  const fresh = async (subscriptionId: string): Promise<PlanAtStripe | null> => {
+    const sub = await platform.payments?.stripe.getSubscription(subscriptionId);
+    return sub ? planAt(sub) : null;
+  };
+
   /** One change at Stripe, then the plan stored as Stripe then has it. */
   const change = async (request: FastifyRequest, reply: FastifyReply, plan: PlanRow, call: (subscriptionId: string) => Promise<StripeSubscription | null>): Promise<FastifyReply> => {
     const subscriptionId = plan.stripeSubscriptionId;
     if (!platform.payments || !subscriptionId) return fail(reply, request, 409, 'CONFLICT', 'This plan has not started.');
     const now = platform.now();
     try {
-      const sub = await call(subscriptionId);
-      await repo.sponsors.syncPlan(subscriptionId, async () => (sub ? planAt(sub) : null), null, now);
+      await call(subscriptionId);
+      // Read again under the plan's lock: an answer captured before a later event must not be stored after it.
+      await repo.sponsors.syncPlan(subscriptionId, async () => fresh(subscriptionId), null, now);
     } catch (err) {
       if (!(err instanceof StripeError)) throw err;
       platform.warn('sponsor plans: Stripe did not take a change', err);
@@ -186,8 +192,21 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       const email = input['email'] === undefined || input['email'] === '' ? null : contracts.readBillingEmail(input['email']);
       if (input['email'] !== undefined && input['email'] !== '' && !email) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That is not an email address.');
       let customerId = await repo.sponsors.customerOf(sponsor.id);
+      let made = false;
       if (!customerId && !email) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Give the email the shop wants its receipts sent to.');
       if (customerId && email && account.role !== 'operator') return fail(reply, request, 403, 'FORBIDDEN', 'This shop already has a billing address. The operator changes it.');
+      // The customer first, when the shop has none: without one its own address could never make a payment page.
+      if (!customerId && email) {
+        try {
+          customerId = (await payments.stripe.createCustomer({ ref: sponsor.id, name: sponsor.name, email })).id;
+          await repo.sponsors.setCustomer(sponsor.id, customerId);
+        } catch (err) {
+          if (!(err instanceof StripeError)) throw err;
+          platform.warn('sponsor plans: Stripe did not make the shop a customer', err);
+          return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Nothing was opened; try again.');
+        }
+        made = true;
+      }
       const now = platform.now();
       const token = newToken();
       // Opened first: a shop whose plan is running is refused before anything reaches Stripe.
@@ -195,10 +214,7 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       if (!plan) return fail(reply, request, 409, 'CONFLICT', 'This shop already has a plan running. It manages it from its own link.');
       const handle = (await repo.accounts.cards([account.userId])).get(account.userId)?.handle ?? 'staff';
       try {
-        if (!customerId && email) {
-          customerId = (await payments.stripe.createCustomer({ ref: sponsor.id, name: sponsor.name, email })).id;
-          await repo.sponsors.setCustomer(sponsor.id, customerId);
-        } else if (customerId && email) {
+        if (customerId && email && !made) {
           await payments.stripe.updateCustomer(customerId, { name: sponsor.name, email });
         }
         const fresh = (await repo.sponsors.getPlan(plan.id)) ?? plan;
@@ -237,9 +253,9 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       if (!stripe) return fail(reply, request, 503, 'INTERNAL', 'Stripe is not set up on this server.');
       const now = platform.now();
       try {
-        const sub = await stripe.cancelSubscription(subscriptionId);
+        await stripe.cancelSubscription(subscriptionId);
         // Ended now, on our word: the code goes off at once, whatever the period had left. A refund is made in Stripe.
-        await repo.sponsors.syncPlan(subscriptionId, async () => (sub ? { ...planAt(sub), cancelAtPeriodEnd: false } : null), null, now, { userId: account.userId, tenantId: account.tenantId, reason });
+        await repo.sponsors.syncPlan(subscriptionId, async () => { const at = await fresh(subscriptionId); return at ? { ...at, cancelAtPeriodEnd: false } : null; }, null, now, { userId: account.userId, tenantId: account.tenantId, reason });
       } catch (err) {
         if (err instanceof StripeError) return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Nothing changed; try again.');
         throw err;

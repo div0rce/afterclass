@@ -203,7 +203,8 @@ A shop pays to keep its discount code in the game: by the month, or by the year.
 7. **The shop's own page** (`/partners/plan/<token>`). A shop has no account. The address holds 32 random bytes and only their SHA-256 is stored, so it cannot be read back out of the database or the desk; an admin can make a new one, which kills the old. Whoever holds the address can pay, pause, cancel, take a cancellation back and open Stripe's page for the card and receipts, and nothing else. The page is not indexed and sends no referrer. Each route has a per-address rate limit.
 8. **Renewal terms are on the page**, next to the price and the buttons (`PLAN_TERMS`): it renews at the price shown until cancelled; cancel or pause there at any time; a paused month is not charged; cancelling a yearly plan does not refund the part of the year that is left.
 9. **Ending one from our side.** Only the operator, with a reason on the staff record (`POST …/end`): cancelled at Stripe now, code off at once, any refund made in Stripe.
-10. **A second subscription** naming a plan that already has one (a shop that paid twice) is never bound to it; the webhook logs a warning for the owner to refund it in Stripe.
+10. **A second subscription** naming a plan that already has one (a shop that paid twice) is never bound to it, even when both arrive at once; the webhook logs a warning for the owner to refund it in Stripe.
+11. **A plan is what was bought.** Monthly or yearly is read from Stripe's subscription when it is bound, so an older payment link paid after the plan was reopened at the other interval gives the plan the interval that was paid for. If Stripe cannot make the shop a customer, nothing is opened and no address is handed out.
 
 Sales tax is §12's setting: until `STRIPE_SPONSOR_INVOICE_TAX` is decided, no plan is sold.
 

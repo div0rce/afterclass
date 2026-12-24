@@ -99,6 +99,8 @@ export interface PlanAtStripe {
   readonly cancelAtPeriodEnd: boolean;
   readonly amountCents: number | null;
   readonly currency: string | null;
+  /** How often Stripe charges it (`month` or `year`): what was bought, whatever the plan was opened as. */
+  readonly interval: string | null;
   /** The subscription's latest invoice is paid: only then is its current period one that was paid for. */
   readonly latestInvoicePaid: boolean;
   /** Collection is paused until then. */
@@ -698,6 +700,8 @@ export function sponsors(db: Db) {
         const status = contracts.planStatusOf(at.status);
         let row = await tx.sponsorPlan.findUnique({ where: { stripeSubscriptionId: at.id }, select: { id: true, tenantId: true, status: true, liveUntil: true, startedAt: true, createdByUserId: true, sponsor: { select: { name: true } } } });
         if (!row && at.ref) {
+          // Two subscriptions for one plan arrive under different locks: the plan's own lock makes one of them second.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sponsor-plan-bind:${at.ref}`}))`;
           const named = await tx.sponsorPlan.findUnique({ where: { id: at.ref }, select: { id: true, tenantId: true, status: true, liveUntil: true, startedAt: true, createdByUserId: true, stripeSubscriptionId: true, sponsor: { select: { name: true } } } });
           if (named && named.stripeSubscriptionId === null && named.status === 'pending' && status === 'active') row = named;
           else if (named && status !== 'ended' && status !== null) outcome = 'stray';
@@ -707,11 +711,14 @@ export function sponsors(db: Db) {
           let liveUntil = row.liveUntil;
           if (paid && (!liveUntil || at.periodEnd > liveUntil)) liveUntil = at.periodEnd;
           if (status === 'ended' && liveUntil && liveUntil > now && !at.cancelAtPeriodEnd) liveUntil = now;
+          const interval = contracts.isPlanInterval(at.interval) ? at.interval : null;
           await tx.sponsorPlan.update({
             where: { id: row.id },
             data: {
+              // What the shop bought is Stripe's: a plan reopened at another interval is whatever its paid checkout was.
+              ...(interval ? { interval } : {}),
               status, stripeSubscriptionId: at.id, amountCents: at.amountCents, currency: at.currency, periodEnd: at.periodEnd, liveUntil,
-              cancelAtPeriodEnd: at.cancelAtPeriodEnd, pausedUntil: status === 'ended' ? null : at.pausedUntil, updatedAt: now,
+              cancelAtPeriodEnd: at.cancelAtPeriodEnd, pausedUntil: status === 'ended' || (interval ?? 'month') !== 'month' ? null : at.pausedUntil, updatedAt: now,
               ...(status === 'active' && !row.startedAt ? { startedAt: now } : {}), ...(status === 'ended' ? { endedAt: now } : { endedAt: null }),
             },
           });

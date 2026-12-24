@@ -23,8 +23,9 @@ export function planFace(p: platform.ShopPlanResponse): PlanFace {
   if (p.status === 'pending') return 'pending';
   if (p.status === 'ended') return p.live ? 'ending' : 'off';
   if (p.status === 'past_due') return 'late';
-  if (p.pausedUntil) return 'paused';
+  // A plan set to end says so first, paused or not: its end date and the way to take it back are what matter.
   if (p.cancelAtPeriodEnd) return 'ending';
+  if (p.pausedUntil) return 'paused';
   return p.live ? 'on' : 'late';
 }
 

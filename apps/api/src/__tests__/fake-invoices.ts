@@ -85,7 +85,7 @@ export class FakeInvoices {
     const had = this.planSubs.get(id);
     const next: StripeSubscription = {
       id, customerId: 'cus_shop_1', status: 'active', currentPeriodStart: new Date(0), currentPeriodEnd: new Date(0), cancelAtPeriodEnd: false,
-      amountCents: 4900, currency: 'usd', userId: null, latestInvoicePaid: true, pausedUntil: null, ...had, ...over,
+      amountCents: 4900, currency: 'usd', userId: null, latestInvoicePaid: true, pausedUntil: null, interval: null, ...had, ...over,
     };
     this.planSubs.set(id, next);
     return next;

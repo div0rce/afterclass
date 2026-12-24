@@ -25,6 +25,8 @@ export interface StripeSubscription {
   readonly latestInvoicePaid: boolean;
   /** `metadata.sponsor_plan_id`, set by a shop's checkout (docs/SPONSORS.md §14). */
   readonly planId?: string | null;
+  /** How often its price recurs (`month`, `year`), as Stripe has it. */
+  readonly interval?: string | null;
   /** Payment collection is paused until then (`pause_collection`); a pause with no end reads as far in the future. */
   readonly pausedUntil?: Date | null;
 }
@@ -199,6 +201,7 @@ export function parseSubscription(raw: unknown): StripeSubscription | null {
     currentPeriodEnd: new Date(end * 1000),
     cancelAtPeriodEnd: raw['cancel_at_period_end'] === true || num(raw['cancel_at']) !== null,
     amountCents: num(price['unit_amount']),
+    interval: isRecord(price['recurring']) ? str(price['recurring']['interval']) : null,
     currency: str(price['currency']),
     userId: str(metadata['user_id']),
     latestInvoicePaid: isRecord(invoice) && invoice['status'] === 'paid',

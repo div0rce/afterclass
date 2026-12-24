@@ -311,6 +311,59 @@ describe('the code follows payment', () => {
     expect(gone.body).toMatchObject({ status: 'ended', live: false });
     expect(stripe.planSubs.get(SUB)?.status).toBe('canceled');
   });
+
+  it('SPONSOR-PLAN-15: a plan is what was bought: an old monthly payment link paid after the plan was reopened as yearly makes it monthly', async () => {
+    const sponsorId = await shop('Griddle House');
+    const first = await open(dean, { sponsorId, interval: 'month', email: 'owner@griddle.example.com' });
+    const again = await open(dean, { sponsorId, interval: 'year' });
+    expect(again.body.plan).toMatchObject({ id: first.body.plan.id, interval: 'year' });
+    const token = tokenOf(again.body.manageUrl);
+    stripe.planSub(SUB, { planId: first.body.plan.id, interval: 'month', currentPeriodEnd: at(30) });
+    expect(await subEvent('customer.subscription.created', first.body.plan.id)).toBe(200);
+    expect((await view(token)).body).toMatchObject({ interval: 'month', live: true, amountCents: 4900, pauseMonthsMax: 4 });
+  });
+
+  it('SPONSOR-PLAN-16: two subscriptions paid at the same moment for one plan: one is bound, the other is not', async () => {
+    const sponsorId = await shop('Griddle House');
+    const made = await open(dean, { sponsorId, interval: 'month', email: 'owner@griddle.example.com' });
+    const planId = made.body.plan.id;
+    stripe.planSub(SUB, { planId, currentPeriodEnd: at(30) });
+    stripe.planSub('sub_shop_plan_2', { planId, currentPeriodEnd: at(31) });
+    const codes = await Promise.all([subEvent('customer.subscription.created', planId), subEvent('customer.subscription.created', planId, 'sub_shop_plan_2')]);
+    expect(codes).toEqual([200, 200]);
+    const row = await prisma.sponsorPlan.findUniqueOrThrow({ where: { id: planId } });
+    const bound = row.stripeSubscriptionId;
+    expect([SUB, 'sub_shop_plan_2']).toContain(bound);
+    // Whichever lost stays unbound, whatever arrives about it later.
+    const other = bound === SUB ? 'sub_shop_plan_2' : SUB;
+    expect(await subEvent('customer.subscription.updated', planId, other)).toBe(200);
+    expect((await prisma.sponsorPlan.findUniqueOrThrow({ where: { id: planId } })).stripeSubscriptionId).toBe(bound);
+    expect(await prisma.staffAction.count({ where: { action: 'sponsor.plan.active' } })).toBe(1);
+  });
+
+  it('SPONSOR-PLAN-17: when Stripe cannot make the shop a customer nothing is opened, and no link is handed out', async () => {
+    const sponsorId = await shop('Griddle House');
+    stripe.invoicesDown = true;
+    const res = await open(dean, { sponsorId, interval: 'month', email: 'owner@griddle.example.com' });
+    expect(res.status).toBe(502);
+    expect(await prisma.sponsorPlan.count()).toBe(0);
+    stripe.invoicesDown = false;
+    expect((await open(dean, { sponsorId, interval: 'month', email: 'owner@griddle.example.com' })).status).toBe(201);
+  });
+
+  it('SPONSOR-PLAN-18: a change is stored as Stripe has the plan after it, not as the call answered', async () => {
+    const { planId, token } = await running(30);
+    // The pause is answered, and before it is stored Stripe ends the subscription.
+    const pause = stripe.pauseSubscription.bind(stripe);
+    stripe.pauseSubscription = async (id, until) => {
+      const answered = await pause(id, until);
+      stripe.planSub(SUB, { planId, status: 'canceled', pausedUntil: null });
+      return answered;
+    };
+    const res = await act(token, 'pause', { months: 2 });
+    expect(res.status, res.raw).toBe(200);
+    expect(res.body).toMatchObject({ status: 'ended', pausedUntil: null });
+  });
 });
 
 describe('the shop\'s own address', () => {

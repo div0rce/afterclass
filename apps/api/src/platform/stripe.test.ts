@@ -44,7 +44,7 @@ describe('parseSubscription', () => {
     for (const sub of [now, old]) {
       expect(sub).toEqual({
         id: 'sub_1', customerId: 'cus_1', status: 'active', userId: 'u1', cancelAtPeriodEnd: false, latestInvoicePaid: false, amountCents: null, currency: null,
-        currentPeriodStart: new Date(1_800_000_000_000), currentPeriodEnd: new Date(1_802_592_000_000), planId: null, pausedUntil: null,
+        currentPeriodStart: new Date(1_800_000_000_000), currentPeriodEnd: new Date(1_802_592_000_000), planId: null, pausedUntil: null, interval: null,
       });
     }
   });
