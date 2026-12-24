@@ -1,6 +1,6 @@
 // The stored cards' words (docs/FEED.md §3a): each line is worked out from the card's own numbers.
 import { describe, expect, it } from 'vitest';
-import { archiveHref, huntLine, huntSub, dayWord, eventPage, eventWhen, paintFrame, resultLine, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
+import { archiveHref, huntLine, huntSub, dayWord, eventPage, eventWhen, paintFrame, resultLine, roomWeekLine, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
 import { noteState } from './desk-notes';
 
 const who = (handle: string) => ({ handle });
@@ -112,5 +112,12 @@ describe('a staff note on the desk', () => {
     expect(noteState(note, Date.parse('2027-01-20T11:00:00.000Z'))).toBe('on');
     expect(noteState(note, Date.parse('2027-01-21T10:00:00.000Z'))).toBe('over');
     expect(noteState({ ...note, endedAt: '2027-01-20T10:30:00.000Z' }, Date.parse('2027-01-20T11:00:00.000Z'))).toBe('over');
+  });
+});
+
+describe('the room of the week', () => {
+  it('names the owner by handle, or says it is the reader\'s own', () => {
+    expect(roomWeekLine({ owner: who('ana'), mine: false })).toBe('@ana has the room of the week');
+    expect(roomWeekLine({ owner: who('sam'), mine: true })).toBe('Your room is the room of the week');
   });
 });
