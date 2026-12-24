@@ -3,8 +3,8 @@
 // event in `feed_events`; each is drawn at read time from the thing itself, so a card can never say
 // something the stored row does not.
 //
-//   yours    settled (in feed.ts), added, territory, shared, standing
-//   campus   said (in feed.ts), result, hunt, roomweek, event, note
+//   yours    settled (in feed.ts), added, territory, stamped, shared, standing, wrapped
+//   campus   said (in feed.ts), result, hunt, bracket, roomweek, event, note
 import type { FastifyPluginAsync } from 'fastify';
 import { feed as rules, platform as contracts, room as room_, type daily } from '@quad/core';
 import { campusOffers, colorHexForValue, currentGame, getTenantBySlug, listTenants } from '@quad/config';
@@ -13,6 +13,7 @@ import type { Platform } from './platform.js';
 import { readResult } from './drops.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
+import { wrappedFor } from './wrapped.js';
 import { campusZone } from './streaks.js';
 import { body, campusMidnight, cleanText, fail, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 
@@ -178,6 +179,28 @@ export function storedCards(platform: Platform) {
     return { id: `hunt:${season.id}`, kind: 'hunt', result: settled };
   }
 
+  /** A campus bracket that finished inside the window: what won, with its stored counts. A bracket nobody voted in is no news. */
+  async function bracket({ tenantId, since, now }: StoredInput): Promise<rules.BracketCard | null> {
+    const done = await repo.bracket.result(tenantId);
+    if (!done || done.voters === 0) return null;
+    if (done.settledAt.getTime() <= since.getTime() || done.settledAt.getTime() > now.getTime()) return null;
+    return { id: `bracket:${done.id}`, kind: 'bracket', title: done.title, winner: done.winner, votes: done.votes, voters: done.voters };
+  }
+
+  /**
+   * The reader's Semester Wrapped, told once: to a reader who last caught up before it opened. Their
+   * own numbers only, by the same read as the page; a term they did nothing in is no card.
+   */
+  async function wrapped({ tenantId, userId, since, now }: StoredInput): Promise<rules.WrappedOpenCard | null> {
+    if (userId === null) return null;
+    const mine = await wrappedFor(platform, { userId, tenantId }, now);
+    const first = mine.cards[0];
+    if (mine.state !== 'open' || !mine.term || !first) return null;
+    // Told once: only to a reader whose last catch-up was on a campus day before the one it opened on.
+    if (contracts.localDay(since, campusZone(tenantId)) >= mine.term.opensOn) return null;
+    return { id: `wrapped:${mine.term.code}`, kind: 'wrapped', term: mine.term.title, first: { kind: first.kind, n: first.n } };
+  }
+
   /**
    * The campus's room of the week, told once: to a reader who last caught up before the week began.
    * The same checked read as the room page: still put up, its owner still a member. A room is visited
@@ -219,7 +242,7 @@ export function storedCards(platform: Platform) {
     return (await repo.feed.openNotes(tenantId, now, rules.NOTES_SHOWN)).map((n) => ({ id: `note:${n.id}`, kind: 'note', line: n.line, href: n.href, at: n.startsAt.toISOString() }));
   }
 
-  return { territory, stamped, shared, standing, result, hunt, roomWeek, event, events, notes };
+  return { territory, stamped, shared, standing, wrapped, result, hunt, bracket, roomWeek, event, events, notes };
 }
 
 /** One moment of a canvas as a timelapse frame: a byte for each kept cell, numbered into `palette` as colors are met. */

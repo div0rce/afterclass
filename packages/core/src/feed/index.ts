@@ -8,6 +8,7 @@ import type { DailySplitRow } from '../daily/index.js';
 import type { HuntResult } from '../drops/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
 import type { StampId } from '../room/index.js';
+import type { CardKind as WrappedKind } from '../wrapped/index.js';
 import type { SponsoredCard, SponsorMixCard } from './sponsor.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
@@ -378,6 +379,27 @@ export interface HuntCard {
   readonly result: HuntResult;
 }
 
+/** A campus bracket that has finished (docs/BRACKET.md): what won, with the stored count of votes and of the players who cast them. */
+export interface BracketCard {
+  readonly id: string;
+  readonly kind: 'bracket';
+  readonly title: string;
+  /** The entry that won, as staff wrote it. */
+  readonly winner: string;
+  readonly votes: number;
+  readonly voters: number;
+}
+
+/** The reader's Semester Wrapped has opened (docs/WRAPPED.md): the term and the first of their own cards. */
+export interface WrappedOpenCard {
+  readonly id: string;
+  readonly kind: 'wrapped';
+  /** "Spring 2027". */
+  readonly term: string;
+  /** The first of the reader's cards: its kind, and the one number on it. */
+  readonly first: { readonly kind: WrappedKind; readonly n: number };
+}
+
 /** The campus's room of the week (docs/ROOM.md §8): whose room it is, told once as the week begins. */
 export interface RoomWeekCard {
   readonly id: string;
@@ -450,12 +472,12 @@ export type NewsCard = DailyCard | DropCard | KnockoutCard | QuickCard;
 /** The reader's own game and the campus's answers: drawn from the daily game's settled rows, not from events. */
 export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
-export type YoursCard = SettledCard | AddedCard | TerritoryCard | StampedCard | SharedCard | StandingCard;
+export type YoursCard = SettledCard | AddedCard | TerritoryCard | StampedCard | SharedCard | StandingCard | WrappedOpenCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
-export type CampusCard = SaidCard | ResultCard | HuntCard | RoomWeekCard | EventCard | NoteCard;
+export type CampusCard = SaidCard | ResultCard | HuntCard | BracketCard | RoomWeekCard | EventCard | NoteCard;
 export type StoredCard = YoursCard | CampusCard;
-export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'stamped', 'shared', 'standing'];
-export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'roomweek', 'event', 'note'];
+export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'stamped', 'shared', 'standing', 'wrapped'];
+export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'bracket', 'roomweek', 'event', 'note'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
 export const NEWS_FLOOR = 3;

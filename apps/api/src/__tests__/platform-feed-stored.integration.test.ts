@@ -42,6 +42,65 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('a finished campus bracket', () => {
+  const finish = async (over: { settledAt: string; votes: number; voters: number }): Promise<string> => {
+    const b = await prisma.campusBracket.create({
+      data: { tenantId: TENANT_ID, title: 'Best spot on campus', status: 'done', startDay: '2027-01-11', votes: over.votes, voters: over.voters, settledAt: new Date(over.settledAt), entries: { create: [{ seed: 1, name: 'The Yard', color: '#ffd635' }, { seed: 2, name: 'The Bridge', color: '#19c2a0' }] } },
+      include: { entries: true },
+    });
+    await prisma.campusBracket.update({ where: { id: b.id }, data: { winnerEntryId: b.entries.find((e) => e.seed === 1)?.id ?? null } });
+    return b.id;
+  };
+
+  it('tells everyone on the campus what won with the stored counts, once', async () => {
+    expect(await card(ben, 'bracket')).toBeUndefined();
+    const id = await finish({ settledAt: at(-2), votes: 1204, voters: 310 });
+    const want = { id: `bracket:${id}`, kind: 'bracket', title: 'Best spot on campus', winner: 'The Yard', votes: 1204, voters: 310 };
+    expect(await card(ben, 'bracket')).toEqual(want);
+    // A visitor reading the campus is told too: the card names no player.
+    expect(await card(null, 'bracket', '?campus=rutgers')).toEqual(want);
+    expect((await call(world, ben, 'POST', '/api/v1/feed/seen', { until: NOW })).status).toBeLessThan(300);
+    expect(await card(ben, 'bracket')).toBeUndefined();
+    expect(await card(ana, 'bracket')).toEqual(want);
+  });
+
+  it('says nothing about a bracket nobody voted in, or one that settles after the read', async () => {
+    await finish({ settledAt: at(-2), votes: 0, voters: 0 });
+    expect(await card(ben, 'bracket')).toBeUndefined();
+    await finish({ settledAt: at(1), votes: 9, voters: 4 });
+    expect(await card(ben, 'bracket')).toBeUndefined();
+  });
+});
+
+describe('Semester Wrapped opening', () => {
+  // Spring 2027 at Rutgers–New Brunswick: the last class is May 3, the day the cards open.
+  const OPEN = '2027-05-03T16:00:00.000Z';
+
+  it("tells a player their Wrapped has opened with their own first card, once, and never a visitor", async () => {
+    // A session that lasts from January to May.
+    await world.app.close();
+    world = await makeWorld({ at: NOW, sessionTtlSeconds: 200 * 24 * 3600 });
+    const dee = await signIn(world, 'dee');
+    // During the term there is nothing to open.
+    expect(await card(dee, 'wrapped')).toBeUndefined();
+    await place(world, dee, 3, 3, 2);
+
+    world.clock.now = Date.parse(OPEN);
+    const page = await call<{ state: string; cards: { kind: string; n: number }[] }>(world, dee, 'GET', '/api/v1/wrapped');
+    expect(page.body.state).toBe('open');
+    const first = page.body.cards[0];
+    expect(first).toBeDefined();
+    expect(await card(dee, 'wrapped')).toEqual({ id: 'wrapped:2027SP', kind: 'wrapped', term: 'Spring 2027', first: { kind: first?.kind, n: first?.n } });
+    expect(await card(null, 'wrapped', '?campus=rutgers')).toBeUndefined();
+
+    // Caught up on the day it opened: not told again that day or after.
+    expect((await call(world, dee, 'POST', '/api/v1/feed/seen', { until: OPEN })).status).toBeLessThan(300);
+    expect(await card(dee, 'wrapped')).toBeUndefined();
+    world.clock.now = Date.parse(OPEN) + 30 * HOUR;
+    expect(await card(dee, 'wrapped')).toBeUndefined();
+  });
+});
+
 describe('the room of the week', () => {
   const showcase = (p: Player, on: boolean) => call(world, p, 'PUT', '/api/v1/room/showcase', { on });
   const furnish = async (p: Player): Promise<void> => {
