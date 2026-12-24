@@ -4,7 +4,7 @@ import { platform } from '@quad/core';
 import { ShopPlan, planFace, planLine, planPrice } from './shop-plan';
 
 const base: platform.ShopPlanResponse = {
-  shop: 'Griddle House', interval: 'month', status: 'active', live: true, amountCents: 4900, currency: 'usd',
+  shop: 'Griddle House', look: { kind: 'pancakes', color: '#e5484d', logo: null }, interval: 'month', status: 'active', live: true, amountCents: 4900, currency: 'usd',
   periodEnd: '2027-03-12T15:00:00.000Z', liveUntil: '2027-03-12T15:00:00.000Z', cancelAtPeriodEnd: false, pausedUntil: null,
   terms: platform.PLAN_TERMS.month,
 };
@@ -18,13 +18,19 @@ describe("a shop's plan page", () => {
     expect(html).toContain('Renews Mar 12, 2027 at $49 a month.');
     for (const key of ['Cancel', 'Card and receipts']) expect(html).toContain(key);
     expect(html).not.toContain('Pause');
-    for (const line of platform.PLAN_TERMS.month) expect(html).toContain(line.replace(/'/g, '&#x27;'));
+    expect(html).toContain(platform.PLAN_TERMS.month.join(' ').replace(/'/g, '&#x27;'));
+    // The stage is the shop itself, open, in its own look and under its own name.
+    expect(html).toContain('data-kind="pancakes"');
+    expect(html).not.toContain('data-shut');
+    expect(html).toContain('>Griddle House</text>');
   });
 
   it('shows a plan that is not paid as off, with one way to pay and no way to pause', () => {
     const html = page({ status: 'pending', live: false, amountCents: null, currency: null, periodEnd: null, liveUntil: null });
     expect(html).toContain('Your code is off');
     expect(html).toContain('Pay on Stripe');
+    // Its shutter is down while the code is off.
+    expect(html).toContain('data-shut');
     expect(html).not.toContain('Pause');
     expect(page({ status: 'pending', live: false }, true)).toContain('Waiting for Stripe');
     expect(page({ status: 'pending', live: false }, true)).not.toContain('Pay on Stripe');

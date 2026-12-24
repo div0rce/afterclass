@@ -16,7 +16,14 @@ import { platform as contracts } from '@quad/core';
 import { isUniqueViolation, type Db, type Tx } from './shared.js';
 import { audit } from './staff.js';
 
-export interface SponsorRow {
+/** A shop's stored look; each part null until staff set it. */
+export interface LookRow {
+  readonly artKind: string | null;
+  readonly artColor: string | null;
+  readonly logoUrl: string | null;
+}
+
+export interface SponsorRow extends LookRow {
   readonly id: string;
   readonly name: string;
   readonly category: string;
@@ -25,7 +32,7 @@ export interface SponsorRow {
 
 export interface PlacementRow {
   readonly id: string;
-  readonly sponsor: { readonly id: string; readonly name: string; readonly category: string };
+  readonly sponsor: { readonly id: string; readonly name: string; readonly category: string } & LookRow;
   readonly tenantId: string | null;
   readonly slot: string;
   readonly eventSlug: string | null;
@@ -77,7 +84,7 @@ export type InvoiceStatus = 'creating' | 'open' | 'paid' | 'void' | 'uncollectib
 /** A shop's plan (docs/SPONSORS.md §14). */
 export interface PlanRow extends contracts.PlanClock {
   readonly id: string;
-  readonly sponsor: { readonly id: string; readonly name: string; readonly stripeCustomerId: string | null };
+  readonly sponsor: { readonly id: string; readonly name: string; readonly stripeCustomerId: string | null } & LookRow;
   readonly tenantId: string;
   readonly interval: contracts.PlanInterval;
   readonly stripeSubscriptionId: string | null;
@@ -170,13 +177,15 @@ export interface LineTotals {
 const SELECT = {
   id: true, tenantId: true, slot: true, eventSlug: true, text: true, imageUrl: true, link: true, startsAt: true, endsAt: true,
   status: true, createdByUserId: true, reviewedByUserId: true, coupon: true, weight: true, billing: true, invoiceId: true, paidAt: true,
-  sponsor: { select: { id: true, name: true, category: true, plan: { select: { status: true, liveUntil: true, pausedUntil: true } } } },
+  sponsor: { select: { id: true, name: true, category: true, artKind: true, artColor: true, logoUrl: true, plan: { select: { status: true, liveUntil: true, pausedUntil: true } } } },
 } as const;
+
+const SPONSOR_SELECT = { id: true, name: true, category: true, notes: true, artKind: true, artColor: true, logoUrl: true } as const;
 
 const PLAN_SELECT = {
   id: true, tenantId: true, interval: true, status: true, stripeSubscriptionId: true, amountCents: true, currency: true, periodEnd: true, liveUntil: true,
   cancelAtPeriodEnd: true, pausedUntil: true, createdByUserId: true,
-  sponsor: { select: { id: true, name: true, stripeCustomerId: true } },
+  sponsor: { select: { id: true, name: true, stripeCustomerId: true, artKind: true, artColor: true, logoUrl: true } },
 } as const;
 
 const INVOICE_SELECT = {
@@ -236,7 +245,7 @@ export function sponsors(db: Db) {
     return db.$transaction(async (tx) => {
       const row = await tx.sponsor.create({
         data: { name: input.name, category: input.category, notes: input.notes, createdByUserId: input.byUserId },
-        select: { id: true, name: true, category: true, notes: true },
+        select: SPONSOR_SELECT,
       });
       await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.create', targetType: 'sponsor', targetId: row.id, details: { label: row.name, category: row.category } });
       return row;
@@ -244,11 +253,21 @@ export function sponsors(db: Db) {
   }
 
   async function listSponsors(): Promise<SponsorRow[]> {
-    return db.sponsor.findMany({ select: { id: true, name: true, category: true, notes: true }, orderBy: { name: 'asc' } });
+    return db.sponsor.findMany({ select: SPONSOR_SELECT, orderBy: { name: 'asc' } });
   }
 
   async function getSponsor(id: string): Promise<SponsorRow | null> {
-    return db.sponsor.findUnique({ where: { id }, select: { id: true, name: true, category: true, notes: true } });
+    return db.sponsor.findUnique({ where: { id }, select: SPONSOR_SELECT });
+  }
+
+  /** Staff set how a shop is drawn. Null for a part puts its default back. */
+  async function setLook(input: { id: string; artKind: string | null; artColor: string | null; logoUrl: string | null; byUserId: string; tenantId: string }): Promise<SponsorRow | null> {
+    return db.$transaction(async (tx) => {
+      if ((await tx.sponsor.updateMany({ where: { id: input.id }, data: { artKind: input.artKind, artColor: input.artColor, logoUrl: input.logoUrl } })).count !== 1) return null;
+      const row = await tx.sponsor.findUniqueOrThrow({ where: { id: input.id }, select: SPONSOR_SELECT });
+      await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.look', targetType: 'sponsor', targetId: row.id, details: { label: row.name, kind: input.artKind, color: input.artColor, logo: input.logoUrl } });
+      return row;
+    });
   }
 
   async function createPlacement(input: PlacementInput & { byUserId: string; actorTenantId: string }): Promise<PlacementRow> {
@@ -758,7 +777,7 @@ export function sponsors(db: Db) {
 
   return {
     openPlan, getPlan, planByHash, listPlans, relinkPlan, notePlan, syncPlan, isPlanSubscription,
-    createSponsor, listSponsors, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly,
+    createSponsor, listSponsors, setLook, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly,
     served, serve, seen, purgeShows, setCustomer, customerOf, createInvoice, getInvoice, listInvoices, invoiceAtStripe, invoiceSent, syncInvoice, voidInvoice,
   };
 }

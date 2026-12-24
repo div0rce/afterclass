@@ -213,3 +213,24 @@ describe('a billed placement', () => {
     expect(p.INVOICE_TAX_MODES).toEqual(['none', 'stripe']);
   });
 });
+
+describe('a shop\'s look', () => {
+  it('is what staff set, and a steady default from the shop\'s name for whatever they did not', () => {
+    const plain = p.shopLook('Hansel n Griddle');
+    expect(plain.kind).toBe('shop');
+    expect(p.SHOP_COLORS).toContain(plain.color);
+    expect(plain.logo).toBeNull();
+    expect(p.shopLook('Hansel n Griddle')).toEqual(plain);
+    expect(new Set(['Hansel n Griddle', 'Corner Boba', 'Easton Ave Bagels', 'Stuff Yer Face', 'College Ave Tacos', 'Thai Noodle House'].map((n) => p.shopLook(n).color)).size).toBeGreaterThan(2);
+    expect(p.shopLook('A', { artKind: 'pizza', artColor: '#AABBCC', logoUrl: '/sponsors/a.png' })).toEqual({ kind: 'pizza', color: '#aabbcc', logo: '/sponsors/a.png' });
+  });
+
+  it('never takes a kind it cannot draw, a color that is not a color, or a logo from anywhere but our own files', () => {
+    const odd = p.shopLook('A', { artKind: 'casino', artColor: 'red; background:url(x)', logoUrl: 'https://cdn.example.com/a.png' });
+    expect(odd.kind).toBe('shop');
+    expect(p.isShopColor(odd.color)).toBe(true);
+    expect(odd.logo).toBeNull();
+    expect(p.isShopColor('#ff7a1')).toBe(false);
+    expect(p.isShopArtKind('boba')).toBe(true);
+  });
+});

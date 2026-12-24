@@ -180,11 +180,49 @@ export interface SlotResponse {
   readonly line: SlotLine;
 }
 
+/**
+ * A shop's own look, wherever the shop is drawn (docs/SPONSORS.md §15): what its keeper holds up,
+ * the color of its awning and apron, and its logo once the shop has given us one.
+ */
+export const SHOP_ART_KINDS = ['shop', 'pancakes', 'pizza', 'sandwich', 'burger', 'tacos', 'bagel', 'coffee', 'boba', 'icecream'] as const;
+export type ShopArtKind = (typeof SHOP_ART_KINDS)[number];
+export const SHOP_ART_LABEL: Readonly<Record<ShopArtKind, string>> = {
+  shop: 'A shopping bag (any shop)', pancakes: 'Pancakes', pizza: 'Pizza', sandwich: 'A fat sandwich', burger: 'A burger', tacos: 'Tacos', bagel: 'A bagel',
+  coffee: 'Coffee', boba: 'Bubble tea', icecream: 'Ice cream',
+};
+/** Awning colors a shop gets until its own is set: one is picked by its name, so two shops rarely match. */
+export const SHOP_COLORS = ['#ff7a1a', '#e5484d', '#ffd84d', '#3fb68b', '#4d8dff', '#b072ff', '#ff8fb8', '#27c4c4'] as const;
+
+export interface ShopLook {
+  readonly kind: ShopArtKind;
+  /** `#rrggbb`. */
+  readonly color: string;
+  /** A file of ours under /sponsors/, or null: nothing is loaded from the shop's own site. */
+  readonly logo: string | null;
+}
+
+export const isShopArtKind = (v: unknown): v is ShopArtKind => typeof v === 'string' && (SHOP_ART_KINDS as readonly string[]).includes(v);
+export const isShopColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+
+/** The look a shop is drawn with: what staff set for it, and a default from its name for whatever they did not. */
+export function shopLook(name: string, stored?: { readonly artKind?: string | null; readonly artColor?: string | null; readonly logoUrl?: string | null } | null): ShopLook {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i += 1) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  return {
+    kind: isShopArtKind(stored?.artKind) ? stored.artKind : 'shop',
+    color: isShopColor(stored?.artColor) ? stored.artColor.toLowerCase() : (SHOP_COLORS[(h >>> 0) % SHOP_COLORS.length] as string),
+    logo: stored?.logoUrl && isCreativePath(stored.logoUrl) ? stored.logoUrl : null,
+  };
+}
+
 export interface StaffSponsor {
   readonly id: string;
   readonly name: string;
   readonly category: SponsorCategory;
   readonly notes: string;
+  readonly look: ShopLook;
+  /** False while the look is the default from the shop's name: nobody has set it yet. */
+  readonly lookSet: boolean;
 }
 
 export interface StaffPlacement {
@@ -359,6 +397,7 @@ export interface PlanLinkResponse {
 /** GET /api/v1/partners/plan/:token: a shop's own view of its plan. Nothing about any player. */
 export interface ShopPlanResponse {
   readonly shop: string;
+  readonly look: ShopLook;
   readonly interval: PlanInterval;
   readonly status: PlanStatus;
   readonly live: boolean;
