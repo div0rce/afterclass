@@ -1,10 +1,14 @@
 'use client';
 
-// apps/web — the one ticking part of the Afterclass homepage: a countdown that starts from the
-// server-rendered time and re-renders the page when it reaches zero.
+// apps/web — the parts of the Afterclass homepage that run in the browser: a countdown that starts
+// from the server-rendered time and re-renders the page when it reaches zero, and the Daily band's key,
+// which asks what today holds for this player.
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { daily } from '@quad/core';
+import { useApi } from './api';
 import { countdownParts } from './countdown';
+import { usePlayer } from './player';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -35,8 +39,32 @@ export function useCountdown(target: string, serverNow: number) {
 export function Countdown({ target, serverNow, label }: { readonly target: string; readonly serverNow: number; readonly label: string }) {
   const t = useCountdown(target, serverNow);
   return (
-    <time className="ac-count" dateTime={target} aria-label={`${label} ${t.days} days ${t.hours} hours ${t.minutes} minutes`}>
+    <time className="ac-count" data-look="live" dateTime={target} aria-label={`${label} ${t.days} days ${t.hours} hours ${t.minutes} minutes`}>
       {t.days}d {pad(t.hours)}h {pad(t.minutes)}m <span aria-hidden="true">{pad(t.seconds)}s</span>
     </time>
+  );
+}
+
+/** What the Daily band's key says for today's game as the server describes it for this player. */
+export function dailyKeyLabel(status: daily.DailyStatus | undefined, httpStatus: number): { readonly text: string; readonly key: boolean } {
+  // Not open on this campus, or no game today: there is nothing to play, so nothing looks like a key.
+  if (httpStatus === 404) return { text: 'Not here yet', key: false };
+  if (status === 'closed') return { text: 'Back tomorrow', key: false };
+  if (status === 'done') return { text: 'Results', key: true };
+  return { text: 'Play', key: true };
+}
+
+/**
+ * The Daily band's key. It says Play until the server says otherwise for a signed-in player: a day
+ * with no game says so here, instead of behind a key that leads to an empty page.
+ */
+export function DailyKey() {
+  const { player } = usePlayer();
+  const today = useApi<daily.DailyState>(player ? '/api/v1/daily' : null);
+  const { text, key } = dailyKeyLabel(today.data?.status, today.status);
+  return (
+    <span className={key ? 'ac-daily-play' : 'ac-daily-note'} data-look="live">
+      {text}
+    </span>
   );
 }

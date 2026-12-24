@@ -11,7 +11,8 @@ vi.mock('next/font/google', () => ({
   League_Gothic: () => ({ variable: 'font-poster' }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/' }));
-const { Landing } = await import('./landing');
+const { Landing, laterCount } = await import('./landing');
+const { dailyKeyLabel } = await import('./landing-client');
 const { Shell } = await import('./shell');
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };
@@ -57,6 +58,8 @@ describe('Landing', () => {
   /** Links inside the games themselves (the hero and the shelf), not the bars around them. */
   const gameHrefs = (html: string) => hrefs(html.slice(html.indexOf('<main'), html.indexOf('</main>')));
   const escaped = (text: string) => text.replaceAll("'", '&#x27;');
+  /** The shelf's covers, one string each, in the order they stand. */
+  const covers = (html: string) => html.slice(html.indexOf('class="ac-shelf"'), html.indexOf('</main>')).split('<li ').slice(1);
 
   it('links to the daily game only while it is on, and never puts it among the weekly games', () => {
     const now = WEEK1 + 3600_000;
@@ -68,9 +71,22 @@ describe('Landing', () => {
       </Shell>,
     );
     expect(hrefs(on)).toContain('/daily');
-    // Today's game sits above the week's game; the weekly games are the same with it or without.
-    expect(gameHrefs(on)).toEqual(['/daily', ...gameHrefs(off)]);
+    // Today's game has a band of its own; the weekly games are the same with it or without.
+    expect(gameHrefs(on).filter((href) => href !== '/daily')).toEqual(gameHrefs(off));
+    expect(gameHrefs(on).filter((href) => href === '/daily')).toHaveLength(1);
     expect(games.map((g) => g.id)).not.toContain('daily');
+    // With no account to ask about, the band's key says Play.
+    expect(on).toMatch(/class="ac-daily-play"[^>]*>Play</);
+  });
+
+  it('says what the daily band\'s key can truly offer today', () => {
+    expect(dailyKeyLabel(undefined, 0)).toEqual({ text: 'Play', key: true }); // not asked yet, or a visitor
+    expect(dailyKeyLabel('ready', 200)).toEqual({ text: 'Play', key: true });
+    expect(dailyKeyLabel('playing', 200)).toEqual({ text: 'Play', key: true });
+    expect(dailyKeyLabel('done', 200)).toEqual({ text: 'Results', key: true });
+    // Nothing to play: plain words, nothing that looks like a key.
+    expect(dailyKeyLabel('closed', 200)).toEqual({ text: 'Back tomorrow', key: false });
+    expect(dailyKeyLabel(undefined, 404)).toEqual({ text: 'Not here yet', key: false });
   });
 
   it('opens with the name and the promise', () => {
@@ -98,18 +114,55 @@ describe('Landing', () => {
     expect(html).toContain('<canvas'); // Quad's own living canvas is its artwork
   });
 
-  it('puts today\'s game and this week\'s game on top, in that order, ahead of everything else', () => {
+  it('puts this week\'s game on top, the game slot\'s line under it, then today\'s game, then the shelf', () => {
     const now = WEEK1 + 3600_000;
     const html = renderToStaticMarkup(
       <Shell fonts="">
         <Landing lineup={lineup(games, now, weeks)} now={now} daily />
       </Shell>,
     );
-    const daily = html.indexOf('class="ac-daily"');
-    const hero = html.indexOf('class="ac-hero"');
-    expect(daily).toBeGreaterThan(-1);
-    expect(hero).toBeGreaterThan(daily);
-    expect(html.indexOf('id="ar-next-h"')).toBeGreaterThan(hero);
+    const order = ['class="ac-motto"', 'class="ac-hero"', 'class="ar-slot"', 'class="ac-daily"', 'class="ac-shelf"'].map((part) => html.indexOf(part));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // One shelf, with no headings over it: every cover says where its game stands.
+    expect(html.match(/class="ac-shelf"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/id="ar-(next|later|past)-h"/);
+  });
+
+  it('stands the game\'s art above its card, and only Quad\'s mural behind it', () => {
+    const quad = render(WEEK1 + 3600_000);
+    expect(quad).toMatch(/class="ac-hero"[^>]*data-art="mural"/);
+    const rps = render(Date.parse('2026-12-07T05:00:00Z') + 1, games.map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g)));
+    expect(rps).toMatch(/class="ac-hero"[^>]*data-art="stage"/);
+    // The scene comes first and closes before the card opens: the card is never inside the art.
+    const art = rps.indexOf('class="ac-hero-art"');
+    const scene = rps.indexOf('class="ac-stage"');
+    const card = rps.indexOf('class="ac-hero-card"');
+    expect(scene).toBeGreaterThan(art);
+    expect(rps.indexOf('</svg></div>', scene)).toBeLessThan(card);
+  });
+
+  it('keeps the shelf to two full rows whatever the week', () => {
+    const on = games.map((g) => ({ ...g, enabled: true }));
+    for (const day of ['2026-11-29T12:00:00Z', '2026-12-02T12:00:00Z', '2026-12-08T12:00:00Z', '2026-12-15T12:00:00Z', '2026-12-22T12:00:00Z', '2027-01-26T12:00:00Z', '2027-02-10T12:00:00Z']) {
+      const html = render(Date.parse(day), on);
+      const count = covers(html).length;
+      expect(count, day).toBeGreaterThanOrEqual(4);
+      expect(count % 2, day).toBe(0);
+      // The page tells the styles how many covers are half of them.
+      expect(html, day).toContain(`class="ar-page" style="--shelf:${count / 2}"`);
+    }
+  });
+
+  it('fills the shelf to eight with the games for later, and drops one sooner than leave a row short', () => {
+    expect(laterCount(4, 4)).toBe(4); // 8
+    expect(laterCount(3, 4)).toBe(3); // 6, not 7
+    expect(laterCount(5, 4)).toBe(3); // 8
+    expect(laterCount(7, 4)).toBe(1); // 8
+    expect(laterCount(8, 4)).toBe(0);
+    expect(laterCount(0, 4)).toBe(4);
+    expect(laterCount(1, 4)).toBe(3); // 4, not 5
+    expect(laterCount(9, 4)).toBe(0);
   });
 
   it('shows the weeks ahead with their covers and the day each opens, the re-run week included', () => {
@@ -118,38 +171,51 @@ describe('Landing', () => {
     for (const id of ['rps', 'bracket']) expect(html).toContain(escaped(games.find((g) => g.id === id)!.tagline));
     // The Hunt is staged, so it is not in the weekly lineup: its registry entry names it in its planned week.
     expect(html).toContain(escaped(getGame('hunt')!.tagline));
-    // Quad is the hero on its own canvas; RPS, the bracket, the re-run week and the hunt are ahead.
-    const next = html.slice(html.indexOf('id="ar-next-h"'), html.indexOf('id="ar-later-h"'));
-    expect(next.match(/class="ac-art"/g)).toHaveLength(4);
-    for (const date of ['Dec 7', 'Dec 14', 'Dec 21', 'Jan 25']) expect(html).toContain(`>${date}</time>`);
+    // Quad is the hero on its own canvas; RPS, the bracket, the re-run week and the hunt are ahead,
+    // first on the shelf and in that order.
+    const ahead = covers(html).slice(0, 4);
+    expect(ahead.map((cover) => /<time[^>]*>([^<]*)<\/time>/.exec(cover)?.[1])).toEqual(['Dec 7', 'Dec 14', 'Dec 21', 'Jan 25']);
+    for (const cover of ahead) expect(cover).toContain('class="ac-art"');
     expect(html).toContain('One of these comes back.');
   });
 
-  it('lists the games for later by their covers, with no day, no countdown and no link', () => {
+  it('ends the shelf with the games for later: a cover that says "Later", with no day, no countdown and no link', () => {
     const html = render(WEEK1 + 3600_000);
-    const later = html.slice(html.indexOf('id="ar-later-h"'), html.indexOf('</main>'));
-    expect(later.match(/class="ac-art"/g)).toHaveLength(4);
-    for (const name of ['SIX DEGREES', 'OUTBREAK', 'HITMAN', 'THE BUTTON']) expect(later).toContain(`>${name}</h3>`);
-    expect(later).not.toMatch(/<time|<a |ac-when|ac-next/);
+    const later = covers(html).slice(4);
+    expect(later).toHaveLength(4);
+    ['SIX DEGREES', 'OUTBREAK', 'HITMAN', 'THE BUTTON'].forEach((name, i) => expect(later[i]).toContain(`>${name}</h3>`));
+    for (const cover of later) {
+      expect(cover).toContain('class="ac-art"');
+      expect(cover).toContain('class="ac-when">Later<');
+      expect(cover).not.toMatch(/<time|<a |ac-next/);
+    }
   });
 
   it('links only playable games, and lists nothing as played while the first week is still on', () => {
     const html = render(WEEK1 + 3600_000);
     expect(new Set(gameHrefs(html))).toEqual(new Set(['https://quad.afterclass.lol']));
-    expect(html).not.toContain('id="ar-past-h"');
+    expect(html).not.toContain('Still open');
   });
 
-  it('lists the games whose week is over below, the latest first, each still open to play', () => {
+  it('stands the games whose week is over first on the shelf, in the order they ran, each still open to play', () => {
     const on = games.map((g) => (g.id === 'hunt' ? g : { ...g, enabled: true }));
     const html = render(Date.parse('2026-12-15T12:00:00Z'), on); // Tuesday of the bracket's week
-    const past = html.slice(html.indexOf('id="ar-past-h"'), html.indexOf('</main>'));
     expect(html).toContain('<a href="https://afterclass.lol/bracket" class="ac-play">Play now</a>');
-    expect(past.indexOf('Play RPS')).toBeGreaterThan(-1);
-    expect(past.indexOf('Play QUAD')).toBeGreaterThan(past.indexOf('Play RPS'));
-    // Each carries the day its week opened.
-    expect(past).toContain('>Dec 7</time>');
-    expect(past).toContain('>Dec 1</time>');
-    expect(past).not.toContain('bracket');
+    const [first, second, ...rest] = covers(html);
+    expect(first).toContain('aria-label="Play QUAD"');
+    expect(second).toContain('aria-label="Play RPS"');
+    for (const cover of [first, second]) expect(cover).toContain('class="ac-when">Still open<');
+    // The week's own game is on top and nowhere on the shelf; nothing after the played games is a link.
+    expect(rest.join('')).not.toMatch(/<a |Still open|bracket/);
+  });
+
+  it('says a game that was put away after its week has ended, and links nowhere', () => {
+    const shut = games.map((g) => (g.id === 'rps' ? { ...g, enabled: true } : g.id === 'quad' ? { ...g, status: 'archived' as const } : g));
+    const html = render(Date.parse('2026-12-08T12:00:00Z'), shut); // Tuesday of RPS's week, Quad archived
+    const [first] = covers(html);
+    expect(first).toContain('>QUAD</h3>');
+    expect(first).toContain('class="ac-when">Ended<');
+    expect(first).not.toContain('<a ');
   });
 
   it('offers students elsewhere one way to ask for their school, apart from the games', () => {

@@ -62,9 +62,13 @@
   opacity: 0.72;
 }
 
-/* A sponsor line keeps its own labelled look (sponsor.css), inside the same paper card. */
+/* A sponsor line is its own labelled ticket (sponsor.css): it is the card, with no paper around it. */
 .ac-whatnext--slot {
   display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .ac-whatnext--slot .ac-slot {
