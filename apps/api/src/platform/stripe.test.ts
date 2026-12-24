@@ -92,11 +92,11 @@ describe('StripeRest', () => {
     const seen: Array<{ url: string; init: RequestInit }> = [];
     const fake = (async (url: string, init: RequestInit) => {
       seen.push({ url, init });
-      return new Response(JSON.stringify({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' }), { status: 200 });
+      return new Response(JSON.stringify({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' }), { status: 200 });
     }) as unknown as typeof fetch;
     const client = new StripeRest({ secretKey: 'sk_test_fake', fetch: fake });
     const out = await client.createCheckout({ userId: 'u1', customerId: 'cus_1', priceId: 'price_1', successUrl: 'https://a/plus?checkout=done', cancelUrl: 'https://a/plus' });
-    expect(out.url).toBe('https://checkout.stripe.com/c/pay/cs_test_1');
+    expect(out).toEqual({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' });
     expect(seen[0]?.url).toBe('https://api.stripe.com/v1/checkout/sessions');
     const form = new URLSearchParams(String(seen[0]?.init.body));
     expect(Object.fromEntries(form)).toMatchObject({
@@ -120,6 +120,22 @@ describe('StripeRest', () => {
     }) as unknown as typeof fetch;
     await new StripeRest({ secretKey: 'sk_test_fake', fetch: fake }).getSubscription('sub_1');
     expect(new URL(urls[0] ?? '').searchParams.getAll('expand[]')).toEqual(['latest_invoice']);
+  });
+
+  it('closes an open Checkout Session, and reads back one Stripe will not close', async () => {
+    const seen: string[] = [];
+    const session = (status: string) => JSON.stringify({ object: 'checkout.session', id: 'cs_1', status, payment_status: status === 'complete' ? 'paid' : 'unpaid', subscription: status === 'complete' ? 'sub_9' : null });
+    const open = (async (url: string, init: RequestInit) => {
+      seen.push(`${init.method} ${url}`);
+      return new Response(session('expired'), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await new StripeRest({ secretKey: 'sk_test_fake', fetch: open }).expireCheckout('cs_1')).toMatchObject({ id: 'cs_1', status: 'expired' });
+    expect(seen).toEqual(['POST https://api.stripe.com/v1/checkout/sessions/cs_1/expire']);
+
+    // Already paid: Stripe refuses the expire, and the session is read as it is, with its subscription.
+    const paid = (async (_url: string, init: RequestInit) =>
+      init.method === 'POST' ? new Response('{"error":{}}', { status: 400 }) : new Response(session('complete'), { status: 200 })) as unknown as typeof fetch;
+    expect(await new StripeRest({ secretKey: 'sk_test_fake', fetch: paid }).expireCheckout('cs_1')).toMatchObject({ status: 'complete', subscriptionId: 'sub_9' });
   });
 
   it('cancels with a DELETE on the subscription, asking for no refund', async () => {

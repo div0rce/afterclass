@@ -279,8 +279,9 @@ without an account, a random token for that game, so the game can be found again
 - **Delete your account:** in Settings, under **Delete account**, on the site or in the iPhone app. You
   type your username to confirm, and it happens at once; it can't be undone. If you can't sign in, email
   **hello@afterclass.lol** from the university address you signed in with. Deleting:
-  - cancels your Afterclass+ subscription at Stripe first, so nothing renews. If Stripe can't confirm it,
-    nothing is deleted and you are asked to try again;
+  - closes any checkout page you left open and cancels your Afterclass+ subscription at Stripe first, so
+    nothing can be paid or renew afterwards. If Stripe can't confirm it, nothing is deleted and you are
+    asked to try again;
   - signs you out everywhere;
   - deletes your email address, mobile number, how you found Afterclass, your invite code and the open
     counts of its link, the reasons you wrote in ambassador applications, your graduation year, age answer,

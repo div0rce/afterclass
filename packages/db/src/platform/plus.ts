@@ -180,6 +180,11 @@ export function plus(db: Db) {
     return (await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true } }))?.adultAttestedAt ?? null;
   }
 
+  /** The Afterclass+ Checkout Session they opened last: account deletion closes it. Never onto a deleted account. */
+  async function rememberCheckout(userId: string, sessionId: string): Promise<void> {
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutId: sessionId } });
+  }
+
   /** A subscription of theirs that can still charge them (`BILLABLE`), newest first, or null. */
   async function billing(userId: string): Promise<PlusSubscriptionRow | null> {
     return db.plusSubscription.findFirst({ where: { userId, status: { in: BILLABLE } }, orderBy: { updatedAt: 'desc' }, select: SELECT });
@@ -259,5 +264,5 @@ export function plus(db: Db) {
         AND (${tenantId}::text IS NULL OR EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = s.user_id AND m."tenantId" = ${tenantId}))`;
   }
 
-  return { latest, billing, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
+  return { latest, rememberCheckout, billing, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
 }

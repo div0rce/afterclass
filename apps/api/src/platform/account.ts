@@ -7,7 +7,7 @@ import { fileFlag, prescreen, type Checked } from './prescreen.js';
 import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, requireAccount, toCard } from './http.js';
-import { cancelPlusNow } from './plus.js';
+import { cancelPlusNow, endCheckouts } from './plus.js';
 import { IDENTITY_KEEP_DAYS } from '@quad/db';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -58,6 +58,9 @@ export interface AccountSessions {
 
 /** Timed pass: a deleted account's identity hash goes after `IDENTITY_KEEP_DAYS` (PRIVACY.md §6). */
 export async function sweepDeletedAccounts(platform: Platform): Promise<void> {
+  // A request that was already running when an account was deleted can leave a row behind: what is
+  // only theirs is deleted again for a day after.
+  await platform.repo.erasure.rescrub(new Date(platform.now().getTime() - 86_400_000));
   await platform.repo.erasure.forgetIdentities(new Date(platform.now().getTime() - IDENTITY_KEEP_DAYS * 86_400_000));
 }
 
@@ -76,6 +79,13 @@ export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions
       const confirm = typeof typed === 'string' ? typed.trim().replace(/^@/, '').toLowerCase() : '';
       if (confirm === '' || confirm !== row.handle.toLowerCase()) {
         return fail(reply, request, 422, 'VALIDATION_ERROR', 'Type your username to delete your account.');
+      }
+      // A checkout left open in another tab could be paid after the account is gone: each is closed first.
+      try {
+        await endCheckouts(platform, await platform.repo.erasure.openCheckouts(account.userId));
+      } catch (err) {
+        platform.warn('account: could not close an open checkout before deleting; nothing was deleted', err);
+        return fail(reply, request, 503, 'INTERNAL', 'A checkout of yours is still open with Stripe, so nothing was deleted. Try again in a minute.');
       }
       const billing = await platform.repo.plus.billing(account.userId);
       if (billing) {

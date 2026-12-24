@@ -123,6 +123,8 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
           successUrl: `${origin}/plus?checkout=done`,
           cancelUrl: `${origin}/plus`,
         });
+        // Remembered so that deleting the account can close it before it is paid (PRIVACY.md §6).
+        await repo.plus.rememberCheckout(account.userId, session.id);
         noStore(reply);
         return reply.send({ url: session.url } satisfies contracts.PlusRedirect);
       } catch (err) {
@@ -262,6 +264,23 @@ export async function cancelPlusNow(platform: Platform, subscriptionId: string):
   // still be billing. Only an ended one, or one Stripe does not know, lets the deletion go on.
   const left = after as StripeSubscription | null;
   if (left && !ENDED.has(left.status)) throw new Error(`the subscription is still ${left.status} after the cancel`);
+}
+
+/**
+ * Close every checkout a player left open, so none can be paid once the account is gone (account
+ * deletion). One already paid for Afterclass+ has made a subscription, whether or not its event has
+ * reached us: that subscription is ended here. Throws when Stripe cannot be reached or a session is
+ * still open afterwards, so the caller deletes nothing.
+ */
+export async function endCheckouts(platform: Platform, sessionIds: readonly string[]): Promise<void> {
+  const { payments } = platform;
+  if (!payments) return;
+  for (const id of sessionIds) {
+    const session = await payments.stripe.expireCheckout(id);
+    if (!session || session.status === 'expired') continue;
+    if (session.status !== 'complete') throw new Error(`checkout ${session.status} after the expire`);
+    if (session.subscriptionId) await cancelPlusNow(platform, session.subscriptionId);
+  }
 }
 
 /** Stripe statuses that can never bill again. */

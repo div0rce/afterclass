@@ -34,11 +34,18 @@ describe('DELETE /api/v1/account', () => {
     await prisma.notification.create({ data: { userId: ana.userId, type: 'test', data: {} } });
     await prisma.block.create({ data: { blockerUserId: ben.userId, blockedUserId: ana.userId } });
 
-    // Ben's inbox names Ana (the friend request she sent).
+    // Ben's inbox names Ana (the friend request she sent). She has renamed herself since.
     const named = { userId: ben.userId, data: { path: ['handle'], equals: 'ana' } };
     expect(await prisma.notification.count({ where: named })).toBeGreaterThan(0);
+    // The inbox a browser gets never carries who a notice is from by account id.
+    const inbox = await call(world, ben, 'GET', '/api/v1/notifications');
+    expect(JSON.stringify(inbox.body)).toContain('"handle":"ana"');
+    expect(JSON.stringify(inbox.body)).not.toContain(ana.userId);
+    expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'anabel' })).status).toBe(200);
+    expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'ana' })).status).toBe(200);
+    await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea' } });
 
-    const gone = await call(world, ana, 'DELETE', '/api/v1/account', { confirm: '@Ana' });
+    const gone = await call(world, ana, 'DELETE', '/api/v1/account', { confirm: '@Bea' });
     expect(gone.status, gone.raw).toBe(204);
     expect(await prisma.notification.count({ where: named })).toBe(0);
     expect(gone.setCookie.some((c) => c.startsWith('ac_session=;'))).toBe(true);
@@ -57,6 +64,12 @@ describe('DELETE /api/v1/account', () => {
     // A write that was already under way when the account went cannot name it again.
     await platformRepo.accounts.update(ana.userId, { handle: 'ana', displayName: 'Ana', bio: 'back' }, new Date());
     await platformRepo.accounts.ensureDefaults(ana.userId);
+    // Nor can one leave a row behind for good: what is only theirs is deleted again on the timed pass.
+    expect(await platformRepo.push.subscribe({ userId: ana.userId, endpoint: 'https://push.example/late', p256dh: 'k', auth: 'a', max: 5, now: new Date() })).toBe(false);
+    await prisma.pushSubscription.create({ data: { userId: ana.userId, endpoint: 'https://push.example/later', p256dh: 'k', auth: 'a', createdAt: new Date() } });
+    expect(await platformRepo.erasure.rescrub(new Date(row.deletedAt!.getTime() - 1000))).toBe(1);
+    expect(await prisma.pushSubscription.count({ where: { userId: ana.userId } })).toBe(0);
+    expect(await platformRepo.erasure.rescrub(new Date(row.deletedAt!.getTime() + 1000))).toBe(0);
     expect(await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).toMatchObject({ publicHandle: null, handleKey: null, displayName: null, bio: null });
     expect(JSON.stringify(row)).not.toContain(ana.email);
     expect(await prisma.membership.findMany({ where: { userId: ana.userId }, select: { status: true } })).toEqual([{ status: 'deleted' }]);
@@ -105,6 +118,22 @@ describe('DELETE /api/v1/account', () => {
     expect((await call(world, ben, 'POST', '/api/v1/guilds/leave')).status).toBe(200);
     expect((await call(world, cy, 'DELETE', '/api/v1/account', { confirm: 'cyd' })).status).toBe(204);
     expect(await prisma.guild.findFirstOrThrow({ where: { slug: 'night-owls' } })).toMatchObject({ status: 'disbanded', tag: null });
+  });
+
+  it('a banned officer does not inherit the crew ahead of a member who can sign in', async () => {
+    const ana = await signIn(world, 'ana');
+    const ben = await signIn(world, 'ben');
+    const cy = await signIn(world, 'cyd');
+    await give(ana, 100);
+    expect((await call(world, ana, 'POST', '/api/v1/guilds', { name: 'Night Owls', tag: 'OWL' })).status).toBe(201);
+    expect((await call(world, cy, 'POST', '/api/v1/guilds/night-owls/join')).status).toBe(200);
+    expect((await call(world, ben, 'POST', '/api/v1/guilds/night-owls/join')).status).toBe(200);
+    await prisma.guildMember.updateMany({ where: { userId: cy.userId }, data: { role: 'officer' } });
+    await prisma.membership.updateMany({ where: { userId: cy.userId }, data: { status: 'banned' } });
+
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    const roster = await prisma.guildMember.findMany({ where: { guild: { slug: 'night-owls' } }, select: { userId: true, role: true }, orderBy: { role: 'asc' } });
+    expect(roster).toEqual([{ userId: cy.userId, role: 'officer' }, { userId: ben.userId, role: 'owner' }]);
   });
 
   it('a deleted account is not brought back by reinstating it, and its identity hash goes after 30 days', async () => {

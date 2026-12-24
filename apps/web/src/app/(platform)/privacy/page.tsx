@@ -297,7 +297,7 @@ export default function PrivacyPage(): React.ReactElement {
             the iPhone app. You type your username to confirm, and it happens at once; it can&apos;t be undone. If you
             can&apos;t sign in, email {mail} from the university address you signed in with. Deleting:
             <ul>
-              <li>cancels your Afterclass+ subscription at Stripe first, so nothing renews. If Stripe can&apos;t confirm it, nothing is deleted and you are asked to try again;</li>
+              <li>closes any checkout page you left open and cancels your Afterclass+ subscription at Stripe first, so nothing can be paid or renew afterwards. If Stripe can&apos;t confirm it, nothing is deleted and you are asked to try again;</li>
               <li>signs you out everywhere;</li>
               <li>deletes your email address, mobile number, how you found Afterclass, your invite code and the open counts of its link, the reasons you wrote in ambassador applications, your graduation year, age answer, Instagram handle and 18+ confirmation, your streak, achievements, notifications and what you had equipped, your sponsor coupon codes, your predictions, votes, daily games and answers, the drops you claimed, your room and the stamps you left, the feed&apos;s record of you and your feed settings, your quick matches, your push notification addresses and keys, and your text switches;</li>
               <li>

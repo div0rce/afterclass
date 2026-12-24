@@ -158,14 +158,14 @@ export function invites(db: Db) {
       // The invited player did nothing wrong if their inviter was suspended: the welcome is theirs.
       if (rewards.referred > 0) {
         await applyLedger(tx, { userId: input.userId, delta: rewards.referred, kind: 'referral.welcome', idempotencyKey: 'referral:welcome', refType: 'referral', refId: ref.id, memo: 'Welcome: a friend invited you' }, undefined, now);
-        await notify(tx, input.userId, 'invite.welcome', { handle: name.get(inviter) ?? '', tickets: rewards.referred });
+        await notify(tx, input.userId, 'invite.welcome', { from: inviter, handle: name.get(inviter) ?? '', tickets: rewards.referred });
       }
       if (!earns) return;
 
       if (rewards.referrer > 0) {
         await applyLedger(tx, { userId: inviter, delta: rewards.referrer, kind: 'referral.platform', idempotencyKey: `referral:platform:${input.userId}`, refType: 'referral', refId: ref.id, memo: 'A friend you invited played' }, undefined, now);
       }
-      await notify(tx, inviter, 'invite.joined', { handle: name.get(input.userId) ?? '', tickets: rewards.referrer });
+      await notify(tx, inviter, 'invite.joined', { from: input.userId, handle: name.get(input.userId) ?? '', tickets: rewards.referrer });
       if (rewards.ambassador) {
         await payAmbassador(tx, { tenantId: input.tenantId, inviterId: inviter, invitedId: input.userId, referredAt: ref.createdAt, now, reward: rewards.ambassador });
       }

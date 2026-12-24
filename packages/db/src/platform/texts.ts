@@ -294,8 +294,9 @@ export function texts(db: Db) {
     const { userId, toHash, now, limits } = input;
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('texts:verify', 0))`;
-      const u = await tx.user.findUnique({ where: { id: userId }, select: { phoneVerifiedAt: true } });
-      if (!u || u.phoneVerifiedAt) return { kind: 'has_phone' as const };
+      const u = await tx.user.findUnique({ where: { id: userId }, select: { phoneVerifiedAt: true, status: true } });
+      // A deleted account starts nothing (a request that began before the deletion ends here).
+      if (!u || u.phoneVerifiedAt || u.status === 'deleted') return { kind: 'has_phone' as const };
       const stopped = (await tx.textStop.count({ where: { phoneE164: input.phone } })) > 0;
       const counts = await tx.$queryRaw<Array<{ hour: number; day: number; number: number; today: number }>>`
         SELECT

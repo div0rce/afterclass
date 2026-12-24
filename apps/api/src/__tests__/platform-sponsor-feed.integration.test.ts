@@ -17,6 +17,7 @@ const at = (hours: number): string => new Date(Date.parse(NOW) + hours * HOUR).t
 
 class FakeStripe extends FakeInvoices {
   async createCheckout(): Promise<never> { throw new Error('not under test'); }
+  async expireCheckout(): Promise<null> { return null; }
   async createPortal(): Promise<never> { throw new Error('not under test'); }
   async getSubscription(): Promise<null> { return null; }
   async cancelSubscription(): Promise<null> { return null; }

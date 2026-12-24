@@ -26,9 +26,21 @@ class FakeStripe extends FakeInvoices implements StripeClient {
   /** Set to make the next read take its snapshot, say so on `read`, then wait for `release`. */
   hold: { read: () => void; release: Promise<void> } | null = null;
 
-  async createCheckout(input: { userId: string; customerId: string | null; priceId: string }): Promise<{ url: string }> {
+  /** Checkout Sessions by id: open until paid (`complete`, with its subscription) or closed (`expired`). */
+  readonly sessions = new Map<string, { status: string; subscriptionId: string | null }>();
+  async createCheckout(input: { userId: string; customerId: string | null; priceId: string }): Promise<{ id: string; url: string }> {
     this.checkouts.push({ userId: input.userId, customerId: input.customerId, priceId: input.priceId });
-    return { url: `https://checkout.stripe.com/c/pay/cs_test_${this.checkouts.length}` };
+    const id = `cs_test_${this.checkouts.length}`;
+    this.sessions.set(id, { status: 'open', subscriptionId: null });
+    return { id, url: `https://checkout.stripe.com/c/pay/${id}` };
+  }
+  async expireCheckout(id: string): Promise<StripeCheckout | null> {
+    if (this.down) throw new StripeError(500);
+    const s = this.sessions.get(id);
+    if (!s) return null;
+    // Stripe closes only an open session; any other is read back as it is.
+    if (s.status === 'open' && !this.refuse) s.status = 'expired';
+    return { id, status: s.status, paymentStatus: s.status === 'complete' ? 'paid' : 'unpaid', paymentIntentId: null, amountCents: null, currency: null, purchaseId: null, url: null, subscriptionId: s.subscriptionId };
   }
   async createPortal(input: { customerId: string }): Promise<{ url: string }> {
     this.portals.push(input.customerId);
@@ -401,6 +413,26 @@ describe('entitlement, managing and counts', () => {
     // The payment record stays, ended, on the emptied account.
     expect(await prisma.plusSubscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: 'canceled', userId: ana.userId });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).status).toBe('deleted');
+  });
+
+  it('deleting an account closes a checkout left open, and ends a subscription paid for but not yet heard of', async () => {
+    // Ana opens checkout in one tab and deletes in another: the page can no longer be paid.
+    expect((await call(world, ana, 'POST', '/api/v1/plus/checkout', { adult: true })).status).toBe(200);
+    stripe.refuse = true; // Stripe will not close it: the account stays
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(503);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).status).toBe('active');
+    stripe.refuse = false;
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    expect(stripe.sessions.get('cs_test_1')).toMatchObject({ status: 'expired' });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).plusCheckoutId).toBeNull();
+
+    // The admin paid a moment ago and Stripe's event has not arrived: the subscription it made is ended.
+    expect((await call(world, admin, 'POST', '/api/v1/plus/checkout', { adult: true })).status).toBe(200);
+    const sub = subscribe(admin);
+    stripe.sessions.set('cs_test_2', { status: 'complete', subscriptionId: sub.id });
+    expect((await call(world, admin, 'DELETE', '/api/v1/account', { confirm: admin.handle })).status).toBe(204);
+    expect(stripe.cancels).toEqual([sub.id]);
+    expect(await prisma.plusSubscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: 'canceled', userId: admin.userId });
   });
 
   it('Manage subscription opens the portal for their own customer; nothing to manage is a 404', async () => {

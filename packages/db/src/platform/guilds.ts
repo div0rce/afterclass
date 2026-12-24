@@ -132,7 +132,10 @@ export async function departGuild(tx: Tx, userId: string, now: Date): Promise<vo
     if (!g || !g.role) continue;
     if (g.role === 'owner' && g.members > 1) {
       const rest = await tx.guildMember.findMany({ where: { guildId: g.id, userId: { not: userId } }, orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }], select: { id: true, userId: true, role: true } });
-      const heir = rest.find((r) => r.role === 'officer') ?? rest[0];
+      // Someone who can sign in and run it: a banned or deleted member inherits only when nobody else is left.
+      const active = new Set((await tx.membership.findMany({ where: { tenantId: m.tenantId, status: 'active', userId: { in: rest.map((r) => r.userId) } }, select: { userId: true } })).map((a) => a.userId));
+      const able = rest.filter((r) => active.has(r.userId));
+      const heir = able.find((r) => r.role === 'officer') ?? able[0] ?? rest.find((r) => r.role === 'officer') ?? rest[0];
       if (heir) {
         await tx.guildMember.update({ where: { id: heir.id }, data: { role: 'owner' } });
         await record(tx, g, 'transferred', userId, heir.userId);
@@ -418,7 +421,7 @@ export function guilds(db: Db) {
       if ((await tx.guildRequest.count({ where: { userId: input.userId, kind: 'request', status: 'pending' } })) >= PLAYER_PENDING_REQUESTS) return 'too_many';
       if (!(await openRequest(tx, g, input.userId, 'request', input.userId, input.now))) return 'already';
       const owner = await tx.guildMember.findFirst({ where: { guildId: g.id, role: 'owner' }, select: { userId: true } });
-      if (owner) await notify(tx, owner.userId, 'guild.request', { handle: input.handle, guild: g.name, slug: g.slug });
+      if (owner) await notify(tx, owner.userId, 'guild.request', { from: input.userId, handle: input.handle, guild: g.name, slug: g.slug });
       return 'ok';
     });
   }
@@ -476,7 +479,7 @@ export function guilds(db: Db) {
       if ((await tx.guildRequest.count({ where: { guildId: g.id, kind: 'invite', status: 'pending' } })) >= GUILD_PENDING_INVITES) return 'too_many';
       if (!(await openRequest(tx, g, input.targetId, 'invite', input.actorId, input.now))) return 'already';
       await record(tx, g, 'invited', input.actorId, input.targetId);
-      await notify(tx, input.targetId, 'guild.invite', { handle: input.actorHandle, guild: g.name, slug: g.slug });
+      await notify(tx, input.targetId, 'guild.invite', { from: input.actorId, handle: input.actorHandle, guild: g.name, slug: g.slug });
       return 'ok';
     });
   }

@@ -116,6 +116,15 @@ const delegate = (model: string): string => model.charAt(0).toLowerCase() + mode
 
 type Deleter = { deleteMany(args: { where: Record<string, string> }): Promise<{ count: number }> };
 
+/** Delete everything that was only theirs (the `delete` entries of the plan), in the plan's order. */
+async function scrub(tx: Tx, userId: string): Promise<void> {
+  for (const [column, how] of Object.entries(ERASE_PLAN)) {
+    if (how !== 'delete') continue;
+    const [model, field] = column.split('.') as [string, string];
+    await (tx as unknown as Record<string, Deleter>)[delegate(model)]!.deleteMany({ where: { [field]: userId } });
+  }
+}
+
 export function erasure(db: Db) {
   /**
    * Delete an account, all or nothing. `gone` when it is already deleted, `not_found` when there is
@@ -131,14 +140,14 @@ export function erasure(db: Db) {
       if (row.status === 'deleted') return 'gone';
 
       await departGuild(tx, userId, now);
-      for (const [column, how] of Object.entries(ERASE_PLAN)) {
-        if (how !== 'delete') continue;
-        const [model, field] = column.split('.') as [string, string];
-        await (tx as unknown as Record<string, Deleter>)[delegate(model)]!.deleteMany({ where: { [field]: userId } });
-      }
+      await scrub(tx, userId);
       // Other players' inboxes hold the name as it was written (a friend request, a crew invite):
       // those notices go, so the name is not shown on, or linked from, after someone else takes it.
-      if (row.publicHandle) await tx.notification.deleteMany({ where: { userId: { not: userId }, data: { path: ['handle'], equals: row.publicHandle } } });
+      // Notices say who they are from (`from`, never sent to a browser), so one written under an
+      // earlier username goes too; ones older than that are matched on the name they hold now.
+      await tx.notification.deleteMany({
+        where: { userId: { not: userId }, OR: [{ data: { path: ['from'], equals: userId } }, ...(row.publicHandle ? [{ data: { path: ['handle'], equals: row.publicHandle } }] : [])] },
+      });
       await tx.marketListing.updateMany({ where: { sellerId: userId, status: { in: LISTED } }, data: { status: 'cancelled', closedAt: now } });
       await tx.ambassador.updateMany({ where: { userId }, data: { reason: '' } });
       // How often their invite link was opened is counted under the code; the code goes too.
@@ -174,6 +183,7 @@ export function erasure(db: Db) {
           minorSaidAt: null,
           graduationYear: null,
           instagramHandle: null,
+          plusCheckoutId: null,
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },
       });
@@ -187,5 +197,27 @@ export function erasure(db: Db) {
     return done.count;
   }
 
-  return { erase, forgetIdentities };
+  /**
+   * Checkout Sessions of theirs that could still be paid: the Afterclass+ one opened last, and every
+   * store purchase still waiting. The caller closes them with Stripe before `erase`.
+   */
+  async function openCheckouts(userId: string): Promise<string[]> {
+    const u = await db.user.findUnique({ where: { id: userId }, select: { plusCheckoutId: true } });
+    const waiting = await db.cataloguePurchase.findMany({ where: { userId, status: 'pending', sessionId: { not: null } }, select: { sessionId: true } });
+    return [u?.plusCheckoutId, ...waiting.map((w) => w.sessionId)].filter((id): id is string => typeof id === 'string');
+  }
+
+  /**
+   * Delete again what is only theirs, for accounts deleted since `since`. A request that had already
+   * passed the sign-in check when the account went can still write a row (a phone code, a push
+   * subscription); ending the sessions cannot stop it, and this removes what it left. Returns how many
+   * accounts were gone over.
+   */
+  async function rescrub(since: Date): Promise<number> {
+    const recent = await db.user.findMany({ where: { status: 'deleted', deletedAt: { gte: since } }, select: { id: true } });
+    for (const u of recent) await db.$transaction((tx: Tx) => scrub(tx, u.id), { timeout: 30_000 });
+    return recent.length;
+  }
+
+  return { erase, forgetIdentities, openCheckouts, rescrub };
 }

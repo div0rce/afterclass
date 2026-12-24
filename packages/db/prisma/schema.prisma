@@ -114,6 +114,8 @@ model User {
   // When the player deleted the account (docs/PRIVACY.md §6). Set with status `deleted`: the row stays
   // with nothing that says who it was, because pixels, the ticket history and results point at it.
   deletedAt             DateTime?
+  // The Afterclass+ Checkout Session opened last, so deleting the account can close it unpaid.
+  plusCheckoutId        String?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
