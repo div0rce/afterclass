@@ -536,6 +536,15 @@ export interface EventMixCard extends MixBase {
   readonly event: EventCard;
 }
 
+/**
+ * A drop that can be found now, by the one line staff wrote about it: what to look for, never where.
+ * Only for a drop the reader has not claimed.
+ */
+export interface HintMixCard extends MixBase {
+  readonly kind: 'hint';
+  readonly drop: { readonly name: string; readonly hint: string };
+}
+
 /** One of the two answers of a call, with how many counted players gave it. */
 export interface CallSide {
   readonly id: string;
@@ -558,7 +567,7 @@ export interface CallMixCard extends MixBase {
   readonly sides: readonly [CallSide, CallSide];
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | SponsorMixCard;
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {
