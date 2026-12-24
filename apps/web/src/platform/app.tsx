@@ -5,12 +5,15 @@
 //   Installed  counts this browser once when Afterclass first opens from a Home Screen
 //   PushAsk    on a finished daily game: one key, one line saying what it sends
 //   AppSettings  in Settings: the switch that turns it off in one tap, and how to install
+//   RemindAsk, RemindSetting  the same two places inside the iPhone app, which has no web push: one
+//                reminder held on the phone itself (native.ts, docs/IOS.md §1)
 // The browser's own permission question appears only when the player taps the key or the switch.
 import './app.css';
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { push } from '@quad/core';
 import { api, useApi } from './api';
 import { BLOCKED_LINE, INSTALLED_KEY, isStandalone, pushSupport, subscribedHere, turnOff, turnOn, WORKER_PATH, type PushSupport } from './app-install';
+import { feel, inShell, notifyState, REMIND_BLOCKED, REMIND_LINE, remindAfter, remindOn, turnRemindOff, turnRemindOn, type Allowed } from './native';
 import { SurfaceView } from './surface-view';
 import { Notice, Section } from './ui';
 
@@ -58,9 +61,15 @@ export function Installed(): null {
     window.addEventListener('beforeinstallprompt', keep);
     window.addEventListener('appinstalled', done);
     if (isStandalone()) reportInstalled();
+    // In the iPhone app a key answers the finger: one light tap per press of a button.
+    const press = (event: Event): void => {
+      if (event.target instanceof Element && event.target.closest('button:not(:disabled), [role="button"], a.ac-btn')) feel('tap');
+    };
+    if (inShell()) document.addEventListener('click', press);
     return () => {
       window.removeEventListener('beforeinstallprompt', keep);
       window.removeEventListener('appinstalled', done);
+      document.removeEventListener('click', press);
     };
   }, []);
   return null;
@@ -258,6 +267,106 @@ export function AppSettings(): ReactElement | null {
             </button>
           </div>
         ) : null}
+      </div>
+    </Section>
+  );
+}
+
+/** What iOS allows on this phone and whether the reminder is on; null outside the iPhone app or before it has answered. */
+function useRemind(): { allowed: Allowed | null; on: boolean; set: (allowed: Allowed | null, on: boolean) => void } {
+  const [allowed, setAllowed] = useState<Allowed | null>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void notifyState().then((state) => {
+      if (!live) return;
+      setAllowed(state);
+      setOn(state === 'on' && remindOn());
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return {
+    allowed,
+    on,
+    set: (next, isOn) => {
+      setAllowed(next);
+      setOn(isOn);
+    },
+  };
+}
+
+/**
+ * The ask inside the iPhone app, on a finished daily game: one key, one line. Once on, each finished
+ * game holds tomorrow's reminder on the phone. Absent outside the app.
+ */
+export function RemindAsk(): ReactElement | null {
+  const { allowed, on, set } = useRemind();
+  const [busy, setBusy] = useState(false);
+  const [justOn, setJustOn] = useState(false);
+  // Shown once the game is finished, so now is when they finished (a reminder already held is kept).
+  useEffect(() => {
+    if (on) void remindAfter(new Date());
+  }, [on]);
+  if (allowed === null) return null;
+  if (on) {
+    return justOn ? (
+      <p className="pw-ask pw-ask--on" role="status">
+        <Bell on />
+        <span>
+          On. <small>{push.ASK_DETAIL} Off in Settings.</small>
+        </span>
+      </p>
+    ) : null;
+  }
+  if (allowed === 'off') return <p className="pw-ask pw-ask--quiet">{REMIND_BLOCKED}</p>;
+  const tap = async (): Promise<void> => {
+    setBusy(true);
+    const next = await turnRemindOn(new Date());
+    setBusy(false);
+    if (next === 'on') {
+      feel('win');
+      setJustOn(true);
+    }
+    set(next, next === 'on');
+  };
+  return (
+    <button type="button" className="pw-ask pw-ask--key" disabled={busy} onClick={() => void tap()}>
+      <Bell on={false} />
+      <span>
+        {REMIND_LINE} <small>{push.ASK_DETAIL}</small>
+      </span>
+    </button>
+  );
+}
+
+/** Settings inside the iPhone app: the reminder's switch, for this phone. Absent outside the app. */
+export function RemindSetting(): ReactElement | null {
+  const { allowed, on, set } = useRemind();
+  const [busy, setBusy] = useState(false);
+  if (allowed === null) return null;
+  const flip = async (want: boolean): Promise<void> => {
+    setBusy(true);
+    if (want) {
+      const next = await turnRemindOn(null);
+      set(next, next === 'on');
+    } else {
+      await turnRemindOff();
+      set(allowed, false);
+    }
+    setBusy(false);
+  };
+  return (
+    <Section title="This phone">
+      <div className="ac-card">
+        <label className="ac-check">
+          <input type="checkbox" checked={on} disabled={busy || allowed === 'off'} onChange={(e) => void flip(e.target.checked)} />
+          <span>
+            Remind me when the daily game opens
+            <small>{allowed === 'off' ? REMIND_BLOCKED : 'One a day at most, after a day you played.'}</small>
+          </span>
+        </label>
       </div>
     </Section>
   );

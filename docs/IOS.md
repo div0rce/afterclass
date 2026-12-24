@@ -14,10 +14,14 @@ Afterclass on an iPhone is the site inside a small native shell. The server stil
 | First open | the site | The shell opens one address, the platform root tagged `utm_source=app&utm_medium=ios`. A visitor who asks for it gets first run's tour, then the way in ([FRONTEND.md](FRONTEND.md) §9b); a signed-in player gets the feed, and an account that quit setup halfway is brought back to the step it left. Nothing in the shell knows any of this. |
 | Sign-in | the site | The player types the six-digit code from the sign-in mail on `/signin`, in the app ([AUTHENTICATION.md](AUTHENTICATION.md) §6). A sign-in asked from the app is mailed the code alone, with no link, so nothing in the mail leaves the app. A mail asked for in a browser still has a link, which opens Safari until the app has universal links (§3). On `/signin`, when a link is on the clipboard, an "Open copied link" key opens it in the app if it is ours; the clipboard is read only on that tap. |
 | Saving a file | `Browser.swift` | A file one of our pages makes (an archive image) is saved to a temporary folder and handed to the iOS share sheet. A download from any other origin is refused. |
+| Asking the phone | `Native.swift`, `apps/web/src/platform/native.ts` | The top page of one of our own hosts may post to the `afterclass` message handler and gets an answer back; any other frame or host is refused. Three things only, below. Outside the app every call in `native.ts` does nothing. |
+| Printing | `Native.swift` | A web view has no print, so `window.print()` (the partners page, a desk drop sheet, the ambassador sheet) opens the iOS print sheet with the page as its print styles lay it out. |
+| A tap you can feel | `Native.swift` | `feel('tap' \| 'thud' \| 'pick' \| 'win' \| 'warn' \| 'fail')`. Every press of a key gives one light tap (`Installed` in `app.tsx`). |
+| A daily reminder | `Native.swift` | The web view has no web push, so the ask on a finished daily game and a switch in Settings ("This phone") turn on **one local reminder**, held by iOS on this phone: "Today's is open.", due by the push's own rule (`push.sendAt`: the time they played, the next day, never 1 to 9 AM, on the phone's clock). Each finished game replaces it; off clears it. iOS asks the player once, on that tap. The server never hears of it, and it says nothing that could be untrue when it arrives. Real push (the settled score) comes with APNs (§3). A tap on it opens `/daily`. |
 | Camera | `Browser.swift` | Offered to our own pages only (scanning a drop code). iOS asks the player once. |
 | Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app: `isNativeShell` in `apps/web/src/platform/app-install.ts` stops the "Add to Home Screen" step ([FRONTEND.md](FRONTEND.md) §9g). |
 
-The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of its own: the session is the site's cookie in the web view's store.
+The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of its own beyond the one pending reminder iOS holds: the session is the site's cookie in the web view's store, and whether the reminder is on is a flag in the site's own storage on the phone (`app:remind`).
 
 ## 2. Building it
 
@@ -32,7 +36,7 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 | Rule | What it asks | State |
 | --- | --- | --- |
-| 4.2 | More than a repackaged website | Needs native push, haptics and tag reading in the shell |
+| 4.2 | More than a repackaged website | The shell prints, gives haptics and holds a local daily reminder (§1). Still to come: push through APNs and tag reading |
 | 5.1.1(v) | Delete the account inside the app | Done on the site, so in the app too: Settings, Delete account ([PRIVACY.md](PRIVACY.md) §6) |
 | 1.2 | Report content, block a player, filter, a contact address | Reports and blocks exist; walk every place a name or a room shows |
 | 2.1 | A working sign-in for the reviewer | Sign-in needs a campus address; a review account is needed |
@@ -42,4 +46,4 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The shell has no logic the server relies on. `Site.owns` and `Site.staysInApp` are the only rules; unit tests for them land with the first Xcode test target. Until then a change here is checked by running the app on a phone and saying so in the PR.
+The shell has no logic the server relies on. `Site.owns` and `Site.staysInApp` are the only rules, and the page side of the bridge is covered by `apps/web/src/platform/native.test.ts`; unit tests for them land with the first Xcode test target. Until then a change here is checked by running the app on a phone and saying so in the PR.

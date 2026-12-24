@@ -1,5 +1,6 @@
 // The web view and its rules: our hosts load here, every other link opens in Safari, and a page
-// that cannot load hands over to the drawn "no signal" screen.
+// that cannot load hands over to the drawn "no signal" screen. Our own pages can also ask the phone
+// for what a page cannot do (print, a tap you can feel, a reminder): see `Native.swift`.
 import SwiftUI
 import UIKit
 import WebKit
@@ -14,6 +15,7 @@ final class Browser: NSObject, ObservableObject {
     let view: WKWebView
     private var watch: NSKeyValueObservation?
     private var saved: [ObjectIdentifier: URL] = [:]
+    private var reminders: Reminders?
 
     init(site: Site = .current) {
         self.site = site
@@ -24,10 +26,14 @@ final class Browser: NSObject, ObservableObject {
         // The site reads this to know it is inside the app (no "Add to Home Screen" step to offer).
         let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
         config.applicationNameForUserAgent = "AfterclassApp/\(version)"
+        // A web view has no print of its own: `window.print()` asks the shell for the iOS print sheet.
+        config.userContentController.addUserScript(WKUserScript(source: Native.printHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
+        view.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Native.channel)
+        reminders = Reminders { [weak self] path in self?.open(path: path) }
         view.allowsBackForwardNavigationGestures = true
         view.allowsLinkPreview = false
         view.isOpaque = false
@@ -44,6 +50,12 @@ final class Browser: NSObject, ObservableObject {
     func open(_ url: URL) {
         lost = false
         view.load(URLRequest(url: url))
+    }
+
+    /// A page of ours by its path (a tapped reminder). Anything that does not make one of our addresses opens the start.
+    func open(path: String) {
+        let url = URL(string: "https://\(site.root)\(path)")
+        open(url.flatMap { site.owns($0) ? $0 : nil } ?? site.start)
     }
 
     /// Try again where the player was, or from the start when nothing ever loaded.
@@ -161,7 +173,7 @@ extension Browser: WKUIDelegate {
         present(alert) { completionHandler(false) }
     }
 
-    private func present(_ alert: UIViewController, otherwise: @escaping () -> Void) {
+    func present(_ alert: UIViewController, otherwise: @escaping () -> Void) {
         guard var top = view.window?.rootViewController else { return otherwise() }
         while let next = top.presentedViewController { top = next }
         top.present(alert, animated: true)
