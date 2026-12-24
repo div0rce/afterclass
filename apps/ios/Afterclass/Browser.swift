@@ -1,0 +1,138 @@
+// The web view and its rules: our hosts load here, every other link opens in Safari, and a page
+// that cannot load hands over to the drawn "no signal" screen.
+import SwiftUI
+import UIKit
+import WebKit
+
+@MainActor
+final class Browser: NSObject, ObservableObject {
+    @Published var lost = false
+    @Published var ready = false
+    @Published var path = "/"
+
+    let site: Site
+    let view: WKWebView
+    private var watch: NSKeyValueObservation?
+
+    init(site: Site = .current) {
+        self.site = site
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        // The site reads this to know it is inside the app (no "Add to Home Screen" step to offer).
+        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
+        config.applicationNameForUserAgent = "AfterclassApp/\(version)"
+        view = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        view.allowsBackForwardNavigationGestures = true
+        view.allowsLinkPreview = false
+        view.isOpaque = false
+        view.backgroundColor = UIColor(named: "Night")
+        view.scrollView.backgroundColor = UIColor(named: "Night")
+        view.scrollView.contentInsetAdjustmentBehavior = .never
+        watch = view.observe(\.url, options: [.new]) { [weak self] web, _ in
+            let path = web.url?.path ?? "/"
+            Task { @MainActor in self?.path = path }
+        }
+        open(site.start)
+    }
+
+    func open(_ url: URL) {
+        lost = false
+        view.load(URLRequest(url: url))
+    }
+
+    /// Try again where the player was, or from the start when nothing ever loaded.
+    func again() {
+        open(view.url ?? site.start)
+    }
+
+    /// A sign-in link copied from the mail app: open it here so the session lands in the app.
+    func openCopiedLink() {
+        guard let url = UIPasteboard.general.url, site.owns(url) else { return }
+        open(url)
+    }
+
+    private func leave(_ url: URL) {
+        UIApplication.shared.open(url)
+    }
+
+    private func fail(_ error: Error) {
+        let code = (error as NSError).code
+        // A navigation we cancelled ourselves (a link sent to Safari) is not a failure.
+        if code == NSURLErrorCancelled || code == 102 { return }
+        lost = true
+    }
+}
+
+extension Browser: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { return decisionHandler(.cancel) }
+        // Only the top page is held to our hosts; a frame inside it is the page policy's business.
+        guard action.targetFrame?.isMainFrame ?? true else { return decisionHandler(.allow) }
+        if url.scheme == "about" || site.staysInApp(url) { return decisionHandler(.allow) }
+        if ["https", "http", "mailto", "tel", "sms"].contains(url.scheme ?? "") { leave(url) }
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        ready = true
+        lost = false
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        fail(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        fail(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        again()
+    }
+}
+
+extension Browser: WKUIDelegate {
+    // A link that asks for a new window: ours loads here, anything else leaves.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url {
+            if site.staysInApp(url) { open(url) } else { leave(url) }
+        }
+        return nil
+    }
+
+    // The camera (scanning a drop code) is offered to our own pages only; iOS still asks the player once.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let ours = URL(string: "\(origin.protocol)://\(origin.host)").map(site.owns) ?? false
+        decisionHandler(ours && type == .camera ? .grant : .deny)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(alert, otherwise: completionHandler)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(alert) { completionHandler(false) }
+    }
+
+    private func present(_ alert: UIAlertController, otherwise: @escaping () -> Void) {
+        guard var top = view.window?.rootViewController else { return otherwise() }
+        while let next = top.presentedViewController { top = next }
+        top.present(alert, animated: true)
+    }
+}
+
+struct BrowserView: UIViewRepresentable {
+    let browser: Browser
+    func makeUIView(context: Context) -> WKWebView { browser.view }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}
