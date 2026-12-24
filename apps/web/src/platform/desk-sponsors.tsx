@@ -150,6 +150,7 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
         <select className="ac-input" value={f.billing} onChange={(e) => set({ billing: e.target.value as platform.PlacementBilling })}>
           <option value="free">Free: a spot we are giving</option>
           <option value="invoice">By invoice: shows only once it is paid</option>
+          <option value="plan">By the shop&apos;s plan: shows while the plan is paid</option>
         </select>
       </label>
       {f.slot === 'event' ? (
@@ -279,7 +280,9 @@ function Placement({ p, operator, busy, billing, approve, end, reload }: { reado
         {p.slot === 'feed' ? `${count(p.weight)} ${p.weight === 1 ? 'share' : 'shares'} · ` : ''}
         {p.billing === 'free'
           ? 'Free spot'
-          : p.invoice
+          : p.billing === 'plan'
+            ? 'On while the shop\'s plan is paid'
+            : p.invoice
             ? `Invoice ${platform.invoiceMoney(p.invoice.amountCents)}: ${INVOICE_LABEL[p.invoice.status]}${p.invoice.paidAt ? ` ${DAY.format(new Date(p.invoice.paidAt))}` : ''}`
             : 'By invoice: not billed yet'}
       </p>
@@ -408,6 +411,132 @@ function Invoices({ rows, busy, send, drop }: { readonly rows: readonly platform
   );
 }
 
+const PLAN_LABEL: Readonly<Record<platform.PlanStatus, string>> = { pending: 'Not paid yet', active: 'Running', past_due: 'Card failed', ended: 'Ended' };
+
+/** What a plan is doing now, in one line. */
+export function planSays(p: platform.StaffPlan): string {
+  const price = p.amountCents && p.currency ? platform.planPriceText({ amountCents: p.amountCents, currency: p.currency }) : null;
+  const parts = [p.interval === 'month' ? 'Monthly' : 'Yearly'];
+  if (price) parts.push(`${price} a ${p.interval}`);
+  parts.push(p.live ? `code on${p.liveUntil ? ` until ${DAY.format(new Date(p.liveUntil))}` : ''}` : 'code off');
+  if (p.pausedUntil) parts.push(`paused until ${DAY.format(new Date(p.pausedUntil))}`);
+  if (p.cancelAtPeriodEnd && p.status !== 'ended') parts.push('set to end');
+  return parts.join(' · ');
+}
+
+/** The two addresses a shop needs, shown once: neither can be read back later. */
+function PlanLinks({ made }: { readonly made: platform.PlanLinkResponse }): ReactElement {
+  const [copied, setCopied] = useState('');
+  const copy = (label: string, url: string): void => void navigator.clipboard.writeText(url).then(() => setCopied(label), () => setCopied(''));
+  return (
+    <div className="ac-card ad-report" data-state="live">
+      <p>
+        <strong>Send these to {made.plan.sponsor.name} now.</strong> They are shown once.
+      </p>
+      {made.payUrl ? (
+        <button type="button" className="ac-btn ac-btn--small" onClick={() => copy('pay', made.payUrl ?? '')}>
+          {copied === 'pay' ? 'Copied' : 'Copy the payment link'}
+        </button>
+      ) : made.plan.status === 'pending' ? (
+        <p className="ac-small">The shop pays from its own link below.</p>
+      ) : null}
+      <button type="button" className="ac-btn ac-btn--small" onClick={() => copy('manage', made.manageUrl)}>
+        {copied === 'manage' ? 'Copied' : 'Copy the shop\'s own link'}
+      </button>
+      <p className="ac-dim ac-small">The shop&apos;s own link is where it pays, pauses, cancels and changes its card. Anyone with it can do those things.</p>
+    </div>
+  );
+}
+
+function Plans({ data, onChange, end }: { readonly data: platform.StaffSponsorsResponse; readonly onChange: () => void; readonly end: (p: platform.StaffPlan) => void }): ReactElement {
+  const { plans, planSales: sales, sponsors, operator } = data;
+  const [f, setF] = useState({ sponsorId: '', interval: (sales.prices.month ? 'month' : 'year') as platform.PlanInterval, email: '' });
+  const [made, setMade] = useState<platform.PlanLinkResponse | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = (path: string, body: Record<string, unknown>): void => {
+    setBusy(true);
+    setError('');
+    void api<platform.PlanLinkResponse>('POST', path, body).then((res) => {
+      setBusy(false);
+      if (!res.ok || !res.data) return setError(res.message);
+      setMade(res.data);
+      setF((had) => ({ ...had, sponsorId: '', email: '' }));
+      onChange();
+    });
+  };
+  const priceOf = (i: platform.PlanInterval): string => platform.planPriceText(sales.prices[i]) ?? '';
+  return (
+    <div className="ad-stack">
+      {made ? <PlanLinks made={made} /> : null}
+      {plans.length === 0 ? <p className="ac-hint">No shop has a plan yet.</p> : null}
+      <ul className="ad-stack">
+        {plans.map((p) => (
+          <li key={p.id} className="ac-card ad-report" data-state={p.live ? 'live' : p.status === 'pending' ? 'draft' : p.status}>
+            <p className="ad-report-head">
+              <span className="ac-tag">{PLAN_LABEL[p.status]}</span>
+              <span className="ac-dim ac-small">opened by @{p.createdBy}</span>
+            </p>
+            <p>
+              <strong>{p.sponsor.name}</strong>
+            </p>
+            <p className="ac-small">{planSays(p)}</p>
+            <div className="ac-actions">
+              <button type="button" className="ac-btn ac-btn--small" disabled={busy} onClick={() => send(`/api/v1/staff/sponsor-plans/${seg(p.id)}/link`, {})}>
+                New link for the shop
+              </button>
+              {operator && (p.status === 'active' || p.status === 'past_due') ? (
+                <button type="button" className="ac-btn ac-btn--small ac-btn--bad" disabled={busy} onClick={() => end(p)}>
+                  End now
+                </button>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!sales.open ? (
+        <p className="ac-hint">Plans are not on sale: {sales.why}</p>
+      ) : (
+        <form
+          className="ac-form ad-event-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send('/api/v1/staff/sponsor-plans', { sponsorId: f.sponsorId, interval: f.interval, ...(f.email.trim() ? { email: f.email.trim() } : {}) });
+          }}
+        >
+          <label className="ac-field">
+            <span>Shop</span>
+            <select className="ac-input" value={f.sponsorId} required onChange={(e) => setF({ ...f, sponsorId: e.target.value })}>
+              <option value="">Pick a shop</option>
+              {sponsors.map((sp) => (
+                <option key={sp.id} value={sp.id}>
+                  {sp.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ac-field">
+            <span>Pays</span>
+            <select className="ac-input" value={f.interval} onChange={(e) => setF({ ...f, interval: e.target.value as platform.PlanInterval })}>
+              {sales.prices.month ? <option value="month">Monthly, {priceOf('month')} a month (can pause)</option> : null}
+              {sales.prices.year ? <option value="year">Yearly, {priceOf('year')} a year</option> : null}
+            </select>
+          </label>
+          <label className="ac-field">
+            <span>Shop&apos;s email for receipts (first time only; kept by Stripe, not here)</span>
+            <input className="ac-input" type="email" inputMode="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+          </label>
+          {error ? <Notice tone="bad">{error}</Notice> : null}
+          <button type="submit" className="ac-btn" disabled={busy || !f.sponsorId}>
+            Open a plan
+          </button>
+          <p className="ac-hint">Nothing is charged here. The shop pays on Stripe&apos;s page, and its code turns on when Stripe says the payment went through.</p>
+        </form>
+      )}
+    </div>
+  );
+}
+
 /** Per sponsor per month, summed from the day counters. The CSV is the same rows. */
 function Report(): ReactElement {
   const report = useApi<platform.SponsorReportResponse>('/api/v1/staff/sponsor-report?months=12');
@@ -506,6 +635,22 @@ function SponsorsDesk(): ReactElement {
                   ))}
                 </ul>
               )}
+            </Section>
+            <Section title="Shop plans">
+              <Plans
+                data={data}
+                onChange={list.reload}
+                end={(p) =>
+                  ask({
+                    title: `End ${p.sponsor.name}'s plan now?`,
+                    body: 'Its code goes off at once and Stripe stops charging. This cannot be undone, and any refund is made in Stripe. A shop that only wants to stop renewing cancels from its own link.',
+                    action: 'End it now',
+                    tone: 'bad',
+                    reason: 'Why (kept on the staff record)',
+                    run: (why) => act(p.id, 'POST', `/api/v1/staff/sponsor-plans/${seg(p.id)}/end`, { reason: why }, 'Ended.'),
+                  })
+                }
+              />
             </Section>
             <Section title="Invoices">
               <Invoices

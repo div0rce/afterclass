@@ -1,7 +1,9 @@
 'use client';
 
-// apps/web — the partners page and its printable media kit (docs/SPONSORS.md §8). What a sponsor can
-// buy is read from SPONSOR_TIERS, which only names what the slots do; what we accept is read from the
+// apps/web — the partners page and its printable media kit (docs/SPONSORS.md §8). What a shop is
+// offered is read from SHOP_OFFERS: being in the game is free, and its discount code in the game is a
+// plan paid by the month or the year (§14). The plan's price is read from Stripe through
+// GET /api/v1/partners/plans, and no price is shown when none is set. What we accept is read from the
 // same lists the API enforces. Every number comes from GET /api/v1/partners/kit, already under the
 // small-number floor, so a precise small count never reaches this page (ADR-0015).
 import './sponsor.css';
@@ -14,7 +16,7 @@ import { SlotLineView } from './sponsor-line';
 import { Notice, Room, Section } from './ui';
 
 export const PARTNER_CONTACT = 'hello@afterclass.lol';
-const MAILTO = `mailto:${PARTNER_CONTACT}?subject=${encodeURIComponent('Sponsoring Afterclass')}`;
+const MAILTO = `mailto:${PARTNER_CONTACT}?subject=${encodeURIComponent('My shop in Afterclass')}`;
 
 /** A figure as the kit shows it: the count, or "under N" when it is below the floor. */
 export const figureText = (f: platform.KitFigure): string => ('exact' in f ? f.exact.toLocaleString('en-US') : `under ${f.under}`);
@@ -59,39 +61,74 @@ function Kit(): ReactElement {
   return <KitFigures kit={loaded.data} />;
 }
 
-export function Tiers(): ReactElement {
+/** The plan's prices as a shop reads them. Nothing is shown as a number unless Stripe gave it. */
+export function PlanPrices({ prices }: { readonly prices: platform.PlanPricesResponse | null | undefined }): ReactElement {
+  const month = platform.planPriceText(prices?.month ?? null);
+  const year = platform.planPriceText(prices?.year ?? null);
+  if (prices === undefined) return <p className="pt-price pt-price--ask">…</p>;
+  if (!month && !year) return <p className="pt-price pt-price--ask">Ask us for the price</p>;
   return (
-    <div className="pt-tiers">
-      {platform.SPONSOR_TIERS.map((t) => (
-        <article key={t.id} className="ac-card pt-tier" data-tier={t.id}>
-          <h3>{t.name}</h3>
-          <p className="pt-price">
-            <b>${t.monthlyUsd}</b>
-            <span>a month</span>
-          </p>
-          <ul>
-            {t.includes.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </article>
-      ))}
+    <div className="pt-prices">
+      {month ? (
+        <p className="pt-price">
+          <b>{month}</b>
+          <span>a month</span>
+        </p>
+      ) : null}
+      {year ? (
+        <p className="pt-price">
+          <b>{year}</b>
+          <span>a year</span>
+        </p>
+      ) : null}
     </div>
   );
 }
+
+export function Offers({ prices }: { readonly prices: platform.PlanPricesResponse | null | undefined }): ReactElement {
+  const { item, code } = platform.SHOP_OFFERS;
+  return (
+    <div className="pt-tiers">
+      <article className="ac-card pt-tier" data-tier="item">
+        <h3>{item.name}</h3>
+        <p className="pt-price">
+          <b>{item.price}</b>
+        </p>
+        <ul>
+          {item.includes.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </article>
+      <article className="ac-card pt-tier" data-tier="code">
+        <h3>{code.name}</h3>
+        <PlanPrices prices={prices} />
+        <ul>
+          {code.includes.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </article>
+    </div>
+  );
+}
+
+function LiveOffers(): ReactElement {
+  return <Offers prices={useApi<platform.PlanPricesResponse>('/api/v1/partners/plans').data} />;
+}
+
+/** How a plan is paid and ended, said next to its price. */
+export const PLAN_FINE = 'Paid by card on Stripe. A plan renews at the price shown until you cancel. You cancel, pause or change your card from your own link, without writing to us.';
 
 const SAMPLE: platform.SlotLine = { kind: 'sponsor', id: 'sample', sponsor: 'Your business', text: 'Your line, up to 140 characters.', href: '#how' };
 
 export function Partners(): ReactElement {
   return (
-    <Room room="partners" lede="Put your name in front of students, labelled, with true numbers.">
+    <Room room="partners" lede="Put your shop in the game students play. Being in it is free.">
       <div className="pt-stack">
         <Section title="What you get">
-          <Tiers />
-          <p className="pt-terms">
-            Prices are per month, billed by invoice. No card is taken on this site. A tier buys placements for the month, not a number of views. If another
-            sponsor holds the same slot at the same time, each view picks one of you at random, and your totals show your own views.
-          </p>
+          <LiveOffers />
+          <p className="pt-terms">{PLAN_FINE}</p>
         </Section>
 
         <Section title="Audience">
@@ -103,7 +140,7 @@ export function Partners(): ReactElement {
           </p>
         </Section>
 
-        <Section title="How your line looks">
+        <Section title="How your name looks">
           <div className="ac-card pt-how" id="how">
             <SlotLineView line={SAMPLE} />
             <ul>
@@ -140,7 +177,7 @@ export function Partners(): ReactElement {
 
         <Section title="Talk to us">
           <div className="ac-card pt-contact">
-            <p>Tell us your business, which tier and which month. We reply with the dates, the line we would run and an invoice.</p>
+            <p>Tell us your shop and where it is. We bring the sticker. If you want your code in the game too, we send a payment link.</p>
             <a className="ac-btn ac-btn--wide pt-cta" href={MAILTO}>
               Email {PARTNER_CONTACT}
             </a>
@@ -154,10 +191,10 @@ export function Partners(): ReactElement {
   );
 }
 
-/** One printable page: tiers, the real numbers and the contact. The print stylesheet drops the site around it. */
+/** One printable page: the two offers, the real numbers and the contact. The print stylesheet drops the site around it. */
 export function MediaKit(): ReactElement {
   return (
-    <Room room="partners" title="Media kit" lede="Afterclass for sponsors, on one page.">
+    <Room room="partners" title="Media kit" lede="Afterclass for shops, on one page.">
       <p className="pt-crumbs pt-noprint">
         <Link href="/partners">Partners</Link>
       </p>
@@ -168,10 +205,11 @@ export function MediaKit(): ReactElement {
         </header>
         <h2>Audience</h2>
         <Kit />
-        <h2>Monthly sponsorship, billed by invoice</h2>
-        <Tiers />
+        <h2>Your shop in the game</h2>
+        <LiveOffers />
+        <p className="pt-fine">{PLAN_FINE}</p>
         <p className="pt-fine">
-          Every line is labelled Sponsored and Presented by your name. No tracking, no third-party code, no player data shared. Not accepted:{' '}
+          Everything paid is labelled Sponsored with your name. No tracking, no third-party code, no player data shared. Not accepted:{' '}
           {Object.values(platform.BANNED_SPONSOR_CATEGORIES).join('; ').toLowerCase()}.
         </p>
         <p className="pt-sheet-contact">

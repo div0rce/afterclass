@@ -1,6 +1,6 @@
 // Stripe's side of a shop's invoice, held in memory for tests (docs/SPONSORS.md §12). A fake of the
 // whole StripeClient extends this, so a test that is not about invoices still has the methods.
-import { StripeError, type SponsorInvoiceInput, type StripeInvoice } from '../platform/stripe.js';
+import { StripeError, type PlanCheckoutInput, type SponsorInvoiceInput, type StripeInvoice, type StripeSubscription } from '../platform/stripe.js';
 
 export class FakeInvoices {
   readonly customers = new Map<string, { ref: string; name: string; email: string }>();
@@ -58,6 +58,39 @@ export class FakeInvoices {
     if (had.status === 'open' || had.status === 'uncollectible') this.invoices.set(id, { ...had, status: 'void' });
     return this.invoices.get(id) ?? null;
   }
+  // ---- A shop's plan (docs/SPONSORS.md §14): Stripe's side of the subscription. ----
+  readonly planCheckouts: PlanCheckoutInput[] = [];
+  readonly planSubs = new Map<string, StripeSubscription>();
+  /** True: every plan call fails as an outage would. */
+  plansDown = false;
+
+  async createPlanCheckout(input: PlanCheckoutInput): Promise<{ url: string }> {
+    if (this.plansDown) throw new StripeError(500);
+    this.planCheckouts.push(input);
+    return { url: `https://checkout.stripe.com/c/pay/cs_test_plan_${this.planCheckouts.length}` };
+  }
+  #change(id: string, over: Partial<StripeSubscription>): StripeSubscription | null {
+    if (this.plansDown) throw new StripeError(500);
+    const had = this.planSubs.get(id);
+    if (!had) return null;
+    const next = { ...had, ...over };
+    this.planSubs.set(id, next);
+    return next;
+  }
+  async pauseSubscription(id: string, until: Date): Promise<StripeSubscription | null> { return this.#change(id, { pausedUntil: until }); }
+  async resumeSubscription(id: string): Promise<StripeSubscription | null> { return this.#change(id, { pausedUntil: null }); }
+  async setCancelAtPeriodEnd(id: string, cancel: boolean): Promise<StripeSubscription | null> { return this.#change(id, { cancelAtPeriodEnd: cancel }); }
+  /** What the shop's card did on Stripe's page, or what Stripe did since. */
+  planSub(id: string, over: Partial<StripeSubscription> & { planId: string | null }): StripeSubscription {
+    const had = this.planSubs.get(id);
+    const next: StripeSubscription = {
+      id, customerId: 'cus_shop_1', status: 'active', currentPeriodStart: new Date(0), currentPeriodEnd: new Date(0), cancelAtPeriodEnd: false,
+      amountCents: 4900, currency: 'usd', userId: null, latestInvoicePaid: true, pausedUntil: null, ...had, ...over,
+    };
+    this.planSubs.set(id, next);
+    return next;
+  }
+
   /** The shop paid on Stripe's page. */
   pay(id: string, at: Date): void {
     const had = this.invoices.get(id);
