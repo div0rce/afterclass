@@ -199,7 +199,7 @@ A **sitting** is one signed-in player's unbroken time on Afterclass (ADR-0032). 
 | Signal | Read from | Adds |
 | --- | --- | --- |
 | **Shown** | `POST /api/v1/views` answering 204 | the page or card to the pages reached; it becomes the last page |
-| **Did** | a route on `DID_ROUTES` (`@quad/core`) answering 2xx | one thing done, on that route's page; it becomes the last thing done |
+| **Did** | a route on `DID_ROUTES` (`@quad/core`) answering 2xx | one thing done, on that route's page; it becomes the last thing done. The feed's card route counts only when its body says `done` (it also carries time on a card). In the report a page's "did something there" counts only sittings that also reached the page |
 | **Left** | `POST /api/v1/views/left` `{surface, ms}`, sent by `SurfaceView` when the page is hidden or left | `ms` to the time in front, never more than the time since the last report |
 
 Open sittings are held in the API's memory. The timed pass writes the ones that are over in one insert and deletes rows older than 30 days; a shutdown writes the open ones. Load-test accounts are dropped; an account that said it is under 18 is stored with no account. One API process is assumed (ADR-0032 §3).

@@ -184,6 +184,29 @@ describe('the staff report', () => {
   });
 });
 
+describe('two writers and a share from elsewhere', () => {
+  it('writes each sitting once when the timed pass and the shutdown meet', async () => {
+    await view(ana, 'feed');
+    later(31 * MIN);
+    await Promise.all([pass(), world.app.close()]);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('counts a thing done on a page only for a sitting that reached that page', async () => {
+    const bea = await signIn(world, 'bea');
+    const dee = await signIn(world, 'dee');
+    await promote(dee, 'admin');
+    // ana looks at the invite page and does nothing; bea shares from another page and never sees it.
+    await view(ana, 'invite');
+    await view(bea, 'feed');
+    await call(world, bea, 'POST', '/api/v1/shares', { surface: 'start' });
+    later(31 * MIN);
+    await pass();
+    const report = (await call<platform.StaffSittingsResponse>(world, dee, 'GET', '/api/v1/staff/sittings')).body;
+    expect(report.surfaces.find((s) => s.surface === 'invite')).toMatchObject({ reached: 1, did: { k: 0, n: 1 } });
+  });
+});
+
 describe('the list of things done', () => {
   it('names only routes the API serves', () => {
     for (const row of platform.DID_ROUTES) {

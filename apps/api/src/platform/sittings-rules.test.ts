@@ -96,6 +96,9 @@ describe('the things a sitting counts', () => {
     expect(didOf('POST', '/api/v1/quick')).toEqual({ did: 'quick.lock', surface: 'feed' });
     expect(didOf('GET', '/api/v1/quick')).toBeNull();
     expect(didOf('POST', '/api/v1/feed/seen')).toBeNull();
+    // The feed's card route also carries time on screen; only a card that was done counts.
+    expect(didOf('POST', '/api/v1/feed/mix/:id', { ms: 4000 })).toBeNull();
+    expect(didOf('POST', '/api/v1/feed/mix/:id', { ms: 4000, done: true })).toEqual({ did: 'feed.card', surface: 'feed' });
     expect(isDid('daily.answer')).toBe(true);
     expect(isDid('/u/someone')).toBe(false);
   });

@@ -64,7 +64,7 @@ export function sittings(db: Db): SittingsRepository {
     const surfaces = await db.$queryRaw<Array<{ surface: string; reached: number; did: number; ended: number }>>`
       WITH s AS (SELECT reached, did_on, last_surface FROM sittings WHERE started_at >= ${since} ${campus}),
       r AS (SELECT surface, count(*)::int AS n FROM s, unnest(s.reached) AS surface GROUP BY surface),
-      d AS (SELECT surface, count(*)::int AS n FROM s, unnest(s.did_on) AS surface GROUP BY surface),
+      d AS (SELECT surface, count(*)::int AS n FROM s, unnest(s.did_on) AS surface WHERE surface = ANY(s.reached) GROUP BY surface),
       e AS (SELECT last_surface AS surface, count(*)::int AS n FROM s GROUP BY last_surface)
       SELECT coalesce(r.surface, d.surface, e.surface) AS surface, coalesce(r.n, 0) AS reached, coalesce(d.n, 0) AS did, coalesce(e.n, 0) AS ended
       FROM r FULL JOIN d USING (surface) FULL JOIN e USING (surface)`;

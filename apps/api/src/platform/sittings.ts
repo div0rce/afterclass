@@ -62,7 +62,15 @@ export function createSittings(deps: { readonly repo: Pick<PlatformRepository, '
     else open.delete(who.userId);
   }
 
-  async function store(): Promise<void> {
+  // One writer at a time: the timed pass and the shutdown drain can meet, and two writers would
+  // each take the same waiting rows.
+  let writing: Promise<void> = Promise.resolve();
+  const store = (): Promise<void> => {
+    writing = writing.then(write);
+    return writing;
+  };
+
+  async function write(): Promise<void> {
     while (waiting.length > 0) {
       const batch = waiting.slice(0, CHUNK);
       try {
@@ -111,7 +119,7 @@ export function sittingSignalOf(request: FastifyRequest, reply: FastifyReply): c
     const surface = typeof request.body === 'object' && request.body !== null ? (request.body as Record<string, unknown>)['surface'] : undefined;
     return contracts.isViewSurface(surface) ? { kind: 'view', surface } : null;
   }
-  const done = contracts.didOf(request.method, route);
+  const done = contracts.didOf(request.method, route, request.body);
   return done ? { kind: 'did', surface: done.surface, did: done.did } : null;
 }
 

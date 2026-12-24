@@ -23,7 +23,7 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/canvas/current/pixels', did: 'quad.place', surface: 'canvas' },
   { method: 'POST', route: '/api/v1/daily/answer', did: 'daily.answer', surface: 'daily' },
   { method: 'POST', route: '/api/v1/daily/shared', did: 'daily.share', surface: 'daily' },
-  { method: 'POST', route: '/api/v1/feed/mix/:id', did: 'feed.card', surface: 'feed' },
+  { method: 'POST', route: '/api/v1/feed/mix/:id', did: 'feed.card', surface: 'feed', when: 'done' },
   { method: 'POST', route: '/api/v1/feed/said', did: 'feed.said', surface: 'feed' },
   { method: 'POST', route: '/api/v1/quick', did: 'quick.lock', surface: 'feed' },
   { method: 'PUT', route: '/api/v1/room/placements/:itemId', did: 'room.place', surface: 'room' },
@@ -39,7 +39,7 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/market/buy', did: 'market.buy', surface: 'market' },
   { method: 'POST', route: '/api/v1/workshop', did: 'workshop.submit', surface: 'workshop' },
   { method: 'POST', route: '/api/v1/shares', did: 'share', surface: 'invite' },
-] as const satisfies ReadonlyArray<{ method: string; route: string; did: string; surface: ViewSurface }>;
+] as const satisfies ReadonlyArray<{ method: string; route: string; did: string; surface: ViewSurface; when?: string }>;
 
 export type Did = (typeof DID_ROUTES)[number]['did'];
 
@@ -47,9 +47,13 @@ const DID_IDS: readonly string[] = DID_ROUTES.map((d) => d.did);
 export const isDid = (raw: unknown): raw is Did => typeof raw === 'string' && DID_IDS.includes(raw);
 
 /** The thing done by a request to this route, or null when the route is not one a sitting counts. */
-export function didOf(method: string, route: string): { readonly did: Did; readonly surface: ViewSurface } | null {
-  const hit = DID_ROUTES.find((d) => d.method === method && d.route === route);
-  return hit ? { did: hit.did, surface: hit.surface } : null;
+export function didOf(method: string, route: string, body?: unknown): { readonly did: Did; readonly surface: ViewSurface } | null {
+  const hit: { readonly method: string; readonly route: string; readonly did: Did; readonly surface: ViewSurface; readonly when?: string } | undefined = DID_ROUTES.find((d) => d.method === method && d.route === route);
+  if (!hit) return null;
+  // A route that also carries passive reports (the feed's time on a card) counts only when the body
+  // says the thing was done: `when` names the field that must be true.
+  if (hit.when && !(typeof body === 'object' && body !== null && (body as Record<string, unknown>)[hit.when] === true)) return null;
+  return { did: hit.did, surface: hit.surface };
 }
 
 /** What reaches a sitting: a page was shown, a thing was done, or the page left the front of the screen. */

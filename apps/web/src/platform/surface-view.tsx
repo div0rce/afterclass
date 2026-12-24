@@ -35,9 +35,17 @@ export function SurfaceView({ id }: { readonly id?: platform.ViewSurface }): nul
         method: 'POST', credentials: 'include', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ surface, ms }),
       }).catch(() => undefined);
     };
+    let hiddenAt = 0;
     const onVisibility = (): void => {
-      if (document.visibilityState === 'visible') since = Date.now();
-      else tell();
+      if (document.visibilityState !== 'visible') {
+        hiddenAt = Date.now();
+        tell();
+        return;
+      }
+      // Back after the idle window: the visit that was open is over, so the page is shown again and a
+      // new one opens. A shorter absence is the same visit.
+      if (hiddenAt && Date.now() - hiddenAt >= platform.SITTING_IDLE_MS) void api('POST', '/api/v1/views', { surface });
+      since = Date.now();
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', tell);
