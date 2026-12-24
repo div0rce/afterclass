@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
 import { api } from './api';
-import { BoardScene, EventScene, PixelScene, QuietScene } from './feed-art';
+import { BoardScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen } from './feed-stored';
 import { CALL_WORD, CallScene, callLine, callOutcome } from './feed-call';
 import { Card, NIGHT } from './feed-card';
@@ -22,7 +22,7 @@ import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', sponsor: 'feed' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', hint: 'drop', sponsor: 'feed' };
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -355,6 +355,17 @@ export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
               </p>
               <Link className="fd-key" href="/scores" data-done>
                 See the board
+              </Link>
+            </Slot>
+          );
+        }
+        if (card.kind === 'hint') {
+          return (
+            <Slot key={card.id} card={card} room="drop" word="Hint" scene={<DropScene people={[]} count={0}><b className="fx-mystery" aria-hidden="true">?</b></DropScene>} onLess={onLess} tag={tag}>
+              <h2 className="fd-line">{card.drop.hint}</h2>
+              <p className="fd-sub">{card.drop.name} is out there. Find it and tap or scan it.</p>
+              <Link className="fd-key" href="/drops" data-done>
+                See the drops
               </Link>
             </Slot>
           );

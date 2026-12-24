@@ -36,6 +36,7 @@ import { streaks } from './streaks.js';
 import { texts } from './texts.js';
 import { tutorials } from './tutorials.js';
 import { workshop } from './workshop.js';
+import { wrapped } from './wrapped.js';
 
 export function createPlatformRepository(db: Db) {
   return {
@@ -46,6 +47,7 @@ export function createPlatformRepository(db: Db) {
     drops: drops(db),
     feed: feed(db),
     quick: quick(db),
+    wrapped: wrapped(db),
     rooms: rooms(db),
     bracket: bracket(db),
     decisions: decisions(db),
@@ -116,6 +118,7 @@ export type {
 export type { CrewFinds, DropRow, DropsRepository, NewDrop, NewSeason, SeasonRow } from './drops.js';
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';
+export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */
 export type RoomSpot = roomRules.Spot;

@@ -150,8 +150,40 @@ describe('the room shelf', () => {
     }
   });
 
-  it('has the twenty pieces of furniture the plan counts', () => {
-    expect(ROOM_CATALOG.filter((i) => i.kind === 'furniture')).toHaveLength(20);
+  it('has the pieces the plan counts: 20 furniture, 10 for the wall, 8 floors and wallpapers, 6 pins, 10 for the party', () => {
+    const party = (id: string): boolean => /^(fur|wal)_party_/.test(id);
+    const count = (kind: string): number => ROOM_CATALOG.filter((i) => i.kind === kind && !party(i.id)).length;
+    expect(count('furniture')).toBe(20);
+    expect(count('wall')).toBe(10);
+    expect(count('floor') + count('wallpaper')).toBe(8);
+    expect(ROOM_CATALOG.filter((i) => i.id.startsWith('col_pin_'))).toHaveLength(6);
+    expect(ROOM_CATALOG.filter((i) => party(i.id))).toHaveLength(10);
+  });
+
+  it('never sells a pin: pins are found', () => {
+    for (const pin of ROOM_CATALOG.filter((i) => i.kind === 'collectible')) expect(pin.price, pin.id).toBeNull();
+  });
+
+  it('sells a party piece only on its days, and gives the favor instead of selling it', () => {
+    for (const party of room.PARTIES) {
+      const favor = ROOM_CATALOG.find((i) => i.id === party.favor);
+      expect(favor?.price, party.favor).toBeNull();
+      const sold = ROOM_CATALOG.filter((i) => /^(fur|wal)_party_/.test(i.id) && i.id !== party.favor);
+      expect(sold.length).toBeGreaterThan(0);
+      for (const item of sold) {
+        expect(item.price, item.id).toBeGreaterThan(0);
+        // On the shelves before the party's first day starts on any campus clock from the Atlantic coast to Hawaii, until its last has ended on all.
+        expect(Date.parse(item.availableFrom!), item.id).toBeLessThanOrEqual(Date.parse(`${party.from}T00:00:00-04:00`));
+        expect(Date.parse(item.availableUntil!), item.id).toBeGreaterThanOrEqual(Date.parse(`${party.until}T24:00:00-10:00`));
+      }
+    }
+  });
+
+  it('knows which party is on a campus day', () => {
+    expect(room.partyOn('2027-02-11')).toBeNull();
+    expect(room.partyOn('2027-02-12')?.name).toBe('Snow Day');
+    expect(room.partyOn('2027-02-14')?.id).toBe('2027-02');
+    expect(room.partyOn('2027-02-15')).toBeNull();
   });
 
   it('starts every room with pieces that exist, are free, and fit where they stand', () => {

@@ -1537,6 +1537,37 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "semester-wrapped",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The spring plan's last milestone (M31): on the last day of classes a player gets the term back as cards, one stored number and one picture each, and each card is the picture they share. It is the term's one reason to post Afterclass somewhere else, and it costs no table: every number is read from rows other features already keep. Shares are counted under the surface wrapped, so whether anyone posts one is read the week after May 3.",
+      "evidence": [
+        {
+          "file": "docs/WRAPPED.md",
+          "has": "Wrapped has no table of its own"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-wrapped.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/wrapped-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "wrapped"
+        ],
+        "modules": [
+          "makeWrappedRoutes"
+        ],
+        "metadata": [
+          "(platform)/wrapped/opengraph-image.tsx",
+          "(platform)/wrapped/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

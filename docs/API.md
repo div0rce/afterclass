@@ -290,7 +290,7 @@ These run on the Afterclass account, not on one game. "Own university" means the
 | GET | `/api/v1/streak` | participant | own university | — | `StreakResponse` | 401,429 | `RETENTION` |
 | POST | `/api/v1/streak/freezes` ⁴ | participant | own university | `{expectedPrice?}` (refusal only: the charge is always the server's price) | `BuyFreezeResponse` (201) | 401,**409** (`full`, `insufficient`, `price_changed`),422,429 | `RETENTION` |
 
-No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells a retired item from an unknown one.
+No endpoint takes or returns money: tickets have no cash value and there is no payment path (`ECONOMY.md` §1). `410` uses the error code `NOT_FOUND`; the status is what tells an item that is not on sale (retired, past its last day, or before its first) from an unknown one.
 
 ### 12.2 Afterclass: phone and text messages
 
@@ -389,6 +389,14 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}`, each with its prompt's listed `answers` | 401,403,404 | `DAILY` §6 |
 | POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,409 (`listed`; `full`: that answer holds 20 spellings, or the prompt 400 answers),422 | `DAILY` §6 |
 
+### 12.3b-2 Afterclass: Semester Wrapped
+
+One player's term, a number to a card (`WRAPPED.md`).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/wrapped` | participant | own university, own rows only | — | `WrappedResponse` `{state: none \| early \| open, campus, term, cards}`; `cards` is empty unless `open`. 60 a minute per player (`wrapped`) | 401,429 | `WRAPPED` §1, §2 |
+
 ### 12.3c Afterclass: drops
 
 A code on a sticker, an NFC tag or a rotating code that gives a dated item, once per account; seasons of them, and The Hunt (`DROPS.md`).
@@ -439,13 +447,15 @@ A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`R
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the windows round the room, `{card, lit}` (`ROOM` §2a) | 401,404,429 | `ROOM` §1, §4 |
-| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView`, or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
+| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the windows round the room, `{card, lit}` (`ROOM` §2a); `own.party` the party on today and its favor (§9a); `own.showcase` and `own.week` the room of the week (§9b); `own.kept` the terms kept (§9c) | 401,404,429 | `ROOM` §1, §4 |
+| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView` (`instagram` when the owner shows one), or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
 | PUT | `/api/v1/room/placements/{itemId}` | account | own room | `{surface, x, y}` or `{auto: true}` | `{itemId, surface, x, y}` | 401,404 (not owned),409 (taken, no loft, no space, listed on the market),422,429 | `ROOM` §2, §5 |
 | DELETE | `/api/v1/room/placements/{itemId}` | account | own room | — | 204 | 401,404,429 | `ROOM` §5 |
 | POST | `/api/v1/room/clear` | account | own room | — | `{cleared}` | 401,404,429 | `ROOM` §5 |
 | PUT | `/api/v1/room/floor`, `/api/v1/room/wallpaper` | account | own room | `{itemId}` (null lifts it) | `{kind, itemId}` | 401,404 (not owned),422,429 | `ROOM` §2 |
 | PUT | `/api/v1/room/entry` | account | own room | `{entry}` (`friends`, `campus`, `nobody`) | `{entry}` | 401,404,422,429 | `ROOM` §7 |
+| PUT | `/api/v1/room/showcase` | account | own room | `{on}` (boolean) | `{on}`: the room is up for room of the week, or not | 401,404,422,429 | `ROOM` §9b |
+| GET | `/api/v1/room/kept/{term}` | account | self | — | `RoomView` of the room as it was kept for a term label (`S27`), with `keptOn` and `mine: false` | 401,404,429 | `ROOM` §9c |
 | POST | `/api/v1/room/loans` | account | own room | `{expansion}` (`loft`, then `nook`) | `RoomLoan` (201) | 401,404,409 (have it, a loan is open, loft first),422,429 | `ROOM` §6 |
 | POST | `/api/v1/rooms/{handle}/stamp` | account | a room the caller may enter | `{stamp}` | `{stamp}` (201) | 401,403 (may not come in),404,409 (own room, already stamped),422,429 | `ROOM` §8 |
 | DELETE | `/api/v1/room/stamps/{handle}` | account | own room | — | 204 | 401,404,429 | `ROOM` §8 |
@@ -515,7 +525,7 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | POST | `/api/v1/staff/sponsor-invoices/{id}/void` | admin | as above | `{reason}` | `{state}`: `void`, or `dropped` for one never sent. Voided at Stripe first | 401,403,404,409 (paid, or already void),422,429,502,503 | `SPONSORS` §12 |
 | GET | `/api/v1/staff/growth` | admin | own university; the operator: every university, or `campus` | `weeks` (1–52, default 12), `campus` (operator only; ignored for an admin) | `StaffGrowthResponse` (totals and shares with n and a 95% Wilson range; `nextCard`: per homepage-card action, delivered, acted, closed with no outcome and still open, real players only; `pulse`: per P-01 arm, players exposed and back within 24 hours, all and with no Quad charge (ADR-0022); `offers`: per O-01 arm, players exposed, offer decisions closed and followed, and players with day 7 ended and back on it (ADR-0023); no person named; `no-store`) | 401,403,429 | `ANALYTICS` §13 |
 | GET | `/api/v1/staff/bar` | admin | own university; the operator: the first university with a launch set, or `campus` | `campus` (operator only; ignored for an admin) | `StaffBarResponse` (the eleven hit-bar measures, each with its levels, value, what it is out of and a status; the other day counts; chalk addresses with arrivals, sign-ups and played; this season's claims per shop; no person named; `no-store`) | 401,403,429 | `HIT_BAR` |
-| POST | `/api/v1/shares` | participant | own university | `{surface}`: `invite`, `start` or `session` | `204`. Adds one to the day's `share` count for that surface at the player's university; who shared is not stored. 30 an hour per player (`shares`) | 401,403,415,422,429 | `ANALYTICS` §13 |
+| POST | `/api/v1/shares` | participant | own university | `{surface}`: `invite`, `start`, `session` or `wrapped` | `204`. Adds one to the day's `share` count for that surface at the player's university; who shared is not stored. 30 an hour per player (`shares`) | 401,403,415,422,429 | `ANALYTICS` §13 |
 | POST | `/api/v1/visits` | public | none | `{source?, medium?, campaign?}` (utm tags; anything outside the tag pattern is dropped) | `204`. Adds one to a day count; nothing about the caller is stored. 60 an hour per IP (`visits`) | 403,415,429 | `ANALYTICS` §13 |
 | POST | `/api/v1/views` | public | none | `{surface}`: a page or card id from `PAGE_SURFACES`/`CARD_SURFACES` in `@quad/core` (anything else is `422`) | `204`. Adds one to the day's `surface_view` count for that surface, at the signed-in player's university or none when signed out; nobody is stored, and a load-test account adds nothing. 600 an hour per IP (`views`) | 403,415,422,429 | `ANALYTICS` §13.1, ADR-0024 |
 
