@@ -32,6 +32,7 @@ describe('feed: a call', () => {
   it('has one poster word for each state, and sits in the daily room', () => {
     expect(CALL_WORD).toEqual({ open: 'Call it', right: 'Right', close: 'Close', wrong: 'Miss' });
     expect(MIX_ROOM.call).toBe('daily');
+    expect(MIX_ROOM.hint).toBe('drop');
   });
 });
 

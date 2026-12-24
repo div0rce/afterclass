@@ -63,7 +63,8 @@ type Source =
   // One kind in the mix, two cards: a guild with a seat, or an event coming up.
   | { kind: 'crew'; item: string; known: false; card: Omit<rules.CrewMixCard, 'id' | 'slot'> | Omit<rules.EventMixCard, 'id' | 'slot'> }
   | { kind: 'said'; item: string; known: false; card: Omit<rules.SaidMixCard, 'id' | 'slot'> }
-  | { kind: 'call'; item: string; known: false; card: Omit<rules.CallMixCard, 'id' | 'slot'> };
+  | { kind: 'call'; item: string; known: false; card: Omit<rules.CallMixCard, 'id' | 'slot'> }
+  | { kind: 'hint'; item: string; known: false; card: Omit<rules.HintMixCard, 'id' | 'slot'> };
 
 export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
@@ -200,6 +201,12 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
     return rules.callOrder(out, userId);
   }
 
+  /** Drops out now that carry a hint and that the reader has not claimed, the newest first. */
+  async function hints(tenantId: string, userId: string, now: Date): Promise<Source[]> {
+    const live = await repo.drops.liveHints(tenantId, now, userId);
+    return live.map((d) => ({ kind: 'hint', item: d.dropId, known: false, card: { kind: 'hint', drop: { name: d.name, hint: d.hint } } }));
+  }
+
   return async (app) => {
     app.get('/api/v1/feed/mix', read, async (request, reply) => {
       const account = requireAccount(request, reply);
@@ -236,7 +243,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
       }
 
       // What could be shown, read once. A kind's list is in the order its items would be shown.
-      const [pixel, hands, board, old, seats, soon, splits, pairs, campus, mine] = await Promise.all([
+      const [pixel, hands, board, old, seats, soon, splits, pairs, clues, campus, mine] = await Promise.all([
         pixelReady(tenantId, userId, now),
         // Hands the player may still lock today in a quick match. Zero when it is off.
         quickPerDay(platform) > 0 ? repo.quick.playedOn(userId, day).then((played) => quick.handsLeft(quickPerDay(platform), played)) : 0,
@@ -246,13 +253,14 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
         upcoming(tenantId, now),
         saids(tenantId, userId, day, now),
         calls(tenantId, userId, day, now, used),
+        hints(tenantId, userId, now),
         repo.feed.campusCounts(tenantId, situation),
         repo.feed.myCounts(userId, situation, rules.LESS_SHOWINGS),
       ]);
       // A crew with a seat and an event coming up take turns in the one kind they share.
       const open: Source[] = [];
       for (let i = 0; i < Math.max(seats.length, soon.length); i++) open.push(...(seats[i] ? [seats[i] as Source] : []), ...(soon[i] ? [soon[i] as Source] : []));
-      const sources: Source[] = [...splits, ...pairs, ...(board ? [board] : []), ...old, ...open];
+      const sources: Source[] = [...splits, ...pairs, ...(board ? [board] : []), ...old, ...open, ...clues];
       // The starter run: a player who has never been sent a mix before today gets one of each kind first.
       // Shown cards are kept 90 days, so an empty history alone could be an old player back; the account's age settles it.
       const starter = !history.some((h) => h.day !== day) && now.getTime() - joined.getTime() < rules.SHOWN_KEEP_DAYS * DAY_MS;
@@ -280,7 +288,7 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
           // One quick match card for each hand left, the cards already waiting unseen counted in.
           const waiting = [...today.values()].filter((h) => h.kind === 'match' && h.shownAt === null).length;
           if (hands - waiting > 0) candidates.push({ kind: 'match', item: `${day}:${slot}` });
-          for (const kind of ['said', 'call', 'board', 'earlier', 'crew'] as const) {
+          for (const kind of ['said', 'call', 'board', 'earlier', 'crew', 'hint'] as const) {
             const first = sources.find((s) => s.kind === kind && !used.has(`${s.kind}:${s.item}`));
             if (first) candidates.push({ kind, item: first.item, known: first.known });
           }

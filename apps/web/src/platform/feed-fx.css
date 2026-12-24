@@ -247,3 +247,16 @@
     transition: none;
   }
 }
+
+/* The drop a hint is about, not yet found: a question mark where its item will stand. */
+.fx-mystery {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: calc(5 * var(--u)) dashed var(--ink);
+  border-radius: calc(20 * var(--u));
+  background: var(--paper, #f7f4ea);
+  color: var(--ink);
+  font: 900 calc(84 * var(--u)) / 1 var(--font-display, inherit);
+}
