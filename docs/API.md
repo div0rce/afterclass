@@ -376,6 +376,14 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}`, each with its prompt's listed `answers` | 401,403,404 | `DAILY` §6 |
 | POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,409 (`listed`; `full`: that answer holds 20 spellings, or the prompt 400 answers),422 | `DAILY` §6 |
 
+### 12.3b-2 Afterclass: Semester Wrapped
+
+One player's term, a number to a card (`WRAPPED.md`).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/wrapped` | participant | own university, own rows only | — | `WrappedResponse` `{state: none \| early \| open, campus, term, cards}`; `cards` is empty unless `open`. 60 a minute per player (`wrapped`) | 401,429 | `WRAPPED` §1, §2 |
+
 ### 12.3c Afterclass: drops
 
 A code on a sticker, an NFC tag or a rotating code that gives a dated item, once per account; seasons of them, and The Hunt (`DROPS.md`).
@@ -504,7 +512,7 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | POST | `/api/v1/staff/sponsor-invoices/{id}/void` | admin | as above | `{reason}` | `{state}`: `void`, or `dropped` for one never sent. Voided at Stripe first | 401,403,404,409 (paid, or already void),422,429,502,503 | `SPONSORS` §12 |
 | GET | `/api/v1/staff/growth` | admin | own university; the operator: every university, or `campus` | `weeks` (1–52, default 12), `campus` (operator only; ignored for an admin) | `StaffGrowthResponse` (totals and shares with n and a 95% Wilson range; `nextCard`: per homepage-card action, delivered, acted, closed with no outcome and still open, real players only; `pulse`: per P-01 arm, players exposed and back within 24 hours, all and with no Quad charge (ADR-0022); `offers`: per O-01 arm, players exposed, offer decisions closed and followed, and players with day 7 ended and back on it (ADR-0023); no person named; `no-store`) | 401,403,429 | `ANALYTICS` §13 |
 | GET | `/api/v1/staff/bar` | admin | own university; the operator: the first university with a launch set, or `campus` | `campus` (operator only; ignored for an admin) | `StaffBarResponse` (the eleven hit-bar measures, each with its levels, value, what it is out of and a status; the other day counts; chalk addresses with arrivals, sign-ups and played; this season's claims per shop; no person named; `no-store`) | 401,403,429 | `HIT_BAR` |
-| POST | `/api/v1/shares` | participant | own university | `{surface}`: `invite`, `start` or `session` | `204`. Adds one to the day's `share` count for that surface at the player's university; who shared is not stored. 30 an hour per player (`shares`) | 401,403,415,422,429 | `ANALYTICS` §13 |
+| POST | `/api/v1/shares` | participant | own university | `{surface}`: `invite`, `start`, `session` or `wrapped` | `204`. Adds one to the day's `share` count for that surface at the player's university; who shared is not stored. 30 an hour per player (`shares`) | 401,403,415,422,429 | `ANALYTICS` §13 |
 | POST | `/api/v1/visits` | public | none | `{source?, medium?, campaign?}` (utm tags; anything outside the tag pattern is dropped) | `204`. Adds one to a day count; nothing about the caller is stored. 60 an hour per IP (`visits`) | 403,415,429 | `ANALYTICS` §13 |
 | POST | `/api/v1/views` | public | none | `{surface}`: a page or card id from `PAGE_SURFACES`/`CARD_SURFACES` in `@quad/core` (anything else is `422`) | `204`. Adds one to the day's `surface_view` count for that surface, at the signed-in player's university or none when signed out; nobody is stored, and a load-test account adds nothing. 600 an hour per IP (`views`) | 403,415,422,429 | `ANALYTICS` §13.1, ADR-0024 |
 

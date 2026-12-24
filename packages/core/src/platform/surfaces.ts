@@ -60,6 +60,7 @@ export const PAGE_SURFACES = [
   { id: 'profile', route: '/u/[handle]' },
   { id: 'unsubscribe', route: '/unsubscribe' },
   { id: 'workshop', route: '/workshop' },
+  { id: 'wrapped', route: '/wrapped' },
   { id: 'you', route: '/you' },
   { id: 'archives', route: '/archives' },
   { id: 'archive', route: '/archives/[term]' },

@@ -62,6 +62,13 @@ export function campusCalendar(tenantId: string | undefined): platform.CampusCal
 }
 
 /**
+ * The day Semester Wrapped starts counting from at a campus (docs/WRAPPED.md §1): a term that began
+ * before it has no Wrapped. Rutgers launches with spring 2027, so the fall before it has none. A
+ * campus not listed here has a Wrapped for every term on its calendar.
+ */
+export const WRAPPED_SINCE: Readonly<Record<string, string>> = { ten_rutgers: '2027-01-01' };
+
+/**
  * Whether rival and promotional pushes may go out at a campus now (false during breaks). Every
  * sender of a rival or promotional email, in-app push or text calls this before queueing one.
  */
