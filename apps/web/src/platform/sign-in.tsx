@@ -1,7 +1,7 @@
 'use client';
 
-// apps/web — the front door. One university email, one emailed link (or the code beside it, typed
-// here), and you are signed in to every Afterclass game. No password exists to steal or forget.
+// apps/web — the front door. One university email, one emailed code typed here (a browser's mail also
+// carries a link), and you are signed in to every Afterclass game. No password exists to steal or forget.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import type { platform } from '@quad/core';
 import { afterSignIn, cleanCode, codeMessage, confirmMessage, isLikelyEmail, PENDING_KEY, pendingSince, requestMessage, retainSignInToken } from '@/auth/auth-client';
@@ -98,8 +98,7 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
           {sent ? (
             <>
               <p>
-                We sent a link and a code to {sentTo ? <strong>{sentTo}</strong> : 'your email'}. Open the link, or type the code here. Both work once and expire in
-                a few minutes.
+                We sent a six-digit code to {sentTo ? <strong>{sentTo}</strong> : 'your email'}. Type it here. It works once and expires in a few minutes.
               </p>
               <form className="ac-form" onSubmit={(e) => void enter(e)} noValidate>
                 <label className="ac-field">
@@ -158,10 +157,10 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
                   placeholder={placeholder}
                   required
                 />
-                <span className="ac-hint">We email you a link. There is no password.</span>
+                <span className="ac-hint">We email you a code. There is no password.</span>
               </label>
               <button type="submit" className="ac-btn ac-btn--wide" disabled={busy}>
-                {busy ? 'Sending…' : 'Email me a sign-in link'}
+                {busy ? 'Sending…' : 'Email me a code'}
               </button>
               <p className="ac-hint">
                 By signing in you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>. Only your username is

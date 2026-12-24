@@ -19,7 +19,7 @@ export function retainSignInToken(captured: string | null | undefined, search: s
 export function requestMessage(status: number): string {
   switch (status) {
     case 202:
-      return 'Check your email for a sign-in link.';
+      return 'Check your email for your sign-in code.';
     case 422:
       return 'Enter a valid email address.';
     case 403:
@@ -27,11 +27,11 @@ export function requestMessage(status: number): string {
     case 429:
       return 'Too many tries. Wait a minute, then ask again.';
     case 503:
-      return "Sign-in email isn't working right now, so no link was sent. Try again later.";
+      return "Sign-in email isn't working right now, so no code was sent. Try again later.";
     case 0:
       return "Can't reach Afterclass. Check your connection and try again.";
     default:
-      return "We couldn't send the link. Try again.";
+      return "We couldn't send the code. Try again.";
   }
 }
 
