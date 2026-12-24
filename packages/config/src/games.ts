@@ -9,7 +9,7 @@
 // Until AFTERCLASS_WEEK1_AT holds a real time, launch is not set: no game has a date, none is
 // released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
-import { daily, platform } from '@quad/core';
+import { daily, platform, valentine } from '@quad/core';
 import { campusCalendar, promoPushesAllowed } from './liveops.js';
 import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
@@ -290,4 +290,24 @@ export function seasonalGameEnabled(id: string, env: Env = process.env): boolean
 export function seasonPins(id: string, env: Env = process.env): { readonly firstDay?: string; readonly revealAt?: string } {
   const o = readOverrides(env)[id] ?? {};
   return { ...(typeof o.firstDay === 'string' ? { firstDay: o.firstDay } : {}), ...(typeof o.revealAt === 'string' ? { revealAt: o.revealAt } : {}) };
+}
+
+/** Where Valentine's season stands on a campus's clock. */
+export interface ValentineStatus {
+  /** Whether an operator has turned the game on. Off, its page only says it is coming. */
+  readonly enabled: boolean;
+  /** The campus day, and the season that day belongs to. */
+  readonly today: string;
+  readonly season: valentine.Season;
+  readonly phase: valentine.Phase;
+}
+
+/**
+ * Valentine's season at a moment, on the clock of `zone` (the launch campus's when none is named),
+ * with any days an operator pinned. The arcade and the room read it to say what is true today.
+ */
+export function valentineStatus(now: number, env: Env = process.env, zone: string = CAMPUS_TZ): ValentineStatus {
+  const today = platform.localDay(new Date(now), zone);
+  const season = valentine.seasonFor(valentine.seasonYear(today), zone, seasonPins(valentine.VALENTINE_GAME, env));
+  return { enabled: seasonalGameEnabled(valentine.VALENTINE_GAME, env), today, season, phase: valentine.phaseOf(season, today, now) };
 }

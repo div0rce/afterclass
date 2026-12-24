@@ -3,7 +3,7 @@
 // visitor (`/`) and the Arcade tab for a player (`/arcade`).
 import type { ReactElement } from 'react';
 import { headers } from 'next/headers';
-import { dailyGameEnabled, lineup, loadGames, loadWeeks } from './games';
+import { announced, dailyGameEnabled, lineup, loadGames, loadWeeks } from './games';
 import { Landing } from './landing';
 import { schemeFor, siteOrigins } from './routes';
 
@@ -18,5 +18,5 @@ export async function Arcade(): Promise<ReactElement> {
   // Game links follow the address this page was reached on (scheme and port included).
   const host = head.get('host') ?? '';
   const site = siteOrigins(host, schemeFor(host, head.get('x-forwarded-proto')));
-  return <Landing lineup={lineup(loadGames(process.env, site.game, site.platform), now, loadWeeks())} now={now} daily={dailyGameEnabled('daily')} />;
+  return <Landing lineup={lineup(loadGames(process.env, site.game, site.platform), now, loadWeeks(), announced(now))} now={now} daily={dailyGameEnabled('daily')} />;
 }

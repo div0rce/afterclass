@@ -137,7 +137,7 @@ describe('the bank', () => {
     expect(missingAnchors({}).map((c) => c.id)).toEqual(ANCHOR_IDS);
     const survey = answers(() => 0, ANCHOR_IDS);
     expect(ready(survey)).toBe(true);
-    const { night: _gone, ...rest } = survey;
+    const rest = Object.fromEntries(Object.entries(survey).filter(([id]) => id !== 'night'));
     expect(ready(rest)).toBe(false);
     expect(missingAnchors(rest).map((c) => c.id)).toEqual(['night']);
     expect(ready({ ...rest, night: 7 })).toBe(false);

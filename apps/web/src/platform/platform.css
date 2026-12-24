@@ -461,7 +461,8 @@ a.ac-cover:active {
 .ac-k-winner,
 .ac-t-tag,
 .ac-b-cap,
-.ac-h-eyes {
+.ac-h-eyes,
+.ac-v-half {
   transition: transform 140ms ease-out;
 }
 
@@ -502,6 +503,10 @@ a.ac-cover:active {
   }
   .ac-game:hover .ac-h-mark {
     animation: ac-draw 520ms ease-out both;
+  }
+
+  .ac-game:hover .ac-v-half {
+    transform: translate(-12px, -2px);
   }
 
   .ac-game:hover .ac-s-link {

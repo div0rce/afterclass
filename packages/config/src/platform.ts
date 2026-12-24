@@ -71,7 +71,7 @@ export const GAMES: readonly GameSeed[] = [
   // The Hunt (docs/DROPS.md §11): a Monday-to-Friday week of tags to find. Its week is the one staff open it for.
   { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', plannedWeek: 5, path: '/hunt' },
   // Valentine (docs/VALENTINE.md): fourteen days of small games before February 14, then one match. Off until an operator enables it.
-  { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games. One match.', week: 0, cadence: 'seasonal', path: '/valentine' },
+  { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */
