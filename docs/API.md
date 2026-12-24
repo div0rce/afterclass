@@ -360,29 +360,37 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/daily` | participant, or a visitor with `?campus=` (and `&guest=`) | own or named university | — | `DailyState` (closed, ready, playing with the open prompt, or done with the result) | 404,429 | `DAILY` §1 |
-| POST | `/api/v1/daily/start` | participant, or a visitor with `{campus, guest?}` | own or named university | — | `DailyState`, plus `guestToken` when a visitor's game was just made | 404,429 | `DAILY` §1, §5 |
+| POST | `/api/v1/daily/start` | participant, or a visitor with `{campus, guest?}` | own or named university | `{source?, medium?}`: the tags of the link the page was opened with, counted once for a new game (`DAILY` §8) | `DailyState`, plus `guestToken` when a visitor's game was just made | 404,429 | `DAILY` §1, §5 |
 | POST | `/api/v1/daily/answer` | participant, or a visitor with `{campus, guest}` | own or named university | `{position, text}` | `DailyAnswerResponse` (the listed answer it was read as, whether it was late, the next state) | 404,409 (`not_open`: not the open prompt),422,429 | `DAILY` §1–§2 |
 | POST | `/api/v1/daily/claim` | participant | own university | `{guest}` | `DailyState` | 401,404 (no guest game today),409 (already played),422 | `DAILY` §5 |
-| POST | `/api/v1/daily/shared` | participant | own university | — | 204 | 401,404 | `DAILY` §8 |
+| POST | `/api/v1/daily/shared` | participant | own university | `{day?}` (an earlier day of the player's own; today without it) | 204 | 401,404 | `DAILY` §8 |
 | GET | `/api/v1/daily/results/{day}` | participant | own university | — | `DailyResult` (the caller's own game that day) | 401,404 | `DAILY` §3 |
 | GET | `/api/v1/daily/days/{day}` (`latest` for the last settled day) | participant | own university | — | `DailyDayView` (each prompt and the count behind each answer; no names) | 401,404 (not settled) | `DAILY` §7 |
 | GET | `/api/v1/daily/board` | participant | own university | `?scope=campus\|friends\|crew&day=` | `DailyBoard` | 401,404,422 | `DAILY` §7 |
-| GET | `/api/v1/staff/daily/prompts` | moderator | own university | — | `{prompts, bank}` (the bank counts approved prompts by kind and the days they fill) | 401,403,404,422 | `DAILY` §6 |
-| POST | `/api/v1/staff/daily/prompts` | admin | own university | `{prompts: DailyPromptDraft[]}` | `{ids}` (201) | 401,403,404,422 | `DAILY` §6 |
-| POST | `/api/v1/staff/daily/prompts/{id}/status` | admin | own university | `{status}` (draft, approved, retired) | `{status}` | 401,403,404,409 (`too_few_answers`),422 | `DAILY` §6 |
-| GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}` | 401,403,404 | `DAILY` §6 |
-| POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,422 | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/prompts` | moderator | own university | `?status=` `&limit=` (200, at most 500) | `{prompts, counts, bank}` (`counts` is the whole bank by status, whatever the list shows; the bank counts approved prompts by kind and the days they fill) | 401,403,404,422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts` | admin | own university | `{prompts: DailyPromptDraft[]}`, 1 to 200, in a body of up to 1 MiB (a draft lists up to 400 answers) | `{ids}` (201) | 401,403,404,413,422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts/{id}/status` | admin | own university | `{status}` (draft, approved, retired; `proven` is set only by the check) | `{status}` | 401,403,404,409 (`too_few_answers`, `ran`),422 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/prompts/{id}/reuse` | admin | own university | — | `{id}` of the new draft (201) | 401,403,404,409 (`not_proven`, `waiting`) | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/proven` | admin | own university | — | `{prompts: DailyPromptDraft[]}`: every proven prompt, up to 5,000 | 401,403,404 | `DAILY` §6 |
+| GET | `/api/v1/staff/daily/days` | moderator | own university | `?days=` (1 to 60, default 7) | `{days: DailyDayCounts[]}` | 401,403,404 | `DAILY` §8 |
+| GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}`, each with its prompt's listed `answers` | 401,403,404 | `DAILY` §6 |
+| POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,409 (`listed`; `full`: that answer holds 20 spellings, or the prompt 400 answers),422 | `DAILY` §6 |
 
 ### 12.3c Afterclass: drops
 
-A code on a sticker that gives a dated item, once per account (`DROPS.md`).
+A code on a sticker, an NFC tag or a rotating code that gives a dated item, once per account; seasons of them, and The Hunt (`DROPS.md`).
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/drops/{code}` | anyone | the drop's university | — | `DropView` (`blocked` says why the caller cannot claim) | 404,429 | `DROPS` §1, §3 |
-| POST | `/api/v1/drops/{code}/claim` | participant | own university | — | `DropClaimResponse` (201 when this request made the claim, 200 when it was already made) | 401,404 (not a drop on your campus),409 (not open),429 | `DROPS` §2 |
-| GET | `/api/v1/staff/drops` | moderator | own university | `?limit=` (1 to 200, default 100) | `StaffDropsResponse` `{drops, items, shops}` (`shops`: the sponsors a drop may name; each drop carries its `shop`) | 401,403 | `DROPS` §4 |
-| POST | `/api/v1/staff/drops` | admin | own university | `NewDropCommand` | `{id, code, path, state}` (201) | 401,403,409,422 | `DROPS` §4 |
+| GET | `/api/v1/drops/{code}` | anyone | the drop's university | `?h=` a hold, to learn whether it is still good | `DropView` (`blocked` says why the caller cannot claim) | 404,429 | `DROPS` §1, §3 |
+| POST | `/api/v1/drops/{code}/claim` | participant | own university | `{hold?}`: the hold a tap gave, for a tag or rotating drop | `DropClaimResponse` `{created, setDone, drop}` (201 when this request made the claim, 200 when it was already made) | 401,404 (not a drop on your campus),409 (not open; `tap_needed`; `hold_gone`),429 | `DROPS` §2, §8 |
+| POST | `/api/v1/drops/{code}/tap` | anyone | the drop's university | `{e, c}` as a tag wrote them, or `{r}` from a rotating code | `{hold, expiresAt}` (201): good for 15 minutes and one claim | 403 (not signed by the tag),404 (not a tag or rotating drop),409 (tap already used; code has changed; not open),429 (20 a minute) | `DROPS` §8 |
+| GET | `/api/v1/hunt` | anyone | own university, or `?campus=` signed out | — | `SeasonResponse` `{campus, zone, season, crews, result, signedIn}` (`zone` is the campus's time zone, which the page shows the days in): the campus's hunt, settled on the first read after its week | 429 | `DROPS` §11 |
+| GET | `/api/v1/drops/season` | anyone | own university, or `?campus=` signed out | — | `SeasonResponse` for the season that is not a hunt | 429 | `DROPS` §9 |
+| GET | `/api/v1/staff/drops` | moderator | own university | `?limit=` (1 to 200, default 100) | `StaffDropsResponse` `{drops, items, shops, seasons, signed}` (`shops`: the sponsors a drop may name; each drop carries its `shop`) | 401,403 | `DROPS` §4 |
+| POST | `/api/v1/staff/drops` | admin | own university | `NewDropCommand` (`kind`, `seasonId`, `rareItemId` with `rareOneIn`, `hint` are optional) | `{id, code, path, state, kind, tagTemplate?}` (201) | 401,403,409 (season full, settled or already held),422,503 (a tag or rotating drop with no `AFTERCLASS_HASH_SECRET`) | `DROPS` §4, §8 to §10 |
+| POST | `/api/v1/staff/drop-seasons` | admin | own university | `NewSeasonCommand` | `{id, state}` (201) | 401,403,409 (another hunt that week),422 | `DROPS` §9, §11 |
+| GET | `/api/v1/staff/drops/{id}/rotating` | moderator | own university | — | `RotatingCode` `{code, nextAt, leftMs}` (`leftMs` is what the screen counts down from, so a phone whose clock is off still turns on time) | 401,403,404,409 (not open) | `DROPS` §8.2 |
 | POST | `/api/v1/staff/drops/{id}/end` | admin | own university | — | `{state}` | 401,403,404,409 (already ended) | `DROPS` §4 |
 
 ### 12.3d Afterclass: the feed
@@ -410,6 +418,23 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/sponsor/{id}/seen` | account | own served card | — | 204, adding one `sponsor_view` the first time. 120 a minute | 401,404,429 | `FEED` §11, `SPONSORS` §11 |
 | POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`) | 401,404,409,422,429 | `FEED` §7.6 |
+
+### 12.3e Afterclass: the room
+
+A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`ROOM.md`).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the windows round the room, `{card, lit}` (`ROOM` §2a) | 401,404,429 | `ROOM` §1, §4 |
+| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView`, or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
+| PUT | `/api/v1/room/placements/{itemId}` | account | own room | `{surface, x, y}` or `{auto: true}` | `{itemId, surface, x, y}` | 401,404 (not owned),409 (taken, no loft, no space, listed on the market),422,429 | `ROOM` §2, §5 |
+| DELETE | `/api/v1/room/placements/{itemId}` | account | own room | — | 204 | 401,404,429 | `ROOM` §5 |
+| POST | `/api/v1/room/clear` | account | own room | — | `{cleared}` | 401,404,429 | `ROOM` §5 |
+| PUT | `/api/v1/room/floor`, `/api/v1/room/wallpaper` | account | own room | `{itemId}` (null lifts it) | `{kind, itemId}` | 401,404 (not owned),422,429 | `ROOM` §2 |
+| PUT | `/api/v1/room/entry` | account | own room | `{entry}` (`friends`, `campus`, `nobody`) | `{entry}` | 401,404,422,429 | `ROOM` §7 |
+| POST | `/api/v1/room/loans` | account | own room | `{expansion}` (`loft`, then `nook`) | `RoomLoan` (201) | 401,404,409 (have it, a loan is open, loft first),422,429 | `ROOM` §6 |
+| POST | `/api/v1/rooms/{handle}/stamp` | account | a room the caller may enter | `{stamp}` | `{stamp}` (201) | 401,403 (may not come in),404,409 (own room, already stamped),422,429 | `ROOM` §8 |
+| DELETE | `/api/v1/room/stamps/{handle}` | account | own room | — | 204 | 401,404,429 | `ROOM` §8 |
 
 ### 12.4 Afterclass: workshop
 

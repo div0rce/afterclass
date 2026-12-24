@@ -1,0 +1,1179 @@
+/* apps/web — the room (rm-*). Art first (docs/DESIGN.md): the room is the whole screen, seen
+   corner-on, on the room's coral. Everything pressed floats over it: a plate at the top, round keys
+   along the bottom, and an ink sheet that slides up over the floor. Shadows are hard and fall down
+   and to the right. Type comes in four sizes (name, body, small, key); gaps are multiples of 4. */
+
+html:has(.rm-game) {
+  overflow: hidden;
+}
+
+.rm-game {
+  --shade: color-mix(in srgb, var(--room) 58%, #000);
+
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: block;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--room);
+  color: var(--room-ink);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rm ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rm-small {
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.rm-bad {
+  color: var(--ink);
+  background: var(--bad);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+
+/* ---- Outside: the rest of the building, dark, with friends' windows -------------------------------- */
+
+.rm-out,
+.rm-out > *,
+.rm-out-face > * {
+  position: absolute;
+}
+
+.rm-out {
+  left: 0;
+  top: 0;
+  z-index: 0;
+  --wall-a: #1d2350;
+  --wall-b: #151a3c;
+  --roof: #1b2150;
+  --glass: #0e1230;
+}
+
+.rm-out[data-season='winter'] {
+  --roof: #343c70;
+}
+
+.rm-out-roof,
+.rm-out-face {
+  transform-origin: 0 0;
+}
+
+/* The L of roof: the whole floor, less the corner that is the room. A parapet runs round it. */
+.rm-out-roof {
+  background: var(--roof);
+  box-shadow: inset 0 0 0 4px var(--wall-a), inset 0 0 0 5px #0b0d1c;
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
+}
+
+/* A face: brick courses, and a band at every floor. */
+.rm-out-face {
+  background:
+    linear-gradient(#0b0d1c 0 2px, transparent 2px) 0 0 / 100% 48px,
+    repeating-linear-gradient(rgb(11 13 28 / 0.22) 0 1px, transparent 1px 8px),
+    var(--wall-a);
+  box-shadow: inset 0 0 0 1px #0b0d1c;
+}
+
+.rm-out-face--right {
+  background:
+    linear-gradient(#0b0d1c 0 2px, transparent 2px) 0 0 / 100% 48px,
+    repeating-linear-gradient(rgb(11 13 28 / 0.22) 0 1px, transparent 1px 8px),
+    var(--wall-b);
+}
+
+.rm-out-pane {
+  background: var(--glass);
+  box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #2a3070;
+}
+
+/* Blinds down. */
+.rm-out-pane[data-blind] {
+  background: repeating-linear-gradient(#232a5c 0 2px, var(--glass) 2px 4px);
+}
+
+/* A friend's window: dim when they have not played today, warm when they have. */
+.rm-out-pane--friend {
+  display: grid;
+  place-items: end center;
+  background: #2a3070;
+  cursor: pointer;
+}
+
+.rm-out-pane--friend::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.rm-out-pane--friend[data-lit] {
+  background: linear-gradient(#ffe9a8, #ffc857);
+  box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #c9892a, 0 0 10px 2px rgb(255 200 87 / 0.35);
+}
+
+.rm-out-pane--friend:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.rm-out-head {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  padding: 1px;
+  margin-bottom: 3px;
+  border: 1px solid #0b0d1c;
+  background: var(--paper);
+  filter: brightness(0.5);
+  overflow: hidden;
+}
+
+.rm-out-pane--friend[data-lit] .rm-out-head {
+  filter: none;
+}
+
+.rm-out-head > svg.ac-pixels {
+  display: block;
+  width: 8px;
+  height: 8px;
+}
+
+/* ---- The board: the room, dragged and pinched ---------------------------------------------------- */
+
+.rm-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  /* The sky the building stands in: the hour on the campus clock, kept low so the room is the light. */
+  background: linear-gradient(#070914, #141a40 70%);
+}
+
+.rm-view[data-light='dawn'] {
+  background: linear-gradient(#1d1a3d, #5a3a5e 62%, #8a5560);
+}
+
+.rm-view[data-light='day'] {
+  background: linear-gradient(#1c2f5e, #2f5288 70%);
+}
+
+.rm-view[data-light='dusk'] {
+  background: linear-gradient(#15122f, #4a2a5a 60%, #8a4048);
+}
+
+/* Stars, at night and as it gets dark: single cells, so they stay pixels. */
+.rm-view[data-light='night']::before,
+.rm-view[data-light='dusk']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  color: #f7f4ea;
+  box-shadow:
+    8vw 14vh, 22vw 7vh, 37vw 19vh, 55vw 9vh, 71vw 16vh, 88vw 6vh, 94vw 24vh, 14vw 30vh,
+    46vw 27vh, 63vw 33vh, 80vw 30vh, 30vw 38vh, 5vw 45vh, 92vw 44vh;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.rm-game:has(.rm-view) {
+  --shade: #05060f;
+}
+
+.rm-view:active {
+  cursor: grabbing;
+}
+
+.rm-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.rm-origin {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.rm-origin > *,
+.rm-wall > *,
+.rm-floor > *,
+.rm-deck > *,
+.rm-cork > * {
+  position: absolute;
+}
+
+.rm-wall,
+.rm-floor,
+.rm-deck,
+.rm-slab {
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+
+.rm-paint {
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.rm-wall {
+  box-shadow: inset 0 0 0 1px var(--ink);
+  overflow: visible;
+}
+
+.rm-wall > .rm-paint {
+  box-shadow: inset 0 -5px 0 rgb(11 13 28 / 0.55);
+}
+
+.rm-wall--side > .rm-paint {
+  filter: brightness(0.8);
+}
+
+.rm-floor {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.rm-grid {
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgb(11 13 28 / 0.16) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(rgb(11 13 28 / 0.16) 1px, transparent 1px) 0 0 / 16px 16px;
+  pointer-events: none;
+}
+
+.rm-slab {
+  background: var(--ink);
+}
+
+.rm-slab--left {
+  background: #3a2a4a;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.rm-slab--right {
+  background: #241a33;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.rm-deck {
+  background: repeating-linear-gradient(90deg, #e89a14 0 7px, #a85a2e 7px 8px);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.rm-slab--deck.rm-slab--left {
+  background: #a85a2e;
+}
+
+.rm-slab--deck.rm-slab--right {
+  background: #6b3a1e;
+}
+
+.rm-post {
+  background: #6b3a1e;
+  box-shadow: inset 0 0 0 0.5px var(--ink);
+}
+
+.rm-fixed {
+  z-index: 1;
+}
+
+.rm-window {
+  width: 100%;
+  height: 100%;
+}
+
+.rm-fall {
+  animation: rm-fall 2.4s steps(4) infinite;
+}
+
+@keyframes rm-fall {
+  to {
+    transform: translateY(4px);
+  }
+}
+
+
+.rm-cork {
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(#8f4a24 18%, transparent 20%) 0 0 / 4px 4px,
+    #c98a4b;
+  box-shadow: inset 0 0 0 2px #6b3a1e;
+  cursor: pointer;
+}
+
+.rm-cork:disabled {
+  cursor: default;
+}
+
+.rm-cork[data-open] {
+  outline: 2px dashed var(--paper);
+  outline-offset: -2px;
+  animation: rm-pulse 0.8s steps(2) infinite;
+}
+
+.rm-pin {
+  display: grid;
+}
+
+/* A piece takes presses only where it is painted, so the one behind it can still be reached. */
+.rm-piece,
+.rm-sticker,
+.rm-me {
+  display: grid;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.rm-piece {
+  pointer-events: none;
+  cursor: pointer;
+}
+
+.rm-piece > .ac-pixels {
+  width: 100%;
+  height: 100%;
+}
+
+.rm-piece > .ac-pixels path {
+  pointer-events: auto;
+}
+
+.rm-piece:disabled > .ac-pixels path {
+  pointer-events: none;
+}
+
+.rm-piece[aria-pressed='true'] {
+  filter: drop-shadow(1px 0 0 var(--paper)) drop-shadow(-1px 0 0 var(--paper)) drop-shadow(0 1px 0 var(--paper)) drop-shadow(0 -1px 0 var(--paper));
+}
+
+.rm-piece[data-moving] {
+  opacity: 0.35;
+}
+
+.rm-piece:focus-visible {
+  outline: 1px solid var(--paper);
+}
+
+.rm-sticker {
+  place-items: center;
+  background: var(--ink);
+  border-radius: 3px;
+  transform: scaleX(-1) rotate(-6deg);
+  cursor: pointer;
+}
+
+.rm-sticker:nth-of-type(even) {
+  transform: scaleX(-1) rotate(5deg);
+}
+
+.rm-sticker--more {
+  color: var(--paper);
+}
+
+.rm-sticker[aria-pressed='true'] {
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+
+.rm-sticker:disabled {
+  cursor: default;
+}
+
+.rm-me {
+  align-content: end;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.rm-me-head {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  padding: 1px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.rm-me-body {
+  width: 10px;
+  height: 8px;
+  margin-top: -1px;
+}
+
+/* A tile: nothing to see until it is pressed, lit when the carried piece can go there. */
+.rm-tile {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.rm-tile:hover,
+.rm-tile[data-aimed] {
+  background: rgb(247 244 234 / 0.3);
+  box-shadow: inset 0 0 0 1px var(--paper);
+}
+
+.rm-tile--lit {
+  background: rgb(247 244 234 / 0.34);
+  box-shadow: inset 0 0 0 1px var(--paper);
+  animation: rm-pulse 0.8s steps(2) infinite;
+}
+
+.rm-tile--lit:hover,
+.rm-tile:focus-visible {
+  background: var(--paper);
+  animation: none;
+  outline: none;
+}
+
+@keyframes rm-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* ---- What floats over the room -------------------------------------------------------------------- */
+
+.rm-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) 12px 0;
+  pointer-events: none;
+}
+
+.rm-top > * {
+  pointer-events: auto;
+}
+
+.rm-plate {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin-right: auto;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--shade);
+}
+
+.rm-plate .rm-name {
+  font-size: 1.25rem;
+}
+
+.rm-plate .rm-term {
+  color: var(--room);
+}
+
+.rm-purse {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: var(--sun, #ffd635);
+  color: var(--ink);
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 4px 0 var(--shade);
+}
+
+.rm-round {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--shade);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.rm-round--small {
+  width: 44px;
+  height: 44px;
+}
+
+.rm-round:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--shade);
+}
+
+.rm-round:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.rm-round:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rm-minus {
+  width: 12px;
+  height: 4px;
+  background: currentColor;
+}
+
+.rm-zoom {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  z-index: 4;
+  display: grid;
+  gap: 8px;
+  transform: translateY(-50%);
+}
+
+@media (hover: none) {
+  /* A finger pinches; the two keys are for a mouse. */
+  .rm-zoom {
+    display: none;
+  }
+}
+
+.rm-bottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 0 12px max(16px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.rm-bottom > * {
+  pointer-events: auto;
+  max-width: 560px;
+}
+
+.rm-bottom > .rm-line {
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--shade);
+}
+
+.rm-dock {
+  display: flex;
+  gap: 8px;
+}
+
+.rm-dock-key {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 64px;
+  /* Room at the sides for the count that sits on the key's corner. */
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rm-dock-key .rm-round {
+  width: 56px;
+  height: 56px;
+}
+
+.rm-dock-key:hover .rm-round {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--shade);
+}
+
+.rm-dock-key:active .rm-round {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.rm-dock-key[data-first] .rm-round {
+  animation: rm-hop 0.9s steps(2) infinite;
+}
+
+.rm-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+/* The sheet: an ink counter that comes up over the floor. */
+.rm-sheet {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-height: 56vh;
+  padding: 12px 16px 16px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 6px 6px 0 var(--shade);
+  overflow-y: auto;
+  touch-action: pan-y;
+  animation: rm-rise 140ms ease-out;
+}
+
+@keyframes rm-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-sheet,
+  .rm-tile--lit,
+  .rm-cork[data-open],
+  .rm-dock-key[data-first] .rm-round,
+  .rm-fall {
+    animation: none;
+  }
+}
+
+.rm-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rm-sheet .rm-round {
+  background: var(--deck-2);
+  box-shadow: 0 4px 0 #000;
+}
+
+.rm-sheet .rm-key {
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 4px 0 #000;
+}
+
+.rm-sheet .rm-key--quiet {
+  background: transparent;
+  color: var(--paper);
+  box-shadow: none;
+}
+
+.rm-sheet .rm-key--bad {
+  background: var(--bad);
+  color: var(--ink);
+}
+
+.rm-sheet .rm-small {
+  color: var(--dim);
+  opacity: 1;
+}
+
+.rm-shelf {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.rm-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rm-pins {
+  display: grid;
+  gap: 8px;
+}
+
+.rm-pinned {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.rm-pinned .rm-card-art {
+  background: var(--deck-2);
+}
+
+.rm-pinned strong,
+.rm-pinned .rm-small {
+  display: block;
+}
+
+.rm-name {
+  min-width: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.75rem, 7vw, 2.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.rm-name[data-long] {
+  font-size: clamp(1.25rem, 5.4vw, 2rem);
+}
+
+.rm-term {
+  flex: none;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.875rem;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.rm-line {
+  min-height: 24px;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.rm-tray {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--ink);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rm-slot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--deck-2);
+  cursor: pointer;
+  box-shadow: 0 4px 0 #000;
+  transition: transform 80ms ease-out;
+}
+
+.rm-slot:hover {
+  transform: translateY(-2px);
+}
+
+.rm-slot:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.rm-slot:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rm-slot[aria-pressed='true'] {
+  background: var(--paper);
+}
+
+.rm-slot:focus-visible {
+  outline-color: var(--paper);
+}
+
+.rm-slot > * {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.rm-slot[data-kind='wallpaper'] > * {
+  border-radius: 50%;
+}
+
+.rm-tray[data-first] .rm-slot {
+  animation: rm-hop 0.9s steps(2) infinite;
+}
+
+@keyframes rm-hop {
+  to {
+    transform: translateY(-4px);
+  }
+}
+
+/* The picked piece: its picture, where it came from, and what the owner can do with it. */
+.rm-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  width: 100%;
+}
+
+.rm-card-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ink);
+}
+
+.rm-card-art > .ac-pixels {
+  width: 100%;
+  height: 100%;
+}
+
+.rm-card-keys {
+  display: flex;
+  gap: 8px;
+}
+
+/* Keys: chunky, with a hard shadow that presses down. */
+.rm-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--shade);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.rm-key:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--shade);
+}
+
+.rm-key:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.rm-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.rm-key--quiet {
+  border: 2px solid currentColor;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.rm-key--quiet:hover,
+.rm-key--quiet:active {
+  box-shadow: none;
+}
+
+.rm-key--bad {
+  background: var(--bad);
+  color: var(--ink);
+}
+
+
+/* The picked piece floats on its own ink card. */
+.rm-bottom > .rm-card {
+  width: auto;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--shade);
+}
+
+.rm-bottom > .rm-card .rm-card-art {
+  background: var(--deck-2);
+}
+
+.rm-bottom > .rm-card .rm-key {
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 4px 0 #000;
+}
+
+.rm-bottom > .rm-card .rm-key--quiet {
+  background: transparent;
+  color: var(--paper);
+  box-shadow: none;
+}
+
+.rm-bottom > .rm-key--quiet {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+  box-shadow: 0 4px 0 var(--shade);
+}
+
+/* Stamps: marks pressed into ink squares. */
+.rm-ink {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.rm-stamp {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--shade);
+  transition: transform 80ms ease-out;
+}
+
+.rm-stamp:hover {
+  transform: translateY(-2px);
+}
+
+.rm-stamp:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.rm-stamp:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---- A door, shut, and the wait before a room opens ------------------------------------------------ */
+
+.rm-shut {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 72px 24px 24px;
+  text-align: center;
+}
+
+.rm-wait {
+  width: min(72vw, 320px);
+  aspect-ratio: 2 / 1;
+  background: var(--shade);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  animation: rm-pulse 0.8s steps(2) infinite alternate;
+}
+
+.rm-door {
+  display: grid;
+  place-items: end center;
+  width: 160px;
+  height: 200px;
+  padding: 12px 12px 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--ink);
+  box-shadow: 8px 8px 0 var(--night);
+}
+
+.rm-door-leaf {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px 8px 0 0;
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow:
+    inset 8px 8px 0 rgb(255 255 255 / 0.25),
+    inset -8px 0 0 rgb(11 13 28 / 0.2);
+}
+
+.rm-door-plate {
+  display: grid;
+  place-items: center;
+  min-width: 64px;
+  min-height: 64px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  line-height: 1;
+}
+
+.rm-door-knob {
+  position: absolute;
+  right: 16px;
+  top: 56%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.rm-label {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rm-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rm-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--deck);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rm-choice[aria-pressed='true'] {
+  border-color: var(--room);
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.rm-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rm-loan {
+  position: relative;
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--deck-2);
+  overflow: hidden;
+}
+
+.rm-loan-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--room);
+}
+
+.rm-loan-n {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 700;
+  mix-blend-mode: difference;
+}
+
+.rm-visitors {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+
+.rm-visitor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  color: var(--paper);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rm-visitor .rm-small {
+  margin-left: auto;
+}
+
+
+.rm-sheet .rm-tray {
+  padding: 4px 0 8px;
+  background: none;
+  touch-action: pan-x;
+}
+
+.rm-purse .ac-tix > svg {
+  color: var(--ink);
+}

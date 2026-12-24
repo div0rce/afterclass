@@ -83,7 +83,7 @@ free becomes paid-only for anyone.
 ## 5. The webhook
 
 `POST /api/v1/plus/webhook`, in a plugin of its own so its body arrives as the exact bytes Stripe signed
-(up to 1 MiB; the rest of the API caps bodies at 16 KiB).
+(up to 1 MiB; the rest of the API caps bodies at 16 KiB, except the staff route that takes daily prompt drafts, also 1 MiB).
 
 1. **Signature.** `Stripe-Signature` is `t=<unix seconds>,v1=<hex>[,v1=…][,v0=…]`. The expected
    signature is HMAC-SHA256 of `"<t>.<raw body>"` keyed by `STRIPE_WEBHOOK_SECRET`; any `v1` entry

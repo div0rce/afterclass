@@ -123,6 +123,27 @@ export function dailyCard(): ReactElement {
   );
 }
 
+/** The Hunt's street: four plinths, three found (each pin in a colour of its own) and one still out there. */
+const HUNT_PINS: ReadonlyArray<string | null> = ['#ffd635', '#ff4d8f', '#f7f4ea', null];
+const HUNT = '#19c2a0';
+const HUNT_SHADE = '#0d6e5c';
+
+/** The Hunt's link preview: its name over a street of plinths, on its own green. */
+export function huntCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: HUNT, position: 'relative' }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 452, width: 1200, height: 14, opacity: 0.25, backgroundImage: `repeating-linear-gradient(90deg, ${INK} 0 64px, transparent 64px 112px)` }} />
+      {HUNT_PINS.map((color, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'absolute', left: 64 + i * 278, top: 300, width: 228, height: 228, borderRadius: 40, background: INK, boxShadow: `18px 18px 0 ${HUNT_SHADE}` }}>
+          <div style={{ display: 'flex', width: 96, height: 96, borderRadius: 16, transform: 'rotate(45deg)', background: color ?? '#2b2f4a' }} />
+        </div>
+      ))}
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 40, fontSize: 168, lineHeight: 1, letterSpacing: -6, color: INK }}>THE HUNT</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', right: 56, top: 232, padding: '12px 22px 16px', borderRadius: 14, fontSize: 32, lineHeight: 1, color: '#fff', background: INK }}>AFTERCLASS</div>
+    </div>
+  );
+}
+
 /** The reel on the feed's card: three cards mid-swipe, each lit in the color of a game, standing on its ink counter. */
 const REEL: ReadonlyArray<{ readonly left: number; readonly top: number; readonly turn: number; readonly color: string }> = [
   { left: 560, top: 150, turn: -7, color: '#ff9d4d' },

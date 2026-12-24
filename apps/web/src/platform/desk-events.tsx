@@ -153,7 +153,7 @@ function EventForm({
         <span>Who enters</span>
         <select className="ac-input" value={f.entryKind} onChange={(e) => set({ entryKind: e.target.value as platform.EventEntryKind })}>
           <option value="solo">Players, one by one</option>
-          <option value="guild">Guilds, as teams</option>
+          <option value="guild">Crews, as teams</option>
         </select>
       </label>
       <label className="ac-field">
@@ -382,7 +382,7 @@ function Run({ event, games, reload }: { readonly event: Detail; readonly games:
           {STATE_LABEL[event.state]}
         </span>
         <span className="ac-dim">
-          {event.entries.toLocaleString('en-US')} in{event.capacity ? ` of ${event.capacity.toLocaleString('en-US')}` : ''} · {event.format === 'bracket' ? 'Bracket' : 'Leaderboard'} · {event.entryKind === 'guild' ? 'Guilds' : 'Solo'}
+          {event.entries.toLocaleString('en-US')} in{event.capacity ? ` of ${event.capacity.toLocaleString('en-US')}` : ''} · {event.format === 'bracket' ? 'Bracket' : 'Leaderboard'} · {event.entryKind === 'guild' ? 'Crews' : 'Solo'}
         </span>
         <div className="ac-actions">
           {event.state === 'draft' ? null : (
@@ -545,7 +545,7 @@ function AccessCodes({ event }: { readonly event: Detail }): ReactElement {
           }}
         >
           <label className="ac-field">
-            <span>Lets in (people or guilds)</span>
+            <span>Lets in (people or crews)</span>
             <input className="ac-input" type="number" inputMode="numeric" min={1} max={5000} value={uses} onChange={(e) => setUses(e.target.value)} required />
           </label>
           <label className="ac-field">

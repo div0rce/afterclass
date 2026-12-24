@@ -89,19 +89,28 @@ export function Sponsored({ card }: { readonly card: feed.SponsoredCard }): Reac
     if (!el) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let sent = false;
-    const watch = new IntersectionObserver((entries) => {
+    let half = false;
+    // A second on screen in a page the reader can see: a hidden tab stops the count, and coming back starts it again.
+    const count = (): void => {
       clearTimeout(timer);
-      // The threshold only says when to be told; the ratio says whether half the card is on screen.
-      if (sent || !entries.some((e) => e.isIntersecting && e.intersectionRatio >= 0.5)) return;
+      if (sent || !half || document.visibilityState !== 'visible') return;
       timer = setTimeout(() => {
         sent = true;
         seen(card.id);
         watch.disconnect();
+        document.removeEventListener('visibilitychange', count);
       }, 1000);
+    };
+    const watch = new IntersectionObserver((entries) => {
+      // The threshold only says when to be told; the ratio says whether half the card is on screen.
+      half = entries.some((e) => e.isIntersecting && e.intersectionRatio >= 0.5);
+      count();
     }, { threshold: 0.5 });
     watch.observe(el);
+    document.addEventListener('visibilitychange', count);
     return () => {
       watch.disconnect();
+      document.removeEventListener('visibilitychange', count);
       clearTimeout(timer);
     };
   }, [card.id]);

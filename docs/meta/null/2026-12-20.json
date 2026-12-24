@@ -1294,7 +1294,7 @@
       "id": "drops",
       "kind": "feature",
       "decision": "test",
-      "because": "The spring plan's launch codes: a sticker at a shop or a club table gives a dated item once per account, which is the first thing a new student does off the phone and the first thing a shop can host. Nothing is live until an admin makes a code, so it costs nothing until then; the first weeks read claims per drop and new visitors per sticker against the hit bar on Feb 15.",
+      "because": "The spring plan's launch codes: a sticker at a shop or a club table gives a dated item once per account, which is the first thing a new student does off the phone and the first thing a shop can host. Nothing is live until an admin makes a code, so it costs nothing until then; the first weeks read claims per drop and new visitors per sticker against the hit bar on Feb 15. Tags, seasons and The Hunt (M29, M30) ride the same claim page and the same one-claim rule: a tag is live only once staff make it and write it, and The Hunt only in a week staff stage, so both cost nothing until then.",
       "evidence": [
         {
           "file": "docs/DROPS.md",
@@ -1305,15 +1305,24 @@
         },
         {
           "file": "apps/api/src/platform/drops-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-drops-tags.integration.test.ts"
         }
       ],
       "covers": {
         "surfaces": [
           "drop",
-          "desk.drops"
+          "desk.drops",
+          "drops",
+          "hunt"
         ],
         "modules": [
           "makeDropsRoutes"
+        ],
+        "metadata": [
+          "(platform)/hunt/opengraph-image.tsx",
+          "(platform)/hunt/twitter-image.tsx"
         ]
       },
       "deployed": null
@@ -1425,6 +1434,34 @@
         ],
         "modules": [
           "makeBarRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "room",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The spring plan's third surface (M27): the thing a player keeps. Every other feature gives items, and until now an item had nowhere to stand; the room gives drops, the shop and the calendar a place to show. It costs five small tables and one branch in the ledger (a loan is paid from play). The first weeks read room/placed and room/visited against the hit bar on Feb 15.",
+      "evidence": [
+        {
+          "file": "docs/ROOM.md",
+          "has": "A room is not a place"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-room.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/room-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "room",
+          "room.visit"
+        ],
+        "modules": [
+          "makeRoomRoutes"
         ]
       },
       "deployed": null

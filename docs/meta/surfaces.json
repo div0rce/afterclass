@@ -272,7 +272,27 @@
       "events": [
         "page_view"
       ],
-      "note": "The page a drop's printed code opens: the item, the real claim count, one claim per account, and a sponsor's labelled offer (docs/DROPS.md)."
+      "note": "The page a drop's printed code, tag or rotating code opens: the item, the real claim count, one claim per account, the rare colour with its odds, the season's set, and a sponsor's labelled offer (docs/DROPS.md)."
+    },
+    {
+      "id": "drops",
+      "kind": "page",
+      "route": "/drops",
+      "file": "apps/web/src/app/(platform)/drops/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus's season of drops: each spot's item, found or still to find, and the bonus for the set (docs/DROPS.md §9)."
+    },
+    {
+      "id": "hunt",
+      "kind": "page",
+      "route": "/hunt",
+      "file": "apps/web/src/app/(platform)/hunt/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The Hunt, a weekly game: one week of tags to find, crews by finds, and the stored Friday result (docs/DROPS.md §11)."
     },
     {
       "id": "daily",
@@ -303,6 +323,26 @@
         "page_view"
       ],
       "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, ending at \"You're caught up\" (docs/FEED.md)."
+    },
+    {
+      "id": "room",
+      "kind": "page",
+      "route": "/room",
+      "file": "apps/web/src/app/(platform)/room/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
+    },
+    {
+      "id": "room.visit",
+      "kind": "page",
+      "route": "/room/[handle]",
+      "file": "apps/web/src/app/(platform)/room/[handle]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Another player's room, when its owner lets you in: the room, its stamps and one stamp of your own; a shut door otherwise (docs/ROOM.md §7, §8)."
     },
     {
       "id": "rps",
