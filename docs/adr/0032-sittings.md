@@ -37,7 +37,7 @@ Two limits shape the answer. Production Postgres is on one spinning disk, so a r
 
 ## 5. Affected Docs / Contracts
 
-New `@quad/core` module `platform/sittings` (`DID_ROUTES`, `advanceSitting`, `sittingsReport`, `StaffSittingsResponse`). New table `sittings` (migration `20270128090000_sittings`, additive) and repository `sittings`. New routes `POST /api/v1/views/left` and `GET /api/v1/staff/sittings`. `SurfaceView` reports time in front. Staff desk room Visits. `ANALYTICS.md` §13.9, `PRIVACY.md` and `/privacy`, `API.md`, `DATABASE.md`.
+New `@quad/core` module `platform/sittings` (`DID_ROUTES`, `advanceSitting`, `sittingsReport`, `StaffSittingsResponse`). New table `sittings` (migration `20270129090000_sittings`, additive) and repository `sittings`. New routes `POST /api/v1/views/left` and `GET /api/v1/staff/sittings`. `SurfaceView` reports time in front. Staff desk room Visits. `ANALYTICS.md` §13.9, `PRIVACY.md` and `/privacy`, `API.md`, `DATABASE.md`.
 
 ## 6. When to Revisit
 
