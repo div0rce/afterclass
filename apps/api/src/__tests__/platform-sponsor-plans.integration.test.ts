@@ -1,5 +1,5 @@
 // A shop's plan (docs/SPONSORS.md §14), through the real app and database: opened by staff, paid on
-// Stripe's page, the code on only while Stripe says the period is paid, a pause for the quiet months,
+// Stripe's page, the code on only while Stripe says the period is paid, a pause staff set for a shop that asks,
 // cancelling, and the shop's own address as the only key to its page.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { feed, platform } from '@quad/core';
@@ -48,6 +48,7 @@ const desk = (p: Player) => call<platform.StaffSponsorsResponse>(world, p, 'GET'
 const tokenOf = (url: string): string => url.split('/partners/plan/')[1] ?? '';
 const view = (token: string) => call<platform.ShopPlanResponse>(world, null, 'GET', `/api/v1/partners/plan/${token}`);
 const act = (token: string, what: string, payload: Record<string, unknown> = {}) => call<platform.ShopPlanResponse & { url?: string }>(world, null, 'POST', `/api/v1/partners/plan/${token}/${what}`, payload);
+const pauseBy = (p: Player, planId: string, payload: Record<string, unknown>) => call<platform.StaffPlan>(world, p, 'POST', `/api/v1/staff/sponsor-plans/${planId}/pause`, payload);
 const catchUp = (p: Player) => call<feed.FeedResponse>(world, p, 'GET', '/api/v1/feed');
 
 async function shop(name: string): Promise<string> {
@@ -242,13 +243,18 @@ describe('the code follows payment', () => {
     expect(await stateOf(placementId)).toBe('live');
   });
 
-  it('SPONSOR-PLAN-7: a monthly plan pauses for 1 to 4 months: the paid month runs out, nothing is charged, and it comes back', async () => {
+  it('SPONSOR-PLAN-7: an admin pauses a monthly plan for 1 to 4 months, never the shop: the paid month runs out, nothing is charged, and it comes back', async () => {
     const { sponsorId, planId, token } = await running(10);
     const placementId = await card(sponsorId);
-    expect((await act(token, 'pause', { months: 0 })).status).toBe(422);
-    expect((await act(token, 'pause', { months: 5 })).status).toBe(422);
-    const paused = await act(token, 'pause', { months: 3 });
+    // The shop's own address has no pause.
+    expect((await act(token, 'pause', { months: 3 })).status).toBe(404);
+    expect((await pauseBy(ana, planId, { months: 3, reason: 'Closed for the summer.' })).status).toBe(403);
+    expect((await pauseBy(dean, planId, { months: 3 })).status).toBe(422);
+    expect((await pauseBy(dean, planId, { months: 0, reason: 'Closed for the summer.' })).status).toBe(422);
+    expect((await pauseBy(dean, planId, { months: 5, reason: 'Closed for the summer.' })).status).toBe(422);
+    const paused = await pauseBy(dean, planId, { months: 3, reason: 'Closed for the summer.' });
     expect(paused.status, paused.raw).toBe(200);
+    expect(await prisma.staffAction.count({ where: { action: 'sponsor.plan.pause', targetId: planId } })).toBe(1);
     expect(paused.body.pausedUntil).not.toBeNull();
     expect(paused.body.live).toBe(true);
     world.clock.now = at(11).getTime();
@@ -270,10 +276,10 @@ describe('the code follows payment', () => {
   });
 
   it('SPONSOR-PLAN-8: a yearly plan does not pause', async () => {
-    const { token } = await running(365, 'year');
+    const { planId, token } = await running(365, 'year');
     const seen = await view(token);
-    expect(seen.body).toMatchObject({ interval: 'year', pauseMonthsMax: 0, amountCents: 39900 });
-    expect((await act(token, 'pause', { months: 2 })).status).toBe(409);
+    expect(seen.body).toMatchObject({ interval: 'year', amountCents: 39900 });
+    expect((await pauseBy(dean, planId, { months: 2, reason: 'Asked.' })).status).toBe(409);
   });
 
   it('SPONSOR-PLAN-9: cancelling keeps what was paid for, can be taken back, and ends the code when the period does', async () => {
@@ -327,7 +333,7 @@ describe('the code follows payment', () => {
     const token = tokenOf(again.body.manageUrl);
     stripe.planSub(SUB, { planId: first.body.plan.id, interval: 'month', currentPeriodEnd: at(30) });
     expect(await subEvent('customer.subscription.created', first.body.plan.id)).toBe(200);
-    expect((await view(token)).body).toMatchObject({ interval: 'month', live: true, amountCents: 4900, pauseMonthsMax: 4 });
+    expect((await view(token)).body).toMatchObject({ interval: 'month', live: true, amountCents: 4900 });
   });
 
   it('SPONSOR-PLAN-16: two subscriptions paid at the same moment for one plan: one is bound, the other is not', async () => {
@@ -373,7 +379,7 @@ describe('the code follows payment', () => {
   });
 
   it('SPONSOR-PLAN-18: a change is stored as Stripe has the plan after it, not as the call answered', async () => {
-    const { planId, token } = await running(30);
+    const { planId } = await running(30);
     // The pause is answered, and before it is stored Stripe ends the subscription.
     const pause = stripe.pauseSubscription.bind(stripe);
     stripe.pauseSubscription = async (id, until) => {
@@ -381,7 +387,7 @@ describe('the code follows payment', () => {
       stripe.planSub(SUB, { planId, status: 'canceled', pausedUntil: null });
       return answered;
     };
-    const res = await act(token, 'pause', { months: 2 });
+    const res = await pauseBy(dean, planId, { months: 2, reason: 'Asked.' });
     expect(res.status, res.raw).toBe(200);
     expect(res.body).toMatchObject({ status: 'ended', pausedUntil: null });
   });

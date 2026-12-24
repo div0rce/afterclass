@@ -118,7 +118,7 @@ function LiveOffers(): ReactElement {
 }
 
 /** How a plan is paid and ended, said next to its price. */
-export const PLAN_FINE = 'Paid by card on Stripe. A plan renews at the price shown until you cancel. You cancel, pause or change your card from your own link, without writing to us.';
+export const PLAN_FINE = 'Paid by card on Stripe. A plan renews at the price shown until you cancel. You cancel or change your card from your own link, without writing to us.';
 
 const SAMPLE: platform.SlotLine = { kind: 'sponsor', id: 'sample', sponsor: 'Your business', text: 'Your line, up to 140 characters.', href: '#how' };
 

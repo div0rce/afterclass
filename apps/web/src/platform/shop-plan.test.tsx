@@ -6,17 +6,18 @@ import { ShopPlan, planFace, planLine, planPrice } from './shop-plan';
 const base: platform.ShopPlanResponse = {
   shop: 'Griddle House', interval: 'month', status: 'active', live: true, amountCents: 4900, currency: 'usd',
   periodEnd: '2027-03-12T15:00:00.000Z', liveUntil: '2027-03-12T15:00:00.000Z', cancelAtPeriodEnd: false, pausedUntil: null,
-  terms: platform.PLAN_TERMS.month, pauseMonthsMax: 4,
+  terms: platform.PLAN_TERMS.month,
 };
 const page = (over: Partial<platform.ShopPlanResponse>, justPaid = false): string =>
   renderToStaticMarkup(<ShopPlan plan={{ ...base, ...over }} token={'t'.repeat(43)} justPaid={justPaid} onChange={() => undefined} />);
 
 describe("a shop's plan page", () => {
-  it('says on, the renewal date and the price, with pause, cancel and the card one tap away', () => {
+  it('says on, the renewal date and the price, with cancel and the card one tap away, and no pause', () => {
     const html = page({});
     expect(html).toContain('Your code is on');
     expect(html).toContain('Renews Mar 12, 2027 at $49 a month.');
-    for (const key of ['Pause for the quiet months', 'Cancel', 'Card and receipts']) expect(html).toContain(key);
+    for (const key of ['Cancel', 'Card and receipts']) expect(html).toContain(key);
+    expect(html).not.toContain('Pause');
     for (const line of platform.PLAN_TERMS.month) expect(html).toContain(line.replace(/'/g, '&#x27;'));
   });
 
@@ -55,7 +56,7 @@ describe("a shop's plan page", () => {
   });
 
   it('gives a yearly plan no pause, and shows no price it was not given', () => {
-    const html = page({ interval: 'year', amountCents: 39900, pauseMonthsMax: 0, terms: platform.PLAN_TERMS.year });
+    const html = page({ interval: 'year', amountCents: 39900, terms: platform.PLAN_TERMS.year });
     expect(html).toContain('$399 a year');
     expect(html).not.toContain('Pause');
     expect(planPrice({ ...base, amountCents: null })).toBe('');

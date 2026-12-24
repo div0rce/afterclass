@@ -682,6 +682,13 @@ export function sponsors(db: Db) {
     });
   }
 
+  /** A staff member paused a shop's plan or started it again: on the staff record, with why. */
+  async function notePlan(input: { id: string; action: 'pause' | 'resume'; byUserId: string; actorTenantId: string; label: string; reason: string; until: Date | null }): Promise<void> {
+    await db.$transaction(async (tx) => {
+      await audit(tx, { tenantId: input.actorTenantId, actorId: input.byUserId, action: `sponsor.plan.${input.action}`, targetType: 'sponsor_plan', targetId: input.id, details: { label: input.label, reason: input.reason, ...(input.until ? { until: input.until.toISOString() } : {}) } });
+    });
+  }
+
   /**
    * Store a shop's subscription as Stripe has it now. `fetch` reads it from Stripe inside the lock, so
    * a late or repeated event cannot roll the plan back, and `event` (a signed webhook event) is
@@ -750,7 +757,7 @@ export function sponsors(db: Db) {
   }
 
   return {
-    openPlan, getPlan, planByHash, listPlans, relinkPlan, syncPlan, isPlanSubscription,
+    openPlan, getPlan, planByHash, listPlans, relinkPlan, notePlan, syncPlan, isPlanSubscription,
     createSponsor, listSponsors, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly,
     served, serve, seen, purgeShows, setCustomer, customerOf, createInvoice, getInvoice, listInvoices, invoiceAtStripe, invoiceSent, syncInvoice, voidInvoice,
   };

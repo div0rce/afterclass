@@ -236,7 +236,7 @@ export interface StaffSponsorsResponse {
 
 // ---- A shop's plan (docs/SPONSORS.md §14) ----
 
-/** A shop pays by the month, and can pause or stop for the quiet months, or by the year. */
+/** A shop pays by the month, and stops when it likes, or by the year. */
 export const PLAN_INTERVALS = ['month', 'year'] as const;
 export type PlanInterval = (typeof PLAN_INTERVALS)[number];
 export const isPlanInterval = (v: unknown): v is PlanInterval => typeof v === 'string' && (PLAN_INTERVALS as readonly string[]).includes(v);
@@ -257,7 +257,7 @@ export function planStatusOf(stripe: string): PlanStatus | null {
  * takes about an hour to charge a renewal, and retries a failed card over the next days.
  */
 export const PLAN_GRACE_DAYS = 3;
-/** A monthly plan can be paused for one to four months: a summer. */
+/** Staff can pause a monthly plan for one to four months, for a shop that asks. The shop's page does not offer it. */
 export const PLAN_PAUSE_MONTHS_MAX = 4;
 
 /** The part of a plan that decides whether the shop's code is on. */
@@ -307,8 +307,7 @@ export function pauseEnds(now: Date, months: unknown): Date | null {
 export const PLAN_TERMS: Readonly<Record<PlanInterval, readonly string[]>> = {
   month: [
     'Renews every month at the price shown until you cancel.',
-    'Cancel or pause on this page at any time. Your code stays on until the month you paid for ends.',
-    'A paused month is not charged, and your code is off while it is paused.',
+    'Cancel on this page at any time. Your code stays on until the month you paid for ends.',
   ],
   year: [
     'Renews every year at the price shown until you cancel.',
@@ -370,8 +369,6 @@ export interface ShopPlanResponse {
   readonly cancelAtPeriodEnd: boolean;
   readonly pausedUntil: string | null;
   readonly terms: readonly string[];
-  /** The most months it can be paused for; 0 when it cannot (a yearly plan). */
-  readonly pauseMonthsMax: number;
 }
 
 /** POST /api/v1/partners/plan/:token/pay and …/portal: a Stripe page to go to. */
@@ -535,7 +532,7 @@ export const SHOP_OFFERS = {
       'Your discount, shown to students in the feed and on your item\'s page, labelled Sponsored.',
       'Each student gets their own code that works once, so you can count who came in.',
       'Your true views, visits and codes used, every month.',
-      'By the month: pause the quiet months and pay nothing for them. By the year: one price that already leaves them out.',
+      'By the month, or by the year at a lower price for the twelve.',
       'Cancel from your own link at any time. Your code stays on through what you paid for.',
     ],
   },

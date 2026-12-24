@@ -6,12 +6,14 @@
 //   POST /api/v1/staff/sponsor-plans             admins open a plan for a shop: a payment link and the
 //                                                shop's own manage address, each shown once.
 //   POST /api/v1/staff/sponsor-plans/:id/link    a new manage address (the old one stops working).
+//   POST /api/v1/staff/sponsor-plans/:id/pause   { months, reason } an admin stops charging a monthly plan for
+//                                                1 to 4 months, for a shop that asked. Not offered on the shop's page.
+//   POST /api/v1/staff/sponsor-plans/:id/resume  { reason } an admin starts it again.
 //   POST /api/v1/staff/sponsor-plans/:id/end     the operator ends a plan now, at Stripe.
 //   GET  /api/v1/partners/plan/:token            the shop's own view of its plan.
 //   POST /api/v1/partners/plan/:token/pay        a fresh Stripe payment page, while nothing is paid.
 //   POST /api/v1/partners/plan/:token/portal     Stripe's page for the card and receipts.
-//   POST /api/v1/partners/plan/:token/pause      { months } stop charging for 1 to 4 months (monthly only).
-//   POST /api/v1/partners/plan/:token/resume     start charging again.
+//   POST /api/v1/partners/plan/:token/resume     start charging again, when staff paused it.
 //   POST /api/v1/partners/plan/:token/cancel     end when the paid period ends (now, if the renewal failed).
 //   POST /api/v1/partners/plan/:token/keep       take a cancellation back before it ends.
 //
@@ -49,7 +51,7 @@ const shopView = (p: PlanRow, now: Date): contracts.ShopPlanResponse => ({
   shop: p.sponsor.name, interval: p.interval, status: p.status, live: contracts.planLive(p, now),
   amountCents: p.amountCents, currency: p.currency, periodEnd: p.periodEnd?.toISOString() ?? null, liveUntil: p.liveUntil?.toISOString() ?? null,
   cancelAtPeriodEnd: p.cancelAtPeriodEnd, pausedUntil: p.pausedUntil?.toISOString() ?? null,
-  terms: contracts.PLAN_TERMS[p.interval], pauseMonthsMax: p.interval === 'month' ? contracts.PLAN_PAUSE_MONTHS_MAX : 0,
+  terms: contracts.PLAN_TERMS[p.interval],
 });
 
 let priced: { at: number; of: Payments; prices: contracts.PlanPricesResponse } | null = null;
@@ -149,7 +151,7 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
   };
 
   /** One change at Stripe, then the plan stored as Stripe then has it. */
-  const change = async (request: FastifyRequest, reply: FastifyReply, plan: PlanRow, call: (subscriptionId: string) => Promise<StripeSubscription | null>): Promise<FastifyReply> => {
+  const change = async (request: FastifyRequest, reply: FastifyReply, plan: PlanRow, call: (subscriptionId: string) => Promise<StripeSubscription | null>, done?: (after: PlanRow, now: Date) => Promise<unknown>): Promise<FastifyReply> => {
     const subscriptionId = plan.stripeSubscriptionId;
     if (!platform.payments || !subscriptionId) return fail(reply, request, 409, 'CONFLICT', 'This plan has not started.');
     const now = platform.now();
@@ -162,9 +164,9 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       platform.warn('sponsor plans: Stripe did not take a change', err);
       return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Nothing changed; try again.');
     }
-    const after = await repo.sponsors.getPlan(plan.id);
+    const after = (await repo.sponsors.getPlan(plan.id)) ?? plan;
     noStore(reply);
-    return reply.send(shopView(after ?? plan, now));
+    return reply.send(done ? await done(after, now) : shopView(after, now));
   };
 
   return async (app) => {
@@ -239,6 +241,39 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ plan: planView(plan, handle, now), payUrl: null, manageUrl: manageUrl(request, token) } satisfies contracts.PlanLinkResponse);
     });
 
+    // A pause is not on the shop's page. A shop that asks for one writes to us, and an admin at its campus sets it here.
+    const staffPlan = async (request: FastifyRequest, reply: FastifyReply): Promise<{ plan: PlanRow; account: { userId: string; tenantId: string }; reason: string } | null> => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return null;
+      const reason = cleanText(body(request)['reason'], 300);
+      if (!reason) { fail(reply, request, 422, 'VALIDATION_ERROR', 'Say why: { reason }.'); return null; }
+      const plan = await repo.sponsors.getPlan(param(request, 'id'));
+      if (!plan || (account.role !== 'operator' && plan.tenantId !== account.tenantId)) { fail(reply, request, 404, 'NOT_FOUND', 'No plan by that id.'); return null; }
+      return { plan, account, reason };
+    };
+    const staffDone = (account: { userId: string; tenantId: string }, action: 'pause' | 'resume', reason: string) => async (after: PlanRow, now: Date): Promise<contracts.StaffPlan> => {
+      await repo.sponsors.notePlan({ id: after.id, action, byUserId: account.userId, actorTenantId: account.tenantId, label: after.sponsor.name, reason, until: after.pausedUntil });
+      return planView(after, (await repo.accounts.cards([after.createdByUserId])).get(after.createdByUserId)?.handle ?? 'former staff', now);
+    };
+
+    app.post('/api/v1/staff/sponsor-plans/:id/pause', act, async (request, reply) => {
+      const found = await staffPlan(request, reply);
+      if (!found) return reply;
+      const { plan, account, reason } = found;
+      if (plan.interval !== 'month') return fail(reply, request, 409, 'CONFLICT', 'A yearly plan does not pause: its price already leaves the quiet months out.');
+      if (plan.status !== 'active' || plan.cancelAtPeriodEnd) return fail(reply, request, 409, 'CONFLICT', 'Only a running plan can be paused.');
+      const until = contracts.pauseEnds(platform.now(), body(request)['months']);
+      if (!until) return fail(reply, request, 422, 'VALIDATION_ERROR', `Pause for 1 to ${contracts.PLAN_PAUSE_MONTHS_MAX} months: { months }.`);
+      return change(request, reply, plan, (id) => (platform.payments as Payments).stripe.pauseSubscription(id, until), staffDone(account, 'pause', reason));
+    });
+
+    app.post('/api/v1/staff/sponsor-plans/:id/resume', act, async (request, reply) => {
+      const found = await staffPlan(request, reply);
+      if (!found) return reply;
+      if (!found.plan.pausedUntil) return fail(reply, request, 409, 'CONFLICT', 'This plan is not paused.');
+      return change(request, reply, found.plan, (id) => (platform.payments as Payments).stripe.resumeSubscription(id), staffDone(found.account, 'resume', found.reason));
+    });
+
     app.post('/api/v1/staff/sponsor-plans/:id/end', act, async (request, reply) => {
       const account = requireStaff(request, reply, 'admin');
       if (!account) return reply;
@@ -299,17 +334,6 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
         if (!(err instanceof StripeError)) throw err;
         return fail(reply, request, 502, 'INTERNAL', 'Stripe did not answer. Try again.');
       }
-    });
-
-    app.post('/api/v1/partners/plan/:token/pause', shopAct, async (request, reply) => {
-      const found = await shopPlan(request, reply);
-      if (!found) return reply;
-      const { plan } = found;
-      if (plan.interval !== 'month') return fail(reply, request, 409, 'CONFLICT', 'A yearly plan does not pause: its price already leaves the quiet months out.');
-      if (plan.status !== 'active' || plan.cancelAtPeriodEnd) return fail(reply, request, 409, 'CONFLICT', 'Only a running plan can be paused.');
-      const until = contracts.pauseEnds(platform.now(), body(request)['months']);
-      if (!until) return fail(reply, request, 422, 'VALIDATION_ERROR', `Pause for 1 to ${contracts.PLAN_PAUSE_MONTHS_MAX} months: { months }.`);
-      return change(request, reply, plan, (id) => (platform.payments as Payments).stripe.pauseSubscription(id, until));
     });
 
     app.post('/api/v1/partners/plan/:token/resume', shopAct, async (request, reply) => {

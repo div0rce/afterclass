@@ -2,7 +2,7 @@
 
 // apps/web — a shop's own page for its plan (docs/SPONSORS.md §14). The address is the key: there is
 // no account. One stage says whether the code is on, until when and what it renews at; under it sit
-// the one thing to do next, then pause, cancel and the card. Every state and every date comes from the
+// the one thing to do next, then cancel and the card. Every state and every date comes from the
 // API, which stores them only as Stripe has them. Coming back from Stripe's page marks nothing.
 import './shop-plan.css';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -59,11 +59,11 @@ type Go = platform.PlanGoResponse;
 export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: platform.ShopPlanResponse; readonly token: string; readonly justPaid: boolean; readonly onChange: (next: platform.ShopPlanResponse | null) => void }): ReactElement {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const [asking, setAsking] = useState<'pause' | 'cancel' | null>(null);
+  const [asking, setAsking] = useState<'cancel' | null>(null);
   const face = planFace(plan);
   const base = `/api/v1/partners/plan/${encodeURIComponent(token)}`;
 
-  const change = async (what: 'pause' | 'resume' | 'cancel' | 'keep', body: Record<string, unknown> = {}): Promise<void> => {
+  const change = async (what: 'resume' | 'cancel' | 'keep', body: Record<string, unknown> = {}): Promise<void> => {
     setBusy(true);
     setNote('');
     const res = await api<platform.ShopPlanResponse>('POST', `${base}/${what}`, body);
@@ -123,27 +123,6 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
 
       {running ? (
         <section className="spl-desk" aria-label="Manage your plan">
-          {face === 'on' && plan.pauseMonthsMax > 0 ? (
-            asking === 'pause' ? (
-              <div className="spl-ask">
-                <p>Pause for how many months? You pay nothing for them, and your code is off once this month ends.</p>
-                <div className="spl-months">
-                  {Array.from({ length: plan.pauseMonthsMax }, (_, i) => i + 1).map((n) => (
-                    <button key={n} type="button" className="ac-btn" disabled={busy} onClick={() => void change('pause', { months: n })}>
-                      {n}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="spl-quiet" onClick={() => setAsking(null)}>
-                  Never mind
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="ac-btn ac-btn--wide" disabled={busy} onClick={() => setAsking('pause')}>
-                Pause for the quiet months
-              </button>
-            )
-          ) : null}
           {face !== 'ending' ? (
             asking === 'cancel' ? (
               <div className="spl-ask">

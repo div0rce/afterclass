@@ -443,12 +443,12 @@ function PlanLinks({ made }: { readonly made: platform.PlanLinkResponse }): Reac
       <button type="button" className="ac-btn ac-btn--small" onClick={() => copy('manage', made.manageUrl)}>
         {copied === 'manage' ? 'Copied' : 'Copy the shop\'s own link'}
       </button>
-      <p className="ac-dim ac-small">The shop&apos;s own link is where it pays, pauses, cancels and changes its card. Anyone with it can do those things.</p>
+      <p className="ac-dim ac-small">The shop&apos;s own link is where it pays, cancels and changes its card. Anyone with it can do those things.</p>
     </div>
   );
 }
 
-function Plans({ data, onChange, end }: { readonly data: platform.StaffSponsorsResponse; readonly onChange: () => void; readonly end: (p: platform.StaffPlan) => void }): ReactElement {
+function Plans({ data, onChange, end, pause }: { readonly data: platform.StaffSponsorsResponse; readonly onChange: () => void; readonly end: (p: platform.StaffPlan) => void; readonly pause: (p: platform.StaffPlan, months: number) => void }): ReactElement {
   const { plans, planSales: sales, sponsors, operator } = data;
   const [f, setF] = useState({ sponsorId: '', interval: (sales.prices.month ? 'month' : 'year') as platform.PlanInterval, email: '' });
   const [made, setMade] = useState<platform.PlanLinkResponse | null>(null);
@@ -485,6 +485,23 @@ function Plans({ data, onChange, end }: { readonly data: platform.StaffSponsorsR
               <button type="button" className="ac-btn ac-btn--small" disabled={busy} onClick={() => send(`/api/v1/staff/sponsor-plans/${seg(p.id)}/link`, {})}>
                 New link for the shop
               </button>
+              {p.pausedUntil && p.status !== 'ended' ? (
+                <button type="button" className="ac-btn ac-btn--small" disabled={busy} onClick={() => pause(p, 0)}>
+                  Start charging again
+                </button>
+              ) : p.interval === 'month' && p.status === 'active' && !p.cancelAtPeriodEnd ? (
+                <label className="ac-small">
+                  Shop asked to pause:{' '}
+                  <select className="ac-input" value="" disabled={busy} aria-label={`Pause ${p.sponsor.name}`} onChange={(e) => pause(p, Number(e.target.value))}>
+                    <option value="">months</option>
+                    {Array.from({ length: platform.PLAN_PAUSE_MONTHS_MAX }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               {operator && (p.status === 'active' || p.status === 'past_due') ? (
                 <button type="button" className="ac-btn ac-btn--small ac-btn--bad" disabled={busy} onClick={() => end(p)}>
                   End now
@@ -518,7 +535,7 @@ function Plans({ data, onChange, end }: { readonly data: platform.StaffSponsorsR
           <label className="ac-field">
             <span>Pays</span>
             <select className="ac-input" value={f.interval} onChange={(e) => setF({ ...f, interval: e.target.value as platform.PlanInterval })}>
-              {sales.prices.month ? <option value="month">Monthly, {priceOf('month')} a month (can pause)</option> : null}
+              {sales.prices.month ? <option value="month">Monthly, {priceOf('month')} a month</option> : null}
               {sales.prices.year ? <option value="year">Yearly, {priceOf('year')} a year</option> : null}
             </select>
           </label>
@@ -640,6 +657,16 @@ function SponsorsDesk(): ReactElement {
               <Plans
                 data={data}
                 onChange={list.reload}
+                pause={(p, months) =>
+                  ask({
+                    title: months ? `Pause ${p.sponsor.name} for ${months} month${months === 1 ? '' : 's'}?` : `Start charging ${p.sponsor.name} again?`,
+                    body: months ? 'Only for a shop that asked. Stripe stops charging, the code goes off when the paid month ends, and charging starts again by itself after the pause.' : 'Stripe charges the shop again, and its code is back on once that payment goes through.',
+                    action: months ? 'Pause it' : 'Start again',
+                    tone: 'bad',
+                    reason: 'Why (kept on the staff record)',
+                    run: (why) => act(p.id, 'POST', `/api/v1/staff/sponsor-plans/${seg(p.id)}/${months ? 'pause' : 'resume'}`, months ? { months, reason: why } : { reason: why }, months ? 'Paused.' : 'Started again.'),
+                  })
+                }
                 end={(p) =>
                   ask({
                     title: `End ${p.sponsor.name}'s plan now?`,
