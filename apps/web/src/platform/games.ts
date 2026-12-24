@@ -5,6 +5,7 @@
 //
 // The dates themselves (Week 01, break-aware weekly slots, operator overrides) come from
 // `@quad/config/games`, which the API's release alerts read too.
+import { getGame } from '@quad/config';
 import { withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from '@quad/config/games';
 
 export { dailyGameEnabled, dailyPromptSeconds, launchAt, loadGames, loadWeeks, weekSlots, withStatus, type GameDefinition, type GameRun, type GameStatus, type ScheduledGame, type WeekSlot } from '@quad/config/games';
@@ -20,7 +21,7 @@ export interface ComingWeek {
   /** Null until launch is set: the week is then named by its number. */
   readonly startsAt: string | null;
   /** The game that runs; null for a re-run week whose game has not been named. */
-  readonly game: ScheduledGame | null;
+  readonly game: Pick<ScheduledGame, 'id' | 'name' | 'tagline'> | null;
   readonly rerun: boolean;
 }
 
@@ -59,7 +60,7 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
     // A pinned date can move a week past the one after it: the soonest opening comes first.
     .sort((a, b) => (a.startsAt === null || b.startsAt === null ? a.week - b.week : Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.week - b.week))
     .slice(0, WEEKS_AHEAD)
-    .map((w): ComingWeek => ({ week: w.week, startsAt: w.startsAt, game: w.gameId ? byId.get(w.gameId) ?? null : null, rerun: w.rerun }));
+    .map((w): ComingWeek => ({ week: w.week, startsAt: w.startsAt, game: w.gameId ? byId.get(w.gameId) ?? getGame(w.gameId) ?? null : null, rerun: w.rerun }));
   const past = scheduled
     .filter((g) => g.id !== shown?.id && (g.status === 'ended' || g.status === 'archived'))
     .sort((a, b) => lastEnd(b) - lastEnd(a));

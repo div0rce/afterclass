@@ -20,8 +20,7 @@ describe('loadGames', () => {
       ['quad', 1, '2026-12-01T22:00:00.000Z', '2026-12-05T05:00:00.000Z'],
       ['rps', 2, '2026-12-07T05:00:00.000Z', '2026-12-12T05:00:00.000Z'],
       ['bracket', 3, '2026-12-14T05:00:00.000Z', '2026-12-19T05:00:00.000Z'],
-      // Week 4 (Dec 21) is the re-run week. Dec 28 to Jan 18 are winter break: skipped, and the lineup waits.
-      ['hunt', 5, '2027-01-25T05:00:00.000Z', '2027-01-30T05:00:00.000Z'],
+      // The Hunt is staged: staff open it, so it has no release date of its own (its planned week is on the schedule).
     ]);
   });
 
@@ -65,7 +64,7 @@ describe('loadGames', () => {
     const rps = loadGames({ ...env, AFTERCLASS_GAMES_FILE: file }).find((g) => g.id === 'rps')!;
     expect(rps.runs.map((r) => [r.week, r.releaseAt])).toEqual([[2, '2026-12-07T05:00:00.000Z'], [4, '2026-12-21T05:00:00.000Z']]);
     // The schedule entry is not a game: the registry is as long as it was.
-    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: file })).toHaveLength(4);
+    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: file })).toHaveLength(3);
   });
 
   it('enables only Quad by default', () => {
@@ -116,7 +115,7 @@ describe('loadGames', () => {
   });
 
   it('ignores an unreadable games file', () => {
-    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: '/nonexistent/games.json' })).toHaveLength(4);
+    expect(loadGames({ ...env, AFTERCLASS_GAMES_FILE: '/nonexistent/games.json' })).toHaveLength(3);
   });
 
   it('does not offer a game that no active campus lists', () => {

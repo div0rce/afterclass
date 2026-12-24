@@ -158,7 +158,8 @@ export function loadWeeks(env: Env = process.env): readonly WeekSlot[] {
   const week1 = launchAt(env);
   const named = scheduleOverrides(env);
   const pins = readOverrides(env);
-  const seeded = new Map(WEEKLY_GAMES.map((g) => [g.week, g.id]));
+  // A staged game sits in the week it is planned for; a weekly game's own week wins over it.
+  const seeded = new Map([...GAMES.flatMap((g): [number, string][] => (g.plannedWeek ? [[g.plannedWeek, g.id]] : [])), ...WEEKLY_GAMES.map((g): [number, string] => [g.week, g.id])]);
   const last = Math.max(0, ...seeded.keys(), ...RERUN_WEEKS, ...named.keys());
   const slots = week1 === null ? [] : weekSlots(week1, last);
   const weeks: WeekSlot[] = [];

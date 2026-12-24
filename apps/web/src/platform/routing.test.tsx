@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getGame } from '@quad/config';
 import { isPlatformHost } from './host';
 import { COVERS } from './covers';
 import { lineup, loadGames, loadWeeks, type GameDefinition, type WeekSlot } from './games';
@@ -114,7 +115,9 @@ describe('Landing', () => {
   it('shows the weeks ahead with their covers and the day each opens, the re-run week included', () => {
     const html = render(WEEK1 + 3600_000);
     for (const g of games) expect(COVERS[g.id]).toBeDefined();
-    for (const id of ['rps', 'bracket', 'hunt']) expect(html).toContain(escaped(games.find((g) => g.id === id)!.tagline));
+    for (const id of ['rps', 'bracket']) expect(html).toContain(escaped(games.find((g) => g.id === id)!.tagline));
+    // The Hunt is staged, so it is not in the weekly lineup: its registry entry names it in its planned week.
+    expect(html).toContain(escaped(getGame('hunt')!.tagline));
     // Quad is the hero on its own canvas; RPS, the bracket, the re-run week and the hunt are ahead.
     expect(html.match(/class="ac-art"/g)).toHaveLength(4);
     for (const date of ['Dec 7', 'Dec 14', 'Dec 21', 'Jan 25']) expect(html).toContain(`>${date}</time>`);

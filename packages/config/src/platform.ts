@@ -44,6 +44,11 @@ export interface GameSeed {
    * it has no release slot of its own either.
    */
   readonly cadence?: 'weekly' | 'daily' | 'staged';
+  /**
+   * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
+   * week; the game still opens only when staff open it, and it never becomes the current game.
+   */
+  readonly plannedWeek?: number;
   /** When players are asked to come at once, in campus time. */
   readonly liveWindows?: readonly platform.LiveWindowRule[];
 }
@@ -58,12 +63,10 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'rps', slug: 'rps', name: 'RPS', tagline: 'Rock. Paper. Scissors. One winner.', week: 2, path: '/rps' },
   // The campus bracket: 32 things from campus, voted down to one, a round a day.
   { id: 'bracket', slug: 'bracket', name: 'THE BRACKET', tagline: 'Thirty-two go in. You vote one out.', week: 3, path: '/bracket' },
-  // The Hunt: a week of drops to find around town (docs/DROPS.md). Its page comes with the NFC drops.
-  { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Five days. Find them all.', week: 5, path: '/hunt' },
   // The daily game (docs/DAILY.md). Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'daily', slug: 'daily', name: 'CAMPUS RARITY', tagline: 'Say what nobody else will.', week: 0, cadence: 'daily', path: '/daily' },
   // The Hunt (docs/DROPS.md §11): a Monday-to-Friday week of tags to find. Its week is the one staff open it for.
-  { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', path: '/hunt' },
+  { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', plannedWeek: 5, path: '/hunt' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */
