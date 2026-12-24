@@ -89,6 +89,25 @@ describe('RedisVerificationStore codes', () => {
     expect(await verifications.tryCode(h, '123456')).toBeNull();
   });
 
+  it('lets the right code win when it arrives among wrong ones, as long as it gets a try', async () => {
+    for (let round = 0; round < 25; round++) {
+      const h = handle();
+      await verifications.createCode(h, '123456', `tok-${round}`, 60);
+      // Four wrong and the right one, all at once: five tries, so the right one always has one.
+      const tries = ['000001', '000002', '123456', '000003', '000004'].map((c) => verifications.tryCode(h, c));
+      expect((await Promise.all(tries)).filter((r) => r !== null)).toEqual([`tok-${round}`]);
+      expect(await redis.exists(`quad:verifycode:${h}`, `quad:verifycode:${h}:left`)).toBe(0);
+    }
+  });
+
+  it('fails closed on a record it cannot read', async () => {
+    const h = handle();
+    await redis.set(`quad:verifycode:${h}`, 'not json', 'EX', 60);
+    await redis.set(`quad:verifycode:${h}:left`, '5', 'EX', 60);
+    expect(await verifications.tryCode(h, '123456')).toBeNull();
+    expect(await redis.exists(`quad:verifycode:${h}`, `quad:verifycode:${h}:left`)).toBe(0);
+  });
+
   it('leaves nothing behind for a handle that never had a code', async () => {
     const h = handle();
     expect(await verifications.tryCode(h, '123456')).toBeNull();

@@ -293,7 +293,7 @@ The following are **audit-logged** (`DC4`, append-only, atomic with effect, `BE-
 
 - **Verification request** rate-limited per email/IP/tenant; **confirm attempts** throttled.
 - **Tokens** are single-use and time-limited; reuse/expiry rejected.
-- **The typed code** (§6 step 4) is six digits behind a 128-bit handle only the asking browser holds, with five tries per request counted atomically in the store; the per-IP budget on the verify endpoints applies on top. A guesser without the handle has nothing to guess against; one with it has five chances in a million.
+- **The typed code** (§6 step 4) is six digits behind a 128-bit handle only the asking browser holds, with five tries per request; spending a try, checking the code and deleting it are one Redis script, so tries sent at once cannot share one and a right code cannot lose a race; the per-IP budget on the verify endpoints applies on top. A guesser without the handle has nothing to guess against; one with it has five chances in a million.
 - **Session/connection** limits per identity/IP feed abuse detection (`SECURITY.md`, `P-ABUSE-*`).
 - Auth endpoints return `429 RATE_LIMITED` on breach (`API.md` §8).
 

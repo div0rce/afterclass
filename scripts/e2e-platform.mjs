@@ -414,6 +414,10 @@ try {
     await typedPage.getByRole('button', { name: 'Email me a sign-in link' }).click();
     await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
     const digits = await fromLog(asked, /\) code (\d{6})/g);
+    // A reload (the app coming back from Mail) keeps the code field, without the address.
+    await typedPage.reload();
+    await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
+    check('a reload keeps the code field and forgets the address', !(await text(typedPage.locator('.ac-card'))).includes(`cd${run}@rutgers.edu`));
     await typedPage.getByLabel('Six-digit code from the email').fill(`${digits.slice(0, 3)} ${digits.slice(3)}`);
     await typedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await typedPage.waitForURL(/\/start/);

@@ -113,6 +113,28 @@ export class InMemoryVerificationStore implements VerificationStore {
 const KEY_PREFIX = 'quad:verify:';
 const CODE_PREFIX = 'quad:verifycode:';
 
+// KEYS[1] the code record, KEYS[2] its tries left; ARGV[1] the digest of what was typed. Returns the
+// token for the right code, false otherwise. No count means no code (never made, expired, used up), and
+// the DECR must not leave a key behind. The digests are of hashed values, so comparing them here tells
+// a guesser nothing about the code.
+const TRY_CODE = `
+local left = redis.call('DECR', KEYS[2])
+local raw = redis.call('GET', KEYS[1])
+if left < 0 or not raw then
+  redis.call('DEL', KEYS[1], KEYS[2])
+  return false
+end
+local ok, entry = pcall(cjson.decode, raw)
+if ok and type(entry) == 'table' and type(entry.t) == 'string' and entry.d == ARGV[1] then
+  redis.call('DEL', KEYS[1], KEYS[2])
+  return entry.t
+end
+if left == 0 or not ok then
+  redis.call('DEL', KEYS[1], KEYS[2])
+end
+return false
+`;
+
 function parsePendingVerification(raw: string): PendingVerification | null {
   try {
     const value = JSON.parse(raw) as unknown;
@@ -162,22 +184,9 @@ export class RedisVerificationStore implements VerificationStore {
 
   async tryCode(handle: string, code: string): Promise<string | null> {
     const key = CODE_PREFIX + handle;
-    // The count is spent first and atomically, so guesses sent at once cannot share one attempt.
-    const left = await this.#redis.decr(`${key}:left`);
-    if (left < 0) {
-      // No count means no code (never made, expired, or used up); the DECR must not leave a key behind.
-      await this.#redis.del(key, `${key}:left`);
-      return null;
-    }
-    const raw = await this.#redis.get(key);
-    let entry: { d?: unknown; t?: unknown } | null = null;
-    try {
-      entry = raw === null ? null : (JSON.parse(raw) as { d?: unknown; t?: unknown });
-    } catch {
-      entry = null;
-    }
-    const right = entry !== null && typeof entry.d === 'string' && typeof entry.t === 'string' && sameDigest(entry.d, codeDigest(handle, code));
-    if (right || left === 0 || entry === null) await this.#redis.del(key, `${key}:left`);
-    return right ? (entry as { t: string }).t : null;
+    // One script, so spending a try, checking the code and removing it cannot be interleaved: guesses
+    // sent at once share five tries, and a right code that got its try is never beaten to the delete.
+    const token = await this.#redis.eval(TRY_CODE, 2, key, `${key}:left`, codeDigest(handle, code));
+    return typeof token === 'string' ? token : null;
   }
 }

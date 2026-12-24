@@ -2,12 +2,37 @@
 
 // apps/web — the front door. One university email, one emailed link (or the code beside it, typed
 // here), and you are signed in to every Afterclass game. No password exists to steal or forget.
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import type { platform } from '@quad/core';
-import { afterSignIn, cleanCode, codeMessage, confirmMessage, isLikelyEmail, requestMessage, retainSignInToken } from '@/auth/auth-client';
+import { afterSignIn, cleanCode, codeMessage, confirmMessage, isLikelyEmail, PENDING_KEY, pendingSince, requestMessage, retainSignInToken } from '@/auth/auth-client';
 import { api } from './api';
 import { usePlayer } from './player';
 import { Notice, Room } from './ui';
+
+const PENDING_EVENT = 'signin:pending';
+
+function watchPending(changed: () => void): () => void {
+  window.addEventListener(PENDING_EVENT, changed);
+  return () => window.removeEventListener(PENDING_EVENT, changed);
+}
+
+function readPending(): boolean {
+  try {
+    return pendingSince(window.sessionStorage.getItem(PENDING_KEY), Date.now());
+  } catch {
+    return false; // no storage (private mode): the field simply is not restored
+  }
+}
+
+function remember(on: boolean): void {
+  try {
+    if (on) window.sessionStorage.setItem(PENDING_KEY, String(Date.now()));
+    else window.sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Nothing to do: the code still works in this page.
+  }
+  window.dispatchEvent(new Event(PENDING_EVENT));
+}
 
 export function SignIn({ next, placeholder = 'you@school.edu', children }: { readonly next: string; readonly placeholder?: string; readonly children?: ReactNode }): ReactElement {
   const { player } = usePlayer();
@@ -16,6 +41,8 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [code, setCode] = useState('');
+  // A mail is on its way from this tab, though the page may no longer know the address (it was reloaded).
+  const pending = useSyncExternalStore(watchPending, readPending, () => false);
 
   // Already signed in (here or in another tab): carry on to where they were headed.
   useEffect(() => {
@@ -36,6 +63,7 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
     if (res.status === 202) {
       setSentTo(address);
       setCode('');
+      remember(true);
     } else setProblem(requestMessage(res.status));
   }
 
@@ -51,6 +79,7 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
     setProblem('');
     const res = await api<platform.ConfirmSignInResponse>('POST', '/api/v1/auth/verify/code', { code: digits });
     if (res.ok && res.data) {
+      remember(false);
       window.location.replace(afterSignIn(res.data, next));
       return;
     }
@@ -58,14 +87,16 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
     setProblem(codeMessage(res.status));
   }
 
+  const sent = sentTo !== '' || pending;
+
   return (
-    <Room room="account" title={sentTo ? 'Check your email' : 'Sign in'} icon={sentTo ? 'mail' : 'person'} lede="One account for every Afterclass game.">
+    <Room room="account" title={sent ? 'Check your email' : 'Sign in'} icon={sent ? 'mail' : 'person'} lede="One account for every Afterclass game.">
       <div className="ac-door">
         <div className="ac-card">
-          {sentTo ? (
+          {sent ? (
             <>
               <p>
-                We sent a link and a code to <strong>{sentTo}</strong>. Open the link, or type the code here. Both work once and expire in
+                We sent a link and a code to {sentTo ? <strong>{sentTo}</strong> : 'your email'}. Open the link, or type the code here. Both work once and expire in
                 a few minutes.
               </p>
               <form className="ac-form" onSubmit={(e) => void enter(e)} noValidate>
@@ -90,15 +121,18 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
                 </button>
               </form>
               <div className="ac-actions">
-                <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void send()}>
-                  {busy ? 'Sending…' : 'Send it again'}
-                </button>
+                {sentTo ? (
+                  <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void send()}>
+                    {busy ? 'Sending…' : 'Send it again'}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="ac-link"
                   onClick={() => {
                     setSentTo('');
                     setProblem('');
+                    remember(false);
                   }}
                 >
                   Use a different email
