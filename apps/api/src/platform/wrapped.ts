@@ -18,6 +18,12 @@ function campusName(tenantId: string): string {
   return campus ? universityName(campus) : '';
 }
 
+/** The term whose Wrapped is open at this campus at `now`, read from the calendar alone: no row is counted. Null before it opens. */
+export function wrappedOpen(tenantId: string, now: Date): Pick<rules.WrappedTerm, 'code' | 'title' | 'opensOn'> | null {
+  const at = rules.wrappedAt(campusCalendar(tenantId), now.getTime(), WRAPPED_SINCE[tenantId]);
+  return at.state === 'open' ? { code: at.term.code, title: at.term.title, opensOn: at.term.opensOn } : null;
+}
+
 /** One player's Wrapped at `now`. Cards only once it is open. */
 export async function wrappedFor(platform: Platform, account: { readonly userId: string; readonly tenantId: string }, now: Date): Promise<rules.WrappedResponse> {
   const campus = campusName(account.tenantId);

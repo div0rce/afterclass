@@ -5,8 +5,9 @@
 // other card; the words are worked out here from the stored numbers and nothing else.
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
+import { wrapped } from '@quad/core';
 import type { feed, platform } from '@quad/core';
-import { AddedScene, DropScene, EventScene, HuntScene, NoteScene, ResultScene, RoomWeekScene, SharedScene, StampedScene, TerritoryScene } from './feed-art';
+import { AddedScene, BracketScene, DropScene, EventScene, HuntScene, NoteScene, ResultScene, RoomWeekScene, SharedScene, StampedScene, TerritoryScene, WrappedScene } from './feed-art';
 import { Card } from './feed-card';
 import { GuildEmblem } from './social';
 
@@ -55,6 +56,21 @@ export function stampedSub(card: Pick<feed.StampedCard, 'people' | 'count'>): st
 }
 
 /** "@ana has the room of the week" / "Your room is the room of the week". */
+/** "Brower Commons won the bracket". The winner is the entry as staff wrote it. */
+export const bracketLine = (card: Pick<feed.BracketCard, 'winner'>): string => `${card.winner} won the bracket`;
+
+/** "1,204 votes from 310 players": the stored counts, never rounded. */
+export function bracketSub(card: Pick<feed.BracketCard, 'votes' | 'voters'>): string {
+  const n = (v: number): string => v.toLocaleString('en-US');
+  return `${n(card.votes)} ${card.votes === 1 ? 'vote' : 'votes'} from ${n(card.voters)} ${card.voters === 1 ? 'player' : 'players'}`;
+}
+
+/** "Your Spring 2027 Wrapped is here". */
+export const wrappedLine = (card: Pick<feed.WrappedOpenCard, 'term'>): string => `Your ${card.term} Wrapped is here`;
+
+/** The first card's own sentence, as the page words it: "41 days you showed up". */
+export const wrappedSub = (card: Pick<feed.WrappedOpenCard, 'first'>): string => `${wrapped.cardNumber(card.first.n)} ${wrapped.cardLine(card.first.kind, card.first.n)}`;
+
 export function roomWeekLine(card: Pick<feed.RoomWeekCard, 'owner' | 'mine'>): string {
   return card.mine ? 'Your room is the room of the week' : `@${card.owner.handle} has the room of the week`;
 }
@@ -216,6 +232,28 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
         {sub ? <p className="fd-sub">{sub}</p> : null}
         <Link className="fd-key" href="/room">
           See your wall
+        </Link>
+      </Card>
+    );
+  }
+  if (card.kind === 'bracket') {
+    return (
+      <Card room="bracket" kind="bracket" scene={<BracketScene />}>
+        <h2 className="fd-line">{bracketLine(card)}</h2>
+        <p className="fd-sub">{bracketSub(card)}</p>
+        <Link className="fd-key" href={campus ? `/bracket?campus=${encodeURIComponent(campus)}` : '/bracket'}>
+          See the bracket
+        </Link>
+      </Card>
+    );
+  }
+  if (card.kind === 'wrapped') {
+    return (
+      <Card room="wrapped" kind="wrapped" scene={<WrappedScene n={wrapped.cardNumber(card.first.n)} />}>
+        <h2 className="fd-line">{wrappedLine(card)}</h2>
+        <p className="fd-sub">{wrappedSub(card)}</p>
+        <Link className="fd-key" href="/wrapped">
+          Open it
         </Link>
       </Card>
     );

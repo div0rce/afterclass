@@ -636,6 +636,63 @@ export function HuntScene({ finds }: { readonly finds: number }): ReactElement {
   );
 }
 
+/** A bracket that finished: the last four lines of the tree running into one cup, the campus behind it. The winner's name is the line under the scene. */
+export function BracketScene(): ReactElement {
+  const arms = [-1, 1] as const;
+  return (
+    <Board>
+      {crowd(246, 28)}
+      <g transform="translate(200 330)">
+        {arms.map((side) => (
+          <g key={side} transform={`scale(${side} 1)`} fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M-176 -70H-132V-10H-176M-176 30H-132V90H-176M-132 -40H-96V60H-132M-96 10H-64" />
+            {[-70, -10, 30, 90].map((y) => (
+              <rect key={y} x="-190" y={y - 9} width="30" height="18" rx="6" fill={PAPER} strokeWidth="4" />
+            ))}
+          </g>
+        ))}
+        <g className="fd-a-bob">
+          <path d="M-34 -52H34V-8C34 18 18 34 0 34C-18 34 -34 18 -34 -8Z" transform="translate(7 7)" fill={INK} />
+          <path d="M-34 -30H-54C-54 -4 -44 8 -30 10M34 -30H54C54 -4 44 8 30 10" fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" />
+          <path d="M-34 -52H34V-8C34 18 18 34 0 34C-18 34 -34 18 -34 -8Z" fill="#ffd635" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+          <path d="M0 34V56M-26 60H26" stroke={INK} strokeWidth="8" strokeLinecap="round" />
+          <path d="M0 -36L6 -22L21 -21L9 -11L13 4L0 -4L-13 4L-9 -11L-21 -21L-6 -22Z" fill={PAPER} stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
+        </g>
+      </g>
+    </Board>
+  );
+}
+
+/** Semester Wrapped has opened: the reader's cards fanned out, the first one in front with its number on it. */
+export function WrappedScene({ n }: { readonly n: string }): ReactElement {
+  const back = [[-64, 6, -14, '#19c2a0'], [64, 6, 14, '#ff5c5c']] as const;
+  const bits = [[-150, -70, '#ffd635'], [-120, 40, '#ff5c5c'], [146, -84, '#19c2a0'], [128, 30, '#ffd635'], [-30, -118, '#ff5c5c'], [52, -112, PAPER]] as const;
+  return (
+    <Board>
+      {crowd(246, 28)}
+      <g transform="translate(200 326)">
+        {bits.map(([x, y, fill], i) => (
+          <rect key={i} x={x} y={y} width="14" height="14" rx="3" fill={fill} stroke={INK} strokeWidth="3" transform={`rotate(${i * 31} ${x + 7} ${y + 7})`} className={i % 2 ? 'fd-a-bob' : undefined} />
+        ))}
+        {back.map(([x, y, turn, fill]) => (
+          <g key={x} transform={`translate(${x} ${y}) rotate(${turn})`}>
+            <rect x="-58" y="-82" width="116" height="164" rx="14" fill={fill} stroke={INK} strokeWidth="4" />
+          </g>
+        ))}
+        <g transform="rotate(-3)" className="fd-a-say">
+          <rect x={-66 + 8} y={-94 + 8} width="132" height="188" rx="16" fill={INK} />
+          <rect x="-66" y="-94" width="132" height="188" rx="16" fill={PAPER} stroke={INK} strokeWidth="4" />
+          <path d="M0 -76L5 -64L18 -63L8 -55L11 -42L0 -49L-11 -42L-8 -55L-18 -63L-5 -64Z" fill="#ffd635" stroke={INK} strokeWidth="3" strokeLinejoin="round" />
+          <text className="fd-art-num" x="0" y="30" textAnchor="middle" fontSize={n.length > 5 ? 30 : n.length > 3 ? 40 : 58} fill={INK}>
+            {n}
+          </text>
+          <path d="M-36 58H36M-22 72H22" stroke={INK} strokeWidth="6" strokeLinecap="round" opacity="0.28" />
+        </g>
+      </g>
+    </Board>
+  );
+}
+
 /** An event coming up: a calendar page with its day, the campus behind it. `month` and `day` are the event's own. */
 export function EventScene({ month, day }: { readonly month: string; readonly day: string }): ReactElement {
   return (

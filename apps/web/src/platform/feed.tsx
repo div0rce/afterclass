@@ -74,6 +74,8 @@ export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: Ro
   result: { room: 'games', href: null },
   hunt: { room: 'hunt', href: '/hunt' },
   roomweek: { room: 'room', href: '/room' },
+  bracket: { room: 'bracket', href: '/bracket' },
+  wrapped: { room: 'wrapped', href: '/wrapped' },
   standing: { room: 'guilds', href: '/guilds' },
   event: { room: 'events', href: '/events' },
   note: { room: 'feed', href: null },

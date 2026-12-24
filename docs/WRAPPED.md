@@ -65,6 +65,10 @@ There is no address that shows one player's Wrapped to another, and no public pa
 - **Share** gives the card's file to the phone's share sheet. The file for the card in view is fetched before the tap, because a browser opens the sheet only for a moment after one. The page is keyed by the signed-in player, so when the account changes the last player's cards go and the new player's are asked for. Where a browser cannot share a file, the file is saved instead and the key says "Saved".
 - Signed out, before it opens, with nothing to show, and when the load fails, the page is one card of the same shape with a drawing, one line and one key.
 
+### 4a. In the feed
+
+The catch-up tells a player once that their Wrapped has opened (`FEED.md` §3a, `wrapped`): the term, the first of their own cards as one small line, and a key to this page. It is the same read as the page, so it shows nothing the page does not, and only to the player it is about. A reader who last caught up on or after the opening day is not told again, and a term they did nothing in is no card.
+
 ## 5. What is measured
 
 - A finished share adds one to the day's `share` counter under the surface `wrapped` (`ANALYTICS.md` §13). A closed share sheet or a saved file is not a share.

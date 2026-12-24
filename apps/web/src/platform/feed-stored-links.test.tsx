@@ -30,3 +30,33 @@ describe('the room of the week card', () => {
     expect(own).not.toContain('href="/room/ana"');
   });
 });
+
+describe('the bracket result card', () => {
+  const done: feed.BracketCard = { id: 'bracket:b1', kind: 'bracket', title: 'Best spot on campus', winner: 'The Yard', votes: 1204, voters: 310 };
+
+  it('names what won, with the stored counts, and opens the bracket', () => {
+    const html = renderToStaticMarkup(<Stored card={done} quadUrl={null} />);
+    expect(html).toContain('The Yard won the bracket');
+    expect(html).toContain('1,204 votes from 310 players');
+    expect(html).toContain('href="/bracket"');
+  });
+
+  it('keeps the campus a visitor is reading', () => {
+    expect(renderToStaticMarkup(<Stored card={done} quadUrl={null} campus="rutgers" />)).toContain('href="/bracket?campus=rutgers"');
+  });
+
+  it('counts one vote from one player in the singular', () => {
+    expect(renderToStaticMarkup(<Stored card={{ ...done, votes: 1, voters: 1 }} quadUrl={null} />)).toContain('1 vote from 1 player');
+  });
+});
+
+describe('the Wrapped card', () => {
+  const open: feed.WrappedOpenCard = { id: 'wrapped:2027SP', kind: 'wrapped', term: 'Spring 2027', first: { kind: 'days', n: 41 } };
+
+  it("says the term, shows the first card's own number and opens Wrapped", () => {
+    const html = renderToStaticMarkup(<Stored card={open} quadUrl={null} />);
+    expect(html).toContain('Your Spring 2027 Wrapped is here');
+    expect(html).toContain('41 days you showed up');
+    expect(html).toContain('href="/wrapped"');
+  });
+});
