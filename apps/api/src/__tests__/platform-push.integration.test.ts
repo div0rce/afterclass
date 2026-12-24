@@ -157,7 +157,7 @@ describe('turning it on', () => {
     // The same browser again is the same row, and "turned on" is counted once.
     expect((await turnOn(ana)).status).toBe(200);
     expect(await prisma.pushSubscription.count()).toBe(1);
-    expect(await counter('push_on')).toBe(1);
+    await vi.waitFor(async () => expect(await counter('push_on')).toBe(1));
   });
 
   it('refuses an address that is not a push service and keys that are not keys', async () => {
@@ -206,7 +206,7 @@ describe('turning it off', () => {
     expect(off.status, off.raw).toBe(200);
     expect(off.body.on).toBe(false);
     expect(await prisma.pushSubscription.count()).toBe(0);
-    expect(await counter('push_off')).toBe(1);
+    await vi.waitFor(async () => expect(await counter('push_off')).toBe(1));
     await settle();
     expect(service.sent).toEqual([]);
     expect(await prisma.pushSend.count()).toBe(0);
@@ -248,7 +248,7 @@ describe('the settle', () => {
     expect(await prisma.pushSend.findMany({ orderBy: { userId: 'asc' }, select: { userId: true, day: true, kind: true } })).toEqual(
       [ana.userId, ben.userId].sort().map((userId) => ({ userId, day: '2027-01-20', kind: 'daily.settled' })),
     );
-    expect(await counter('push_sent')).toBe(2);
+    await vi.waitFor(async () => expect(await counter('push_sent')).toBe(2));
     await world.app.runDaily?.();
     world.clock.now += 3600_000;
     await world.app.runDaily?.();
