@@ -49,6 +49,7 @@ model Tenant {
   feedShows  FeedShow[]
   feedCounts FeedCount[]
   quickPlays   QuickPlay[]
+  sittings     Sitting[]
   rooms        Room[]
   quickMatches QuickMatch[]
   campusBrackets     CampusBracket[]
@@ -136,6 +137,7 @@ model User {
   feedShows         FeedShow[]
   feedMutes         FeedMute[]
   quickPlays        QuickPlay[]
+  sittings          Sitting[]
   rooms             Room[]
   roomStamps        RoomStamp[]
   roomKeptStamps    RoomSnapshotStamp[]
@@ -2577,4 +2579,34 @@ model CampusBracketVote {
   @@index([bracketId, userId])
   @@index([userId])
   @@map("campus_bracket_votes")
+}
+
+// One sitting: a signed-in player's unbroken time on Afterclass, written once it is over
+// (docs/ANALYTICS.md §13.9, ADR-0032). It holds times, counts and fixed ids (pages, and the last thing
+// done), never a path, a handle or anything a browser typed. `userId` is null for an account that
+// said it is under 18: that sitting is counted and belongs to nobody. Deleted 30 days after it began,
+// and with the account.
+model Sitting {
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  userId       String?  @map("user_id")
+  startedAt    DateTime @map("started_at")
+  endedAt      DateTime @map("ended_at")
+  // Time the page was in front, as pages reported it, held to what the clock allows. 0: none reported.
+  activeMs     Int      @default(0) @map("active_ms")
+  views        Int      @default(0)
+  did          Int      @default(0)
+  reached      String[] @default([])
+  didOn        String[] @default([]) @map("did_on")
+  firstSurface String   @map("first_surface")
+  lastSurface  String   @map("last_surface")
+  lastDid      String?  @map("last_did")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, startedAt])
+  @@index([userId, startedAt])
+  @@index([startedAt])
+  @@map("sittings")
 }
