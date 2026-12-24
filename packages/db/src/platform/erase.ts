@@ -144,10 +144,13 @@ export function erasure(db: Db) {
       // Other players' inboxes hold the name as it was written (a friend request, a crew invite):
       // those notices go, so the name is not shown on, or linked from, after someone else takes it.
       // Notices say who they are from (`from`, never sent to a browser), so one written under an
-      // earlier username goes too; ones older than that are matched on the name they hold now.
-      await tx.notification.deleteMany({
-        where: { userId: { not: userId }, OR: [{ data: { path: ['from'], equals: userId } }, ...(row.publicHandle ? [{ data: { path: ['handle'], equals: row.publicHandle } }] : [])] },
-      });
+      // earlier username goes too. One from before notices carried `from` is matched on the name
+      // the account holds now; a notice that names its sender is never matched by name, so a name
+      // someone else used first takes none of their notices with it.
+      await tx.$executeRaw`
+        DELETE FROM notifications
+        WHERE user_id <> ${userId}
+          AND (data->>'from' = ${userId} OR (data->>'from' IS NULL AND ${row.publicHandle}::text IS NOT NULL AND data->>'handle' = ${row.publicHandle}))`;
       await tx.marketListing.updateMany({ where: { sellerId: userId, status: { in: LISTED } }, data: { status: 'cancelled', closedAt: now } });
       await tx.ambassador.updateMany({ where: { userId }, data: { reason: '' } });
       // How often their invite link was opened is counted under the code; the code goes too.

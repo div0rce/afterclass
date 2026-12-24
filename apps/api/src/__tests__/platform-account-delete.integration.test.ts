@@ -45,9 +45,13 @@ describe('DELETE /api/v1/account', () => {
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'ana' })).status).toBe(200);
     await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea' } });
 
+    // Another player's notice that names its sender is not taken by a shared name; an old one with no sender is.
+    await prisma.notification.create({ data: { userId: ben.userId, type: 'friend.request', data: { from: 'someone-else', handle: 'bea' } } });
+    await prisma.notification.create({ data: { userId: ben.userId, type: 'friend.request', data: { handle: 'bea' } } });
     const gone = await call(world, ana, 'DELETE', '/api/v1/account', { confirm: '@Bea' });
     expect(gone.status, gone.raw).toBe(204);
     expect(await prisma.notification.count({ where: named })).toBe(0);
+    expect(await prisma.notification.findMany({ where: { userId: ben.userId, data: { path: ['handle'], equals: 'bea' } }, select: { data: true } })).toEqual([{ data: { from: 'someone-else', handle: 'bea' } }]);
     expect(gone.setCookie.some((c) => c.startsWith('ac_session=;'))).toBe(true);
 
     // Every session of theirs is over, on both hosts.
