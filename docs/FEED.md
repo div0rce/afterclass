@@ -64,6 +64,7 @@ In this order. Each is left out when there is nothing stored to draw it from, an
 |---|---|---|
 | `said` | How the campus split on the settled day's opinion prompt: the prompt, the four most given answers with their real counts and the upvotes each has had since (§7.9), and how many more answers there were. A visitor sees it without the keys | The settled day |
 | `result` | A finished week of Quad: "86 players placed 4,210 pixels", the player who placed the most by handle (left off when §4 keeps them unnamed), and the week's timelapse playing in the card | A canvas archived inside the window, and its stored totals. Once the reader has caught up past the hour it ended, it is not news again |
+| `hunt` | The Hunt's Friday result (`DROPS.md`): "41 players found a spot", then how many found them all and the crew that found the most, with the week's finds counted on the card's map. Told once, in the catch-up that follows the settling; a week in which nobody found a spot is not told. Reading the feed settles a hunt that has ended, as reading the Hunt's own page does | The settled season's stored result (`drop_seasons.result`) |
 | `event` | The next published event that starts within 7 days: its title and time, and "Sign up" while sign-ups are open | `events` |
 | `note` | One line from the campus's staff, with a page of this site to open when the note has one | `feed_notes`, the newest that is showing |
 

@@ -5,6 +5,7 @@
 // a stored event, so every count on it is a count of rows (ADR-0015).
 import type { ItemArt } from '../art/index.js';
 import type { DailySplitRow } from '../daily/index.js';
+import type { HuntResult } from '../drops/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
 import type { StampId } from '../room/index.js';
 import type { SponsoredCard, SponsorMixCard } from './sponsor.js';
@@ -370,6 +371,13 @@ export interface ResultCard {
   readonly at: string;
 }
 
+/** The Friday result of The Hunt (docs/DROPS.md): a settled week of drops, with its stored counts. */
+export interface HuntCard {
+  readonly id: string;
+  readonly kind: 'hunt';
+  readonly result: HuntResult;
+}
+
 /** An event at the campus that starts inside the next week. */
 export interface EventCard {
   readonly id: string;
@@ -432,10 +440,10 @@ export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
 export type YoursCard = SettledCard | AddedCard | TerritoryCard | StampedCard | SharedCard | StandingCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
-export type CampusCard = SaidCard | ResultCard | EventCard | NoteCard;
+export type CampusCard = SaidCard | ResultCard | HuntCard | EventCard | NoteCard;
 export type StoredCard = YoursCard | CampusCard;
 export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'stamped', 'shared', 'standing'];
-export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'event', 'note'];
+export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'event', 'note'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
 export const NEWS_FLOOR = 3;

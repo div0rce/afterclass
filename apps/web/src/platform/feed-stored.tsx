@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
 import type { feed, platform } from '@quad/core';
-import { AddedScene, DropScene, EventScene, NoteScene, ResultScene, SharedScene, StampedScene, TerritoryScene } from './feed-art';
+import { AddedScene, DropScene, EventScene, HuntScene, NoteScene, ResultScene, SharedScene, StampedScene, TerritoryScene } from './feed-art';
 import { Card } from './feed-card';
 import { GuildEmblem } from './social';
 
@@ -52,6 +52,17 @@ export function stampedSub(card: Pick<feed.StampedCard, 'people' | 'count'>): st
   const more = card.count - names.length;
   if (more > 0) return `${names.join(', ')} and ${n(more)} more`;
   return names.length === 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
+}
+
+/** "41 players found a spot". */
+export function huntLine(card: Pick<feed.HuntCard, 'result'>): string {
+  return `${some(card.result.finders, 'player', 'players')} found a spot`;
+}
+
+/** "9 found them all. Night Owls found the most: 31": the rest of the stored result, as the Hunt's own page says it. */
+export function huntSub(card: Pick<feed.HuntCard, 'result'>): string {
+  const { fullSets, topCrew } = card.result;
+  return [fullSets > 0 ? `${n(fullSets)} found them all.` : '', topCrew ? `${topCrew.name} found the most: ${n(topCrew.finds)}` : ''].filter(Boolean).join(' ');
 }
 
 /** "86 players placed 4,210 pixels". */
@@ -232,6 +243,18 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
             See the canvas
           </a>
         ) : null}
+      </Card>
+    );
+  }
+  if (card.kind === 'hunt') {
+    const sub = huntSub(card);
+    return (
+      <Card room="hunt" kind="hunt" word="Hunt" scene={<HuntScene finds={card.result.finds} />}>
+        <h2 className="fd-line">{huntLine(card)}</h2>
+        {sub ? <p className="fd-sub">{sub}</p> : null}
+        <Link className="fd-key" href="/hunt">
+          See The Hunt
+        </Link>
       </Card>
     );
   }

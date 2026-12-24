@@ -70,6 +70,7 @@ export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: Ro
   territory: { room: 'games', href: null },
   stamped: { room: 'room', href: '/room' },
   result: { room: 'games', href: null },
+  hunt: { room: 'hunt', href: '/hunt' },
   standing: { room: 'guilds', href: '/guilds' },
   event: { room: 'events', href: '/events' },
   note: { room: 'feed', href: null },

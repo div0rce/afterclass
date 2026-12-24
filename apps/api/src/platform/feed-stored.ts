@@ -10,6 +10,7 @@ import { feed as rules, room as room_, type daily } from '@quad/core';
 import { campusOffers, colorHexForValue, currentGame, getTenantBySlug, listTenants } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
+import { readResult } from './drops.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
 import { campusZone } from './streaks.js';
@@ -168,6 +169,15 @@ export function storedCards(platform: Platform) {
     return { id: `result:${archive.term}`, kind: 'result', game: 'quad', term: archive.term, placements: stats.totalPlacements, players: stats.participants, top, at: archive.archivedAt.toISOString() };
   }
 
+  /** The Hunt's week, settled inside the window: its stored counts. A week nobody found a spot in is no news. */
+  async function hunt({ tenantId, since, now }: StoredInput): Promise<rules.HuntCard | null> {
+    const season = await repo.drops.huntResult(tenantId, now);
+    const settled = season ? readResult(season) : null;
+    if (!season?.settledAt || !settled || settled.finders === 0) return null;
+    if (season.settledAt.getTime() <= since.getTime() || season.settledAt.getTime() > now.getTime()) return null;
+    return { id: `hunt:${season.id}`, kind: 'hunt', result: settled };
+  }
+
   /** Published events of the campus that start inside a week, the soonest first. */
   async function events({ tenantId, now }: Pick<StoredInput, 'tenantId' | 'now'>): Promise<rules.EventCard[]> {
     return (await repo.events.list(tenantId, false))
@@ -185,7 +195,7 @@ export function storedCards(platform: Platform) {
     return (await repo.feed.openNotes(tenantId, now, rules.NOTES_SHOWN)).map((n) => ({ id: `note:${n.id}`, kind: 'note', line: n.line, href: n.href, at: n.startsAt.toISOString() }));
   }
 
-  return { territory, stamped, shared, standing, result, event, events, notes };
+  return { territory, stamped, shared, standing, result, hunt, event, events, notes };
 }
 
 /** One moment of a canvas as a timelapse frame: a byte for each kept cell, numbered into `palette` as colors are met. */

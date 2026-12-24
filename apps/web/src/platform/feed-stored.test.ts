@@ -1,6 +1,6 @@
 // The stored cards' words (docs/FEED.md §3a): each line is worked out from the card's own numbers.
 import { describe, expect, it } from 'vitest';
-import { archiveHref, dayWord, eventPage, eventWhen, paintFrame, resultLine, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
+import { archiveHref, huntLine, huntSub, dayWord, eventPage, eventWhen, paintFrame, resultLine, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
 import { noteState } from './desk-notes';
 
 const who = (handle: string) => ({ handle });
@@ -41,6 +41,18 @@ describe('stamps on your wall', () => {
     expect(stampedSub({ people: [], count: 2 })).toBe('');
     // One of three may be named: the other two are counted.
     expect(stampedSub({ people: [who('sam')], count: 3 })).toBe('@sam and 2 more');
+  });
+});
+
+describe('The Hunt, settled', () => {
+  const result = (finders: number, fullSets: number, topCrew: { name: string; finds: number } | null) => ({ result: { settledAt: '', finders, finds: 0, fullSets, topCrew: topCrew ? { id: 'g', tag: null, ...topCrew } : null } });
+  it('counts the finders, then the full sets and the crew that found the most', () => {
+    expect(huntLine(result(41, 9, null))).toBe('41 players found a spot');
+    expect(huntLine(result(1, 0, null))).toBe('1 player found a spot');
+    expect(huntSub(result(41, 9, { name: 'Night Owls', finds: 31 }))).toBe('9 found them all. Night Owls found the most: 31');
+    expect(huntSub(result(41, 0, { name: 'Night Owls', finds: 1200 }))).toBe('Night Owls found the most: 1,200');
+    expect(huntSub(result(41, 2, null))).toBe('2 found them all.');
+    expect(huntSub(result(41, 0, null))).toBe('');
   });
 });
 

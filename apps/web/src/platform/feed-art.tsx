@@ -558,6 +558,34 @@ export function ResultScene({ film }: { readonly film: ReactNode }): ReactElemen
   );
 }
 
+/** The Hunt, over: a street map with its spots flagged and the week's finds counted on it, the campus behind. `finds` is the stored count. */
+export function HuntScene({ finds }: { readonly finds: number }): ReactElement {
+  const spots = [[-72, -40], [80, -56], [-66, 54], [70, 50]] as const;
+  return (
+    <Board>
+      {crowd(246, 28)}
+      <g transform="translate(200 324) rotate(-3)">
+        <rect x={-116 + 8} y={-92 + 8} width="232" height="184" rx="16" fill={INK} />
+        <rect x="-116" y="-92" width="232" height="184" rx="16" fill={PAPER} stroke={INK} strokeWidth="4" />
+        <path d="M-116 -12H116M-28 -92V92M36 -92L84 92" stroke={INK} strokeWidth="10" opacity="0.14" />
+        {spots.map(([x, y], i) => (
+          <g key={i} transform={`translate(${x} ${y})`} className={i === 1 ? 'fd-a-bob' : undefined}>
+            <path d="M0 14V-20" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+            <path d="M0 -22H24L16 -12L24 -2H0Z" fill="#19c2a0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+            <ellipse cx="0" cy="15" rx="9" ry="4" fill={INK} />
+          </g>
+        ))}
+        <g transform="translate(0 2) rotate(6)" className="fd-a-say">
+          <rect x="-44" y="-26" width="88" height="52" rx="14" fill="#ffd635" stroke={INK} strokeWidth="4" />
+          <text className="fd-art-num" x="0" y="13" textAnchor="middle" fontSize="36" fill={INK}>
+            {finds > 999 ? '999+' : finds}
+          </text>
+        </g>
+      </g>
+    </Board>
+  );
+}
+
 /** An event coming up: a calendar page with its day, the campus behind it. `month` and `day` are the event's own. */
 export function EventScene({ month, day }: { readonly month: string; readonly day: string }): ReactElement {
   return (

@@ -88,6 +88,40 @@ describe('stamps on the reader\'s wall', () => {
   });
 });
 
+describe('The Hunt, settled', () => {
+  const season = (settledAt: string | null, result: unknown) =>
+    prisma.dropSeason.create({ data: { id: 'hunt_1', tenantId: TENANT_ID, name: 'Easton Hunt', bonusItemId: BONUS, hunt: true, startsAt: new Date(at(-24 * 5)), endsAt: new Date(at(-2)), createdByUserId: admin.userId, ...(settledAt ? { settledAt: new Date(settledAt), result: result as never } : {}) } });
+  const BONUS = 'feed_hunt_bonus';
+  beforeEach(async () => {
+    await prisma.item.upsert({ where: { id: BONUS }, create: { id: BONUS, kind: 'collectible', name: 'Hunt pin', price: null, art: { type: 'pixels', palette: ['#19c2a0'], rows: ['0'] } }, update: { status: 'active' } });
+  });
+
+  it('is told to the whole campus with its stored counts, once, and only when somebody found a spot', async () => {
+    expect(await card(ana, 'hunt')).toBeUndefined();
+    const stored = { finders: 41, finds: 120, fullSets: 9, topCrew: { id: 'g1', name: 'Night Owls', tag: 'OWL', finds: 31 } };
+    await season(at(-1), stored);
+    const got = await card(ana, 'hunt');
+    expect(got).toEqual({ id: 'hunt:hunt_1', kind: 'hunt', result: { settledAt: at(-1), ...stored } });
+    expect(await card(null, 'hunt', '?campus=rutgers')).toEqual(got);
+
+    // Caught up after it settled: it is not told again.
+    expect((await call(world, ana, 'POST', '/api/v1/feed/seen', { until: NOW })).status).toBeLessThan(300);
+    expect(await card(ana, 'hunt')).toBeUndefined();
+    expect(await card(ben, 'hunt')).toBeDefined();
+
+    await prisma.dropSeason.update({ where: { id: 'hunt_1' }, data: { result: { finders: 0, finds: 0, fullSets: 0, topCrew: null } } });
+    expect(await card(ben, 'hunt')).toBeUndefined();
+  });
+
+  it('settles a hunt that has ended when the feed is read, and counts nobody when nobody played', async () => {
+    await season(null, null);
+    expect(await card(ana, 'hunt')).toBeUndefined();
+    const row = await prisma.dropSeason.findUniqueOrThrow({ where: { id: 'hunt_1' } });
+    expect(row.settledAt).not.toBeNull();
+    expect(row.result).toMatchObject({ finders: 0, finds: 0 });
+  });
+});
+
 describe('a staff note', () => {
   it('is written by an admin only, for their own campus, and shows between its two times', async () => {
     const mod = await signIn(world, 'modder');
