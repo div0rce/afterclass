@@ -16,7 +16,14 @@ import { platform as contracts } from '@quad/core';
 import { isUniqueViolation, type Db, type Tx } from './shared.js';
 import { audit } from './staff.js';
 
-export interface SponsorRow {
+/** A shop's stored look; each part null until staff set it. */
+export interface LookRow {
+  readonly artKind: string | null;
+  readonly artColor: string | null;
+  readonly logoUrl: string | null;
+}
+
+export interface SponsorRow extends LookRow {
   readonly id: string;
   readonly name: string;
   readonly category: string;
@@ -25,7 +32,7 @@ export interface SponsorRow {
 
 export interface PlacementRow {
   readonly id: string;
-  readonly sponsor: { readonly id: string; readonly name: string; readonly category: string };
+  readonly sponsor: { readonly id: string; readonly name: string; readonly category: string } & LookRow;
   readonly tenantId: string | null;
   readonly slot: string;
   readonly eventSlug: string | null;
@@ -40,10 +47,12 @@ export interface PlacementRow {
   readonly coupon: string | null;
   /** A feed placement's shares in the rotation. */
   readonly weight: number;
-  readonly billing: 'free' | 'invoice';
+  readonly billing: 'free' | 'invoice' | 'plan';
   readonly invoiceId: string | null;
   /** Set only from Stripe's paid event, with the invoice. */
   readonly paidAt: Date | null;
+  /** The shop's plan, which decides whether a placement billed by plan is on. */
+  readonly plan: contracts.PlanClock | null;
 }
 
 export interface PlacementInput {
@@ -58,7 +67,7 @@ export interface PlacementInput {
   readonly endsAt: Date;
   readonly coupon: string | null;
   readonly weight: number;
-  readonly billing: 'free' | 'invoice';
+  readonly billing: 'free' | 'invoice' | 'plan';
 }
 
 /** One sponsored card served to one player in one spot of one campus day. */
@@ -71,6 +80,39 @@ export interface SponsorShowRow {
 }
 
 export type InvoiceStatus = 'creating' | 'open' | 'paid' | 'void' | 'uncollectible';
+
+/** A shop's plan (docs/SPONSORS.md §14). */
+export interface PlanRow extends contracts.PlanClock {
+  readonly id: string;
+  readonly sponsor: { readonly id: string; readonly name: string; readonly stripeCustomerId: string | null } & LookRow;
+  readonly tenantId: string;
+  readonly interval: contracts.PlanInterval;
+  readonly stripeSubscriptionId: string | null;
+  readonly amountCents: number | null;
+  readonly currency: string | null;
+  readonly periodEnd: Date | null;
+  readonly cancelAtPeriodEnd: boolean;
+  readonly createdByUserId: string;
+}
+
+/** A shop's subscription as Stripe has it now: what a signed event, or our own call, makes us read. */
+export interface PlanAtStripe {
+  readonly id: string;
+  /** Stripe's own status: active, past_due, canceled, incomplete and so on. */
+  readonly status: string;
+  /** Our plan id, from the subscription's metadata. */
+  readonly ref: string | null;
+  readonly periodEnd: Date;
+  readonly cancelAtPeriodEnd: boolean;
+  readonly amountCents: number | null;
+  readonly currency: string | null;
+  /** How often Stripe charges it (`month` or `year`): what was bought, whatever the plan was opened as. */
+  readonly interval: string | null;
+  /** The subscription's latest invoice is paid: only then is its current period one that was paid for. */
+  readonly latestInvoicePaid: boolean;
+  /** Collection is paused until then. */
+  readonly pausedUntil: Date | null;
+}
 
 export interface InvoiceRow {
   readonly id: string;
@@ -135,7 +177,15 @@ export interface LineTotals {
 const SELECT = {
   id: true, tenantId: true, slot: true, eventSlug: true, text: true, imageUrl: true, link: true, startsAt: true, endsAt: true,
   status: true, createdByUserId: true, reviewedByUserId: true, coupon: true, weight: true, billing: true, invoiceId: true, paidAt: true,
-  sponsor: { select: { id: true, name: true, category: true } },
+  sponsor: { select: { id: true, name: true, category: true, artKind: true, artColor: true, logoUrl: true, plan: { select: { status: true, liveUntil: true, pausedUntil: true } } } },
+} as const;
+
+const SPONSOR_SELECT = { id: true, name: true, category: true, notes: true, artKind: true, artColor: true, logoUrl: true } as const;
+
+const PLAN_SELECT = {
+  id: true, tenantId: true, interval: true, status: true, stripeSubscriptionId: true, amountCents: true, currency: true, periodEnd: true, liveUntil: true,
+  cancelAtPeriodEnd: true, pausedUntil: true, createdByUserId: true,
+  sponsor: { select: { id: true, name: true, stripeCustomerId: true, artKind: true, artColor: true, logoUrl: true } },
 } as const;
 
 const INVOICE_SELECT = {
@@ -146,8 +196,17 @@ const INVOICE_SELECT = {
 
 const SHOW_SELECT = { id: true, spot: true, placementId: true, sponsorId: true, shownAt: true } as const;
 
-/** An invoiced placement is something a player can see only once its invoice is paid. */
-const PAID_FOR = { OR: [{ billing: 'free' }, { paidAt: { not: null } }] };
+/** A plan that keeps its shop's code on at `now`: the same rule as `planLive` (@quad/core), as a filter. */
+const planLiveAt = (now: Date) => ({
+  OR: [
+    { liveUntil: { gt: now } },
+    { status: 'past_due', pausedUntil: null, liveUntil: { gt: new Date(now.getTime() - contracts.PLAN_GRACE_DAYS * 86_400_000) } },
+    { status: 'active', pausedUntil: null, liveUntil: { gt: new Date(now.getTime() - contracts.PLAN_SETTLE_HOURS * 3_600_000) } },
+  ],
+});
+
+/** A billed placement is something a player can see only once its invoice is paid, or while its shop's plan is. */
+const paidFor = (now: Date) => ({ OR: [{ billing: 'free' }, { paidAt: { not: null } }, { billing: 'plan', sponsor: { plan: { is: planLiveAt(now) } } }] });
 
 const CODE_SELECT = {
   id: true, code: true, userId: true, tenantId: true, claimedAt: true, redeemedAt: true, redeemKey: true,
@@ -166,8 +225,15 @@ async function bump(conn: Db | Tx, input: { day: string; tenantId: string; metri
 /** Thrown inside a transaction to undo it and answer null. */
 class Rollback extends Error {}
 
-type Raw = Omit<PlacementRow, 'status' | 'billing'> & { status: string; billing: string };
-const asRow = (r: Raw): PlacementRow => ({ ...r, status: r.status as PlacementRow['status'], billing: r.billing as PlacementRow['billing'] });
+type RawClock = { status: string; liveUntil: Date | null; pausedUntil: Date | null };
+type Raw = Omit<PlacementRow, 'status' | 'billing' | 'plan' | 'sponsor'> & { status: string; billing: string; sponsor: PlacementRow['sponsor'] & { plan: RawClock | null } };
+const asClock = (p: RawClock | null): contracts.PlanClock | null => (p ? { status: p.status as contracts.PlanStatus, liveUntil: p.liveUntil, pausedUntil: p.pausedUntil } : null);
+function asRow(r: Raw): PlacementRow {
+  const { plan, ...sponsor } = r.sponsor;
+  return { ...r, sponsor, status: r.status as PlacementRow['status'], billing: r.billing as PlacementRow['billing'], plan: asClock(plan) };
+}
+type RawPlan = Omit<PlanRow, 'status' | 'interval'> & { status: string; interval: string };
+const asPlan = (r: RawPlan): PlanRow => ({ ...r, status: r.status as contracts.PlanStatus, interval: r.interval as contracts.PlanInterval });
 type RawInvoice = Omit<InvoiceRow, 'status'> & { status: string };
 const asInvoice = (r: RawInvoice): InvoiceRow => ({ ...r, status: r.status as InvoiceStatus });
 
@@ -179,7 +245,7 @@ export function sponsors(db: Db) {
     return db.$transaction(async (tx) => {
       const row = await tx.sponsor.create({
         data: { name: input.name, category: input.category, notes: input.notes, createdByUserId: input.byUserId },
-        select: { id: true, name: true, category: true, notes: true },
+        select: SPONSOR_SELECT,
       });
       await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.create', targetType: 'sponsor', targetId: row.id, details: { label: row.name, category: row.category } });
       return row;
@@ -187,11 +253,21 @@ export function sponsors(db: Db) {
   }
 
   async function listSponsors(): Promise<SponsorRow[]> {
-    return db.sponsor.findMany({ select: { id: true, name: true, category: true, notes: true }, orderBy: { name: 'asc' } });
+    return db.sponsor.findMany({ select: SPONSOR_SELECT, orderBy: { name: 'asc' } });
   }
 
   async function getSponsor(id: string): Promise<SponsorRow | null> {
-    return db.sponsor.findUnique({ where: { id }, select: { id: true, name: true, category: true, notes: true } });
+    return db.sponsor.findUnique({ where: { id }, select: SPONSOR_SELECT });
+  }
+
+  /** Staff set how a shop is drawn. Null for a part puts its default back. */
+  async function setLook(input: { id: string; artKind: string | null; artColor: string | null; logoUrl: string | null; byUserId: string; tenantId: string }): Promise<SponsorRow | null> {
+    return db.$transaction(async (tx) => {
+      if ((await tx.sponsor.updateMany({ where: { id: input.id }, data: { artKind: input.artKind, artColor: input.artColor, logoUrl: input.logoUrl } })).count !== 1) return null;
+      const row = await tx.sponsor.findUniqueOrThrow({ where: { id: input.id }, select: SPONSOR_SELECT });
+      await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.look', targetType: 'sponsor', targetId: row.id, details: { label: row.name, kind: input.artKind, color: input.artColor, logo: input.logoUrl } });
+      return row;
+    });
   }
 
   async function createPlacement(input: PlacementInput & { byUserId: string; actorTenantId: string }): Promise<PlacementRow> {
@@ -223,7 +299,7 @@ export function sponsors(db: Db) {
       where: {
         slot: input.slot, status: 'approved', startsAt: { lte: input.now }, endsAt: { gt: input.now },
         ...(input.slot === 'event' ? { eventSlug: input.eventSlug ?? '' } : {}),
-        AND: [seenAt(input.tenantId), PAID_FOR],
+        AND: [seenAt(input.tenantId), paidFor(input.now)],
       },
       select: SELECT,
       orderBy: { id: 'asc' },
@@ -569,8 +645,139 @@ export function sponsors(db: Db) {
     return kept.count === 1 || (await db.sponsorInvoice.count({ where: { id, stripeInvoiceId } })) === 1;
   }
 
+  // ---- A shop's plan (docs/SPONSORS.md §14) ----
+
+  /**
+   * Open a plan for a shop: a row waiting for its first payment, with the hash of the secret in the
+   * shop's manage address. A shop has one plan; one that never got paid, or has ended, is opened
+   * again. Null while the shop's plan is running.
+   */
+  async function openPlan(input: { sponsorId: string; tenantId: string; anyCampus: boolean; interval: contracts.PlanInterval; manageHash: string; byUserId: string; now: Date }): Promise<PlanRow | null> {
+    return db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sponsor-plan-of:${input.sponsorId}`}))`;
+      const had = await tx.sponsorPlan.findUnique({ where: { sponsorId: input.sponsorId }, select: { id: true, status: true, tenantId: true } });
+      if (had && had.status !== 'pending' && had.status !== 'ended') return null;
+      // Reopening replaces the shop's address, so a plan another campus opened is that campus's (or the operator's) to reopen.
+      if (had && had.tenantId !== input.tenantId && !input.anyCampus) return null;
+      const fresh = {
+        tenantId: input.tenantId, interval: input.interval, status: 'pending', stripeSubscriptionId: null, amountCents: null, currency: null, periodEnd: null, liveUntil: null,
+        cancelAtPeriodEnd: false, pausedUntil: null, manageHash: input.manageHash, createdAt: input.now, createdByUserId: input.byUserId, startedAt: null, endedAt: null, updatedAt: input.now,
+      };
+      // A payment can land between the read above and this write (it binds under another lock). The
+      // reset is one statement that only matches a plan still unpaid or ended, so it never wipes a paid one.
+      if (had && (await tx.sponsorPlan.updateMany({ where: { id: had.id, status: { in: ['pending', 'ended'] } }, data: fresh })).count !== 1) return null;
+      const row = had
+        ? await tx.sponsorPlan.findUniqueOrThrow({ where: { id: had.id }, select: PLAN_SELECT })
+        : await tx.sponsorPlan.create({ data: { sponsorId: input.sponsorId, ...fresh }, select: PLAN_SELECT });
+      await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.plan.open', targetType: 'sponsor_plan', targetId: row.id, details: { label: row.sponsor.name, interval: input.interval } });
+      return asPlan(row);
+    });
+  }
+
+  async function getPlan(id: string): Promise<PlanRow | null> {
+    const row = await db.sponsorPlan.findUnique({ where: { id }, select: PLAN_SELECT });
+    return row ? asPlan(row) : null;
+  }
+
+  /** The plan a shop's manage address opens, by the hash of its secret. */
+  async function planByHash(manageHash: string): Promise<PlanRow | null> {
+    const row = await db.sponsorPlan.findUnique({ where: { manageHash }, select: PLAN_SELECT });
+    return row ? asPlan(row) : null;
+  }
+
+  /** Plans opened at one campus, or every plan (`null`: the operator). */
+  async function listPlans(tenantId: string | null, limit: number): Promise<PlanRow[]> {
+    return (await db.sponsorPlan.findMany({ where: tenantId ? { tenantId } : {}, select: PLAN_SELECT, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: limit })).map(asPlan);
+  }
+
+  /** A new manage address for a shop: the old one stops working. */
+  async function relinkPlan(input: { id: string; manageHash: string; byUserId: string; actorTenantId: string; anyCampus: boolean; now: Date }): Promise<PlanRow | null> {
+    return db.$transaction(async (tx) => {
+      // The address is the key to a shop's billing: only the campus that opened the plan (or the operator) replaces it.
+      if ((await tx.sponsorPlan.updateMany({ where: { id: input.id, ...(input.anyCampus ? {} : { tenantId: input.actorTenantId }) }, data: { manageHash: input.manageHash, updatedAt: input.now } })).count !== 1) return null;
+      const row = asPlan(await tx.sponsorPlan.findUniqueOrThrow({ where: { id: input.id }, select: PLAN_SELECT }));
+      await audit(tx, { tenantId: input.actorTenantId, actorId: input.byUserId, action: 'sponsor.plan.relink', targetType: 'sponsor_plan', targetId: row.id, details: { label: row.sponsor.name } });
+      return row;
+    });
+  }
+
+  /** A staff member paused a shop's plan or started it again: on the staff record, with why. */
+  async function notePlan(input: { id: string; action: 'pause' | 'resume'; byUserId: string; actorTenantId: string; label: string; reason: string; until: Date | null }): Promise<void> {
+    await db.$transaction(async (tx) => {
+      await audit(tx, { tenantId: input.actorTenantId, actorId: input.byUserId, action: `sponsor.plan.${input.action}`, targetType: 'sponsor_plan', targetId: input.id, details: { label: input.label, reason: input.reason, ...(input.until ? { until: input.until.toISOString() } : {}) } });
+    });
+  }
+
+  /**
+   * Store a shop's subscription as Stripe has it now. `fetch` reads it from Stripe inside the lock, so
+   * a late or repeated event cannot roll the plan back, and `event` (a signed webhook event) is
+   * recorded with the change it made, so a replay does nothing. `liveUntil` moves forward only to the
+   * end of a period Stripe says is paid, and is cut short only when the subscription has ended.
+   *
+   * A plan takes a subscription once: the first that is running and names the plan. Any other
+   * subscription naming the same plan is `stray` (the shop paid twice), for the owner to refund.
+   */
+  async function syncPlan(
+    stripeSubscriptionId: string,
+    fetch: () => Promise<PlanAtStripe | null>,
+    event: { readonly id: string; readonly type: string } | null,
+    now: Date,
+    /** The staff member whose own action this is, for the record. Without one the change is Stripe's. */
+    actor: { readonly userId: string; readonly tenantId: string; readonly reason: string } | null = null,
+  ): Promise<'stored' | 'unknown' | 'stray' | 'duplicate'> {
+    return db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sponsor-plan:${stripeSubscriptionId}`}))`;
+      if (event && (await tx.stripeEvent.count({ where: { id: event.id } })) > 0) return 'duplicate';
+      const at = await fetch();
+      let outcome: 'stored' | 'unknown' | 'stray' = 'unknown';
+      if (at) {
+        const status = contracts.planStatusOf(at.status);
+        let row = await tx.sponsorPlan.findUnique({ where: { stripeSubscriptionId: at.id }, select: { id: true, tenantId: true, status: true, liveUntil: true, startedAt: true, createdByUserId: true, sponsor: { select: { name: true } } } });
+        if (!row && at.ref) {
+          // Two subscriptions for one plan arrive under different locks: the plan's own lock makes one of them second.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sponsor-plan-bind:${at.ref}`}))`;
+          const named = await tx.sponsorPlan.findUnique({ where: { id: at.ref }, select: { id: true, tenantId: true, status: true, liveUntil: true, startedAt: true, createdByUserId: true, stripeSubscriptionId: true, sponsor: { select: { name: true } } } });
+          if (named && named.stripeSubscriptionId === null && named.status === 'pending' && status === 'active') row = named;
+          else if (named && status !== 'ended' && status !== null) outcome = 'stray';
+        }
+        if (row && status) {
+          const paid = status === 'active' && at.latestInvoicePaid;
+          let liveUntil = row.liveUntil;
+          if (paid && (!liveUntil || at.periodEnd > liveUntil)) liveUntil = at.periodEnd;
+          if (status === 'ended' && liveUntil && liveUntil > now && !at.cancelAtPeriodEnd) liveUntil = now;
+          const interval = contracts.isPlanInterval(at.interval) ? at.interval : null;
+          await tx.sponsorPlan.update({
+            where: { id: row.id },
+            data: {
+              // What the shop bought is Stripe's: a plan reopened at another interval is whatever its paid checkout was.
+              ...(interval ? { interval } : {}),
+              status, stripeSubscriptionId: at.id, amountCents: at.amountCents, currency: at.currency, periodEnd: at.periodEnd, liveUntil,
+              cancelAtPeriodEnd: at.cancelAtPeriodEnd, pausedUntil: status === 'ended' || (interval ?? 'month') !== 'month' ? null : at.pausedUntil, updatedAt: now,
+              ...(status === 'active' && !row.startedAt ? { startedAt: now } : {}), ...(status === 'ended' ? { endedAt: now } : { endedAt: null }),
+            },
+          });
+          if (status !== row.status) {
+            await audit(tx, {
+              tenantId: actor?.tenantId ?? row.tenantId, actorId: actor?.userId ?? row.createdByUserId, action: `sponsor.plan.${status}`, targetType: 'sponsor_plan', targetId: row.id,
+              details: { label: row.sponsor.name, ...(actor ? { reason: actor.reason } : { by: 'stripe' }) },
+            });
+          }
+          outcome = 'stored';
+        }
+      }
+      if (event) await tx.stripeEvent.create({ data: { id: event.id, type: event.type, receivedAt: now } });
+      return outcome;
+    }, { timeout: 20_000 });
+  }
+
+  /** Whether a subscription is a shop's plan, so its events are not taken for a player's Afterclass+. */
+  async function isPlanSubscription(stripeSubscriptionId: string): Promise<boolean> {
+    return (await db.sponsorPlan.count({ where: { stripeSubscriptionId } })) > 0;
+  }
+
   return {
-    createSponsor, listSponsors, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly,
+    openPlan, getPlan, planByHash, listPlans, relinkPlan, notePlan, syncPlan, isPlanSubscription,
+    createSponsor, listSponsors, setLook, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly,
     served, serve, seen, purgeShows, setCustomer, customerOf, createInvoice, getInvoice, listInvoices, invoiceAtStripe, invoiceSent, syncInvoice, voidInvoice,
   };
 }

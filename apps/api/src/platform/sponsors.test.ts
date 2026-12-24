@@ -140,15 +140,42 @@ describe('the media kit', () => {
     expect(p.daysBack(new Date('2026-12-10T23:59:59Z'), 1)).toBe('2026-12-10');
   });
 
-  it('sells $99, $249 and $499 a month, each only from the two slots there are', () => {
-    expect(p.SPONSOR_TIERS.map((t) => t.monthlyUsd)).toEqual([99, 249, 499]);
-    for (const t of p.SPONSOR_TIERS) {
-      expect(t.includes.join(' ')).toMatch(/game card|event page/);
-      // A tier buys placements, never a promised number of views or clicks.
-      expect(t.includes.join(' ')).not.toMatch(/\d[\d,]* (views|impressions|clicks)|guarantee/i);
-    }
-    // An event placement belongs to one campus (§2), so no tier can offer events at every campus.
-    for (const t of p.SPONSOR_TIERS) for (const line of t.includes) if (/event page/.test(line)) expect(line).not.toMatch(/every campus/);
+  it('offers a free item and a paid code, with no price and no promised number written in', () => {
+    const lines = [...p.SHOP_OFFERS.item.includes, ...p.SHOP_OFFERS.code.includes].join(' ');
+    expect(p.SHOP_OFFERS.item.price).toBe('Free');
+    // The price is Stripe's: none is written here, and nothing promises views, visits or sales.
+    expect(lines).not.toMatch(/\$\d|\d[\d,]* (views|impressions|clicks|visits|customers)|guarantee/i);
+    expect(lines).toMatch(/Cancel from your own link at any time/);
+    expect(p.planPriceText({ amountCents: 4900, currency: 'usd' })).toBe('$49');
+    expect(p.planPriceText({ amountCents: 4950, currency: 'usd' })).toBe('$49.50');
+    expect(p.planPriceText({ amountCents: 4900, currency: 'eur' })).toBeNull();
+    expect(p.planPriceText(null)).toBeNull();
+  });
+
+  it('keeps a plan\'s code on only while it is paid, with three days after a failed renewal', () => {
+    const now = new Date('2027-03-10T12:00:00Z');
+    const days = (n: number): Date => new Date(now.getTime() + n * 86_400_000);
+    expect(p.planLive({ status: 'active', liveUntil: days(1), pausedUntil: null }, now)).toBe(true);
+    expect(p.planLive({ status: 'ended', liveUntil: days(1), pausedUntil: null }, now)).toBe(true);
+    expect(p.planLive({ status: 'past_due', liveUntil: days(-2), pausedUntil: null }, now)).toBe(true);
+    expect(p.planLive({ status: 'past_due', liveUntil: days(-4), pausedUntil: null }, now)).toBe(false);
+    expect(p.planLive({ status: 'active', liveUntil: days(-1), pausedUntil: days(60) }, now)).toBe(false);
+    // Back from a pause with nothing paid since: no days of grace, only the hours a renewal takes to settle.
+    expect(p.planLive({ status: 'active', liveUntil: days(-1), pausedUntil: null }, now)).toBe(false);
+    expect(p.planLive({ status: 'active', liveUntil: new Date(now.getTime() - 3_600_000), pausedUntil: null }, now)).toBe(true);
+    expect(p.planLive({ status: 'active', liveUntil: new Date(now.getTime() - 7 * 3_600_000), pausedUntil: null }, now)).toBe(false);
+    expect(p.planLive({ status: 'ended', liveUntil: days(-1), pausedUntil: null }, now)).toBe(false);
+    expect(p.planLive({ status: 'pending', liveUntil: null, pausedUntil: null }, now)).toBe(false);
+    expect(p.planLive(null, now)).toBe(false);
+    expect(p.pauseEnds(now, 0)).toBeNull();
+    expect(p.pauseEnds(now, 5)).toBeNull();
+    expect(p.pauseEnds(now, '2')).toBeNull();
+    expect(p.pauseEnds(now, 3)?.toISOString()).toBe('2027-06-10T12:00:00.000Z');
+    expect(p.planStatusOf('unpaid')).toBe('past_due');
+    expect(p.planStatusOf('canceled')).toBe('ended');
+    expect(p.planStatusOf('incomplete')).toBeNull();
+    expect(p.isPlanToken('a'.repeat(43))).toBe(true);
+    expect(p.isPlanToken('a'.repeat(42))).toBe(false);
   });
 });
 
@@ -184,5 +211,26 @@ describe('a billed placement', () => {
   it('prints the refund and tax terms on every invoice', () => {
     expect(p.INVOICE_TERMS).toMatch(/refund/i);
     expect(p.INVOICE_TAX_MODES).toEqual(['none', 'stripe']);
+  });
+});
+
+describe('a shop\'s look', () => {
+  it('is what staff set, and a steady default from the shop\'s name for whatever they did not', () => {
+    const plain = p.shopLook('Hansel n Griddle');
+    expect(plain.kind).toBe('shop');
+    expect(p.SHOP_COLORS).toContain(plain.color);
+    expect(plain.logo).toBeNull();
+    expect(p.shopLook('Hansel n Griddle')).toEqual(plain);
+    expect(new Set(['Hansel n Griddle', 'Corner Boba', 'Easton Ave Bagels', 'Stuff Yer Face', 'College Ave Tacos', 'Thai Noodle House'].map((n) => p.shopLook(n).color)).size).toBeGreaterThan(2);
+    expect(p.shopLook('A', { artKind: 'pizza', artColor: '#AABBCC', logoUrl: '/sponsors/a.png' })).toEqual({ kind: 'pizza', color: '#aabbcc', logo: '/sponsors/a.png' });
+  });
+
+  it('never takes a kind it cannot draw, a color that is not a color, or a logo from anywhere but our own files', () => {
+    const odd = p.shopLook('A', { artKind: 'casino', artColor: 'red; background:url(x)', logoUrl: 'https://cdn.example.com/a.png' });
+    expect(odd.kind).toBe('shop');
+    expect(p.isShopColor(odd.color)).toBe(true);
+    expect(odd.logo).toBeNull();
+    expect(p.isShopColor('#ff7a1')).toBe(false);
+    expect(p.isShopArtKind('boba')).toBe(true);
   });
 });

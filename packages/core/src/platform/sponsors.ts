@@ -18,8 +18,11 @@ export const isPlacementSlot = (v: unknown): v is PlacementSlot => typeof v === 
 /** A feed placement's shares: the rotation shows each sponsor in proportion to the shares it bought. */
 export const FEED_WEIGHT_MAX = 10;
 
-/** How a placement is paid for: `free` (a spot we give), or `invoice` (live only once Stripe says its invoice is paid). */
-export const PLACEMENT_BILLING = ['free', 'invoice'] as const;
+/**
+ * How a placement is paid for: `free` (a spot we give), `invoice` (live only once Stripe says its
+ * invoice is paid), or `plan` (live while the shop's monthly or yearly plan is paid, §14).
+ */
+export const PLACEMENT_BILLING = ['free', 'invoice', 'plan'] as const;
 export type PlacementBilling = (typeof PLACEMENT_BILLING)[number];
 export const isPlacementBilling = (v: unknown): v is PlacementBilling => typeof v === 'string' && (PLACEMENT_BILLING as readonly string[]).includes(v);
 
@@ -67,7 +70,7 @@ export function sponsorRefusal(category: unknown, ...texts: readonly string[]): 
 
 /** What staff store; `live` and `scheduled` are read off the window (`placementState`). */
 export type PlacementStatus = 'draft' | 'approved' | 'ended';
-/** What a placement is at an instant. `unpaid`: approved and invoiced, and Stripe has not said the invoice is paid. */
+/** What a placement is at an instant. `unpaid`: approved, and Stripe has not said its invoice or its shop's plan is paid. */
 export type PlacementState = 'draft' | 'unpaid' | 'scheduled' | 'live' | 'ended';
 
 /**
@@ -76,12 +79,13 @@ export type PlacementState = 'draft' | 'unpaid' | 'scheduled' | 'live' | 'ended'
  * its window. A free placement, and one read without its billing, follows its window alone.
  */
 export function placementState(
-  p: { readonly status: PlacementStatus; readonly startsAt: Date; readonly endsAt: Date; readonly billing?: string; readonly paidAt?: Date | null },
+  p: { readonly status: PlacementStatus; readonly startsAt: Date; readonly endsAt: Date; readonly billing?: string; readonly paidAt?: Date | null; readonly plan?: PlanClock | null },
   now: Date,
 ): PlacementState {
   if (p.status === 'ended' || now >= p.endsAt) return 'ended';
   if (p.status === 'draft') return 'draft';
   if (p.billing === 'invoice' && !p.paidAt) return 'unpaid';
+  if (p.billing === 'plan' && !planLive(p.plan ?? null, now)) return 'unpaid';
   return now >= p.startsAt ? 'live' : 'scheduled';
 }
 
@@ -176,11 +180,49 @@ export interface SlotResponse {
   readonly line: SlotLine;
 }
 
+/**
+ * A shop's own look, wherever the shop is drawn (docs/SPONSORS.md §15): what its keeper holds up,
+ * the color of its awning and apron, and its logo once the shop has given us one.
+ */
+export const SHOP_ART_KINDS = ['shop', 'pancakes', 'pizza', 'sandwich', 'burger', 'tacos', 'bagel', 'coffee', 'boba', 'icecream'] as const;
+export type ShopArtKind = (typeof SHOP_ART_KINDS)[number];
+export const SHOP_ART_LABEL: Readonly<Record<ShopArtKind, string>> = {
+  shop: 'A shopping bag (any shop)', pancakes: 'Pancakes', pizza: 'Pizza', sandwich: 'A fat sandwich', burger: 'A burger', tacos: 'Tacos', bagel: 'A bagel',
+  coffee: 'Coffee', boba: 'Bubble tea', icecream: 'Ice cream',
+};
+/** Awning colors a shop gets until its own is set: one is picked by its name, so two shops rarely match. */
+export const SHOP_COLORS = ['#ff7a1a', '#e5484d', '#ffd84d', '#3fb68b', '#4d8dff', '#b072ff', '#ff8fb8', '#27c4c4'] as const;
+
+export interface ShopLook {
+  readonly kind: ShopArtKind;
+  /** `#rrggbb`. */
+  readonly color: string;
+  /** A file of ours under /sponsors/, or null: nothing is loaded from the shop's own site. */
+  readonly logo: string | null;
+}
+
+export const isShopArtKind = (v: unknown): v is ShopArtKind => typeof v === 'string' && (SHOP_ART_KINDS as readonly string[]).includes(v);
+export const isShopColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+
+/** The look a shop is drawn with: what staff set for it, and a default from its name for whatever they did not. */
+export function shopLook(name: string, stored?: { readonly artKind?: string | null; readonly artColor?: string | null; readonly logoUrl?: string | null } | null): ShopLook {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i += 1) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  return {
+    kind: isShopArtKind(stored?.artKind) ? stored.artKind : 'shop',
+    color: isShopColor(stored?.artColor) ? stored.artColor.toLowerCase() : (SHOP_COLORS[(h >>> 0) % SHOP_COLORS.length] as string),
+    logo: stored?.logoUrl && isCreativePath(stored.logoUrl) ? stored.logoUrl : null,
+  };
+}
+
 export interface StaffSponsor {
   readonly id: string;
   readonly name: string;
   readonly category: SponsorCategory;
   readonly notes: string;
+  readonly look: ShopLook;
+  /** False while the look is the default from the shop's name: nobody has set it yet. */
+  readonly lookSet: boolean;
 }
 
 export interface StaffPlacement {
@@ -225,7 +267,156 @@ export interface StaffSponsorsResponse {
   readonly invoices: readonly StaffInvoice[];
   /** Whether a shop can be invoiced from here now, and if not, the one thing missing. */
   readonly billing: { readonly open: boolean; readonly why: string | null };
+  /** Shops' plans (§14), and whether one can be started from here now. */
+  readonly plans: readonly StaffPlan[];
+  readonly planSales: { readonly open: boolean; readonly why: string | null; readonly prices: PlanPricesResponse };
 }
+
+// ---- A shop's plan (docs/SPONSORS.md §14) ----
+
+/** A shop pays by the month, and stops when it likes, or by the year. */
+export const PLAN_INTERVALS = ['month', 'year'] as const;
+export type PlanInterval = (typeof PLAN_INTERVALS)[number];
+export const isPlanInterval = (v: unknown): v is PlanInterval => typeof v === 'string' && (PLAN_INTERVALS as readonly string[]).includes(v);
+
+/** `pending`: a payment link exists and nothing is paid. The rest follows Stripe's subscription. */
+export type PlanStatus = 'pending' | 'active' | 'past_due' | 'ended';
+
+/** Stripe's subscription status as ours. Null: a status that changes nothing here (`incomplete`: checkout not finished). */
+export function planStatusOf(stripe: string): PlanStatus | null {
+  if (stripe === 'active' || stripe === 'trialing') return 'active';
+  if (stripe === 'past_due' || stripe === 'unpaid') return 'past_due';
+  if (stripe === 'canceled' || stripe === 'incomplete_expired') return 'ended';
+  return null;
+}
+
+/**
+ * How long a shop's code stays on past the paid period while a renewal is being collected: Stripe
+ * takes about an hour to charge a renewal, and retries a failed card over the next days.
+ */
+export const PLAN_GRACE_DAYS = 3;
+/** Staff can pause a monthly plan for one to four months, for a shop that asks. The shop's page does not offer it. */
+export const PLAN_PAUSE_MONTHS_MAX = 4;
+
+/** The part of a plan that decides whether the shop's code is on. */
+export interface PlanClock {
+  readonly status: PlanStatus;
+  /** The end of the last period Stripe said was paid. */
+  readonly liveUntil: Date | null;
+  readonly pausedUntil: Date | null;
+}
+
+/**
+ * Stripe keeps a renewed subscription `active` for about an hour while the new invoice is a draft.
+ * For these hours after a paid period a running plan's code stays on, so a renewal never blinks it off.
+ */
+export const PLAN_SETTLE_HOURS = 6;
+
+/** How long after the paid period a plan's code stays on, in ms: days for a failed renewal, hours for one settling, none otherwise. */
+export function planGraceMs(plan: Pick<PlanClock, 'status' | 'pausedUntil'>): number {
+  if (plan.pausedUntil) return 0;
+  if (plan.status === 'past_due') return PLAN_GRACE_DAYS * 86_400_000;
+  return plan.status === 'active' ? PLAN_SETTLE_HOURS * 3_600_000 : 0;
+}
+
+/**
+ * Whether a shop's plan keeps its code on at `now`: inside a paid period, or within the grace after
+ * one. The days of grace belong to a renewal whose charge failed and is being retried (`past_due`).
+ * A paused or ended plan stops at the paid period's end, and a plan that comes back from a pause
+ * gets no days it did not pay for.
+ */
+export function planLive(plan: PlanClock | null, now: Date): boolean {
+  if (!plan?.liveUntil) return false;
+  return now.getTime() < plan.liveUntil.getTime() + planGraceMs(plan);
+}
+
+/** When a pause of `months` whole months from `now` ends, or null when it is not 1 to PLAN_PAUSE_MONTHS_MAX. */
+export function pauseEnds(now: Date, months: unknown): Date | null {
+  if (typeof months !== 'number' || !Number.isInteger(months) || months < 1 || months > PLAN_PAUSE_MONTHS_MAX) return null;
+  const at = new Date(now.getTime());
+  at.setUTCMonth(at.getUTCMonth() + months);
+  return at;
+}
+
+/**
+ * The renewal terms, shown before a shop pays and on the page it manages its plan from (ADR-0015:
+ * clear renewal, easy cancel). Changing them changes the doc.
+ */
+export const PLAN_TERMS: Readonly<Record<PlanInterval, readonly string[]>> = {
+  month: [
+    'Renews every month at the price shown until you cancel.',
+    'Cancel on this page at any time. Your code stays on until the month you paid for ends.',
+  ],
+  year: [
+    'Renews every year at the price shown until you cancel.',
+    'Cancel on this page at any time. Your code stays on until the year you paid for ends.',
+    'Cancelling does not refund the part of the year that is left.',
+  ],
+};
+
+/** A plan's price as Stripe has it, or null when the owner has not set one. */
+export interface PlanPrice {
+  readonly amountCents: number;
+  readonly currency: string;
+}
+
+/** GET /api/v1/partners/plans: what a shop's plan costs now. Public and cached; a real price or none. */
+export interface PlanPricesResponse {
+  readonly month: PlanPrice | null;
+  readonly year: PlanPrice | null;
+}
+
+/** A shop's plan as staff see it. */
+export interface StaffPlan {
+  readonly id: string;
+  readonly sponsor: { readonly id: string; readonly name: string };
+  readonly interval: PlanInterval;
+  readonly status: PlanStatus;
+  /** The shop's code is on now. */
+  readonly live: boolean;
+  readonly amountCents: number | null;
+  readonly currency: string | null;
+  /** When the current period ends: the next charge, or the end when it is cancelled. */
+  readonly periodEnd: string | null;
+  readonly liveUntil: string | null;
+  readonly cancelAtPeriodEnd: boolean;
+  readonly pausedUntil: string | null;
+  readonly createdBy: string;
+}
+
+/**
+ * POST /api/v1/staff/sponsor-plans { sponsorId, interval, email? } and …/:id/link. `payUrl`: Stripe's
+ * page where the shop pays. `manageUrl`: the shop's own page for its plan. Both are shown once.
+ */
+export interface PlanLinkResponse {
+  readonly plan: StaffPlan;
+  readonly payUrl: string | null;
+  readonly manageUrl: string;
+}
+
+/** GET /api/v1/partners/plan/:token: a shop's own view of its plan. Nothing about any player. */
+export interface ShopPlanResponse {
+  readonly shop: string;
+  readonly look: ShopLook;
+  readonly interval: PlanInterval;
+  readonly status: PlanStatus;
+  readonly live: boolean;
+  readonly amountCents: number | null;
+  readonly currency: string | null;
+  readonly periodEnd: string | null;
+  readonly liveUntil: string | null;
+  readonly cancelAtPeriodEnd: boolean;
+  readonly pausedUntil: string | null;
+  readonly terms: readonly string[];
+}
+
+/** POST /api/v1/partners/plan/:token/pay and …/portal: a Stripe page to go to. */
+export interface PlanGoResponse {
+  readonly url: string;
+}
+
+/** The secret in a shop's manage address: 32 random bytes as base64url. */
+export const isPlanToken = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v);
 
 // ---- Billing a shop (docs/SPONSORS.md §12) ----
 
@@ -359,43 +550,39 @@ export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
 // ---- Partners page and media kit (docs/SPONSORS.md §8) ----
 
 /**
- * What a sponsor can buy, built only from what the slots above can do. Prices are per month, billed
- * by invoice (§12): no card is taken on the site. A tier promises placements, never a number of views.
+ * What a shop is offered (SPONSORS.md §8.1). Being in the game is free: a sticker or tag at the
+ * counter that students scan to collect the shop's item. The paid part is the shop's discount code
+ * in the game, kept on by a plan (§14). No price is written here: the page reads it from Stripe, and
+ * shows none when none is set. Nothing here promises a number of views or visits.
  */
-export const SPONSOR_TIERS = [
-  {
-    id: 'event',
-    name: 'Event',
-    monthlyUsd: 99,
+export const SHOP_OFFERS = {
+  item: {
+    name: 'In the game',
+    price: 'Free',
     includes: [
-      'A "Presented by" line on one campus event page for the event\'s run, seen by signed-in players at that campus',
-      'Your name, a line of up to 140 characters and a link to your site',
-      'Your true view and click totals for the line when it ends',
+      'A sticker or tap tag for your counter. Students scan it and collect your item in the game.',
+      'Your shop\'s name on the item, on the page they land on and in their collection.',
+      'A true count of how many students scanned it.',
     ],
   },
-  {
-    id: 'campus',
-    name: 'Campus',
-    monthlyUsd: 249,
+  code: {
+    name: 'Your code in the game',
     includes: [
-      'A "Presented by" line on the weekly game card, the first thing on the homepage, for signed-in players at your campus, all month',
-      'The same line on up to two campus event pages that month',
-      'Your logo on the line, as a file we host',
-      'Your true view and click totals every month',
+      'Your discount, shown to students in the feed and on your item\'s page, labelled Sponsored.',
+      'Each student gets their own code that works once, so you can count who came in.',
+      'Your true views, visits and codes used, every month.',
+      'By the month, or by the year at a lower price for the twelve.',
+      'Cancel from your own link at any time. Your code stays on through what you paid for.',
     ],
   },
-  {
-    id: 'founding',
-    name: 'Founding',
-    monthlyUsd: 499,
-    includes: [
-      'A "Presented by" line on the weekly game card for every visitor, signed in or not, all month',
-      'The same line on every event page at your campus that month',
-      'Your logo on the line, as a file we host',
-      'Your true view and click totals every month',
-    ],
-  },
-] as const;
+} as const;
+
+/** A price as a shop reads it: "$49", or "$49.50" when it has cents. Null for a currency we do not sell in. */
+export function planPriceText(price: PlanPrice | null): string | null {
+  if (!price || price.currency !== 'usd') return null;
+  const dollars = price.amountCents / 100;
+  return `$${Number.isInteger(dollars) ? dollars.toLocaleString('en-US') : dollars.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 /** Below this, the media kit says "under N" instead of a number. Small counts are noisy and can point at people. */
 export const MEDIA_KIT_FLOOR = 50;

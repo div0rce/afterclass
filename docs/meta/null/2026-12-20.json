@@ -771,15 +771,19 @@
         "surfaces": [
           "partners",
           "partners.media-kit",
+          "partners.plan",
           "desk.sponsors",
           "panel.sponsor-line"
         ],
         "modules": [
           "makeSponsorRoutes",
-          "makeFeedSponsorRoutes"
+          "makeFeedSponsorRoutes",
+          "makeSponsorPlanRoutes"
         ],
         "env": [
-          "STRIPE_SPONSOR_INVOICE_TAX"
+          "STRIPE_SPONSOR_INVOICE_TAX",
+          "STRIPE_PRICE_SHOP_MONTHLY",
+          "STRIPE_PRICE_SHOP_YEARLY"
         ]
       },
       "experiments": [
