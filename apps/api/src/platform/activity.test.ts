@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
-import { loadGames } from '@quad/config/games';
+import { loadWeeks } from '@quad/config/games';
 import { playDay } from './play.js';
 
 // Active players, return across release weeks and MRR (docs/ANALYTICS.md §13.5-§13.7). The
@@ -47,16 +47,17 @@ describe('DAU, WAU and MAU', () => {
 });
 
 describe('return across release weeks', () => {
-  // The schedule the homepage shows and the Growth route reads (@quad/config/games).
-  const schedule = (week1At: string) => loadGames({ AFTERCLASS_WEEK1_AT: week1At }).map((g) => ({ week: g.week, releaseAt: new Date(g.releaseAt) }));
+  // The schedule the arcade shows and the Growth route reads (@quad/config/games): Week 01 opens at
+  // launch, every later week at campus midnight on a Monday (ADR-0031).
+  const schedule = (week1At: string) => loadWeeks({ AFTERCLASS_WEEK1_AT: week1At }).map((w) => ({ week: w.week, releaseAt: new Date(w.startsAt!) }));
   const weeks = releaseWeeks(schedule('2026-12-01T22:00:00Z'));
-  const AFTER_WEEK_2 = new Date('2026-12-15T22:00:00Z');
+  const AFTER_WEEK_2 = new Date('2026-12-14T05:00:00Z');
 
-  it('follows the registry: week N starts at its release, 7 days apart', () => {
+  it('follows the schedule: week 1 starts at launch, each later week on a Monday at campus midnight', () => {
     expect(weeks.slice(0, 3).map((w) => [w.week, w.start.toISOString(), w.end.toISOString()])).toEqual([
-      [1, '2026-12-01T22:00:00.000Z', '2026-12-08T22:00:00.000Z'],
-      [2, '2026-12-08T22:00:00.000Z', '2026-12-15T22:00:00.000Z'],
-      [3, '2026-12-15T22:00:00.000Z', '2026-12-22T22:00:00.000Z'],
+      [1, '2026-12-01T22:00:00.000Z', '2026-12-07T05:00:00.000Z'],
+      [2, '2026-12-07T05:00:00.000Z', '2026-12-14T05:00:00.000Z'],
+      [3, '2026-12-14T05:00:00.000Z', '2026-12-21T05:00:00.000Z'],
     ]);
   });
 
@@ -70,30 +71,31 @@ describe('return across release weeks', () => {
     expect(w2?.back).toBeNull();
   });
 
-  it('uses release boundaries, not calendar days: a play before the 5 pm release is the week before', () => {
-    // Tuesday 2026-12-08, campus day before the 22:00Z release: still week 1, so not a return.
-    const rows = [play('x', '2026-12-02T15:00:00Z'), play('x', '2026-12-08T21:59:00Z')];
+  it('uses the week boundary itself: a play a minute before Monday starts is the week before', () => {
+    // Sunday night on campus, a minute before week 2 opens at 05:00Z: still week 1, so not a return.
+    const rows = [play('x', '2026-12-02T15:00:00Z'), play('x', '2026-12-07T04:59:00Z')];
     expect(releaseReturns(rows, weeks, AFTER_WEEK_2)[0]?.back?.k).toBe(0);
-    // The same campus day after the release: week 2.
-    const later = [play('x', '2026-12-02T15:00:00Z'), play('x', '2026-12-08T22:00:00Z')];
+    // A minute later: week 2.
+    const later = [play('x', '2026-12-02T15:00:00Z'), play('x', '2026-12-07T05:00:00Z')];
     expect(releaseReturns(later, weeks, AFTER_WEEK_2)[0]?.back?.k).toBe(1);
   });
 
-  it('puts a day that spans a release in both weeks only when it has plays on both sides', () => {
-    const spans: Row = { player: 'y', day: '2026-12-08', firstAt: new Date('2026-12-08T15:00:00Z'), lastAt: new Date('2026-12-09T01:00:00Z') };
+  it('puts a day in both weeks only when it has plays on both sides of the boundary', () => {
+    // A stored day whose first and last play sit either side of week 2's opening.
+    const spans: Row = { player: 'y', day: '2026-12-06', firstAt: new Date('2026-12-06T15:00:00Z'), lastAt: new Date('2026-12-07T06:00:00Z') };
     expect(releaseReturns([spans], weeks, AFTER_WEEK_2)[0]?.back?.k).toBe(1);
   });
 
-  it('follows the break-aware schedule: week 4 runs over winter break to week 5 on Jan 19', () => {
-    // Counted straight, weeks 5 and 6 would start Dec 29 and Jan 5, inside winter break (ADR-0018).
+  it('follows the break-aware schedule: week 4 runs over winter break to week 5 on Jan 25', () => {
+    // Counted straight, week 5 would start Dec 28, inside winter break (ADR-0018). Jan 18 is still
+    // before spring classes, so the first Monday back is Jan 25.
     expect(weeks.slice(3).map((w) => [w.week, w.start.toISOString(), w.end.toISOString()])).toEqual([
-      [4, '2026-12-22T22:00:00.000Z', '2027-01-19T22:00:00.000Z'],
-      [5, '2027-01-19T22:00:00.000Z', '2027-01-26T22:00:00.000Z'],
-      [6, '2027-01-26T22:00:00.000Z', '2027-02-02T22:00:00.000Z'],
+      [4, '2026-12-21T05:00:00.000Z', '2027-01-25T05:00:00.000Z'],
+      [5, '2027-01-25T05:00:00.000Z', '2027-02-01T05:00:00.000Z'],
     ]);
-    // A player who plays before the break and again after week 5's release came back.
-    const rows = [play('z', '2026-12-23T01:00:00Z'), play('z', '2027-01-20T15:00:00Z')];
-    const w4 = releaseReturns(rows, weeks, new Date('2027-01-27T00:00:00Z')).find((w) => w.week === 4);
+    // A player who plays before the break and again after week 5 opens came back.
+    const rows = [play('z', '2026-12-23T01:00:00Z'), play('z', '2027-01-26T15:00:00Z')];
+    const w4 = releaseReturns(rows, weeks, new Date('2027-02-01T05:00:00Z')).find((w) => w.week === 4);
     expect([w4?.active, w4?.back?.k]).toEqual([1, 1]);
   });
 

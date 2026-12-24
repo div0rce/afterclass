@@ -6,7 +6,7 @@
 // Every number is a count of stored rows or day counters. No player is named or keyed in the answer.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
-import { loadGames } from '@quad/config/games';
+import { loadWeeks } from '@quad/config/games';
 import { listTenants } from '@quad/config';
 import type { Platform } from './platform.js';
 import { campusMidnight, noStore, query, requireStaff } from './http.js';
@@ -54,7 +54,7 @@ export function makeBarRoutes(platform: Platform): FastifyPluginAsync {
       }
       const { launch } = tenant;
       const season = contracts.barSeason(launch.day, today);
-      const weeks = contracts.releaseWeeks(loadGames().flatMap((g) => (g.releaseAt === null ? [] : [{ week: g.week, releaseAt: new Date(g.releaseAt) }]))).filter((w) => w.start >= campusMidnight(asDay(launch.day), zone));
+      const weeks = contracts.releaseWeeks(loadWeeks().flatMap((w) => (w.startsAt === null ? [] : [{ week: w.week, releaseAt: new Date(w.startsAt) }]))).filter((w) => w.start >= campusMidnight(asDay(launch.day), zone));
       // An account's sign-up time is UTC and the launch day is the campus's: a day early covers the gap.
       const since = contracts.addDays(launch.day, -1);
       const [active, counters, visits, signups, firstPlays, shops] = await Promise.all([

@@ -108,7 +108,83 @@ describe('the mix: the starter run', () => {
 
   it('a returning player gets no starter run', () => {
     expect(run([...all, said, match], false)[0]).toBe(feed.pickSlot({ slot: 0, seed: 1, candidates: [...all, said, match], before: [], ...base })?.candidate.kind);
-    expect(feed.STARTER).toEqual(['said', 'match', 'pixel', 'room', 'crew']);
+    expect(feed.STARTER).toEqual(['call', 'said', 'match', 'pixel', 'room', 'crew']);
+  });
+
+  it('a new player with a call to make gets it before anything else', () => {
+    expect(run([...all, said, match, { kind: 'call', item: 'k' }], true).slice(0, 3)).toEqual(['call', 'said', 'match']);
+  });
+});
+
+describe('the mix: Call it', () => {
+  const call: feed.Candidate = { kind: 'call', item: 'k' };
+  const match: feed.Candidate = { kind: 'match', item: 'm' };
+  const answers: feed.CallAnswer[] = [
+    { id: 'a', answer: 'Alpha', count: 7 }, { id: 'b', answer: 'Bravo', count: 4 }, { id: 'c', answer: 'Charlie', count: 4 },
+    { id: 'd', answer: 'Delta', count: 1 }, { id: 'e', answer: 'Echo', count: 0 },
+  ];
+
+  it('pairs every two given answers that different numbers of players gave, and never two that are level', () => {
+    const pairs = feed.callPairs('2027-01-19', 'p1', answers);
+    // a-b, a-c, a-d, b-d, c-d: b and c are level, and nobody gave e.
+    expect(pairs.map((p) => p.item).sort()).toEqual(['2027-01-19:p1:a~b', '2027-01-19:p1:a~c', '2027-01-19:p1:a~d', '2027-01-19:p1:b~d', '2027-01-19:p1:c~d']);
+    for (const p of pairs) {
+      expect(p.sides[0].count).not.toBe(p.sides[1].count);
+      expect(p.sides.every((s) => s.count > 0)).toBe(true);
+      // The numbers on the card are the ones it was given.
+      for (const s of p.sides) expect(answers.find((a) => a.id === s.id)).toEqual(s);
+    }
+    expect(feed.callPairs('2027-01-19', 'p1', [{ id: 'a', answer: 'Alpha', count: 3 }])).toEqual([]);
+    expect(feed.callPairs('2027-01-19', 'p1', [{ id: 'a', answer: 'Alpha', count: 3 }, { id: 'b', answer: 'Bravo', count: 3 }])).toEqual([]);
+  });
+
+  it('a pair is the same pair whichever order the answers came in, and the larger is not always on one side', () => {
+    expect(feed.callPairs('2027-01-19', 'p1', [...answers].reverse())).toEqual(expect.arrayContaining(feed.callPairs('2027-01-19', 'p1', answers)));
+    const many = Array.from({ length: 30 }, (_, i) => feed.callPairs('2027-01-19', `p${i}`, [{ id: 'a', answer: 'A', count: 9 }, { id: 'b', answer: 'B', count: 2 }])[0]);
+    const firstWins = many.filter((p) => p && p.sides[0].count > p.sides[1].count).length;
+    expect(firstWins).toBeGreaterThan(5);
+    expect(firstWins).toBeLessThan(25);
+  });
+
+  it('only the most given answers of a prompt are paired', () => {
+    const wide = Array.from({ length: 20 }, (_, i) => ({ id: `a${String(i).padStart(2, '0')}`, answer: `A${i}`, count: 40 - i }));
+    const pairs = feed.callPairs('2027-01-19', 'p1', wide);
+    expect(pairs.length).toBe((feed.CALL_ANSWERS * (feed.CALL_ANSWERS - 1)) / 2);
+    expect(pairs.every((p) => p.sides.every((s) => s.count > 40 - feed.CALL_ANSWERS))).toBe(true);
+  });
+
+  it('one reader meets calls in a fixed order of their own', () => {
+    const pairs = Array.from({ length: 12 }, (_, i) => ({ item: `2027-01-19:p${i}:a~b` }));
+    expect(feed.callOrder(pairs, 'u1')).toEqual(feed.callOrder([...pairs].reverse(), 'u1'));
+    expect(feed.callOrder(pairs, 'u1').map((p) => p.item)).not.toEqual(feed.callOrder(pairs, 'u2').map((p) => p.item));
+    expect(feed.callOrder(pairs, 'u1').map((p) => p.item).sort()).toEqual(pairs.map((p) => p.item).sort());
+  });
+
+  it('a call may take every other slot, and no more', () => {
+    expect(feed.IN_SIX).toEqual({ call: 3, other: 2 });
+    const kinds = (before: feed.MixInput['before']) => feed.allowedKinds([...all, call], before).map((c) => c.kind);
+    expect(kinds(placed('call', 'board', 'call', 'crew'))).toContain('call');
+    expect(kinds(placed('call', 'board', 'call', 'crew', 'call', 'board'))).toContain('call');
+    // Three in the last five (two came together as fillers): the sixth is something else.
+    expect(kinds(placed('call', 'call', 'board', 'call', 'crew'))).not.toContain('call');
+  });
+
+  it('when the rules leave nothing else a call fills the slot, and a quick match when there is no call', () => {
+    expect(feed.allowedKinds([call, match], placed('call')).map((c) => c.kind)).toEqual(['match']);
+    expect(feed.allowedKinds([call], placed('call')).map((c) => c.kind)).toEqual(['call']);
+    expect(feed.allowedKinds([call, match], placed('match', 'call', 'match', 'call', 'match', 'call')).map((c) => c.kind)).toEqual(['call']);
+    expect(feed.allowedKinds([match], placed('match')).map((c) => c.kind)).toEqual(['match']);
+    expect(feed.allowedKinds([{ kind: 'board', item: 'b' }], placed('board'))).toEqual([]);
+  });
+
+  it('is a game played in place, so it breaks a run of cards with nothing to play', () => {
+    expect(feed.MIX.call.playable).toBe(true);
+    expect(feed.allowedKinds([...all.filter((c) => c.kind !== 'pixel'), call], placed('board', 'crew')).map((c) => c.kind)).toEqual(['call']);
+  });
+
+  it('a few cards a request, and a flick is shorter than a showing', () => {
+    expect(feed.MIX_PAGE).toBe(4);
+    expect(feed.FLICK_MS).toBeLessThan(feed.SHOWN_MS);
   });
 });
 

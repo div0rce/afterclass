@@ -322,7 +322,7 @@
       "events": [
         "page_view"
       ],
-      "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, ending at \"You're caught up\" (docs/FEED.md)."
+      "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, running on into the mix with no stop (docs/FEED.md)."
     },
     {
       "id": "room",
