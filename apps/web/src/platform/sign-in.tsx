@@ -46,7 +46,9 @@ export function SignIn({ next, placeholder = 'you@school.edu', children }: { rea
 
   // Already signed in (here or in another tab): carry on to where they were headed.
   useEffect(() => {
-    if (player) window.location.replace(afterSignIn({ onboarded: player.onboarded, next }, next));
+    if (!player) return;
+    remember(false); // signed in some other way (the link): the code this tab waited for is spent
+    window.location.replace(afterSignIn({ onboarded: player.onboarded, next }, next));
   }, [player, next]);
 
   async function send(event?: React.FormEvent): Promise<void> {
@@ -196,8 +198,10 @@ export function ConfirmSignIn({ fallback }: { readonly fallback: string }): Reac
         return;
       }
       const res = await api<platform.ConfirmSignInResponse>('POST', '/api/v1/auth/verify/confirm', { token: value });
-      if (res.ok && res.data) window.location.replace(afterSignIn(res.data, fallback));
-      else setProblem(confirmMessage(res.status));
+      if (res.ok && res.data) {
+        remember(false); // the link spent the token the code shared
+        window.location.replace(afterSignIn(res.data, fallback));
+      } else setProblem(confirmMessage(res.status));
     })();
   }, [fallback]);
 
