@@ -59,6 +59,8 @@ export interface RequestVerificationOptions {
   readonly next?: string;
   readonly ref?: string;
   readonly src?: string;
+  /** Asked from the iPhone app: mail the code with no link, which would open the browser instead. */
+  readonly codeOnly?: boolean;
 }
 
 export interface ConfirmedSignIn {
@@ -123,7 +125,7 @@ export class AuthService {
     const code = (this.#deps.newCode ?? newVerificationCode)();
     const handle = newCodeHandle();
     await this.#deps.verifications.createCode(handle, code, token, this.#deps.verificationTtlSeconds);
-    await this.#deps.mail.sendVerificationLink(email, token, code);
+    await this.#deps.mail.sendVerificationLink(email, token, code, options.codeOnly === true);
     return { ok: true, handle };
   }
 
