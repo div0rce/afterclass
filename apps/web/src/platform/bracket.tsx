@@ -6,7 +6,7 @@
 // counted; the split shown after it is the server's count. A visitor can look at a campus named in
 // the link; voting takes an account.
 import './bracket.css';
-import { useEffect, useState, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { vote } from '@quad/core';
 import { api } from './api';
@@ -192,12 +192,20 @@ export function BracketRoom(): ReactElement {
   const [asOf, setAsOf] = useState(0);
 
   const [turn, setTurn] = useState(0);
+  /** Whether a bracket from the server is on screen. */
+  const shown = useRef(false);
 
   useEffect(() => {
     if (player === undefined || (!player && !campus)) return undefined;
     let active = true;
     void api<View>('GET', `/api/v1/bracket${campus ? `?campus=${encodeURIComponent(campus)}` : ''}`).then((res) => {
       if (!active) return;
+      // A background reload that fails (a dropped connection) keeps what is on screen, and the timer tries again.
+      if (!res.ok && res.status !== 404 && shown.current) {
+        setAsOf(Date.now());
+        return;
+      }
+      shown.current = res.ok;
       setMissing(res.status === 404);
       setError(res.ok || res.status === 404 ? '' : res.message);
       setView(res.ok ? res.data : null);
