@@ -51,11 +51,15 @@ export interface StarterSet {
   readonly wallpaperItemId?: string;
 }
 
+const ROOM_MADE = { createdAt: true } as const;
 const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true, showcase: true } as const;
 const ITEM = { id: true, kind: true, name: true, rarity: true, art: true, status: true } as const;
 const LOAN = { id: true, expansion: true, amount: true, paid: true, paidAt: true } as const;
 /** The kinds a room reads from an inventory: its own, and collectibles for the corkboard. */
 const USED: readonly string[] = ['furniture', 'wall', 'floor', 'wallpaper', 'collectible'];
+
+/** The pieces an owner stands themselves before the room counts as set up. */
+const SETUP_PIECES = 3;
 
 const lock = (tx: Tx, userId: string): Promise<number> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`room:${userId}`}))`;
 
@@ -113,10 +117,12 @@ export function rooms(db: Db) {
       for (const itemId of input.starter.grant) await grantItem(tx, input.userId, itemId, 'grant', 'room:starter');
       const room = await tx.room.create({
         data: { userId: input.userId, tenantId: input.tenantId, term: input.term, floorItemId: input.starter.floorItemId ?? null, wallpaperItemId: input.starter.wallpaperItemId ?? null },
-        select: ROOM,
+        select: { ...ROOM, ...ROOM_MADE },
       });
-      await tx.roomPlacement.createMany({ data: input.starter.place.map((p) => ({ ...p, roomId: room.id, userId: input.userId })) });
-      return { room, created: true };
+      // The starter pieces carry the room's own moment: a piece stood later is one the owner chose (`place`).
+      const { createdAt, ...made } = room;
+      await tx.roomPlacement.createMany({ data: input.starter.place.map((p) => ({ ...p, roomId: room.id, userId: input.userId, placedAt: createdAt })) });
+      return { room: made, created: true };
     });
   }
 
@@ -143,7 +149,7 @@ export function rooms(db: Db) {
    * Stand a piece at a spot, or move it there. The piece must be the player's, not listed on the
    * market, and the spot free under the room's rule; `auto` takes the first free spot instead.
    */
-  async function place(input: { roomId: string; userId: string; itemId: string; spot: rules.Spot | 'auto' }): Promise<{ kind: 'ok'; spot: rules.Spot; moved: boolean } | { kind: 'not_owned' | 'listed' | 'full' | rules.SpotProblem }> {
+  async function place(input: { roomId: string; userId: string; itemId: string; spot: rules.Spot | 'auto' }): Promise<{ kind: 'ok'; spot: rules.Spot; moved: boolean; setUp: boolean } | { kind: 'not_owned' | 'listed' | 'full' | rules.SpotProblem }> {
     return db.$transaction(async (tx) => {
       await lock(tx, input.userId);
       // A listing takes the item row for update before it removes the placement (market.ts), so holding
@@ -163,7 +169,17 @@ export function rooms(db: Db) {
       const key = { roomId_itemId: { roomId: input.roomId, itemId: input.itemId } };
       const moved = all.some((s) => s.id === input.itemId);
       await tx.roomPlacement.upsert({ where: key, create: { roomId: input.roomId, itemId: input.itemId, userId: input.userId, ...spot }, update: { ...spot } });
-      return { kind: 'ok' as const, spot, moved };
+      // The room is "set up" when its owner has stood three pieces of their own choosing: the starter
+      // pieces went up with the room, at its own moment, so only later ones count. Said once per room.
+      let setUp = false;
+      if (!moved) {
+        const room = await tx.room.findUnique({ where: { id: input.roomId }, select: { createdAt: true, setupAt: true } });
+        if (room && room.setupAt === null && (await tx.roomPlacement.count({ where: { roomId: input.roomId, placedAt: { gt: room.createdAt } } })) >= SETUP_PIECES) {
+          await tx.room.update({ where: { id: input.roomId }, data: { setupAt: new Date() } });
+          setUp = true;
+        }
+      }
+      return { kind: 'ok' as const, spot, moved, setUp };
     });
   }
 

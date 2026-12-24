@@ -499,6 +499,27 @@ html:has(.rm-game) {
   color: var(--room);
 }
 
+/* The owner's Instagram on the door plate: one quiet line, a full-height tap. */
+.rm-ig {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--paper);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm-ig:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 2px;
+}
+
 /* A party is on: a key under the term that opens the shelves where its pieces are. */
 .rm-party {
   display: inline-flex;

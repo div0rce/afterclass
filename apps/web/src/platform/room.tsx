@@ -370,6 +370,11 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
             ) : (
               <p className="rm-term">{view.term}</p>
             )}
+            {view.instagram && !view.keptOn ? (
+              <a className="rm-ig" href={`https://www.instagram.com/${encodeURIComponent(view.instagram)}/`} target="_blank" rel="noopener noreferrer nofollow">
+                IG @{view.instagram}
+              </a>
+            ) : null}
             {view.own?.party ? (
               <Link className="rm-party" href="/shop" aria-label={`${view.own.party.name} party, to ${day(view.own.party.until)}. Open the shop`}>
                 <Sprite name="snow" size={16} />

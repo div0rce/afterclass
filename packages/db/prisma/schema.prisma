@@ -2225,6 +2225,8 @@ model Room {
   wallpaperItemId String?  @map("wallpaper_item_id")
   // The owner put the room up for room of the week (docs/ROOM.md §9b). Off until they say so.
   showcase        Boolean  @default(false)
+  // When the owner's own third piece went up: the hit bar's "room setup" is counted from it, once.
+  setupAt         DateTime? @map("setup_at")
   createdAt       DateTime @default(now()) @map("created_at")
 
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)

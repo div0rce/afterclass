@@ -17,6 +17,8 @@ export const ROOM_METRIC = 'room';
 
 /** The most stamps and visitors a room sends. A wall holds this many; the list shows the newest. */
 const STAMPS_SHOWN = 120;
+/** A room set up within this many days of joining counts toward the hit bar (LAUNCH: "in their first week"). */
+const SETUP_DAYS = 7;
 const VISITORS_SHOWN = 50;
 /** The most friends' windows the building round a room shows. */
 const NEIGHBORS_SHOWN = 24;
@@ -113,6 +115,24 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     }
   }
 
+  /**
+   * The hit bar's "room setup": a third piece stood within seven days of joining. Written on the
+   * campus day the player joined, which is the day the bar's cohort is read by, and once per player:
+   * `place` says a room is set up once, and a later term's room is long past the seven days.
+   */
+  async function countSetup(account: { userId: string; tenantId: string }): Promise<void> {
+    try {
+      if (await repo.accounts.isSynthetic(account.userId)) return;
+      const row = await repo.accounts.get(account.userId);
+      if (!row) return;
+      const joined = today(account.tenantId, row.joinedAt);
+      if (today(account.tenantId, platform.now()) > contracts.addDays(joined, SETUP_DAYS - 1)) return;
+      await repo.growth.count(joined, account.tenantId, ROOM_METRIC, 'setup');
+    } catch (err) {
+      platform.warn('a room counter failed', err);
+    }
+  }
+
   /** The pieces as the page gets them. Only the owner is told when and how each was got (ROOM §3): a drop's day and place say where they were. */
   async function items(tenantId: string, held: readonly RoomHolding[], withHistory: boolean): Promise<rules.RoomItem[]> {
     if (!withHistory) {
@@ -168,8 +188,12 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return card && !hidden.has(s.visitorUserId) ? [{ stamp: s.stamp as rules.StampId, day: contracts.localDay(s.at, zone), by: toCard(card) }] : [];
     });
     const myStamp = mine ? null : await repo.rooms.stampBy(room.id, viewer.userId);
+    // The owner's Instagram, when they gave one and said they are 18 or over (PROFILES "Details").
+    const details = await repo.accounts.get(room.userId);
+    const instagram = details?.instagram && contracts.mayShowInstagram(details.age) ? details.instagram : null;
     return {
       owner: toCard(owner),
+      ...(instagram ? { instagram } : {}),
       mine,
       term,
       layout,
@@ -318,6 +342,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       switch (done.kind) {
         case 'ok':
           if (!done.moved) await count(account, 'placed');
+          if (done.setUp) await countSetup(account);
           return reply.send({ itemId: param(request, 'itemId'), ...done.spot });
         case 'not_owned':
           return fail(reply, request, 404, 'NOT_FOUND', "That isn't in your locker.");

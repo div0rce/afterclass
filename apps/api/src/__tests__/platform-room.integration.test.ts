@@ -259,6 +259,42 @@ describe('placing', () => {
     expect(at((await mine(ana)).body, 'fur_fern')).toBeUndefined();
   });
 
+  it('counts a room as set up at the third piece its owner stands, once, on the day they joined', async () => {
+    await prisma.user.update({ where: { id: ana.userId }, data: { createdAt: new Date(Date.parse(NOW) - 2 * 86_400_000) } });
+    await mine(ana);
+    const again = async (p: Player, itemId: string) => {
+      await call(world, p, 'DELETE', `/api/v1/room/placements/${itemId}`);
+      expect((await put(p, itemId, { auto: true })).status).toBe(200);
+    };
+    expect((await put(ana, 'fur_fern', { auto: true })).status).toBe(200);
+    await again(ana, 'fur_desk_chair');
+    expect(await counter('setup')).toBe(0); // the starter pieces went up with the room: two of her own so far
+    await again(ana, 'wal_whiteboard');
+    expect(await counter('setup')).toBe(1);
+    // Written on the campus day she joined, two days back.
+    expect(new Date((await prisma.dailyCounter.findFirstOrThrow({ where: { metric: 'room', key: 'setup' } })).day).toISOString().slice(0, 10)).toBe('2027-01-18');
+    await again(ana, 'fur_fern');
+    expect(await counter('setup')).toBe(1);
+
+    // A player who joined more than a week ago sets a room up without it counting.
+    await prisma.user.update({ where: { id: ben.userId }, data: { createdAt: new Date(Date.parse(NOW) - 9 * 86_400_000) } });
+    await mine(ben);
+    await put(ben, 'fur_fern', { auto: true });
+    await again(ben, 'fur_desk_chair');
+    await again(ben, 'wal_whiteboard');
+    expect(await counter('setup')).toBe(1);
+  });
+
+  it('shows the owner\'s Instagram on the door only when they are 18 or over', async () => {
+    await mine(ana);
+    await call(world, ana, 'PUT', '/api/v1/room/entry', { entry: 'campus' });
+    await prisma.user.update({ where: { id: ana.userId }, data: { instagramHandle: 'ana.draws', adultAttestedAt: new Date(NOW), minorSaidAt: null } });
+    expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBe('ana.draws');
+    expect((await mine(ana)).body.instagram).toBe('ana.draws');
+    await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
+    expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBeUndefined();
+  });
+
   it('refuses a taken tile, a spot off the grid, the wrong surface, the window, and the loft before there is one', async () => {
     await mine(ana);
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1, y: 0 })).status).toBe(409); // under the bed

@@ -292,6 +292,8 @@ export interface RoomLoan {
 export interface RoomView {
   readonly closed?: undefined;
   readonly owner: PlayerCard;
+  /** The owner's Instagram username, no `@`: only when they gave one and said they are 18 or over. */
+  readonly instagram?: string;
   readonly mine: boolean;
   /** The term the room is from, as a name: "Spring 2027". */
   readonly term: string;

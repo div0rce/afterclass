@@ -5,6 +5,9 @@ ALTER TABLE "items" ADD COLUMN "available_from" TIMESTAMP(3);
 -- Room of the week (docs/ROOM.md §9b): the owner's opt-in, and the one pick per campus and week.
 ALTER TABLE "rooms" ADD COLUMN "showcase" BOOLEAN NOT NULL DEFAULT false;
 
+-- When the owner's own third piece went up (docs/ROOM.md §10: the hit bar's "room setup"). Null: not yet.
+ALTER TABLE "rooms" ADD COLUMN "setup_at" TIMESTAMP(3);
+
 CREATE TABLE "room_weeks" (
     "tenant_id" TEXT NOT NULL,
     "week" TEXT NOT NULL,
