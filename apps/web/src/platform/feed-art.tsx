@@ -346,6 +346,24 @@ export function BoardScene({ other, ahead }: { readonly other: Who; readonly ahe
   );
 }
 
+/** A friend's door, ajar, with them in it. The window beside it is lit when they played today. */
+export function DoorScene({ owner, lit }: { readonly owner: Who; readonly lit: boolean }): ReactElement {
+  return (
+    <Board>
+      <path d={`M0 ${H}V150H${W}V${H}Z`} fill="var(--fd-far)" />
+      <g transform="translate(22 214)">
+        <rect x="6" y="6" width="96" height="112" rx="10" fill={INK} />
+        <rect width="96" height="112" rx="10" fill={lit ? '#ffd84a' : INK} stroke={INK} strokeWidth="4" className={lit ? 'fd-a-say' : undefined} />
+        <path d="M48 0V112M0 56H96" stroke={INK} strokeWidth="4" opacity={lit ? 1 : 0.35} />
+      </g>
+      <rect x="146" y="196" width="178" height={H} rx="12" fill={INK} />
+      {player(owner, 248, 300, 54, 'glad', -1, 'fd-a-bob')}
+      <path d={`M146 196L190 222V${H}H146Z`} fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <circle cx="178" cy="330" r="7" fill={INK} />
+    </Board>
+  );
+}
+
 /** A canvas with one cell waiting: Quad, when the reader's pixel is ready. */
 export function PixelScene(): ReactElement {
   const colors = ['#2743ff', '#ff4d8f', '', '#2743ff', '', '#ff4d8f', '#2743ff', '', '', '#ff4d8f', '', '', 'new', '#ff4d8f', '', '#2743ff', '', '#ffd635', '#2743ff', '', '', '#ff4d8f', '', '', '#2743ff'];

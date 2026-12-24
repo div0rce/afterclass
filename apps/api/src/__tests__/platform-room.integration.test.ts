@@ -2,7 +2,7 @@
 // and moving on the grid, who may come in, stamps and the who-visited list, a loan paid from play,
 // and that a room never crosses a block or a campus.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { room } from '@quad/core';
+import { room, type feed } from '@quad/core';
 import { ROOM_CATALOG, STARTER } from '../platform/catalog-room.js';
 import { TENANT_ID, befriend, call, give, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
@@ -478,6 +478,64 @@ describe('visiting', () => {
     expect('myStamp' in look.body).toBe(false); // nothing asks them to stamp
     expect(await prisma.roomVisit.count()).toBe(0);
     expect((await stamp(cara, 'ana', 'star')).status).toBe(403);
+  });
+});
+
+describe('a friend\'s room in the feed', () => {
+  const rooms = async (p: Player): Promise<feed.RoomMixCard[]> => {
+    const cards: feed.MixCard[] = [];
+    for (let from: number | null = 0, pages = 0; from !== null && pages < 6; pages++) {
+      const res: { body: feed.MixResponse } = await call<feed.MixResponse>(world, p, 'GET', `/api/v1/feed/mix?from=${from}`);
+      cards.push(...res.body.cards);
+      from = res.body.next;
+    }
+    return cards.filter((c): c is feed.RoomMixCard => c.kind === 'room');
+  };
+
+  it('is a card for a friend whose door is open, lit when they played today, by handle only', async () => {
+    await mine(ana);
+    await mine(ben);
+    await prisma.user.update({ where: { id: ben.userId }, data: { displayName: 'Ben Real' } });
+    // No friend with a room: no card. Cara is a friend who has not moved in.
+    await befriend(world, ana, cara);
+    expect(await rooms(ana)).toEqual([]);
+
+    world.clock.now += 24 * 3600 * 1000;
+    await befriend(world, ana, ben);
+    await prisma.streak.upsert({ where: { userId: ben.userId }, create: { userId: ben.userId, current: 1, best: 1, lastDay: new Date('2027-01-21T00:00:00.000Z') }, update: { lastDay: new Date('2027-01-21T00:00:00.000Z') } });
+    const cards = await rooms(ana);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ owner: { handle: 'ben' }, lit: true });
+    expect(JSON.stringify(cards)).not.toContain('Ben Real');
+    // The same stored slot on a reload.
+    expect((await rooms(ana)).map((c) => c.id)).toEqual(cards.map((c) => c.id));
+  });
+
+  it('never puts a friend who is hidden, under 18, suspended or behind a shut door on a card', async () => {
+    await mine(ana);
+    await mine(ben);
+    await befriend(world, ana, ben);
+    await prisma.feedPref.upsert({ where: { userId: ben.userId }, create: { userId: ben.userId, hidden: true }, update: { hidden: true } });
+    expect(await rooms(ana)).toEqual([]);
+    await prisma.feedPref.update({ where: { userId: ben.userId }, data: { hidden: false } });
+
+    world.clock.now += 24 * 3600 * 1000;
+    await prisma.user.update({ where: { id: ben.userId }, data: { minorSaidAt: new Date(NOW), adultAttestedAt: null } });
+    expect(await rooms(ana)).toEqual([]);
+    await prisma.user.update({ where: { id: ben.userId }, data: { minorSaidAt: null } });
+
+    world.clock.now += 24 * 3600 * 1000;
+    await prisma.user.update({ where: { id: ben.userId }, data: { status: 'suspended' } });
+    expect(await rooms(ana)).toEqual([]);
+    await prisma.user.update({ where: { id: ben.userId }, data: { status: 'active' } });
+
+    world.clock.now += 24 * 3600 * 1000;
+    await entry(ben, 'nobody');
+    expect(await rooms(ana)).toEqual([]);
+
+    // With the door open again and nothing against them, the card is back: the checks above were not luck.
+    await entry(ben, 'friends');
+    expect(await rooms(ana)).toHaveLength(1);
   });
 });
 

@@ -222,6 +222,17 @@ export function feed(db: Db) {
     return new Set([...rows.map((r) => r.userId), ...minors.map((m) => m.id)]);
   }
 
+  /** Which of these players are not on this campus to be named (FEED.md §4): a load-test account, one that is not active, one with no handle, or one with no active place here. */
+  async function goneAmong(tenantId: string, userIds: readonly string[]): Promise<Set<string>> {
+    if (userIds.length === 0) return new Set();
+    const here = await db.user.findMany({
+      where: { id: { in: [...userIds] }, isSynthetic: false, status: 'active', publicHandle: { not: null }, memberships: { some: { tenantId, status: 'active' } } },
+      select: { id: true },
+    });
+    const ok = new Set(here.map((u) => u.id));
+    return new Set(userIds.filter((id) => !ok.has(id)));
+  }
+
   async function setTailor(userId: string, tailor: boolean): Promise<void> {
     await db.feedPref.upsert({ where: { userId }, create: { userId, tailor }, update: { tailor } });
   }
@@ -304,7 +315,7 @@ export function feed(db: Db) {
     return (await db.feedShow.deleteMany({ where: { servedAt: { lt: before } } })).count;
   }
 
-  return { add, recent, openNotes, notes, addNote, endNote, lastArchive, sameOpinion, crewOf, prefs, seen, setHidden, hiddenAmong, setTailor, shows, serve, mark, campusCounts, myCounts, mutes, mute, unmute, sweep };
+  return { add, recent, openNotes, notes, addNote, endNote, lastArchive, sameOpinion, crewOf, prefs, seen, setHidden, hiddenAmong, goneAmong, setTailor, shows, serve, mark, campusCounts, myCounts, mutes, mute, unmute, sweep };
 }
 
 export type FeedRepository = ReturnType<typeof feed>;
