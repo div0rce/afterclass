@@ -166,156 +166,92 @@ function RpsCover() {
   );
 }
 
-// ---- SIX DEGREES: you, then five people further and further away, each overlapping the last.
+// ---- THE BRACKET: eight tiles on each side fold inward, round by round, to one crowned tile.
 
-const CHAIN = [
-  [64, 334, 1],
-  [99, 283, 0.74],
-  [134, 232, 0.54],
-  [168, 181, 0.38],
-  [203, 130, 0.24],
-] as const;
-
-function SixDegreesCover() {
+const GOLD = '#ffd635';
+/** One side's lines: four pairs joining, then two, then one, drawn toward the middle. */
+function BracketSide({ flip }: { readonly flip?: boolean }) {
+  const tiles = [150, 178, 214, 242, 278, 306, 342, 370];
+  const fills = ['#ff4d8f', PAPER, '#2743ff', PAPER, '#0fa697', PAPER, '#ff7a1a', PAPER];
   return (
-    <Poster field="#ff4d8f">
-      <text className="ac-art-display" x="20" y="78" fontSize="62" fill="#fff">
-        SIX
-      </text>
-      <text className="ac-art-display" x="23" y="108" fontSize="22" fill={INK} textLength="132" lengthAdjust="spacingAndGlyphs">
-        DEGREES
-      </text>
-      <circle className="ac-s-far" cx="238" cy="79" r="48" fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="1 11" strokeLinecap="round" />
-      {CHAIN.map(([cx, cy, opacity], i) => (
-        <circle key={cx} className="ac-s-link" style={{ animationDelay: `${i * 90}ms` }} cx={cx} cy={cy} r="50" fill="#fff" fillOpacity={opacity} />
+    <g transform={flip ? 'translate(300 0) scale(-1 1)' : undefined}>
+      <path
+        d="M46 161H62V189H46M46 225H62V253H46M46 289H62V317H46M46 353H62V381H46M62 175H84V239H62M62 303H84V367H62M84 207H108V335H84M108 271H124"
+        fill="none"
+        stroke={INK}
+        strokeWidth="5"
+        strokeLinejoin="round"
+      />
+      {tiles.map((y, i) => (
+        <rect key={y} x="14" y={y} width="32" height="22" rx="4" fill={fills[i]} stroke={INK} strokeWidth="4" />
       ))}
-      <text className="ac-art-display" x="238" y="96" fontSize="46" fill="#fff" textAnchor="middle">
-        ?
-      </text>
-      <circle cx="50" cy="326" r="5.5" fill={INK} />
-      <circle cx="78" cy="326" r="5.5" fill={INK} />
-      <path d="M46 344Q64 362 82 344" fill="none" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />
-    </Poster>
+    </g>
   );
 }
 
-// ---- OUTBREAK: one very pleased germ.
-
-const LIME = '#a8ff24';
-
-function OutbreakCover() {
+function BracketCover() {
   return (
-    <Poster field="#0c170b">
-      <text className="ac-art-display" x="22" y="66" fontSize="40" fill="#eaffc2" textLength="256" lengthAdjust="spacingAndGlyphs">
-        OUTBREAK
-      </text>
-      {[
-        [42, 128, 6],
-        [264, 152, 9],
-        [30, 296, 8],
-        [272, 338, 5],
-        [246, 104, 4],
-        [58, 372, 5],
-        [150, 384, 4],
-      ].map(([cx, cy, r]) => (
-        <circle key={`${cx}-${cy}`} className="ac-o-spore" cx={cx} cy={cy} r={r} fill={LIME} />
-      ))}
-      <g transform="translate(150 232)">
-        <g className="ac-o-germ">
-          {Array.from({ length: 9 }, (_, i) => (
-            <g key={i} transform={`rotate(${i * 40 + 12})`}>
-              <path d="M0 -70V-104" stroke={LIME} strokeWidth="12" strokeLinecap="round" />
-              <circle cy="-110" r="12" fill={LIME} />
-            </g>
-          ))}
-          <circle r="80" fill={LIME} />
-          <circle cx="-46" cy="40" r="12" fill="#7fd60f" />
-          <circle cx="44" cy="50" r="8" fill="#7fd60f" />
-          <circle cx="56" cy="-40" r="9" fill="#7fd60f" />
-          <circle cx="-28" cy="-12" r="19" fill="#fff" />
-          <circle cx="28" cy="-12" r="19" fill="#fff" />
-          <circle cx="-23" cy="-8" r="8.5" fill={INK} />
-          <circle cx="33" cy="-8" r="8.5" fill={INK} />
-          <path d="M-52 -44L-12 -31M52 -44L12 -31" stroke={INK} strokeWidth="8" strokeLinecap="round" />
-          <path d="M-40 24Q0 36 40 24Q30 64 0 64Q-30 64 -40 24Z" fill={INK} />
-          <path d="M-27 28L-13 31L-20 43ZM27 28L13 31L20 43Z" fill="#fff" />
-        </g>
-      </g>
-    </Poster>
-  );
-}
-
-// ---- HITMAN: someone is watching you over the morning paper.
-
-const RED = '#ff4438';
-
-function HitmanCover() {
-  return (
-    <Poster field="#0fa697">
-      <path d="M-10 400V330Q10 235 112 205H188Q290 235 310 330V400Z" fill={INK} />
-      <ellipse cx="150" cy="152" rx="50" ry="54" fill={INK} />
-      <path d="M104 108L112 58Q114 44 130 46Q150 54 170 46Q186 44 188 58L196 108Z" fill={INK} />
-      <path d="M106.5 92H193.5L196 108H104Z" fill={RED} />
-      <ellipse cx="150" cy="110" rx="92" ry="15" fill={INK} />
-      <ellipse cx="131" cy="152" rx="10" ry="11" fill="#fff" />
-      <ellipse cx="169" cy="152" rx="10" ry="11" fill="#fff" />
-      <g className="ac-h-eyes">
-        <circle cx="135" cy="153" r="5" fill={INK} />
-        <circle cx="173" cy="153" r="5" fill={INK} />
-      </g>
-      <path d="M34 190L268 178L282 410H22Z" fill={PAPER} />
-      <g transform="rotate(-3 150 290)">
-        <path d="M46 201H254M46 281H254" stroke={INK} strokeWidth="3" />
-        <text className="ac-art-poster" x="150" y="271" fontSize="84" fill={INK} textAnchor="middle" textLength="204" lengthAdjust="spacingAndGlyphs">
-          HITMAN
-        </text>
-        <path d="M46 298h92M46 310h84M46 322h92M46 334h70M46 346h92M46 358h88M46 370h92M46 382h60M46 394h92" stroke="#cfc8b6" strokeWidth="5" />
-        <rect x="160" y="295" width="94" height="88" fill="#ddd6c4" />
-        <circle cx="207" cy="326" r="13" fill={INK} />
-        <path d="M181 383Q181 348 207 348Q233 348 233 383Z" fill={INK} />
-        <path className="ac-h-mark" pathLength="1" d="M176 334C176 298 240 294 242 334C244 376 180 382 174 346C171 322 190 302 216 300" fill="none" stroke={RED} strokeWidth="6" strokeLinecap="round" />
-      </g>
-      {[0, 1, 2, 3].map((i) => (
-        <g key={i} fill={INK}>
-          <rect x="12" y={258 + i * 17} width="32" height="14" rx="7" />
-          <rect x="256" y={246 + i * 17} width="32" height="14" rx="7" />
-        </g>
-      ))}
-    </Poster>
-  );
-}
-
-// ---- THE BUTTON: a big red button and a clock that is almost out.
-
-function ButtonCover() {
-  return (
-    <Poster field="#ffcc00">
-      <text className="ac-art-display" x="24" y="50" fontSize="24" fill={INK}>
+    <Poster field={GOLD}>
+      <text className="ac-art-display" x="22" y="48" fontSize="22" fill={INK}>
         THE
       </text>
-      <text className="ac-art-display" x="23" y="104" fontSize="56" fill={INK} textLength="254" lengthAdjust="spacingAndGlyphs">
-        BUTTON
+      <text className="ac-art-display" x="21" y="104" fontSize="52" fill={INK} textLength="258" lengthAdjust="spacingAndGlyphs">
+        BRACKET
       </text>
-      <rect x="92" y="128" width="116" height="46" rx="9" fill={INK} />
-      <text className="ac-art-pixel ac-b-low" x="150" y="161" fontSize="20" fill="#ff3b30" textAnchor="middle">
-        00:03
-      </text>
-      <text className="ac-art-pixel ac-b-reset" x="150" y="161" fontSize="20" fill="#7dff6b" textAnchor="middle">
-        01:00
-      </text>
-      <g transform="translate(0 -14)">
-        <ellipse cx="150" cy="374" rx="122" ry="18" fill="#000" fillOpacity="0.16" />
-        <ellipse cx="150" cy="350" rx="114" ry="40" fill="#15130f" />
-        <rect x="36" y="326" width="228" height="24" fill="#15130f" />
-        <ellipse cx="150" cy="326" rx="114" ry="40" fill="#3a362e" />
-        <ellipse cx="150" cy="326" rx="92" ry="31" fill="#0f0d0a" />
-        <g className="ac-b-cap">
-          <path d="M62 262V318A88 30 0 0 0 238 318V262Z" fill="#b30f1f" />
-          <ellipse cx="150" cy="262" rx="88" ry="30" fill="#f2222f" />
-          <ellipse cx="122" cy="252" rx="36" ry="9" fill="#fff" fillOpacity="0.4" transform="rotate(-8 122 252)" />
-        </g>
-        <path d="M36 326A114 40 0 0 0 264 326H242A92 31 0 0 1 58 326Z" fill="#3a362e" />
+      <BracketSide />
+      <BracketSide flip />
+      {/* The one left standing, on its plinth, with the shadow every cover throws down and right. */}
+      <rect x="126" y="252" width="56" height="46" rx="6" fill={INK} />
+      <g className="ac-k-winner">
+        <rect x="120" y="246" width="56" height="46" rx="6" fill="#cc0033" stroke={INK} strokeWidth="5" />
+        <path d="M128 240V214L140 226L148 208L156 226L168 214V240Z" fill={PAPER} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
       </g>
+    </Poster>
+  );
+}
+
+// ---- THE HUNT: a street grid, a dotted walk across it, and a tag stuck where it ends.
+
+function HuntCover() {
+  return (
+    <Poster field="#0fa697">
+      <g stroke="#0b7d72" strokeWidth="18">
+        <path d="M-10 170H310M-10 262H310M-10 354H310M70 120V410M184 120V410M262 120V410" fill="none" />
+      </g>
+      <text className="ac-art-display" x="22" y="48" fontSize="22" fill={PAPER}>
+        THE
+      </text>
+      <text className="ac-art-display" x="21" y="104" fontSize="58" fill={PAPER} textLength="200" lengthAdjust="spacingAndGlyphs">
+        HUNT
+      </text>
+      <path d="M36 372H70V262H184V170H232" fill="none" stroke={PAPER} strokeWidth="6" strokeDasharray="2 14" strokeLinecap="round" />
+      <ellipse cx="244" cy="196" rx="30" ry="8" fill="#000" fillOpacity="0.2" />
+      <g className="ac-t-tag">
+        <path d="M232 188C204 150 206 112 238 112C270 112 272 150 244 188Z" fill="#ff4d8f" stroke={INK} strokeWidth="5" strokeLinejoin="round" transform="translate(-4 0)" />
+        <circle cx="234" cy="140" r="11" fill={PAPER} stroke={INK} strokeWidth="5" />
+      </g>
+      <g fill={PAPER} stroke={INK} strokeWidth="4">
+        <rect x="24" y="360" width="24" height="24" rx="5" />
+      </g>
+    </Poster>
+  );
+}
+
+// ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
+
+function EncoreCover() {
+  const cards = [
+    { fill: '#cc0033', turn: -14 },
+    { fill: '#2743ff', turn: 0 },
+    { fill: GOLD, turn: 14 },
+  ];
+  return (
+    <Poster field="#1b2052">
+      {cards.map((c) => (
+        <rect key={c.fill} x="96" y="120" width="108" height="150" rx="10" fill={c.fill} stroke={INK} strokeWidth="6" transform={`rotate(${c.turn} 150 330)`} />
+      ))}
+      <path d="M92 330A58 58 0 1 1 150 388" fill="none" stroke={PAPER} strokeWidth="14" strokeLinecap="round" />
+      <path d="M150 362L122 388L150 414Z" fill={PAPER} transform="translate(8 -2)" />
     </Poster>
   );
 }
@@ -334,8 +270,9 @@ interface Cover {
 export const COVERS: Readonly<Record<string, Cover>> = {
   quad: { color: '#cc0033', Art: QuadCover, Wordmark: QuadWordmark },
   rps: { color: '#2743ff', Art: RpsCover },
-  sixdegrees: { color: '#ff4d8f', Art: SixDegreesCover },
-  outbreak: { color: LIME, ink: INK, Art: OutbreakCover },
-  hitman: { color: '#0fa697', Art: HitmanCover },
-  button: { color: '#ffcc00', ink: INK, Art: ButtonCover },
+  bracket: { color: GOLD, ink: INK, Art: BracketCover },
+  hunt: { color: '#0fa697', Art: HuntCover },
 };
+
+/** The cover of a week whose returning game has not been named yet. */
+export const ENCORE: Cover = { color: '#1b2052', Art: EncoreCover };

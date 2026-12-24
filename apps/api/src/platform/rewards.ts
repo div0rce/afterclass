@@ -146,6 +146,11 @@ export interface RewardsConfig {
     /** Hands one player may lock in a campus day. Zero: the quick match is off. */
     readonly perDay: number;
   };
+  /** The room's expansions (docs/ROOM.md §6): what each loan is for, in tickets. Paid from play, never charged. */
+  readonly room: {
+    readonly loft: number;
+    readonly nook: number;
+  };
 }
 
 export const DEFAULT_REWARDS: RewardsConfig = {
@@ -201,18 +206,21 @@ export const DEFAULT_REWARDS: RewardsConfig = {
     comebackCooldownDays: 30,
     dailiesPerDay: 3,
     dailies: [
-      { count: 1, tickets: 15 },
-      { count: 5, tickets: 20 },
-      { count: 10, tickets: 30 },
-      { count: 15, tickets: 35 },
-      { count: 20, tickets: 45 },
-      { count: 30, tickets: 60 },
+      // The spring retune: the three richest tasks pay 50 together (they paid 140), so the daily game's
+      // 30 to 50 is the day's main earner (docs/ECONOMY.md §2).
+      { count: 1, tickets: 5 },
+      { count: 5, tickets: 10 },
+      { count: 10, tickets: 10 },
+      { count: 15, tickets: 15 },
+      { count: 20, tickets: 15 },
+      { count: 30, tickets: 20 },
     ],
   },
   schools: { reviewThreshold: 100 },
   pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
   feed: { learnFrom: 20270201 },
   quick: { perDay: 20 },
+  room: { loft: 600, nook: 1200 },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -274,6 +282,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     // A day, not an amount: the overlay's ceiling for amounts would refuse every real date.
     // More than fifty hands a day is a grind, not a filler.
     quick: { perDay: Math.min(50, merged.quick.perDay) },
+    // A loan of nothing would never close.
+    room: { loft: Math.max(1, merged.room.loft), nook: Math.max(1, merged.room.nook) },
     feed: { learnFrom: learnDay(isRecord(patch) && isRecord(patch['feed']) ? patch['feed']['learnFrom'] : undefined) ?? DEFAULT_REWARDS.feed.learnFrom },
   };
 }

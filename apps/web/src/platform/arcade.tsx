@@ -1,8 +1,9 @@
-// apps/web — the arcade, as a server component: this week's lineup read from the schedule on every
-// request. It is the front door for a visitor (`/`) and the Arcade tab for a player (`/arcade`).
+// apps/web — the arcade, as a server component: today's game, this week's game, the weeks ahead and
+// the games that came before, read from the schedule on every request. It is the front door for a
+// visitor (`/`) and the Arcade tab for a player (`/arcade`).
 import type { ReactElement } from 'react';
 import { headers } from 'next/headers';
-import { dailyGameEnabled, lineup, loadGames } from './games';
+import { dailyGameEnabled, lineup, loadGames, loadWeeks } from './games';
 import { Landing } from './landing';
 import { schemeFor, siteOrigins } from './routes';
 
@@ -17,5 +18,5 @@ export async function Arcade(): Promise<ReactElement> {
   // Game links follow the address this page was reached on (scheme and port included).
   const host = head.get('host') ?? '';
   const site = siteOrigins(host, schemeFor(host, head.get('x-forwarded-proto')));
-  return <Landing lineup={lineup(loadGames(process.env, site.game, site.platform), now)} now={now} daily={dailyGameEnabled('daily')} />;
+  return <Landing lineup={lineup(loadGames(process.env, site.game, site.platform), now, loadWeeks())} now={now} daily={dailyGameEnabled('daily')} />;
 }

@@ -3,8 +3,12 @@
 // apps/web — the page a drop's code opens (docs/DROPS.md). Art first (docs/DESIGN.md): the item on a
 // plinth, stamped with its date and the server's count of claims, and one key. Signed out, it asks for a sign-in and comes back
 // here. A sponsor's offer beside it is labelled as one.
+//
+// A tap of a tag, or a scan of a rotating code, arrives with proof in the address (§8). The page hands
+// it to the server at once, keeps the hold it gets back in the address in place of the proof, and the
+// claim spends that hold. A spot of a season shows its set as the items themselves (§9).
 import './drop.css';
-import { useState, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { drops, platform } from '@quad/core';
@@ -28,13 +32,56 @@ export const claimedCount = (n: number): string => `${n.toLocaleString('en-US')}
 export const stamp = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }).toUpperCase();
 
 /** What the page says about claiming, and whether it shows the button. */
-export function claimStatus(drop: Pick<drops.DropView, 'state' | 'mine' | 'blocked' | 'startsAt' | 'campus'>): { readonly line: string; readonly action: 'claim' | 'signin' | null } {
-  if (drop.mine) return { line: `It's yours. Claimed ${when(drop.mine.claimedAt)}.`, action: null };
+export function claimStatus(drop: Pick<drops.DropView, 'state' | 'mine' | 'blocked' | 'startsAt' | 'campus'> & Partial<Pick<drops.DropView, 'kind' | 'hold'>>): { readonly line: string; readonly action: 'claim' | 'signin' | null } {
+  if (drop.mine) return { line: drop.mine.rare ? `You rolled the rare one. Claimed ${when(drop.mine.claimedAt)}.` : `It's yours. Claimed ${when(drop.mine.claimedAt)}.`, action: null };
   if (drop.state === 'ended') return { line: 'This drop has ended.', action: null };
   if (drop.state === 'upcoming') return { line: `This drop opens ${when(drop.startsAt)}.`, action: null };
   if (drop.blocked === 'other_campus') return { line: `This drop is for ${drop.campus} accounts.`, action: null };
-  if (drop.blocked === 'signed_out') return { line: `Sign in with your ${drop.campus} email to claim it.`, action: 'signin' };
+  const kind = drop.kind ?? 'code';
+  // A tag or a rotating code is claimed with a tap that is still held. Without one, the way on is back to the tag.
+  if (kind !== 'code' && drop.hold !== 'ok') {
+    const again = kind === 'tag' ? 'tap the tag' : 'scan the code on the screen';
+    return { line: drop.hold === 'gone' ? `That ran out. ${again[0]?.toUpperCase()}${again.slice(1)} again.` : `To claim it, ${again}.`, action: null };
+  }
+  if (drop.blocked === 'signed_out') return { line: kind === 'code' ? `Sign in with your ${drop.campus} email to claim it.` : `Got it. Sign in with your ${drop.campus} email in the next 15 minutes.`, action: 'signin' };
   return { line: 'One per account. Free.', action: 'claim' };
+}
+
+/** The odds of the rare colour, as the server rolls them. */
+export const rareLine = (oneIn: number): string => `1 in ${oneIn.toLocaleString('en-US')} claims gets this colour.`;
+
+/** The set in words, for a screen reader: the row of items says the same thing to the eye. */
+export function setLabel(set: Pick<drops.SeasonSet, 'name' | 'spots' | 'bonus'>): string {
+  const found = set.spots.filter((s) => s.found).length;
+  return `${set.name}: ${found} of ${set.spots.length} found.${set.bonus.earned ? ' You have the set.' : ''}`;
+}
+
+/** What a tap or a scan carried in the address: a tag's proof, a rotating code, or a hold from before. */
+export function arrival(search: string): { readonly tap: { e: string; c: string } | { r: string } | null; readonly hold: string | null } {
+  const q = new URLSearchParams(search);
+  const [e, c, r, h] = [q.get('e'), q.get('c'), q.get('r'), q.get('h')];
+  return { tap: e && c ? { e, c } : r ? { r } : null, hold: h };
+}
+
+/** Where a set's row leads: its page, naming the campus so a visitor with no account sees the same set. */
+export function setHref(set: Pick<drops.SeasonSet, 'hunt' | 'campus'>): string {
+  return `${set.hunt ? '/hunt' : '/drops'}${set.campus ? `?campus=${encodeURIComponent(set.campus)}` : ''}`;
+}
+
+/** The season's set as its items: found ones in colour, the rest as shapes to find, and the bonus last. */
+export function SetRow({ set }: { readonly set: drops.SeasonSet }): ReactElement {
+  return (
+    <Link className="drop-set" href={setHref(set)} aria-label={setLabel(set)}>
+      {set.spots.map((spot, i) => (
+        <span key={i} className="drop-set-spot" data-found={spot.found}>
+          <ItemArt art={spot.item.art} />
+        </span>
+      ))}
+      <span className="drop-set-spot drop-set-bonus" data-found={set.bonus.earned}>
+        <ItemArt art={set.bonus.item.art} />
+      </span>
+    </Link>
+  );
 }
 
 function Offer({ coupon }: { readonly coupon: NonNullable<drops.DropView['coupon']> }): ReactElement {
@@ -85,23 +132,70 @@ function Elsewhere(): ReactElement {
   );
 }
 
+// A tap is good once, so it is handed in once: an effect that runs twice for one arrival (React's
+// development double run, or a remount) gets the same answer instead of spending the tap and then
+// being refused. Keyed by the proof itself, and kept only for this page load.
+const handed = new Map<string, ReturnType<typeof api<{ hold: string }>>>();
+function handIn(code: string, tap: Record<string, string>): ReturnType<typeof api<{ hold: string }>> {
+  const key = `${code}?${JSON.stringify(tap)}`;
+  const had = handed.get(key);
+  if (had) return had;
+  const sent = api<{ hold: string }>('POST', `/api/v1/drops/${encodeURIComponent(code)}/tap`, tap);
+  handed.set(key, sent);
+  // An answer that never reached a decision is forgotten, so the same tap can be handed in again.
+  void sent.then((res) => {
+    if (!tapSettled(res)) handed.delete(key);
+  });
+  return sent;
+}
+
+/**
+ * Whether the server decided on a tap: it took it, or refused it for good. A lost connection, a rate
+ * limit or a server error decided nothing, so the tap is still unused and stays in the address for a
+ * reload to send again.
+ */
+export function tapSettled(res: { readonly ok: boolean; readonly status: number }): boolean {
+  return res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429 && res.status !== 408);
+}
+
 export function DropRoom(): ReactElement {
   const { player } = usePlayer();
   const { code } = useParams<{ code: string }>();
   // Wait until we know who is looking, so a signed-in player never sees the signed-out page flash by.
-  const loaded = useApi<drops.DropView>(player === undefined ? null : `/api/v1/drops/${encodeURIComponent(code)}`);
-  const [claimed, setClaimed] = useState<drops.DropView | null>(null);
+  // The hold this browser has for the drop: undefined until the address has been read and any tap handed in.
+  const [hold, setHold] = useState<string | null | undefined>(undefined);
   const [note, setNote] = useState('');
+  useEffect(() => {
+    let active = true;
+    const came = arrival(window.location.search);
+    const path = `/d/${encodeURIComponent(code)}`;
+    const tapped = came.tap ? handIn(code, came.tap) : Promise.resolve(null);
+    void tapped.then((res) => {
+      if (!active) return;
+      // Arrived with no proof: the hold from before, if the address has one.
+      if (!res) return setHold(came.hold);
+      // Once the server has decided, the proof is spent either way, so it leaves the address: a reload or
+      // a shared link never sends it twice. An answer that decided nothing leaves it there to try again.
+      if (tapSettled(res)) window.history.replaceState(null, '', res.ok && res.data ? `${path}?h=${res.data.hold}` : path);
+      if (!res.ok) setNote(tapSettled(res) ? res.message : `${res.message} Reload to try again.`);
+      setHold(res.ok && res.data ? res.data.hold : null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [code]);
+  const loaded = useApi<drops.DropView>(player === undefined || hold === undefined ? null : `/api/v1/drops/${encodeURIComponent(code)}${hold ? `?h=${encodeURIComponent(hold)}` : ''}`);
+  const [claimed, setClaimed] = useState<drops.DropClaimResponse | null>(null);
   const [busy, setBusy] = useState(false);
-  const drop = claimed ?? loaded.data ?? null;
+  const drop = claimed?.drop ?? loaded.data ?? null;
 
   const claim = async (): Promise<void> => {
     setBusy(true);
-    const res = await api<drops.DropClaimResponse>('POST', `/api/v1/drops/${encodeURIComponent(code)}/claim`, {});
+    const res = await api<drops.DropClaimResponse>('POST', `/api/v1/drops/${encodeURIComponent(code)}/claim`, hold ? { hold } : {});
     setBusy(false);
     if (res.ok && res.data) {
       setNote('');
-      setClaimed(res.data.drop);
+      setClaimed(res.data);
       return;
     }
     setNote(res.message);
@@ -112,7 +206,7 @@ export function DropRoom(): ReactElement {
   return (
     <div className="ac-room drop" style={roomStyle('drop')}>
       <title>{`${drop?.name ?? 'Drop'} · Afterclass`}</title>
-      <Gate loading={player === undefined || loaded.data === undefined} error={loaded.status === 404 ? '' : loaded.error}>
+      <Gate loading={player === undefined || hold === undefined || loaded.data === undefined} error={loaded.status === 404 ? '' : loaded.error}>
         {!drop || !status ? (
           <section className="drop-stage" data-state="none">
             <div className="drop-plinth" aria-hidden="true">
@@ -134,8 +228,8 @@ export function DropRoom(): ReactElement {
                   <ItemArt art={drop.item.art} label={drop.item.name} />
                 </div>
                 {drop.mine ? (
-                  <span className="drop-yours" aria-hidden="true">
-                    Yours
+                  <span className="drop-yours" data-rare={drop.mine.rare} aria-hidden="true">
+                    {drop.mine.rare ? 'Rare' : 'Yours'}
                   </span>
                 ) : null}
               </div>
@@ -145,8 +239,17 @@ export function DropRoom(): ReactElement {
               <p className="drop-line">
                 {drop.item.name} · {drop.place}
               </p>
+              {drop.rare && !drop.mine && drop.state === 'live' ? (
+                <p className="drop-rare">
+                  <span className="drop-rare-item">
+                    <ItemArt art={drop.rare.item.art} label={drop.rare.item.name} />
+                  </span>
+                  {rareLine(drop.rare.oneIn)}
+                </p>
+              ) : null}
+              {drop.set ? <SetRow set={drop.set} /> : null}
               <p className="drop-status" role="status">
-                {status.line}
+                {claimed?.setDone ? 'That was the last one. The set is in your locker.' : status.line}
               </p>
               {note ? <Notice tone="bad">{note}</Notice> : null}
               {status.action === 'claim' ? (

@@ -149,7 +149,7 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
         : action === 'disband'
           ? await repo.guilds.disband({ tenantId: account.tenantId, actorId: account.userId, slug, allow: () => true, reason, now, staffAction: 'guild.disband' })
           : await repo.guilds.setStatus({ tenantId: account.tenantId, actorId: account.userId, slug, status: action === 'suspend' ? 'suspended' : 'active', reason, staffAction: `guild.${action}` });
-      if (result !== 'ok' || !guild) return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
+      if (result !== 'ok' || !guild) return fail(reply, request, 404, 'NOT_FOUND', 'No such crew.');
       // Acting on a guild answers the reports about it.
       if (action !== 'restore') {
         await repo.staff.resolveReportsAbout({ tenantId: account.tenantId, targetType: 'guild', targetId: guild.id, status: 'resolved', byUserId: account.userId, now });

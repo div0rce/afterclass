@@ -150,3 +150,53 @@
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   resize: vertical;
 }
+
+/* ---- The proven bank's file, and the last days in counts ------------------------------------------- */
+
+.dy-file {
+  display: grid;
+  gap: 12px;
+  margin-block: 4px 16px;
+}
+
+.dy-file-pick {
+  cursor: pointer;
+}
+
+.dy-file-pick:focus-within {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+.dy-days-wrap {
+  overflow-x: auto;
+}
+
+.dy-days {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.dy-days th,
+.dy-days td {
+  padding: 8px 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dy-days th:first-child {
+  text-align: left;
+}
+
+.dy-days thead th {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.dy-days tbody tr {
+  border-top: 2px solid color-mix(in srgb, currentColor 14%, transparent);
+}

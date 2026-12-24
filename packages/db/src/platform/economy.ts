@@ -7,6 +7,8 @@
 // the same wallet. The ledger is append-only (a database trigger rejects UPDATE and DELETE) and the
 // wallet has CHECK (balance >= 0) as a last line of defense. Each entry is stamped strictly after the
 // player's previous one, so a ledger reads back in the order it happened.
+import { room } from '@quad/core';
+import { payLoan } from './rooms.js';
 import type { Conn, Db, Tx } from './shared.js';
 import { utcDayStart } from './shared.js';
 import { audit, type StaffActionInput } from './staff.js';
@@ -51,8 +53,20 @@ export async function earnedSince(conn: Conn, userId: string, kinds: readonly st
   return paid._sum.delta ?? 0;
 }
 
-/** The one write path for a balance. Must run inside a transaction. */
+/**
+ * The one write path for a balance. Must run inside a transaction. Tickets earned by playing also pay
+ * down an open room loan, in the same transaction (docs/ROOM.md §6): the result's balance is what is
+ * left after that payment.
+ */
 export async function applyLedger(tx: Tx, input: LedgerInput, cap?: DailyCap, now: Date = new Date()): Promise<LedgerResult> {
+  const result = await applyLedgerRaw(tx, input, now, cap);
+  if (result.kind !== 'applied' || result.delta <= 0 || !room.PLAY_KINDS.includes(input.kind)) return result;
+  const paid = await payLoan(tx, { userId: input.userId, earned: result.delta, key: input.idempotencyKey, now });
+  return paid > 0 ? { ...result, balance: result.balance - paid } : result;
+}
+
+/** One entry and nothing after it. Everything but a loan payment goes through `applyLedger`. */
+export async function applyLedgerRaw(tx: Tx, input: LedgerInput, now: Date = new Date(), cap?: DailyCap): Promise<LedgerResult> {
   if (!Number.isInteger(input.delta) || input.delta === 0) throw new RangeError('ledger delta must be a non-zero integer');
   await lockWallets(tx, [input.userId]);
   const wallet = await tx.wallet.findUniqueOrThrow({ where: { userId: input.userId }, select: { balance: true, updatedAt: true } });
@@ -153,6 +167,8 @@ export interface CatalogItem {
   readonly gameId?: string;
   readonly art: unknown;
   readonly featured?: boolean;
+  /** ISO instants. Sold only from the first until the second; either may be left out. */
+  readonly availableFrom?: string;
   readonly availableUntil?: string;
   readonly maxSupply?: number;
 }
@@ -274,6 +290,7 @@ export function economy(db: Db) {
         gameId: item.gameId ?? null,
         art: item.art as object,
         featured: item.featured ?? false,
+        availableFrom: item.availableFrom ? new Date(item.availableFrom) : null,
         availableUntil: item.availableUntil ? new Date(item.availableUntil) : null,
         maxSupply: item.maxSupply ?? null,
         source: 'catalog',
@@ -297,6 +314,7 @@ export function economy(db: Db) {
       where: {
         status: 'active',
         AND: [
+          { OR: [{ availableFrom: null }, { availableFrom: { lte: now } }] },
           { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] },
           tenantId ? { OR: [{ source: 'catalog' }, { tenantId }] } : { source: 'catalog' }, // community items stay inside their university
         ],
@@ -343,7 +361,7 @@ export function economy(db: Db) {
       if (locked.length === 0) return { kind: 'not_found' };
       const item = await tx.item.findUniqueOrThrow({
         where: { id: input.itemId },
-        select: { price: true, status: true, source: true, tenantId: true, availableUntil: true, maxSupply: true, sold: true, creatorUserId: true, name: true },
+        select: { price: true, status: true, source: true, tenantId: true, availableFrom: true, availableUntil: true, maxSupply: true, sold: true, creatorUserId: true, name: true },
       });
       // Another university's item, or one that was never published, does not exist for this player.
       if (item.source !== 'catalog' && item.tenantId !== input.tenantId) return { kind: 'not_found' };
@@ -365,6 +383,7 @@ export function economy(db: Db) {
       }
       if (item.status !== 'active') return { kind: 'unavailable' };
       if (item.price === null) return { kind: 'earned_only' };
+      if (item.availableFrom && item.availableFrom > input.now) return { kind: 'unavailable' };
       if (item.availableUntil && item.availableUntil <= input.now) return { kind: 'unavailable' };
       if (input.expectedPrice !== undefined && input.expectedPrice !== item.price) return { kind: 'price_changed', price: item.price };
       if (item.maxSupply !== null && item.sold >= item.maxSupply) return { kind: 'sold_out' };

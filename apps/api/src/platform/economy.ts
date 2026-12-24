@@ -241,7 +241,7 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
         case 'not_found':
           return fail(reply, request, 404, 'NOT_FOUND', 'No such item.');
         case 'unavailable':
-          return fail(reply, request, 410, 'NOT_FOUND', 'That item is no longer on sale.');
+          return fail(reply, request, 410, 'NOT_FOUND', 'That item is not on sale.');
         case 'price_changed':
           return fail(reply, request, 409, 'CONFLICT', `The price changed. It is ${result.price} tickets now.`, { reason: 'price_changed' satisfies contracts.BuyRefusal, price: result.price });
         case 'insufficient':

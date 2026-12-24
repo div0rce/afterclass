@@ -1,21 +1,21 @@
 'use client';
 
 // apps/web — the frame around every Afterclass room: the wordmark, the tabs, your tickets and you.
-// There are three places to be: the feed (what happened), the arcade (what to play) and you. On a
-// phone they are a tab bar under your thumb. Every other room is on one page, /you, that the You tab
-// and your avatar both open: no menus.
+// There are three tabs: the feed (what happened), the arcade (what to play) and your room (what you
+// have kept). On a phone they are a tab bar under your thumb. Every other room is on one page, /you,
+// behind one button: your avatar in the bar. No menus.
 import type { ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Avatar, Sprite } from './pixels';
 import { PlayerProvider, usePlayer, type Player } from './player';
-import { AVATAR_YOU, ROOMS, TAB_YOU, roomOfPath, type RoomKey } from './rooms';
+import { AVATAR_YOU, ROOMS, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
-const BAR: readonly RoomKey[] = ['feed', 'games'];
-const TABS: readonly RoomKey[] = ['feed', 'games'];
+const BAR: readonly RoomKey[] = ['feed', 'games', 'room'];
+const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start'];
@@ -33,12 +33,21 @@ function youCurrent(pathname: string, player: Player | null | undefined, rooms: 
   return own || (here !== null && rooms.includes(here)) ? { 'aria-current': 'true' } : {};
 }
 
-/** Your tickets, your streak, your notifications and you (or a way to sign in). */
+/** Your tickets, your streak, your notifications and you. A visitor gets a way to sign in and the same You button. */
 export function BarEnd(): ReactElement | null {
   const pathname = usePathname();
   const { player } = usePlayer();
   if (player === undefined) return null;
-  if (player === null) return <SignInLink className="ac-btn ac-btn--small ac-btn--paper" />;
+  if (player === null) {
+    return (
+      <>
+        <SignInLink className="ac-btn ac-btn--small ac-btn--paper" />
+        <Link className="ac-me ac-me--open" href="/you" aria-label="You" {...youCurrent(pathname, player, AVATAR_YOU)}>
+          <Sprite name="person" size={20} />
+        </Link>
+      </>
+    );
+  }
   return (
     <>
       <Link className="ac-bar-tix" href="/shop" aria-label={`${player.tickets.toLocaleString('en-US')} tickets. Open the shop`}>
@@ -64,7 +73,6 @@ export function BarEnd(): ReactElement | null {
 /** The rooms under your thumb (phones only). */
 export function TabBar(): ReactElement {
   const pathname = usePathname();
-  const { player } = usePlayer();
   const here = roomOfPath(pathname);
   return (
     <nav className="ac-tabs" aria-label="Rooms">
@@ -74,10 +82,6 @@ export function TabBar(): ReactElement {
           {ROOMS[key].label}
         </Link>
       ))}
-      <Link href="/you" style={roomStyle('you')} {...youCurrent(pathname, player, TAB_YOU)}>
-        <Sprite name="person" size={22} />
-        You
-      </Link>
     </nav>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ROOMS, TAB_YOU, roomOfPath } from './rooms';
+import { AVATAR_YOU, ROOMS, roomOfPath } from './rooms';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { handedWord, opensLine } from './wrapped';
 import { cardSrc, shareCard } from './wrapped-share';
@@ -98,7 +98,7 @@ describe('where it lives', () => {
     expect(PLATFORM_PATHS).toContain('/wrapped');
     expect(ROOMS.wrapped.href).toBe('/wrapped');
     expect(roomOfPath('/wrapped')).toBe('wrapped');
-    expect(TAB_YOU).toContain('wrapped');
+    expect(AVATAR_YOU).toContain('wrapped');
   });
 
   it('is sent to the platform root from a game host, its card pictures too, so the session is there to read', () => {

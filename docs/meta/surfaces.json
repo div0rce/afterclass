@@ -213,6 +213,41 @@
           "has": "repo.texts.request("
         }
       ]
+    },
+    "push_sent": {
+      "stored": "daily_counters metric app, key push_sent: one per player a push reached, per campus day (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/push/service.ts",
+          "has": "count(input.day, input.tenantId, 'push_sent')"
+        }
+      ]
+    },
+    "push_switch": {
+      "stored": "daily_counters metric app, keys push_on and push_off (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/app-install.ts",
+          "has": "api<push.PushState>('POST', '/api/v1/push'"
+        },
+        {
+          "file": "apps/api/src/platform/push/service.ts",
+          "has": "count(account.day, account.tenantId, 'push_on')"
+        }
+      ]
+    },
+    "app_installed": {
+      "stored": "daily_counters metric app, key installed (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/app.tsx",
+          "has": "api('POST', '/api/v1/app/installed')"
+        },
+        {
+          "file": "apps/api/src/platform/push/routes.ts",
+          "has": "'installed')"
+        }
+      ]
     }
   },
   "surfaces": [
@@ -237,7 +272,27 @@
       "events": [
         "page_view"
       ],
-      "note": "The page a drop's printed code opens: the item, the real claim count, one claim per account, and a sponsor's labelled offer (docs/DROPS.md)."
+      "note": "The page a drop's printed code, tag or rotating code opens: the item, the real claim count, one claim per account, the rare colour with its odds, the season's set, and a sponsor's labelled offer (docs/DROPS.md)."
+    },
+    {
+      "id": "drops",
+      "kind": "page",
+      "route": "/drops",
+      "file": "apps/web/src/app/(platform)/drops/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus's season of drops: each spot's item, found or still to find, and the bonus for the set (docs/DROPS.md §9)."
+    },
+    {
+      "id": "hunt",
+      "kind": "page",
+      "route": "/hunt",
+      "file": "apps/web/src/app/(platform)/hunt/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The Hunt, a weekly game: one week of tags to find, crews by finds, and the stored Friday result (docs/DROPS.md §11)."
     },
     {
       "id": "wrapped",
@@ -277,7 +332,27 @@
       "events": [
         "page_view"
       ],
-      "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, ending at \"You're caught up\" (docs/FEED.md)."
+      "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, running on into the mix with no stop (docs/FEED.md)."
+    },
+    {
+      "id": "room",
+      "kind": "page",
+      "route": "/room",
+      "file": "apps/web/src/app/(platform)/room/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
+    },
+    {
+      "id": "room.visit",
+      "kind": "page",
+      "route": "/room/[handle]",
+      "file": "apps/web/src/app/(platform)/room/[handle]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Another player's room, when its owner lets you in: the room, its stamps and one stamp of your own; a shut door otherwise (docs/ROOM.md §7, §8)."
     },
     {
       "id": "rps",
@@ -957,6 +1032,32 @@
           "has": "await channel.send({ to: text.phone, body })"
         }
       ]
+    },
+    {
+      "id": "push.settled",
+      "kind": "notification",
+      "events": [
+        "push_sent"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/daily.ts",
+          "has": "kind: 'daily.settled'"
+        }
+      ],
+      "note": "The one push: a player's daily score settled, with the score and where it placed. One a day at most (docs/NOTIFICATIONS.md §14)."
+    },
+    {
+      "id": "panel.app",
+      "kind": "panel",
+      "component": "AppSettings",
+      "file": "apps/web/src/platform/app.tsx",
+      "events": [
+        "card_view",
+        "push_switch",
+        "app_installed"
+      ],
+      "note": "The App section of Settings: the push switch (off in one tap) and how to add Afterclass to a Home Screen. The same switch is offered once on a finished daily game (PushAsk)."
     }
   ],
   "exempt": [

@@ -6,7 +6,7 @@
 //
 // A counted player is a campus account that is not a load-test account. Guests and load-test accounts
 // are never in a count (docs/TESTING.md "Synthetic accounts").
-import type { daily as contracts } from '@quad/core';
+import { daily as contracts } from '@quad/core';
 import { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from './shared.js';
 
@@ -33,6 +33,8 @@ export interface DailyBankRow {
   readonly players: number | null;
   readonly entropyBits: number | null;
   readonly topShare: number | null;
+  /** What the entropy check made of its day. Null until a day has measured it. */
+  readonly check: contracts.PromptCheck | null;
 }
 
 export interface DailyDayRow {
@@ -127,43 +129,67 @@ async function countDay(conn: Conn, tenantId: string, day: string): Promise<Dail
   return out;
 }
 
+type StoredPrompt = Omit<DailyBankRow, 'kind' | 'status' | 'lastDay' | 'check'> & { kind: string; status: string; lastDay: Date | null; checked: string | null };
+
+function bankRow({ checked, ...r }: StoredPrompt): DailyBankRow {
+  return { ...r, kind: r.kind as contracts.PromptKind, status: r.status as contracts.PromptStatus, lastDay: r.lastDay ? dayOf(r.lastDay) : null, check: checked as contracts.PromptCheck | null };
+}
+
 export function daily(db: Db) {
   // ---- The prompt bank ---------------------------------------------------------------------------
+
+  async function make(tx: Tx, tenantId: string, draft: contracts.DailyPromptDraft, byUserId: string): Promise<string> {
+    const made = await tx.dailyPrompt.create({
+      data: {
+        tenantId,
+        kind: draft.kind,
+        text: draft.text.trim(),
+        createdBy: byUserId,
+        answers: { create: draft.answers.map((a) => ({ label: a.label.trim(), aliases: [...(a.aliases ?? [])].map((x) => x.trim()) })) },
+      },
+      select: { id: true },
+    });
+    return made.id;
+  }
 
   async function createPrompts(tenantId: string, drafts: readonly contracts.DailyPromptDraft[], byUserId: string): Promise<string[]> {
     return db.$transaction(async (tx) => {
       const ids: string[] = [];
-      for (const draft of drafts) {
-        const made = await tx.dailyPrompt.create({
-          data: {
-            tenantId,
-            kind: draft.kind,
-            text: draft.text.trim(),
-            createdBy: byUserId,
-            answers: { create: draft.answers.map((a) => ({ label: a.label.trim(), aliases: [...(a.aliases ?? [])].map((x) => x.trim()) })) },
-          },
-          select: { id: true },
-        });
-        ids.push(made.id);
-      }
+      for (const draft of drafts) ids.push(await make(tx, tenantId, draft, byUserId));
       return ids;
     });
   }
 
-  async function listPrompts(tenantId: string, status: contracts.PromptStatus | null, limit: number): Promise<DailyBankRow[]> {
+  /**
+   * Use a proven prompt again as a new draft, once: the look for a copy still waiting and the new draft
+   * are one step under a lock on the campus and the text, so two requests at once make one draft.
+   */
+  async function reuse(tenantId: string, id: string, byUserId: string): Promise<{ id: string } | 'missing' | 'not_proven' | 'waiting'> {
+    return db.$transaction(async (tx) => {
+      const row = await tx.dailyPrompt.findFirst({ where: { id, tenantId }, select: { kind: true, text: true, status: true, answers: { select: { id: true, label: true, aliases: true }, orderBy: { createdAt: 'asc' } } } });
+      if (!row) return 'missing';
+      if (row.status !== 'proven') return 'not_proven';
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`daily-reuse:${tenantId}:${row.text}`}, 0))`;
+      if ((await tx.dailyPrompt.count({ where: { tenantId, text: row.text, lastDay: null, status: { in: ['draft', 'approved'] } } })) > 0) return 'waiting';
+      return { id: await make(tx, tenantId, contracts.asDraft({ kind: row.kind as contracts.PromptKind, text: row.text, answers: row.answers }), byUserId) };
+    });
+  }
+
+  async function listPrompts(tenantId: string, status: contracts.PromptStatus | null, limit: number, skip = 0): Promise<DailyBankRow[]> {
     const rows = await db.dailyPrompt.findMany({
       where: { tenantId, ...(status ? { status } : {}) },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: limit,
-      select: { id: true, kind: true, text: true, status: true, lastDay: true, players: true, entropyBits: true, topShare: true, answers: { select: { id: true, label: true, aliases: true }, orderBy: { createdAt: 'asc' } } },
+      skip,
+      select: { id: true, kind: true, text: true, status: true, lastDay: true, players: true, entropyBits: true, topShare: true, checked: true, answers: { select: { id: true, label: true, aliases: true }, orderBy: { createdAt: 'asc' } } },
     });
-    return rows.map((r) => ({ ...r, kind: r.kind as contracts.PromptKind, status: r.status as contracts.PromptStatus, lastDay: r.lastDay ? dayOf(r.lastDay) : null }));
+    return rows.map(bankRow);
   }
 
   /** One prompt of this campus with its answers, or null. */
   async function prompt(tenantId: string, id: string): Promise<DailyBankRow | null> {
-    const row = await db.dailyPrompt.findFirst({ where: { id, tenantId }, select: { id: true, kind: true, text: true, status: true, lastDay: true, players: true, entropyBits: true, topShare: true, answers: { select: { id: true, label: true, aliases: true }, orderBy: { createdAt: 'asc' } } } });
-    return row ? { ...row, kind: row.kind as contracts.PromptKind, status: row.status as contracts.PromptStatus, lastDay: row.lastDay ? dayOf(row.lastDay) : null } : null;
+    const row = await db.dailyPrompt.findFirst({ where: { id, tenantId }, select: { id: true, kind: true, text: true, status: true, lastDay: true, players: true, entropyBits: true, topShare: true, checked: true, answers: { select: { id: true, label: true, aliases: true }, orderBy: { createdAt: 'asc' } } } });
+    return row ? bankRow(row) : null;
   }
 
   /** Move a prompt between draft, approved and retired. False when it is not this campus's. */
@@ -223,10 +249,12 @@ export function daily(db: Db) {
    * (`limitMs`) has run out, and send the next prompt when none is open and some are left. A prompt
    * still inside its time is left alone, so asking twice never restarts a clock.
    */
-  async function advance(input: { tenantId: string; day: string; owner: RunOwner; promptIds: readonly string[]; now: Date; limitMs: number }): Promise<DailyRunRow> {
+  /** `created` says this call made the run: of two starts at once, one made it and the other found it. */
+  async function advance(input: { tenantId: string; day: string; owner: RunOwner; promptIds: readonly string[]; now: Date; limitMs: number }): Promise<DailyRunRow & { readonly created: boolean }> {
     const { tenantId, day, owner, promptIds, now, limitMs } = input;
     return db.$transaction(async (tx) => {
       let found = await tx.dailyRun.findFirst({ where: ownerWhere(tenantId, day, owner), select: { id: true } });
+      const created = !found;
       if (!found) {
         try {
           found = await tx.dailyRun.create({ data: { tenantId, day: asDate(day), startedAt: now, ...('userId' in owner ? { userId: owner.userId } : { guestKey: owner.guestKey }) }, select: { id: true } });
@@ -238,16 +266,16 @@ export function daily(db: Db) {
       }
       await lockRun(tx, found.id);
       const current = toRun(await tx.dailyRun.findUniqueOrThrow({ where: { id: found.id }, select: RUN_SELECT }));
-      if (current.finishedAt) return current;
+      if (current.finishedAt) return { ...current, created };
       const open = current.plays.find((p) => p.answeredAt === null);
-      if (open && now.getTime() <= open.servedAt.getTime() + limitMs) return current;
+      if (open && now.getTime() <= open.servedAt.getTime() + limitMs) return { ...current, created };
       if (open) await tx.dailyPlay.update({ where: { runId_position: { runId: current.id, position: open.position } }, data: { answeredAt: new Date(open.servedAt.getTime() + limitMs) } });
       const next = current.plays.length + 1;
       const promptId = promptIds[next - 1];
       if (promptId !== undefined) await tx.dailyPlay.create({ data: { runId: current.id, position: next, promptId, servedAt: now } });
-      return toRun(await tx.dailyRun.findUniqueOrThrow({ where: { id: current.id }, select: RUN_SELECT }));
+      return { ...toRun(await tx.dailyRun.findUniqueOrThrow({ where: { id: current.id }, select: RUN_SELECT })), created };
     }).catch(async (err: unknown) => {
-      if (err instanceof StartRace) return advance(input);
+      if (err instanceof StartRace) return { ...(await advance(input)), created: false };
       throw err;
     });
   }
@@ -349,8 +377,11 @@ export function daily(db: Db) {
         await tx.$executeRaw`
           UPDATE daily_runs r SET settled = coalesce((SELECT sum(p.settled) FROM daily_plays p WHERE p.run_id = r.id), 0)::int
           WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date`;
+        // The entropy check (docs/DAILY.md §3): a prompt that passed joins the proven bank, one that failed
+        // is retired, and one too few answered keeps its status. A prompt staff already retired stays retired.
         for (const stats of result.prompts) {
-          await tx.dailyPrompt.update({ where: { id: stats.promptId }, data: { players: stats.players, entropyBits: stats.entropyBits, topShare: stats.topShare } });
+          await tx.dailyPrompt.update({ where: { id: stats.promptId }, data: { players: stats.players, entropyBits: stats.entropyBits, topShare: stats.topShare, checked: stats.check } });
+          if (stats.check !== 'thin') await tx.dailyPrompt.updateMany({ where: { id: stats.promptId, status: 'approved' }, data: { status: stats.check } });
         }
         const players = await tx.$queryRaw<Array<{ n: number }>>`
           SELECT count(*)::int AS n FROM daily_runs r JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
@@ -382,6 +413,14 @@ export function daily(db: Db) {
       SELECT r.user_id AS id, r.settled AS score
       FROM daily_runs r JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
       WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND r.settled IS NOT NULL`;
+  }
+
+  /** Each counted player's provisional score on a day, finished games only: the places held before the day settles. */
+  async function standing(tenantId: string, day: string): Promise<Array<{ id: string; score: number }>> {
+    return db.$queryRaw<Array<{ id: string; score: number }>>`
+      SELECT r.user_id AS id, coalesce(r.provisional, 0)::int AS score
+      FROM daily_runs r JOIN "User" u ON u.id = r.user_id AND NOT u."isSynthetic"
+      WHERE r.tenant_id = ${tenantId} AND r.day = ${day}::date AND r.finished_at IS NOT NULL`;
   }
 
   /** The latest settled day of a campus on or before `day`, or null. */
@@ -427,7 +466,7 @@ export function daily(db: Db) {
 
   /** Unlisted answers nobody has looked at, most players first. Guests' are left out: only a campus account's answer is worth a person's time. */
   async function reviews(tenantId: string, limit: number): Promise<contracts.DailyReviewRow[]> {
-    return db.$queryRaw<contracts.DailyReviewRow[]>`
+    const rows = await db.$queryRaw<Array<Omit<contracts.DailyReviewRow, 'answers'>>>`
       SELECT p.prompt_id AS "promptId", q.text AS prompt, p.typed, count(DISTINCT r.user_id)::int AS players, to_char(max(r.day), 'YYYY-MM-DD') AS day
       FROM daily_plays p
       JOIN daily_runs r ON r.id = p.run_id AND r.user_id IS NOT NULL
@@ -436,24 +475,39 @@ export function daily(db: Db) {
       GROUP BY p.prompt_id, q.text, p.typed
       ORDER BY players DESC, max(r.day) DESC, p.typed
       LIMIT ${limit}`;
+    const listed = await db.dailyAnswer.findMany({ where: { promptId: { in: [...new Set(rows.map((r) => r.promptId))] } }, orderBy: { createdAt: 'asc' }, select: { id: true, label: true, promptId: true } });
+    return rows.map((r) => ({ ...r, answers: listed.filter((a) => a.promptId === r.promptId).map((a) => ({ id: a.id, label: a.label })) }));
+  }
+
+  /** How many prompts this campus holds in each status: the whole bank, whatever a list shows of it. */
+  async function statusCounts(tenantId: string): Promise<Record<contracts.PromptStatus, number>> {
+    const rows = await db.dailyPrompt.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } });
+    const of = (status: contracts.PromptStatus): number => rows.find((r) => r.status === status)?._count._all ?? 0;
+    return { draft: of('draft'), approved: of('approved'), proven: of('proven'), retired: of('retired') };
   }
 
   /**
    * Decide an unlisted answer. Dismissed: marked looked-at, nothing else. Accepted: it becomes a new
    * listed answer (`label`) or another spelling of one (`answerId`), and every play of it on a day that
    * has not settled is matched to it, so it is scored when that day settles. Returns how many plays
-   * that was, or null when the prompt or answer is not this campus's.
+   * that was, null when the prompt or answer is not this campus's, or `full` when that answer already
+   * holds as many spellings, or the prompt as many answers, as a draft may (so the bank still saves and comes back in whole).
    */
-  async function review(input: { tenantId: string; promptId: string; typed: string; accept: { answerId: string } | { label: string } | null; now: Date }): Promise<number | null> {
+  async function review(input: { tenantId: string; promptId: string; typed: string; accept: { answerId: string } | { label: string } | null; now: Date }): Promise<number | 'full' | null> {
     const { tenantId, promptId, typed, accept, now } = input;
     return db.$transaction(async (tx) => {
       if (!(await tx.dailyPrompt.findFirst({ where: { id: promptId, tenantId }, select: { id: true } }))) return null;
       let answerId: string | null = null;
       if (accept && 'answerId' in accept) {
-        const res = await tx.dailyAnswer.updateMany({ where: { id: accept.answerId, promptId }, data: { aliases: { push: typed } } });
-        if (res.count === 0) return null;
+        const held = await tx.$queryRaw<Array<{ n: number }>>`SELECT cardinality(aliases)::int AS n FROM daily_answers WHERE id = ${accept.answerId} AND prompt_id = ${promptId} FOR UPDATE`;
+        if (held[0] === undefined) return null;
+        if (held[0].n >= contracts.MAX_ALIASES) return 'full';
+        await tx.dailyAnswer.update({ where: { id: accept.answerId }, data: { aliases: { push: typed } } });
         answerId = accept.answerId;
       } else if (accept) {
+        // A lock of its own for the count: the prompt's row is the settle's to lock, after the plays.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`daily-answers:${promptId}`}, 0))`;
+        if ((await tx.dailyAnswer.count({ where: { promptId } })) >= contracts.MAX_ANSWERS) return 'full';
         answerId = (await tx.dailyAnswer.create({ data: { promptId, label: accept.label, aliases: accept.label === typed ? [] : [typed] }, select: { id: true } })).id;
       }
       let rescored = 0;
@@ -468,7 +522,7 @@ export function daily(db: Db) {
     });
   }
 
-  return { createPrompts, listPrompts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
+  return { createPrompts, reuse, listPrompts, statusCounts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, standing, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
 }
 
 class StartRace extends Error {}

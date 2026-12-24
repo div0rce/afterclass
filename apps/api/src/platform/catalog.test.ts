@@ -13,6 +13,10 @@ const PREFIX: Record<art.ItemKind, string> = {
   collectible: 'col_',
   emblem: 'emb_',
   reticle: 'ret_',
+  furniture: 'fur_',
+  wall: 'wal_',
+  floor: 'flr_',
+  wallpaper: 'wpr_',
 };
 const PRICE: Record<string, readonly [number, number]> = {
   common: [50, 150],

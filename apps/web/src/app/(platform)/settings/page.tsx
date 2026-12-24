@@ -5,6 +5,7 @@ import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
 import { type feed, platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
+import { AppSettings } from '@/platform/app';
 import { usePlayer, type Player } from '@/platform/player';
 import { Texts } from '@/platform/texts';
 import { Gate, Notice, Room, Section } from '@/platform/ui';
@@ -105,7 +106,7 @@ function Privacy({ player }: { readonly player: Player }): ReactElement {
         value={privacy.profileVisibility}
         onChange={(profileVisibility) => void save({ privacy: { profileVisibility } })}
         options={[
-          { value: 'public', label: 'Everyone at your university', detail: 'Your stats, achievements and guild are visible.' },
+          { value: 'public', label: 'Everyone at your university', detail: 'Your stats, achievements and crew are visible.' },
           { value: 'friends', label: 'Friends only', detail: 'Everyone else sees just your name and avatar.' },
           { value: 'private', label: 'Only you', detail: 'Even friends see just your name and avatar.' },
         ]}
@@ -291,7 +292,7 @@ function Feed(): ReactElement | null {
           <input type="checkbox" checked={now.tailor} onChange={(e) => void set({ tailor: e.target.checked }, e.target.checked ? 'Your feed learns from what you play.' : 'Your feed uses the campus only.')} />
           <span>
             Tailor my feed to what I play
-            <small>Off, the cards below &quot;You&apos;re caught up&quot; follow what the whole campus plays, not you.</small>
+            <small>Off, the cards after the catch-up follow what the whole campus plays, not you.</small>
           </span>
         </label>
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
@@ -351,6 +352,7 @@ export default function SettingsPage(): ReactElement {
             </div>
             <div className="ac-stack">
               <Messages player={player} />
+              <AppSettings />
               <Texts />
               <Sessions />
             </div>

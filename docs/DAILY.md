@@ -43,7 +43,7 @@ A player counts for a prompt once they have been sent it, whether or not they an
 
 `settleDay` is checked against an independent scorer over 400 generated days (`daily-settle.test.ts`) and again through the database (`platform-daily.integration.test.ts`).
 
-**Keeping a prompt.** A settled prompt is worth running again in spirit, as a model for new ones, when its answers spread to at least 3 bits of entropy and its top answer took under 40%. The measures are stored on the prompt for staff. No prompt is asked twice.
+**The entropy check.** When a day settles, each of its prompts is measured on the listed answers its counted players gave: the spread in bits of entropy, `H = −Σ p log₂ p`, and the top answer's share. A prompt passes at 3 bits or more (as spread as eight equally common answers) with its top answer under 40%. The settle sets the prompt's status from that (`checkPrompt`): one that passed becomes `proven`, one that failed becomes `retired`, and one given fewer than 30 listed answers keeps its status, because 3 bits needs eight different answers and a quiet day would otherwise retire every prompt. The 30 is this build's number; the plan names the bar and not a floor. A prompt staff retired while its day was open stays retired. The measures are stored on the prompt for staff.
 
 ## 4. What a game pays
 
@@ -71,7 +71,14 @@ A guest sees the day's prompts, so an account holder could look before playing a
 
 Admins write prompts as drafts: a kind (fact or opinion), the text, and a list of answers, each with aliases. A draft is refused when two of its answers would read as the same answer. A prompt can be approved only with at least 12 answers. Approved prompts are asked in the order they were approved. The staff list says how many more days the bank can fill.
 
-The staff page is `/admin/daily` (`apps/web/src/platform/desk-daily.tsx`). It opens on the bank as a strip of days, filled as far as the approved prompts reach, with the launch bar (20 days, the plan's 100 prompts) marked. Under it are the review queue and the prompts by status. A new prompt is typed with its answers one a line and other spellings after a bar (`Busch Dining Hall | busch`); the form runs `draftProblem` before it sends. A moderator reads the bank and decides reviews; writing, approving and retiring are an admin's. Retiring asks first.
+A prompt is `draft`, `approved`, `proven` or `retired`. Staff move it between draft, approved and retired until it runs. No prompt is asked twice: once it has run, staff can retire it and nothing else, and only the entropy check (§3) can make it `proven`. What the check made of a prompt's day (`proven`, `retired` for failed, or `thin` for too few answers) is stored on the prompt apart from its status (`daily_prompts.checked`), so a prompt staff retire later still reads as its day measured it.
+
+**The proven bank.** The proven prompts are the bank that carries over. Two ways out of it, both an admin's:
+
+- **Use again** (`POST /api/v1/staff/daily/prompts/{id}/reuse`) copies a proven prompt into a new draft with the same text, answers and spellings, including any answer the review queue added. It is a new prompt that waits for approval like any other, and the one that ran keeps its record. One copy of a prompt waits at a time: the look for a waiting copy and the new draft are one step under a lock, so two requests at once make one draft.
+- **Save the bank as a file** (`GET /api/v1/staff/daily/proven`) gives every proven prompt as a draft, in the shape the bank takes drafts in. **Bring in a saved bank** on the same page reads such a file and sends it as drafts, in requests of at most 200 drafts that each fit the route's 1 MiB. A file holds up to 5,000 prompts, which is also the most the save writes, and a request that fails part way says how many drafts were added. A prompt lists at most 400 answers and an answer holds at most 20 other spellings, in a draft and after the review queue has added to either, so a saved bank always passes the check on the way back in. This is how a bank moves to the next year or the next campus: a person reads each draft before approving it, since a list of one campus's buildings is a model for another campus and not its answer.
+
+The staff page is `/admin/daily` (`apps/web/src/platform/desk-daily.tsx`). It opens on the bank as a strip of days, filled as far as the approved prompts reach, with the launch bar (20 days, the plan's 100 prompts) marked. Under it are the review queue and the prompts by status; a prompt that has run shows its players, bits, top answer's share and what the check made of it, and the Proven list states the bar and holds the two file keys. Last is a table of the game's recent days in counts (§8). A new prompt is typed with its answers one a line and other spellings after a bar (`Busch Dining Hall | busch`); the form runs `draftProblem` before it sends. A moderator reads the bank and decides reviews; writing, approving and retiring are an admin's. Retiring asks first.
 
 Prompts never touch grief, health or named individuals. That is a rule for the people approving them; the code enforces the list size and nothing about the subject.
 
@@ -83,11 +90,22 @@ For a settled day:
 - `GET /api/v1/daily/board` ranks that day's scores for the campus, the viewer's friends, or the viewer's guild. Only players a board may show appear (`LEADERBOARDS.md`).
 - `GET /api/v1/daily/days/:day` gives each prompt and how many players gave each answer. Counts only: nobody's answer is shown by name.
 
-A share is the day, one square per prompt by its points (90+ 🟪, 70+ 🟦, 40+ 🟩, above 0 🟨, 0 ⬛), the score and, once settled, "Top N% at <campus>". It never contains an answer.
+A share is the day, one square per prompt by its points (90+ 🟪, 70+ 🟦, 40+ 🟩, above 0 🟨, 0 ⬛), the score and the place: "Top N% at <campus>". It never contains an answer.
+
+The place is `1 +` the number of counted players who scored higher, as a share of the field, rounded up (`placeAmong`, `topPercent`).
+
+- **Before the day settles** the field is the counted players who have finished, each at their provisional score, and the line reads "Top N% at <campus> so far". It is sent only once five have finished (`PLACE_MIN_PLAYERS`): under that the first to finish would be the top 100%, which says nothing. A guest and a load-test account are in nobody's field and get no place.
+- **Once settled** the field is every counted player of the day and the line is final. The page shows a player's own latest settled day above what the campus said, with its tiles, score, place and a Share key.
+
+The link shared is the daily page at the player's campus with `utm_source=daily&utm_medium=share`.
 
 ## 8. What is counted
 
-One counter a day per campus and step, metric `daily` (`ANALYTICS.md` §13.1): `started`, `finished`, `shared`, `guest_started`, `guest_finished`, `claimed`, `synthetic`. A load-test account is scored as one more player against the real ones, appears on no board, is counted only under `synthetic`, and is paid nothing.
+One counter a day per campus and step, metric `daily` (`ANALYTICS.md` §13.1): `started`, `finished`, `shared`, `guest_started`, `guest_finished`, `claimed`, `synthetic`. A load-test account is scored as one more player against the real ones, appears on no board, is counted only under `synthetic`, and is paid nothing. `shared` counts a share of today's game or of the player's own earlier day (`{day}`), on the day the share happened.
+
+**Where a game came from.** The page keeps the campaign tags of the link it was opened with (in the tab's `sessionStorage`, read before the arrival counter takes them off the address) and sends them with the start that makes a new game, once. The API counts that game under metric `daily_source`, key `source/medium`, when the source is one of `daily`, `qr`, `chalk` or `invite`; any other tag is dropped, so a key is never free text. `daily/share` is therefore the number of games, guest or account, begun from a shared result. A load-test game is not counted. A visitor who signs in before starting, in a new tab, loses the tags and is counted without a source.
+
+Staff read both metrics a day a row at `GET /api/v1/staff/daily/days` (`?days=`, 7 by default, 60 at most), shown at the foot of the staff page: started, finished, shared, from a share, guests.
 
 ## 9. Campus isolation and deletion
 
@@ -99,6 +117,8 @@ The page follows [DESIGN.md](DESIGN.md). Each state is one stage in the room's g
 
 - **Start.** The name, the crowd (everyone saying the same thing, and one who is not) and one Start key.
 - **Playing.** The game is the whole screen while it runs: the stage fills the space between the bar and the tab bar, and yesterday's answers and standings wait until the game is over. The clock is the stage: the seconds left as a giant number, the field draining from the top, the whole stage red for the last three tenths of the clock (three seconds of ten). A box per prompt shows where the player is. The prompt sits directly over the answer box, so both stay in view above a phone's keyboard. The answer box is the player's speech bubble: its tail points at the player, drawn among the waiting campus at the foot of the stage (`AskScene` in `daily-art.tsx`, cut at one scale so the player stands at the same place on every screen). An opinion prompt carries a stamp.
-- **Done.** The score as a giant number and a tile per prompt on a tray, over the crowd, on a counter that holds the day's line, the Share key and what the game paid. A tile's color is the answer's tier (`daily.tier`), the same steps as the shared squares. Under the stage, one row per prompt: the tile, the answer and, once the day settles, how many said it.
+- **Done.** The score as a giant number and a tile per prompt on a tray, over the crowd, on a counter that holds the day's line (the place so far once five have finished, else the players so far), the Share key and what the game paid. A tile's color is the answer's tier (`daily.tier`), the same steps as the shared squares. Under the stage, one row per prompt: the tile, the answer and, once the day settles, how many said it.
+
+A signed-in player whose game is finished and not yet settled sees one more key under Share: a bell and "Tell me when my score settles." (`NOTIFICATIONS.md` §14, `FRONTEND.md` §9g). A player who turned it on gets one push the next day, at the time of day they played, with the score and where it placed.
 
 The homepage shows the game as one band with the same crowd while the game is on.
