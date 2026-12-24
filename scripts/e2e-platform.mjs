@@ -10,6 +10,8 @@
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
 //   the daily game is on for the run), counted as a game begun from a share
+//   the web app manifest, its icons and the service worker; push offered after a first result, on in one
+//   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -194,16 +196,17 @@ try {
   const account = await json(playerContext, '/api/v1/account');
   check('finishing first run marks the account set up', account.onboarded === true, JSON.stringify(account).slice(0, 120));
 
-  // ---- Every room in reach: the You tab opens one page with all of them, no menus -------------------------
+  // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
   await go(page, `${WEB}/shop`);
-  await page.locator('.ac-tabs a[href="/you"]').click();
+  check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
+  await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
   const hub = await page.locator('main a').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
   const rooms = ['/locker', '/achievements', '/invite', '/workshop', '/guilds', '/events', '/schools', '/settings', `/u/${me}`];
-  check('the You tab opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
+  check('the You button opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
   check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
-  check('the You tab is lit on the hub', (await page.locator('.ac-tabs a[href="/you"]').getAttribute('aria-current')) === 'page');
+  check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
   // ---- One bar everywhere: leaving the arcade keeps the same bar, so it never flashes ----------------------
@@ -548,6 +551,62 @@ try {
     await guestContext.close();
   }
 
+  // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
+  const manifestRes = await playerContext.request.get(`${WEB}/manifest.webmanifest`);
+  const manifest = manifestRes.status() === 200 ? await manifestRes.json() : {};
+  check('the site has a web app manifest that opens full screen from the Home Screen', manifest.display === 'standalone' && manifest.scope === '/' && manifest.start_url?.startsWith('/'), `${manifestRes.status()} ${manifest.display}`);
+  const icons = await Promise.all((manifest.icons ?? []).map(async (icon) => ({ icon, res: await playerContext.request.get(`${WEB}${icon.src}`) })));
+  check('every manifest icon answers a PNG, one of them maskable', icons.length >= 3 && icons.every(({ res }) => res.status() === 200 && res.headers()['content-type'] === 'image/png') && icons.some(({ icon }) => icon.purpose === 'maskable'), icons.map(({ icon, res }) => `${icon.src} ${res.status()}`).join(', '));
+  check('the homepage links the manifest', /<link rel="manifest" href="\/manifest\.webmanifest"/.test(await (await playerContext.request.get(`${WEB}/`)).text()));
+  const worker = await playerContext.request.get(`${WEB}/sw.js`);
+  check('the service worker is served as a script', worker.status() === 200 && /javascript/.test(worker.headers()['content-type'] ?? ''), `${worker.status()} ${worker.headers()['content-type']}`);
+
+  // ---- Push (docs/NOTIFICATIONS.md §14): asked only after a first result, on in one tap, off in one tap ----
+  const pushBefore = await json(playerContext, '/api/v1/push');
+  if (!pushBefore.available || !dailyOpen) {
+    check('push and the daily game are on for this run', !process.env.E2E_REQUIRE_PUSH, 'set PUSH_DEV_LOG=1 on the API, and turn the daily game on');
+  } else {
+    const device = { endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${run}`, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } };
+    check('a player with no result yet is not asked, and the server refuses a subscription', pushBefore.earned === false && pushBefore.on === false && (await playerContext.request.post(`${WEB}/api/v1/push`, { data: device })).status() === 409);
+    await playerContext.request.post(`${WEB}/api/v1/daily/start`, { data: {} });
+    for (let i = 1; i <= 5; i += 1) await playerContext.request.post(`${WEB}/api/v1/daily/answer`, { data: { position: i, text: 'alpha' } });
+    // A headless browser refuses notifications and has no push service to subscribe with, so the
+    // browser's answer and the subscription are stood in for. Everything else is real: the worker's
+    // registration under the page's policy, the request and what the server keeps.
+    const result = await playerContext.newPage();
+    result.on('pageerror', (err) => errors.push(String(err)));
+    result.setDefaultTimeout(10000);
+    await result.addInitScript((made) => {
+      if (!window.PushManager || !window.Notification) return;
+      let permission = 'default';
+      Object.defineProperty(window.Notification, 'permission', { get: () => permission });
+      window.Notification.requestPermission = async () => (permission = 'granted');
+      // Kept across page loads the way a browser keeps a subscription.
+      const KEPT = 'e2e-push-kept';
+      const subscription = { endpoint: made.endpoint, toJSON: () => made, unsubscribe: async () => (window.sessionStorage.removeItem(KEPT), true) };
+      window.PushManager.prototype.subscribe = async () => (window.sessionStorage.setItem(KEPT, '1'), subscription);
+      window.PushManager.prototype.getSubscription = async () => (window.sessionStorage.getItem(KEPT) ? subscription : null);
+    }, device);
+    await go(result, `${WEB}/daily`);
+    const ask = result.locator('.pw-ask--key');
+    await ask.waitFor();
+    check('a finished game offers push with one key and one line that says what it sends', (await result.locator('.pw-ask').count()) === 1 && (await text(ask)).startsWith('Tell me when my score settles.'), await text(ask));
+    await shots(result, 'daily-push-ask');
+    await ask.click();
+    await result.locator('.pw-ask--on').waitFor();
+    const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
+    check('one tap turns it on: the server keeps this browser, and the worker is registered', kept.length === 1 && kept[0].endpoint === device.endpoint && (await result.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL ?? '')).endsWith('/sw.js'), JSON.stringify(kept));
+    await go(result, `${WEB}/settings`);
+    const pushSwitch = result.getByLabel(/Tell me when my daily score settles/);
+    await pushSwitch.waitFor();
+    check('Settings shows the switch on', await pushSwitch.isChecked());
+    await pushSwitch.click();
+    await result.getByText('Off on every device.').waitFor();
+    check('one tap in Settings turns it off everywhere', (await sql('SELECT 1 FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email])).length === 0 && !(await pushSwitch.isChecked()));
+    await shots(result, 'settings-push');
+    await result.close();
+  }
+
   // ---- Drops: staff make a code and its sticker, a player scans it and claims once ---------------------------
   await go(staff, `${WEB}/admin/drops`);
   await staff.getByLabel('Name on the sticker').fill(`Browser drop ${run}`);
@@ -577,6 +636,78 @@ try {
   await go(scan, `${WEB}/d/n0tadr0p0000`);
   await scan.getByRole('heading', { name: 'Not a drop' }).waitFor();
   check('a code that is not a drop says so and leads on', (await scan.getByRole('link', { name: "See what's on" }).count()) === 1);
+
+  // ---- A tag, a set and The Hunt (docs/DROPS.md §8 to §11) -------------------------------------------------
+  // No tag exists here, so each tap is signed as the tag would sign it, with the key a local API runs on.
+  const { signTap, tagKeys } = await import('../apps/api/dist/platform/drop-tags.js');
+  const TAG_SECRET = process.env.AFTERCLASS_HASH_SECRET ?? 'afterclass-local-development-only';
+  let taps = Math.floor(Date.now() / 1000);
+  const tapLink = (code) => {
+    const tap = signTap(tagKeys(TAG_SECRET, code), { uid: '04a1b2c3d4e5f6', counter: (taps += 1) % 0xffffff });
+    return `${WEB}/d/${code}?e=${tap.e}&c=${tap.c}`;
+  };
+  // This week, Monday 00:00 to Friday 23:00 on the campus clock, whatever day the suite runs.
+  const zoneOffset = Date.now() - new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })).getTime();
+  const monday = new Date(Date.now() - zoneOffset);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  const week = { startsAt: new Date(monday.getTime() + zoneOffset).toISOString(), endsAt: new Date(monday.getTime() + zoneOffset + (4 * 24 + 23) * 3600_000).toISOString() };
+  const weekend = Date.now() >= Date.parse(week.endsAt);
+  if (weekend) {
+    console.log('skip The Hunt: it is the weekend on the campus clock, and a hunt cannot be opened for a week that is over');
+  } else {
+    const staffPost = async (path, data) => {
+      const res = await staffContext.request.post(`${WEB}${path}`, { data });
+      return { status: res.status(), body: await res.json().catch(() => ({})) };
+    };
+    const before = await json(staffContext, '/api/v1/staff/drops');
+    const pins = before.items.filter((i) => /^col_s27_(cup|slice)$/.test(i.id)).map((i) => i.id).sort();
+    const open = before.seasons.find((s) => s.hunt && s.state === 'live');
+    const hunt = open ?? (await staffPost('/api/v1/staff/drop-seasons', { name: `Hunt ${run}`, bonusItemId: 'col_s27_sign', hunt: true, ...week })).body;
+    check('an admin opens a hunt for this week', Boolean(hunt.id) && pins.length === 2, JSON.stringify({ hunt, pins }));
+    const spots = [];
+    for (const itemId of pins) {
+      const made = await staffPost('/api/v1/staff/drops', { name: `Spot ${itemId.slice(8)} ${run}`, place: `Counter ${itemId.slice(8)}`, itemId, rareItemId: `${itemId}_gold`, rareOneIn: 20, kind: 'tag', seasonId: hunt.id, ...week });
+      if (made.status === 201) spots.push(made.body);
+    }
+    // A hunt that an earlier run already finished takes no new spot; then there is nothing here to play.
+    if (spots.length < 2) {
+      console.log('skip The Hunt play: this database already holds a finished set for this week');
+    } else {
+      const [first, second] = spots;
+      await go(scan, `${WEB}/d/${first.code}`);
+      check('a tag drop opened without a tap asks for one and offers no claim', (await text(scan.locator('.drop-status'))) === 'To claim it, tap the tag.' && (await scan.getByRole('button', { name: 'Claim' }).count()) === 0);
+      const link = tapLink(first.code);
+      await go(scan, link);
+      await scan.getByRole('button', { name: 'Claim' }).waitFor();
+      check('a tap lands on the same claim page, with the proof gone from the address', /\?h=[\w-]{32}$/.test(scan.url()) && (await scan.locator('h1').count()) === 1, scan.url());
+      check('the rare colour is shown with the odds the server rolls', (await text(scan.locator('.drop-rare'))) === '1 in 20 claims gets this colour.');
+      check('the set is shown as its items: none found yet, the bonus last', (await scan.locator('.drop-set-spot[data-found="false"]').count()) >= 3 && (await scan.locator('.drop-set-bonus').count()) === 1);
+      await shots(scan, 'drop-tap');
+      await scan.getByRole('button', { name: 'Claim' }).click();
+      await scan.locator('.drop-yours').waitFor();
+      check('claiming after a tap gives the item and lights it in the set', (await scan.locator('.drop-set-spot[data-found="true"]').count()) === 1);
+      // The same link, sent to a friend.
+      const friend = await staffContext.newPage();
+      await go(friend, link);
+      check('a forwarded tap link is refused', (await text(friend.locator('.drop .ac-notice'))).includes('already used') && (await friend.getByRole('button', { name: 'Claim' }).count()) === 0, await text(friend.locator('.drop-status')));
+      await friend.close();
+      await go(scan, `${WEB}/hunt`);
+      await scan.locator('.hunt-street').waitFor();
+      const set = (await json(playerContext, '/api/v1/hunt')).season;
+      check('The Hunt shows every spot as a plinth with its place, and what is found', (await scan.locator('.hunt-spot[data-bonus="false"]').count()) === set.spots.length && (await scan.locator('.hunt-spot[data-found="true"]').count()) === set.spots.filter((s) => s.found).length && (await scan.locator('h1').count()) === 1, JSON.stringify(set.spots.map((s) => s.found)));
+      check('its stamp is the count of the player\'s own finds', (await text(scan.locator('.hunt-stamp span'))) === `${set.spots.filter((s) => s.found).length} of ${set.spots.length}`);
+      await shots(scan, 'hunt');
+      if (set.spots.length === 2) {
+        await go(scan, tapLink(second.code));
+        await scan.getByRole('button', { name: 'Claim' }).click();
+        await scan.locator('.drop-yours').waitFor();
+        check('the last spot pays the set', (await text(scan.locator('.drop-status'))) === 'That was the last one. The set is in your locker.' && (await scan.locator('.drop-set-bonus[data-found="true"]').count()) === 1);
+        await shots(scan, 'drop-set');
+      }
+    }
+    await unfurls(await browser.newContext(), `${WEB}/hunt`);
+  }
   await scan.close();
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------

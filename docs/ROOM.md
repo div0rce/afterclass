@@ -101,7 +101,7 @@ A room is reached by its owner's username: `/room/<handle>`. The doors to it are
 
 A visit is recorded once per visitor and room, with the first and last time. Only the owner sees the list ("Stopped by"), newest first. A visitor is told nothing about who else came.
 
-A visitor may leave one stamp per room, chosen from six drawings (star, heart, bolt, crown, flame, snow). A stamp is a picture, not words, so there is nothing to moderate. The stamps are stuck to the short wall. The wall has eight places, four over a loft; when there are more stamps than places the last place counts the rest and opens the whole list. Everyone who can enter sees them, and a tap says who left each. The owner can take any stamp down, and can visit back from it.
+A visitor may leave one stamp per room, chosen from six drawings (star, heart, bolt, crown, flame, snow). A stamp is a picture, not words, so there is nothing to moderate. The stamps are stuck to the short wall. The wall has eight places, four over a loft; when there are more stamps than places the last place counts the rest and opens the whole list. Everyone who can enter sees them, and a tap says who left each. The owner can take any stamp down, and can visit back from it. New stamps are also told to the owner in the feed: "3 people stamped your wall" (`FEED.md` §3a, `stamped`).
 
 ## 9. What a room is not
 

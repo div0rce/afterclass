@@ -69,7 +69,7 @@ function withPolicy(request: NextRequest, host: string | null, proto: string): N
 }
 
 export const config = {
-  // Static assets (the email art in public/mail included), the icons, the root link-preview images and
-  // API calls never need this check.
-  matcher: ['/((?!_next/|api/|mail/|icon|apple-icon|opengraph-image|twitter-image|favicon.ico|robots.txt|sitemap.xml|llms.txt).*)'],
+  // Static assets (the email art in public/mail included), the icons, the root link-preview images, the
+  // web app manifest, the service worker and API calls never need this check.
+  matcher: ['/((?!_next/|api/|mail/|icon|apple-icon|app-icon/|opengraph-image|twitter-image|favicon.ico|robots.txt|sitemap.xml|llms.txt|manifest.webmanifest|sw.js).*)'],
 };

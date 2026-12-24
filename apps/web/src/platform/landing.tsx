@@ -1,14 +1,16 @@
-// apps/web — the Afterclass homepage (served on the platform root host only): a signed-in player's "what
-// next" card, the game that is out this week, then the season's covers. Everything shown comes from the
-// game registry, and only a playable game is ever a link.
+// apps/web — the arcade (served on the platform root host only): today's game and this week's game on
+// top, the weeks ahead, then the games that came before. There is no map and nowhere to walk: it is a
+// plain arcade. Everything shown comes from the game registry and its schedule, and only a playable
+// game is ever a link.
 import './platform.css';
 import './rooms.css';
+import './arcade.css';
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
-import { COVERS } from './covers';
+import { COVERS, ENCORE } from './covers';
 import { DailyScene } from './daily-art';
-import { isEarlyAccess, type Lineup, type ScheduledGame } from './games';
+import { isEarlyAccess, type ComingWeek, type Lineup, type ScheduledGame } from './games';
 import { Countdown } from './landing-client';
 import { LiveNow } from './live-client';
 import { NextCard } from './next-card';
@@ -26,11 +28,12 @@ export function formatRelease(iso: string): string {
 /** How far into its painting Quad's mural already is when the page opens. */
 const HEAD_START_MS = 14_000;
 
-function gameColor(id: string): CSSProperties {
-  const { color = '#1b2052', ink = '#fff' } = COVERS[id] ?? {};
+function gameColor(id: string | undefined): CSSProperties {
+  const { color = '#1b2052', ink = '#fff' } = (id ? COVERS[id] : ENCORE) ?? {};
   return { '--game': color, '--game-ink': ink } as CSSProperties;
 }
 
+/** This week's game: its art fills the stage, and the one key plays it. */
 function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: number }) {
   const { Art, Wordmark } = COVERS[game.id] ?? {};
   return (
@@ -40,6 +43,8 @@ function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: numbe
         {game.id === 'quad' ? <PixelTimelapse headStart={HEAD_START_MS} /> : Art ? <Art /> : null}
       </div>
       <div className="ac-hero-card">
+        {/* Before launch is set nothing is "out": the game already open is in early access (ADR-0018). */}
+        {isEarlyAccess(game) ? <p className="ar-early">Early access</p> : null}
         <h2 id="ac-hero-name" className="ac-hero-name">
           {Wordmark ? <span className="ac-sr">{game.name}</span> : game.name}
           {Wordmark ? <Wordmark /> : null}
@@ -64,22 +69,35 @@ function Hero({ game, now }: { readonly game: ScheduledGame; readonly now: numbe
   );
 }
 
-/**
- * A shelf card's release line. Before launch is set there are no dates: the playable game says it is
- * in early access, the rest say which week of the lineup they are. Never "Out now" before launch.
- */
-function whenLabel(game: ScheduledGame, released: boolean) {
-  if (isEarlyAccess(game)) return 'Early access';
-  if (game.playable) return 'Out now';
-  if (game.status === 'archived') return 'Ended';
-  if (game.releaseAt === null) return `Week ${game.week}`;
-  return released ? 'Soon' : <time dateTime={game.releaseAt}>{formatRelease(game.releaseAt)}</time>;
+/** A week ahead: its game's cover, and the day it opens (its week number before launch is set). */
+function Week({ week, isNext, now }: { readonly week: ComingWeek; readonly isNext: boolean; readonly now: number }) {
+  const { game } = week;
+  const Art = (game ? COVERS[game.id] : ENCORE)?.Art;
+  if (!Art) return null; // a game without cover art is not ready to be shown
+  const name = game ? game.name : 'ENCORE';
+  return (
+    <li className="ac-game" style={gameColor(game?.id)}>
+      <div className="ac-cover">
+        <Art />
+      </div>
+      <h3 className="ac-sr">{name}</h3>
+      <p className="ac-when">{week.startsAt ? <time dateTime={week.startsAt}>{formatRelease(week.startsAt)}</time> : `Week ${week.week}`}</p>
+      <p className="ac-tagline">{game ? (week.rerun ? `${game.name} is back.` : game.tagline) : 'One of these comes back.'}</p>
+      {isNext && week.startsAt ? (
+        <p className="ac-next">
+          <Countdown target={week.startsAt} serverNow={now} label={`${name} is out in`} />
+        </p>
+      ) : null}
+    </li>
+  );
 }
 
-function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readonly isNext: boolean; readonly now: number }) {
+/** A game whose week is over. It stays open to anyone who wants another go. */
+function PastGame({ game, now }: { readonly game: ScheduledGame; readonly now: number }) {
   const Art = COVERS[game.id]?.Art;
-  if (!Art) return null; // a game without cover art is not ready to be shown
-  const released = game.releaseAt !== null && Date.parse(game.releaseAt) <= now;
+  if (!Art) return null;
+  // The week it last ran, not one it is still to come back for.
+  const last = game.runs.findLast((r) => Date.parse(r.endsAt) <= now);
   return (
     <li className="ac-game" style={gameColor(game.id)}>
       {game.playable ? (
@@ -92,24 +110,18 @@ function ShelfGame({ game, isNext, now }: { readonly game: ScheduledGame; readon
         </div>
       )}
       <h3 className="ac-sr">{game.name}</h3>
-      <p className="ac-when">
-        {whenLabel(game, released)}
-      </p>
+      <p className="ac-when">{last ? <time dateTime={last.releaseAt}>{formatRelease(last.releaseAt)}</time> : 'Ended'}</p>
       <p className="ac-tagline">{game.tagline}</p>
-      {game.playable && game.status === 'live' ? <LiveNow gameId={game.id} className="ac-live" /> : null}
-      {isNext && game.releaseAt ? (
-        <p className="ac-next">
-          <Countdown target={game.releaseAt} serverNow={now} label={`${game.name} is out in`} />
-        </p>
-      ) : null}
     </li>
   );
 }
 
-export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: link to it above the week's game. */ readonly daily?: boolean }) {
-  const { featured, next, games } = lineup;
+export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: it is today's game, above the week's. */ readonly daily?: boolean }) {
+  const { featured, next, games, coming, past } = lineup;
   const hero = featured ?? next;
   const quad = games.find((g) => g.id === 'quad' && g.playable);
+  // The hero already counts down to a game that is not out; the schedule counts down otherwise.
+  const counted = hero && !hero.playable ? null : coming.find((w) => w.startsAt !== null);
   return (
     // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
     <>
@@ -119,21 +131,45 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
         {/* The hero carries the game slot's sponsor line, so the card never repeats it. */}
         <NextCard quadUrl={quad?.url ?? null} slotShown={Boolean(hero)} />
 
-        {daily ? (
-          <Link className="ac-daily" href="/daily" aria-label="Play today's Daily">
-            <DailyScene />
-            <span className="ac-daily-name">Daily</span>
-            <span className="ac-daily-play">Play</span>
-          </Link>
-        ) : null}
+        <main>
+          <div className="ac-main ar-main">
+          <div className="ar-top">
+            {daily ? (
+              <Link className="ac-daily" href="/daily" aria-label="Play today's Daily">
+                <DailyScene />
+                <span className="ac-daily-name">Daily</span>
+                <span className="ac-daily-play">Play</span>
+              </Link>
+            ) : null}
+            {hero ? <Hero game={hero} now={now} /> : null}
+          </div>
 
-        <main className="ac-main">
-          {hero ? <Hero game={hero} now={now} /> : null}
-          <ol className="ac-shelf" aria-label="This season's games">
-            {games.map((g) => (
-              <ShelfGame key={g.id} game={g} isNext={next?.id === g.id && hero?.id !== g.id} now={now} />
-            ))}
-          </ol>
+          {coming.length > 0 ? (
+            <section className="ar-next" aria-labelledby="ar-next-h">
+              <h2 id="ar-next-h" className="ar-h">
+                Next
+              </h2>
+              <ol className="ac-shelf ar-weeks">
+                {coming.map((w) => (
+                  <Week key={w.week} week={w} isNext={counted?.week === w.week} now={now} />
+                ))}
+              </ol>
+            </section>
+          ) : null}
+          </div>
+
+        {past.length > 0 ? (
+          <section className="ar-past" aria-labelledby="ar-past-h">
+            <h2 id="ar-past-h" className="ar-h">
+              Played
+            </h2>
+            <ol className="ac-shelf ar-shelf">
+              {past.map((g) => (
+                <PastGame key={g.id} game={g} now={now} />
+              ))}
+            </ol>
+          </section>
+        ) : null}
         </main>
 
         {/* Only when two or more campuses played this week (GET /api/v1/rivalry). */}

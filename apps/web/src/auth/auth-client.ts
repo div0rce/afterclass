@@ -3,6 +3,7 @@
 // carries automatically.
 import { isSessionResponse } from '@/lib/api-response';
 import { apiPath } from '@/lib/api-base';
+import { leaveHere } from '@/platform/app-install';
 
 /** Loose shape check — the server is the authority on which universities may join. */
 export function isLikelyEmail(value: string): boolean {
@@ -79,5 +80,7 @@ export async function fetchSession(): Promise<SessionInfo> {
 }
 
 export async function signOut(): Promise<void> {
+  // Push leaves this browser with the session (docs/NOTIFICATIONS.md §14).
+  await leaveHere();
   await fetch(apiPath('/api/v1/auth/signout'), { method: 'POST', credentials: 'include' });
 }

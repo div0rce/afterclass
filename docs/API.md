@@ -378,14 +378,19 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 
 ### 12.3c Afterclass: drops
 
-A code on a sticker that gives a dated item, once per account (`DROPS.md`).
+A code on a sticker, an NFC tag or a rotating code that gives a dated item, once per account; seasons of them, and The Hunt (`DROPS.md`).
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/drops/{code}` | anyone | the drop's university | — | `DropView` (`blocked` says why the caller cannot claim) | 404,429 | `DROPS` §1, §3 |
-| POST | `/api/v1/drops/{code}/claim` | participant | own university | — | `DropClaimResponse` (201 when this request made the claim, 200 when it was already made) | 401,404 (not a drop on your campus),409 (not open),429 | `DROPS` §2 |
-| GET | `/api/v1/staff/drops` | moderator | own university | `?limit=` (1 to 200, default 100) | `StaffDropsResponse` `{drops, items, shops}` (`shops`: the sponsors a drop may name; each drop carries its `shop`) | 401,403 | `DROPS` §4 |
-| POST | `/api/v1/staff/drops` | admin | own university | `NewDropCommand` | `{id, code, path, state}` (201) | 401,403,409,422 | `DROPS` §4 |
+| GET | `/api/v1/drops/{code}` | anyone | the drop's university | `?h=` a hold, to learn whether it is still good | `DropView` (`blocked` says why the caller cannot claim) | 404,429 | `DROPS` §1, §3 |
+| POST | `/api/v1/drops/{code}/claim` | participant | own university | `{hold?}`: the hold a tap gave, for a tag or rotating drop | `DropClaimResponse` `{created, setDone, drop}` (201 when this request made the claim, 200 when it was already made) | 401,404 (not a drop on your campus),409 (not open; `tap_needed`; `hold_gone`),429 | `DROPS` §2, §8 |
+| POST | `/api/v1/drops/{code}/tap` | anyone | the drop's university | `{e, c}` as a tag wrote them, or `{r}` from a rotating code | `{hold, expiresAt}` (201): good for 15 minutes and one claim | 403 (not signed by the tag),404 (not a tag or rotating drop),409 (tap already used; code has changed; not open),429 (20 a minute) | `DROPS` §8 |
+| GET | `/api/v1/hunt` | anyone | own university, or `?campus=` signed out | — | `SeasonResponse` `{campus, zone, season, crews, result, signedIn}` (`zone` is the campus's time zone, which the page shows the days in): the campus's hunt, settled on the first read after its week | 429 | `DROPS` §11 |
+| GET | `/api/v1/drops/season` | anyone | own university, or `?campus=` signed out | — | `SeasonResponse` for the season that is not a hunt | 429 | `DROPS` §9 |
+| GET | `/api/v1/staff/drops` | moderator | own university | `?limit=` (1 to 200, default 100) | `StaffDropsResponse` `{drops, items, shops, seasons, signed}` (`shops`: the sponsors a drop may name; each drop carries its `shop`) | 401,403 | `DROPS` §4 |
+| POST | `/api/v1/staff/drops` | admin | own university | `NewDropCommand` (`kind`, `seasonId`, `rareItemId` with `rareOneIn`, `hint` are optional) | `{id, code, path, state, kind, tagTemplate?}` (201) | 401,403,409 (season full, settled or already held),422,503 (a tag or rotating drop with no `AFTERCLASS_HASH_SECRET`) | `DROPS` §4, §8 to §10 |
+| POST | `/api/v1/staff/drop-seasons` | admin | own university | `NewSeasonCommand` | `{id, state}` (201) | 401,403,409 (another hunt that week),422 | `DROPS` §9, §11 |
+| GET | `/api/v1/staff/drops/{id}/rotating` | moderator | own university | — | `RotatingCode` `{code, nextAt, leftMs}` (`leftMs` is what the screen counts down from, so a phone whose clock is off still turns on time) | 401,403,404,409 (not open) | `DROPS` §8.2 |
 | POST | `/api/v1/staff/drops/{id}/end` | admin | own university | — | `{state}` | 401,403,404,409 (already ended) | `DROPS` §4 |
 
 ### 12.3d Afterclass: the feed
@@ -403,6 +408,12 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | GET | `/api/v1/staff/feed/notes` | moderator | own university | — | `{notes: NoteRow[]}` | 401,403,429 | `FEED` §3a |
 | POST | `/api/v1/staff/feed/notes` | admin | own university | `{line, href?, startsAt?, endsAt}` | `{note}` | 401,403,422,429 | `FEED` §3a |
 | POST | `/api/v1/staff/feed/notes/:id/end` | admin | own university | — | 204 | 401,403,404,429 | `FEED` §3a |
+| GET | `/api/v1/push` | account | self | — | `{available, publicKey, on, earned}` | 401,429 | `NOTIFICATIONS` §14 |
+| POST | `/api/v1/push` | account | self | `{endpoint, keys: {p256dh, auth}}` | `{available, publicKey, on, earned}` | 401,409 `not_yet`,422,429,503 | `NOTIFICATIONS` §14 |
+| DELETE | `/api/v1/push` | account | self | — | `{available, publicKey, on, earned}` | 401,429 | `NOTIFICATIONS` §14 |
+| POST | `/api/v1/push/leave` | account | self | `{endpoint}` | 204 | 401,422,429 | `NOTIFICATIONS` §14 |
+| POST | `/api/v1/push/here` | account | self | `{endpoint}` | `{here}` | 401,422,429 | `NOTIFICATIONS` §14 |
+| POST | `/api/v1/app/installed` | account | self | — | 204 | 401,429 | `NOTIFICATIONS` §14, `ANALYTICS` §13.1 |
 | GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |

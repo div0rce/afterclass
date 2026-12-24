@@ -1,0 +1,249 @@
+/* apps/web — the reel's own motion and the cards played in it (fx-*): the run, the line that fills
+   before the reel moves on, the reader's two switches and "Call it" (docs/FEED.md §7.10 to §7.12).
+   Sizes and gaps follow feed.css: the same three type sizes, gaps in multiples of 4. */
+
+/* ---- The run: a sticker pinned over the reel ------------------------------------------------------ */
+
+.fx-run {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 12px 4px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  rotate: -3deg;
+  pointer-events: none;
+  animation: fx-pop 240ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.fx-run[data-mark='true'] {
+  background: var(--good);
+  animation-duration: 480ms;
+}
+
+.fx-run-n {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.fx-run-w {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.fx-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.fx-pips i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+
+.fx-pips i[data-on='true'] {
+  background: var(--ink);
+}
+
+@keyframes fx-pop {
+  from {
+    scale: 1.4;
+  }
+
+  to {
+    scale: 1;
+  }
+}
+
+/* ---- The line that fills while the reel waits to move on ------------------------------------------ */
+
+.fd-info:has(> .fx-going) {
+  position: relative;
+}
+
+.fx-going {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--room);
+  transform-origin: left;
+  animation: fx-go 1800ms linear both;
+}
+
+@keyframes fx-go {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* The catch-up is behind the reader: a sticker on the first card after it, clear of the rail. Once
+   a run is on, the run has that corner. */
+.fd-room:has(.fx-run) .fx-tag {
+  display: none;
+}
+
+.fx-tag {
+  right: auto;
+  left: 16px;
+  rotate: -4deg;
+}
+
+/* ---- The reader's two switches, opened from the rail ---------------------------------------------- */
+
+.fd-rail:has(.fx-switches) {
+  position: relative;
+}
+
+.fx-switches {
+  position: absolute;
+  right: 64px;
+  bottom: 0;
+  display: grid;
+  gap: 4px;
+  width: 232px;
+  padding: 8px 16px;
+  border: 4px solid var(--paper);
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--fd-edge);
+}
+
+/* ---- Call it: two answers standing on the counter ------------------------------------------------- */
+
+.fx-call {
+  position: absolute;
+  inset: auto 16px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 16px;
+  height: 80cqh;
+}
+
+.fx-side {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 46cqh;
+  padding: 16px 12px;
+  border: 4px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 8px 0 0 var(--fd-edge);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.1;
+  text-align: left;
+  cursor: pointer;
+  transition: height 520ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 160ms, color 160ms;
+}
+
+.fx-side:nth-child(2) {
+  height: 40cqh;
+}
+
+.fx-side:hover:not(:disabled) {
+  translate: 0 -4px;
+}
+
+.fx-side:active:not(:disabled) {
+  translate: 0 4px;
+}
+
+.fx-side:focus-visible {
+  outline: 4px solid var(--ink);
+  outline-offset: 4px;
+}
+
+.fx-call[data-called='true'] .fx-side {
+  height: calc(20cqh + 44cqh * var(--share, 1));
+  cursor: default;
+}
+
+.fx-side[data-won='false'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.fx-answer {
+  overflow-wrap: anywhere;
+}
+
+.fx-count {
+  font-size: min(16cqw, 14cqh);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+
+/* The side the reader called wears their mark. */
+.fx-side[data-mine]::after {
+  content: 'You';
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--good);
+  color: var(--ink);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.fx-side[data-mine][data-won='false']::after {
+  background: var(--bad);
+}
+
+/* A call that missed shakes the scene once. */
+.fd-card[data-state='wrong'] .fd-scene,
+.fd-card[data-state='close'] .fd-scene {
+  animation: fx-shake 280ms steps(4);
+}
+
+@keyframes fx-shake {
+  25% {
+    translate: -8px 0;
+  }
+
+  50% {
+    translate: 8px 0;
+  }
+
+  75% {
+    translate: -4px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-run,
+  .fx-going,
+  .fd-card[data-state] .fd-scene {
+    animation: none;
+  }
+
+  .fx-side {
+    transition: none;
+  }
+}

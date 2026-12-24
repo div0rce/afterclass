@@ -515,7 +515,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     s.rows(1, 1, ['      kk      ', '     kyyk     ', '     kyyk     ', 'kkkkkkyykkkkkk', 'kyyyyyyyyyyyyk', ' kyyyyyyyyyyk ', '  kyyyyyyyyk  ', '   kyyggyyk   ', '  kyyykkyyyk  ', '  kyykk kkyyk ', ' kyykk   kkyyk', ' kkk       kkk']);
     s.fill(7, 5, 2, 2, 'c');
   }) },
-  { id: 'col_pin_late_slice', kind: 'collectible', name: 'Late Slice', description: 'The only thing open after the library closes.', rarity: 'common', price: null, art: piece(16, 16, (s) => {
+  { id: 'col_pin_late_slice', kind: 'collectible', name: 'Midnight Slice', description: 'The only thing open after the library closes.', rarity: 'common', price: null, art: piece(16, 16, (s) => {
     s.rows(1, 1, ['kkkkkkkkkkkkkk', 'kggggggggggggk', 'kkkkkkkkkkkkkk', ' kyyyyyyyyyyk ', ' kyrryyyyyyyk ', '  kyrryyrryk  ', '  kyyyyyrryk  ', '   kyyyyyyk   ', '   kyrryyyk   ', '    kyyyyk    ', '    kyyrrk    ', '     kyyk     ', '     kyyk     ', '      kk      ']);
   }) },
   { id: 'col_pin_boba', kind: 'collectible', name: 'Boba Run', description: 'Half sugar, extra walk.', rarity: 'common', price: null, art: piece(16, 16, (s) => {
@@ -534,7 +534,7 @@ export const ROOM_CATALOG: readonly CatalogItem[] = [
     s.rows(11, 6, ['kkk ', '  kk', '   k', '   k', '  kk', 'kkk ']);
     s.fill(1, 14, 12, 1, 'k');
   }) },
-  { id: 'col_pin_key', kind: 'collectible', name: 'Spare Key', description: 'For the friend who always gets locked out.', rarity: 'rare', price: null, art: piece(16, 16, (s) => {
+  { id: 'col_pin_key', kind: 'collectible', name: 'Room Key', description: 'For the friend who always gets locked out.', rarity: 'rare', price: null, art: piece(16, 16, (s) => {
     s.rows(1, 2, ['  kkkk        ', ' kyyyyk       ', 'kyykkyyk      ', 'kyk  kykkkkkkk', 'kyk  kyyyyyyyk', 'kyykkyykkykykk', ' kyyyyk kgkgk ', '  kkkk   k k  ']);
     s.rows(9, 11, [' kkk ', 'kpppk', 'kpqpk', ' kkk ']);
   }) },

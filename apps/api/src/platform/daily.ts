@@ -15,7 +15,7 @@
 // enabled and offered at a campus, every route here answers 404 and the settle pass does nothing.
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { daily as rules, platform as core } from '@quad/core';
+import { daily as rules, platform as core, push as pushRules } from '@quad/core';
 import { campusOffers, getTenantById, getTenantBySlug, listTenants, universityName } from '@quad/config';
 import { dailyGameEnabled, dailyPromptSeconds } from '@quad/config/games';
 import type { DailyCounts, DailyDayRow, DailyPromptFull, DailyRunRow, RunOwner } from '@quad/db';
@@ -251,22 +251,84 @@ export function createDaily(platform: Platform) {
     return dayRow && run?.finishedAt ? result(run, dayRow) : null;
   }
 
-  async function sweep(): Promise<void> {
-    if (!dailyGameEnabled(DAILY_GAME)) return;
-    const now = platform.now();
+  /** Pushes leave this many at a time: a push service that does not answer holds up a few, not all. */
+  const TELL_AT_ONCE = 8;
+
+  /**
+   * The one push there is (docs/NOTIFICATIONS.md §14): a player who turned it on hears how
+   * yesterday's game settled, with the score and where it placed, at the time of day they played it
+   * (`sendAt`), never in the quiet hours. Only for the day that just ended: a day settled late, after
+   * an outage, is old news. It asks the database who is still untold on every pass, so nothing rides
+   * on the pass that settled or paid the day, and nothing a push service does can hold up a payout.
+   * Never throws.
+   */
+  async function tellDue(now: Date): Promise<void> {
+    if (!platform.push.available) return;
     for (const campus of listTenants()) {
       if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
-      for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) await repo.daily.settle(campus.id, day, now, rules.settleDay);
-      // Paying is its own step, read from what is stored: a pass that stopped between settling and
-      // paying is finished by the next one, and the ledger key pays each day's score once.
-      for (const run of await repo.daily.unpaid(campus.id)) {
-        // A load-test account's score is worked out and never paid (docs/TESTING.md "Synthetic accounts").
-        const tickets = run.counted ? rules.scoreTickets(run.score, platform.rewards.daily.scoreMax) : 0;
-        if (tickets > 0) {
-          await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
-        }
-        await repo.daily.paid(run.runId, tickets);
+      try {
+        const zone = campusZone(campus.id);
+        // The quiet hours hold for a push that is overdue too: one missed at 12:50 waits for 9.
+        if (pushRules.quiet(now, zone)) continue;
+        const campusDay = today(campus.id, now);
+        const day = core.addDays(campusDay, -1);
+        // A player who turned it on after their time had passed starts tomorrow: turning it on is not
+        // answered with a push about a score they have just been looking at.
+        const due = (await repo.push.untold(campus.id, day, campusDay)).filter((r) => {
+          const at = pushRules.sendAt(r.finishedAt, zone).getTime();
+          return at <= now.getTime() && r.onSince.getTime() <= at;
+        });
+        if (due.length === 0) continue;
+        // The same rank and field the result page shows, read once for the day.
+        const [all, dayRow, todayRow, left] = await Promise.all([repo.daily.scores(campus.id, day), repo.daily.openDay(campus.id, day, false), repo.daily.openDay(campus.id, campusDay, false), repo.daily.bank(campus.id)]);
+        // "Today's is open" is said only when it is: the day is already picked, or the bank can fill it.
+        const canOpen = todayRow !== null || (left.fact >= 4 && left.opinion >= 1);
+        const tell = async (run: (typeof due)[number]): Promise<void> => {
+          const top = rules.topPercent(1 + all.filter((r) => r.score > run.score).length, dayRow?.players ?? all.length);
+          await platform.push.notify({
+            userId: run.userId,
+            tenantId: campus.id,
+            day: campusDay,
+            kind: 'daily.settled',
+            message: pushRules.settledMessage({ dayLabel: dayLabel(day), score: run.score, topPercent: top, campus: campusName(campus.id), open: canOpen && !run.playedToday, variant: core.daysBetween('2027-01-01', campusDay) }),
+          });
+        };
+        let next = 0;
+        const worker = async (): Promise<void> => {
+          while (next < due.length) await tell(due[next++] as (typeof due)[number]);
+        };
+        await Promise.all(Array.from({ length: Math.min(TELL_AT_ONCE, due.length) }, worker));
+      } catch (err) {
+        platform.warn('telling players their score settled failed', err);
       }
+    }
+  }
+
+  async function sweep(): Promise<void> {
+    // The push cap's old rows go on a clock of their own, whether or not a game is on.
+    await platform.push.prune().catch((err: unknown) => platform.warn('pruning push sends failed', err));
+    if (!dailyGameEnabled(DAILY_GAME)) return;
+    const now = platform.now();
+    // Whatever stops the settling or paying part-way, the players who are due are still told.
+    try {
+      for (const campus of listTenants()) {
+        if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
+        for (const day of await repo.daily.unsettled(campus.id, today(campus.id, now))) {
+          await repo.daily.settle(campus.id, day, now, rules.settleDay);
+        }
+        // Paying is its own step, read from what is stored: a pass that stopped between settling and
+        // paying is finished by the next one, and the ledger key pays each day's score once.
+        for (const run of await repo.daily.unpaid(campus.id)) {
+          // A load-test account's score is worked out and never paid (docs/TESTING.md "Synthetic accounts").
+          const tickets = run.counted ? rules.scoreTickets(run.score, platform.rewards.daily.scoreMax) : 0;
+          if (tickets > 0) {
+            await repo.economy.apply({ userId: run.userId, delta: tickets, kind: 'daily.score', idempotencyKey: `dailygame:score:${run.day}`, refType: 'game', refId: DAILY_GAME, memo: `Daily game score, ${dayLabel(run.day)}` }, undefined, now);
+          }
+          await repo.daily.paid(run.runId, tickets);
+        }
+      }
+    } finally {
+      await tellDue(now);
     }
   }
 

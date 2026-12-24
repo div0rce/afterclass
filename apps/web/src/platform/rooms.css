@@ -205,6 +205,11 @@
   background: none;
 }
 
+/* A visitor has no avatar yet: the same button, as a plain mark. */
+.ac-me--open {
+  background: var(--deck);
+}
+
 /* Lit while you are on /you or a room it opens, like the bell on /notifications. */
 .ac-me[aria-current] {
   box-shadow: 0 0 0 2px var(--paper);

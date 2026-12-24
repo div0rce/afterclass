@@ -98,7 +98,7 @@ export function renderEmail(email: EmailContent): { readonly html: string; reado
   </td></tr>
   <tr><td class="ac-side" bgcolor="${NIGHT}" style="padding:10px 32px 0 56px;background-color:${NIGHT};font-family:${TEXT};font-size:17px;line-height:24px;font-weight:700;color:${PAPER};">New game every week.</td></tr>
   <tr><td bgcolor="${NIGHT}" style="padding:10px 0 0 0;background-color:${NIGHT};font-size:0;line-height:0;">
-    <img src="${asset(email.siteUrl, 'shelf.png')}" width="600" height="230" alt="Afterclass games: RPS, Six Degrees, Outbreak, Hitman and The Button" style="display:block;width:100%;max-width:600px;height:auto;border:0;background-color:${NIGHT};color:${DIM};font-family:${TEXT};font-size:14px;line-height:20px;">
+    <img src="${asset(email.siteUrl, 'shelf.png')}" width="600" height="230" alt="Afterclass games: RPS, The Bracket and The Hunt" style="display:block;width:100%;max-width:600px;height:auto;border:0;background-color:${NIGHT};color:${DIM};font-family:${TEXT};font-size:14px;line-height:20px;">
   </td></tr>
   <tr><td class="ac-gut" bgcolor="${NIGHT}" style="padding:8px 20px 0 20px;background-color:${NIGHT};">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${DECK}" style="background-color:${DECK};border:2px solid ${LINE};border-radius:18px;">

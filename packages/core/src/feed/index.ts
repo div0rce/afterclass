@@ -5,7 +5,9 @@
 // a stored event, so every count on it is a count of rows (ADR-0015).
 import type { ItemArt } from '../art/index.js';
 import type { DailySplitRow } from '../daily/index.js';
+import type { HuntResult } from '../drops/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
+import type { StampId } from '../room/index.js';
 import type { SponsoredCard, SponsorMixCard } from './sponsor.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
@@ -342,6 +344,20 @@ export interface SharedCard {
   readonly count: number;
 }
 
+/** Stamps left on the reader's wall since they last caught up (docs/ROOM.md): "3 people stamped your wall". */
+export interface StampedCard {
+  readonly id: string;
+  readonly kind: 'stamped';
+  /** Every stamp left in the window that the reader may see. */
+  readonly count: number;
+  /** Up to three of the visitors who may be named, the newest first. */
+  readonly people: readonly PlayerCard[];
+  /** The newest stamps themselves, to draw: at most STAMPS_DRAWN. */
+  readonly stamps: readonly StampId[];
+}
+/** The stamps a card draws on its wall. */
+export const STAMPS_DRAWN = 4;
+
 /** The Friday result: a week of Quad that has been archived, with its real totals. */
 export interface ResultCard {
   readonly id: string;
@@ -353,6 +369,13 @@ export interface ResultCard {
   /** The player who placed the most, when they may be named. */
   readonly top: { readonly player: PlayerCard; readonly placed: number } | null;
   readonly at: string;
+}
+
+/** The Friday result of The Hunt (docs/DROPS.md): a settled week of drops, with its stored counts. */
+export interface HuntCard {
+  readonly id: string;
+  readonly kind: 'hunt';
+  readonly result: HuntResult;
 }
 
 /** An event at the campus that starts inside the next week. */
@@ -415,12 +438,12 @@ export type NewsCard = DailyCard | DropCard | KnockoutCard | QuickCard;
 /** The reader's own game and the campus's answers: drawn from the daily game's settled rows, not from events. */
 export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
-export type YoursCard = SettledCard | AddedCard | TerritoryCard | SharedCard | StandingCard;
+export type YoursCard = SettledCard | AddedCard | TerritoryCard | StampedCard | SharedCard | StandingCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
-export type CampusCard = SaidCard | ResultCard | EventCard | NoteCard;
+export type CampusCard = SaidCard | ResultCard | HuntCard | EventCard | NoteCard;
 export type StoredCard = YoursCard | CampusCard;
-export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'shared', 'standing'];
-export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'event', 'note'];
+export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'stamped', 'shared', 'standing'];
+export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'event', 'note'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
 export const NEWS_FLOOR = 3;
@@ -501,7 +524,29 @@ export interface EventMixCard extends MixBase {
   readonly event: EventCard;
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | SponsorMixCard;
+/** One of the two answers of a call, with how many counted players gave it. */
+export interface CallSide {
+  readonly id: string;
+  readonly answer: string;
+  readonly count: number;
+}
+
+/**
+ * "Call it": two answers of one settled prompt that different numbers of players gave. The reader
+ * says which more of the campus gave. Nothing is staked and nothing is paid, so both counts come
+ * with the card and it answers at once.
+ */
+export interface CallMixCard extends MixBase {
+  readonly kind: 'call';
+  readonly day: string;
+  readonly prompt: string;
+  /** Counted players who were sent the prompt. */
+  readonly players: number;
+  /** In the order the card shows them. */
+  readonly sides: readonly [CallSide, CallSide];
+}
+
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {

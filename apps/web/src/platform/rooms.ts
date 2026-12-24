@@ -22,6 +22,7 @@ export const ROOMS = {
   guilds: { href: '/guilds', label: 'Crews', icon: 'banner', color: '#0fa697', ink: INK },
   events: { href: '/events', label: 'Events', icon: 'flag', color: '#ff7a1a', ink: INK },
   drop: { href: '/d', label: 'Drop', icon: 'flag', color: '#ff9d4d', ink: INK },
+  hunt: { href: '/hunt', label: 'The Hunt', icon: 'flag', color: '#19c2a0', ink: INK },
   daily: { href: '/daily', label: 'Daily', icon: 'clock', color: '#7cf29a', ink: INK },
   room: { href: '/room', label: 'Room', icon: 'bed', color: '#ff8f6b', ink: INK },
   feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
@@ -46,10 +47,10 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
-/** Rooms reached from the You hub: every room but the feed and the arcade. The You tab stays lit in them. */
-export const TAB_YOU: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
-/** The bell lights itself, so the avatar leaves it alone. */
-export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'notifications');
+/** Rooms reached from the You hub: every room the tab bar does not hold. */
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
+/** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
+export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 
 /** The room a path belongs to, for lighting the right tab. */
 export function roomOfPath(pathname: string): RoomKey | null {

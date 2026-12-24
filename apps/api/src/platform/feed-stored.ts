@@ -6,10 +6,11 @@
 //   yours    settled (in feed.ts), added, territory, shared, standing
 //   campus   said (in feed.ts), result, event, note
 import type { FastifyPluginAsync } from 'fastify';
-import { feed as rules, type daily } from '@quad/core';
+import { feed as rules, room as room_, type daily } from '@quad/core';
 import { campusOffers, colorHexForValue, currentGame, getTenantBySlug, listTenants } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
+import { readResult } from './drops.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
 import { campusZone } from './streaks.js';
@@ -22,6 +23,8 @@ const EVENT_AHEAD_DAYS = 7;
 const FILMS_KEPT = 8;
 /** Players read to find three who may be named on a "you both said" card. */
 const SHARED_POOL = 60;
+/** The newest stamps read for one card: enough to find three visitors who may be named. */
+const STAMPED_POOL = 50;
 /** Notes the desk lists. */
 const NOTES_LISTED = 50;
 /** A note's window is at most this long. */
@@ -91,6 +94,27 @@ export function storedCards(platform: Platform) {
     return { id: 'territory', kind: 'territory', cells: changed.length, painters: new Set(changed.map((c) => c.painter)).size, where: rules.canvasPart(changed, canvas.width, canvas.height) };
   }
 
+  /** Stamps left on the reader's wall since they last caught up. A stamp from someone they have a block with is not theirs to see. */
+  async function stamped({ userId, since, now }: StoredInput): Promise<rules.StampedCard | null> {
+    if (userId === null) return null;
+    const room = await repo.rooms.current(userId);
+    if (!room) return null;
+    // The block is applied where the rows are counted and limited, so the count and the stamps drawn are of the same visitors.
+    const blocked = await repo.social.blockedWith(userId);
+    const { count, rows: seen } = await repo.rooms.stampsSince(room.id, since, now, STAMPED_POOL, [...blocked]);
+    const newest = seen[0];
+    if (count === 0 || !newest) return null;
+    const ids = seen.map((r) => r.visitorUserId);
+    const [hidden, cards] = await Promise.all([repo.feed.hiddenAmong(ids), repo.accounts.cards(ids)]);
+    // Counted whoever they are; named by handle only, and never a player §4 keeps unnamed.
+    const people = seen.flatMap((r) => {
+      const row = cards.get(r.visitorUserId);
+      return row && !hidden.has(r.visitorUserId) ? [toCard({ ...row, displayName: null })] : [];
+    }).slice(0, 3);
+    const stamps = seen.map((r) => r.stamp).filter(room_.isStamp).slice(0, rules.STAMPS_DRAWN);
+    return { id: `stamped:${newest.at.toISOString()}`, kind: 'stamped', count, people, stamps };
+  }
+
   /** Players who gave the reader's answer to a settled day's opinion prompt: the nearest three who may be named. */
   async function shared({ tenantId, userId, reader }: StoredInput, day: string, yesterday: boolean): Promise<rules.SharedCard | null> {
     if (userId === null) return null;
@@ -145,6 +169,15 @@ export function storedCards(platform: Platform) {
     return { id: `result:${archive.term}`, kind: 'result', game: 'quad', term: archive.term, placements: stats.totalPlacements, players: stats.participants, top, at: archive.archivedAt.toISOString() };
   }
 
+  /** The Hunt's week, settled inside the window: its stored counts. A week nobody found a spot in is no news. */
+  async function hunt({ tenantId, since, now }: StoredInput): Promise<rules.HuntCard | null> {
+    const season = await repo.drops.huntResult(tenantId, now);
+    const settled = season ? readResult(season) : null;
+    if (!season?.settledAt || !settled || settled.finders === 0) return null;
+    if (season.settledAt.getTime() <= since.getTime() || season.settledAt.getTime() > now.getTime()) return null;
+    return { id: `hunt:${season.id}`, kind: 'hunt', result: settled };
+  }
+
   /** Published events of the campus that start inside a week, the soonest first. */
   async function events({ tenantId, now }: Pick<StoredInput, 'tenantId' | 'now'>): Promise<rules.EventCard[]> {
     return (await repo.events.list(tenantId, false))
@@ -162,7 +195,7 @@ export function storedCards(platform: Platform) {
     return (await repo.feed.openNotes(tenantId, now, rules.NOTES_SHOWN)).map((n) => ({ id: `note:${n.id}`, kind: 'note', line: n.line, href: n.href, at: n.startsAt.toISOString() }));
   }
 
-  return { territory, shared, standing, result, event, events, notes };
+  return { territory, stamped, shared, standing, result, hunt, event, events, notes };
 }
 
 /** One moment of a canvas as a timelapse frame: a byte for each kept cell, numbered into `palette` as colors are met. */

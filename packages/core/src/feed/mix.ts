@@ -8,7 +8,7 @@ import { fnv1a } from '../platform/pulse.js';
 import { seeded } from '../platform/offers.js';
 
 /** The kinds of card the mix can show. A kind with nothing to show on a campus is simply never picked. */
-export const MIX_KINDS = ['said', 'match', 'pixel', 'room', 'board', 'earlier', 'crew', 'hint'] as const;
+export const MIX_KINDS = ['said', 'call', 'match', 'pixel', 'room', 'board', 'earlier', 'crew', 'hint'] as const;
 export type MixKind = (typeof MIX_KINDS)[number];
 export const isMixKind = (value: unknown): value is MixKind => typeof value === 'string' && (MIX_KINDS as readonly string[]).includes(value);
 
@@ -26,6 +26,7 @@ export interface MixSpec {
 /** The starting table (docs/FEED.md §7.1). The rates only decide the order until a campus has its own counts. */
 export const MIX: Readonly<Record<MixKind, MixSpec>> = {
   said: { rate: 0.3, worth: 0.6, playable: true, againDays: 90 },
+  call: { rate: 0.5, worth: 0.7, playable: true, againDays: 90 },
   match: { rate: 0.25, worth: 1, playable: true, againDays: 0 },
   pixel: { rate: 0.25, worth: 1, playable: true, againDays: 0 },
   room: { rate: 0.2, worth: 0.8, playable: false, againDays: 3 },
@@ -55,8 +56,12 @@ export const PIXEL_EVERY = 10;
 export const SHOWN_KEEP_DAYS = 90;
 /** A card counts as shown once half of it was on screen this long. */
 export const SHOWN_MS = 1000;
-/** Cards sent per request. */
-export const MIX_PAGE = 6;
+/** Cards sent per request. Few, so what the reader does with one card can change the ones after it. */
+export const MIX_PAGE = 4;
+/** A card left before it counted as shown, but after this long on screen, was flicked past: it counts against its kind for the day. */
+export const FLICK_MS = 200;
+/** A kind takes at most this many slots in any six. A call may take every other one: it is the card that never runs out. */
+export const IN_SIX: Readonly<Partial<Record<MixKind, number>>> & { readonly other: number } = { call: 3, other: 2 };
 /** The longest time on screen stored for one card. */
 export const DWELL_MAX_MS = 120_000;
 
@@ -178,7 +183,7 @@ export interface MixInput {
  * The starter run (docs/FEED.md §7.5): a new player's first cards below the line are one of each
  * kind, in this order, for the kinds that have something to show. After it the normal pick takes over.
  */
-export const STARTER: readonly MixKind[] = ['said', 'match', 'pixel', 'room', 'crew'];
+export const STARTER: readonly MixKind[] = ['call', 'said', 'match', 'pixel', 'room', 'crew'];
 
 export interface MixPick {
   readonly candidate: Candidate;
@@ -193,14 +198,17 @@ export function allowedKinds(candidates: readonly Candidate[], before: MixInput[
   const last = before[before.length - 1]?.kind;
   let pool = candidates.filter((c) => {
     if (c.kind === last) return false; // never two of a kind together
-    if (lastN(before, 5).filter((b) => b.kind === c.kind).length >= 2) return false; // at most two in any six
+    if (lastN(before, 5).filter((b) => b.kind === c.kind).length >= (IN_SIX[c.kind] ?? IN_SIX.other)) return false; // at most two in any six, three for a call
     if (c.kind === 'pixel' && lastN(before, PIXEL_EVERY - 1).some((b) => b.kind === 'pixel')) return false;
     if (c.kind === 'match' && before.filter((b) => b.kind === 'match').length >= MATCH_A_DAY) return false; // three a day, then only as the filler
     return true;
   });
-  // The quick match is the filler: when the rules leave nothing else, it takes the slot, so the
-  // scroll carries on for as long as the player has hands left to lock.
-  if (pool.length === 0) return candidates.filter((c) => c.kind === 'match');
+  // The fillers: when the rules leave nothing else, a call takes the slot, and a quick match when
+  // there is no call, so the scroll carries on for as long as there is something real to play.
+  if (pool.length === 0) {
+    const call = candidates.filter((c) => c.kind === 'call');
+    return call.length > 0 ? call : candidates.filter((c) => c.kind === 'match');
+  }
   // At least one card in every three is a game played in place, when one may be shown.
   const dry = before.length >= 2 && lastN(before, 2).every((b) => !MIX[b.kind].playable);
   if (dry && pool.some((c) => MIX[c.kind].playable)) pool = pool.filter((c) => MIX[c.kind].playable);
@@ -249,4 +257,52 @@ export function pickSlot(input: MixInput): MixPick | null {
     }
   }
   return { candidate: best, random: false };
+}
+
+// ---- Call it (docs/FEED.md §7.12) -----------------------------------------------------------------
+
+/** Settled days a call may be cut from, and how many of them one request reads. */
+export const CALL_DAYS = 14;
+export const CALL_LOOK = 6;
+/** Of one prompt's answers, the most given this many are paired. */
+export const CALL_ANSWERS = 8;
+
+export interface CallAnswer {
+  readonly id: string;
+  readonly answer: string;
+  /** Counted players who gave it. */
+  readonly count: number;
+}
+
+export interface CallPair {
+  /** Names the pair for "seen is seen": the day, the prompt and both answers, whichever is shown first. */
+  readonly item: string;
+  /** In the order the card shows them. */
+  readonly sides: readonly [CallAnswer, CallAnswer];
+}
+
+/**
+ * Every call one settled prompt gives: each two of its most given answers that different numbers of
+ * players gave. Two answers level with each other are no call: there would be no right side. Which
+ * answer stands first is fixed by the pair itself, so the larger is not always on one side.
+ */
+export function callPairs(day: string, promptId: string, answers: readonly CallAnswer[]): CallPair[] {
+  const given = answers.filter((a) => a.count > 0).sort((a, b) => b.count - a.count || (a.id < b.id ? -1 : 1)).slice(0, CALL_ANSWERS);
+  const out: CallPair[] = [];
+  for (let i = 0; i < given.length; i++) {
+    for (let j = i + 1; j < given.length; j++) {
+      const a = given[i] as CallAnswer;
+      const b = given[j] as CallAnswer;
+      if (a.count === b.count) continue;
+      const [x, y] = a.id < b.id ? [a, b] : [b, a];
+      const item = `${day}:${promptId}:${x.id}~${y.id}`;
+      out.push({ item, sides: fnv1a(`feed-call:${item}`) % 2 === 0 ? [x, y] : [y, x] });
+    }
+  }
+  return out;
+}
+
+/** The order one reader meets calls in: fixed for them, different for the next reader, and mixed across days and prompts. */
+export function callOrder<T extends { readonly item: string }>(pairs: readonly T[], userId: string): T[] {
+  return [...pairs].sort((a, b) => fnv1a(`feed-call:${userId}:${a.item}`) - fnv1a(`feed-call:${userId}:${b.item}`) || (a.item < b.item ? -1 : 1));
 }
