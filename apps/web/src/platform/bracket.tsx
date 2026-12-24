@@ -192,20 +192,21 @@ export function BracketRoom(): ReactElement {
   const [asOf, setAsOf] = useState(0);
 
   const [turn, setTurn] = useState(0);
-  /** Whether a bracket from the server is on screen. */
-  const shown = useRef(false);
+  /** Whose bracket is on screen: the reader and campus it was loaded for, or null when none is. */
+  const shown = useRef<{ readonly player: unknown; readonly campus: string | null } | null>(null);
 
   useEffect(() => {
     if (player === undefined || (!player && !campus)) return undefined;
     let active = true;
     void api<View>('GET', `/api/v1/bracket${campus ? `?campus=${encodeURIComponent(campus)}` : ''}`).then((res) => {
       if (!active) return;
-      // A background reload that fails (a dropped connection) keeps what is on screen, and the timer tries again.
-      if (!res.ok && res.status !== 404 && shown.current) {
+      // A background reload that fails (a dropped connection) keeps what is on screen, and the timer tries
+      // again. Only for the same reader at the same campus: one player's calls are never left up for the next.
+      if (!res.ok && res.status !== 404 && shown.current?.player === player && shown.current.campus === campus) {
         setAsOf(Date.now());
         return;
       }
-      shown.current = res.ok;
+      shown.current = res.ok ? { player, campus } : null;
       setMissing(res.status === 404);
       setError(res.ok || res.status === 404 ? '' : res.message);
       setView(res.ok ? res.data : null);
