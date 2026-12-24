@@ -9,6 +9,12 @@ import { api } from './api';
 import { ShopScene } from './shop-art';
 import { Notice } from './ui';
 
+/** The drawing as the fields stand now: a logo shows only once its path is one the server would keep. */
+export function previewLook(look: platform.ShopLook, logo: string): platform.ShopLook {
+  const path = logo.trim();
+  return { ...look, logo: platform.isCreativePath(path) ? path : null };
+}
+
 function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; readonly onSaved: () => void }): ReactElement {
   const [look, setLook] = useState<platform.ShopLook>(sponsor.look);
   const [logo, setLogo] = useState(sponsor.look.logo ?? '');
@@ -19,9 +25,14 @@ function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; r
     setBusy(true);
     setNote('');
     setError('');
-    void api('POST', `/api/v1/staff/sponsors/${encodeURIComponent(sponsor.id)}/look`, { kind: look.kind, color: look.color, ...(logo.trim() ? { logo: logo.trim() } : {}) }).then((res) => {
+    void api<{ look: platform.ShopLook }>('POST', `/api/v1/staff/sponsors/${encodeURIComponent(sponsor.id)}/look`, { kind: look.kind, color: look.color, ...(logo.trim() ? { logo: logo.trim() } : {}) }).then((res) => {
       setBusy(false);
       if (!res.ok) return setError(res.message);
+      // What was stored is what is drawn from here on, the logo included.
+      if (res.data) {
+        setLook(res.data.look);
+        setLogo(res.data.look.logo ?? '');
+      }
       setNote('Saved.');
       onSaved();
     });
@@ -29,7 +40,7 @@ function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; r
   return (
     <li className="ac-card dsl-row">
       <div className="dsl-art">
-        <ShopScene className="dsl-scene" look={look} name={sponsor.name} sign fit="xMidYMid meet" height={376} />
+        <ShopScene className="dsl-scene" look={previewLook(look, logo)} name={sponsor.name} sign fit="xMidYMid meet" height={376} />
       </div>
       <form
         className="ac-form dsl-form"

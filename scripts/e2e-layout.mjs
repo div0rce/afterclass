@@ -1,7 +1,8 @@
 // Afterclass — every page fits its screen (docs/TESTING.md §5.2). Walks every page the web app has, at a
 // phone, a tablet and a desktop width, signed out and signed in, plus each step of first run, and runs
 // the layout audit (scripts/layout-audit.mjs) on each: nothing scrolls sideways, nothing a player reads
-// or presses is off the screen, no text runs out of its box, and no two pieces of text overlap.
+// or presses is off the screen, no text runs out of its box, and no two pieces of text overlap. It also
+// checks that every picture a page asks for arrives as a picture.
 //
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
@@ -145,6 +146,33 @@ async function open(page, url) {
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
 }
 
+/**
+ * Every picture a page asks for arrives as a picture. Watches the page's image requests (an `<img>`, an
+ * SVG `<image>`, a CSS background) and answers the ones that failed since it was last asked: a 404, or a
+ * redirect that ends on a page of words, leaves a hole where the art was and nothing else notices.
+ */
+function pictures(page) {
+  let broken = [];
+  page.on('response', (res) => {
+    if (res.request().resourceType() !== 'image') return;
+    const status = res.status();
+    if (status >= 300 && status < 400) return; // followed; where it ends is judged
+    const type = res.headers()['content-type'] ?? '';
+    if (status >= 400 || !type.startsWith('image/')) broken.push(`${new URL(res.url()).pathname} answered ${status} ${type || 'with no type'}`);
+  });
+  page.on('requestfailed', (req) => {
+    const why = req.failure()?.errorText ?? '';
+    if (req.resourceType() === 'image' && !why.includes('ERR_ABORTED')) broken.push(`${new URL(req.url()).pathname} failed: ${why}`);
+  });
+  return async () => {
+    // An <img> that arrived and could not be drawn.
+    const undrawn = await page.evaluate(() => [...document.images].filter((img) => img.complete && img.currentSrc && img.naturalWidth === 0).map((img) => `${new URL(img.currentSrc).pathname} could not be drawn`));
+    const all = [...new Set([...broken, ...undrawn])];
+    broken = [];
+    return all;
+  };
+}
+
 const routes = pages();
 const missing = routes.filter((r) => r.includes('[') && !PARTS[r]);
 if (missing.length > 0) {
@@ -167,10 +195,13 @@ try {
 
   for (const [who, context] of [['signed out', guest], ['signed in', player]]) {
     const page = await context.newPage();
+    const brokenPictures = pictures(page);
     for (const url of urls) {
       if (url === '/start') continue; // walked step by step below
       await open(page, `${WEB}${url}`);
       await fits(page, `${url} (${who})`);
+      const broken = await brokenPictures();
+      check(`${url} (${who}): every picture loads`, broken.length === 0, broken.slice(0, 6).join('\n       '));
     }
     await page.close();
   }
@@ -247,5 +278,5 @@ try {
   await db.end();
 }
 
-console.log(failed === 0 ? `layout e2e: ${routes.length} pages, ${walked} screens, all fit` : `layout e2e: ${failed} of ${walked} screens do not fit`);
+console.log(failed === 0 ? `layout e2e: ${routes.length} pages, ${walked} screens, all fit` : `layout e2e: ${failed} checks failed over ${walked} screens (a screen that does not fit, or a picture that did not load)`);
 process.exit(failed === 0 ? 0 : 1);

@@ -122,7 +122,8 @@ function LiveOffers(): ReactElement {
 export const PLAN_FINE = 'Card on Stripe. Renews at this price until you cancel. Cancel any time from your own link.';
 
 /** The shop drawn on the page: nobody's real shop. */
-const SAMPLE_LOOK: platform.ShopLook = { kind: 'sandwich', color: '#ff7a1a', logo: null };
+/** A made-up shop. Its logo is a made-up mark of ours, on the awning where a real shop's own goes. */
+const SAMPLE_LOOK: platform.ShopLook = { kind: 'sandwich', color: '#ff7a1a', logo: '/sponsors/sample-shop.svg' };
 const INK = '#0b0d1c';
 const PAPER = '#f7f4ea';
 const LINE = { stroke: INK, strokeWidth: 4, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
