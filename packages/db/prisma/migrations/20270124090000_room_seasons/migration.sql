@@ -40,3 +40,19 @@ CREATE INDEX "room_snapshots_room_id_idx" ON "room_snapshots"("room_id");
 CREATE UNIQUE INDEX "room_snapshots_user_id_term_key" ON "room_snapshots"("user_id", "term");
 
 ALTER TABLE "room_snapshots" ADD CONSTRAINT "room_snapshots_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- The wall of a kept room, as rows: a visitor's stamp is deleted with their account, as the live one is.
+CREATE TABLE "room_snapshot_stamps" (
+    "snapshot_id" TEXT NOT NULL,
+    "visitor_user_id" TEXT NOT NULL,
+    "stamp" TEXT NOT NULL,
+    "day" TEXT NOT NULL,
+
+    CONSTRAINT "room_snapshot_stamps_pkey" PRIMARY KEY ("snapshot_id","visitor_user_id")
+);
+
+CREATE INDEX "room_snapshot_stamps_visitor_user_id_idx" ON "room_snapshot_stamps"("visitor_user_id");
+
+ALTER TABLE "room_snapshot_stamps" ADD CONSTRAINT "room_snapshot_stamps_snapshot_id_fkey" FOREIGN KEY ("snapshot_id") REFERENCES "room_snapshots"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "room_snapshot_stamps" ADD CONSTRAINT "room_snapshot_stamps_visitor_user_id_fkey" FOREIGN KEY ("visitor_user_id") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

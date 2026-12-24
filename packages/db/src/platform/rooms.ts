@@ -364,9 +364,15 @@ export function rooms(db: Db) {
   }
 
   /** Keep a room as it stands, once per player and term. False when that term was already kept. */
-  async function keep(input: { roomId: string; userId: string; term: string; day: string; picture: unknown }): Promise<boolean> {
-    const res = await db.roomSnapshot.createMany({ data: [{ roomId: input.roomId, userId: input.userId, term: input.term, day: input.day, picture: input.picture as object }], skipDuplicates: true });
-    return res.count === 1;
+  async function keep(input: { roomId: string; userId: string; term: string; day: string; picture: unknown; stamps: ReadonlyArray<{ userId: string; stamp: string; day: string }> }): Promise<boolean> {
+    return db.$transaction(async (tx) => {
+      const res = await tx.roomSnapshot.createMany({ data: [{ roomId: input.roomId, userId: input.userId, term: input.term, day: input.day, picture: input.picture as object }], skipDuplicates: true });
+      if (res.count !== 1) return false;
+      const made = await tx.roomSnapshot.findUniqueOrThrow({ where: { userId_term: { userId: input.userId, term: input.term } }, select: { id: true } });
+      // The wall is kept as rows, each tied to its visitor's account, so it goes when they do.
+      await tx.roomSnapshotStamp.createMany({ data: input.stamps.map((s) => ({ snapshotId: made.id, visitorUserId: s.userId, stamp: s.stamp, day: s.day })), skipDuplicates: true });
+      return true;
+    });
   }
 
   /**
@@ -397,14 +403,26 @@ export function rooms(db: Db) {
   const kept = (userId: string): Promise<{ term: string; day: string }[]> =>
     db.roomSnapshot.findMany({ where: { userId }, orderBy: [{ day: 'desc' }, { id: 'desc' }], select: { term: true, day: true } });
 
-  const keptRoom = (userId: string, term: string): Promise<{ term: string; day: string; picture: unknown } | null> =>
-    db.roomSnapshot.findUnique({ where: { userId_term: { userId, term } }, select: { term: true, day: true, picture: true } });
+  async function keptRoom(userId: string, term: string): Promise<{ term: string; day: string; picture: unknown; stamps: { userId: string; stamp: string; day: string }[] } | null> {
+    const row = await db.roomSnapshot.findUnique({
+      where: { userId_term: { userId, term } },
+      select: { term: true, day: true, picture: true, stamps: { orderBy: [{ day: 'asc' }, { visitorUserId: 'asc' }], select: { visitorUserId: true, stamp: true, day: true } } },
+    });
+    return row ? { term: row.term, day: row.day, picture: row.picture, stamps: row.stamps.map((s) => ({ userId: s.visitorUserId, stamp: s.stamp, day: s.day })) } : null;
+  }
+
+  /** Which of these items are still shown: one staff removed since is not drawn, in a kept room either. */
+  async function shown(itemIds: readonly string[]): Promise<Set<string>> {
+    if (itemIds.length === 0) return new Set();
+    const rows = await db.item.findMany({ where: { id: { in: [...itemIds] }, status: { not: 'removed' } }, select: { id: true } });
+    return new Set(rows.map((r) => r.id));
+  }
 
   /** Rooms of a term with nothing kept for it yet, oldest first: what the timed pass still has to keep. */
   const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
     db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampsSince, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept, still, isKept };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampsSince, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept, still, isKept, shown };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;

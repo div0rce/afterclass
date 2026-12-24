@@ -43,7 +43,7 @@ function keeper(platform: Platform) {
   const { repo } = platform;
 
   /** The room as it stands, read as of one moment (`rooms.still`), so the picture never mixes two. */
-  async function picture(roomId: string): Promise<rules.KeptRoom | null> {
+  async function picture(roomId: string): Promise<{ picture: rules.KeptRoom; stamps: rules.KeptStamp[] } | null> {
     const now = await repo.rooms.still(roomId, STAMPS_SHOWN);
     if (!now) return null;
     const { room, loans, standing, stamps: stampRows, laid } = now;
@@ -53,12 +53,15 @@ function keeper(platform: Platform) {
       const drawn = row?.kind === kind ? (row.art as art.ItemArt) : null;
       return drawn?.type === 'pattern' ? drawn : null;
     };
-    return {
+    const kept: rules.KeptRoom = {
       layout: layoutOf(loans),
       floor: pattern(room.floorItemId, 'floor'),
       wallpaper: pattern(room.wallpaperItemId, 'wallpaper'),
       standing: standing.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) })),
       items: standing.map((h) => ({ id: h.id, kind: h.kind as art.ItemKind, name: h.name, rarity: h.rarity, art: h.art as art.ItemArt, ...rules.footprint(h.art as art.ItemArt) })),
+    };
+    return {
+      picture: kept,
       stamps: stampRows.flatMap((s) => (rules.isStamp(s.stamp) ? [{ stamp: s.stamp, day: contracts.localDay(s.at, zone), userId: s.visitorUserId }] : [])),
     };
   }
@@ -72,7 +75,7 @@ function keeper(platform: Platform) {
     // Asked on every open: a room already kept is one small count, not a picture drawn again.
     if (await repo.rooms.isKept(room.userId, term.label)) return false;
     const drawn = await picture(room.id);
-    return drawn ? repo.rooms.keep({ roomId: room.id, userId: room.userId, term: term.label, day, picture: drawn }) : false;
+    return drawn ? repo.rooms.keep({ roomId: room.id, userId: room.userId, term: term.label, day, picture: drawn.picture, stamps: drawn.stamps }) : false;
   }
 
   return { keepIfDue };
@@ -428,7 +431,10 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const row = term ? await repo.rooms.keptRoom(account.userId, term.label) : null;
       const kept = row?.picture as rules.KeptRoom | undefined;
       const hidden = await repo.social.blockedWith(account.userId);
-      const cards = await repo.accounts.cards([account.userId, ...(kept?.stamps ?? []).map((s) => s.userId)]);
+      const wall = row?.stamps ?? [];
+      const cards = await repo.accounts.cards([account.userId, ...wall.map((s) => s.userId)]);
+      // A drawing staff removed since it was kept is not shown here either.
+      const live = await repo.rooms.shown((kept?.items ?? []).map((i) => i.id));
       const owner = cards.get(account.userId);
       if (!term || !row || !kept || !owner) return fail(reply, request, 404, 'NOT_FOUND', 'No room was kept for that term.');
       noStore(reply);
@@ -442,12 +448,12 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
         sky: { season: rules.skyAt(contracts.dayStarts(row.day, campusZone(account.tenantId)), campusZone(account.tenantId)).season, light: 'dusk' },
         floor: kept.floor,
         wallpaper: kept.wallpaper,
-        standing: [...kept.standing],
-        items: [...kept.items],
+        standing: kept.standing.filter((p) => live.has(p.itemId)),
+        items: kept.items.filter((i) => live.has(i.id)),
         // Someone who has left, or a block made since, is off the wall.
-        stamps: kept.stamps.flatMap((s) => {
+        stamps: wall.flatMap((s) => {
           const card = cards.get(s.userId);
-          return card && !hidden.has(s.userId) ? [{ stamp: s.stamp, day: s.day, by: toCard(card) }] : [];
+          return card && !hidden.has(s.userId) && rules.isStamp(s.stamp) ? [{ stamp: s.stamp, day: s.day, by: toCard(card) }] : [];
         }),
         myStamp: null,
       } satisfies rules.RoomView);

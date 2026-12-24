@@ -120,6 +120,21 @@ describe('the room kept at the end of the term', () => {
     expect((await keptRoom(ana, 'nonsense')).status).toBe(404);
     await prisma.block.create({ data: { blockerUserId: ana.userId, blockedUserId: ben.userId } });
     expect((await keptRoom(ana, 'S27')).body.stamps).toEqual([]);
+
+    // A drawing staff removed since is not shown in the kept room either.
+    await prisma.item.update({ where: { id: 'fur_twin_xl' }, data: { status: 'removed' } });
+    const after = (await keptRoom(ana, 'S27')).body;
+    expect(after.items.some((i) => i.id === 'fur_twin_xl')).toBe(false);
+    expect(after.standing.some((p) => p.itemId === 'fur_twin_xl')).toBe(false);
+
+    // The kept wall is rows by visitor, tied to the visitor's account: when the account goes, so does the stamp.
+    const snapshot = await prisma.roomSnapshot.findFirstOrThrow({ where: { userId: ana.userId } });
+    expect(await prisma.roomSnapshotStamp.count({ where: { snapshotId: snapshot.id, visitorUserId: ben.userId } })).toBe(1);
+    expect(JSON.stringify(snapshot.picture)).not.toContain(ben.userId);
+    const gone = await prisma.user.create({ data: { email: 'gone@rutgers.edu', status: 'active', publicHandle: 'gone', handleKey: 'gone' } });
+    await prisma.roomSnapshotStamp.create({ data: { snapshotId: snapshot.id, visitorUserId: gone.id, stamp: 'star', day: '2027-05-01' } });
+    await prisma.user.delete({ where: { id: gone.id } });
+    expect(await prisma.roomSnapshotStamp.count({ where: { visitorUserId: gone.id } })).toBe(0);
   });
 
   it('is kept by the timed pass for a player who was away, and only after the day', async () => {

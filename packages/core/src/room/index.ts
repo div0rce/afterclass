@@ -228,6 +228,7 @@ export function keepDay(label: string, lastDay: string): string {
 }
 
 /** A room as it stood on the day it was kept: what a later term can still look at. Nothing in it can be moved. */
+/** A kept room's picture. Its wall is kept beside it as rows by visitor, not in the picture, so a stamp goes with its visitor's account. */
 export interface KeptRoom {
   readonly layout: Layout;
   readonly floor: PatternArt | null;
@@ -235,8 +236,13 @@ export interface KeptRoom {
   readonly standing: readonly Standing[];
   /** The pieces standing, by id, with their drawings as they were. */
   readonly items: ReadonlyArray<Pick<RoomItem, 'id' | 'kind' | 'name' | 'rarity' | 'art' | 'w' | 'h'>>;
-  /** The wall's stamps, by who left each. Names are looked up when the room is shown, never stored. */
-  readonly stamps: ReadonlyArray<{ readonly stamp: StampId; readonly day: string; readonly userId: string }>;
+}
+
+/** A stamp on a kept room's wall, by who left it. Names are looked up when the room is shown, never stored. */
+export interface KeptStamp {
+  readonly stamp: StampId;
+  readonly day: string;
+  readonly userId: string;
 }
 
 /** The Monday that begins the week a campus day is in, `YYYY-MM-DD`. A room of the week holds from one to the next. */

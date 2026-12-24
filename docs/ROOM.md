@@ -133,7 +133,7 @@ Off until the owner turns it on in the Door sheet ("Put mine up"); they can take
 On the last day of classes the room is kept as it stands, under the term's name: for spring 2027 that is May 3 (`KEEP_DAYS`; a term not listed is kept on its last day).
 
 - It is kept the first time its owner opens the room on or after that day. A room nobody opened is kept by the timed pass that follows, as it stands then. Either way once: `room_snapshots` holds one row per player and term and it is never rewritten.
-- What is kept: the layout, the floor and wallpaper, each standing piece with its drawing as it was, and who stamped the wall, by account. Names are looked up when it is shown, so a player who has left, or a block made since, is off the wall.
+- What is kept: the layout, the floor and wallpaper, each standing piece with its drawing as it was, and who stamped the wall, as rows by account (`room_snapshot_stamps`) that are deleted with the visitor's account as the live stamp is. Names are looked up when it is shown, so a block made since is off the wall, and a piece staff removed since is not drawn.
 - Only the owner can look at it. The term on the room's plate becomes a key; the kept room is drawn in the evening light of that day with nothing in it to move, and a key back to now.
 - It goes when the room does, which is when the account does.
 
