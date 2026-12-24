@@ -268,6 +268,8 @@ export function createDaily(platform: Platform) {
       if (campus.status !== 'active' || !campusOffers(campus.id, DAILY_GAME)) continue;
       try {
         const zone = campusZone(campus.id);
+        // The quiet hours hold for a push that is overdue too: one missed at 12:50 waits for 9.
+        if (pushRules.quiet(now, zone)) continue;
         const campusDay = today(campus.id, now);
         const day = core.addDays(campusDay, -1);
         // A player who turned it on after their time had passed starts tomorrow: turning it on is not
@@ -278,7 +280,9 @@ export function createDaily(platform: Platform) {
         });
         if (due.length === 0) continue;
         // The same rank and field the result page shows, read once for the day.
-        const [all, dayRow] = await Promise.all([repo.daily.scores(campus.id, day), repo.daily.openDay(campus.id, day, false)]);
+        const [all, dayRow, todayRow, left] = await Promise.all([repo.daily.scores(campus.id, day), repo.daily.openDay(campus.id, day, false), repo.daily.openDay(campus.id, campusDay, false), repo.daily.bank(campus.id)]);
+        // "Today's is open" is said only when it is: the day is already picked, or the bank can fill it.
+        const canOpen = todayRow !== null || (left.fact >= 4 && left.opinion >= 1);
         const tell = async (run: (typeof due)[number]): Promise<void> => {
           const top = rules.topPercent(1 + all.filter((r) => r.score > run.score).length, dayRow?.players ?? all.length);
           await platform.push.notify({
@@ -286,7 +290,7 @@ export function createDaily(platform: Platform) {
             tenantId: campus.id,
             day: campusDay,
             kind: 'daily.settled',
-            message: pushRules.settledMessage({ dayLabel: dayLabel(day), score: run.score, topPercent: top, campus: campusName(campus.id), open: !run.playedToday, variant: core.daysBetween('2027-01-01', campusDay) }),
+            message: pushRules.settledMessage({ dayLabel: dayLabel(day), score: run.score, topPercent: top, campus: campusName(campus.id), open: canOpen && !run.playedToday, variant: core.daysBetween('2027-01-01', campusDay) }),
           });
         };
         let next = 0;

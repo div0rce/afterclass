@@ -507,7 +507,8 @@ game settled, at the time of day they played it. Code: `packages/core/src/push/`
   and then written.
 - **One kind.** `daily.settled`: "Jan 5: 412" and "Your score settled. Top 12% at Rutgers. Today's
   is open.", the same score, rank and field the result page shows (`DAILY.md` §3). The player's own
-  number leads. "Today's is open." is left out for a player who has already started today's game.
+  number leads. "Today's is open." is left out for a player who has already started today's game, and for
+  everyone when the prompt bank cannot fill today (`DAILY.md` §2: no game that day).
   The words turn over three ways by the campus day (`settledMessage`), so no two days running read
   the same; the numbers never change with the wording. It opens `/daily`. No other code calls
   `notify`, and a new kind shares the same one-a-day row.
@@ -515,7 +516,8 @@ game settled, at the time of day they played it. Code: `packages/core/src/push/`
   game (`sendAt`): the time of day they played, a little early. A day settles at midnight, so a
   time before that waits for it.
 - **Quiet from 1 AM to 9 AM**, on the campus's clock. A time that falls in the first half of those
-  hours moves back to 12:50 AM; the rest moves on to 9 AM.
+  hours moves back to 12:50 AM; the rest moves on to 9 AM. A push that was missed before them (the
+  listener was down) waits for 9 AM too: nothing leaves in those hours.
 - **Turning it on is not answered with a push.** A player who turns it on after their time has
   passed hears nothing that day and starts the next.
 - **Asked only after a first result.** The page offers the ask on a finished daily game, under the

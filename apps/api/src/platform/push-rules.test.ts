@@ -104,6 +104,11 @@ describe('when it is sent', () => {
     expect(at('2027-01-19T14:30:00.000Z')).toBe('2027-01-20T14:00:00.000Z'); // 09:30 → 09:00
   });
 
+  it('knows the quiet hours by the campus clock', () => {
+    const q = (iso: string): boolean => push.quiet(new Date(iso), zone);
+    expect([q('2027-01-20T05:59:00.000Z'), q('2027-01-20T06:00:00.000Z'), q('2027-01-20T13:59:00.000Z'), q('2027-01-20T14:00:00.000Z')]).toEqual([false, true, true, false]);
+  });
+
   it('goes by the campus clock, whatever the season', () => {
     expect(push.sendAt(new Date('2027-07-19T06:30:00.000Z'), zone).toISOString()).toBe('2027-07-20T04:50:00.000Z'); // 02:30 EDT → 00:50
     expect(push.sendAt(new Date('2027-07-19T06:30:00.000Z'), 'America/Los_Angeles').toISOString()).toBe('2027-07-20T06:00:00.000Z'); // 23:30 → 23:00

@@ -376,6 +376,32 @@ describe('the settle', () => {
     expect(who()).toEqual(['owl', 'lark']);
   });
 
+  it('holds a push it missed before the quiet hours until they end', async () => {
+    await bank(3);
+    const owl = await signIn(world, 'owl');
+    world.clock.now = Date.parse('2027-01-19T07:30:00.000Z'); // 02:30, so due at 00:50
+    await playDay(owl, ALL);
+    await turnOn(owl);
+    // The listener was down from midnight to two.
+    await settle(Date.parse('2027-01-20T07:00:00.000Z'));
+    expect((await call<daily.DailyResult>(world, owl, 'GET', '/api/v1/daily/results/2027-01-19')).body.settled).toBe(true);
+    await tell(Date.parse('2027-01-20T13:59:00.000Z'));
+    expect(service.sent).toEqual([]);
+    await tell(Date.parse('2027-01-20T14:00:00.000Z'));
+    expect(service.sent).toHaveLength(1);
+  });
+
+  it('does not say today is open when the bank has run dry', async () => {
+    await bank(1);
+    const ana = await signIn(world, 'ana');
+    await playDay(ana, ALL);
+    await turnOn(ana);
+    await settle();
+    await tell();
+    expect(service.sent.map((s) => s.message['body'])).toEqual([expect.stringMatching(/Rutgers yesterday\.$/)]);
+    expect((await call<{ status: string }>(world, ana, 'POST', '/api/v1/daily/start', {})).body.status).toBe('closed');
+  });
+
   it('sends a load-test account nothing and counts it nowhere', async () => {
     await bank(3);
     const ana = await signIn(world, 'ana');

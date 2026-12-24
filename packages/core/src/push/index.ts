@@ -91,6 +91,12 @@ function minuteOfDay(at: Date, timeZone: string): number {
   return hour * 60 + minute;
 }
 
+/** The quiet hours are on at `at`, on a clock in `timeZone`. */
+export function quiet(at: Date, timeZone: string): boolean {
+  const minute = minuteOfDay(at, timeZone);
+  return minute >= QUIET_FROM_MINUTE && minute < QUIET_UNTIL_MINUTE;
+}
+
 /**
  * When a player who finished a game at `finishedAt` is told how it settled: the time of day they
  * played, the next day, on the reasoning that when they played is when they can play. A time in the
