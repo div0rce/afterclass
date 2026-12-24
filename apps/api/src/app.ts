@@ -64,6 +64,7 @@ import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
+import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
@@ -256,6 +257,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await app.register(makeHealthRoutes(opts.readinessChecks ?? []));
 
   let platform: Platform | undefined;
+  let sittings: Sittings | undefined;
   // Quad's game service is built after the platform routes; the platform reads charges through it once it exists.
   let quadGame: Game | undefined;
   if (opts.platform && opts.placement && opts.auth) {
@@ -284,6 +286,15 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.addHook('onRequest', async (request) => {
       if (request.account) texts.seen(request.account.userId);
     });
+    // Sittings (ADR-0032): read off each finished request, after the answer has gone, held in memory.
+    const held = createSittings({ repo: opts.platform.repo, now, warn });
+    sittings = held;
+    app.addHook('onResponse', async (request, reply) => {
+      if (!request.account) return;
+      const signal = sittingSignalOf(request, reply);
+      if (signal) held.signal(request.account, signal);
+    });
+    app.addHook('onClose', () => held.drain());
   }
 
   if (opts.auth?.service) {
@@ -340,6 +351,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeCampusBracketRoutes(platform, campusBracket));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
+    if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
     await app.register(makeFeedRoutes(platform, dailyGame));
     await app.register(makeFeedMixRoutes(platform));
     await app.register(makeFeedNoteRoutes(platform));
@@ -362,6 +374,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepQuick(events);
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
+      await sittings?.sweep();
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));

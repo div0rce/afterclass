@@ -58,12 +58,13 @@ export interface AccountSessions {
 
 /** Timed pass: a deleted account's identity hash goes after `IDENTITY_KEEP_DAYS` (PRIVACY.md §6). */
 /** How long after a deletion the timed pass keeps deleting what a late request may have left. */
-export const RESCRUB_MS = 10 * 60_000;
+export const RESCRUB_MS = 45 * 60_000;
 
 export async function sweepDeletedAccounts(platform: Platform): Promise<void> {
   // A request that was already running when an account was deleted can leave a row behind: what is
-  // only theirs is deleted again for ten minutes after, far longer than any request runs, and then
-  // the account is left alone (this pass runs every few seconds).
+  // only theirs is deleted again for 45 minutes after, and then the account is left alone (this
+  // pass runs every few seconds). 45 minutes: a visit still open when they deleted is stored once it
+  // has been idle for 30 (SITTING_IDLE_MS), and that row goes too.
   await platform.repo.erasure.rescrub(new Date(platform.now().getTime() - RESCRUB_MS));
   await platform.repo.erasure.forgetIdentities(new Date(platform.now().getTime() - IDENTITY_KEEP_DAYS * 86_400_000));
 }

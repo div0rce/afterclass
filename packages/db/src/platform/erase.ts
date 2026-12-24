@@ -54,6 +54,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'RoomLoan.userId': 'delete',
   'Room.userId': 'delete', // its placements, saved rooms, stamps and visits go with it
   'QuadPlayerState.userId': 'delete',
+  'Sitting.userId': 'delete', // their visits; one still open when they delete is stored after, and the timed pass takes it
   // ---- Between them and other players: ended ---------------------------------------------------------
   'Friendship.requesterUserId': 'delete',
   'Friendship.addresseeUserId': 'delete',

@@ -8,6 +8,7 @@ import { daily } from './daily.js';
 import { drops } from './drops.js';
 import { feed } from './feed.js';
 import { quick } from './quick.js';
+import { sittings } from './sittings.js';
 import { rooms } from './rooms.js';
 import { bracket } from './bracket.js';
 import { catalogue } from './catalogue.js';
@@ -48,6 +49,7 @@ export function createPlatformRepository(db: Db) {
     drops: drops(db),
     feed: feed(db),
     quick: quick(db),
+    sittings: sittings(db),
     wrapped: wrapped(db),
     rooms: rooms(db),
     bracket: bracket(db),
@@ -121,6 +123,7 @@ export type {
 export type { CrewFinds, DropRow, DropsRepository, NewDrop, NewSeason, SeasonRow } from './drops.js';
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';
+export type { NewSitting, SittingsRepository } from './sittings.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */
