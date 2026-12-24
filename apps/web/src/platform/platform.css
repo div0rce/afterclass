@@ -400,13 +400,20 @@ a.ac-cover:active {
 
 /* ---- Covers answer the pointer ------------------------------------------------------------------ */
 
-.ac-q-drop {
+.ac-q-drop,
+.ac-b-reset {
   opacity: 0;
+}
+
+.ac-h-mark {
+  stroke-dasharray: 1;
 }
 
 .ac-q-cursor,
 .ac-k-winner,
-.ac-t-tag {
+.ac-t-tag,
+.ac-b-cap,
+.ac-h-eyes {
   transition: transform 140ms ease-out;
 }
 
@@ -430,6 +437,57 @@ a.ac-cover:active {
 
   .ac-game:hover .ac-r-hand {
     animation: ac-shake 620ms ease-in-out both;
+  }
+
+  .ac-game:hover .ac-b-cap {
+    transform: translateY(12px);
+  }
+  .ac-game:hover .ac-b-low {
+    opacity: 0;
+  }
+  .ac-game:hover .ac-b-reset {
+    opacity: 1;
+  }
+
+  .ac-game:hover .ac-h-eyes {
+    transform: translateX(-9px);
+  }
+  .ac-game:hover .ac-h-mark {
+    animation: ac-draw 520ms ease-out both;
+  }
+
+  .ac-game:hover .ac-s-link {
+    animation: ac-swell 520ms ease-out both;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .ac-game:hover .ac-o-germ {
+    animation: ac-wobble 700ms ease-in-out both;
+  }
+}
+
+@keyframes ac-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ac-swell {
+  40% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes ac-wobble {
+  25% {
+    transform: rotate(-9deg) scale(1.05);
+  }
+  60% {
+    transform: rotate(7deg) scale(1.05);
   }
 }
 
