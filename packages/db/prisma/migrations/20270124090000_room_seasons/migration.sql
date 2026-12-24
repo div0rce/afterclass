@@ -47,6 +47,7 @@ CREATE TABLE "room_snapshot_stamps" (
     "visitor_user_id" TEXT NOT NULL,
     "stamp" TEXT NOT NULL,
     "day" TEXT NOT NULL,
+    "at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "room_snapshot_stamps_pkey" PRIMARY KEY ("snapshot_id","visitor_user_id")
 );

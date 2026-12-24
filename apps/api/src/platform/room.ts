@@ -43,7 +43,7 @@ function keeper(platform: Platform) {
   const { repo } = platform;
 
   /** The room as it stands, read as of one moment (`rooms.still`), so the picture never mixes two. */
-  async function picture(roomId: string): Promise<{ picture: rules.KeptRoom; stamps: rules.KeptStamp[] } | null> {
+  async function picture(roomId: string): Promise<{ picture: rules.KeptRoom; stamps: (rules.KeptStamp & { at: Date })[] } | null> {
     const now = await repo.rooms.still(roomId, STAMPS_SHOWN);
     if (!now) return null;
     const { room, loans, standing, stamps: stampRows, laid } = now;
@@ -62,7 +62,7 @@ function keeper(platform: Platform) {
     };
     return {
       picture: kept,
-      stamps: stampRows.flatMap((s) => (rules.isStamp(s.stamp) ? [{ stamp: s.stamp, day: contracts.localDay(s.at, zone), userId: s.visitorUserId }] : [])),
+      stamps: stampRows.flatMap((s) => (rules.isStamp(s.stamp) ? [{ stamp: s.stamp, day: contracts.localDay(s.at, zone), userId: s.visitorUserId, at: s.at }] : [])),
     };
   }
 

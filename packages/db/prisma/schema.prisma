@@ -2436,6 +2436,7 @@ model RoomSnapshotStamp {
   visitorUserId String @map("visitor_user_id")
   stamp         String
   day           String // the campus day it was left, YYYY-MM-DD
+  at            DateTime // when it was left: the wall keeps its order
 
   snapshot RoomSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
   visitor  User         @relation(fields: [visitorUserId], references: [id], onDelete: Cascade)

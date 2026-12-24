@@ -132,7 +132,7 @@ describe('the room kept at the end of the term', () => {
     expect(await prisma.roomSnapshotStamp.count({ where: { snapshotId: snapshot.id, visitorUserId: ben.userId } })).toBe(1);
     expect(JSON.stringify(snapshot.picture)).not.toContain(ben.userId);
     const gone = await prisma.user.create({ data: { email: 'gone@rutgers.edu', status: 'active', publicHandle: 'gone', handleKey: 'gone' } });
-    await prisma.roomSnapshotStamp.create({ data: { snapshotId: snapshot.id, visitorUserId: gone.id, stamp: 'star', day: '2027-05-01' } });
+    await prisma.roomSnapshotStamp.create({ data: { snapshotId: snapshot.id, visitorUserId: gone.id, stamp: 'star', day: '2027-05-01', at: new Date('2027-05-01T16:00:00Z') } });
     await prisma.user.delete({ where: { id: gone.id } });
     expect(await prisma.roomSnapshotStamp.count({ where: { visitorUserId: gone.id } })).toBe(0);
   });
