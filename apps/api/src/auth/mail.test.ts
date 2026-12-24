@@ -39,6 +39,36 @@ describe('mail transports', () => {
     expect(logs).toEqual(['verification email submitted for *@scarletmail.rutgers.edu (resend id email_123)']);
   });
 
+  it('leads with the code, and keeps the link below it, for a sign-in asked from a browser', async () => {
+    const client = new FakeResendClient();
+    const mail = new ResendMailTransport({ client, baseUrl: 'https://afterclass.example', from: 'auth@example.edu' });
+    await mail.sendVerificationLink('student@scarletmail.rutgers.edu', 'tok', '048213');
+    const payload = client.sent[0];
+    expect(payload?.subject).toBe('Sign in to Afterclass');
+    const html = payload?.html ?? '';
+    expect(html.indexOf('048213')).toBeGreaterThan(-1);
+    expect(html.indexOf('048213')).toBeLessThan(html.indexOf('Or sign in with this link'));
+    expect(payload?.text).toContain('https://afterclass.example/signin/confirm?token=tok');
+  });
+
+  it('sends the code alone, with no link anywhere, for a sign-in asked from the iPhone app', async () => {
+    const client = new FakeResendClient();
+    const mail = new ResendMailTransport({ client, baseUrl: 'https://afterclass.example', from: 'auth@example.edu' });
+    await mail.sendVerificationLink('student@scarletmail.rutgers.edu', 'tok', '048213', true);
+    const payload = client.sent[0];
+    expect(payload?.subject).toBe('048213 is your Afterclass code');
+    expect(payload?.html).toContain('048213');
+    expect(payload?.text).toContain('048213');
+    for (const body of [payload?.html ?? '', payload?.text ?? '']) {
+      expect(body).not.toContain('signin/confirm');
+      expect(body).not.toContain('tok');
+      expect(body).not.toContain('this link');
+    }
+    // Without a code there is nothing to type, so the link stays whatever was asked.
+    await mail.sendVerificationLink('student@scarletmail.rutgers.edu', 'tok2', undefined, true);
+    expect(client.sent[1]?.text).toContain('signin/confirm?token=tok2');
+  });
+
   it('always sends as Afterclass, whatever name the configured sender carries', () => {
     expect(afterclassSender('Rutgers Quad <signin@afterclass.lol>')).toBe('Afterclass <signin@afterclass.lol>');
     expect(afterclassSender('"Quad" <a@b.c>')).toBe('Afterclass <a@b.c>');

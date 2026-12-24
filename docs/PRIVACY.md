@@ -17,7 +17,7 @@ not your school, and we have no access to your education records.
 
 | Data | Why | Who can see it |
 | --- | --- | --- |
-| **Your university email address** | To check your school is on Afterclass and to send sign-in links | Only the operator. **Never shown publicly**, and never shown back in the app |
+| **Your university email address** | To check your school is on Afterclass and to send sign-in codes and links | Only the operator. **Never shown publicly**, and never shown back in the app |
 | **A hash of your school and the mailbox part of your email** | To stop you inviting yourself for invite rewards. It has no secret key, so anyone holding our database could check a guessed address against it | Nobody. It stays on the server |
 | **Your mobile number** | Where we offer texts, finishing account setup needs a verified number: it is how we keep to one account per player. Verifying it pays a one-time ticket reward. It is also used to text you what you switch on. Adding a number switches nothing on | Only you (its last four digits) and the operator. **Never shown publicly.** |
 | **Your text choices**: each switch you turn on or off, when, and why it changed (you, a STOP reply, removing your number, staff, or failed delivery); for a switch turned on, the wording you agreed to and the IP address the request came from | A record of what you asked for | Only you (the switches) and the operator |
@@ -127,7 +127,7 @@ Only to run Afterclass and its games:
 
 ## 3. Who else handles it
 
-- **Email delivery:** [Resend](https://resend.com) sends your sign-in links, the confirmation and
+- **Email delivery:** [Resend](https://resend.com) sends your sign-in codes and links, the confirmation and
   opening emails for a school request, up to three emails if an Afterclass+ renewal payment fails, rival and weekly campus emails unless you turn them off, and, if you ask for them, emails when a new game comes out, so it
   processes your email address. Every email comes from
   "Afterclass".

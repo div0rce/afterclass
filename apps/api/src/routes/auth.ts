@@ -48,6 +48,9 @@ function err(reply: FastifyReply, request: FastifyRequest, status: number, code:
   return reply.status(status).send(body);
 }
 
+/** The iPhone app names itself at the end of its user agent (docs/IOS.md). It only picks the mail's wording. */
+const fromApp = (request: FastifyRequest): boolean => /\bAfterclassApp\//.test(request.headers['user-agent'] ?? '');
+
 export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opts: AuthRouteOptions): FastifyPluginAsync {
   // Throttle the unauthenticated verify endpoints (keyed by IP) — anti-spam on the email-sending
   // request and anti-brute-force on token confirmation.
@@ -76,7 +79,7 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
         result = await service.requestVerification(
           body.email,
           { id: tenant.id, domains: tenant.domains },
-          { ...(next ? { next } : {}), ...(ref ? { ref } : {}), ...(src ? { src } : {}) },
+          { ...(next ? { next } : {}), ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(fromApp(request) ? { codeOnly: true } : {}) },
         );
       } catch (error) {
         // No provider means no email: say so rather than answering "sent" for a link nobody gets.

@@ -140,7 +140,7 @@ try {
   await shots(page, 'signin');
   await page.getByLabel('University email').fill(email);
   const from = logLength();
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+  await page.getByRole('button', { name: 'Email me a code' }).click();
   await page.getByRole('heading', { name: 'Check your email' }).waitFor();
   check('asking for a link says where it went', (await text(page.locator('.ac-card'))).includes(email));
   // The mail also carries a code, typed in the browser that asked. A wrong one says so and signs nobody in.
@@ -411,7 +411,7 @@ try {
     await go(typedPage, `${WEB}/signin`);
     await typedPage.getByLabel('University email').fill(`cd${run}@rutgers.edu`);
     const asked = logLength();
-    await typedPage.getByRole('button', { name: 'Email me a sign-in link' }).click();
+    await typedPage.getByRole('button', { name: 'Email me a code' }).click();
     await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
     const digits = await fromLog(asked, /\) code (\d{6})/g);
     // A reload (the app coming back from Mail) keeps the code field, without the address.

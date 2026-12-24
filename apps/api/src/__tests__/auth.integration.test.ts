@@ -13,9 +13,9 @@ const prisma = createPrismaClient({ connectionString: DATABASE_URL });
 const repo = createPlacementRepository(prisma);
 
 class CaptureMail {
-  readonly sent: Array<{ email: string; token: string; code?: string }> = [];
-  sendVerificationLink(email: string, token: string, code?: string): Promise<void> {
-    this.sent.push({ email, token, ...(code ? { code } : {}) });
+  readonly sent: Array<{ email: string; token: string; code?: string; codeOnly?: boolean }> = [];
+  sendVerificationLink(email: string, token: string, code?: string, codeOnly?: boolean): Promise<void> {
+    this.sent.push({ email, token, ...(code ? { code } : {}), ...(codeOnly ? { codeOnly } : {}) });
     return Promise.resolve();
   }
 }
@@ -194,6 +194,28 @@ describe('auth verification front-door (HTTP)', () => {
       expect(again.statusCode).toBe(409);
       const link = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/confirm', headers, payload: { token: mail.sent[0]?.token } });
       expect(link.statusCode).toBe(409);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('mails the code alone when the iPhone app asks, and the code with the link when a browser does', async () => {
+    await seed();
+    const { app, mail } = await build();
+    try {
+      const headers = { host: 'rutgers.localhost', 'content-type': 'application/json' };
+      const safari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+      const shell = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 AfterclassApp/0.1.0';
+      expect((await app.inject({ method: 'POST', url: '/api/v1/auth/verify/request', headers: { ...headers, 'user-agent': safari }, payload: { email: 'me@scarletmail.rutgers.edu' } })).statusCode).toBe(202);
+      expect(mail.sent[0]?.codeOnly).toBeUndefined();
+      const asked = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/request', headers: { ...headers, 'user-agent': shell }, payload: { email: 'me@scarletmail.rutgers.edu' } });
+      expect(asked.statusCode).toBe(202);
+      expect(mail.sent[1]).toMatchObject({ codeOnly: true });
+      // The code from that mail signs the app in.
+      const mine = { ...headers, 'user-agent': shell, cookie: `ac_verify=${asked.cookies.find((c) => c.name === 'ac_verify')!.value}` };
+      const confirmed = await app.inject({ method: 'POST', url: '/api/v1/auth/verify/code', headers: mine, payload: { code: mail.sent[1]?.code } });
+      expect(confirmed.statusCode).toBe(200);
+      expect(confirmed.cookies.find((c) => c.name === 'ac_session')?.value).toBeTruthy();
     } finally {
       await app.close();
     }

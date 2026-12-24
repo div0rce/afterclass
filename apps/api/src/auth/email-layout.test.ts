@@ -52,5 +52,14 @@ describe('renderEmail', () => {
     expect(withCode.html).toContain('Or type this code');
     expect(withCode.text).toContain('Or type this code: 048213');
     expect(renderEmail(email).html).not.toContain('Or type this code');
+    // The code comes before the button, and an email can have no button at all.
+    expect(withCode.html.indexOf('048213')).toBeLessThan(withCode.html.indexOf('class="ac-btn"'));
+    const { button: _button, ...rest } = email;
+    void _button;
+    const codeOnly = renderEmail({ ...rest, code: { value: '048213' } });
+    expect(codeOnly.html).toContain('048213');
+    expect(codeOnly.html).not.toContain('<table role="presentation" class="ac-btn"');
+    expect(codeOnly.html).not.toContain('Button not working');
+    expect(codeOnly.text).toContain('048213');
   });
 });
