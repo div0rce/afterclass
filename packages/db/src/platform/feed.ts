@@ -65,6 +65,8 @@ export interface FeedShowRow {
   readonly shownAt: Date | null;
   readonly doneAt: Date | null;
   readonly lessAt: Date | null;
+  /** The longest time on screen reported for the card, in ms. */
+  readonly ms: number;
 }
 
 export interface NewFeedShow {
@@ -81,7 +83,7 @@ export interface NewFeedShow {
   readonly now: Date;
 }
 
-const SHOW = { id: true, day: true, slot: true, kind: true, item: true, known: true, random: true, servedAt: true, shownAt: true, doneAt: true, lessAt: true } as const;
+const SHOW = { id: true, day: true, slot: true, kind: true, item: true, known: true, random: true, servedAt: true, shownAt: true, doneAt: true, lessAt: true, ms: true } as const;
 
 export function feed(db: Db) {
   /** Record that something happened. False when this event was already recorded. */

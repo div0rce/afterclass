@@ -524,7 +524,29 @@ export interface EventMixCard extends MixBase {
   readonly event: EventCard;
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | SponsorMixCard;
+/** One of the two answers of a call, with how many counted players gave it. */
+export interface CallSide {
+  readonly id: string;
+  readonly answer: string;
+  readonly count: number;
+}
+
+/**
+ * "Call it": two answers of one settled prompt that different numbers of players gave. The reader
+ * says which more of the campus gave. Nothing is staked and nothing is paid, so both counts come
+ * with the card and it answers at once.
+ */
+export interface CallMixCard extends MixBase {
+  readonly kind: 'call';
+  readonly day: string;
+  readonly prompt: string;
+  /** Counted players who were sent the prompt. */
+  readonly players: number;
+  /** In the order the card shows them. */
+  readonly sides: readonly [CallSide, CallSide];
+}
+
+export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {

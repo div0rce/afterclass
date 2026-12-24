@@ -3,10 +3,10 @@
 // apps/web — the feed (docs/FEED.md): what the campus did since you last looked, one card to a
 // screen. Art first (docs/DESIGN.md): every card is a scene in the color of the game it is about,
 // with the players it names drawn into it, one line under it and one thing to press. The feed is
-// public to a campus; a card names players by handle. The card that says you are caught up is true:
-// reaching it is what moves the start of the next catch-up.
+// public to a campus; a card names players by handle. Being caught up is a fact and no
+// screen: reaching the end of the catch-up moves the start of the next one, and the mix carries on.
 import './feed.css';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { feed as rules, type feed, type platform } from '@quad/core';
@@ -15,7 +15,9 @@ import { campusOf } from './daily';
 import { COVERS } from './covers';
 import { DropScene, FinishedScene, JoinScene, KnockoutScene, QuietScene, TodayScene, WonScene } from './feed-art';
 import { Card, NIGHT, ReportPlayer } from './feed-card';
+import { play, setCalm } from './feed-juice';
 import { Mix, type NewsFrame } from './feed-mix';
+import { ReelRun, RunBadge } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Standing, Stored, standingShort } from './feed-stored';
 import { Sponsored } from './feed-sponsor';
@@ -295,63 +297,24 @@ export function News({ card, now, campus = null, frame }: { readonly card: feed.
   );
 }
 
-/** The end of the catch-up. Seeing it is what "caught up" means, so that is when the server is told. */
-function CaughtUp({ signedIn, quiet, until, children }: { readonly signedIn: boolean; readonly quiet: boolean; /** The end of what this feed covered. */ readonly until: string; /** The reader's feed settings, on the card they have just reached. */ readonly children?: ReactNode }): ReactElement {
-  const ref = useRef<HTMLElement>(null);
+/**
+ * Where the catch-up ends. It is a mark between two cards, not a card: the reel carries straight on.
+ * Reaching it is still what "caught up" means, so that is when the server is told.
+ */
+function CaughtUp({ until }: { /** The end of what this feed covered. */ readonly until: string }): ReactElement {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el || !signedIn) return;
+    if (!el) return;
     const seen = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       seen.disconnect();
       void api('POST', '/api/v1/feed/seen', { until });
-    }, { threshold: 0.6 });
+    }, { root: el.closest('.fd') });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [signedIn, until]);
-  return (
-    <Card cardRef={ref} room="feed" kind="caught" style={NIGHT} scene={<QuietScene />}>
-      <h2 className="fd-line">{quiet ? 'Nothing new yet.' : "You're caught up."}</h2>
-      {children}
-    </Card>
-  );
-}
-
-/** One of the reader's own switches. `label` says what is true when it is on. */
-function Switch({ name, on, label }: { readonly name: keyof feed.FeedPrefs; readonly on: boolean; readonly label: string }): ReactElement {
-  const [value, setValue] = useState(on);
-  const [busy, setBusy] = useState(false);
-  const flip = async (): Promise<void> => {
-    setBusy(true);
-    const res = await api<feed.FeedPrefs>('PUT', '/api/v1/feed/me', { [name]: !value });
-    setBusy(false);
-    if (res.ok && res.data) setValue(res.data[name]);
-  };
-  return (
-    <button type="button" className="fd-hide" role="switch" aria-checked={value} disabled={busy} onClick={() => void flip()}>
-      <span className="fd-knob" aria-hidden="true" />
-      {label}
-    </button>
-  );
-}
-
-/** The reader's feed settings, folded away on the card they have just reached. */
-function Settings({ hidden, tailor }: { readonly hidden: boolean; readonly tailor: boolean }): ReactElement {
-  const [reset, setReset] = useState(false);
-  const clear = async (): Promise<void> => {
-    const res = await api('POST', '/api/v1/feed/reset', {});
-    if (res.ok) setReset(true);
-  };
-  return (
-    <details className="fd-set">
-      <summary>Feed settings</summary>
-      <Switch name="hidden" on={hidden} label="Hide me from the feed" />
-      <Switch name="tailor" on={tailor} label="Tailor my feed to what I play" />
-      <button type="button" className="fd-reset" disabled={reset} onClick={() => void clear()}>
-        {reset ? 'Feed reset' : 'Reset my feed'}
-      </button>
-    </details>
-  );
+  }, [until]);
+  return <div ref={ref} className="fd-caught-mark" aria-hidden="true" />;
 }
 
 /** A card standing in while the feed loads: the frame of a card, with nothing on it yet. */
@@ -427,11 +390,9 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
   return (
     <>
       {before}
-      <CaughtUp signedIn={signedIn} quiet={news.length === 0 && stored.length === 0} until={data.until}>
-        {data.hidden === null || data.tailor === null ? null : <Settings hidden={data.hidden} tailor={data.tailor} />}
-      </CaughtUp>
+      {signedIn ? <CaughtUp until={data.until} /> : null}
       {signedIn ? (
-        <Mix quadUrl={quadUrl} saidLine={saidLine} renderNews={(card, frame) => <News key={card.id} card={card} now={now} frame={frame} />} />
+        <Mix quadUrl={quadUrl} saidLine={saidLine} firstTag={news.length === 0 && stored.length === 0 ? 'Nothing new yet' : 'Caught up'} renderNews={(card, frame) => <News key={card.id} card={card} now={now} frame={frame} />} />
       ) : (
         <Card room="account" kind="join" word="Play" scene={<JoinScene />}>
           <h2 className="fd-line">Keep scrolling with an account.</h2>
@@ -451,6 +412,9 @@ const FLICK_PX = 48;
 /** How long the reel is given to settle by itself after a finger lifts. */
 const FLICK_SETTLE_MS = 360;
 
+/** The height of one turn: a card. The reel is a little taller, so the next card shows under it. */
+const step = (el: HTMLElement): number => el.querySelector<HTMLElement>('.fd-card')?.offsetHeight ?? el.clientHeight;
+
 /**
  * The reel: the height left for the feed between the bar above it and the tab bar below (phones),
  * kept in `--fd-h`, and one card to a turn of the wheel or a press of a key. A swipe needs no help:
@@ -463,7 +427,7 @@ function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly t
     const el = ref.current;
     if (!el) return;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollBy({ top: by * el.clientHeight, behavior: calm ? 'auto' : 'smooth' });
+    el.scrollBy({ top: by * step(el), behavior: calm ? 'auto' : 'smooth' });
   }, []);
   useEffect(() => {
     const el = ref.current;
@@ -476,7 +440,16 @@ function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly t
     };
     fit();
     window.addEventListener('resize', fit);
-    const where = (): void => setAt({ first: el.scrollTop < 8, last: el.scrollTop + el.clientHeight > el.scrollHeight - 8 });
+    // A card that comes to rest under the reader's thumb makes a small sound, once.
+    let rested = 0;
+    const where = (): void => {
+      setAt({ first: el.scrollTop < 8, last: el.scrollTop + el.clientHeight > el.scrollHeight - 8 });
+      const now = Math.round(el.scrollTop / Math.max(1, step(el)));
+      if (now !== rested && Math.abs(el.scrollTop - now * step(el)) < 24) {
+        rested = now;
+        play('turn');
+      }
+    };
     where();
     el.addEventListener('scroll', where, { passive: true });
     // The cards arrive after the reel does, and the last card changes as more load.
@@ -497,7 +470,7 @@ function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly t
     // when a finger travelled far enough to mean it and the reel is back where it started, turn it.
     let began: { y: number; card: number } | null = null;
     let settle: ReturnType<typeof setTimeout> | undefined;
-    const card = (): number => Math.round(el.scrollTop / Math.max(1, el.clientHeight));
+    const card = (): number => Math.round(el.scrollTop / Math.max(1, step(el)));
     const touchStart = (event: TouchEvent): void => {
       clearTimeout(settle);
       const touch = event.touches[0];
@@ -511,7 +484,7 @@ function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly t
       const dy = touch.clientY - from.y;
       if (Math.abs(dy) < FLICK_PX) return;
       settle = setTimeout(() => {
-        if (card() === from.card && Math.abs(el.scrollTop - from.card * el.clientHeight) < 4) turn(dy < 0 ? 1 : -1);
+        if (card() === from.card && Math.abs(el.scrollTop - from.card * step(el)) < 4) turn(dy < 0 ? 1 : -1);
       }, FLICK_SETTLE_MS);
     };
     el.addEventListener('touchstart', touchStart, { passive: true });
@@ -542,12 +515,17 @@ function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly t
 
 export function FeedRoom({ quadUrl = null, week = null }: { /** Where Quad is played, when it is open. */ readonly quadUrl?: string | null; /** This week's game, when one can be played now. */ readonly week?: WeekGame | null }): ReactElement {
   const { player } = usePlayer();
+  // A player who said they are under 18 reads the calm reel. Never asked is not an answer.
+  const minor = player?.details.age === 'minor';
+  useEffect(() => setCalm(minor), [minor]);
   const campus = campusOf(useSearchParams().toString());
   const { ref, turn, at } = useReel();
   const { report, dialog } = useReport();
   const flag = useCallback((handle: string) => report('player', handle, `@${handle}`), [report]);
   return (
     <div className="fd-room">
+      <ReelRun reel={ref} turn={turn}>
+      <RunBadge />
       {/* One card to a screen: the feed scrolls inside itself and stops on every card. */}
       <div ref={ref} className="fd" role="region" aria-label="Feed" tabIndex={0}>
         <h1 className="ac-sr">Feed</h1>
@@ -556,6 +534,7 @@ export function FeedRoom({ quadUrl = null, week = null }: { /** Where Quad is pl
           {player === undefined ? <Waiting /> : <Reading key={player ? `@${player.card.handle}:${player.university.slug}` : 'visitor'} signedIn={Boolean(player)} campus={campus} quadUrl={quadUrl} week={week} />}
         </ReportPlayer.Provider>
       </div>
+      </ReelRun>
       {dialog}
       {/* On a wide screen there is no swipe: two keys beside the reel turn it. */}
       <div className="fd-turn">
