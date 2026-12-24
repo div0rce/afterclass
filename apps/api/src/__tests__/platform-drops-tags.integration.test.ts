@@ -2,7 +2,7 @@
 // (docs/DROPS.md §8 to §11). No real tag exists in a test, so taps are signed here with the same keys
 // a tag would be written with.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { drops } from '@quad/core';
+import { drops, type feed } from '@quad/core';
 import { rotatingCode, signTap, tagKeys } from '../platform/drop-tags.js';
 import { TENANT_ID, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
@@ -230,6 +230,42 @@ describe('a hint', () => {
     expect(await platformRepo.drops.liveHints(TENANT_ID, new Date(world.clock.now))).toEqual([]);
     // The page a player sees never carries the hint or the place of another spot.
     expect(JSON.stringify((await see(ben, steam.code)).body)).not.toContain('steams');
+  });
+});
+
+describe('a hint in the feed', () => {
+  const mix = async (p: Player): Promise<feed.MixCard[]> => {
+    const cards: feed.MixCard[] = [];
+    for (let from: number | null = 0, pages = 0; from !== null && pages < 6; pages++) {
+      const res: { body: feed.MixResponse } = await call<feed.MixResponse>(world, p, 'GET', `/api/v1/feed/mix?from=${from}`);
+      cards.push(...res.body.cards);
+      from = res.body.next;
+    }
+    return cards;
+  };
+  const hints = (cards: readonly feed.MixCard[]): feed.HintMixCard[] => cards.filter((c): c is feed.HintMixCard => c.kind === 'hint');
+
+  it('is a card for a drop out now that the reader has not claimed: the hint and the name, never the place or the code', async () => {
+    const steam = (await make({ hint: 'Behind something that steams.' })).body;
+    await make({ name: 'No hint' });
+    await make({ name: 'Later', hint: 'Not yet.', startsAt: at(2), endsAt: at(4) });
+
+    const cards = hints(await mix(ben));
+    expect(cards.map((c) => c.drop)).toEqual([{ name: 'Easton Ave', hint: 'Behind something that steams.' }]);
+    const sent = JSON.stringify(cards);
+    expect(sent).not.toContain(steam.code);
+    expect(sent).not.toContain((await prisma.drop.findUniqueOrThrow({ where: { id: steam.id } })).place);
+
+    // Seen once, it is not shown again that day; the day after it may be.
+    await call(world, ben, 'POST', `/api/v1/feed/mix/${cards[0]?.id}`, { ms: 1500 });
+    expect(hints(await mix(ben))).toHaveLength(1); // the same stored slot
+    world.clock.now += 20 * HOUR;
+    // Still inside a day of being shown, on the next campus day.
+    expect(hints(await mix(ben))).toEqual([]);
+
+    // A player who claimed it gets no hint for it.
+    await claim(ana, steam.code);
+    expect(hints(await mix(ana))).toEqual([]);
   });
 });
 
