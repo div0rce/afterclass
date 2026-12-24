@@ -20,7 +20,7 @@
 //                              campus together, each under a small-number floor, cached 10 minutes.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
-import { loadGames } from '@quad/config/games';
+import { loadWeeks } from '@quad/config/games';
 import { REFERRAL_COOKIE, VISIT_COOKIE, setVisitCookie } from '../auth/cookies.js';
 import type { Platform } from './platform.js';
 import { parseRef } from './invites.js';
@@ -122,10 +122,11 @@ export function makeGrowthRoutes(platform: Platform, opts: { readonly cookieSecu
       // Active players follow the campus clock: the last day that has ended on every campus shown.
       const day = contracts.lastEndedDay(now, (tenantId ? [tenantId] : all.map((c) => c.id)).map(campusZone));
       const mauFrom = contracts.addDays(day, -(contracts.MAU_DAYS - 1));
-      // Release weeks that start inside the window, on the homepage's schedule (breaks skipped, ADR-0018,
-      // and any pinned date; none before launch is set); their days are read from a day earlier, so a
-      // campus clock behind UTC still has the week's first evening.
-      const weekList = contracts.releaseWeeks(loadGames().flatMap((g) => (g.releaseAt === null ? [] : [{ week: g.week, releaseAt: new Date(g.releaseAt) }]))).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
+      // The lineup's weeks that start inside the window, on the arcade's schedule (Monday to Friday,
+      // breaks skipped, ADR-0018 and ADR-0031; none before launch is set). A re-run week counts like
+      // any other. Their days are read from a day earlier, so a campus clock behind UTC still has
+      // the week's first evening.
+      const weekList = contracts.releaseWeeks(loadWeeks().flatMap((w) => (w.startsAt === null ? [] : [{ week: w.week, releaseAt: new Date(w.startsAt) }]))).filter((w) => w.start >= new Date(`${since}T00:00:00Z`));
       const from = contracts.addDays(mauFrom < since ? mauFrom : since, -1);
       const [rows, counters, active, subscriptions, decided, pulse, offers] = await Promise.all([
         repo.growth.signups(since, tenantId),

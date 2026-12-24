@@ -58,7 +58,7 @@ export function guildInvite(guild: string): TextDraft {
   return { category: 'social', kind: 'guild_invite', body: `{who} invited you to ${name ?? 'a crew'} on Afterclass.`, path: '/guilds' };
 }
 
-/** "New on Afterclass: OUTBREAK. Don't get infected." The promotional one: it needs the `release` switch. */
+/** "New on Afterclass: RPS. Rock. Paper. Scissors. One winner." The promotional one: it needs the `release` switch. */
 export function weeklyRelease(game: string, tagline: string): TextDraft {
   const line = plain(tagline, 60);
   return { category: 'release', kind: 'weekly_release', body: `New on Afterclass: ${plain(game, 24) ?? 'a new game'}.${line ? ` ${line}` : ''}`, path: '/' };

@@ -2,13 +2,16 @@
 // it and the API sends release alerts from it, so both read the same dates from the same env.
 //
 // The schedule is read at request time from the server environment, so launching a week is a config
-// change (AFTERCLASS_WEEK1_AT / AFTERCLASS_GAMES_FILE) and a restart, never a rebuild. Release slots
-// that fall on a LiveOps break are skipped (ADR-0018). Until AFTERCLASS_WEEK1_AT holds a real time,
-// launch is not set: no game has a date, none is released, and no release alert goes out.
+// change (AFTERCLASS_WEEK1_AT / AFTERCLASS_GAMES_FILE) and a restart, never a rebuild. A weekly runs
+// Monday to Friday on the campus clock (ADR-0031): Week 01 opens at AFTERCLASS_WEEK1_AT, every later
+// week at midnight on a Monday, and each closes when its Friday ends. A Monday that falls on a
+// LiveOps break is skipped (ADR-0018). A game can run more than once: a re-run week brings one back.
+// Until AFTERCLASS_WEEK1_AT holds a real time, launch is not set: no game has a date, none is
+// released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
-import { daily } from '@quad/core';
-import { promoPushesAllowed } from './liveops.js';
-import { GAMES, WEEKLY_GAMES } from './platform.js';
+import { daily, platform } from '@quad/core';
+import { campusCalendar, promoPushesAllowed } from './liveops.js';
+import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
 
 export type GameStatus = 'upcoming' | 'live' | 'ended' | 'archived';
@@ -19,10 +22,14 @@ export interface GameDefinition {
   readonly slug: string;
   readonly name: string;
   readonly tagline: string;
+  /** The week of the lineup the game first runs in. */
   readonly week: number;
-  /** Null until launch is set (AFTERCLASS_WEEK1_AT): there is no date to show or act on. */
+  /** When the game first comes out. Null until launch is set (AFTERCLASS_WEEK1_AT): there is no date to show or act on. */
   readonly releaseAt: string | null;
+  /** When that first week closes. */
   readonly endsAt: string | null;
+  /** Every week the game runs, the first one included, in order. Empty until launch is set. */
+  readonly runs: readonly GameRun[];
   /** Operator override. Only 'archived' is honored; every other state is derived from the clock. */
   readonly status?: GameStatus;
   /** Public game URL. Never linked while the game is unreleased or disabled. */
@@ -31,12 +38,36 @@ export interface GameDefinition {
   readonly enabled: boolean;
 }
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** One week a game runs: it opens at `releaseAt` and closes at `endsAt`. */
+export interface GameRun {
+  readonly week: number;
+  readonly releaseAt: string;
+  readonly endsAt: string;
+}
+
+/** One week of the lineup. */
+export interface WeekSlot {
+  readonly week: number;
+  /** Null until launch is set. */
+  readonly startsAt: string | null;
+  readonly endsAt: string | null;
+  /** The game that runs this week; null for a re-run week nobody has filled yet. */
+  readonly gameId: string | null;
+  /** A week that brings an earlier game back. */
+  readonly rerun: boolean;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Where the launch campus keeps its clock; the lineup's Mondays and Fridays are counted on it. */
+const CAMPUS_TZ = campusCalendar(undefined)?.timeZone ?? 'America/New_York';
 
 type Env = Record<string, string | undefined>;
 
 /** Per-game overrides an operator may set in the JSON file (keyed by game id). */
 type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly seconds?: unknown };
+
+/** The file's one key that is not a game: which game each later week runs (`{ "schedule": { "4": "rps" } }`). */
+const SCHEDULE_KEY = 'schedule';
 
 function validIso(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -75,16 +106,82 @@ function readOverrides(env: Env): Record<string, Override> {
   }
 }
 
+/** 0 is Sunday. The day of the week of a campus date, which is the same on every clock. */
+function weekday(day: string): number {
+  return new Date(`${day}T12:00:00Z`).getUTCDay();
+}
+
 /**
- * The first `count` weekly release slots from Week 01, skipping every slot that lands on a LiveOps
- * break of the launch campus (winter break, recesses). A skipped slot is not moved earlier or to an
- * odd day: the lineup waits for the next weekly slot after the break (ADR-0018).
+ * The first `count` weeks from Week 01, each with when it opens and closes. Week 01 opens at `week1`
+ * itself (launch day need not be a Monday) and closes when its Friday ends. Every later week opens at
+ * campus midnight on a Monday and closes at the end of that Friday. A Monday inside a LiveOps break of
+ * the launch campus (winter break, recesses) is skipped, not filled: the lineup waits (ADR-0018).
  */
-export function releaseSlots(week1: number, count: number): number[] {
-  const slots: number[] = [];
+export function weekSlots(week1: number, count: number): { readonly startsAt: number; readonly endsAt: number }[] {
+  if (count <= 0) return [];
+  const starts = (day: string): number => platform.dayStarts(day, CAMPUS_TZ).getTime();
+  const first = platform.localDay(new Date(week1), CAMPUS_TZ);
+  // Launching on a Saturday or Sunday would leave no weekdays: Week 01 then runs through the next Friday.
+  const toSaturday = ((6 - weekday(first) + 7) % 7) || 7;
+  const slots = [{ startsAt: week1, endsAt: starts(platform.addDays(first, toSaturday)) }];
+  let monday = platform.addDays(first, ((8 - weekday(first)) % 7) || 7);
+  // Week 01 that ran through the following Friday already used that Monday.
+  while (starts(monday) < (slots[0] as { endsAt: number }).endsAt) monday = platform.addDays(monday, 7);
   // The calendar ends, and outside it nothing is a break, so this always finishes.
-  for (let at = week1; slots.length < count; at += WEEK_MS) if (promoPushesAllowed(undefined, at)) slots.push(at);
+  for (; slots.length < count; monday = platform.addDays(monday, 7)) {
+    const at = starts(monday);
+    if (promoPushesAllowed(undefined, at)) slots.push({ startsAt: at, endsAt: starts(platform.addDays(monday, 5)) });
+  }
   return slots;
+}
+
+/** The game an operator named for each week in the games file, for the weeks a seed does not fill. */
+function scheduleOverrides(env: Env): ReadonlyMap<number, string> {
+  const raw = (readOverrides(env) as Record<string, unknown>)[SCHEDULE_KEY];
+  const out = new Map<number, string>();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, id] of Object.entries(raw as Record<string, unknown>)) {
+    const week = Number(key);
+    // Only a registered weekly game can run, and only after its own first week: a game cannot come
+    // back before it has come out. A typo leaves the week unfilled rather than broken.
+    if (Number.isInteger(week) && week >= 1 && week <= 52 && typeof id === 'string' && WEEKLY_GAMES.some((g) => g.id === id && g.week < week)) out.set(week, id);
+  }
+  return out;
+}
+
+/**
+ * The lineup week by week: each game in the week its registry entry names, the re-run weeks
+ * (`RERUN_WEEKS`), and any week an operator added in the games file. An operator's entry wins for a
+ * re-run week or a week past the registry; it never replaces a game's own first week.
+ */
+export function loadWeeks(env: Env = process.env): readonly WeekSlot[] {
+  const week1 = launchAt(env);
+  const named = scheduleOverrides(env);
+  const pins = readOverrides(env);
+  // A staged game sits in the week it is planned for; a weekly game's own week wins over it.
+  const seeded = new Map([...GAMES.flatMap((g): [number, string][] => (g.plannedWeek ? [[g.plannedWeek, g.id]] : [])), ...WEEKLY_GAMES.map((g): [number, string] => [g.week, g.id])]);
+  const last = Math.max(0, ...seeded.keys(), ...RERUN_WEEKS, ...named.keys());
+  const slots = week1 === null ? [] : weekSlots(week1, last);
+  const weeks: WeekSlot[] = [];
+  for (let week = 1; week <= last; week++) {
+    const own = seeded.get(week);
+    const gameId = own ?? named.get(week) ?? null;
+    const slot = slots[week - 1];
+    // A week with no seed and no entry is not part of the lineup, unless it is a re-run week waiting to be filled.
+    if (gameId === null && !RERUN_WEEKS.includes(week)) continue;
+    // An operator's pinned date moves a game's own first week, here as in `loadGames`, so the arcade
+    // and the reports count the week from the day the game really opens.
+    const pin = own && slot ? pins[own] ?? {} : {};
+    const pinned = validIso(pin.releaseAt);
+    weeks.push({
+      week,
+      startsAt: slot ? pinned ?? new Date(slot.startsAt).toISOString() : null,
+      endsAt: slot ? validIso(pin.endsAt) ?? (pinned ? new Date(Date.parse(pinned) + 5 * DAY_MS).toISOString() : new Date(slot.endsAt).toISOString()) : null,
+      gameId,
+      rerun: own === undefined,
+    });
+  }
+  return weeks;
 }
 
 /**
@@ -96,20 +193,24 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
   const week1 = launchAt(env);
   const parent = env['AFTERCLASS_PLATFORM_HOST']?.trim() || 'afterclass.lol';
   const overrides = readOverrides(env);
-  const slots = week1 === null ? [] : releaseSlots(week1, Math.max(0, ...WEEKLY_GAMES.map((g) => g.week)));
+  const weeks = loadWeeks(env);
   // A campus may list the games it offers (none listed: all of them). A game that no active
   // campus offers is not playable from here, whatever its dates say.
   const campuses = listTenants().filter((t) => t.status === 'active');
   const offered = (id: string): boolean => campuses.some((t) => !t.games || t.games.includes(id));
   return WEEKLY_GAMES.map((seed) => {
     const o = overrides[seed.id] ?? {};
-    // An operator's pinned date wins, even inside a break: that is a deliberate choice.
-    const releaseAt = week1 === null ? null : validIso(o.releaseAt) ?? new Date(slots[seed.week - 1] as number).toISOString();
-    const endsAt = releaseAt === null ? null : validIso(o.endsAt) ?? new Date(Date.parse(releaseAt) + WEEK_MS).toISOString();
+    const derived = weeks.flatMap((w): GameRun[] => (w.gameId === seed.id && w.startsAt && w.endsAt ? [{ week: w.week, releaseAt: w.startsAt, endsAt: w.endsAt }] : []));
+    const own = derived.find((r) => r.week === seed.week);
+    // An operator's pinned date wins for the game's first week, even inside a break: that is a deliberate choice.
+    const releaseAt = week1 === null || !own ? null : validIso(o.releaseAt) ?? own.releaseAt;
+    const endsAt = releaseAt === null || !own ? null : validIso(o.endsAt) ?? (validIso(o.releaseAt) ? new Date(Date.parse(releaseAt) + 5 * DAY_MS).toISOString() : own.endsAt);
+    const runs = releaseAt === null || endsAt === null ? [] : derived.map((r) => (r.week === seed.week ? { week: r.week, releaseAt, endsAt } : r));
     return {
       ...seed,
       releaseAt,
       endsAt,
+      runs,
       ...(o.status === 'archived' ? { status: 'archived' as const } : {}),
       // A game with a path lives on the platform root; every other on its own subdomain.
       url: o.url ?? (seed.path ? `${platformOrigin ?? `https://${parent}`}${seed.path}` : originOf?.(seed.slug) ?? `https://${seed.slug}.${parent}`),
@@ -120,25 +221,31 @@ export function loadGames(env: Env = process.env, originOf?: (slug: string) => s
 
 export interface ScheduledGame extends GameDefinition {
   readonly status: GameStatus;
+  /** The week the game is in now, or the next one it will run in; null when it has no week ahead. */
+  readonly run: GameRun | null;
   /** True only when visitors may follow `url`: enabled, and live, ended, or in early access. */
   readonly playable: boolean;
 }
 
 /**
- * Derive each game's live status from the clock. A disabled game is never live or playable. Before
+ * Derive each game's live status from the clock. A game is live during a week it runs and ended
+ * between and after them. A disabled game is never live or playable. Before
  * launch is set (`releaseAt` null) nothing is released: every game is 'upcoming', and an enabled one
  * stays playable as early access, so the players already in are never locked out. The web landing page
  * and the API's homepage card (ADR-0021) both read it.
  */
 export function withStatus(games: readonly GameDefinition[], now: number): readonly ScheduledGame[] {
   return games.map((g) => {
+    const inRun = g.runs.find((r) => Date.parse(r.releaseAt) <= now && now < Date.parse(r.endsAt));
+    const nextRun = g.runs.find((r) => now < Date.parse(r.releaseAt));
     let status: GameStatus;
     if (g.status === 'archived') status = 'archived';
     else if (!g.enabled || g.releaseAt === null || now < Date.parse(g.releaseAt)) status = 'upcoming';
-    else if (g.endsAt === null || now < Date.parse(g.endsAt)) status = 'live';
+    // Live in any week it runs, its first or a re-run; between them it has ended and can still be opened.
+    else if (inRun) status = 'live';
     else status = 'ended';
     const early = g.releaseAt === null && status === 'upcoming';
-    return { ...g, status, playable: g.enabled && (status === 'live' || status === 'ended' || early) };
+    return { ...g, status, run: inRun ?? nextRun ?? null, playable: g.enabled && (status === 'live' || status === 'ended' || early) };
   });
 }
 
