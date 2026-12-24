@@ -193,8 +193,70 @@ export function nextExpansion(layout: Layout): Expansion | null {
 
 // ---- What the API sends -----------------------------------------------------------------------------
 
+/**
+ * A campus party: a few days, once a month, when every player who opens their room is handed the same
+ * free piece, and the party's other pieces are on the shelves. Nothing to win and nothing to miss by
+ * a minute: the days are whole campus days, and the favor is given on any of them.
+ */
+export interface Party {
+  /** Stable: the year and month, `2027-02`. A favor is given once per party. */
+  readonly id: string;
+  readonly name: string;
+  /** First and last campus day, `YYYY-MM-DD`, both inside. */
+  readonly from: string;
+  readonly until: string;
+  /** The item every player gets. */
+  readonly favor: string;
+}
+
+export const PARTIES: readonly Party[] = [{ id: '2027-02', name: 'Snow Day', from: '2027-02-12', until: '2027-02-14', favor: 'fur_party_snowman' }];
+
+/** The party running on a campus day, or null. */
+export function partyOn(day: string, parties: readonly Party[] = PARTIES): Party | null {
+  return parties.find((p) => day >= p.from && day <= p.until) ?? null;
+}
+
+/**
+ * The day a term's room is kept: the last day of classes, when the room is saved as it stands under
+ * the term's name. A term not listed is kept on its own last day.
+ */
+export const KEEP_DAYS: Readonly<Record<string, string>> = { S27: '2027-05-03' };
+
+/** The day the room of a term (`label`, last campus day `lastDay`) is kept. */
+export function keepDay(label: string, lastDay: string): string {
+  return KEEP_DAYS[label] ?? lastDay;
+}
+
+/** A room as it stood on the day it was kept: what a later term can still look at. Nothing in it can be moved. */
+/** A kept room's picture. Its wall is kept beside it as rows by visitor, not in the picture, so a stamp goes with its visitor's account. */
+export interface KeptRoom {
+  readonly layout: Layout;
+  readonly floor: PatternArt | null;
+  readonly wallpaper: PatternArt | null;
+  readonly standing: readonly Standing[];
+  /** The pieces standing, by id, with their drawings as they were. */
+  readonly items: ReadonlyArray<Pick<RoomItem, 'id' | 'kind' | 'name' | 'rarity' | 'art' | 'w' | 'h'>>;
+}
+
+/** A stamp on a kept room's wall, by who left it. Names are looked up when the room is shown, never stored. */
+export interface KeptStamp {
+  readonly stamp: StampId;
+  readonly day: string;
+  readonly userId: string;
+}
+
+/** The Monday that begins the week a campus day is in, `YYYY-MM-DD`. A room of the week holds from one to the next. */
+export function weekOf(day: string): string {
+  const at = new Date(`${day}T12:00:00Z`);
+  at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 6) % 7));
+  return at.toISOString().slice(0, 10);
+}
+
+/** A room needs this many pieces standing before it can be the room of the week: a bare room is no showpiece. */
+export const WEEK_MIN_PIECES = 6;
+
 /** How an item came to its owner. */
-export type How = 'purchase' | 'reward' | 'grant' | 'creator' | 'drop' | 'starter';
+export type How = 'purchase' | 'reward' | 'grant' | 'creator' | 'drop' | 'starter' | 'party';
 
 /** A piece the owner holds, with where it came from. */
 export interface RoomItem {
@@ -236,6 +298,8 @@ export interface RoomLoan {
 export interface RoomView {
   readonly closed?: undefined;
   readonly owner: PlayerCard;
+  /** The owner's Instagram username, no `@`: only when they gave one and said they are 18 or over. */
+  readonly instagram?: string;
   readonly mine: boolean;
   /** The term the room is from, as a name: "Spring 2027". */
   readonly term: string;
@@ -248,8 +312,10 @@ export interface RoomView {
   /** The pieces by id: those standing, and for the owner everything they could place or lay. */
   readonly items: readonly RoomItem[];
   readonly stamps: readonly RoomStamp[];
-  /** A visitor's own stamp here, or null when they have not left one. Absent for the owner. */
+  /** A visitor's own stamp here, or null when they have not left one. Absent for the owner, and for staff looking into a room they were not let into: they cannot stamp. */
   readonly myStamp?: StampId | null;
+  /** Set on a kept room: the day it was saved. Such a view is a picture, and nothing in it answers a tap but a look. */
+  readonly keptOn?: string;
   /** The owner's side of the room. */
   readonly own?: {
     readonly entry: Entry;
@@ -263,6 +329,14 @@ export interface RoomView {
     readonly visitors: ReadonlyArray<{ readonly card: PlayerCard; readonly day: string }>;
     /** Friends whose rooms are open to the owner, those who played today first. */
     readonly neighbors: readonly RoomNeighbor[];
+    /** Whether the owner has put the room up for room of the week (§9b). */
+    readonly showcase: boolean;
+    /** This week's room of the week on the owner's campus, when there is one they may see. `mine` when it is theirs. */
+    readonly week?: { readonly card: PlayerCard; readonly mine: boolean };
+    /** The rooms kept at the end of earlier terms, newest first (§9c). */
+    readonly kept: ReadonlyArray<{ readonly term: string; readonly name: string; readonly day: string }>;
+    /** The party on today, its last day, and its favor: `given` when this very answer handed it over. */
+    readonly party?: { readonly name: string; readonly until: string; readonly favor: { readonly id: string; readonly name: string; readonly given: boolean } };
   };
 }
 

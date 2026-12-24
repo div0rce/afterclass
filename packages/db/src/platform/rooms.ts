@@ -13,6 +13,7 @@ export interface RoomRow {
   readonly entry: string;
   readonly floorItemId: string | null;
   readonly wallpaperItemId: string | null;
+  readonly showcase: boolean;
 }
 
 /** Something a player owns that a room can use, with how it came to them. */
@@ -50,11 +51,15 @@ export interface StarterSet {
   readonly wallpaperItemId?: string;
 }
 
-const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true } as const;
+const ROOM_MADE = { createdAt: true } as const;
+const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true, showcase: true } as const;
 const ITEM = { id: true, kind: true, name: true, rarity: true, art: true, status: true } as const;
 const LOAN = { id: true, expansion: true, amount: true, paid: true, paidAt: true } as const;
 /** The kinds a room reads from an inventory: its own, and collectibles for the corkboard. */
 const USED: readonly string[] = ['furniture', 'wall', 'floor', 'wallpaper', 'collectible'];
+
+/** The pieces an owner stands themselves before the room counts as set up. */
+const SETUP_PIECES = 3;
 
 const lock = (tx: Tx, userId: string): Promise<number> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`room:${userId}`}))`;
 
@@ -112,10 +117,12 @@ export function rooms(db: Db) {
       for (const itemId of input.starter.grant) await grantItem(tx, input.userId, itemId, 'grant', 'room:starter');
       const room = await tx.room.create({
         data: { userId: input.userId, tenantId: input.tenantId, term: input.term, floorItemId: input.starter.floorItemId ?? null, wallpaperItemId: input.starter.wallpaperItemId ?? null },
-        select: ROOM,
+        select: { ...ROOM, ...ROOM_MADE },
       });
-      await tx.roomPlacement.createMany({ data: input.starter.place.map((p) => ({ ...p, roomId: room.id, userId: input.userId })) });
-      return { room, created: true };
+      // The starter pieces carry the room's own moment: a piece stood later is one the owner chose (`place`).
+      const { createdAt, ...made } = room;
+      await tx.roomPlacement.createMany({ data: input.starter.place.map((p) => ({ ...p, roomId: room.id, userId: input.userId, placedAt: createdAt })) });
+      return { room: made, created: true };
     });
   }
 
@@ -142,7 +149,7 @@ export function rooms(db: Db) {
    * Stand a piece at a spot, or move it there. The piece must be the player's, not listed on the
    * market, and the spot free under the room's rule; `auto` takes the first free spot instead.
    */
-  async function place(input: { roomId: string; userId: string; itemId: string; spot: rules.Spot | 'auto' }): Promise<{ kind: 'ok'; spot: rules.Spot; moved: boolean } | { kind: 'not_owned' | 'listed' | 'full' | rules.SpotProblem }> {
+  async function place(input: { roomId: string; userId: string; itemId: string; spot: rules.Spot | 'auto' }): Promise<{ kind: 'ok'; spot: rules.Spot; moved: boolean; setUp: boolean } | { kind: 'not_owned' | 'listed' | 'full' | rules.SpotProblem }> {
     return db.$transaction(async (tx) => {
       await lock(tx, input.userId);
       // A listing takes the item row for update before it removes the placement (market.ts), so holding
@@ -162,7 +169,17 @@ export function rooms(db: Db) {
       const key = { roomId_itemId: { roomId: input.roomId, itemId: input.itemId } };
       const moved = all.some((s) => s.id === input.itemId);
       await tx.roomPlacement.upsert({ where: key, create: { roomId: input.roomId, itemId: input.itemId, userId: input.userId, ...spot }, update: { ...spot } });
-      return { kind: 'ok' as const, spot, moved };
+      // The room is "set up" when its owner has stood three pieces of their own choosing: the starter
+      // pieces went up with the room, at its own moment, so only later ones count. Said once per room.
+      let setUp = false;
+      if (!moved) {
+        const room = await tx.room.findUnique({ where: { id: input.roomId }, select: { createdAt: true, setupAt: true } });
+        if (room && room.setupAt === null && (await tx.roomPlacement.count({ where: { roomId: input.roomId, placedAt: { gt: room.createdAt } } })) >= SETUP_PIECES) {
+          await tx.room.update({ where: { id: input.roomId }, data: { setupAt: new Date() } });
+          setUp = true;
+        }
+      }
+      return { kind: 'ok' as const, spot, moved, setUp };
     });
   }
 
@@ -282,6 +299,13 @@ export function rooms(db: Db) {
     return (await db.roomStamp.deleteMany({ where: { roomId, visitorUserId } })).count === 1;
   }
 
+  /** The owner takes down the stamp left under a username, whoever that account is today. */
+  async function removeStampOf(roomId: string, handle: string): Promise<boolean> {
+    const key = handle.trim().replace(/^@/, '').toLowerCase();
+    if (!key) return false;
+    return (await db.roomStamp.deleteMany({ where: { roomId, visitor: { handleKey: key } } })).count === 1;
+  }
+
   /** The name and place of drops, by id: where a dated item came from. */
   async function dropsNamed(ids: readonly string[]): Promise<Map<string, { name: string; place: string }>> {
     if (ids.length === 0) return new Map();
@@ -289,7 +313,116 @@ export function rooms(db: Db) {
     return new Map(rows.map((r) => [r.id, { name: r.name, place: r.place }]));
   }
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampsSince, stampBy, removeStamp, dropsNamed };
+  /** Put the room up for room of the week, or take it down. */
+  async function setShowcase(roomId: string, on: boolean): Promise<void> {
+    await db.room.update({ where: { id: roomId }, data: { showcase: on } });
+  }
+
+  /**
+   * The room of the week on a campus, chosen on the first ask of the week and the same for everyone
+   * after: among rooms put up for it with enough standing, whose owner is an adult in good standing,
+   * and not last week's room when there is another. The order is a hash of the week and the room, so
+   * no room is favored and nothing about it can be bought. Null when no room qualifies; the next ask
+   * looks again.
+   */
+  async function weekPick(input: { tenantId: string; week: string; lastWeek: string; minPieces: number }): Promise<{ roomId: string; userId: string } | null> {
+    const had = await db.roomWeek.findUnique({ where: { tenantId_week: { tenantId: input.tenantId, week: input.week } }, select: { roomId: true, userId: true } });
+    if (had) return had;
+    return db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`room-week:${input.tenantId}:${input.week}`}, 0))`;
+      const again = await tx.roomWeek.findUnique({ where: { tenantId_week: { tenantId: input.tenantId, week: input.week } }, select: { roomId: true, userId: true } });
+      if (again) return again;
+      const rows = await tx.$queryRaw<{ id: string; user_id: string }[]>`
+        SELECT r.id, r.user_id
+        FROM rooms r
+        JOIN "User" u ON u.id = r.user_id
+        WHERE r.tenant_id = ${input.tenantId}
+          AND r.showcase
+          AND u.status = 'active'
+          AND NOT u."isSynthetic"
+          AND u."minorSaidAt" IS NULL
+          AND u."handleKey" IS NOT NULL
+          AND EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = u.id AND m."tenantId" = ${input.tenantId} AND m.status = 'active')
+          AND (SELECT count(*) FROM room_placements p WHERE p.room_id = r.id) >= ${input.minPieces}
+        ORDER BY (r.id = (SELECT w.room_id FROM room_weeks w WHERE w.tenant_id = ${input.tenantId} AND w.week = ${input.lastWeek})) ASC, md5(${input.week} || r.id) ASC
+        LIMIT 1`;
+      const pick = rows[0];
+      if (!pick) return null;
+      await tx.roomWeek.create({ data: { tenantId: input.tenantId, week: input.week, roomId: pick.id, userId: pick.user_id } });
+      return { roomId: pick.id, userId: pick.user_id };
+    });
+  }
+
+  /** Whether a player is still an active member of a campus: a pick made on Monday is not shown once its owner is suspended there. */
+  async function memberOf(tenantId: string, userId: string): Promise<boolean> {
+    return (await db.membership.count({ where: { tenantId, userId, status: 'active', user: { status: 'active' } } })) > 0;
+  }
+
+  /** Whether a room is this week's room of the week: an ask that never chooses one. */
+  async function isWeekPick(tenantId: string, week: string, roomId: string): Promise<boolean> {
+    return (await db.roomWeek.count({ where: { tenantId, week, roomId } })) === 1;
+  }
+
+  /** Keep a room as it stands, once per player and term. False when that term was already kept. */
+  async function keep(input: { roomId: string; userId: string; term: string; day: string; picture: unknown; stamps: ReadonlyArray<{ userId: string; stamp: string; day: string; at: Date }> }): Promise<boolean> {
+    return db.$transaction(async (tx) => {
+      const res = await tx.roomSnapshot.createMany({ data: [{ roomId: input.roomId, userId: input.userId, term: input.term, day: input.day, picture: input.picture as object }], skipDuplicates: true });
+      if (res.count !== 1) return false;
+      const made = await tx.roomSnapshot.findUniqueOrThrow({ where: { userId_term: { userId: input.userId, term: input.term } }, select: { id: true } });
+      // The wall is kept as rows, each tied to its visitor's account, so it goes when they do.
+      await tx.roomSnapshotStamp.createMany({ data: input.stamps.map((s) => ({ snapshotId: made.id, visitorUserId: s.userId, stamp: s.stamp, day: s.day, at: s.at })), skipDuplicates: true });
+      return true;
+    });
+  }
+
+  /**
+   * Everything a kept picture is drawn from, read as of one moment: the room row, the loans, the
+   * pieces, the wall and the laid floor and paper. One snapshot, so a loan or a move made while the
+   * picture is taken is either all in it or not in it at all.
+   */
+  async function still(roomId: string, stampLimit: number): Promise<{ room: RoomRow; loans: RoomLoanRow[]; standing: RoomStanding[]; stamps: { visitorUserId: string; stamp: string; at: Date }[]; laid: Map<string, { kind: string; art: unknown }> } | null> {
+    return db.$transaction(
+      async (tx) => {
+        const room = await tx.room.findUnique({ where: { id: roomId }, select: ROOM });
+        if (!room) return null;
+        const ids = [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : []));
+        const loans = await tx.roomLoan.findMany({ where: { userId: room.userId }, orderBy: { takenAt: 'asc' }, select: LOAN });
+        const standing = await standingIn(tx, roomId);
+        const stamps = await tx.roomStamp.findMany({ where: { roomId }, orderBy: [{ at: 'asc' }, { visitorUserId: 'asc' }], take: stampLimit, select: { visitorUserId: true, stamp: true, at: true } });
+        const rows = ids.length === 0 ? [] : await tx.inventoryItem.findMany({ where: { userId: room.userId, itemId: { in: ids }, item: { status: { not: 'removed' } } }, select: { item: { select: { id: true, kind: true, art: true } } } });
+        return { room, loans, standing, stamps, laid: new Map(rows.map((r) => [r.item.id, { kind: r.item.kind, art: r.item.art }])) };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  /** Whether a player's room has been kept for a term. */
+  const isKept = async (userId: string, term: string): Promise<boolean> => (await db.roomSnapshot.count({ where: { userId, term } })) > 0;
+
+  /** The terms a player's room was kept for, newest first. */
+  const kept = (userId: string): Promise<{ term: string; day: string }[]> =>
+    db.roomSnapshot.findMany({ where: { userId }, orderBy: [{ day: 'desc' }, { id: 'desc' }], select: { term: true, day: true } });
+
+  async function keptRoom(userId: string, term: string): Promise<{ term: string; day: string; picture: unknown; stamps: { userId: string; stamp: string; day: string }[] } | null> {
+    const row = await db.roomSnapshot.findUnique({
+      where: { userId_term: { userId, term } },
+      select: { term: true, day: true, picture: true, stamps: { orderBy: [{ at: 'asc' }, { visitorUserId: 'asc' }], select: { visitorUserId: true, stamp: true, day: true } } },
+    });
+    return row ? { term: row.term, day: row.day, picture: row.picture, stamps: row.stamps.map((s) => ({ userId: s.visitorUserId, stamp: s.stamp, day: s.day })) } : null;
+  }
+
+  /** Which of these items are still shown: one staff removed since is not drawn, in a kept room either. */
+  async function shown(itemIds: readonly string[]): Promise<Set<string>> {
+    if (itemIds.length === 0) return new Set();
+    const rows = await db.item.findMany({ where: { id: { in: [...itemIds] }, status: { not: 'removed' } }, select: { id: true } });
+    return new Set(rows.map((r) => r.id));
+  }
+
+  /** Rooms of a term with nothing kept for it yet, oldest first: what the timed pass still has to keep. */
+  const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
+    db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
+
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampsSince, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept, still, isKept, shown };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;

@@ -38,6 +38,7 @@ The games and the player-facing systems around them.
 - [EVENTS.md](EVENTS.md): Events
 - [RPS.md](RPS.md): RPS (brackets, spectating, free predictions)
 - [DROPS.md](DROPS.md): Drops (a code on a sticker, a signed NFC tap or a rotating code; one claim per account, a dated item; seasons, the rare colour and The Hunt)
+- [WRAPPED.md](WRAPPED.md): Semester Wrapped (a term as cards: one number, one picture, each its own share image)
 - [FEED.md](FEED.md): Feed (what the campus did since you last looked)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
@@ -130,3 +131,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0028-where-the-ranking-runs.md](adr/0028-where-the-ranking-runs.md): ADR-0028: Where the Ranking Runs: in the API Process, not the UCompute Sidecar or a Batch Job
 - [0029-the-daily-game.md](adr/0029-the-daily-game.md): ADR-0029: The Daily Game Counts as One Play, Keeps Its Own Scores, and Lets Guests Try It
 - [0030-the-public-feed.md](adr/0030-the-public-feed.md): ADR-0030: The Campus Feed Is Public, and `NG-SOCIAL-GRAPH` Is Removed
+- [0031-the-weekly-schedule.md](adr/0031-the-weekly-schedule.md): ADR-0031: A Weekly Runs Monday to Friday, and a Game Can Come Back

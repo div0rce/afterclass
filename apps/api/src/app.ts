@@ -61,12 +61,13 @@ import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { makeDropsRoutes } from './platform/drops.js';
-import { makeRoomRoutes } from './platform/room.js';
+import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
 import { makeFeedSponsorRoutes, sweepSponsorShows } from './platform/feed-sponsor.js';
 import { makeQuickRoutes, sweepQuick } from './platform/quick.js';
+import { makeWrappedRoutes } from './platform/wrapped.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
@@ -336,6 +337,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeTimelapseRoutes(platform));
     await app.register(makeFeedSponsorRoutes(platform));
     await app.register(makeQuickRoutes(platform));
+    await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
     // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing
@@ -349,6 +351,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepFeed(events);
       await sweepSponsorShows(events);
       await sweepQuick(events);
+      await sweepRooms(events);
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));

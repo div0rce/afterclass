@@ -167,6 +167,8 @@ export interface CatalogItem {
   readonly gameId?: string;
   readonly art: unknown;
   readonly featured?: boolean;
+  /** ISO instants. Sold only from the first until the second; either may be left out. */
+  readonly availableFrom?: string;
   readonly availableUntil?: string;
   readonly maxSupply?: number;
 }
@@ -288,6 +290,7 @@ export function economy(db: Db) {
         gameId: item.gameId ?? null,
         art: item.art as object,
         featured: item.featured ?? false,
+        availableFrom: item.availableFrom ? new Date(item.availableFrom) : null,
         availableUntil: item.availableUntil ? new Date(item.availableUntil) : null,
         maxSupply: item.maxSupply ?? null,
         source: 'catalog',
@@ -311,6 +314,7 @@ export function economy(db: Db) {
       where: {
         status: 'active',
         AND: [
+          { OR: [{ availableFrom: null }, { availableFrom: { lte: now } }] },
           { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] },
           tenantId ? { OR: [{ source: 'catalog' }, { tenantId }] } : { source: 'catalog' }, // community items stay inside their university
         ],
@@ -357,7 +361,7 @@ export function economy(db: Db) {
       if (locked.length === 0) return { kind: 'not_found' };
       const item = await tx.item.findUniqueOrThrow({
         where: { id: input.itemId },
-        select: { price: true, status: true, source: true, tenantId: true, availableUntil: true, maxSupply: true, sold: true, creatorUserId: true, name: true },
+        select: { price: true, status: true, source: true, tenantId: true, availableFrom: true, availableUntil: true, maxSupply: true, sold: true, creatorUserId: true, name: true },
       });
       // Another university's item, or one that was never published, does not exist for this player.
       if (item.source !== 'catalog' && item.tenantId !== input.tenantId) return { kind: 'not_found' };
@@ -379,6 +383,7 @@ export function economy(db: Db) {
       }
       if (item.status !== 'active') return { kind: 'unavailable' };
       if (item.price === null) return { kind: 'earned_only' };
+      if (item.availableFrom && item.availableFrom > input.now) return { kind: 'unavailable' };
       if (item.availableUntil && item.availableUntil <= input.now) return { kind: 'unavailable' };
       if (input.expectedPrice !== undefined && input.expectedPrice !== item.price) return { kind: 'price_changed', price: item.price };
       if (item.maxSupply !== null && item.sold >= item.maxSupply) return { kind: 'sold_out' };

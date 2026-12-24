@@ -295,6 +295,16 @@
       "note": "The Hunt, a weekly game: one week of tags to find, crews by finds, and the stored Friday result (docs/DROPS.md §11)."
     },
     {
+      "id": "wrapped",
+      "kind": "page",
+      "route": "/wrapped",
+      "file": "apps/web/src/app/(platform)/wrapped/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Semester Wrapped: the signed-in player's own term, one stored number to a card, each card a picture they can share (docs/WRAPPED.md). A share is counted under the share surface wrapped."
+    },
+    {
       "id": "daily",
       "kind": "page",
       "route": "/daily",
