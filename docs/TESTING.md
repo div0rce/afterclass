@@ -145,6 +145,8 @@ Test results are reported with the commands that produced them; a skipped/failin
 ## 11. CI Expectations
 CI runs (Turbo-cached) lint → typecheck → unit → integration (PG+Redis) → contract → build → security/dep/secret scan → relevant e2e; perf/load on a schedule or pre-launch. The `browser_suites` job builds the API and web app, runs them against its own Postgres and Redis behind `scripts/dev-edge.mjs`, and runs the browser suites (Quad gameplay, the Afterclass platform, and every page fits its screen, §5.2) with the bundled Chromium; `verify` requires it. On a pull request the `look` job runs the look check (§5.3) and `ios_build` compiles the iPhone shell; `verify` requires both. Green required before deploy (`DEPLOYMENT.md` §14).
 
+**Outdated runs.** A push to a pull request stops the run of its older commit, which can no longer merge. A run on `main` always finishes, and a stopped run fails `verify` rather than passing it (`scripts/ci-workflow.test.mjs`).
+
 **Quad invariant catalogue.** `docs/GAMEPLAY.md` §14 is a table mapping each Quad rule that must never break (banked charges, per-charge deadlines, Land Rush, Burst consistency, the emergency switch, no double spend, no cross-university action, and the §12 risks) to the tests that hold it. `pnpm check:invariants` (`scripts/check-invariants.mjs`, Node only, no dependencies) fails if a named test file is gone or no longer has a running `it`/`test` with the exact name given (a `.skip` or `.todo` does not count); the `quality` job runs it before compiling anything. Renaming or deleting a catalogued test means updating the table in the same change; a new invariant gets its row and its test together.
 
 ## 12. Testing Invariants (`TEST-INV-*`)
