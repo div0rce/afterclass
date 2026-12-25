@@ -20,6 +20,7 @@ export const PAGE_SURFACES = [
   { id: 'desk.sponsors', route: '/admin/sponsors' },
   { id: 'desk.drops', route: '/admin/drops' },
   { id: 'desk.bracket', route: '/admin/bracket' },
+  { id: 'desk.valentine', route: '/admin/valentine' },
   { id: 'desk.daily', route: '/admin/daily' },
   { id: 'desk.bar', route: '/admin/bar' },
   { id: 'ambassadors', route: '/ambassadors' },

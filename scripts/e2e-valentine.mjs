@@ -1,0 +1,198 @@
+// Afterclass — Valentine in a real browser (docs/VALENTINE.md), walked by scripts/e2e-platform.mjs:
+//
+//   switched off, the page only announces it and the API answers 404
+//   switched on, the arcade's cover opens the room; a visitor is asked to sign in, an account its age
+//   a day's game played by pressing cards, joining a question at a time, the short survey, and in the pool
+//   the season over: waiting, the pairing, the match on both sides, and a player told there is none
+//   a block takes the contact away at once, and the staff desk counts without a name
+//
+// The season is the calendar's, so the walk moves it: it rewrites the games file the stack reads
+// (AFTERCLASS_GAMES_FILE, the same file for the API and the web app), and puts it back whatever happens.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { auditLayout } from './layout-audit.mjs';
+
+const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const seasonOf = (firstDay) => Number(firstDay.replaceAll('-', ''));
+const LOOKED_AT = [
+  { width: 375, height: 667 },
+  { width: 1440, height: 900 },
+];
+
+/** `t` is what the platform suite already has: its browser, its checks and its signed-in staff page. */
+export async function walkValentine(t) {
+  const { browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors } = t;
+  const file = process.env.AFTERCLASS_GAMES_FILE;
+  if (!file) {
+    check('Valentine can be walked in this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the games file the API and the web app read');
+    return;
+  }
+  const was = readFileSync(file, 'utf8');
+  const pin = (valentine) => writeFileSync(file, JSON.stringify({ ...JSON.parse(was), valentine }));
+  const forget = async () => {
+    for (const table of ['valentine_results', 'valentine_runs', 'valentine_answers', 'valentine_entries']) await sql(`DELETE FROM ${table} WHERE tenant_id = $1`, [TENANT]);
+  };
+  /** One state: nothing off the screen, cut off or overlapping on a phone and at a desk, and one heading. */
+  const look = async (page, name) => {
+    const size = page.viewportSize();
+    for (const viewport of LOOKED_AT) {
+      await page.setViewportSize(viewport);
+      const problems = await auditLayout(page);
+      check(`valentine ${name} fits ${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 3).join(' | '));
+    }
+    await page.setViewportSize(size);
+    check(`valentine ${name} has one main heading`, (await page.locator('h1').count()) === 1);
+    await shots(page, `valentine-${name}`);
+  };
+  const line = (page) => text(page.locator('.vl-line'));
+  const says = (page, want) => page.locator('.vl-line', { hasText: want }).first().waitFor({ timeout: 10_000 });
+  const key = (page, name) => page.getByRole('button', { name, exact: true });
+  /** Press the first option of every card left in the deck on screen. How many cards that was. */
+  const playDeck = async (page) => {
+    for (let n = 1; n <= 20; n += 1) {
+      await page.locator('.vl-opt:not([disabled])').first().click();
+      const on = page.getByRole('button', { name: /^(Next|Done)$/ });
+      await on.waitFor();
+      const last = (await text(on)) === 'Done';
+      await on.click();
+      if (last) return n;
+    }
+    return 0;
+  };
+
+  const contexts = [];
+  const person = async (handle) => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', (err) => errors.push(`valentine: ${err}`));
+    const id = handle ? await signInQuietly(context, handle) : null;
+    return { id, handle, context, page };
+  };
+  const post = async (who, path, data) => {
+    const res = await who.context.request.post(`${WEB}/api/v1/valentine/${path}`, { data });
+    if (!res.ok()) throw new Error(`${who.handle} ${path}: ${res.status()} ${await res.text()}`);
+    return res;
+  };
+  /** Someone who does only the short survey and joins, through the API as the page would. */
+  const surveyOnly = async (who, entry) => {
+    await who.context.request.patch(`${WEB}/api/v1/account`, { data: { adult: true } });
+    for (const card of (await json(who.context, '/api/v1/valentine')).survey) await post(who, 'answer', { card: card.id, option: 0 });
+    await post(who, 'join', { ...entry, shown: true });
+  };
+
+  try {
+    await forget();
+    const visitor = await person();
+    // Whatever a run was started with, off is where this begins.
+    pin({ enabled: false });
+    await go(visitor.page, `${WEB}/valentine`);
+    check('valentine off: the page is one line with nothing to press, and the API answers 404', /^(Coming soon|Closed for now)\.$/.test(await line(visitor.page)) && (await visitor.page.locator('.vl button, .vl a').count()) === 0 && (await visitor.context.request.get(`${WEB}/api/v1/valentine`)).status() === 404);
+
+    // The third day of a season: the campus's own today is read back from the server, not guessed.
+    const guess = addDays(new Date().toISOString().slice(0, 10), -4);
+    pin({ enabled: true, firstDay: guess });
+    const today = addDays(guess, (await json(visitor.context, '/api/v1/valentine')).round - 1);
+    const first = addDays(today, -2);
+    pin({ enabled: true, firstDay: first });
+
+    await go(visitor.page, `${WEB}/arcade`);
+    const cover = visitor.page.locator('a.ac-cover[href="/valentine"]');
+    check("the arcade's cover opens the room once it is on", (await cover.count()) === 1 && (await text(visitor.page.locator('.ac-game', { has: cover }).locator('.ac-when'))) === 'Out now');
+    await cover.click();
+    await says(visitor.page, 'Sign in to play.');
+    await look(visitor.page, 'visitor');
+
+    const ana = await person(`vda${run}`);
+    // First run asks a new account its age. An account from before it did is asked here.
+    await sql('UPDATE "User" SET "adultAttestedAt" = NULL WHERE id = $1', [ana.id]);
+    const ben = await person(`vdb${run}`);
+    const cal = await person(`vdc${run}`);
+    await go(ana.page, `${WEB}/valentine`);
+    await says(ana.page, 'Valentine is 18 and over.');
+    await look(ana.page, 'age');
+    await key(ana.page, '18 or older').click();
+    await says(ana.page, 'Day 3.');
+    check('valentine: a player starts with a blank heart, today\'s game, and joining apart from it', (await ana.page.locator('.vl-heart [data-done]').count()) === 0 && (await key(ana.page, 'Get matched').count()) === 1);
+    await look(ana.page, 'home');
+
+    await key(ana.page, 'Play').click();
+    await ana.page.locator('.vl-card').waitFor();
+    await look(ana.page, 'card');
+    const cards = await playDeck(ana.page);
+    await says(ana.page, 'Day 1.');
+    const own = await json(ana.context, '/api/v1/valentine');
+    check("valentine: a finished game inks that day's band and signs nobody up", cards === own.rounds[2].cards.length && (await ana.page.locator('.vl-heart [data-day="3"][data-done]').count()) === 1 && own.entry === null);
+
+    await key(ana.page, 'Get matched').click();
+    for (const pick of ['Woman', 'Men', 'Open to either', 'Instagram']) {
+      if (pick === 'Woman') await look(ana.page, 'join');
+      await key(ana.page, pick).click();
+      await key(ana.page, 'Next').click();
+    }
+    await ana.page.locator('#vl-contact').fill('not a handle');
+    await key(ana.page, 'Join').click();
+    await ana.page.locator('.vl-note[role="alert"]').waitFor();
+    check('valentine: a contact that cannot be one is refused in words, and nothing is stored', (await text(ana.page.locator('.vl-note'))).length > 10 && (await json(ana.context, '/api/v1/valentine')).entry === null);
+    check('valentine: the screen that joins says who sees the contact', (await line(ana.page)) === 'Only your match sees it.');
+    await look(ana.page, 'contact');
+    await ana.page.locator('#vl-contact').fill(`@ana.${run}`);
+    await key(ana.page, 'Join').click();
+    await ana.page.locator('.vl-bar', { hasText: 'Short survey' }).waitFor();
+    check('valentine: joining goes straight to the survey cards still open', (await playDeck(ana.page)) === 13);
+    await ana.page.getByText('You are in. Matches come out').waitFor();
+    await look(ana.page, 'in');
+
+    await surveyOnly(ben, { gender: 'man', into: ['woman'], goal: 'serious', contact: { kind: 'phone', value: '(732) 555-0100' } });
+    await surveyOnly(cal, { gender: 'man', into: ['man'], goal: 'open', contact: { kind: 'snapchat', value: 'cal-snaps' } });
+
+    // Two weeks pass: the same answers, in a season whose last game was yesterday and whose matches are seconds away.
+    const over = addDays(today, -14);
+    for (const table of ['valentine_answers', 'valentine_entries']) await sql(`UPDATE ${table} SET season = $1 WHERE season = $2 AND tenant_id = $3`, [seasonOf(over), seasonOf(first), TENANT]);
+    pin({ enabled: true, firstDay: over, revealAt: new Date(Date.now() + 15_000).toISOString() });
+    await go(ana.page, `${WEB}/valentine`);
+    check('valentine: between the last game and the matches the room says when they come out', /^Matches come out /.test(await line(ana.page)), await line(ana.page));
+    await look(ana.page, 'waiting');
+    // The page moves on by itself: nobody reloads it. The pairing pass runs once a minute.
+    await ana.page.locator('.vl-line', { hasText: `@${ben.handle}` }).waitFor({ timeout: 120_000 });
+    const match = (await json(ana.context, '/api/v1/valentine')).match;
+    check('valentine: the match is the player who answered alike, and exactly what they chose to share', JSON.stringify(Object.keys(match).sort()) === '["agreed","both","contact","handle","shared","state"]' && match.handle === ben.handle && match.contact.value === '+17325550100' && match.agreed === 14 && match.both.length === 3, JSON.stringify(match));
+    check('valentine: the contact opens in the app it is for', (await ana.page.locator('a.vl-key').getAttribute('href')) === 'sms:+17325550100' && (await ana.page.locator('.vl-heart [data-half="matched"]').count()) === 1);
+    await look(ana.page, 'match');
+    await go(ben.page, `${WEB}/valentine`);
+    await says(ben.page, `@${ana.handle}`);
+    check('valentine: the other side sees the same match', (await ben.page.locator('a.vl-key').getAttribute('href')) === `https://www.instagram.com/ana.${run}/`);
+    await go(cal.page, `${WEB}/valentine`);
+    await says(cal.page, 'No match this year.');
+    check('valentine: a player nobody fit is told so, and shown no one', (await cal.page.getByText('Nobody in the pool fit who you are into, both ways.').count()) === 1 && (await cal.page.locator('.vl a').count()) === 0);
+    await look(cal.page, 'none');
+
+    await go(staff, `${WEB}/admin/valentine`);
+    await staff.locator('.ad-counts').nth(1).waitFor();
+    const desk = await staff.locator('.ac-room').innerText();
+    check('valentine: the staff desk counts the pool and the pair, and names nobody', /In the pool\s*3/i.test(desk) && /Pairs made\s*1/i.test(desk) && /Nobody fit\s*1/i.test(desk) && ![ana, ben, cal].some((p) => desk.includes(p.handle)), desk.replace(/\s+/g, ' ').slice(0, 300));
+    await shots(staff, 'desk-valentine');
+
+    await key(ana.page, 'Block').click();
+    await ana.page.locator('dialog[open]').getByRole('button', { name: 'Block' }).click();
+    await says(ana.page, 'Your match is no longer here.');
+    await look(ana.page, 'gone');
+    const after = await json(ben.context, '/api/v1/valentine');
+    check('valentine: a block takes the contact away from the other side at once', JSON.stringify(after.match) === '{"state":"gone"}', JSON.stringify(after.match));
+
+    await key(ana.page, 'Leave').click();
+    await ana.page.locator('dialog[open]').getByRole('button', { name: 'Leave' }).click();
+    await says(ana.page, 'You were not in the pool.');
+    const kept = async () => {
+      let rows = 0;
+      for (const table of ['valentine_answers', 'valentine_entries', 'valentine_results']) rows += (await sql(`SELECT 1 FROM ${table} WHERE user_id = $1`, [ana.id])).length;
+      return rows;
+    };
+    const left = await until(kept, (n) => n === 0);
+    check('valentine: leaving deletes everything the player gave', left === 0, `${left} row(s) left`);
+  } finally {
+    writeFileSync(file, was);
+    await forget();
+    for (const context of contexts) await context.close();
+  }
+}

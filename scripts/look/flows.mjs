@@ -4,7 +4,13 @@
 //   as:    'out' (a visitor), 'new', 'active', 'staff', or 'unnamed' (signed in, no name picked yet)
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
+// A game that is still switched off is turned on for its own flow: `games({ name: { enabled: true } })` is
+// laid over the games file the stack reads, and taken off again when the flow ends. `db` and `tenant` are
+// the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
+//
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { VALENTINE } from './valentine.mjs';
+
 export const FLOWS = [
   {
     path: '/start',
@@ -45,4 +51,5 @@ export const FLOWS = [
       }
     },
   },
+  ...VALENTINE,
 ];

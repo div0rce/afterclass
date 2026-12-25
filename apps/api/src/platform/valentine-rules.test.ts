@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { valentine } from '@quad/core';
 
-const { ANCHORS, CARD_SIZES, ENGINE_VERSION, FLOOR, GAME_DAYS, ROUNDS, cleanContact, compare, eligible, isOption, missingAnchors, pairUp, phaseOf, ready, roundOn, roundsDone, seasonFor, seasonYear } = valentine;
+import { outcomesOf } from './valentine.js';
+
+const { ANCHORS, BOTH_MAX, CARD_SIZES, ENGINE_VERSION, FLOOR, GAME_DAYS, ROUNDS, SPLIT_MIN, bothLines, cardOf, cleanContact, compare, eligible, isOption, mayAnswer, missingAnchors, pairUp, expired, phaseOf, readEntry, ready, roundOn, roundsBegun, roundsDone, seasonFrom, seasonOn, seasonYear, splitOf } = valentine;
 type Entrant = valentine.Entrant;
 type Gender = valentine.Gender;
 type Goal = valentine.Goal;
@@ -149,15 +151,32 @@ describe('the bank', () => {
     expect(roundsDone(answers(() => 1, (ROUNDS[1] as valentine.Round).cards.map((c) => c.id)))).toEqual([2]);
     expect(roundsDone(first())).toEqual(ROUNDS.map((r) => r.day));
   });
+
+  it('counts a day as begun once its first card, the one the short survey asks, is answered', () => {
+    expect(roundsBegun({})).toEqual([]);
+    expect(roundsBegun(answers(() => 0, ANCHOR_IDS))).toEqual(ROUNDS.map((r) => r.day));
+    expect(roundsBegun({ [ANCHOR_IDS[4] as string]: 1 })).toEqual([5]);
+    // A later card of a day does not begin it, and an answer that is not an option does not count.
+    const second = (ROUNDS[1] as valentine.Round).cards[1] as valentine.Card;
+    expect(roundsBegun({ [second.id]: 0 })).toEqual([]);
+    expect(roundsBegun({ [ANCHOR_IDS[0] as string]: 99 })).toEqual([]);
+  });
 });
 
 describe('the season', () => {
-  const season = seasonFor(2027, NY);
+  const season = seasonOn('2027-01-01', NY);
   const noon = (day: string): number => Date.parse(`${day}T17:00:00Z`);
-  const phase = (day: string, at = noon(day)): string => phaseOf(seasonFor(seasonYear(day), NY), day, at);
+  const phase = (day: string, at = noon(day), pins: valentine.SeasonPins = {}): string => phaseOf(seasonOn(day, NY, pins), day, at);
 
   it('is the fourteen days before February 14, with matches that morning', () => {
-    expect(season).toEqual({ year: 2027, firstDay: '2027-01-31', lastDay: '2027-02-13', revealAt: '2027-02-14T15:00:00.000Z', endsDay: '2027-02-28' });
+    expect(season).toEqual({ id: 20270131, firstDay: '2027-01-31', lastDay: '2027-02-13', revealAt: '2027-02-14T15:00:00.000Z', endsDay: '2027-02-28' });
+    expect(seasonFrom('2027-01-31', NY)).toEqual(season);
+    // From December on, a day belongs to next February's season; from January to November, to that year's.
+    expect(seasonYear('2026-11-30')).toBe(2026);
+    expect(seasonYear('2026-12-01')).toBe(2027);
+    expect(seasonOn('2026-12-24', NY)).toEqual(season);
+    expect(seasonOn('2027-11-30', NY)).toEqual(season);
+    expect(seasonOn('2027-12-01', NY).id).toBe(20280131);
   });
 
   it('moves through its phases on the campus calendar', () => {
@@ -184,14 +203,60 @@ describe('the season', () => {
   });
 
   it('lets an operator pin the first day and the reveal, and ignores a pin that cannot work', () => {
-    const early = seasonFor(2027, NY, { firstDay: '2027-01-29', revealAt: '2027-02-12T22:00:00Z' });
-    expect(early).toEqual({ year: 2027, firstDay: '2027-01-29', lastDay: '2027-02-11', revealAt: '2027-02-12T22:00:00.000Z', endsDay: '2027-02-26' });
+    const early = seasonOn('2027-01-10', NY, { firstDay: '2027-01-29', revealAt: '2027-02-12T22:00:00Z' });
+    expect(early).toEqual({ id: 20270129, firstDay: '2027-01-29', lastDay: '2027-02-11', revealAt: '2027-02-12T22:00:00.000Z', endsDay: '2027-02-26' });
     // A reveal while the games are still on is not kept: it falls back to the morning after the last game day.
-    expect(seasonFor(2027, NY, { firstDay: '2027-01-29', revealAt: '2027-02-10T22:00:00Z' }).revealAt).toBe('2027-02-12T15:00:00.000Z');
-    // A first day in another year, or one the calendar does not have, is not kept either.
-    expect(seasonFor(2027, NY, { firstDay: '2028-01-29' }).firstDay).toBe('2027-01-31');
-    expect(seasonFor(2027, NY, { firstDay: '2027-02-30' }).firstDay).toBe('2027-01-31');
-    expect(seasonFor(2027, NY, { revealAt: 'soon' }).revealAt).toBe('2027-02-14T15:00:00.000Z');
+    expect(seasonOn('2027-01-10', NY, { firstDay: '2027-01-29', revealAt: '2027-02-10T22:00:00Z' }).revealAt).toBe('2027-02-12T15:00:00.000Z');
+    // A first day the calendar does not have is not kept either, and a reveal that is not a moment is the calendar's.
+    expect(seasonOn('2027-01-10', NY, { firstDay: '2027-02-30' }).firstDay).toBe('2027-01-31');
+    expect(seasonOn('2027-01-10', NY, { firstDay: 'soon' }).firstDay).toBe('2027-01-31');
+    expect(seasonOn('2027-01-10', NY, { revealAt: 'soon' }).revealAt).toBe('2027-02-14T15:00:00.000Z');
+  });
+
+  it('runs a pinned season on any dates, under its own name, and goes back to the calendar once it has ended', () => {
+    // A test site plays the whole season in December: announced before it, open for fourteen days, matches the morning after.
+    const pins = { firstDay: '2026-12-10' };
+    const trial = seasonOn('2026-12-10', NY, pins);
+    expect(trial).toEqual({ id: 20261210, firstDay: '2026-12-10', lastDay: '2026-12-23', revealAt: '2026-12-24T15:00:00.000Z', endsDay: '2027-01-07' });
+    expect(phase('2026-10-09', undefined, pins)).toBe('away');
+    expect(phase('2026-10-10', undefined, pins)).toBe('soon');
+    expect(phase('2026-12-09', undefined, pins)).toBe('soon');
+    expect(phase('2026-12-10', undefined, pins)).toBe('open');
+    expect(phase('2026-12-23', undefined, pins)).toBe('open');
+    expect(phase('2026-12-24', Date.parse('2026-12-24T14:59:59Z'), pins)).toBe('matching');
+    expect(phase('2026-12-24', Date.parse('2026-12-24T15:00:00Z'), pins)).toBe('revealed');
+    expect(phase('2027-01-07', undefined, pins)).toBe('revealed');
+    // The day after it ends the pin is spent: the calendar's season is announced, under another name.
+    expect(seasonOn('2027-01-08', NY, pins)).toEqual(season);
+    expect(phase('2027-01-08', undefined, pins)).toBe('soon');
+    expect(phase('2027-01-31', undefined, pins)).toBe('open');
+    expect(trial.id).not.toBe(season.id);
+  });
+
+  it('says when what a stored season holds is due to go', () => {
+    // The season a campus is in: the day after its last day, and not before.
+    expect(expired(season.id, season, '2027-02-28', NY)).toBe(false);
+    expect(expired(season.id, season, '2027-03-01', NY)).toBe(true);
+    // A reveal pinned later keeps the season, and what it holds, that much longer.
+    const late = seasonOn('2027-02-01', NY, { revealAt: '2027-03-05T15:00:00Z' });
+    expect(late.endsDay).toBe('2027-03-19');
+    expect(expired(late.id, late, '2027-03-01', NY)).toBe(false);
+    expect(expired(late.id, late, '2027-03-20', NY)).toBe(true);
+    // Last year's, seen from this year's: long over.
+    const next = seasonOn('2027-12-05', NY);
+    expect(expired(season.id, next, '2027-12-05', NY)).toBe(true);
+    // An operator moved the pin while a season was running: it is not the campus's season any more, but
+    // it is still inside its own days, so nothing is deleted on that account.
+    const moved = seasonOn('2027-02-05', NY, { firstDay: '2027-02-20' });
+    expect(moved.id).toBe(20270220);
+    expect(expired(season.id, moved, '2027-02-05', NY)).toBe(false);
+    expect(expired(season.id, moved, '2027-03-01', NY)).toBe(true);
+    // It was paired late: its matches stay their two weeks from that day.
+    expect(expired(season.id, moved, '2027-03-01', NY, new Date('2027-02-20T15:00:00Z'))).toBe(false);
+    expect(expired(season.id, moved, '2027-03-07', NY, new Date('2027-02-20T15:00:00Z'))).toBe(true);
+    // A name that is not a day holds nothing worth keeping.
+    expect(expired(2027, season, '2027-02-01', NY)).toBe(true);
+    expect(expired(20271340, season, '2027-02-01', NY)).toBe(true);
   });
 });
 
@@ -499,5 +564,152 @@ describe('what a match is given', () => {
     expect(cleanContact('email', 'a@b.edu')).toBeNull();
     expect(cleanContact('instagram', 42)).toBeNull();
     expect(cleanContact(undefined, 'x')).toBeNull();
+  });
+});
+
+describe('which cards a day takes', () => {
+  it('opens a round on its day and keeps it open, so a missed day can be caught up', () => {
+    for (const round of ROUNDS) {
+      for (const [i, c] of round.cards.entries()) {
+        if (i === 0) continue;
+        expect(mayAnswer(c.id, round.day - 1), `${c.id} the day before`).toBe(false);
+        expect(mayAnswer(c.id, round.day), `${c.id} on its day`).toBe(true);
+        expect(mayAnswer(c.id, GAME_DAYS), `${c.id} on the last day`).toBe(true);
+      }
+    }
+  });
+
+  it('takes the short survey from the first day, and nothing outside the fourteen days', () => {
+    for (const c of ANCHORS) {
+      expect(mayAnswer(c.id, 1), c.id).toBe(true);
+      expect(mayAnswer(c.id, 0), c.id).toBe(false);
+      expect(mayAnswer(c.id, GAME_DAYS + 1), c.id).toBe(false);
+    }
+    expect(mayAnswer('no-such-card', 5)).toBe(false);
+  });
+});
+
+describe('how a campus split a card', () => {
+  it('is hidden until enough players answered that a share points at nobody', () => {
+    expect(SPLIT_MIN).toBe(10);
+    expect(splitOf([0, 0])).toBeNull();
+    expect(splitOf([9, 0])).toBeNull();
+    expect(splitOf([5, 4])).toBeNull();
+    expect(splitOf([5, 5])).toEqual([50, 50]);
+    expect(splitOf([10, 0])).toEqual([100, 0]);
+  });
+
+  it('is whole percents that always add to 100, the leftover going to whoever lost most to rounding', () => {
+    expect(splitOf([1, 1, 1].map((n) => n * 4))).toEqual([34, 33, 33]);
+    expect(splitOf([7, 3])).toEqual([70, 30]);
+    expect(splitOf([2, 9])).toEqual([18, 82]);
+    expect(splitOf([1, 1, 1, 8])).toEqual([9, 9, 9, 73]);
+    const next = rng(11);
+    for (let i = 0; i < 300; i++) {
+      const counts = Array.from({ length: 2 + Math.floor(next() * 3) }, () => Math.floor(next() * 400));
+      const split = splitOf(counts);
+      const total = counts.reduce((a, b) => a + b, 0);
+      if (total < SPLIT_MIN) {
+        expect(split).toBeNull();
+        continue;
+      }
+      expect(split?.reduce((a, b) => a + b, 0), counts.join(',')).toBe(100);
+      // No share is more than one percent away from the exact one, and an option nobody picked reads 0.
+      split?.forEach((share, k) => {
+        expect(Math.abs(share - (100 * (counts[k] as number)) / total), counts.join(',')).toBeLessThan(1);
+        if (counts[k] === 0) expect(share).toBe(0);
+      });
+    }
+  });
+});
+
+describe('what a player joins with', () => {
+  const good = { gender: 'woman', into: ['man', 'woman'], goal: 'serious', contact: { kind: 'instagram', value: '@Some.One' } };
+
+  it('reads who they are, who they are into, what they want and one cleaned contact', () => {
+    expect(readEntry(good)).toEqual({ gender: 'woman', into: ['man', 'woman'], goal: 'serious', contact: { kind: 'instagram', value: 'some.one' } });
+    // Who they are into is stored once each, in the bank's order, whatever order it was sent in.
+    expect(readEntry({ ...good, into: ['nonbinary', 'man', 'man'] })).toMatchObject({ into: ['man', 'nonbinary'] });
+  });
+
+  it('says what is wrong instead of guessing', () => {
+    expect(readEntry({ ...good, gender: undefined })).toMatch(/who you are/);
+    expect(readEntry({ ...good, gender: 'Woman' })).toMatch(/who you are/);
+    expect(readEntry({ ...good, into: [] })).toMatch(/who you are into/);
+    expect(readEntry({ ...good, into: ['man', 'everyone'] })).toMatch(/who you are into/);
+    expect(readEntry({ ...good, into: 'man' })).toMatch(/who you are into/);
+    expect(readEntry({ ...good, goal: 'anything' })).toMatch(/looking for/);
+    expect(readEntry({ ...good, contact: null })).toMatch(/one way to reach you/);
+    expect(readEntry({ ...good, contact: { kind: 'instagram', value: 'two words' } })).toMatch(/one way to reach you/);
+    expect(readEntry({ ...good, contact: { kind: 'email', value: 'a@b.edu' } })).toMatch(/one way to reach you/);
+    expect(readEntry({})).toMatch(/who you are/);
+  });
+});
+
+describe('what two matched players are told they share', () => {
+  it('is read from their stored answers, the cards with more options first, three at most', () => {
+    const mine = first();
+    const lines = bothLines(CARD_IDS, mine);
+    expect(lines).toHaveLength(BOTH_MAX);
+    const widest = Math.max(...CARD_SIZES.values());
+    const expected = CARD_IDS.filter((id) => CARD_SIZES.get(id) === widest).slice(0, BOTH_MAX);
+    expect(lines).toEqual(expected.map((id) => ({ kind: cardOf(id)?.round.kind, prompt: cardOf(id)?.card.prompt, answer: cardOf(id)?.card.options[0] })));
+  });
+
+  it('says nothing about a card they did not both pick the same on, and nothing it cannot read', () => {
+    const [flagCard, wide] = [CARD_IDS.find((id) => CARD_SIZES.get(id) === 2) as string, CARD_IDS.find((id) => CARD_SIZES.get(id) === 4) as string];
+    expect(bothLines([], first())).toEqual([]);
+    expect(bothLines([flagCard], first())).toEqual([{ kind: cardOf(flagCard)?.round.kind, prompt: cardOf(flagCard)?.card.prompt, answer: cardOf(flagCard)?.card.options[0] }]);
+    expect(bothLines([wide], { [wide]: 3 })).toEqual([{ kind: 'date', prompt: cardOf(wide)?.card.prompt, answer: cardOf(wide)?.card.options[3] }]);
+    expect(bothLines(['no-such-card', wide], {})).toEqual([]);
+    expect(bothLines([wide], { [wide]: 9 })).toEqual([]);
+  });
+});
+
+describe('what a pairing stores', () => {
+  const survey = (pick: (i: number) => number): Record<string, number> => Object.fromEntries(ANCHOR_IDS.map((id, i) => [id, pick(i)]));
+  const none = (): boolean => false;
+
+  it('gives each player of a pair the other, the same counts and the cards they agree on', () => {
+    const a = person('a', { gender: 'woman', into: ['man'], answers: survey(() => 0) });
+    const b = person('b', { gender: 'man', into: ['woman'], answers: survey((i) => (i < 12 ? 0 : 1)) });
+    const out = outcomesOf([a, b], none);
+    expect(out).toEqual([
+      { userId: 'a', partnerUserId: 'b', reason: null, shared: 14, agreed: 12, alike: ANCHOR_IDS.slice(0, 12) },
+      { userId: 'b', partnerUserId: 'a', reason: null, shared: 14, agreed: 12, alike: ANCHOR_IDS.slice(0, 12) },
+    ]);
+    expect(out[0]?.alike).toEqual(compare(a, b, CARD_SIZES).alike);
+  });
+
+  it('leaves a player who did not finish the short survey out of the pool, with no line at all', () => {
+    const a = person('a', { gender: 'woman', into: ['man'], answers: survey(() => 0) });
+    const partial = Object.fromEntries(ANCHOR_IDS.slice(0, 13).map((id) => [id, 0]));
+    const b = person('b', { gender: 'man', into: ['woman'], answers: partial });
+    expect(outcomesOf([a, b], none)).toEqual([{ userId: 'a', partnerUserId: null, reason: 'nobody', shared: 0, agreed: 0, alike: [] }]);
+  });
+
+  it('writes one line for every player of the pool, a pair being two players who name each other', () => {
+    const next = rng(5);
+    const pool = Array.from({ length: 41 }, (_, i) =>
+      person(`p${String(i).padStart(2, '0')}`, {
+        gender: ALL[Math.floor(next() * 3)] as Gender,
+        into: ALL.filter(() => next() < 0.6),
+        answers: answers((_, n) => Math.floor(next() * n), next() < 0.5 ? CARD_IDS : ANCHOR_IDS),
+      }),
+    );
+    const blocked = (x: string, y: string): boolean => (x === 'p00' && y === 'p01') || (x === 'p01' && y === 'p00');
+    const out = outcomesOf(pool, blocked);
+    expect(out.map((o) => o.userId).sort()).toEqual(pool.map((p) => p.id));
+    const by = new Map(out.map((o) => [o.userId, o]));
+    for (const o of out) {
+      if (o.partnerUserId === null) {
+        expect(o.reason).not.toBeNull();
+        continue;
+      }
+      expect(o.reason).toBeNull();
+      expect(by.get(o.partnerUserId)?.partnerUserId).toBe(o.userId);
+      expect(blocked(o.userId, o.partnerUserId)).toBe(false);
+      expect(o.agreed).toBe(o.alike.length);
+    }
   });
 });
