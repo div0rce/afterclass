@@ -1,7 +1,7 @@
 // Afterclass — copy lint (docs/adr/0015-engagement-and-monetization-standard.md). Scans the words
 // players read in apps/web for wording ADR-0015 rules out: scarcity or urgency that no real number
 // or deadline stands behind, "free" beside a price, and wording that dresses a paid placement up as
-// a recommendation. Real counts and deadlines come from variables, so a phrase with the number typed
+// a recommendation, and for the one word that belongs to code only. Real counts and deadlines come from variables, so a phrase with the number typed
 // into the text is what gets flagged; "only {left} left" is fine.
 //
 // A line that is right anyway (a real, fixed deadline written out; quoting a banned phrase in a rule)
@@ -21,6 +21,9 @@ export const RULES = [
   // "$0" is no price: "liability is limited to $0, since the service is free" is plain fact.
   { id: 'free-with-price', why: '"free" next to a price', re: /\bfree\b.{0,40}(\$\s?(?!0(?![.\d]))\d|\d+\s*\/\s*mo\b)|(\$\s?(?!0(?![.\d]))\d|\/\s*mo\b).{0,40}\bfree\b/i },
   { id: 'disguised-ad', why: 'wording that passes a placement off as a recommendation; label ads "Sponsored"', re: /\b(recommended for you|picked for you|hand-?picked for you|you might (also )?like|you may (also )?like|editor'?s pick)\b/i },
+  // Players only ever see "crew"; guild is the name in code and addresses (docs/FRONTEND.md §9f).
+  { id: 'guild', why: 'players see "crew", never "guild"', re: /\b(an?|the|your|my|our|this|that|every|each|no|new|any|one|another|bigger|biggest|best|top|join|found|leave)\s+guilds?\b(?![.?]\w)/i },
+  { id: 'engine-words', why: 'the event log\'s own numbering, which means nothing to a player', re: /\(\s*seq\s+[{\d]/i },
 ];
 
 const ALLOW = /copy-lint:\s*allow\s+([a-z-]+)/;

@@ -1,12 +1,12 @@
 'use client';
 
-// apps/web — a past term's final canvas + replay metadata. Paints the archived snapshot (static —
+// apps/web — a past term's final canvas + its numbers. Paints the archived snapshot (static —
 // no live updates) by loading it into a @quad/render CanvasBuffer with the resolved tenant palette.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { dto } from '@quad/core';
-import { fetchArchiveSnapshot, fetchReplayMeta, fetchArchiveStats } from '@/archives/archives-client';
+import { fetchArchiveSnapshot, fetchArchiveStats } from '@/archives/archives-client';
 import { paintSnapshot, archiveImageFilename } from '@/archives/paint-snapshot';
 import { termFromParam } from '@/archives/term-param';
 import { AppBar } from '@/components/ui/app-bar';
@@ -21,7 +21,6 @@ export default function ArchiveTermPage(): React.ReactElement {
   const term = termFromParam(params['term']);
   const tenant = useTenant();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [meta, setMeta] = useState<dto.ReplayMetaResponse | null | undefined>(undefined);
   const [stats, setStats] = useState<dto.ArchiveStatsResponse | null>(null);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -30,9 +29,8 @@ export default function ArchiveTermPage(): React.ReactElement {
     if (!term) return;
     let active = true;
     void (async () => {
-      const [snap, replay, termStats] = await Promise.all([fetchArchiveSnapshot(term), fetchReplayMeta(term), fetchArchiveStats(term)]);
+      const [snap, termStats] = await Promise.all([fetchArchiveSnapshot(term), fetchArchiveStats(term)]);
       if (!active) return;
-      setMeta(replay.status === 'ok' ? replay.data : null);
       setStats(termStats);
       if (snap.status === 'missing') {
         setLoadError(false);
@@ -179,11 +177,6 @@ export default function ArchiveTermPage(): React.ReactElement {
                   </button>
                 </div>
 
-                {meta && (
-                  <p style={{ fontSize: 14, color: 'var(--muted)', margin: 0 }}>
-                    {meta.eventCount.toLocaleString()} events (seq {meta.fromSeq}–{meta.toSeq})
-                  </p>
-                )}
               </div>
             </div>
           )}

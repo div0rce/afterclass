@@ -345,7 +345,7 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
   // A visitor whose link names no campus has no feed to read: there is no default campus.
   if (!signedIn && loaded.status === 404) {
     return (
-      <Card room="account" kind="join" word="Afterclass" scene={<JoinScene />}>
+      <Card room="account" kind="join" word="Join" scene={<JoinScene />}>
         <h2 className="fd-line">Sign in to read your campus.</h2>
         <Link className="fd-key" href="/signin?next=/feed">
           Sign in

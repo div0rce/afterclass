@@ -1,0 +1,2 @@
+# The line under a crew's week said "guild" once; players see "crew" everywhere.
+/guilds/*

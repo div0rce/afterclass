@@ -5,6 +5,8 @@
 //   offscreen  something a player reads or presses reaches past the edge of the screen
 //   spills     text is wider or taller than the box it sits in (or a parent that hides overflow), so it is cut off
 //   overlaps   two pieces of text sit on top of each other
+//   broken     a big word is split across two lines ("AFTERC / LASS")
+//   straddles  a group's title hangs on the top edge of its filled card, half out of it
 //
 // "No sideways scroll" alone misses most of these: a heading pushed out of its column, clipped by a
 // parent, or laid over the line under it leaves the page exactly as wide as the screen.
@@ -181,6 +183,33 @@ export function auditInPage() {
       if (!said.has(key)) problems.push(`overlaps: ${name(a.el)} and ${name(b.el)}`);
       said.add(key);
     }
+  }
+
+  // broken: a word set big has to stand on one line. A player's own @name may be any length, so it may wrap.
+  // Art that opted out is read too: its letters may bleed, its words still have to be words.
+  for (const el of document.body.querySelectorAll('*')) {
+    if (el instanceof SVGElement || !ownText(el) || parseFloat(styleOf(el).fontSize) < 40) continue;
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== Node.TEXT_NODE) continue;
+      for (const m of n.textContent.matchAll(/[\p{L}\p{N}]+/gu)) {
+        if (n.textContent[m.index - 1] === '@') continue;
+        const range = document.createRange();
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        const lines = new Set([...range.getClientRects()].filter((r) => r.width > 2).map((r) => Math.round(r.top)));
+        if (lines.size > 1) problems.push(`broken: "${m[0]}" in ${name(el)} is split over ${lines.size} lines`);
+      }
+    }
+  }
+
+  // straddles: the browser hangs a <legend> on its fieldset's top edge. With a border that is a frame's
+  // title; on a filled card with no border the words sit half out of the card.
+  for (const el of document.body.querySelectorAll('fieldset > legend')) {
+    const box = styleOf(el.parentElement);
+    if (!live(el) || styleOf(el).clipPath !== 'none' || styleOf(el).float !== 'none' || styleOf(el).position === 'absolute') continue;
+    if (parseFloat(box.borderTopWidth) > 0 || ['rgba(0, 0, 0, 0)', 'transparent'].includes(box.backgroundColor)) continue;
+    problems.push(`straddles: ${name(el)} sits on the edge of its card`);
   }
   return problems;
 }
