@@ -464,6 +464,12 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | DELETE | `/api/v1/push` | account | self | — | `{available, publicKey, on, earned}` | 401,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/push/leave` | account | self | `{endpoint}` | 204 | 401,422,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/push/here` | account | self | `{endpoint}` | `{here}` | 401,422,429 | `NOTIFICATIONS` §14 |
+| GET | `/api/v1/passing` | account | self | — | `PassingState`: `{on, needs}`; `needs` is `age` until the player has said they are 18 or older, else null | 401,429 | `PASSING` §3 |
+| POST | `/api/v1/passing` | account | self | — | `PassingState`. Turns passing on | 401,409 `age`,429 | `PASSING` §3 |
+| DELETE | `/api/v1/passing` | account | self | — | `PassingState`. Turns it off and deletes the player's codes | 401,429 | `PASSING` §3 |
+| POST | `/api/v1/passing/codes` | account | self | — | `CodesResponse`: the two Bluetooth ids and 96 codes of 15 minutes each, the same ones when asked again. 30 an hour | 401,409 `off`,429 | `PASSING` §2 |
+| POST | `/api/v1/passing/heard` | account | self | `{heard: [{code, at}]}`, 200 at most | `204` whatever matched. 120 an hour | 401,422,429 | `PASSING` §2 |
+| GET | `/api/v1/passing/passed` | account | self | — | `PassedResponse`: `{passed: [{player, day, days}]}`, today's and yesterday's shown passes | 401,429 | `PASSING` §4 |
 | POST | `/api/v1/app/installed` | account | self | — | 204 | 401,429 | `NOTIFICATIONS` §14, `ANALYTICS` §13.1 |
 | GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |

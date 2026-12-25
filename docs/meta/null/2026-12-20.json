@@ -1766,6 +1766,30 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "passing",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner asked for games made of the people you walk past (Dec 25). This is only the part every such game needs: a pass between two nearby players, with its privacy rules settled before any phone runs it. No player can turn it on until its ask screen ships, so nothing is collected yet. What would end it: the two-phone test in docs/PASSING.md section 8 showing an open app cannot sweep up the pocketed phones round it.",
+      "evidence": [
+        {
+          "file": "docs/PASSING.md",
+          "has": "an open app sweeps up the phones around it"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-passing.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/passing-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makePassingRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

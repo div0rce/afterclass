@@ -12,9 +12,16 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan a drop code.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Notice other players you walk past.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>DelaGothicOne-Latin.ttf</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+		<string>bluetooth-peripheral</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

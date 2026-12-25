@@ -60,6 +60,8 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Room.userId': 'delete', // its placements, saved rooms, stamps and visits go with it
   'QuadPlayerState.userId': 'delete',
   'Sitting.userId': 'delete', // their visits; one still open when they delete is stored after, and the timed pass takes it
+  'PassingPref.userId': 'delete',
+  'PassingCode.userId': 'delete', // nothing another phone heard can name them after this
   // ---- Between them and other players: ended ---------------------------------------------------------
   'RoomFloor.userId': 'delete', // the floors friends' rooms had in their building
   'RoomFloor.friendUserId': 'delete', // and their floor in each friend's
@@ -67,6 +69,8 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Friendship.addresseeUserId': 'delete',
   'Block.blockerUserId': 'delete',
   'Block.blockedUserId': 'delete',
+  'Pass.lowUserId': 'delete', // who passed them, and whom they passed
+  'Pass.highUserId': 'delete',
   'GuildRequest.userId': 'delete',
   'GuildSeeker.userId': 'delete',
   'GuildMembership.userId': 'delete',

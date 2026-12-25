@@ -53,6 +53,7 @@ model Tenant {
   quickPlays   QuickPlay[]
   sittings     Sitting[]
   moneyEvents  MoneyEvent[]
+  passes Pass[]
   rooms        Room[]
   quickMatches QuickMatch[]
   moments      Moment[]
@@ -160,6 +161,10 @@ model User {
   quickPlays        QuickPlay[]
   sittings          Sitting[]
   moneyEvents       MoneyEvent[]
+  passingPref       PassingPref?
+  passingCodes      PassingCode[]
+  passesLow         Pass[]               @relation("passLow")
+  passesHigh        Pass[]               @relation("passHigh")
   rooms             Room[]
   roomStamps        RoomStamp[]
   roomFloors        RoomFloor[]          @relation("roomFloorOwner")
@@ -2902,4 +2907,49 @@ model ValentineResult {
   @@index([runId])
   @@index([partnerUserId])
   @@map("valentine_results")
+}
+
+// Passing (docs/PASSING.md). A row means the player turned it on; off deletes it and their codes.
+model PassingPref {
+  userId String   @id @map("user_id")
+  onAt   DateTime @map("on_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("passing_prefs")
+}
+
+// The random codes a phone broadcasts, one per player per 15-minute slot. Deleted two days after the slot.
+model PassingCode {
+  code   String   @id
+  userId String   @map("user_id")
+  slot   DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, slot])
+  @@index([slot])
+  @@map("passing_codes")
+}
+
+// Two players of one campus were near each other on a campus day. Stored once for the pair, lower id
+// first. No place and no time; `shown_at` is the three-hour bell it is first shown at.
+model Pass {
+  tenantId   String   @map("tenant_id")
+  lowUserId  String   @map("low_user_id")
+  highUserId String   @map("high_user_id")
+  day        String
+  source     String
+  shownAt    DateTime @map("shown_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  low    User   @relation("passLow", fields: [lowUserId], references: [id], onDelete: Cascade)
+  high   User   @relation("passHigh", fields: [highUserId], references: [id], onDelete: Cascade)
+
+  @@id([lowUserId, highUserId, day])
+  @@index([highUserId, day])
+  @@index([lowUserId, day])
+  @@index([tenantId, day])
+  @@index([day])
+  @@map("passes")
 }
