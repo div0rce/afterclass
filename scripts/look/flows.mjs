@@ -1,8 +1,10 @@
 // Afterclass — screens no address reaches (docs/TESTING.md §5.3): a step of first run, a game in play,
 // a menu open. Each flow opens `path` as one person and photographs the screens it walks to.
 //
-//   as:    'out' (a visitor), 'new', 'active', 'staff', or 'unnamed' (signed in, no name picked yet)
-//   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
+//   as:    'out' (a visitor), 'new', 'active', 'staff', 'app' (the active player in the iPhone app), or 'unnamed'
+//          (signed in, no name picked yet)
+//   walk:  ({ page, settle, shoot, db }) => ...; `await shoot('what this screen is')` takes the picture. `db` is
+//          the stack's own fresh database, for a state no player can walk to in a minute.
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
 import { PEOPLE } from './seed.mjs';
@@ -23,6 +25,45 @@ async function tour({ page, settle, shoot }, cards) {
 
 /** The step first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-head h1, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
+
+/**
+ * Quad in play: a pixel picked, the color mixer open, then a hand of two power-ups beside a full battery and
+ * beside one that is counting down (the widest it gets). A hand takes dozens of pixels to earn, so it is dealt.
+ */
+async function quadInPlay({ page, settle, shoot, db }) {
+  const board = page.locator('canvas.quad-canvas');
+  const box = await board.boundingBox();
+  await board.click({ position: { x: (10.5 * box.width) / 40, y: (8.5 * box.height) / 30 } });
+  await page.locator('.quad-color-grid > .quad-swatch').nth(3).click();
+  await page.locator('.quad-place[data-state="ready"]').waitFor({ timeout: 8000 });
+  await settle(page);
+  await shoot('a pixel picked');
+  await page.getByRole('button', { name: 'Custom color editor' }).click();
+  await page.locator('#quad-custom-color-editor').waitFor({ timeout: 5000 });
+  await settle(page);
+  await shoot('the color mixer');
+
+  const me = `${PEOPLE.active}@rutgers.edu`;
+  try {
+    for (const charges of [3, 1]) {
+      await db.query(
+        `INSERT INTO quad_player_state(canvas_id, user_id, tenant_id, powerups, spent_at, refills, updated_at)
+         SELECT board.id, me.id, board."tenantId", ARRAY['second_wind', 'shield'], now(),
+                (SELECT COALESCE(jsonb_agg(jsonb_build_array(ms, ms + 3600000)), '[]'::jsonb)
+                 FROM (SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS ms FROM generate_series(1, 3 - $2::int)) AS spent), now()
+         FROM "User" me, "Canvas" board WHERE me.email = $1 AND board.id = 'look_now'
+         ON CONFLICT (canvas_id, user_id) DO UPDATE SET powerups = excluded.powerups, spent_at = excluded.spent_at, refills = excluded.refills`,
+        [me, charges],
+      );
+      await page.reload();
+      await page.locator('.quad-game-dock .quad-slot').nth(1).waitFor({ timeout: 10000 });
+      await settle(page);
+      await shoot(`two power-ups in hand, ${charges} of 3 charges`);
+    }
+  } finally {
+    await db.query(`DELETE FROM quad_player_state WHERE canvas_id = 'look_now' AND user_id = (SELECT id FROM "User" WHERE email = $1)`, [me]);
+  }
+}
 
 export const FLOWS = [
   // A visitor's tour ends on the way in.
@@ -135,4 +176,6 @@ export const FLOWS = [
       await shoot('under the loft');
     },
   },
+  { path: '/canvas', as: 'active', walk: quadInPlay },
+  { path: '/canvas', as: 'app', walk: quadInPlay },
 ];

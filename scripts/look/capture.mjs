@@ -187,7 +187,7 @@ async function visit(browser, state, device, deviceName, url, name, act) {
     await settle(page);
     const landed = new URL(page.url());
     const facts = { path: name.path, state: state.name, device: deviceName, status: res?.status() ?? 0, landed: `${landed.host === new URL(WEB).host ? '' : landed.host}${landed.pathname}` };
-    if (act) await act({ page, settle, shoot: (step) => shoot(page, `${state.name}/${slug(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }, missingPictures) });
+    if (act) await act({ page, settle, db, shoot: (step) => shoot(page, `${state.name}/${slug(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }, missingPictures) });
     else await shoot(page, `${state.name}/${slug(name.path)}@${deviceName}`, { ...facts, errors }, missingPictures);
   } catch (err) {
     screens.push({ name: `${state.name}/${slug(name.path)}@${deviceName}`, path: name.path, state: state.name, device: deviceName, failed: String(err?.message ?? err).split('\n')[0].slice(0, 300), steady: true, broken: [], errors });
@@ -246,8 +246,8 @@ try {
 
   // ---- Journeys with screens no address reaches: first run, a game in play, a menu open -------------
   for (const flow of FLOWS.filter((f) => wanted(f.path))) {
-    const people = { out: empty, new: storage.new, active: storage.active, staff: storage.staff };
-    let state = { name: flow.as, storage: people[flow.as] };
+    const people = { out: empty, new: storage.new, active: storage.active, staff: storage.staff, app: storage.active };
+    let state = { name: flow.as, storage: people[flow.as], ...(flow.as === 'app' ? { agent: APP_AGENT, devices: ['phone'] } : {}) };
     if (flow.as === 'unnamed') {
       // An account that has signed in and not yet picked a name: one per device, since walking first run uses it up.
       for (const deviceName of Object.keys(DEVICES)) {
@@ -258,7 +258,7 @@ try {
       }
       continue;
     }
-    for (const deviceName of Object.keys(DEVICES)) await visit(browser, state, DEVICES[deviceName], deviceName, flow.path, { path: flow.path }, flow.walk);
+    for (const deviceName of state.devices ?? Object.keys(DEVICES)) await visit(browser, state, DEVICES[deviceName], deviceName, flow.path, { path: flow.path }, flow.walk);
   }
 
   // ---- Every email, as a mail app draws it, with its pictures fetched the way a mail app fetches them ----
