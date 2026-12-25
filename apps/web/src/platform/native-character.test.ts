@@ -54,6 +54,13 @@ function people(): readonly string[] {
       for (let n = 0; n < character.OPTIONS[field].length; n++) looks.add(character.encode({ ...picks, [field]: n }));
     }
   }
+  // What moves with the mouth or the nose, and what a nose hides under, with the mouth in each of its places.
+  const moved = character.parse(character.STARTERS[5]!)!;
+  for (let mouthAt = 1; mouthAt < character.OPTIONS.mouthAt.length; mouthAt++) {
+    for (const field of ['mark', 'beard', 'nose', 'mouth', 'piercing', 'glasses'] as const) {
+      for (let n = 0; n < character.OPTIONS[field].length; n++) looks.add(character.encode({ ...moved, mouthAt, [field]: n }));
+    }
+  }
   let seed = 1225;
   const roll = (): number => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x80000000;
   for (let i = 0; i < 400; i++) looks.add(character.shuffle(roll));

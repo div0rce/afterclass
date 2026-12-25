@@ -37,24 +37,32 @@ struct Figure {
 
     subscript(field: Field) -> Int { picks[field.rawValue] }
 
-    /// Nil for anything that is not exactly a look.
+    /// How long a look was when the first characters were saved: the version and 38 picks. None is shorter.
+    private static let least = 39
+
+    /// Nil for anything that is not exactly a look. A pick added since the first release is written only once
+    /// it, or one after it, is off its first option, so a shorter look is one where the rest are.
     init?(look: String, art: CharacterArt) {
         let marks = Array(look.utf8)
-        guard (Self.length ... Field.allCases.count + 1).contains(marks.count), marks[0] == UInt8(ascii: "1") else { return nil }
-        // A pick added since the first release is written only once it, or one after it, is off its first option.
-        if marks.count > Self.length, marks.last == UInt8(ascii: "0") { return nil }
+        let first = UInt8(ascii: "0")
+        guard (Self.least ... Field.allCases.count + 1).contains(marks.count), marks[0] == UInt8(ascii: "1") else { return nil }
+        guard marks.count == Self.least || marks.last != first else { return nil }
         var picks: [Int] = []
-        for (at, mark) in marks.dropFirst().enumerated() {
-            guard let n = Self.digits.firstIndex(of: mark), n < art.options[at] else { return nil }
+        for at in Field.allCases.indices {
+            guard let n = Self.digits.firstIndex(of: at + 1 < marks.count ? marks[at + 1] : first), n < art.options[at] else { return nil }
             picks.append(n)
         }
-        picks += [Int](repeating: 0, count: Field.allCases.count - picks.count)
         self.art = art
         self.picks = picks
     }
 
-    /// How long a look was when the first characters were saved. None is shorter.
-    private static let length = 39
+    /// The person as they are saved: one way to write each.
+    var look: String {
+        var marks = [UInt8(ascii: "1")] + picks.map { Self.digits[$0] }
+        while marks.count > Self.least, marks.last == UInt8(ascii: "0") { marks.removeLast() }
+        return String(decoding: marks, as: UTF8.self)
+    }
+
     private static let digits = Array("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".utf8)
 
     /// The same person with one thing changed for one picture: a frown, closed eyes for a blink.
@@ -93,25 +101,26 @@ struct Figure {
         /// Hair: what is worn on the head may hide it or cut it off.
         var hair = false
         /// Nothing of it above this row of the drawing: a nose starts under the bridge of a pair of glasses.
-        var from: Int?
+        var from = Int.min
     }
+
+    /// Where a mouth can be: the rows it moves down from where it is drawn, in the big picture and in the room's,
+    /// whose rows are twice as tall. When it goes up the nose goes with it, so the two never meet.
+    private static let mouthAt = [[0, 0], [-1, 0], [1, 1], [2, 1]]
+    /// What goes where the mouth goes: a mole by the lip and dimples, and a lip piercing.
+    private static let marksByTheMouth: Set = [3, 8]
+    private static let lipPiercing = 4
+    /// What goes where the nose goes: the stud and the septum ring.
+    private static let nosePiercings: Set = [1, 2]
+    /// The beards with hair on the lip. It stays between the nose and the mouth.
+    private static let moustaches: Set = [1, 2, 3, 6, 7, 9]
+    /// The row of the big drawing where a pair of glasses crosses the nose.
+    private static let bridge = 16
 
     /// How far down the drawing starts for a short, medium and tall person.
     private static let tops = [8, 6, 4]
     private static let roomTops = [4, 3, 2]
     private static let wheelchair = 1
-    /// The rows a mouth moves down from where it is drawn, in the big picture and in the room's. When it goes
-    /// up the nose goes with it, so the two never meet.
-    private static let mouthAt = [[0, 0], [-1, 0], [1, 1], [2, 1]]
-    /// What goes where the mouth goes: a mole by the lip and dimples, and a lip piercing.
-    private static let marksByTheMouth: Set = [3, 8]
-    private static let lipPiercing = 4
-    /// The stud and the septum ring.
-    private static let inTheNose: Set = [1, 2]
-    /// The beards with hair on the lip. It stays between the nose and the mouth.
-    private static let moustaches: Set = [1, 2, 3, 6, 7, 9]
-    /// The row of the big drawing where a pair of glasses crosses the nose.
-    private static let bridge = 16
     /// Stands for ink in a thin line on the face, until the colors are filled in. No role uses it.
     private static let line: UInt8 = 1
     /// The same on a beard, which can be as dark as ink itself.
@@ -131,11 +140,10 @@ struct Figure {
         let tuck = hat.tuck ? 1 : 0
         // On the room's grid a pair of glasses is a ring round one cell, so the eye has to be that cell.
         let gap = room && self[.glasses] > 0 ? 0 : self[.eyeGap]
-        let hair = self[.hair]
-        let move = self[.move]
         let mouth = Self.mouthAt[self[.mouthAt]][room ? 1 : 0]
         let nose = min(0, mouth)
-        let piercing = self[.piercing]
+        let hair = self[.hair]
+        let move = self[.move]
         var layers: [Layer] = []
 
         if seated { layers.append(Layer(key: "chair.back")) }
@@ -162,7 +170,7 @@ struct Figure {
         layers.append(Layer(key: "cheeks.\(self[.cheeks]).\(tuck)", face: true, feature: true))
         layers.append(Layer(key: "beard.\(self[.beard]).hang"))
         layers.append(Layer(key: "beard.\(self[.beard]).on", dy: Self.moustaches.contains(self[.beard]) ? nose : 0, face: true))
-        layers.append(Layer(key: "nose.\(self[.nose])", dy: nose, feature: true, from: !room && self[.glasses] > 0 ? Self.bridge + 1 : nil))
+        layers.append(Layer(key: "nose.\(self[.nose])", dy: nose, feature: true, from: !room && self[.glasses] > 0 ? Self.bridge + 1 : .min))
         layers.append(Layer(key: "mouth.\(self[.mouth])", dy: mouth, feature: true, line: true))
         // The eyes that are only a line: Happy and Line.
         layers.append(Layer(key: "eyes.\(self[.eyes]).\(gap)", feature: true, line: [5, 6].contains(self[.eyes])))
@@ -177,7 +185,8 @@ struct Figure {
             layers.append(Layer(key: "earrings.\(self[.earrings])", feature: true))
             layers.append(Layer(key: "aid.\(self[.aid])", feature: true))
         }
-        layers.append(Layer(key: "piercing.\(piercing)", dy: piercing == Self.lipPiercing ? mouth : Self.inTheNose.contains(piercing) ? nose : 0, feature: true))
+        let ring = self[.piercing]
+        layers.append(Layer(key: "piercing.\(ring)", dy: ring == Self.lipPiercing ? mouth : Self.nosePiercings.contains(ring) ? nose : 0, feature: true))
         if seated { layers.append(Layer(key: "chair.front")) }
         if move == 2 || move == 3 { layers.append(Layer(key: "cane.\(move - 2).\(build).\(height)", dy: -up)) }
         return layers
@@ -193,7 +202,7 @@ struct Figure {
         let cut = hat.cut.map { room ? $0 / 2 : $0 }
         let ink = art.role("ink")
         let erase = art.role("erase")
-        let bearded = art.role("beard")
+        let beard = art.role("beard")
         let face = Set(["face", "blush", "freckle", "mole", "scar", "birthmark", "patch", "shade", "stubble", "beard"].map(art.role))
         var roles = [UInt8](repeating: Self.empty, count: w * h)
         var small = [Bool](repeating: false, count: w * h)
@@ -206,8 +215,7 @@ struct Figure {
                 let own = sprite.y + r
                 if layer.hair, let cut, own < cut { continue }
                 let y = own + top + layer.dy
-                guard (0 ..< h).contains(y) else { continue }
-                if let from = layer.from, y - top < from { continue }
+                guard (0 ..< h).contains(y), y - top >= layer.from else { continue }
                 for (c, role) in row.enumerated() {
                     let x = sprite.x + c
                     guard role != UInt8(ascii: "."), (0 ..< w).contains(x) else { continue }
@@ -219,7 +227,7 @@ struct Figure {
                         // Hair pressed down by a hat gets a line along the top, where it comes out from under it.
                         roles[i] = ink
                     } else {
-                        roles[i] = layer.line && role == ink ? (roles[i] == bearded ? Self.lineOnBeard : Self.line) : role
+                        roles[i] = layer.line && role == ink ? (roles[i] == beard ? Self.lineOnBeard : Self.line) : role
                     }
                     small[i] = layer.feature
                 }
@@ -305,7 +313,7 @@ struct Figure {
 
         var palette: [UInt8: UInt32] = [:]
         for (name, color) in named { palette[art.role(name)] = color }
-        // Skin deeper than this gets light lines.
+        // Anything deeper than this gets light lines.
         func line(on color: UInt32) -> UInt32 { Paint.light(color) < 0.25 ? Paint.mix(color, 0xFFC9B8, 0.5) : ink }
         palette[Self.line] = line(on: skin)
         palette[Self.lineOnBeard] = line(on: beard)
