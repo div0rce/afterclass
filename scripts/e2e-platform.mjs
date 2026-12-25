@@ -711,25 +711,131 @@ try {
   });
   check('the room is the whole screen, over the bar and the tabs', covers.fills && covers.own, JSON.stringify(covers));
   await shots(page, 'room');
-  // From the tray: the piece is carried, the tiles it fits on light up, a tap sets it down.
+  // The pieces are one row over the room. A piece chosen from it lands in the room at once, picked.
+  const mine = (await room()).items;
+  const named = (id) => mine.find((i) => i.id === id).name;
+  const at = async (id) => (await room()).standing?.find((s) => s.itemId === id);
+  const piece = (target, name) => target.getByRole('button', { name, exact: true });
+  const keysOf = async (name) => (await page.locator(`nav.rm-dock[aria-label="${name}"] .rm-dock-key`).allInnerTexts()).map((t) => t.trim()).join(', ');
+  const key = (name, label) => page.locator(`nav.rm-dock[aria-label="${name}"] .rm-dock-key`, { hasText: label });
+  const camera = () => page.locator('.rm-world').evaluate((el) => el.style.transform);
+  // The room fits itself to the window a frame after the window changes size, so a reading taken right
+  // after the pictures can still be the last size's: read it once it says the same two frames running.
+  const settledCamera = async () => {
+    let was = '';
+    for (let i = 0; i < 50; i += 1) {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))));
+      const now = await camera();
+      if (now === was) return now;
+      was = now;
+    }
+    return was;
+  };
+  const drag = async (name, dx, dy) => {
+    const box = await piece(page, name).boundingBox();
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+    await page.mouse.up();
+  };
+  const FERN = named('fur_fern');
+  const DESK = named('fur_dorm_desk');
+  const BOARD = named('wal_whiteboard');
   await dock(page, 'Pieces').click();
-  await page.locator('.rm-tray .rm-slot').first().click();
-  await page.locator('.rm-tile--lit').first().waitFor();
-  await shots(page, 'room-carrying');
-  await page.getByRole('button', { name: 'Put it here: floor, column 4, row 3' }).click();
-  check('a piece from the tray is set down where it was tapped', (await until(standing, (n) => n === 5)) === 5);
-  const set = (await room()).standing.find((s) => s.surface === 'floor' && s.x === 3 && s.y === 2);
-  check('on the tile that was tapped', Boolean(set), JSON.stringify((await room()).standing));
-  // A tap on a piece says where it came from, and puts it away.
-  await page.locator('.rm-card').waitFor();
-  check('a piece says the day it was got and how', /\d{4} · Came with the room/.test(await text(page.locator('.rm-card'))), await text(page.locator('.rm-card')));
-  await page.getByRole('button', { name: 'Put away' }).click();
+  await page.locator('.rm-strip').waitFor();
+  const strip = await page.locator('.rm-strip').evaluate((el) => el.getBoundingClientRect().height / window.innerHeight);
+  check('the pieces are one row, with the room in view over it', strip < 0.2 && (await text(page.locator('.rm-line'))) === 'Pick a piece.', `${Math.round(strip * 100)}% of the screen`);
+  await shots(page, 'room-pieces');
+  await page.getByRole('button', { name: `Place ${FERN}` }).click();
+  const landed = await until(() => at('fur_fern'), Boolean);
+  check('a piece chosen lands in the room at once, by the middle of the floor', landed?.surface === 'floor' && landed.x === 3.5 && landed.y === 2 && landed.turn === 0, JSON.stringify(landed));
+  await key(FERN, 'Lock').waitFor();
+  check('it lands picked: lit on the floor, with its own keys', (await piece(page, FERN).getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-foot').count()) === 1 && (await keysOf(FERN)) === 'Turn, Put away, Lock', await keysOf(FERN));
+  check('a piece says the day it was got and how', /\d{4} · Came with the room/.test(await text(page.locator('.rm-line'))), await text(page.locator('.rm-line')));
+  await shots(page, 'room-piece-picked');
+  // Pressed and dragged, it slides by quarters of a tile and the room under it stays where it is.
+  // A tile toward the front right is 16 art cells across and 8 down.
+  const parked = await settledCamera();
+  const scale = Number(/scale\(([\d.]+)\)/.exec(parked)?.[1] ?? 1);
+  await drag(FERN, 16 * scale, 8 * scale);
+  const slid = await until(() => at('fur_fern'), (s) => s?.x === 4.5);
+  check('a picked piece slides under a finger, and the room does not move', slid?.x === 4.5 && slid.y === 2 && (await camera()) === parked, `${JSON.stringify(slid)} ${await camera()}`);
+  check('and stays picked', (await piece(page, FERN).getAttribute('aria-pressed')) === 'true');
+  await page.getByRole('button', { name: 'Slide down and left' }).click();
+  check('a step key moves it a quarter of a tile', (await until(() => at('fur_fern'), (s) => s?.y === 2.25))?.y === 2.25);
+  await key(FERN, 'Turn').click();
+  check('Turn faces it the next way', (await until(() => at('fur_fern'), (s) => s?.turn === 1))?.turn === 1);
+  await key(FERN, 'Lock').click();
+  check('Lock sets it down: nothing is picked and the room keys are back', (await piece(page, FERN).getAttribute('aria-pressed')) === 'false' && (await dock(page, 'Pieces').count()) === 1 && (await page.locator('.rm-foot').count()) === 0);
+  // A locked piece is not dragged: the same press moves the room.
+  await drag(FERN, 40, 24);
+  await sleep(300);
+  const after = await at('fur_fern');
+  check('a locked piece stays put under a drag, and the room moves instead', after.x === 4.5 && after.y === 2.25 && (await camera()) !== parked && (await piece(page, FERN).getAttribute('aria-pressed')) === 'false', `${JSON.stringify(after)} ${await camera()}`);
+  await piece(page, FERN).click();
+  check('a tap picks it up again', (await piece(page, FERN).getAttribute('aria-pressed')) === 'true' && (await keysOf(FERN)) === 'Turn, Put away, Lock');
+  await page.getByRole('button', { name: 'Empty tile, column 1, row 5' }).click();
+  check('a tap on the floor locks it and opens nothing', (await piece(page, FERN).getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-strip').count()) === 0);
+  // A second finger on a piece that is being slid is not a slide of its own, and the first one's still counts.
+  await piece(page, FERN).click();
+  const held = await piece(page, FERN).boundingBox();
+  const grip = { x: held.x + held.width / 2, y: held.y + held.height / 2 };
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 16 * scale, grip.y + 8 * scale, { steps: 6 });
+  await piece(page, FERN).evaluate((el) => {
+    for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 77, pointerType: 'touch' }));
+  });
+  await page.mouse.up();
+  check('a second finger does not take a slide away from the first', (await until(() => at('fur_fern'), (s) => s?.x === 5.5))?.x === 5.5, JSON.stringify(await at('fur_fern')));
+  // Lock pressed by another finger while the piece is still held: it is set down where it was, and the next slide works.
+  await page.mouse.move(grip.x + 16 * scale, grip.y + 8 * scale);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 8 * scale, grip.y + 4 * scale, { steps: 4 });
+  await key(FERN, 'Lock').evaluate((el) => el.click());
+  await page.mouse.up(); // a mouse let go over the piece is also a tap on it, a finger that has slid is not
+  if ((await piece(page, FERN).getAttribute('aria-pressed')) !== 'true') await piece(page, FERN).click();
+  await drag(FERN, -16 * scale, -8 * scale);
+  check('a piece locked while a finger is on it can be slid again', (await until(() => at('fur_fern'), (s) => s?.x === 4.5))?.x === 4.5, JSON.stringify(await at('fur_fern')));
+  // The answer to Put away is held back: the piece is still on the page, and a slide now must not bring it back.
+  await page.route('**/api/v1/room/placements/fur_fern', async (route) => {
+    if (route.request().method() === 'DELETE') await sleep(700);
+    await route.continue();
+  });
+  await key(FERN, 'Put away').click();
+  await piece(page, FERN).click();
+  await piece(page, FERN).press('ArrowUp');
   check('a piece is put away without being lost', (await until(standing, (n) => n === 4)) === 4);
-  // From a tile: tap where it should go, then pick it.
-  await page.getByRole('button', { name: 'Empty tile, column 7, row 4' }).click();
+  await sleep(500);
+  check('and a slide made while it was on its way out does not bring it back', (await standing()) === 4 && (await piece(page, FERN).count()) === 0);
+  await page.unroute('**/api/v1/room/placements/fur_fern');
+  // From a tile: tap where it should go, then pick it. The rightmost column takes a piece two tiles
+  // long, held against the wall.
+  await piece(page, DESK).click();
+  await key(DESK, 'Put away').click();
+  await until(standing, (n) => n === 3);
+  await page.getByRole('button', { name: 'Empty tile, column 8, row 4' }).click();
   await page.locator('.rm-tile[data-aimed]').waitFor();
-  await page.locator('.rm-tray .rm-slot').first().click();
-  check('a tile tapped first takes the piece picked for it', (await until(async () => (await room()).standing?.some((s) => s.surface === 'floor' && s.x === 6 && s.y === 3), Boolean)) === true);
+  await page.getByRole('button', { name: `Place ${DESK}` }).click();
+  const edge = await until(() => at('fur_dorm_desk'), Boolean);
+  check('a tile tapped first takes the piece picked for it, the rightmost column too', edge?.x === 6 && edge.y === 3, JSON.stringify(edge));
+  await key(DESK, 'Lock').click();
+  await page.getByRole('button', { name: 'Empty tile, column 4, row 5' }).click();
+  await page.getByRole('button', { name: `Place ${FERN}` }).click();
+  check('the next piece lands with its middle on the tile tapped', (await until(() => at('fur_fern'), Boolean))?.y === 4);
+  await key(FERN, 'Lock').click();
+  // A wall piece hangs on a hook: Move lights the free ones.
+  await piece(page, BOARD).click();
+  check('a wall piece has Move where furniture has Turn', (await keysOf(BOARD)) === 'Move, Put away, Lock', await keysOf(BOARD));
+  await key(BOARD, 'Move').click();
+  await page.locator('.rm-tile--lit').first().waitFor();
+  check('its free hooks light up', (await text(page.locator('.rm-line'))) === 'Tap a lit spot.');
+  await shots(page, 'room-carrying');
+  await page.locator('.rm-tile--lit').first().click();
+  const hung = await until(() => at('wal_whiteboard'), (s) => s && !(s.x === 3 && s.y === 1));
+  check('and a tap hangs it there', hung?.surface === 'wall' && !(hung.x === 3 && hung.y === 1), JSON.stringify(hung));
+  await key(BOARD, 'Lock').click();
 
   await go(staff, `${WEB}/friends`);
   await staff.locator(`a[href="/room/${me}"]`).click(); // the door on the friends list
@@ -790,7 +896,7 @@ try {
   check('the eye key turns the loft see-through', (await under.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-loft[data-see]').count()) === 1);
   const bed = page.getByRole('button', { name: BED, exact: true });
   await bed.click(); // a real tap, through the deck
-  check('and what is under it can be picked', (await bed.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-card').count()) === 1);
+  check('and what is under it can be picked', (await bed.getAttribute('aria-pressed')) === 'true' && (await page.locator(`nav.rm-dock[aria-label="${BED}"]`).count()) === 1);
   await shots(page, 'room-under-loft');
   await bed.click();
   await under.click();

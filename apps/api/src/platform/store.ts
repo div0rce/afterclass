@@ -5,7 +5,7 @@
 // Postgres. A product with no configured price is not shown for sale and cannot be bought.
 import type { FastifyPluginAsync } from 'fastify';
 import { platformOrigin } from '@quad/config';
-import { platform as contracts, type art } from '@quad/core';
+import { art, platform as contracts } from '@quad/core';
 import type { ItemRow, PurchaseGrant, PurchaseRow } from '@quad/db';
 import { DROPS } from './catalog.js';
 import type { Platform } from './platform.js';
@@ -45,7 +45,7 @@ export function grantFor(rewards: RewardsConfig, row: Pick<PurchaseRow, 'product
 }
 
 const storeItem = (i: ItemRow): contracts.StoreItem => ({
-  id: i.id, name: i.name, rarity: i.rarity, art: i.art as art.ItemArt, ...(i.description ? { description: i.description } : {}),
+  id: i.id, name: i.name, rarity: i.rarity, art: art.oneSide(i.art as art.ItemArt), ...(i.description ? { description: i.description } : {}),
 });
 
 /** The store's reads, kept per platform so the Stripe price cache is shared by the route and the homepage offer. */

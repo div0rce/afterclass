@@ -4,8 +4,9 @@
 //
 // The room is drawn corner-on (2.5D): a floor of tiles 8 across and 5 deep seen as a diamond, and two
 // walls 3 tiles high meeting at the back. A piece on the floor takes the tiles of its footprint,
-// across and deep; a piece on the long wall takes its whole rectangle, in tiles of 16 art cells.
-import type { ItemArt, ItemKind, PatternArt } from '../art/index.js';
+// across and deep, and stands on quarters of a tile, facing one of four ways; a piece on the long wall
+// takes its whole rectangle, in tiles of 16 art cells.
+import type { ItemArt, ItemKind, PatternArt, PixelArt, PixelView } from '../art/index.js';
 import type { PlayerCard } from '../platform/index.js';
 
 /** Art cells to a tile. */
@@ -17,6 +18,24 @@ export const FLOOR_ROWS = 5;
 export const NOOK_ROWS = 2;
 /** Pins the corkboard holds. */
 export const BOARD_SLOTS = 6;
+/**
+ * Steps to a tile, for a piece on the floor or the loft: it stands on quarters of a tile. A quarter is
+ * four art cells, so a step lands on whole cells of the drawing; halves are there, so a piece can be
+ * centered between two tiles or under something an odd number of tiles wide; and a piece two tiles
+ * long turns about its own middle onto the same steps.
+ */
+export const STEPS = 4;
+export const STEP = 1 / STEPS;
+
+/**
+ * Which way a piece of furniture faces: quarter turns from how it is drawn in the shop, counter-clockwise
+ * seen from above, so the first turn brings its front round to the room's other open side.
+ */
+export type Turn = 0 | 1 | 2 | 3;
+export const TURNS: readonly Turn[] = [0, 1, 2, 3];
+export const isTurn = (value: unknown): value is Turn => value === 0 || value === 1 || value === 2 || value === 3;
+/** The way a piece faces after `by` more quarter turns. */
+export const nextTurn = (turn: Turn, by = 1): Turn => ((((turn + by) % 4) + 4) % 4) as Turn;
 
 /** Where a piece can be: the floor, the long wall, the loft (a deck along the short wall, over the floor) or a slot of the corkboard. */
 export type Surface = 'floor' | 'wall' | 'loft' | 'board';
@@ -61,10 +80,23 @@ export function gridOf(surface: Surface, layout: Layout): { readonly w: number; 
   return { w: BOARD_SLOTS, h: 1 };
 }
 
-/** The tiles a piece takes: furniture by the footprint its drawing names, a wall piece by its drawing's size. */
-export function footprint(art: ItemArt): { readonly w: number; readonly h: number } {
+/** Whether a piece can be turned: furniture whose drawing carries its other three sides. */
+export function canTurn(art: ItemArt): boolean {
+  return art.type === 'pixels' && art.foot !== undefined && art.turns !== undefined;
+}
+
+/** A piece's drawing facing `turn`: the one it is sold with, or one of its other three sides. A piece that cannot turn has one. */
+export function viewOf(art: PixelArt, turn: Turn = 0): Pick<PixelView, 'palette' | 'rows'> {
+  return (turn !== 0 && art.turns?.[turn - 1]) || art;
+}
+
+/**
+ * The tiles a piece takes: furniture by the footprint its drawing names, across and deep changing
+ * places on a quarter or three-quarter turn; a wall piece by its drawing's size.
+ */
+export function footprint(art: ItemArt, turn: Turn = 0): { readonly w: number; readonly h: number } {
   if (art.type !== 'pixels') return { w: 1, h: 1 };
-  if (art.foot) return { w: art.foot[0], h: art.foot[1] };
+  if (art.foot) return turn % 2 === 1 && canTurn(art) ? { w: art.foot[1], h: art.foot[0] } : { w: art.foot[0], h: art.foot[1] };
   return { w: Math.max(1, Math.ceil((art.rows[0]?.length ?? 1) / TILE)), h: Math.max(1, Math.ceil(art.rows.length / TILE)) };
 }
 
@@ -75,18 +107,43 @@ export function surfacesFor(kind: ItemKind): readonly Surface[] {
   return [];
 }
 
+/**
+ * Where a piece is: its surface and the back corner of what it takes there, in tiles. On the floor and
+ * the loft `x` and `y` are in quarters of a tile (`STEPS`); on the wall and the corkboard they are whole.
+ */
 export interface Spot {
   readonly surface: Surface;
   readonly x: number;
   readonly y: number;
+  /** Which way a piece of furniture faces. Left out, it faces as it is sold. */
+  readonly turn?: Turn;
 }
 
-/** A piece where it stands: its spot, and its size in tiles. */
+/** A piece where it stands: its spot, which way it faces, and its size in tiles facing that way. */
 export interface Standing extends Spot {
   readonly itemId: string;
+  readonly turn: Turn;
   readonly w: number;
   readonly h: number;
 }
+
+/**
+ * A piece as it would stand facing `turn`: its kind and the tiles it then takes. Null when it cannot
+ * face that way: only furniture drawn from all four sides turns.
+ */
+export function pieceAt(item: { readonly kind: ItemKind; readonly art: ItemArt }, turn: Turn = 0): { readonly kind: ItemKind; readonly w: number; readonly h: number } | null {
+  if (turn !== 0 && (item.kind !== 'furniture' || !canTurn(item.art))) return null;
+  return { kind: item.kind, ...footprint(item.art, turn) };
+}
+
+/** Whether a coordinate is one a piece can stand on there: a quarter of a tile on the floor and the loft, a whole one elsewhere. */
+export function onGrid(surface: Surface, value: number): boolean {
+  if (!Number.isFinite(value)) return false;
+  return Number.isInteger(surface === 'floor' || surface === 'loft' ? value * STEPS : value);
+}
+
+/** The nearest step to a point of the floor, in tiles. */
+export const snap = (value: number): number => Math.round(value * STEPS) / STEPS;
 
 function overlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -107,7 +164,8 @@ export type SpotProblem = 'kind' | 'locked' | 'bounds' | 'taken';
 export function spotProblem(layout: Layout, others: readonly Standing[], piece: { readonly kind: ItemKind; readonly w: number; readonly h: number }, spot: Spot): SpotProblem | null {
   if (!surfacesFor(piece.kind).includes(spot.surface)) return 'kind';
   if (spot.surface === 'loft' && !layout.loft) return 'locked';
-  if (!Number.isInteger(spot.x) || !Number.isInteger(spot.y)) return 'bounds';
+  if (!onGrid(spot.surface, spot.x) || !onGrid(spot.surface, spot.y)) return 'bounds';
+  if (spot.turn !== undefined && (!isTurn(spot.turn) || (spot.turn !== 0 && piece.kind !== 'furniture'))) return 'kind';
   const mine = held(spot.surface, spot, piece);
   const room: Rect = { x: 0, y: 0, ...gridOf(spot.surface, layout) };
   if (mine.x < room.x || mine.y < room.y || mine.x + mine.w > room.w || mine.y + mine.h > room.h) return 'bounds';
@@ -129,6 +187,43 @@ export function firstFree(layout: Layout, others: readonly Standing[], piece: { 
     }
   }
   return null;
+}
+
+/**
+ * Where a piece ends up when it is turned where it stands: about the middle of what it takes, so a
+ * bed turns on the spot instead of swinging round its corner. `size` is what it takes facing the new way.
+ */
+export function turnedSpot(standing: Pick<Standing, 'surface' | 'x' | 'y' | 'w' | 'h'>, turn: Turn, size: { readonly w: number; readonly h: number }): Spot {
+  return { surface: standing.surface, x: snap(standing.x + (standing.w - size.w) / 2), y: snap(standing.y + (standing.h - size.h) / 2), turn };
+}
+
+/**
+ * The spot nearest to `want` where the piece can stand, on the same surface and facing the same way,
+ * no further than `reach` tiles off along either side: `want` itself when it is free. A piece turned
+ * against a wall, or let go a step into another, slides to where it fits instead of being refused.
+ * Null when nothing that near is free.
+ */
+export function nearestFit(layout: Layout, others: readonly Standing[], piece: { readonly kind: ItemKind; readonly w: number; readonly h: number }, want: Spot, reach = 1): Spot | null {
+  if (want.surface !== 'floor' && want.surface !== 'loft') return spotProblem(layout, others, piece, want) === null ? want : null;
+  const grid = gridOf(want.surface, layout);
+  // Inside the room first: a piece dragged past a wall stops at it.
+  const home = { x: Math.min(Math.max(0, grid.w - piece.w), Math.max(0, snap(want.x))), y: Math.min(Math.max(0, grid.h - piece.h), Math.max(0, snap(want.y))) };
+  let best: Spot | null = null;
+  let least = Infinity;
+  const span = Math.round(reach * STEPS);
+  for (let dy = -span; dy <= span; dy++) {
+    for (let dx = -span; dx <= span; dx++) {
+      const x = home.x + dx * STEP;
+      const y = home.y + dy * STEP;
+      const far = (x - want.x) ** 2 + (y - want.y) ** 2;
+      if (far >= least) continue;
+      const spot: Spot = { surface: want.surface, x, y, ...(want.turn !== undefined ? { turn: want.turn } : {}) };
+      if (spotProblem(layout, others, piece, spot) !== null) continue;
+      best = spot;
+      least = far;
+    }
+  }
+  return best;
 }
 
 // ---- The window: the real season and time of day on the campus clock ------------------------------

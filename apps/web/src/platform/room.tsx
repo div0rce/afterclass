@@ -2,13 +2,15 @@
 
 // apps/web — the room (docs/ROOM.md). Art first (docs/DESIGN.md): the room is the whole screen, like a
 // game board. What a player presses floats over it: a plate with whose room it is, a dock of round
-// keys along the bottom, and a sheet that slides up over the floor for the tray, the paint, the door
-// and the loan. Every change is the server's to accept: the page asks, then draws what comes back.
+// keys along the bottom (the room's, or the picked piece's), one row of pieces to choose from, and a
+// sheet that slides up over the floor for the paint, the door and the loan. A piece chosen from the
+// row lands in the room at once, picked: it is slid, nudged, turned and locked where it stands.
+// Every change is the server's to accept: the page asks, then draws what comes back.
 import './room.css';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { room as rules } from '@quad/core';
+import { art, room as rules } from '@quad/core';
 import { api, useApi } from './api';
 import { useOpening, useWayBack } from './motion';
 import { Avatar, ItemArt, Sprite } from './pixels';
@@ -43,8 +45,9 @@ export function trayOf(view: Pick<rules.RoomView, 'items' | 'standing'>): rules.
 }
 
 /** The one line over the room: what to do, or what is picked. */
-export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null, firstVisit: boolean): string {
-  if (carrying) return carrying.kind === 'collectible' ? 'Tap the corkboard.' : 'Tap a lit tile.';
+export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null, firstVisit: boolean, choosing = false): string {
+  if (carrying) return carrying.kind === 'collectible' ? 'Tap the corkboard.' : 'Tap a lit spot.';
+  if (choosing) return 'Pick a piece.';
   if (view.keptOn) return `As it stood on ${day(view.keptOn)}.`;
   if (!view.mine) return view.myStamp ? 'You stamped this room.' : view.myStamp === null ? 'Leave a stamp.' : 'Looking in as staff.';
   if (firstVisit) return 'Place your first piece.';
@@ -52,7 +55,79 @@ export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null
   return trayOf(view).length > 0 ? 'Tap a tile to place something.' : 'Tap anything to see where it came from.';
 }
 
+/**
+ * Where a piece chosen from the row lands: as near as it can stand to the tile that was tapped, its
+ * middle on that tile, or to the middle of the floor when none was. A tile at the edge of the room
+ * takes a piece wider than one tile, which then stands against the wall. Null when the floor has no
+ * room for it.
+ */
+export function landing(view: Pick<rules.RoomView, 'layout' | 'standing'>, item: Pick<rules.RoomItem, 'id' | 'kind' | 'art'>, target: rules.Spot | null): rules.Spot | null {
+  const piece = rules.pieceAt(item);
+  if (!piece || item.kind !== 'furniture') return null;
+  const others = view.standing.filter((s) => s.itemId !== item.id);
+  // The floor first; up on the loft, in a room that has one, only when the floor is full.
+  for (const surface of view.layout.loft ? (['floor', 'loft'] as const) : (['floor'] as const)) {
+    const grid = rules.gridOf(surface, view.layout);
+    const middle = target?.surface === 'floor' ? { x: target.x + 0.5, y: target.y + 0.5 } : { x: grid.w / 2, y: grid.h / 2 };
+    const want: rules.Spot = { surface, x: rules.snap(middle.x - piece.w / 2), y: rules.snap(middle.y - piece.h / 2) };
+    const spot = rules.nearestFit(view.layout, others, piece, want, Math.max(grid.w, grid.h));
+    if (spot) return spot;
+  }
+  return null;
+}
+
 type Act = (run: () => Promise<{ ok: boolean; message: string }>) => Promise<void>;
+
+/** Where a piece is put, and which way it faces there. */
+export type Placed = rules.Spot & { readonly turn: rules.Turn };
+
+/**
+ * A move the page shows before the server has answered it. `settled` is the room as the page had it
+ * when the server took the move: the next reading of the room has the move in it, and the page stops
+ * showing its own. Null while the move is on its way.
+ */
+interface Shift {
+  readonly spot: Placed;
+  readonly settled: rules.RoomResponse | null;
+}
+
+/** A room with its owner's moves made in it: each piece where it was put and facing as it was turned, a piece from the tray standing where it was set down. */
+export function withMoves<T extends Pick<rules.RoomView, 'standing' | 'items'>>(view: T, moves: ReadonlyMap<string, Placed>): T {
+  if (moves.size === 0) return view;
+  const byId = new Map(view.items.map((i) => [i.id, i]));
+  const put = (itemId: string, spot: Placed): rules.Standing | null => {
+    const item = byId.get(itemId);
+    const size = item ? rules.pieceAt(item, spot.turn) : null;
+    return size ? { itemId, surface: spot.surface, x: spot.x, y: spot.y, turn: spot.turn, w: size.w, h: size.h } : null;
+  };
+  const standing = view.standing.map((s) => {
+    const to = moves.get(s.itemId);
+    return (to && put(s.itemId, to)) || s;
+  });
+  for (const [itemId, to] of moves) {
+    const fresh = view.standing.some((s) => s.itemId === itemId) ? null : put(itemId, to);
+    if (fresh) standing.push(fresh);
+  }
+  return { ...view, standing };
+}
+
+
+/** A piece on its way somewhere: a move the server has not been asked for yet. */
+export interface Move {
+  readonly itemId: string;
+  readonly spot: Placed;
+}
+
+/**
+ * The moves still to send, with one more. They are sent in the order they were made, because a piece
+ * may be put where another has just left. Only a run of moves of one piece is cut to its last: a slide
+ * that is still being adjusted is one request, not ten.
+ */
+export function lineUp(waiting: readonly Move[], next: Move): Move[] {
+  const last = waiting.at(-1);
+  return [...(last?.itemId === next.itemId ? waiting.slice(0, -1) : waiting), next];
+}
+
 type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
 
 /** The way out: the room covers the whole screen, so it carries its own. */
@@ -221,10 +296,51 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [shifts, setShifts] = useState<ReadonlyMap<string, Shift>>(() => new Map());
+  const waiting = useRef<Move[]>([]);
+  /** True while a change that is not a move is being made: a piece on its way out of the room is not moved meanwhile. */
+  const acting = useRef(false);
+  const sending = useRef<Promise<void> | null>(null);
+  const latest = useRef<rules.RoomResponse | null>(null);
+  const room = loaded.data ?? null;
+  useEffect(() => {
+    latest.current = room;
+  }, [room]);
+
+  /**
+   * Put a piece somewhere: on the page at once, so a slide, a nudge or a turn is felt under the finger,
+   * and on the server after, one request at a time in the order they were made. The server still
+   * decides: a move it refuses is undone on the page, with those after it, and its reason shown.
+   */
+  const moveTo = (itemId: string, spot: Placed): void => {
+    if (acting.current) return;
+    setNote('');
+    setTouched(true);
+    setShifts((was) => new Map(was).set(itemId, { spot, settled: null }));
+    waiting.current = lineUp(waiting.current, { itemId, spot });
+    sending.current ??= (async () => {
+      let refused = '';
+      for (let next = waiting.current.shift(); next; next = waiting.current.shift()) {
+        const res = await api('PUT', `/api/v1/room/placements/${encodeURIComponent(next.itemId)}`, next.spot);
+        if (res.ok) continue;
+        refused = res.message;
+        waiting.current = [];
+      }
+      sending.current = null;
+      const seen = latest.current;
+      setShifts((was) => (refused || !seen ? new Map() : new Map([...was].filter(([, s]) => s.settled === null || s.settled === seen).map(([id, s]) => [id, { ...s, settled: seen }]))));
+      if (refused) setNote(refused);
+      loaded.reload();
+      void refresh();
+    })();
+  };
 
   const act: Act = async (run) => {
+    acting.current = true;
     setBusy(true);
+    await sending.current; // a move still on its way lands first
     const res = await run();
+    acting.current = false;
     setBusy(false);
     setNote(res.ok ? '' : res.message);
     setTouched(true);
@@ -280,7 +396,9 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
       </Shut>
     );
   } else {
-    const view = keptTerm && keptLoaded.data ? keptLoaded.data : data;
+    const now = keptTerm && keptLoaded.data ? keptLoaded.data : data;
+    // The owner's own moves show before the server has answered them.
+    const view = now === data && data.mine ? withMoves(data, new Map([...shifts].filter(([, s]) => s.settled === null || s.settled === data).map(([id, s]) => [id, s.spot]))) : now;
     const own = view.own;
     const byId = new Map(view.items.map((i) => [i.id, i]));
     const tray = view.mine ? trayOf(view) : [];
@@ -291,6 +409,11 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     const stamp = stampOf ? view.stamps.find((s) => s.by.handle === stampOf) : undefined;
     const firstVisit = view.mine && !touched && tray.length > 0 && view.standing.length <= 4 && view.stamps.length === 0;
     const paint = view.mine ? view.items.filter((i) => i.kind === 'floor' || i.kind === 'wallpaper') : [];
+
+    const standingOf = (itemId: string): rules.Standing | null => view.standing.find((s) => s.itemId === itemId) ?? null;
+    const others = (itemId: string): rules.Standing[] => view.standing.filter((s) => s.itemId !== itemId);
+    /** The picked piece, when its owner can slide it where it stands: furniture on the floor or the loft. */
+    const slider = view.mine && shown && !carried && !sheet ? (view.standing.find((s) => s.itemId === shown.id && (s.surface === 'floor' || s.surface === 'loft')) ?? null) : null;
 
     const reset = (): void => {
       setPicked(null);
@@ -304,19 +427,77 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     const setDown = (item: rules.RoomItem, spot: rules.Spot | { auto: true }): void => {
       reset();
       setPicked(item.id);
-      void act(() => api('PUT', `/api/v1/room/placements/${encodeURIComponent(item.id)}`, spot));
+      if ('auto' in spot) void act(() => api('PUT', `/api/v1/room/placements/${encodeURIComponent(item.id)}`, spot));
+      else moveTo(item.id, { ...spot, turn: 0 });
     };
-    /** A piece chosen in the tray: straight onto the tile that was tapped when it fits there, carried otherwise. */
+    /** One step along the floor for the picked piece, when there is room for it. */
+    const nudge = (itemId: string, dx: number, dy: number): void => {
+      const from = standingOf(itemId);
+      const item = byId.get(itemId);
+      const piece = from && item ? rules.pieceAt(item, from.turn) : null;
+      if (!from || !piece) return;
+      const spot: Placed = { surface: from.surface, x: from.x + dx * rules.STEP, y: from.y + dy * rules.STEP, turn: from.turn };
+      if (rules.spotProblem(view.layout, others(itemId), piece, spot) === null) moveTo(itemId, spot);
+      else setNote('No room that way.');
+    };
+    /** Turn the picked piece where it stands: a quarter turn, or on round to the next way it fits there. */
+    const turn = (itemId: string): void => {
+      const from = standingOf(itemId);
+      const item = byId.get(itemId);
+      if (!from || !item) return;
+      for (const by of [1, 2, 3]) {
+        const to = rules.nextTurn(from.turn, by);
+        const piece = rules.pieceAt(item, to);
+        const fit = piece ? rules.nearestFit(view.layout, others(itemId), piece, rules.turnedSpot(from, to, piece)) : null;
+        if (!fit) continue;
+        moveTo(itemId, { ...fit, turn: to });
+        if (by > 1) setNote('No room for it sideways here.');
+        return;
+      }
+      setNote('No room to turn it here.');
+    };
+    /** Up onto the loft, or back down to the floor: as near as the piece fits to where it stood. */
+    const lift = (itemId: string): void => {
+      const from = standingOf(itemId);
+      const item = byId.get(itemId);
+      const piece = from && item ? rules.pieceAt(item, from.turn) : null;
+      if (!from || !piece) return;
+      const to = from.surface === 'loft' ? 'floor' : 'loft';
+      const grid = rules.gridOf(to, view.layout);
+      const fit = rules.nearestFit(view.layout, others(itemId), piece, { surface: to, x: from.x, y: from.y }, Math.max(grid.w, grid.h));
+      if (fit) moveTo(itemId, { ...fit, turn: from.turn });
+      else setNote(to === 'loft' ? 'No room up there.' : 'No room down there.');
+    };
+    /**
+     * A piece chosen from the row. Furniture lands in the room at once, picked, by the tile that was
+     * tapped: from there it is slid under a thumb, turned and locked. A wall piece hangs on one of a
+     * few hooks, which light up to be tapped, and a pin goes to the corkboard.
+     */
     const choose = (item: rules.RoomItem): void => {
-      const others = view.standing.filter((s) => s.itemId !== item.id);
       if (item.kind === 'collectible') return setDown(item, { auto: true });
-      if (target && rules.spotProblem(view.layout, others, { kind: item.kind, w: item.w, h: item.h }, target) === null) return setDown(item, target);
+      if (item.kind === 'furniture') {
+        const fit = landing(view, item, target);
+        if (fit) return setDown(item, fit);
+        reset();
+        return setNote('No room for it. Put a piece away first.');
+      }
       reset();
       setPicked(item.id);
       setCarrying(item.id);
     };
 
-    const line = note ? <span className="rm-bad">{note}</span> : stamp ? `@${stamp.by.handle} · ${day(stamp.day)}` : shown && !carried ? shown.name : promptLine(view, carried, firstVisit);
+    const line = note ? (
+      <span className="rm-bad">{note}</span>
+    ) : stamp ? (
+      `@${stamp.by.handle} · ${day(stamp.day)}`
+    ) : shown && !carried ? (
+      <>
+        {shown.name}
+        {view.mine ? <span className="rm-small rm-when">{historyLine(shown)}</span> : null}
+      </>
+    ) : (
+      promptLine(view, carried, firstVisit, sheet === 'pieces')
+    );
 
     body = (
       <>
@@ -335,8 +516,22 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           {...(view.mine && carried ? { onSpot: (spot: rules.Spot) => setDown(carried, spot) } : {})}
           {...(view.mine
             ? {
+                onMove: (itemId: string, spot: rules.Spot) => {
+                  const from = standingOf(itemId);
+                  if (from) moveTo(itemId, { ...spot, turn: from.turn });
+                },
+                onNudge: nudge,
+                onTurn: turn,
+              }
+            : {})}
+          {...(view.mine
+            ? {
                 onTile: (spot: rules.Spot) => {
+                  // With a piece picked, a tap on the floor locks it where it stands. Otherwise the
+                  // tile is where the next piece chosen will land.
+                  const locking = shown !== null && sheet === null;
                   reset();
+                  if (locking) return;
                   setTarget(spot);
                   setSheet('pieces');
                 },
@@ -413,41 +608,78 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
             {line}
           </p>
 
-          {shown && !carried && !sheet ? (
-            <div className="rm-card">
-              <span className="rm-card-art">
-                <ItemArt art={shown.art} />
-              </span>
-              {view.mine ? <p className="rm-small">{historyLine(shown)}</p> : null}
-              {view.mine && standing.has(shown.id) ? (
-                <span className="rm-card-keys">
-                  {shown.kind === 'collectible' ? null : (
-                    <button
-                      type="button"
-                      className="rm-key"
-                      disabled={busy}
-                      onClick={() => {
-                        setSheet(null);
-                        setCarrying(shown.id);
-                      }}
-                    >
-                      Move
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="rm-key rm-key--quiet"
-                    disabled={busy}
-                    onClick={() => {
-                      reset();
-                      void act(() => api('DELETE', `/api/v1/room/placements/${encodeURIComponent(shown.id)}`));
-                    }}
-                  >
-                    Put away
-                  </button>
-                </span>
-              ) : null}
+          {slider ? (
+            <div className="rm-nudge" role="group" aria-label="Slide it a step">
+              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, -1, 0)} aria-label="Slide up and left">
+                <Sprite name="corner" size={16} />
+              </button>
+              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, 0, -1)} aria-label="Slide up and right">
+                <Sprite name="corner" size={16} className="rm-nudge-ne" />
+              </button>
+              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, 0, 1)} aria-label="Slide down and left">
+                <Sprite name="corner" size={16} className="rm-nudge-sw" />
+              </button>
+              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, 1, 0)} aria-label="Slide down and right">
+                <Sprite name="corner" size={16} className="rm-nudge-se" />
+              </button>
             </div>
+          ) : null}
+
+          {shown && !carried && !sheet && view.mine && standing.has(shown.id) ? (
+            <nav className="rm-dock" aria-label={shown.name}>
+              {slider && rules.pieceAt(shown, 1) ? (
+                <button type="button" className="rm-dock-key" disabled={busy} onClick={() => turn(shown.id)}>
+                  <span className="rm-round">
+                    <Sprite name="redo" size={24} />
+                  </span>
+                  Turn
+                </button>
+              ) : null}
+              {slider && view.layout.loft ? (
+                <button type="button" className="rm-dock-key" disabled={busy} onClick={() => lift(shown.id)}>
+                  <span className="rm-round">
+                    <Sprite name="corner" size={24} className={slider.surface === 'loft' ? 'rm-nudge-sw' : 'rm-nudge-ne'} />
+                  </span>
+                  {slider.surface === 'loft' ? 'Floor' : 'Loft'}
+                </button>
+              ) : null}
+              {!slider && shown.kind === 'wall' ? (
+                <button
+                  type="button"
+                  className="rm-dock-key"
+                  disabled={busy}
+                  onClick={() => {
+                    setSheet(null);
+                    setCarrying(shown.id);
+                  }}
+                >
+                  <span className="rm-round">
+                    <Sprite name="corner" size={24} />
+                  </span>
+                  Move
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="rm-dock-key"
+                disabled={busy}
+                onClick={() => {
+                  reset();
+                  void act(() => api('DELETE', `/api/v1/room/placements/${encodeURIComponent(shown.id)}`));
+                }}
+              >
+                <span className="rm-round">
+                  <Sprite name="chest" size={24} />
+                </span>
+                Put away
+              </button>
+              <button type="button" className="rm-dock-key" onClick={reset}>
+                <span className="rm-round rm-round--go">
+                  <Sprite name="lock" size={24} />
+                </span>
+                Lock
+              </button>
+            </nav>
           ) : null}
 
           {stamp && !sheet ? (
@@ -477,9 +709,16 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           ) : null}
 
           {carried ? (
-            <button type="button" className="rm-key rm-key--quiet" onClick={reset}>
-              Never mind
-            </button>
+            <div className="rm-card">
+              <span className="rm-card-art">
+                <ItemArt art={art.oneSide(carried.art)} />
+              </span>
+              <span className="rm-card-keys">
+                <button type="button" className="rm-key rm-key--quiet" onClick={reset}>
+                  Never mind
+                </button>
+              </span>
+            </div>
           ) : null}
 
           {!view.mine && !view.keptOn && view.myStamp === null && !stamp && !sheet ? (
@@ -523,49 +762,51 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           ) : null}
 
           {sheet === 'pieces' && view.mine ? (
-            <Sheet title="Pieces" onClose={reset}>
-              {tray.length > 0 ? (
-                <ul className="rm-tray" aria-label="Not in the room yet">
-                  {tray.map((item) => (
-                    <li key={item.id}>
-                      <button type="button" className="rm-slot" aria-label={`Place ${item.name}`} disabled={busy} onClick={() => choose(item)}>
-                        <ItemArt art={item.art} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="rm-small">Everything you own is out. The shop has more.</p>
-              )}
-              <div className="rm-row">
-                <Link className="rm-key rm-key--quiet" href="/shop">
-                  Shop
-                </Link>
-                {asking ? (
-                  <span className="rm-ask" role="alertdialog" aria-label="Clear the room?">
-                    <span className="rm-small">Everything goes back to your locker.</span>
-                    <button
-                      type="button"
-                      className="rm-key rm-key--bad"
-                      disabled={busy}
-                      onClick={() => {
-                        reset();
-                        void act(() => api('POST', '/api/v1/room/clear', {}));
-                      }}
-                    >
-                      Clear it
-                    </button>
-                    <button type="button" className="rm-key rm-key--quiet" onClick={() => setAsking(false)}>
-                      Keep it
-                    </button>
-                  </span>
-                ) : view.standing.length > 0 ? (
-                  <button type="button" className="rm-key rm-key--quiet" onClick={() => setAsking(true)}>
-                    Clear room
+            <section className="rm-strip" aria-label="Pieces">
+              {asking ? (
+                <span className="rm-ask" role="alertdialog" aria-label="Clear the room?">
+                  <span className="rm-small">Everything goes back to your pieces.</span>
+                  <button
+                    type="button"
+                    className="rm-key rm-key--bad"
+                    disabled={busy}
+                    onClick={() => {
+                      reset();
+                      void act(() => api('POST', '/api/v1/room/clear', {}));
+                    }}
+                  >
+                    Clear it
                   </button>
+                  <button type="button" className="rm-key rm-key--quiet" onClick={() => setAsking(false)}>
+                    Keep it
+                  </button>
+                </span>
+              ) : null}
+              <button type="button" className="rm-round rm-round--small" onClick={reset} aria-label="Close">
+                <Sprite name="cross" size={16} />
+              </button>
+              <ul className="rm-tray" aria-label="Not in the room yet">
+                {tray.map((item) => (
+                  <li key={item.id}>
+                    <button type="button" className="rm-slot" aria-label={`Place ${item.name}`} disabled={busy} onClick={() => choose(item)}>
+                      <ItemArt art={item.art} />
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <Link className="rm-slot rm-slot--key" href="/shop" aria-label="Shop">
+                    <Sprite name="ticket" size={24} />
+                  </Link>
+                </li>
+                {view.standing.length > 0 ? (
+                  <li>
+                    <button type="button" className="rm-slot rm-slot--key" aria-label="Clear the room" aria-expanded={asking} disabled={busy} onClick={() => setAsking(!asking)}>
+                      <Sprite name="eraser" size={24} />
+                    </button>
+                  </li>
                 ) : null}
-              </div>
-            </Sheet>
+              </ul>
+            </section>
           ) : null}
 
           {sheet === 'paint' && own ? (

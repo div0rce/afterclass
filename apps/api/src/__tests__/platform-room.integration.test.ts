@@ -2,7 +2,7 @@
 // and moving on the grid, who may come in, stamps and the who-visited list, a loan paid from play,
 // and that a room never crosses a block or a campus.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { room, type feed } from '@quad/core';
+import { art, room, type feed } from '@quad/core';
 import { ROOM_CATALOG, STARTER } from '../platform/catalog-room.js';
 import { TENANT_ID, befriend, call, give, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
@@ -95,6 +95,7 @@ describe('the room kept at the end of the term', () => {
 
   it('is saved as it stands on May 3, once, and later changes do not touch it', async () => {
     await mine(ana);
+    expect((await put(ana, 'fur_twin_xl', { surface: 'floor', x: 0.25, y: 0, turn: 1 })).status).toBe(200);
     await befriend(world, ana, ben);
     expect((await stamp(ben, 'ana', 'star')).status).toBe(201);
     world.clock.now = Date.parse('2027-05-03T16:00:00.000Z');
@@ -113,6 +114,10 @@ describe('the room kept at the end of the term', () => {
     expect(kept.body.standing.map((s) => `${s.itemId}@${s.surface}:${s.x},${s.y}`).sort()).toEqual(stood);
     expect(kept.body.standing.some((s) => s.itemId === 'fur_fern')).toBe(false);
     for (const piece of kept.body.items) expect(Object.keys(piece).sort(), piece.id).toEqual(['art', 'h', 'id', 'kind', 'name', 'rarity', 'w']);
+    // A kept room is a picture: each piece is stored as the one side it showed, facing as it stood.
+    for (const piece of kept.body.items) expect(piece.art, piece.id).not.toHaveProperty('turns');
+    expect(kept.body.standing.find((s) => s.itemId === 'fur_twin_xl')).toMatchObject({ turn: 1, w: 1, h: 2 });
+    expect(kept.body.items.find((i) => i.id === 'fur_twin_xl')?.art).toEqual(art.oneSide(ROOM_CATALOG.find((i) => i.id === 'fur_twin_xl')!.art as art.ItemArt, 1));
     expect(kept.body.stamps).toEqual([{ stamp: 'star', day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), by: expect.objectContaining({ handle: 'ben' }) }]);
 
     // It is the owner's alone, and a block made since takes that stamp off it.
@@ -318,6 +323,77 @@ describe('placing', () => {
     expect(((await visit(ben, 'ana')).body as room.RoomView).instagram).toBeUndefined();
   });
 
+  it('stands a piece on a quarter of a tile and turns it, and leaves every piece placed before where it was', async () => {
+    const before = (await mine(ana)).body;
+    // What stood before there were steps and turns reads as it did: on whole tiles, facing as it is sold.
+    expect(before.standing.map((s) => [s.itemId, s.x, s.y, s.turn]).sort()).toEqual(STARTER.place.map((s) => [s.itemId, s.x, s.y, 0]).sort());
+    expect(await prisma.roomPlacement.findMany({ where: { userId: ana.userId, OR: [{ subX: { not: 0 } }, { subY: { not: 0 } }, { turn: { not: 0 } }] } })).toEqual([]);
+
+    const placed = await put(ana, 'fur_fern', { surface: 'floor', x: 3.25, y: 2.5 });
+    expect(placed.status, placed.raw).toBe(200);
+    expect(placed.body).toMatchObject({ itemId: 'fur_fern', surface: 'floor', x: 3.25, y: 2.5 });
+    expect(at((await mine(ana)).body, 'fur_fern')).toMatchObject({ x: 3.25, y: 2.5, turn: 0, w: 1, h: 1 });
+    // Stored as the whole tile and the quarters past it, so a row from before reads the same.
+    expect(await prisma.roomPlacement.findFirst({ where: { userId: ana.userId, itemId: 'fur_fern' }, select: { x: true, y: true, subX: true, subY: true, turn: true } })).toEqual({ x: 3, y: 2, subX: 1, subY: 2, turn: 0 });
+
+    // The bed is two tiles by one. Turned a quarter it is one by two, and holds the tiles that takes.
+    expect(at(before, 'fur_twin_xl')).toMatchObject({ w: 2, h: 1 });
+    const turned = await put(ana, 'fur_twin_xl', { surface: 'floor', x: 0.5, y: 0, turn: 1 });
+    expect(turned.status, turned.raw).toBe(200);
+    expect(turned.body).toMatchObject({ x: 0.5, y: 0, turn: 1 });
+    expect(at((await mine(ana)).body, 'fur_twin_xl')).toMatchObject({ x: 0.5, y: 0, turn: 1, w: 1, h: 2 });
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 0.5, y: 1.75 })).status).toBe(409); // the foot of the bed is there now
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1.5, y: 0 })).status).toBe(200); // and beside it is free
+    // A spot that names no turn stands the piece as it is sold.
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 4, y: 4 })).status).toBe(200);
+    expect((await put(ana, 'fur_twin_xl', { surface: 'floor', x: 0, y: 0 })).status).toBe(200);
+    expect(at((await mine(ana)).body, 'fur_twin_xl')).toMatchObject({ x: 0, y: 0, turn: 0, w: 2, h: 1 });
+    expect(await counter('placed')).toBe(1); // sliding and turning are not placements
+  });
+
+  it('refuses a spot between steps, a turn that is not one, a wall piece off its tile or turned, and a piece a quarter into another or the wall', async () => {
+    await mine(ana);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3.1, y: 2 })).status).toBe(422);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3, y: 2, turn: 4 })).status).toBe(422);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3, y: 2, turn: '1' })).status).toBe(422);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3, y: 2, turn: 1.5 })).status).toBe(422);
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 0.5, y: 0 })).status).toBe(422); // the wall is whole tiles
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 0, y: 0, turn: 1 })).status).toBe(422); // and nothing on it turns
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1.75, y: 0.75 })).status).toBe(409); // a quarter of it on the bed
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 7.25, y: 0 })).status).toBe(422); // a quarter through the wall
+    expect((await put(ana, 'fur_twin_xl', { surface: 'floor', x: 0, y: 4, turn: 1 })).status).toBe(422); // turned, it would run out of the room
+    expect((await put(ana, 'fur_twin_xl', { surface: 'floor', x: 4.5, y: 0, turn: 3 })).status).toBe(409); // turned, it would stand in the desk
+    const now = (await mine(ana)).body;
+    expect(at(now, 'fur_fern')).toBeUndefined();
+    expect(at(now, 'fur_twin_xl')).toMatchObject({ x: 0, y: 0, turn: 0 });
+    expect(at(now, 'wal_whiteboard')).toMatchObject({ x: 3, y: 1, turn: 0 });
+  });
+
+  it('sends every side of a piece only to its owner in their own room: a visitor, the shop and the locker get the one that shows', async () => {
+    const own = (await mine(ana)).body;
+    const whole = own.items.find((i) => i.id === 'fur_twin_xl')!.art;
+    expect(whole.type === 'pixels' ? whole.turns : null).toHaveLength(3);
+    expect((await put(ana, 'fur_twin_xl', { surface: 'floor', x: 0, y: 0, turn: 1 })).status).toBe(200);
+    await befriend(world, ana, ben);
+    const seen = (await visit(ben, 'ana')).body as room.RoomView;
+    expect(at(seen, 'fur_twin_xl')).toMatchObject({ turn: 1, w: 1, h: 2 });
+    const shown = seen.items.find((i) => i.id === 'fur_twin_xl')!.art;
+    expect(shown).toEqual(art.oneSide(whole, 1));
+    expect(shown).not.toHaveProperty('turns');
+    // Ben's own room drawn over the one he is visiting is a picture: one side of each piece too.
+    await mine(ben);
+    const over = ((await visit(ben, 'ana')).body as room.RoomView).building?.home;
+    expect(over?.items.length).toBeGreaterThan(0);
+    for (const piece of over?.items ?? []) expect(piece.art, piece.id).not.toHaveProperty('turns');
+
+    const shop = await call<{ items: { id: string; art: art.ItemArt }[] }>(world, ana, 'GET', '/api/v1/shop');
+    const sold = shop.body.items.filter((i) => i.id.startsWith('fur_'));
+    expect(sold.length).toBeGreaterThan(5);
+    for (const piece of sold) expect(piece.art, piece.id).not.toHaveProperty('turns');
+    const locker = await call<{ items: { furniture: { id: string; art: art.ItemArt }[] } }>(world, ana, 'GET', '/api/v1/locker');
+    expect(locker.body.items.furniture.find((i) => i.id === 'fur_twin_xl')?.art).toEqual(art.oneSide(whole));
+  });
+
   it('refuses a taken tile, a spot off the grid, the wrong surface, the window, and the loft before there is one', async () => {
     await mine(ana);
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1, y: 0 })).status).toBe(409); // under the bed
@@ -325,7 +401,7 @@ describe('placing', () => {
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 0, y: 5 })).status).toBe(422); // no nook yet
     expect((await put(ana, 'fur_fern', { surface: 'wall', x: 0, y: 0 })).status).toBe(422);
     expect((await put(ana, 'fur_fern', { surface: 'loft', x: 0, y: 0 })).status).toBe(409);
-    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1.5, y: 0 })).status).toBe(422);
+    expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1.3, y: 0 })).status).toBe(422); // between two steps
     expect((await put(ana, 'fur_fern', { surface: 'attic', x: 0, y: 0 })).status).toBe(422);
     expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 5, y: 1 })).status).toBe(409); // over the window
     expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 7, y: 2 })).status).toBe(422); // two wide, one tile left
