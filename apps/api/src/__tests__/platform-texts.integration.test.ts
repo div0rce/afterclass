@@ -832,6 +832,18 @@ describe('texts about friends and guilds', () => {
     expect(world.sms.sent[0]?.body).toMatch(/^cat added you on Afterclass\./);
   });
 
+  it('a text queued before sender ids were kept is not joined, so no id is ever beside another name', async () => {
+    const ana = await ready('ana', 0, { social: true });
+    const [ben, cat] = [await signIn(world, 'ben'), await signIn(world, 'cat')];
+    settle(3 * HOUR - 20 * MINUTE);
+    expect((await befriendRequest(ben, 'ana')).status).toBe(201);
+    await prisma.textMessage.updateMany({ where: { userId: ana.userId }, data: { about: [] } });
+    expect((await befriendRequest(cat, 'ana')).status).toBe(201);
+    const waiting = await rows({ userId: ana.userId });
+    expect(waiting.find((r) => r.names.includes('ben'))).toMatchObject({ names: ['ben'], about: [] });
+    for (const r of waiting.filter((r) => !r.names.includes('ben') && r.names.length > 0)) expect(r).toMatchObject({ names: ['cat'], about: [cat.userId] });
+  });
+
   it('a text about nobody but a deleted sender is not sent', async () => {
     const ana = await ready('ana', 0, { social: true });
     const ben = await signIn(world, 'ben');

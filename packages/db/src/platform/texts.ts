@@ -438,12 +438,13 @@ export function texts(db: Db) {
         await lockUser(tx, input.userId);
         if (input.batch) {
           const { key, name, id } = input.batch;
+          // Only a text whose names all have an id behind them: one queued before ids were kept is left as it is.
           const joined = await tx.$executeRaw`
             UPDATE text_messages
             SET names = CASE WHEN ${id}::text = ANY(about) OR cardinality(names) >= 100 THEN names ELSE array_append(names, ${name}::text) END,
                 about = CASE WHEN ${id}::text = ANY(about) OR cardinality(names) >= 100 THEN about ELSE array_append(about, ${id}::text) END
             WHERE status = 'queued' AND id = (
-              SELECT id FROM text_messages WHERE user_id = ${input.userId} AND status = 'queued' AND batch_key = ${key} ORDER BY created_at LIMIT 1)`;
+              SELECT id FROM text_messages WHERE user_id = ${input.userId} AND status = 'queued' AND batch_key = ${key} AND cardinality(about) = cardinality(names) ORDER BY created_at LIMIT 1)`;
           if (joined > 0) return { status: 'queued' as const };
         }
         const facts = await loadFacts(tx, input);
@@ -513,7 +514,7 @@ export function texts(db: Db) {
         if (!row) return null;
         // A name whose account was deleted while the text waited is never sent, even one written after
         // the deletion by a request that was already under way.
-        const about = row.about ?? [];
+        const about = row.about?.length === row.names?.length ? (row.about ?? []) : [];
         const gone = about.length === 0 ? [] : (await tx.user.findMany({ where: { id: { in: about }, status: 'deleted' }, select: { id: true } })).map((u) => u.id);
         const names = (row.names ?? []).filter((_, i) => !gone.includes(about[i] ?? ''));
         if (gone.length > 0 && names.length === 0) {

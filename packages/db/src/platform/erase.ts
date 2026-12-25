@@ -136,7 +136,7 @@ async function scrub(tx: Tx, userId: string): Promise<void> {
       names = ARRAY(SELECT x.n FROM unnest(names, about) WITH ORDINALITY AS x(n, a, i) WHERE x.a IS DISTINCT FROM ${userId}::text ORDER BY x.i),
       about = array_remove(about, ${userId}::text),
       status = CASE WHEN cardinality(array_remove(about, ${userId}::text)) = 0 THEN 'expired' ELSE status END
-    WHERE status = 'queued' AND ${userId}::text = ANY(about)`;
+    WHERE status = 'queued' AND ${userId}::text = ANY(about) AND cardinality(about) = cardinality(names)`;
   for (const [column, how] of Object.entries(ERASE_PLAN)) {
     if (how !== 'delete') continue;
     const [model, field] = column.split('.') as [string, string];
