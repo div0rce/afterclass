@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
+import { rejectName } from '@quad/config';
 import { RIVAL_CELLS, WORDMARK_CELLS } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
@@ -411,9 +412,10 @@ function Chip({ on, style }: { readonly on: string; readonly style: { readonly l
   );
 }
 
-/** A username as it is typed after the @, cut to what fits a card; anything that is not one draws as nothing. */
+/** A username as it is typed after the @, cut to what fits a card; anything that is not one draws as nothing.
+ * A name no account may take (`rejectName`: staff names, blocked words) is not one: a card for it would vouch for a fake. */
 export function cardHandle(raw: string): string {
-  return /^[A-Za-z0-9_.-]{1,32}$/.test(raw) ? raw.slice(0, 24) : '';
+  return /^[A-Za-z0-9_.-]{1,32}$/.test(raw) && rejectName(raw) === null ? raw.slice(0, 24) : '';
 }
 
 /** A player's mark (the 5x5 face every username has) at `cell` px a pixel, on its ink tile. */
