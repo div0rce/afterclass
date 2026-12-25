@@ -30,6 +30,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'EquippedItem.userId': 'delete',
   'Streak.userId': 'delete',
   'SponsorCouponCode.userId': 'delete',
+  'SponsorDealUse.userId': 'delete',
   'SponsorShow.userId': 'delete',
   'Decision.userId': 'delete',
   'ExperimentExposure.userId': 'delete',
