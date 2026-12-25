@@ -53,7 +53,7 @@ const slug = (s) => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'hom
 const routes = pages(process.env.LOOK_APP);
 const missing = uncovered(routes);
 if (missing.length > 0) {
-  console.error(`These pages have a [part] in their path and no entry in PARTS (scripts/pages.mjs), so they would go unphotographed:\n  ${missing.join('\n  ')}`);
+  console.error(`These pages have a [part] in their path and no entry in PARTS (scripts/e2e-layout.mjs), so they would go unphotographed:\n  ${missing.join('\n  ')}`);
   process.exit(1);
 }
 

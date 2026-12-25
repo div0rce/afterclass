@@ -90,6 +90,7 @@ Built, first party and aggregate only: no third-party script, no fingerprint, no
 | **Visit** | Each page load runs `Arrival`, which posts once per browser tab (a `sessionStorage` flag that is never sent) to `POST /api/v1/visits` with the address's `utm_source`, `utm_medium` and `utm_campaign`, then takes those tags off the address. The API counts it only when nobody is signed in and the browser has no `ac_visit` cookie, then sets that cookie (HttpOnly, for the platform root, gone when the browser closes). So a visit that moves from afterclass.lol to a game's host is one visit, not two. A game host's `/` keeps the tags when it redirects to the game's page. | `daily_counters` row (`metric = visit`, campus `''`, key `source/medium/campaign` or `direct`), plus one. |
 | **Invite link open** | The web proxy lands `/r/CODE[/game]` on `?utm_source=invite&utm_medium=link`. The visit post from that landing carries the `ac_ref` cookie, and the API adds one for that code. A later page view carries the cookie but not the tag, so it is not another open. | `daily_counters` row (`metric = invite_open`, the inviter's campus, key = the code). |
 | **Share** | A signed-in player finishes sharing their invite link (the share sheet completed, a copy that worked, or Text a friend tapped) on the invite page, the last onboarding step or Quad's battery-spent panel. The page posts `POST /api/v1/shares` with `{surface}`: `invite`, `start` or `session`, or `wrapped` when it is a Semester Wrapped card that was shared (`WRAPPED.md` §5) (anything else is `422`). 30 an hour per player. | `daily_counters` row (`metric = share`, the player's campus, key = the surface). Who shared is not stored. |
+| **Sitting** | A signed-in player's unbroken time here, built in memory from requests that already happen and written once when it is over (§13.9, ADR-0032). | `sittings` row: start, end, time in front, counts, pages reached, pages where something was done, first and last page, last thing done. 30 days. No account on it for an under-18. |
 | **Drop claim** | An account claims a drop for the first time (`POST /api/v1/drops/{code}/claim` answers 201; a repeat claim adds nothing). New visitors a sticker brought are ordinary visits: a sticker's address carries `utm_source=qr&utm_medium=sticker&utm_campaign=<code>` (`DROPS.md` §3). | `daily_counters` row (`metric = drops`, the campus, key `claimed`), plus one. |
 | **Drop tap** | The server takes a signed tap of a tag or a scan of a rotating code (`POST /api/v1/drops/{code}/tap` answers 201). A count of taps, not of people (`DROPS.md` §8). | `daily_counters` row (`metric = drops`, the campus, key `tapped`), plus one. |
 | **Drop set** | An account's claim completes a season's set and the bonus item is given (`DROPS.md` §9). | `daily_counters` row (`metric = drops`, the campus, key `set`), plus one. |
@@ -190,6 +191,22 @@ Every number from §13.5 to §13.7 carries an evidence grade, shown beside it on
 | **C** | An estimate: an assumption fills a gap | none of these (visits, §13.1, are of this kind) |
 
 Tests: `apps/api/src/platform/activity.test.ts` (DAU/WAU/MAU windows, the campus midnight across both daylight-saving changes, release-week return and its boundaries, MRR inclusions and exclusions), `apps/api/src/__tests__/platform-growth.integration.test.ts` (a play files its campus day; a load-test account counts in none of the numbers, for the operator and a campus admin), `apps/web/src/platform/desk-growth.test.tsx` (each number shows its grade).
+
+### 13.9 Sittings: how long a visit runs, where it goes, where it ends
+
+A **sitting** is one signed-in player's unbroken time on Afterclass (ADR-0032). It opens on the first signal and is over once 30 minutes pass with none.
+
+| Signal | Read from | Adds |
+| --- | --- | --- |
+| **Shown** | `POST /api/v1/views` answering 204 | the page or card to the pages reached; it becomes the last page |
+| **Did** | a route on `DID_ROUTES` (`@quad/core`) answering 2xx | one thing done, on that route's page; it becomes the last thing done. The feed's card route counts only when its body says `done` (it also carries time on a card). In the report a page's "did something there" counts only sittings that also reached the page |
+| **Left** | `POST /api/v1/views/left` `{surface, ms}`, sent by `SurfaceView` when the page is hidden or left | `ms` to the time in front, never more than the time since the last report |
+
+Open sittings are held in the API's memory. The timed pass writes the ones that are over in one insert and deletes rows older than 30 days; a shutdown writes the open ones. Load-test accounts are dropped; an account that said it is under 18 is stored with no account. One API process is assumed (ADR-0032 §3).
+
+`GET /api/v1/staff/sittings?days=` (1 to 30, default 7) returns `StaffSittingsResponse`: sittings, the share that did nothing, average seconds in front (over the sittings that reported any, with that count), shares by length (under 1, 1 to 5, 5 to 15, over 15 minutes), and per page: sittings that reached it, the share of those that did something there, and the share of all sittings that ended there. Every share is a `Rate` with its Wilson 95% range, as in §13.2. An admin reads their own campus; the operator reads all, or `campus`. Evidence grade A for counts, C for time in front (the page reports it).
+
+Tests: `apps/api/src/platform/sittings-rules.test.ts`, `apps/api/src/__tests__/platform-sittings.integration.test.ts`, `apps/web/src/platform/desk-sittings.test.tsx`.
 
 ## 14. Document Control
 - **Path:** `docs/ANALYTICS.md` · **Purpose:** derived metrics/projection definitions.

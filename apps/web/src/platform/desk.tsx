@@ -17,6 +17,7 @@ import { Toast, seg, timeAgo, useAct, type Said } from './social';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, Tickets, roomStyle } from './ui';
 import { KIND_LABEL } from './wardrobe';
 import { GrowthDesk } from './desk-growth';
+import { SittingsDesk } from './desk-sittings';
 import { LiveOpsDesk } from './desk-liveops';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -288,6 +289,7 @@ const DOORS: readonly Door[] = [
   { key: 'drops', href: '/admin/drops', label: 'Drops', what: 'Codes on stickers: make one, print it, see who claimed.', icon: 'flag', room: 'drop' },
   { key: 'bar', href: '/admin/bar', label: 'Hit bar', what: 'Eleven numbers against the levels set before launch.', icon: 'trophy', room: 'scores', admin: true },
   { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },
+  { key: 'visits', href: '/admin/visits', label: 'Visits', what: 'How long a visit runs, where it goes and where it ends.', icon: 'clock', room: 'scores', admin: true },
   { key: 'liveops', href: '/admin/liveops', label: 'LiveOps', what: 'The term calendar and what happens on each date.', icon: 'clock', room: 'events' },
   { key: 'money', href: '/admin/money', label: 'Money gates', what: 'What may sell. One admin records evidence, another approves.', icon: 'lock', room: 'plus', admin: true },
   { key: 'plus', href: '/admin/plus', label: 'Afterclass+', what: 'Subscribers at your school, counted from Stripe’s records.', icon: 'plus', room: 'plus', admin: true },
@@ -1312,6 +1314,7 @@ const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly 
   scores: { title: 'Scores', lede: 'Take a player off a board, or put them back. Their plays are never deleted.', icon: 'trophy', body: ScoresDesk },
   ambassadors: { title: 'Ambassadors', lede: 'Approve or decline applications. Every number is counted from invite records.', icon: 'crown', adminOnly: true, body: AmbassadorsDesk },
   growth: { title: 'Growth', lede: 'Sign-ups, first plays and returns, by week, source and invite.', icon: 'star', adminOnly: true, body: GrowthDesk },
+  visits: { title: 'Visits', lede: 'How long a visit runs, where it goes and where it ends.', icon: 'clock', adminOnly: true, body: SittingsDesk },
   liveops: { title: 'LiveOps', lede: 'Finals study breaks, quiet breaks and term dates, from the campus calendar.', icon: 'clock', body: LiveOpsDesk },
   plus: { title: 'Afterclass+', lede: 'How many players subscribe, cancel or have a failing payment.', icon: 'plus', adminOnly: true, body: PlusDesk },
   texts: { title: 'Texts', lede: 'What was sent, what it cost and whether it seemed to help.', icon: 'mail', adminOnly: true, body: TextsDesk },

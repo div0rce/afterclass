@@ -33,3 +33,11 @@ test("a flow's screens answer to the page they start from, or to their own name"
   assert.equal(covers('/start: Pick*', '/start: Pick your name'), true);
   assert.equal(covers('/start: Pick*', '/start: Bring friends?'), false);
 });
+
+test("the look check reads the layout suite's PARTS, and every page with a [part] has one", async () => {
+  const { PARTS, addresses, pages, readParts, uncovered } = await import('../pages.mjs');
+  assert.ok(PARTS['/u/[handle]'].includes('me'));
+  assert.deepEqual(uncovered(pages()), []);
+  assert.deepEqual(addresses(['/u/[handle]', '/shop'], 'sam'), ['/u/sam', '/shop']);
+  assert.throws(() => readParts('const OTHER = {};'), /no longer has/);
+});

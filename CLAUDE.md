@@ -44,7 +44,7 @@ Afterclass is a campus arcade: one account, a new game every week. Quad (a share
 
 - **Every screen is compared with `main` on every PR** (the look check, `pnpm test:look`). A screen that changes without a file in `look/changes/` naming it fails the PR; so does an email whose picture a mail app cannot fetch. Meant the change? Add `look/changes/<short-name>.txt` (a `#` line saying why, then the page paths). Did not mean it? That is the regression: fix it. Anything on a page that moves by itself gets `data-look="live"`. Empty pages prove little: give your feature a step in `scripts/look/seed.mjs`, and a flow in `scripts/look/flows.mjs` for screens behind a tap.
 - **Stylesheets are global.** Every sheet a player has loaded stays on the page. Give a new sheet its own class prefix; `apps/web/src/stylesheets.test.ts` fails when two sheets style one class.
-- **A new page is walked for fit and photographed the day it is added.** A path with a `[part]` needs an entry in `PARTS` in `scripts/pages.mjs`. Art meant to bleed opts out with `data-layout="free"`.
+- **A new page is walked for fit and photographed the day it is added.** A path with a `[part]` needs an entry in `PARTS` in `scripts/e2e-layout.mjs`. Art meant to bleed opts out with `data-layout="free"`.
 - **A new page, route module, env var or metadata route** must be named in `docs/meta/surfaces.json` or the latest review in `docs/meta/null/`; `pnpm check:meta` and `check:null` say which.
 - **Migrations are additive** and checked by `pnpm check:migrations`. Number a new one after the newest on `main`, and renumber it if `main` gains one first.
 - **Two hosts, one app.** Anything that builds an address reads the host it was asked on and trusts it only if it is a host we serve (`isTrustedHost`).

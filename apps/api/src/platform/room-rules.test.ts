@@ -59,6 +59,74 @@ describe('where a piece may stand', () => {
   });
 });
 
+describe('under the loft', () => {
+  const lofted: room.Layout = { loft: true, nook: false };
+
+  it('is the floor the deck stands over, and a piece half under it is under it', () => {
+    expect(room.underLoft(lofted, standing('desk', 'floor', 0, 2, 2, 1))).toBe(true);
+    expect(room.underLoft(lofted, standing('bed', 'floor', 1, 4, 2, 1))).toBe(true);
+    expect(room.underLoft(lofted, standing('lamp', 'floor', 2, 0))).toBe(false);
+  });
+
+  it('is nowhere on the deck or the wall, and nowhere in a room with no loft', () => {
+    expect(room.underLoft(lofted, standing('lamp', 'loft', 0, 0))).toBe(false);
+    expect(room.underLoft(lofted, standing('poster', 'wall', 0, 0))).toBe(false);
+    expect(room.underLoft(BARE, standing('desk', 'floor', 0, 2, 2, 1))).toBe(false);
+  });
+});
+
+describe('the floors of a building', () => {
+  const held = (rows: Record<string, number>): Map<string, number> => new Map(Object.entries(rows));
+
+  it('gives newcomers the highest free floors, in the order they came', () => {
+    const plan = room.floorPlan(held({}), new Set(['ana', 'ben', 'cy']), ['ana', 'ben', 'cy']);
+    expect(Object.fromEntries(plan.floors)).toEqual({ ana: 1, ben: 2, cy: 3 });
+    expect(Object.fromEntries(plan.given)).toEqual({ ana: 1, ben: 2, cy: 3 });
+    expect(plan.gone).toEqual([]);
+  });
+
+  it('never moves a friend who has a floor, whoever comes or goes', () => {
+    // ben is gone and dee is new: ana and cy stay put, and dee takes the floor ben left.
+    const plan = room.floorPlan(held({ ana: 1, ben: 2, cy: 3 }), new Set(['ana', 'cy', 'dee']), ['cy', 'dee', 'ana']);
+    expect(Object.fromEntries(plan.floors)).toEqual({ ana: 1, cy: 3, dee: 2 });
+    expect(plan.gone).toEqual(['ben']);
+    expect(Object.fromEntries(plan.given)).toEqual({ dee: 2 });
+  });
+
+  it('changes nothing when nobody came or went', () => {
+    const plan = room.floorPlan(held({ ana: 4, cy: 9 }), new Set(['ana', 'cy']), ['ana', 'cy']);
+    expect(Object.fromEntries(plan.floors)).toEqual({ ana: 4, cy: 9 });
+    expect(plan.gone).toEqual([]);
+    expect(plan.given.size).toBe(0);
+  });
+
+  it('keeps the floor of a friend whose door is shut for now: they are not a newcomer, and not gone', () => {
+    const plan = room.floorPlan(held({ ana: 1, ben: 2 }), new Set(['ana', 'ben', 'cy']), ['ana', 'cy']);
+    expect(Object.fromEntries(plan.floors)).toEqual({ ana: 1, ben: 2, cy: 3 });
+  });
+
+  it('is full at 24 floors: the next friend waits for one to come free', () => {
+    const names = Array.from({ length: 26 }, (_, i) => `f${String(i).padStart(2, '0')}`);
+    const full = room.floorPlan(held({}), new Set(names), names);
+    expect(full.floors.size).toBe(room.FLOORS);
+    expect(full.floors.get('f23')).toBe(24);
+    expect(full.floors.has('f24')).toBe(false);
+    const after = room.floorPlan(full.floors, new Set(names.filter((n) => n !== 'f05')), names);
+    expect(after.gone).toEqual(['f05']);
+    expect(after.floors.get('f24')).toBe(6); // the floor that came free
+    expect(after.floors.has('f25')).toBe(false);
+  });
+
+  it('gives no floor to someone who is not a friend, and settles two friends on one floor', () => {
+    expect(room.floorPlan(held({}), new Set(['ana']), ['ana', 'zed']).floors.has('zed')).toBe(false);
+    const plan = room.floorPlan(held({ ana: 1, ben: 1 }), new Set(['ana', 'ben']), ['ana', 'ben']);
+    expect(plan.gone).toEqual(['ben']);
+    expect(Object.fromEntries(plan.floors)).toEqual({ ana: 1, ben: 2 });
+    // A floor outside the building is given up too.
+    expect(room.floorPlan(held({ ana: 40 }), new Set(['ana']), ['ana']).floors.get('ana')).toBe(1);
+  });
+});
+
 describe('the window', () => {
   it('shows the season and the light on the campus clock', () => {
     const zone = 'America/New_York';
