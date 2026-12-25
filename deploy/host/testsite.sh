@@ -261,6 +261,7 @@ AFTERCLASS_HASH_SECRET=$(openssl rand -hex 32)
 AFTERCLASS_WEEK1_AT=
 AFTERCLASS_GAMES_FILE=$T/games.json
 AFTERCLASS_MAIL_ONLY_TO=$owner
+AFTERCLASS_TEST_SITE=1
 EMAIL_PROVIDER=resend
 RESEND_API_KEY='$(setting "$Q/quad.env" RESEND_API_KEY)'
 EMAIL_FROM='$(setting "$Q/quad.env" EMAIL_FROM)'
@@ -397,6 +398,8 @@ up() {
   guard
   [ -f "$REL/api/dist/index.js" ] || fail "no release yet; run testsite.sh build"
   [ -f "$T/data/pg/PG_VERSION" ] || fail "no database files; run testsite.sh setup"
+  # What lets Settings offer "Start over" (§6a). A site set up before the setting existed gets it here.
+  grep -q '^AFTERCLASS_TEST_SITE=' "$ENVF" || echo 'AFTERCLASS_TEST_SITE=1' >> "$ENVF"
   local p
   # A port in use is fine only while the test site's own service for that port is the one running.
   for p in "$PG_PORT actest-postgres" "$REDIS_PORT actest-redis" "$API_PORT actest-api" "$WEB_PORT actest-web" "$EDGE_PORT actest-edge"; do

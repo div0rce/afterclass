@@ -90,6 +90,7 @@ is "the settings are private" "$(stat -c %a "$S/test.env")" 600
 is "the database is its own, on its own port" "$(grep -c '^DATABASE_URL=postgresql://actest:[0-9a-f]*@127.0.0.1:5442/afterclass_test$' "$S/test.env")" 1
 is "the game lives one name under the root" "$(grep -c '^QUAD_TENANT_HOSTS=rutgers=quad.test.example$' "$S/test.env")" 1
 is "mail goes to the owner only" "$(grep -c '^AFTERCLASS_MAIL_ONLY_TO=owner@scarletmail.rutgers.edu$' "$S/test.env")" 1
+is "and it knows it is a test site" "$(grep -c '^AFTERCLASS_TEST_SITE=1$' "$S/test.env")" 1
 is "production's mail key is copied, not asked for" "$(grep -c "^RESEND_API_KEY='re_live_mail'$" "$S/test.env")" 1
 is "no payment or text key is set" "$(grep -c 'STRIPE\|TELNYX' "$S/test.env" || true)" 0
 is "the database keeps its password out of the command line" "$(grep -c 'initdb.*--pwfile=' "$LOG")" 1
@@ -159,8 +160,13 @@ touch "$T/busy"
 run up
 is "a port someone else holds stops it" "$(says 'in use by something else')" 1
 rm "$T/busy"; : > "$LOG"
+sed -i '/^AFTERCLASS_TEST_SITE=/d' "$S/test.env" # as on a site set up before the setting existed
 run up
 is "up starts the test site" "$rc" 0
+is "and tells an older site that it is one" "$(grep -c '^AFTERCLASS_TEST_SITE=1$' "$S/test.env")" 1
+run up
+is "once, however often it is started" "$(grep -c '^AFTERCLASS_TEST_SITE=' "$S/test.env")" 1
+: > "$LOG"; run up
 is "it migrates the test database" "$(grep -c 'node node_modules/prisma/build/index.js migrate deploy' "$LOG")" 1
 is "and seeds the campus without overwriting" "$(grep -c 'psql .*ON CONFLICT DO NOTHING' "$LOG")" 1
 is "the tunnel is not started by up" "$(grep -c 'systemctl --user \(enable\|start\|restart\).*actest-tunnel' "$LOG" || true)" 0

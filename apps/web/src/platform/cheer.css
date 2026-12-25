@@ -1,0 +1,166 @@
+/* apps/web — the achievement flash (platform/cheer.tsx). It covers the screen for under two seconds
+   and never takes a tap. Everything here is prefixed yay-. */
+
+.yay {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  /* It is a popover so it can stand over an open dialog: these undo a popover's own box. */
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px;
+  overflow: hidden;
+  pointer-events: none;
+  color: #f7f4ea;
+  text-align: center;
+  animation: yay-wash 1700ms linear both;
+}
+
+.yay p {
+  margin: 0;
+}
+
+/* The light that turns behind the medal. */
+.yay-rays {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220vmax;
+  aspect-ratio: 1;
+  background: repeating-conic-gradient(rgb(255 214 53 / 0.34) 0 9deg, transparent 9deg 18deg);
+  mask-image: radial-gradient(closest-side, #000 0 22%, transparent 62%);
+  -webkit-mask-image: radial-gradient(closest-side, #000 0 22%, transparent 62%);
+  translate: -50% -50%;
+  animation: yay-turn 1700ms linear both;
+}
+
+/* The medal comes up through the screen, too big, then sits, then is gone. */
+.yay-medal {
+  position: relative;
+  display: block;
+  width: min(46vw, 210px);
+  aspect-ratio: 1;
+  color: #ffd635;
+  filter: drop-shadow(0 6px 0 #0b0d1c);
+  animation: yay-burst 1700ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+.yay-word {
+  position: relative;
+  font: 800 0.82rem / 1.2 var(--font-text), system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffd635;
+  animation: yay-say 1700ms ease-out both;
+}
+
+.yay-name {
+  position: relative;
+  max-width: 14ch;
+  font: 400 clamp(1.7rem, 8.4vw, 2.6rem) / 1.05 var(--font-display), system-ui, sans-serif;
+  text-wrap: balance;
+  text-shadow: 0 3px 0 #0b0d1c;
+  animation: yay-say 1700ms ease-out both;
+}
+
+.yay-pay {
+  position: relative;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #f7f4ea;
+  color: #0b0d1c;
+  font: 800 1rem / 1.2 var(--font-text), system-ui, sans-serif;
+  animation: yay-say 1700ms ease-out both;
+}
+
+@keyframes yay-wash {
+  0% {
+    background: rgb(255 214 53 / 0.55);
+  }
+
+  9% {
+    background: rgb(11 14 36 / 0.86);
+  }
+
+  82% {
+    background: rgb(11 14 36 / 0.86);
+    opacity: 1;
+  }
+
+  100% {
+    background: rgb(11 14 36 / 0.86);
+    opacity: 0;
+  }
+}
+
+@keyframes yay-burst {
+  0% {
+    transform: translateY(46vh) scale(0.3) rotate(-24deg);
+  }
+
+  16% {
+    transform: translateY(-3vh) scale(1.5) rotate(9deg);
+  }
+
+  28% {
+    transform: none;
+  }
+
+  82% {
+    transform: none;
+  }
+
+  100% {
+    transform: translateY(-12vh) scale(0.6);
+  }
+}
+
+@keyframes yay-say {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  28%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes yay-turn {
+  from {
+    rotate: 0deg;
+  }
+
+  to {
+    rotate: 40deg;
+  }
+}
+
+/* Less motion: the same card, standing still, for the same moment. */
+@media (prefers-reduced-motion: reduce) {
+  .yay,
+  .yay-rays,
+  .yay-medal,
+  .yay-word,
+  .yay-name,
+  .yay-pay {
+    animation: none;
+  }
+
+  .yay {
+    background: rgb(11 14 36 / 0.9);
+  }
+}

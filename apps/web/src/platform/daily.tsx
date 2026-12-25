@@ -431,28 +431,33 @@ export function DailyRoom(): ReactElement {
   const [late, setLate] = useState(false);
   const [missing, setMissing] = useState(false);
 
-  const load = useCallback(async (seat: string): Promise<void> => {
+  /** `wanted` is asked once the answer is in: one for an account that has since left is dropped. */
+  const load = useCallback(async (seat: string, wanted: () => boolean = () => true): Promise<void> => {
     const res = await api<State>('GET', `/api/v1/daily${seat}`);
+    if (!wanted()) return;
     setMissing(res.status === 404);
     setError(res.ok || res.status === 404 ? '' : res.message);
     setState(res.ok ? res.data : null);
     setReady(true);
   }, []);
 
+  // The account by its campus and handle: the player object itself is replaced each time the account is
+  // read again, and a game being played must not be loaded over because of it.
+  const seated = player ? `${player.university.slug}/${player.card.handle}` : player;
   useEffect(() => {
-    if (player === undefined) return;
+    if (seated === undefined) return;
     let active = true;
     void (async () => {
-      if (player) {
+      if (seated) {
         // A guest game from today in this browser becomes the account's, once. Whatever the server
         // answers (kept, none left, already played), the token has done its job.
-        const slug = player.university.slug;
+        const slug = seated.slice(0, seated.indexOf('/'));
         const held = readToken(slug);
         if (held) {
           await api('POST', '/api/v1/daily/claim', { guest: held });
           writeToken(slug, null);
         }
-        if (active) await load('');
+        if (active) await load('', () => active);
         return;
       }
       if (!campus) {
@@ -461,12 +466,35 @@ export function DailyRoom(): ReactElement {
       }
       const held = readToken(campus);
       setToken(held);
-      if (active) await load(seatQuery(campus, held));
+      if (active) await load(seatQuery(campus, held), () => active);
     })();
     return () => {
       active = false;
     };
-  }, [player, campus, load]);
+  }, [seated, campus, load]);
+
+  // A page left open past midnight holds yesterday's game: coming back asks again. Never over a game in
+  // play, and an answer that lands after Start was pressed is dropped, so nothing is loaded over a prompt.
+  const still = ready && !busy && state?.status !== 'playing';
+  const seat = seated ? '' : campus ? seatQuery(campus, token) : null;
+  useEffect(() => {
+    if (!still || seat === null) return undefined;
+    let active = true;
+    const again = (): void =>
+      void api<State>('GET', `/api/v1/daily${seat}`).then((res) => {
+        if (!active || !res.ok) return;
+        setMissing(false);
+        setError('');
+        setState(res.data);
+      });
+    window.addEventListener('focus', again);
+    window.addEventListener('pageshow', again);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', again);
+      window.removeEventListener('pageshow', again);
+    };
+  }, [still, seat, seated]); // seated: two accounts share the empty seat, and one's answer is never shown to the other
 
   // The link's tags are read while the address still has them (the arrival counter takes them off).
   const arrived = useRef(search.toString());
@@ -523,7 +551,7 @@ export function DailyRoom(): ReactElement {
                 <p className="daily-line">{missing ? 'Not open on this campus yet.' : 'No game today. Back tomorrow.'}</p>
               </div>
             </section>
-            {player && !missing ? <Yesterday campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}
+            {player && !missing ? <Yesterday key={state?.day} campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}
           </>
         ) : (
           <>
@@ -578,7 +606,7 @@ export function DailyRoom(): ReactElement {
               </section>
             ) : null}
             {state.status === 'done' ? <Result state={state} campusSlug={campusSlug} onShared={() => void api('POST', '/api/v1/daily/shared')} /> : null}
-            {player && state.status !== 'playing' ? <Yesterday campus={state.campus} campusSlug={campusSlug} /> : null}
+            {player && state.status !== 'playing' ? <Yesterday key={state.day} campus={state.campus} campusSlug={campusSlug} /> : null}
           </>
         )}
       </Gate>
