@@ -10,6 +10,7 @@ import { character, type platform } from '@quad/core';
 import { api } from './api';
 import { Face, Whole, picksOf, tileOf, type Over } from './character';
 import { GROUPS, back, draft, keep, now, nudged, opened, parts, picked, step, type GroupKey, type Nudge, type Part, type Steps } from './maker-rules';
+import { bleed } from './native';
 import { Sprite } from './pixels';
 import { Selfie } from './selfie';
 import { usePlayer, type Player } from './player';
@@ -256,6 +257,12 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
   const there = parts(group, picks);
   const near = part?.near ?? false;
   const finished = look === saved && player.characterMade;
+
+  // In the iPhone app the maker is the whole screen, so their color goes under the island (character.css pads for it).
+  useEffect(() => {
+    bleed(true);
+    return () => bleed(false);
+  }, []);
 
   function go(next: Steps): void {
     setProblem('');

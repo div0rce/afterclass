@@ -196,12 +196,13 @@ html:has(.ch-maker) {
   overflow: hidden;
 }
 
-/* The picture is 40 cells by 54 and its floor is at the bottom edge of the stage. */
+/* The picture is 40 cells by 54 and its floor is at the bottom edge of the stage. Its head stays under the
+   phone's island, close up too. */
 .ch-stand {
   position: absolute;
   bottom: 8px;
   left: 50%;
-  height: calc(100cqh - 56px);
+  height: calc(100cqh - max(56px, env(safe-area-inset-top) + 36px));
   aspect-ratio: 40 / 54;
   transform: translateX(-50%);
   transform-origin: 50% 40%;

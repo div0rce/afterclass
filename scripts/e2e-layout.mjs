@@ -278,6 +278,20 @@ function auditWayOut() {
   return [];
 }
 
+/** Runs in the maker with an iPhone's island and home bar over it, which it is drawn under in the app: nothing is behind either. */
+function auditIsland({ top, bottom }) {
+  const problems = [];
+  for (const el of document.querySelectorAll('.ch-lead > *, .ch-save, .ch-tools button, .ch-move')) {
+    const box = el.getBoundingClientRect();
+    if (box.top < top || box.bottom > window.innerHeight - bottom) problems.push(`the ${el.getAttribute('aria-label') ?? el.textContent} key is behind the phone's own bars`);
+  }
+  // Hair and headwear start on the picture's second row.
+  const stand = document.querySelector('.ch-stand').getBoundingClientRect();
+  const hair = stand.top + (stand.height * 2) / 54;
+  if (hair < top) problems.push(`the top of the head is at ${Math.round(hair)}, behind the island`);
+  return problems;
+}
+
 /** Every page path under apps/web/src/app: route groups `(x)` drop out, `[part]` stays for PARTS. */
 function pages() {
   const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'web', 'src', 'app');
@@ -596,6 +610,21 @@ try {
             await fits(page, `/start: Make it you (${await word(group)}, ${await word(part)})`, [auditMaker, auditWayOut], sizes);
           }
         }
+        const island = { top: 59, bottom: 34 };
+        const phone = await page.context().newCDPSession(page);
+        await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: island.top, topMax: island.top, bottom: island.bottom, bottomMax: island.bottom } });
+        await page.setViewportSize({ width: 393, height: 852 });
+        for (const [group, part] of [['face', 'mouth'], ['clothes', 'top']]) {
+          await page.locator(`.ch-tabs [data-tab=${group}]`).click();
+          await page.locator(`.ch-parts [data-tab=${part}]`).click();
+          await sleep(500);
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/maker-island-${part}.png` });
+          const behind = await page.evaluate(auditIsland, island);
+          check(`/start: Make it you (${part}), under an iPhone's island`, behind.length === 0, behind.join('\n       '));
+        }
+        await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+        await phone.detach();
+        await page.setViewportSize(SIZES.phone);
         // And starting it from a photo, one screen at a time (docs/CHARACTER.md §4a).
         await page.locator('.ch-tabs > button').first().click();
         await page.getByRole('button', { name: 'Your photo' }).click();

@@ -43,10 +43,10 @@ describe('what the app tells the shell', () => {
 });
 
 describe('the whole screen (docs/IOS.md §1)', () => {
-  it('the room asks for it and gives it back', () => {
-    const room = read('./room.tsx');
-    expect(room).toContain('bleed(true)');
-    expect(room).toContain('bleed(false)');
+  it.each(['./room.tsx', './maker.tsx'])('%s asks for it and gives it back', (file) => {
+    const page = read(file);
+    expect(page).toContain('bleed(true)');
+    expect(page).toContain('bleed(false)');
   });
 
   it('the shell widens the page and paints the strips in the page\'s own color', () => {
