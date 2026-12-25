@@ -2527,6 +2527,11 @@ model RoomPlacement {
   surface  String // floor | wall | loft | board
   x        Int
   y        Int
+  // On the floor and the loft a piece stands on quarters of a tile: how many past the whole tile in
+  // `x` and `y` (0 to 3). And which way it faces, in quarter turns (0 to 3). docs/ROOM.md §2, §5.
+  subX     Int      @default(0) @map("sub_x") @db.SmallInt
+  subY     Int      @default(0) @map("sub_y") @db.SmallInt
+  turn     Int      @default(0) @db.SmallInt
   placedAt DateTime @default(now()) @map("placed_at")
 
   room  Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
