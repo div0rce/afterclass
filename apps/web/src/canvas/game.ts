@@ -219,9 +219,12 @@ const REFUSALS: Readonly<Record<string, string>> = {
 /** What to say when the server refuses a play (`409` with `details.reason`). */
 export const refusalMessage = (reason: unknown): string | undefined => (typeof reason === 'string' ? REFUSALS[reason] : undefined);
 
+/** One pixel and nothing more to tell: the landing on the board has already shown it. */
+export const PLACED = 'Pixel placed.';
+
 /** What a placement did, said once over the board. */
 export function placedMessage(cells: number, game: gameplay.PlacementGame | undefined): string {
-  const parts = [cells > 1 ? `Burst landed: ${cells} pixels.` : game?.free ? 'Free pixel placed.' : 'Pixel placed.'];
+  const parts = [cells > 1 ? `Burst landed: ${cells} pixels.` : game?.free ? 'Free pixel placed.' : PLACED];
   for (const kind of game?.earned ?? []) parts.push(`You earned ${gameplay.POWERUP_NAMES[kind]}.`);
   for (const kind of game?.lost ?? []) parts.push(`Slots full: a ${gameplay.POWERUP_NAMES[kind]} was lost.`);
   return parts.join(' ');

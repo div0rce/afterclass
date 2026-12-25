@@ -389,7 +389,8 @@ a {
   color: #fff;
 }
 
-/* The way out to the arcade: the round key the room has, in the same corner. */
+/* The way out to the arcade: the round key the room has. At a desk it leads the bar; on a phone it waits
+ * in the bottom left corner, under the thumb, as in every other room. */
 .quad-back {
   display: grid;
   flex: none;
@@ -411,6 +412,18 @@ a {
 .quad-back:active {
   transform: translateY(4px);
   box-shadow: 0 0 0 var(--pit);
+}
+@media (max-width: 859px) {
+  .quad-appbar .quad-back {
+    position: fixed;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(12px + env(safe-area-inset-left));
+    z-index: 10;
+  }
+  /* The page ends above the key, so nothing on it is ever stuck behind it. */
+  .quad-panel {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
 }
 
 /* The plate: Quad's name in its own pixel face, on its own color, like its cover in the arcade. */

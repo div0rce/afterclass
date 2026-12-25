@@ -8,9 +8,14 @@ import { useState, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
 import { useApi } from '@/platform/api';
 import { shareLink } from '@/platform/share';
+import { Sprite } from '@/platform/pixels';
 import { Socials } from '@/platform/socials';
 
-export function SessionShare(): ReactElement | null {
+/**
+ * At a desk (`roomy`) a small panel in the rail. On a phone one key along the foot of the board, so the
+ * tray stays where the thumb left it; `onSaid` says over the board how the share went.
+ */
+export function SessionShare({ roomy = false, onSaid }: { readonly roomy?: boolean; readonly onSaid?: (text: string) => void }): ReactElement | null {
   const invites = useApi<platform.InvitesResponse>('/api/v1/invites');
   const [copied, setCopied] = useState<boolean | null>(null);
   const data = invites.data;
@@ -20,7 +25,18 @@ export function SessionShare(): ReactElement | null {
 
   async function share(): Promise<void> {
     const r = await shareLink('session', text, link);
-    if (r === 'copied' || r === 'failed') setCopied(r === 'copied');
+    if (r !== 'copied' && r !== 'failed') return;
+    setCopied(r === 'copied');
+    onSaid?.(r === 'copied' ? 'Link copied.' : link);
+  }
+
+  if (!roomy) {
+    return (
+      <button type="button" className="quad-bring" aria-label="Share your link" onClick={() => void share()}>
+        <Sprite name="person" size={18} />
+        <span>Bring a friend</span>
+      </button>
+    );
   }
 
   return (

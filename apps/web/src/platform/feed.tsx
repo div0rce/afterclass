@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { feed as rules, type feed, type platform } from '@quad/core';
+import { ago } from '@/lib/ago';
 import { api, useApi } from './api';
 import { campusOf } from './daily';
 import { COVERS } from './covers';
@@ -33,15 +34,6 @@ export function namesLine(people: readonly Pick<platform.PlayerCard, 'handle'>[]
   if (more > 0) return `${names.join(', ')} and ${more.toLocaleString('en-US')} more`;
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** How long ago, in the fewest words: "now", "5m", "3h", "2d". */
-export function ago(iso: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
-  if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
-  return `${Math.floor(minutes / (60 * 24))}d`;
 }
 
 /** The one line under a card's art. */

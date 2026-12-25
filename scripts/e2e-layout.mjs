@@ -5,8 +5,8 @@
 // checks that every picture a page asks for arrives as a picture.
 // Each page is also read the way Messages reads a pasted link (scripts/unfurl-audit.mjs): it has to
 // come back as a rich bubble, with a large picture that loads, an icon and a title of its own.
-// On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in the
-// top left corner, and signed in that key is pressed and has to leave the page.
+// On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in its
+// own corner (top left; bottom left on Quad's pages), and signed in that key is pressed and has to leave the page.
 //
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
@@ -285,8 +285,8 @@ async function fits(page, name) {
 
 /**
  * No screen is a dead end (docs/FRONTEND.md "The way back"). On a phone every page either is a place
- * the player is standing on (its tab, or You, is lit) or carries one round key in the top left corner
- * that is a real link to another page. A one-job page (sign-in, first run) has no tabs and keeps the
+ * the player is standing on (its tab, or You, is lit) or carries one round key in its own corner (top
+ * left; bottom left on Quad's pages) that is a real link to another page. A one-job page (sign-in, first run) has no tabs and keeps the
  * name as its way out. With `press`, the key is pressed too and has to leave the page.
  */
 async function wayBack(page, name, press) {
@@ -295,7 +295,9 @@ async function wayBack(page, name, press) {
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.visibility === 'hidden' || r.width === 0 || r.height === 0) return null;
-      return { left: r.left, top: r.top, width: r.width, height: r.height, href: el.getAttribute('href') ?? '' };
+      const tray = document.querySelector('.quad-game-dock')?.getBoundingClientRect();
+      const floor = tray && tray.left < r.right ? tray.top : window.innerHeight;
+      return { left: r.left, top: r.top, width: r.width, height: r.height, foot: floor - r.bottom, game: el.matches('.quad-back'), href: el.getAttribute('href') ?? '' };
     };
     const first = (selector) => [...document.querySelectorAll(selector)].map(seen).find(Boolean) ?? null;
     return {
@@ -313,7 +315,10 @@ async function wayBack(page, name, press) {
   }
   const { key } = found;
   const to = key.href ? new URL(key.href, page.url()).pathname : '';
-  check(`${name}: the back key is thumb-sized, in the top left corner`, key.width >= 44 && key.height >= 44 && key.left < 96 && key.top < 140, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
+  // Quad's stands bottom left on a phone, under the thumb: at the foot of the page, or of the board above the tray.
+  const under = key.game && page.viewportSize().width < 860;
+  const corner = key.left < 96 && (under ? key.foot >= 0 && key.foot <= 24 : key.top < 140);
+  check(`${name}: the back key is thumb-sized, in the ${under ? 'bottom' : 'top'} left corner`, key.width >= 44 && key.height >= 44 && corner, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
   check(`${name}: the back key is a link to another page`, to !== '' && to !== found.path, `href ${key.href || '(none)'}`);
   if (!press) return;
   // A new player's practice round opens over the game; it is put away first, as a player would.

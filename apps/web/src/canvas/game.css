@@ -59,20 +59,10 @@ html:has(.quad-game) {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background-color: var(--table);
-  background-image: radial-gradient(var(--edge) 1px, transparent 1.5px);
-  background-size: 16px 16px;
-}
-.quad-canvas-fit {
-  position: absolute;
-  overflow: visible;
+  background: var(--table);
 }
 .quad-canvas-layer {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-origin: 0 0;
-  will-change: transform;
+  position: absolute;
 }
 /* Marks drawn over the board in true screen pixels — never scaled with it, so a
  * cell line stays one pixel wide and the reticle's ring stays crisp at 27×. */
@@ -88,9 +78,8 @@ html:has(.quad-game) {
 }
 /* Cell lines are painted by canvas-view.tsx; they sit a jump out and settle back in after it. */
 .quad-canvas-grid {
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: 0;
+  left: 0;
   transition: opacity 0.14s ease;
 }
 /* The selection reticle: a steady double ring; inside it the color in hand blinks. */
@@ -114,21 +103,21 @@ html:has(.quad-game) {
   display: block;
 }
 /* A pixel that just landed rings once. */
-.quad-pop {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--lit-ink);
-  animation: quad-pop 0.6s steps(6, end) both;
+/* While the server is asked, the reticle pumps around a solid color: the press was heard. */
+.quad-marquee[data-placing] {
+  animation: quad-pump 0.4s steps(3, end) infinite alternate;
 }
-@keyframes quad-pop {
+.quad-marquee[data-placing]::after {
+  animation: none;
+}
+@keyframes quad-pump {
   to {
-    transform: scale(3);
-    opacity: 0;
+    box-shadow: 0 0 0 6px #fff, 0 0 0 8px var(--lit-ink);
   }
 }
 /* A view jump glides (220ms = GLIDE_MS in canvas-view.tsx); the marks follow the
  * same curve so they stay locked to their cells on the way. */
-.quad-canvas-layer.quad-glide {
-  transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
+.quad-canvas-layer.quad-glide,
 .quad-canvas-marks.quad-glide > * {
   transition-property: left, top, width, height;
   transition-duration: 220ms;
@@ -252,8 +241,8 @@ html:has(.quad-game) {
   white-space: nowrap;
   color: var(--text);
 }
-/* The newest placement, on the table under a stacked board (the rail and the desk show it in the tray). */
-.quad-ticker {
+/* The keys along the foot of a phone's board: the way back, the newest pixel, the view. */
+.quad-game-keys {
   display: none;
 }
 .quad-zoom {
@@ -313,6 +302,9 @@ html:has(.quad-game) {
 .quad-toast:empty {
   display: none;
 }
+.quad-toast[data-quiet] {
+  opacity: 0;
+}
 
 /* ----- The tray: color in hand, the cell in play, one Place button. A deck, like any Afterclass panel. ----- */
 .quad-game-dock {
@@ -331,45 +323,7 @@ html:has(.quad-game) {
 .quad-game-dock > * {
   flex: none;
 }
-.quad-dock-status {
-  padding: 16px;
-  border-radius: var(--radius-key);
-  background: var(--surface-2);
-}
-.quad-dock-status__value {
-  margin-top: 8px;
-  font-size: 20px;
-  color: var(--text);
-}
-.quad-dock-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
-  font-size: 14px;
-  line-height: 1.25;
-  color: var(--text-soft);
-}
-.quad-dock-coord {
-  flex: none;
-  font-size: 12px;
-  color: var(--text);
-}
-.quad-dock-look {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.quad-dock-ticker {
-  display: none;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-button:is(.quad-dock-ticker, .quad-ticker, .quad-just-placed__row) {
+button.quad-just-placed__row {
   background: none;
   border: 0;
   font: inherit;
@@ -377,40 +331,23 @@ button:is(.quad-dock-ticker, .quad-ticker, .quad-just-placed__row) {
   color: inherit;
   cursor: pointer;
 }
-button.quad-dock-ticker {
-  padding: 0;
-}
-.quad-dock-link {
-  flex: none;
-  padding: 8px 4px;
-  background: none;
-  border: 0;
-  font: inherit;
-  font-weight: 800;
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.quad-dock-close {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--surface-2);
-  font: inherit;
-  line-height: 1;
-  color: var(--text);
-  cursor: pointer;
-}
+/* The paint box: two rows of eight, laid edge to edge like the board's own cells, so each is as big as
+ * the space allows. */
 .quad-color-grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
+}
+.quad-color-grid > :first-child {
+  border-top-left-radius: var(--radius-key);
+}
+.quad-color-grid > :nth-child(8) {
+  border-top-right-radius: var(--radius-key);
+}
+.quad-color-grid > :nth-child(9) {
+  border-bottom-left-radius: var(--radius-key);
+}
+.quad-color-grid > :nth-child(16) {
+  border-bottom-right-radius: var(--radius-key);
 }
 
 /* The one action: the game's color on a chunky key that presses down. Its label is the state of
@@ -421,6 +358,7 @@ button.quad-dock-ticker {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 16px;
   width: 100%;
   min-height: 56px;
   /* Room under the key for the shadow it stands on. */
@@ -467,13 +405,7 @@ button.quad-dock-ticker {
   color: var(--text);
 }
 
-.quad-pixel-story {
-  padding-top: 12px;
-  border-top: var(--border-component) solid var(--edge);
-}
-.quad-report-slot {
-  margin-top: 12px;
-}
+/* The report button, in a pixel's tag. */
 .quad-report-slot :is(button, input) {
   min-height: 36px;
   padding: 4px 12px;
@@ -484,11 +416,25 @@ button.quad-dock-ticker {
   font-size: 14px;
   color: var(--text);
 }
+/* An iPhone zooms the whole page in on a field with smaller words than this, and leaves it there. */
+.quad-report-slot input {
+  font-size: 16px;
+}
 .quad-report-slot button {
   background: var(--surface-2);
   border-color: var(--surface-2);
   font-weight: 800;
   cursor: pointer;
+}
+/* Quiet until it is needed: the painters are what the tag is for. */
+.quad-report-slot .quad-report-open {
+  min-height: 44px;
+  margin-bottom: -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* The feed is the part of the rail that gives: it shows as many whole rows as there is room for
@@ -555,238 +501,294 @@ button.quad-just-placed__row {
   padding: 12px 0 0;
 }
 
-/* ----- Swatch: a palette cell. Square, like the pixel it paints. ----- */
+/* ----- Swatch: a palette cell. Square, like the pixel it paints. The one in hand stands proud of the box. ----- */
 .quad-swatch {
-  aspect-ratio: 1;
+  position: relative;
+  height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 2px #0000003d;
+  border-radius: 0;
   cursor: pointer;
-  transition: transform 80ms ease-out;
 }
-.quad-swatch:hover {
-  transform: translateY(-2px);
+.quad-swatch:hover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px #ffffff99;
 }
 .quad-swatch--selected,
-.quad-swatch--selected:hover {
-  transform: none;
+.quad-color-grid > .quad-swatch--selected {
+  z-index: 1;
+  border-radius: 8px;
   box-shadow:
     inset 0 0 0 2px #0000003d,
-    0 0 0 2px var(--surface),
-    0 0 0 4px var(--text);
+    0 0 0 3px var(--text),
+    0 0 0 6px var(--lit-ink);
 }
-.quad-swatch--custom-toggle {
+.quad-swatch--selected::after {
+  display: none;
+}
+/* The last cell opens the mixer, and wears the color mixed in it. */
+.quad-swatch--mix {
   display: grid;
   place-items: center;
-  background-color: var(--text);
-  background-image:
-    linear-gradient(45deg, var(--muted) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--muted) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--muted) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--muted) 75%);
-  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
-  background-size: 12px 12px;
-}
-.quad-custom-plus {
-  position: relative;
-  width: 18px;
-  height: 18px;
-}
-.quad-custom-plus::before {
-  content: '';
-  position: absolute;
-  left: 7px;
-  top: 1px;
-  width: 4px;
-  height: 16px;
-  background: var(--lit-ink);
-}
-.quad-custom-plus::after {
-  content: '';
-  position: absolute;
-  left: 1px;
-  top: 7px;
-  width: 16px;
-  height: 4px;
-  background: var(--lit-ink);
-}
-.quad-eyedropper-icon {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  transform: rotate(-45deg);
-}
-.quad-eyedropper-icon::before {
-  content: '';
-  position: absolute;
-  left: 12px;
-  top: 2px;
-  width: 12px;
-  height: 15px;
-  box-sizing: border-box;
-  background: var(--muted);
-  border: 2px solid var(--text);
-  box-shadow:
-    0 -5px 0 var(--text),
-    0 5px 0 var(--text);
-}
-.quad-eyedropper-icon::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  top: 17px;
-  width: 8px;
-  height: 16px;
-  box-sizing: border-box;
-  background: var(--surface);
-  border: 3px solid var(--text);
-  border-top: 0;
-  box-shadow: 0 12px 0 -5px var(--text);
-}
-.quad-custom-editor {
-  display: grid;
-  gap: 12px;
-  padding: 0 0 12px;
-  border-radius: var(--radius-key);
   background: var(--surface-2);
-  overflow: hidden;
+  color: var(--text);
 }
-.quad-native-color-shell {
-  display: block;
-  width: 48px;
-  height: 48px;
-  border: var(--border-structural) solid var(--text);
-  border-radius: 50%;
-  background: var(--custom-color);
+.quad-swatch--mix.quad-swatch--selected > .ac-sprite {
+  padding: 4px;
+  box-sizing: content-box;
+  border-radius: 6px;
+  background: var(--lit-ink);
 }
-.quad-eyedropper-btn {
+
+/* ----- The mixer: it stands exactly where the paint box stood, its two keys where the last two cells
+ * were, so "+" becomes the way back under the same thumb. ----- */
+.quad-mixer {
   display: grid;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  cursor: pointer;
+  grid-template: 44px 44px 36px / minmax(0, 1fr) 48px;
+  gap: 0 8px;
 }
-.quad-eyedropper-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-.quad-custom-sv {
+.quad-mixer__field {
   position: relative;
-  height: 116px;
-  cursor: crosshair;
-  touch-action: none;
+  grid-row: 1 / 3;
+  border-radius: var(--radius-key);
   background:
     linear-gradient(to top, #000, transparent),
     linear-gradient(to right, #fff, transparent),
-    var(--custom-hue);
+    var(--hue);
+  cursor: crosshair;
+  touch-action: none;
 }
-.quad-custom-sv__thumb {
+.quad-mixer__thumb {
   position: absolute;
-  left: var(--sv-x);
-  top: var(--sv-y);
-  width: 24px;
-  height: 24px;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
   transform: translate(-50%, -50%);
   border: 4px solid #fff;
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px var(--lit-ink);
-  pointer-events: none;
-}
-.quad-custom-native-row {
-  display: grid;
-  grid-template-columns: 44px 48px minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-  padding: 0 12px;
-}
-.quad-hue-slider {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 28px;
-}
-.quad-hue-slider::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 6px;
-  height: 16px;
   border-radius: 8px;
-  background: linear-gradient(90deg, #f00, #f0f, #2048ff, #00e2ff, #00e050, #fbff00, #ff9300, #f00);
-}
-.quad-hue-slider::after {
-  content: '';
-  position: absolute;
-  left: var(--hue-x);
-  top: 2px;
-  width: 24px;
-  height: 24px;
-  box-sizing: border-box;
-  transform: translateX(-50%);
-  border: 4px solid #fff;
-  border-radius: 50%;
+  background: var(--mixed);
   box-shadow: 0 0 0 3px var(--lit-ink);
   pointer-events: none;
 }
-.quad-hue-slider input {
+/* The thumb keeps inside the field, so the corners can be reached and seen. */
+.quad-mixer__field > .quad-mixer__thumb {
+  left: calc(16px + (100% - 32px) * var(--x));
+  top: calc(16px + (100% - 32px) * var(--y));
+}
+.quad-mixer__key {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.quad-mixer__key:nth-of-type(1) {
+  border-radius: var(--radius-key) var(--radius-key) 0 0;
+}
+.quad-mixer__key:nth-of-type(2) {
+  border-radius: 0 0 var(--radius-key) var(--radius-key);
+  box-shadow: inset 0 2px 0 var(--surface);
+}
+/* The eyedropper is out. */
+.quad-mixer__key[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--lit-ink);
+}
+.quad-mixer__hue {
+  position: relative;
+  grid-column: 1 / 3;
+  align-self: end;
+  height: 28px;
+  border-radius: var(--radius-key);
+  background: linear-gradient(var(--field), var(--field));
+}
+.quad-mixer__hue::before {
+  content: '';
+  position: absolute;
+  inset: 6px 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #f00 14px, transparent 0), linear-gradient(270deg, #ff0004 14px, transparent 0), var(--hues) 14px 0 / calc(100% - 28px) 100% no-repeat;
+}
+.quad-mixer__hue > .quad-mixer__thumb {
+  left: calc(14px + (100% - 28px) * var(--at));
+  top: 50%;
+  background: var(--hue);
+}
+.quad-mixer__hue > input {
   position: absolute;
   inset: 0;
   width: 100%;
+  height: 100%;
+  margin: 0;
   opacity: 0;
   cursor: pointer;
+  touch-action: none;
+  appearance: none;
 }
-.quad-custom-rgb {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  padding: 0 12px;
+/* A slider gives the value under the middle of its thumb, and every browser's own thumb is another width.
+ * This one is as wide as the strip is inset at each end (14px and 14px), so a press gives the hue it is on. */
+.quad-mixer__hue > input::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  appearance: none;
 }
-.quad-color-number {
-  display: grid;
-  gap: 4px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--muted);
+.quad-mixer__hue > input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 0;
 }
-.quad-color-number input {
-  width: 100%;
-  min-width: 0;
-  height: 40px;
-  border: var(--border-component) solid var(--edge);
-  border-radius: 8px;
-  background: var(--field);
-  font: inherit;
-  font-size: 14px;
-  text-align: center;
-  color: var(--text);
+.quad-mixer :focus-visible,
+.quad-mixer__hue:has(:focus-visible) {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
 }
 
-/* ----- The arcade layer (docs/GAMEPLAY.md): the battery and the power-ups in hand sit on the
- * Place button's shoulder; one slim banner rides the top of the stage only while an event is
- * announced or running; shields and a Land Rush zone are outlines on the board. ----- */
-.quad-play-row {
+/* ----- The tag of a picked pixel: which one, what color, and who painted it. It stands on the board and
+ * points at its pixel. ----- */
+.quad-tag {
+  position: absolute;
+  z-index: 5;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  min-height: 24px;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: var(--radius-key);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px var(--lit-ink), 4px 4px 0 2px var(--pit);
+  color: var(--text);
 }
-/* The battery is never squeezed: what a power-up leaves no room for, goes under it. */
-.quad-battery {
+.quad-tag[data-side='above'] {
+  transform: translateY(-100%);
+}
+.quad-tag.quad-glide {
+  transition: left 220ms cubic-bezier(0.2, 0.7, 0.2, 1), top 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* Its pointer: a stair of pixels down to the one it names. */
+.quad-tag::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--tail) - 10px);
+  width: 20px;
+  height: 10px;
+  background: var(--surface);
+  clip-path: polygon(0 0, 100% 0, 100% 34%, 80% 34%, 80% 67%, 60% 67%, 60% 100%, 40% 100%, 40% 67%, 20% 67%, 20% 34%, 0 34%);
+}
+.quad-tag[data-side='above']::after {
+  top: 100%;
+}
+.quad-tag[data-side='below']::after {
+  bottom: 100%;
+  transform: scaleY(-1);
+}
+.quad-tag__head {
   display: flex;
   flex: none;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
+  padding-left: 12px;
+}
+.quad-tag__swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 0 0 2px var(--pit);
+}
+.quad-tag__head > .quad-tag__swatch {
+  width: 20px;
+  height: 20px;
+}
+.quad-tag__color {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quad-tag__at {
+  flex: none;
+  font-family: var(--font-pixel), var(--font-pixel-fallback);
+  font-size: 10px;
+  color: var(--text-soft);
+}
+.quad-tag__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.quad-tag__story {
+  min-height: 0;
+  padding: 4px 12px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.quad-tag__story > ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quad-tag__story li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+.quad-tag__who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quad-tag__story time {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.quad-tag__none {
+  margin: 0;
+  padding: 0 12px 12px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+/* ----- The arcade layer (docs/GAMEPLAY.md): the battery and the power-ups in hand sit on the
+ * Place button's shoulder; one slim banner rides the top of the stage only while an event is
+ * announced or running; shields and a Land Rush zone are outlines on the board. ----- */
+/* The one key and what is in hand beside it. The battery rides on the key: what it has is what it spends. */
+.quad-act {
+  display: flex;
+  gap: 8px;
+}
+.quad-act > .quad-place {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.quad-place:has(.quad-battery) {
+  justify-content: space-between;
+  text-align: left;
+}
+.quad-battery {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 4px;
 }
 .quad-battery__pips {
   display: flex;
@@ -794,58 +796,40 @@ button.quad-just-placed__row {
 }
 /* A charge: full, empty, or the one coming back (it fills left to right). */
 .quad-pip {
-  width: 20px;
-  height: 12px;
+  width: 12px;
+  height: 16px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--qa-tint) calc(var(--fill, 0) * 100%), var(--surface-2) 0);
+  background: linear-gradient(90deg, #ffffff8c calc(var(--fill, 0) * 100%), #00000059 0);
 }
 .quad-pip[data-on] {
-  background: var(--qa-lit);
+  background: var(--text);
 }
 .quad-battery__time {
   font-family: var(--font-pixel), var(--font-pixel-fallback);
   font-size: 10px;
+  line-height: 1;
   white-space: nowrap;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.quad-battery__tag {
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--qa-tint);
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--text);
 }
 .quad-slots {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: 8px;
 }
-/* Two or more in hand get a line of their own, so the tray stands still while the battery beside
- * them goes from "Full" to a countdown and back. */
-.quad-slots:has(> :nth-child(2)) {
-  flex: 1 0 100%;
-}
-.quad-slots:has(> :nth-child(2)) > .quad-slot {
-  flex: 1 0 auto;
-}
-/* A power-up in hand: a small key. Pressed in = armed: the Place button now does it. */
+/* A power-up in hand: a key as tall as Place, with its picture on it. Pressed in = armed: the Place key
+ * now does it, and says its name. */
 .quad-slot {
-  min-height: 36px;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  min-height: 56px;
   /* Room under the key for the shadow it stands on. */
   margin-bottom: 4px;
-  padding: 4px 12px;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-key);
   background: var(--surface-2);
   box-shadow: var(--shadow-key);
-  font-family: var(--font-pixel), var(--font-pixel-fallback);
-  font-size: 10px;
-  line-height: 1.2;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--text);
+  color: var(--ticket);
   cursor: pointer;
   animation: quad-slot-in 0.5s steps(5, end);
 }
@@ -1131,7 +1115,6 @@ button.quad-just-placed__row {
 }
 /* Swatches fill the sheet and stand a thumb tall. */
 .quad-practice .quad-swatch {
-  aspect-ratio: auto;
   height: 44px;
 }
 .quad-practice__board {
@@ -1190,7 +1173,7 @@ button.quad-just-placed__row {
   .quad-game-menu {
     left: calc(100vw - var(--rail) + 12px);
   }
-  /* The rail has room for the way back, the plate and the player, not for the live count. */
+  /* The rail has room for the plate and the player, not for the live count. */
   .quad-game-hud .quad-live {
     display: none;
   }
@@ -1201,40 +1184,43 @@ button.quad-just-placed__row {
     gap: 8px;
     padding: calc(64px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 12px;
   }
+  /* Down where the thumbs are, when the phone is held in two hands. */
+  .quad-game-dock > :is(.quad-color-grid, .quad-mixer) {
+    margin-top: auto;
+  }
   .quad-dock-bar,
-  .quad-dock-status,
-  .quad-dock-hint,
   .quad-dock-extras,
   .quad-just-placed {
     display: none;
   }
-  .quad-dock-ticker {
-    display: flex;
-  }
-  /* A narrow rail: the cell's quick-look gets a line to itself, and fewer, larger swatches. */
-  .quad-dock-head {
-    flex-wrap: wrap;
-    gap: 4px 12px;
-  }
-  .quad-dock-head > .quad-dock-look {
-    order: 1;
-    flex-basis: 100%;
-  }
-  .quad-dock-link {
-    margin-left: auto;
-  }
-  .quad-color-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .quad-place {
-    min-height: 52px;
-  }
-  .quad-zoom {
+  .quad-game-keys {
     position: absolute;
     right: 12px;
-    bottom: calc(12px + env(safe-area-inset-bottom));
+    bottom: 12px;
+    left: calc(12px + env(safe-area-inset-left));
     z-index: 6;
-    flex-direction: column;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    pointer-events: none;
+  }
+  .quad-game-keys > * {
+    pointer-events: auto;
+  }
+  button.quad-bring {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--text);
+    box-shadow: var(--shadow-key);
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+    color: var(--lit-ink);
   }
 }
 
@@ -1262,7 +1248,7 @@ button.quad-just-placed__row {
   /* The tray is a deck that slides up over the table: round shoulders, no wall beside it. */
   .quad-game-dock {
     max-height: 72dvh;
-    padding: 12px 12px calc(8px + env(safe-area-inset-bottom));
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
     border-left: 0;
     border-top: var(--border-component) solid var(--edge);
     border-radius: 20px 20px 0 0;
@@ -1273,88 +1259,11 @@ button.quad-just-placed__row {
     width: min(100%, 560px);
     align-self: center;
   }
-  /* With no cell in play the tray is just the paint and the button: the newest placement moves
-   * onto the table, beside the zoom buttons. */
-  .quad-dock-head--idle {
-    display: none;
-  }
-  .quad-dock-head {
-    flex-wrap: nowrap;
-  }
-  .quad-dock-head > .quad-dock-look {
-    order: 0;
-    flex-basis: 0;
-  }
-  .quad-dock-link {
-    min-height: 44px;
-    margin-left: 0;
-    padding: 0 8px;
-  }
-  /* Thumb-sized targets: power-ups, close and the zoom buttons. */
-  .quad-slot,
-  .quad-dock-close {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .quad-color-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-  .quad-zoom {
-    right: 8px;
-    bottom: 12px;
-    flex-direction: row;
-  }
   .quad-toast {
     bottom: 68px;
   }
   .quad-event {
     top: calc(60px + env(safe-area-inset-top));
-  }
-  button.quad-ticker {
-    position: absolute;
-    left: 8px;
-    bottom: 12px;
-    z-index: 6;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    max-width: calc(100% - 176px);
-    height: 44px;
-    padding: 0 12px;
-    border-radius: 999px;
-    background: var(--surface);
-    box-shadow: var(--shadow-key);
-    font-size: 14px;
-    color: var(--text);
-  }
-  /* The LIVE chip already shows the dot. */
-  .quad-ticker .quad-dot {
-    display: none;
-  }
-  /* The cell's story opens right under its name; the paint and the button stay where the thumb is. */
-  .quad-pixel-story {
-    order: -1;
-    max-height: 34dvh;
-    padding: 0 0 8px;
-    overflow-y: auto;
-    border-top: 0;
-    border-bottom: var(--border-component) solid var(--edge);
-  }
-  .quad-dock-head {
-    order: -2;
-  }
-  /* A shorter mixer, so the board keeps its share of the screen while a color is made. */
-  .quad-custom-editor {
-    gap: 8px;
-    padding-bottom: 8px;
-  }
-  .quad-custom-sv {
-    height: 84px;
-  }
-  .quad-color-number {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 8px;
   }
 }
 
@@ -1371,9 +1280,6 @@ button.quad-just-placed__row {
     width: 44px;
     height: 44px;
   }
-  .quad-slot {
-    min-height: 44px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1381,16 +1287,17 @@ button.quad-just-placed__row {
   .quad-canvas-marks.quad-glide > *,
   .quad-canvas-grid,
   .quad-place,
-  .quad-swatch,
+  .quad-tag.quad-glide,
   .quad-hud-btn {
     transition: none;
   }
+  .quad-game .quad-marquee,
   .quad-game .quad-marquee::after,
   .quad-game .quad-blink,
   .quad-game .quad-slot {
     animation: none;
   }
-  .quad-game .quad-pop {
+  .quad-game .quad-landing {
     display: none;
   }
 }

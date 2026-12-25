@@ -135,4 +135,22 @@ export const FLOWS = [
       await shoot('under the loft');
     },
   },
+  {
+    // Quad with a painted pixel picked, then with the color mixer open (docs/FRONTEND.md §9a).
+    path: '/canvas',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      await page.locator('canvas.quad-canvas[aria-busy="false"]').waitFor({ timeout: 15000 });
+      const board = await page.locator('canvas.quad-canvas').boundingBox();
+      const [x, y] = [board.x + (19.5 / 40) * board.width, board.y + (14.5 / 30) * board.height]; // inside the seeded picture
+      if (page.viewportSize().width < 600) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await page.getByRole('button', { name: 'Cancel selection' }).waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a pixel picked');
+      await page.getByRole('button', { name: /Mix a color|Custom color editor/ }).click(); // the second name is from before Dec 25
+      await settle(page);
+      await shoot('the color mixer');
+    },
+  },
 ];

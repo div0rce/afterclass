@@ -52,7 +52,7 @@ A game may keep a design language of its own. Quad is pixels and stays pixels. I
 
 1. **It keeps its subject and its face.** Quad keeps the board, crisp one-pixel art, square swatches, its campus color (`--qa`) and its pixel typeface for its own name, its numbers and its keys.
 2. **It takes the room.** The table is the night color, trays and sheets are decks, shadows are hard and fall down and to the right, main buttons are chunky keys that press down, and every sentence is set in the Afterclass text face. A game has no second background theme and no second text face.
-3. **It takes the frame.** The top left key is always the way back to the arcade. The top right is always the player: tickets in the ticket yellow, linked to the shop, then the player's face, linked to You. Signed out, the same place holds one Sign in key. A game's own menu hangs from its name plate, beside the way back.
+3. **It takes the frame.** On a phone the bottom left key is always the way back to the arcade, under the thumb; at a desk it leads the bar at the top. The top right is always the player: tickets in the ticket yellow, linked to the shop, then the player's face, linked to You. Signed out, the same place holds one Sign in key. A game's own menu hangs from its name plate, top left.
 4. **Its pictures stand on the table.** A board, a finished picture or a replay is framed with the pit shadow, never laid flat on a flat page.
 5. **Its colors are named by role and share the platform's values.** Quad's tokens (`--field`, `--surface`, `--edge`, `--pit`, `--text`, `--muted`, `--ticket`) hold the same values as the night, deck, line, paper, dim and ticket of `.ac-root`. A game spends one color of its own.
 
