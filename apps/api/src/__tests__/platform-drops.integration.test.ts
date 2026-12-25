@@ -2,7 +2,7 @@
 // opens, one claim per account inside the window, the item it gives, the sponsor's offer beside it,
 // counts that leave load-test accounts out, and one campus never claiming or seeing another's drop.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { drops } from '@quad/core';
+import { drops, platform } from '@quad/core';
 import { TENANT_ID, call, makeWorld, outsider, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-01-15T15:00:00.000Z';
@@ -180,7 +180,11 @@ describe('the sponsor\'s offer', () => {
     // A draft placement offers nothing.
     expect((await see(ana, code)).body.coupon).toBeNull();
     expect((await call(world, rosa, 'POST', `/api/v1/staff/sponsor-placements/${id}/approve`, {})).status).toBe(200);
-    expect((await see(ana, code)).body.coupon).toEqual({ placementId: id, offer: 'Free coffee with any order', sponsor: 'Hansel n Griddle' });
+    const shop = (await call<{ sponsors: { id: string; name: string }[] }>(world, dean, 'GET', '/api/v1/staff/sponsors')).body.sponsors.find((s) => s.name === 'Hansel n Griddle');
+    expect((await see(ana, code)).body.coupon).toEqual({ placementId: id, offer: 'Free coffee with any order', sponsor: 'Hansel n Griddle', look: platform.shopLook('Hansel n Griddle') });
+    // The shop's own look, once staff set it, is the one drawn beside its offer.
+    expect((await call(world, dean, 'POST', `/api/v1/staff/sponsors/${shop?.id ?? ''}/look`, { kind: 'pancakes', color: '#e5484d' })).status).toBe(200);
+    expect((await see(ana, code)).body.coupon?.look).toEqual({ kind: 'pancakes', color: '#e5484d', logo: null });
     expect((await see(null, code)).body.coupon).toBeNull();
     // The code itself is claimed through the sponsor route that already exists.
     expect((await call(world, ana, 'POST', `/api/v1/slots/coupon/${id}`, {})).status).toBe(201);
