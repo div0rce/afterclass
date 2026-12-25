@@ -1,0 +1,2 @@
+# Emails use the phone's own typeface, a bigger white code, and stay dark in Gmail's dark mode (mous, Dec 25)
+mail/*

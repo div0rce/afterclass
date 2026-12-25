@@ -3,6 +3,7 @@
 // at the composition root. Email is DC3 — never log the full address.
 import { Resend, type CreateEmailOptions, type CreateEmailResponse } from 'resend';
 import { renderEmail } from './email-layout.js';
+import { MAIL_ART } from './mail-art.js';
 
 /** A message the caller wrote. `to` is DC3: a transport delivers it and never logs it. */
 export interface MailMessage {
@@ -12,6 +13,19 @@ export interface MailMessage {
   readonly html: string;
   /** Extra headers, such as List-Unsubscribe. */
   readonly headers?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The pictures an email's HTML names by `cid:`, as attachments shown in place. They ride inside the
+ * email, so no mail app has to fetch them from the site. An email that names none gets none.
+ */
+export function inlineArt(html: string): Array<{ filename: string; content: Buffer; contentId: string; contentType: string }> {
+  return MAIL_ART.filter((art) => html.includes(`cid:${art.contentId}`)).map((art) => ({
+    filename: art.filename,
+    content: Buffer.from(art.base64, 'base64'),
+    contentId: art.contentId,
+    contentType: 'image/png',
+  }));
 }
 
 export interface MailTransport {
@@ -103,11 +117,13 @@ export class ResendMailTransport implements MailTransport {
             after: ['It signs you in to every Afterclass game. This link expires soon and can only be used once.'],
             fallback: true,
           };
+    const rendered = renderEmail({ siteUrl: this.#baseUrl.origin, subject, reason, ...content });
     const { data, error } = await this.#client.emails.send({
       from: this.#from,
       to: email,
       subject,
-      ...renderEmail({ siteUrl: this.#baseUrl.origin, subject, reason, ...content }),
+      ...rendered,
+      attachments: inlineArt(rendered.html),
       tags: [{ name: 'category', value: 'auth_verification' }],
     });
 
@@ -118,7 +134,8 @@ export class ResendMailTransport implements MailTransport {
   }
 
   async send(message: MailMessage): Promise<void> {
-    const { data, error } = await this.#client.emails.send({ from: this.#from, ...message });
+    const art = inlineArt(message.html);
+    const { data, error } = await this.#client.emails.send({ from: this.#from, ...message, ...(art.length ? { attachments: art } : {}) });
     if (error) {
       throw new Error(`Resend email failed: ${error.message}`);
     }

@@ -499,6 +499,10 @@ game settled, at the time of day they played it. Code: `packages/core/src/push/`
 (`service.ts`, `transport.ts`, `routes.ts`), `packages/db/src/platform/push.ts`, and in the web app
 `src/platform/app.tsx`, `app-install.ts` and `public/sw.js` (`FRONTEND.md` §9g).
 
+The iPhone app's web view has no web push. Until it has push through APNs (§11), it offers one local
+reminder held on the phone instead, timed by the same `sendAt` rule and saying only "Today's is open."
+(`IOS.md` §1). It is not a channel: the server neither sends it nor knows of it.
+
 ### The rules
 
 - **One push a day at most.** `notify` takes the player's row in `push_sends` (primary key: player
