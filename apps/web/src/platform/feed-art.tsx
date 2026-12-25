@@ -3,7 +3,7 @@
 // lit from the upper left. A named player in a scene is their own character, so a card about @ana is
 // @ana. Parts that move carry an `fd-a-*` class that feed.css animates.
 import type { ReactElement, ReactNode } from 'react';
-import type { platform, room, rps } from '@quad/core';
+import { feed, type platform, type room, type rps } from '@quad/core';
 import { Person, tileOf, type Over } from './character';
 import { runs } from './pixels';
 import { usePlayer } from './player';
@@ -419,10 +419,7 @@ export function TerritoryScene({ cells, where }: { readonly cells: number; reado
   const cell = 40;
   const x0 = 60;
   const y0 = 212;
-  // The lost patch sits where it is on the real canvas, and grows with what was lost.
-  const col = where.includes('left') ? 0 : where.includes('right') ? 3 : 1;
-  const row = where.startsWith('top') ? 0 : where.startsWith('bottom') ? 3 : 1;
-  const lost = new Set([0, 1, 5, 6, 2, 10, 7, 11, 12].slice(0, Math.max(1, Math.min(9, cells))).map((i) => (row + Math.floor(i / 5)) * 5 + col + (i % 5)).filter((i) => i < 25));
+  const lost = new Set(feed.lostCells(cells, where));
   return (
     <Board>
       <rect x={x0 - 12 + 10} y={y0 - 12 + 10} width={5 * cell + 24} height={5 * cell + 24} rx="18" fill={INK} opacity="0.3" />
@@ -750,8 +747,7 @@ export function MomentScene({ owner, plate, mood = 'glad' }: { readonly owner: W
 export function TurfScene({ owner, part, held }: { readonly owner: Who; readonly part: string; readonly held: number }): ReactElement {
   const cell = 24;
   const [x0, y0] = [48, 186];
-  const col = part.includes('left') ? 0 : part.includes('right') ? 2 : 1;
-  const row = part.startsWith('top') ? 0 : part.startsWith('bottom') ? 2 : 1;
+  const ground = new Set(feed.heldCells(part));
   const mine = tileOf(owner.look);
   return (
     <Board>
@@ -760,7 +756,7 @@ export function TurfScene({ owner, part, held }: { readonly owner: Who; readonly
       <rect x={x0 - 12} y={y0 - 12} width={9 * cell + 24} height={9 * cell + 24} rx="18" fill={INK} />
       {Array.from({ length: 81 }, (_, i) => {
         const [cx, cy] = [i % 9, Math.floor(i / 9)];
-        const theirs = Math.floor(cx / 3) === col && Math.floor(cy / 3) === row;
+        const theirs = ground.has(i);
         return <rect key={i} className={theirs ? 'fd-a-blink' : undefined} x={x0 + cx * cell + 2} y={y0 + cy * cell + 2} width={cell - 4} height={cell - 4} rx="4" fill={theirs ? mine : '#1e2456'} />;
       })}
       {tag(92, 150, held.toLocaleString('en-US'), -8, '#ffd635')}

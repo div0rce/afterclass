@@ -5,26 +5,14 @@
 // counter; after it, it is them, by avatar, and the two hands throw against throw. When no hand was
 // there to meet, the card says the hand waits.
 import { useState, type ReactElement } from 'react';
-import { rps, type feed, type platform, type quick } from '@quad/core';
+import { feed as words, rps, type feed, type platform, type quick } from '@quad/core';
 import { api } from './api';
 import { MatchScene, Throw } from './feed-art';
 
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { matchLine, leftLine } = words;
+
 const NAME: Readonly<Record<rps.Move, string>> = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
-
-/** "You beat @sam, 2 to 1" / "@sam beat you, 2 to 1" / "Level with @sam, 1 to 1". */
-export function matchLine(result: Extract<quick.QuickResponse, { state: 'played' }>): string {
-  const { mine, theirs, outcome } = result.score;
-  const who = `@${result.opponent.handle}`;
-  if (outcome === 'won') return `You beat ${who}, ${mine} to ${theirs}`;
-  if (outcome === 'lost') return `${who} beat you, ${theirs} to ${mine}`;
-  return `Level with ${who}, ${mine} to ${theirs}`;
-}
-
-/** "3 hands left today" / "1 hand left today" / "That's every hand for today". */
-export function leftLine(left: number): string {
-  if (left <= 0) return "That's every hand for today";
-  return `${left.toLocaleString('en-US')} ${left === 1 ? 'hand' : 'hands'} left today`;
-}
 
 /** Which side took one throw: the mark each tile wears. */
 const took = (mine: rps.Move, theirs: rps.Move): 'mine' | 'theirs' | 'none' => (rps.beats(mine, theirs) ? 'mine' : rps.beats(theirs, mine) ? 'theirs' : 'none');

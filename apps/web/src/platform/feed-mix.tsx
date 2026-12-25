@@ -6,7 +6,7 @@
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
-import { moments, type feed, type platform } from '@quad/core';
+import { feed as words, moments, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen } from './feed-stored';
@@ -22,8 +22,8 @@ import { Sponsored } from './feed-sponsor';
 import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
-/** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', moment: 'games', hint: 'drop', room: 'room', sponsor: 'feed' };
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { MIX_ROOM, boardLine, seatsLine, until } = words;
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -35,25 +35,6 @@ const EMPTY_PAGES = 6;
 const FLICK_MS = 200;
 
 const n = (value: number): string => value.toLocaleString('en-US');
-
-/** "3 pixels behind @ben" / "25 pixels ahead of @ben" / "Level with @ben". One unit is said in the singular. */
-export function boardLine(card: Pick<feed.BoardMixCard, 'gap' | 'ahead' | 'other' | 'board'>): string {
-  if (card.gap === 0) return `Level with @${card.other.handle}`;
-  const unit = card.gap === 1 ? card.board.unit.replace(/s$/, '') : card.board.unit;
-  return `${n(card.gap)} ${unit} ${card.ahead ? 'ahead of' : 'behind'} @${card.other.handle}`;
-}
-
-/** "4 open seats" / "1 open seat". */
-export function seatsLine(guild: { readonly members: number; readonly capacity: number }): string {
-  const open = Math.max(0, guild.capacity - guild.members);
-  return `${n(open)} open ${open === 1 ? 'seat' : 'seats'}`;
-}
-
-/** "in 6h" / "in 20m": how long until the campus day turns over. */
-export function until(iso: string, now: number): string {
-  const minutes = Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
-  return minutes >= 60 ? `in ${Math.round(minutes / 60)}h` : `in ${minutes}m`;
-}
 
 /**
  * The cards to draw, of the cards the mix has sent. A quick match nobody has thrown yet holds back
