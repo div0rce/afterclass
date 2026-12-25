@@ -44,6 +44,7 @@ export const ROOMS = {
   you: { href: '/you', label: 'You', icon: 'person', color: '#ffd635', ink: INK },
   terms: { href: '/terms', label: 'Terms', icon: 'check', color: '#f7f4ea', ink: INK },
   privacy: { href: '/privacy', label: 'Privacy', icon: 'lock', color: '#f7f4ea', ink: INK },
+  policy: { href: '/policy', label: 'Content policy', icon: 'shield', color: '#f7f4ea', ink: INK },
   partners: { href: '/partners', label: 'Partners', icon: 'flag', color: '#ffb7a1', ink: INK },
   admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
   account: { href: '/signin', label: 'Sign in', icon: 'person', color: '#ffd635', ink: INK },
@@ -51,11 +52,21 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
-/** The tabs under a player's thumb, left to right. A page change moves the way its tab sits. */
-export const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
+/** The tabs under a player's thumb, left to right. A page change moves the way its tab sits. The feed is
+ *  where the app opens, so it sits in the middle, under either thumb; the room sits on the left, the
+ *  side its way out is on. */
+export const TABS: readonly RoomKey[] = ['room', 'feed', 'games'];
+
+const inside = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
+
+/** Whether a page is one of the arcade's own games: its tab stays lit in them, and their way back is the
+ *  arcade (ways-back.ts). */
+export function arcadeHolds(pathname: string): boolean {
+  return ['/daily', '/rps', '/hunt', '/bracket', '/valentine'].some((href) => inside(pathname, href));
+}
 
 /** Rooms reached from the You hub: every room the tab bar does not hold. */
-const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'wrapped'];
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped'];
 /** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
 export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 

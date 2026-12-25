@@ -42,6 +42,7 @@ describe('parentOf', () => {
     expect(parentOf('/admin/events')).toBe('/admin');
     expect(parentOf('/ambassadors/certificate/f26')).toBe('/ambassadors');
     expect(parentOf('/partners/media-kit')).toBe('/partners');
+    expect(parentOf('/policy')).toBe('/terms');
   });
 
   it('gives a screen nobody has placed yet a way back all the same', () => {

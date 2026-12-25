@@ -129,4 +129,26 @@ export const FLOWS = [
       await shoot('photo, who is closest');
     },
   },
+  // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
+  {
+    path: '/room',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const dock = (name) => page.locator('.rm-dock-key', { hasText: name });
+      await page.locator('.rm-view').waitFor({ timeout: 10000 });
+      for (const sheet of ['Pieces', 'Paint', 'Door', 'Grow']) {
+        await dock(sheet).click();
+        await settle(page);
+        await shoot(sheet);
+        await page.getByRole('button', { name: 'Close' }).click();
+      }
+      await page.getByRole('button', { name: 'Desk Chair', exact: true }).click();
+      await settle(page);
+      await shoot('a piece picked');
+      await page.getByRole('button', { name: 'Desk Chair', exact: true }).click();
+      await page.getByRole('button', { name: 'See under the loft' }).click();
+      await settle(page);
+      await shoot('under the loft');
+    },
+  },
 ];
