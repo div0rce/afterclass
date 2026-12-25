@@ -295,7 +295,7 @@ try {
 
   // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
   await go(page, `${WEB}/shop`);
-  check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
+  check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a:not(.ac-back)').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
   await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
@@ -390,7 +390,7 @@ try {
 
   // ---- The way back: one round key on every screen that is not a tab or You (docs/FRONTEND.md) ----------
   {
-    const back = (tab) => tab.locator('.ac-bar a.ac-back');
+    const back = (tab) => tab.locator('.ac-tabs a.ac-back');
     const press = async (tab, to) => {
       await back(tab).click();
       return tab.waitForURL((url) => url.pathname === to, { timeout: 8000 }).then(() => true, () => false);
@@ -399,6 +399,18 @@ try {
     const cold = await playerContext.newPage();
     await go(cold, `${WEB}/shop`);
     check('a room opened cold shows a back key to You', (await back(cold).getAttribute('href')) === '/you' && (await back(cold).isVisible()));
+    // Bottom left, in the tab bar, on every phone: its own 44px, over no tab, with every tab still a thumb wide.
+    for (const width of [320, 375, 430, 768]) {
+      await cold.setViewportSize({ width, height: 800 });
+      const at = await cold.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect();
+        const key = box(document.querySelector('.ac-tabs a.ac-back'));
+        const tabs = [...document.querySelectorAll('.ac-tabs a:not(.ac-back)')].map(box);
+        return { left: key.left, below: innerHeight - key.bottom, size: Math.min(key.width, key.height), clear: key.right < tabs[0].left, narrow: Math.min(...tabs.map((t) => t.width)), name: box(document.querySelector('.ac-bar a.ac-bar-mark')).width };
+      });
+      check(`the back key sits bottom left at ${width}px, beside the tabs, and the name keeps its place`, at.left === 12 && at.below >= 4 && at.below < 24 && at.size >= 44 && at.clear && at.narrow >= 72 && at.name > 40, JSON.stringify(at));
+    }
+    await cold.setViewportSize(SIZES.phone);
     check('and pressing it lands on You', await press(cold, '/you'), cold.url());
     check('You itself, a top screen, shows no back key', (await back(cold).count()) === 0);
     await cold.close();

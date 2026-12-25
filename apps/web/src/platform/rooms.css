@@ -88,52 +88,6 @@
   white-space: nowrap;
 }
 
-/* The way back, on every screen that is not a tab or You: the round key the room and every game carry,
-   in the same corner. Where the tabs are under the thumb it stands in the name's place; at a desk the bar
-   keeps its name and its rooms, which are the way back there. */
-.ac-back {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--deck-2);
-  color: var(--paper);
-  text-decoration: none;
-  box-shadow: 0 4px 0 #05071a;
-  transition:
-    transform 80ms ease-out,
-    box-shadow 80ms ease-out;
-}
-
-.ac-back:hover {
-  transform: translateY(-1px);
-}
-
-.ac-back:active {
-  transform: translateY(4px);
-  box-shadow: 0 0 0 #05071a;
-}
-
-@media (max-width: 859px) {
-  .ac-bar:has(.ac-back) .ac-bar-mark {
-    display: none;
-  }
-}
-
-@media (min-width: 860px) {
-  .ac-back {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ac-back {
-    transition: none;
-  }
-}
-
 /* On the homepage the name is the page's heading; it looks exactly like the bar's link. */
 .ac-bar-name {
   min-width: 0;
@@ -361,7 +315,48 @@
   background: var(--night);
 }
 
-.ac-tabs a {
+/* The way back, on every screen that is not a tab or You: a round key at the bar's left end, in thumb's
+   reach. The tabs share what is left. At a desk the bar is gone, and the name and the rooms on top are
+   the way back. */
+.ac-tabs:has(.ac-back) {
+  grid-template-columns: 44px;
+  column-gap: 8px;
+  padding-left: calc(12px + env(safe-area-inset-left));
+}
+
+.ac-back {
+  display: grid;
+  align-self: center;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--deck-2);
+  color: var(--paper);
+  text-decoration: none;
+  box-shadow: 0 4px 0 #05071a;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ac-back:hover {
+  transform: translateY(-1px);
+}
+
+.ac-back:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 #05071a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-back {
+    transition: none;
+  }
+}
+
+.ac-tabs a:not(.ac-back) {
   display: grid;
   justify-items: center;
   gap: 4px;
@@ -393,12 +388,12 @@
   overflow: hidden;
 }
 
-.ac-tabs a {
+.ac-tabs a:not(.ac-back) {
   transition: transform 90ms ease-out;
   -webkit-tap-highlight-color: transparent;
 }
 
-.ac-tabs a:active {
+.ac-tabs a:not(.ac-back):active {
   transform: scale(0.94);
 }
 
