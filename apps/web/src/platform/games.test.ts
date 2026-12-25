@@ -4,7 +4,8 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
-import { dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, shelf, weekSlots, withStatus, type ShelfEntry } from './games';
+import { valentineStatus } from '@quad/config/games';
+import { announced, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
@@ -304,6 +305,76 @@ describe('shelf', () => {
 
   it('is only the weeks ahead when no schedule is known', () => {
     expect(shelf(lineup(loadGames(env), at(WEEK1) + DAY))).toEqual([]);
+  });
+
+  it('stands a seasonal game that is announced after the weeks ahead, and nowhere else in the lineup', () => {
+    const now = at('2026-12-15T12:00:00Z');
+    const e = { ...env, AFTERCLASS_GAMES_FILE: file({ rps: { enabled: true }, bracket: { enabled: true } }) };
+    const l = lineup(loadGames(e), now, loadWeeks(e), announced(now, e));
+    expect(read(shelf(l))).toEqual(['played: quad', 'played: rps', 'week 4: encore', 'week 5: hunt', 'soon: valentine']);
+    expect(l.featured?.id).toBe('bracket');
+    expect(l.next).toBeNull();
+    for (const list of [l.games, l.past]) expect(list.map((g) => g.id)).not.toContain('valentine');
+    expect(l.coming.map((w) => w.game?.id)).not.toContain('valentine');
+    // With no schedule at all it is still announced: the season is the calendar's, not the lineup's.
+    expect(read(shelf(lineup(loadGames(env), now, [], announced(now, env))))).toEqual(['soon: valentine']);
+  });
+});
+
+describe('Valentine, announced', () => {
+  const file = (games: object): string => {
+    const at = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(at, JSON.stringify(games));
+    return at;
+  };
+
+  it('is announced from December 1 until the fourteenth of February, on the campus clock', () => {
+    // Midnight in New York is 05:00Z in winter.
+    expect(valentineAnnounced(at('2026-12-01T04:59:00Z'), env)).toBe(false);
+    expect(valentineAnnounced(at('2026-12-01T05:00:00Z'), env)).toBe(true);
+    expect(valentineAnnounced(at('2026-12-24T23:00:00Z'), env)).toBe(true);
+    expect(valentineAnnounced(at('2027-01-31T12:00:00Z'), env)).toBe(true);
+    expect(valentineAnnounced(at('2027-02-14T04:59:00Z'), env)).toBe(true);
+    // The fourteenth has come and the room was never opened: nothing says it is coming any more.
+    expect(valentineAnnounced(at('2027-02-14T05:00:00Z'), env)).toBe(false);
+    expect(valentineAnnounced(at('2027-02-20T12:00:00Z'), env)).toBe(false);
+    expect(valentineAnnounced(at('2027-07-04T12:00:00Z'), env)).toBe(false);
+    // The next winter it is announced again.
+    expect(valentineAnnounced(at('2027-12-02T12:00:00Z'), env)).toBe(true);
+  });
+
+  it('names the game from the registry, with nothing that could be taken for a day or a link', () => {
+    expect(announced(at('2026-12-24T12:00:00Z'), env)).toEqual([expect.objectContaining({ id: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.' })]);
+    expect(announced(at('2027-03-01T12:00:00Z'), env)).toEqual([]);
+  });
+
+  it('reads the season off the calendar: games from January 31, matches on the fourteenth at ten, open through the month', () => {
+    const s = valentineStatus(at('2026-12-24T12:00:00Z'), env);
+    expect(s).toMatchObject({ enabled: false, today: '2026-12-24', phase: 'soon' });
+    expect(s.season).toEqual({ year: 2027, firstDay: '2027-01-31', lastDay: '2027-02-13', revealAt: '2027-02-14T15:00:00.000Z', endsDay: '2027-02-28' });
+    expect(valentineStatus(at('2027-02-01T12:00:00Z'), env).phase).toBe('open');
+    expect(valentineStatus(at('2027-02-14T14:59:00Z'), env).phase).toBe('matching');
+    expect(valentineStatus(at('2027-02-14T15:00:00Z'), env).phase).toBe('revealed');
+    expect(valentineStatus(at('2027-03-01T12:00:00Z'), env).phase).toBe('away');
+  });
+
+  it('is off until an operator turns it on, and keeps an operator\'s pinned days', () => {
+    expect(valentineStatus(at('2027-02-01T12:00:00Z'), env).enabled).toBe(false);
+    const on = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true, firstDay: '2027-01-29', revealAt: '2027-02-12T22:00:00Z' } }) };
+    const s = valentineStatus(at('2027-01-29T12:00:00Z'), on);
+    expect(s).toMatchObject({ enabled: true, phase: 'open' });
+    expect(s.season).toMatchObject({ firstDay: '2027-01-29', lastDay: '2027-02-11', revealAt: '2027-02-12T22:00:00.000Z' });
+    // A pin that is not a day, or a reveal before the games end, is not kept.
+    const bad = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { firstDay: 'soon', revealAt: '2027-02-01T00:00:00Z' } }) };
+    expect(valentineStatus(at('2027-01-29T12:00:00Z'), bad).season).toMatchObject({ firstDay: '2027-01-31', revealAt: '2027-02-14T15:00:00.000Z' });
+    // Another campus's clock moves its midnight, not its days.
+    expect(valentineStatus(at('2027-02-14T07:30:00Z'), env, 'America/Los_Angeles')).toMatchObject({ today: '2027-02-13', phase: 'open' });
+  });
+
+  it('turning it on does not change what the arcade says while its room is not built', () => {
+    const on = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true } }) };
+    expect(announced(at('2026-12-24T12:00:00Z'), on).map((g) => g.id)).toEqual(['valentine']);
+    expect(loadGames(on).map((g) => g.id)).not.toContain('valentine');
   });
 });
 
