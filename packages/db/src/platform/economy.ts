@@ -7,7 +7,7 @@
 // the same wallet. The ledger is append-only (a database trigger rejects UPDATE and DELETE) and the
 // wallet has CHECK (balance >= 0) as a last line of defense. Each entry is stamped strictly after the
 // player's previous one, so a ledger reads back in the order it happened.
-import { room } from '@quad/core';
+import { art, room } from '@quad/core';
 import { payLoan } from './rooms.js';
 import type { Conn, Db, Tx } from './shared.js';
 import { utcDayStart } from './shared.js';
@@ -313,6 +313,7 @@ export function economy(db: Db) {
     const items = await db.item.findMany({
       where: {
         status: 'active',
+        kind: { notIn: [...art.SHELVED_KINDS] },
         AND: [
           { OR: [{ availableFrom: null }, { availableFrom: { lte: now } }] },
           { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] },
@@ -361,7 +362,7 @@ export function economy(db: Db) {
       if (locked.length === 0) return { kind: 'not_found' };
       const item = await tx.item.findUniqueOrThrow({
         where: { id: input.itemId },
-        select: { price: true, status: true, source: true, tenantId: true, availableFrom: true, availableUntil: true, maxSupply: true, sold: true, creatorUserId: true, name: true },
+        select: { kind: true, price: true, status: true, source: true, tenantId: true, availableFrom: true, availableUntil: true, maxSupply: true, sold: true, creatorUserId: true, name: true },
       });
       // Another university's item, or one that was never published, does not exist for this player.
       if (item.source !== 'catalog' && item.tenantId !== input.tenantId) return { kind: 'not_found' };
@@ -381,7 +382,7 @@ export function economy(db: Db) {
         const current = await tx.wallet.findUnique({ where: { userId: input.userId }, select: { balance: true } });
         return { kind: 'ok', replayed: true, price: 0, balance: current?.balance ?? 0 };
       }
-      if (item.status !== 'active') return { kind: 'unavailable' };
+      if (item.status !== 'active' || art.isShelved(item.kind)) return { kind: 'unavailable' };
       if (item.price === null) return { kind: 'earned_only' };
       if (item.availableFrom && item.availableFrom > input.now) return { kind: 'unavailable' };
       if (item.availableUntil && item.availableUntil <= input.now) return { kind: 'unavailable' };
@@ -449,13 +450,13 @@ export function economy(db: Db) {
     }));
   }
 
-  /** The kind of an item this player owns and may show, or null. */
+  /** The kind of an item this player owns and may show, or null: a kind that is put away is not shown. */
   async function ownedKind(userId: string, itemId: string): Promise<string | null> {
     const owned = await db.inventoryItem.findUnique({
       where: { userId_itemId: { userId, itemId } },
       select: { item: { select: { kind: true, status: true } } },
     });
-    return owned && owned.item.status !== 'removed' ? owned.item.kind : null;
+    return owned && owned.item.status !== 'removed' && !art.isShelved(owned.item.kind) ? owned.item.kind : null;
   }
 
   /**

@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLATFORM_PATHS, chalkLanding, gameOfHost, parseInvite, routePage, schemeFor, siteOrigins } from './routes';
 import { listTenants } from '@quad/config';
@@ -13,9 +14,15 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('routePage on the platform root', () => {
   it('serves the homepage, the shared rooms and the legal pages', () => {
-    for (const path of ['/', '/signin', '/signin/confirm', '/shop', '/u/mira', '/guilds/owls', '/scores', '/settings', '/schools', '/schools/princeton', '/admin/schools', '/you', '/terms', '/privacy']) {
+    for (const path of ['/', '/signin', '/signin/confirm', '/shop', '/u/mira', '/guilds/owls', '/scores', '/settings', '/schools', '/schools/princeton', '/admin/schools', '/you', '/terms', '/privacy', '/policy']) {
       expect(route('afterclass.lol', path)).toEqual({ kind: 'next' });
     }
+  });
+
+  it('serves every page the platform has: one left off the list opens the homepage instead', () => {
+    const rooms = readdirSync(new URL('../app/(platform)', import.meta.url), { withFileTypes: true }).filter((e) => e.isDirectory() && !/^[([_]/.test(e.name)).map((e) => `/${e.name}`);
+    expect(rooms).toContain('/character');
+    for (const room of rooms) expect(route('afterclass.lol', room), room).toEqual({ kind: 'next' });
   });
 
   it('sends a game page to the game', () => {
@@ -45,7 +52,7 @@ describe('the link in a text message', () => {
 describe('routePage on a game host', () => {
   it('serves the game and leaves its own pages alone', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
-    for (const path of ['/', '/canvas', '/archives', '/moderation', '/policy']) {
+    for (const path of ['/', '/canvas', '/archives', '/moderation']) {
       expect(route('quad.afterclass.lol', path)).toEqual({ kind: 'next' });
     }
   });
@@ -76,6 +83,7 @@ describe('routePage on a game host', () => {
     expect(to('quad.afterclass.lol', '/welcome')).toBe('https://quad.afterclass.lol/canvas');
     expect(to('quad.afterclass.lol', '/terms')).toBe('https://afterclass.lol/terms');
     expect(to('quad.afterclass.lol', '/privacy')).toBe('https://afterclass.lol/privacy');
+    expect(to('quad.afterclass.lol', '/policy')).toBe('https://afterclass.lol/policy');
   });
 
   it('leads from a game out to the arcade', () => {

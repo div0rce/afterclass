@@ -6,7 +6,7 @@ import { TABS } from './rooms';
 
 describe('the way a change of screen travels', () => {
   it('follows the order of the tabs', () => {
-    expect(TABS).toEqual(['feed', 'games', 'room']);
+    expect(TABS).toEqual(['room', 'feed', 'games']);
     expect(travel('feed', 'games')).toBe('right');
     expect(travel('games', 'feed')).toBe('left');
     expect(travel('feed', 'feed')).toBeNull();
@@ -23,11 +23,11 @@ describe('the way a change of screen travels', () => {
   });
 
   it('rides from a screen with no tab as from the tab the player last stood on', () => {
-    expect(travel('you', 'room', 'feed')).toBe('right');
-    expect(travel('room', 'shop', 'games')).toBe('left');
+    expect(travel('you', 'room', 'feed')).toBe('left');
+    expect(travel('room', 'shop', 'games')).toBe('right');
     // Opened cold (a link straight to a profile): the side of the bar the Room tab is on.
-    expect(travel('you', 'room')).toBe('right');
-    expect(travel('room', 'you')).toBe('left');
+    expect(travel('you', 'room')).toBe('left');
+    expect(travel('room', 'you')).toBe('right');
     // Two screens with no tab between them have no side.
     expect(travel('you', 'shop', 'feed')).toBeNull();
   });

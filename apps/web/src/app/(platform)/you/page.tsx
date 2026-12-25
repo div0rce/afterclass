@@ -46,13 +46,17 @@ function Door({ room, href, big = false }: { readonly room: RoomKey; readonly hr
   );
 }
 
-/** You, as one key to your profile, and the gear beside it. */
+/** You: your face opens the character maker, your name your profile, and the gear sits beside them. */
 function Card({ player }: { readonly player: Player }): ReactElement {
   const handle = player.card.handle;
   return (
     <header className="ac-hub-card">
-      <Link className="ac-hub-me" href={`/u/${encodeURIComponent(handle)}`} aria-label={`Your profile, @${handle}`}>
+      <Link className="ac-hub-style" href={ROOMS.character.href} aria-label="Style your character">
         <Avatar card={player.card} size={72} />
+        {/* Nobody made this face yet: say so on the key. After that, a pencil is enough. */}
+        {player.characterMade ? <Sprite name="pencil" size={16} className="ac-hub-pen" /> : <span className="ac-hub-pen ac-hub-pen--new">Make it you</span>}
+      </Link>
+      <Link className="ac-hub-me" href={`/u/${encodeURIComponent(handle)}`} aria-label={`Your profile, @${handle}`}>
         <div className="ac-hub-who">
           <h1>{player.card.displayName ?? `@${handle}`}</h1>
           {/* A player with no display name is already called by their handle: it is not said twice. */}

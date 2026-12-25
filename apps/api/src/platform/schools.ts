@@ -94,6 +94,45 @@ function compose(to: string, content: EmailContent): MailMessage {
   return { to, subject: content.subject, ...renderEmail(content) };
 }
 
+/** "Was this you?", to an address someone asked for a school with. `stop` is the link that ends the launch notice, when one was asked for. */
+export function schoolConfirmEmail(siteUrl: string, to: string, school: string, links: { readonly confirm: string; readonly stop?: string }): MailMessage {
+  return compose(to, {
+    siteUrl,
+    subject: `Confirm your request for Afterclass at ${school}`,
+    preheader: 'Confirm within 24 hours to be counted.',
+    heading: 'Confirm your request',
+    lead: [`Someone asked for Afterclass at ${school} with this address. If that was you, confirm it within 24 hours.`],
+    button: { label: 'Confirm my address', href: links.confirm },
+    after: [
+      `Confirming counts you once as a student at ${school} who wants Afterclass. If it was not you, ignore this email and nothing is counted.`,
+      ...(links.stop
+        ? [
+            `You also asked for an email when Afterclass opens at ${school}. Your address is kept for that one message and deleted once it is sent.`,
+            { label: 'Stop that email and delete my address now', href: links.stop },
+          ]
+        : []),
+      'A request is not a promise: no launch is planned for any school until Afterclass says so on its page.',
+    ],
+    fallback: true,
+    reason: `You got this because this address was used to ask for Afterclass at ${school}.`,
+  });
+}
+
+/** "Your school is open", once, to a student who asked to be told. */
+export function schoolOpenEmail(siteUrl: string, to: string, school: string, stop?: string): MailMessage {
+  return compose(to, {
+    siteUrl,
+    subject: `Afterclass is open at ${school}`,
+    preheader: `Sign in with your ${school} email to play.`,
+    heading: `Afterclass is open at ${school}`,
+    lead: [`You asked to be told when Afterclass opened at ${school}. It has.`],
+    button: { label: `Play with your ${school} email`, href: siteUrl },
+    after: ['This is the only email about it. Your address was deleted from the request list as this message was sent.'],
+    reason: `You got this because you asked for one email when Afterclass opened at ${school}.`,
+    ...(stop ? { footerLinks: [{ label: 'Unsubscribe', href: stop }] } : {}),
+  });
+}
+
 /** The exact lines a person adds to open an approved school. Nothing applies them automatically. */
 function launchSheet(row: SchoolRow): contracts.LaunchSheet {
   return {
@@ -357,26 +396,7 @@ export function makeSchoolRoutes(platform: Platform): FastifyPluginAsync {
       if (interestId) {
         const school = chosen.school.name;
         deliver(
-          compose(typed, {
-            siteUrl: platform.siteUrl,
-            subject: `Confirm your request for Afterclass at ${school}`,
-            preheader: 'Confirm within 24 hours to be counted.',
-            heading: 'Confirm your request',
-            lead: [`Someone asked for Afterclass at ${school} with this address. If that was you, confirm it within 24 hours.`],
-            button: { label: 'Confirm my address', href: link('/schools/confirm', token) },
-            after: [
-              `Confirming counts you once as a student at ${school} who wants Afterclass. If it was not you, ignore this email and nothing is counted.`,
-              ...(notify
-                ? [
-                    `You also asked for an email when Afterclass opens at ${school}. Your address is kept for that one message and deleted once it is sent.`,
-                    { label: 'Stop that email and delete my address now', href: unsubscribeLink(secret, interestId) },
-                  ]
-                : []),
-              'A request is not a promise: no launch is planned for any school until Afterclass says so on its page.',
-            ],
-            fallback: true,
-            reason: `You got this because this address was used to ask for Afterclass at ${school}.`,
-          }),
+          schoolConfirmEmail(platform.siteUrl, typed, school, { confirm: link('/schools/confirm', token), ...(notify ? { stop: unsubscribeLink(secret, interestId) } : {}) }),
           'school confirmation mail',
         );
       }
@@ -536,19 +556,7 @@ export function makeSchoolRoutes(platform: Platform): FastifyPluginAsync {
       for (const recipient of await repo.launchRecipients(row.id)) {
         if (!(await repo.takeNotice(recipient.id, recipient.email, now))) continue;
         try {
-          await platform.mail.send(
-            compose(recipient.email, {
-              siteUrl: platform.siteUrl,
-              subject: `Afterclass is open at ${row.name}`,
-              preheader: `Sign in with your ${row.name} email to play.`,
-              heading: `Afterclass is open at ${row.name}`,
-              lead: [`You asked to be told when Afterclass opened at ${row.name}. It has.`],
-              button: { label: `Play with your ${row.name} email`, href: platform.siteUrl },
-              after: ['This is the only email about it. Your address was deleted from the request list as this message was sent.'],
-              reason: `You got this because you asked for one email when Afterclass opened at ${row.name}.`,
-              ...(secret ? { footerLinks: [{ label: 'Unsubscribe', href: unsubscribeLink(secret, recipient.id) }] } : {}),
-            }),
-          );
+          await platform.mail.send(schoolOpenEmail(platform.siteUrl, recipient.email, row.name, secret ? unsubscribeLink(secret, recipient.id) : undefined));
           result.sent += 1;
         } catch (err) {
           result.failed += 1;

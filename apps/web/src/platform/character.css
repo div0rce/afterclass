@@ -1,0 +1,507 @@
+/* apps/web — the character maker (ch-*). The screen is the player's own color with the player standing on
+   it; the choices are stickers on a sheet of paper that slides over the bottom of the stage. Three type
+   sizes (name, body, label); gaps are multiples of 4; everything pressed is at least 44px. Every
+   animation decorates a state that is complete without it: platform.css switches them off for
+   prefers-reduced-motion. */
+
+html:has(.ch-maker) {
+  overflow: hidden;
+}
+
+.ch-maker {
+  --shade: color-mix(in srgb, var(--tile) 62%, #0b0d1c);
+
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template: minmax(0, 41fr) minmax(0, 59fr) / minmax(0, 1fr);
+  background: var(--tile);
+  color: var(--ink);
+  overflow: hidden;
+  touch-action: manipulation;
+  transition: background-color 200ms ease-out;
+}
+
+/* ---- What floats over the stage ----------------------------------------------------------------------- */
+
+.ch-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) 12px 0;
+}
+
+.ch-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-title h1 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+  transition: opacity 160ms ease-out;
+}
+
+/* Close up, the hair needs the room. */
+.ch-maker[data-near] .ch-title h1 {
+  opacity: 0;
+}
+
+.ch-title h1:focus {
+  outline: none;
+}
+
+.ch-round,
+.ch-save,
+.ch-key {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--shade);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.ch-save,
+.ch-key {
+  padding: 0 20px;
+}
+
+.ch-round:active,
+.ch-save:active,
+.ch-key:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.ch-round:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ch-save:disabled {
+  cursor: default;
+}
+
+/* The way past it in first run: quiet, and still a full finger tall. */
+.ch-skip {
+  min-width: 64px;
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.ac-root .ch-maker :focus-visible {
+  outline-color: var(--ink);
+}
+
+.ch-tools {
+  position: absolute;
+  inset: auto 12px calc(59% + 16px);
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.ch-tools > * {
+  pointer-events: auto;
+}
+
+/* ---- The stage ---------------------------------------------------------------------------------------- */
+
+.ch-stage {
+  container-type: size;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The picture is 40 cells by 54 and its floor is at the bottom edge of the stage. */
+.ch-stand {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  height: calc(100cqh - 56px);
+  aspect-ratio: 40 / 54;
+  transform: translateX(-50%);
+  transform-origin: 50% 40%;
+  transition: transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+/* Closer, so the face fills the stage and the shoulders go down behind the sheet. */
+.ch-stage[data-near] .ch-stand {
+  transform: translateX(-50%) translateY(8%) scale(1.42);
+}
+
+.ch-stand svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ch-hop {
+  position: absolute;
+  inset: 0;
+  animation: ch-hop 200ms ease-out;
+}
+
+.ch-hop--cheer {
+  animation: ch-hop 280ms ease-out 2;
+}
+
+@keyframes ch-hop {
+  40% {
+    transform: translateY(-3%);
+  }
+}
+
+.ch-blink {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: ch-blink 4.6s steps(1) 1.2s infinite;
+}
+
+@keyframes ch-blink {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  94% {
+    opacity: 1;
+  }
+
+  97% {
+    opacity: 0;
+  }
+}
+
+/* ---- The sheet of stickers ------------------------------------------------------------------------------ */
+
+.ch-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--paper);
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -4px 0 var(--shade);
+}
+
+.ch-panel > .ac-notice {
+  margin: 12px 16px 0;
+}
+
+.ch-tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 12px 16px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 2px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.ch-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ch-tab {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: center;
+  gap: 4px;
+  width: 68px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.ch-tab[aria-selected='true'] {
+  background: var(--tile);
+}
+
+.ch-tab-art {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+}
+
+/* A patch of their own skin, and their face on its own color. */
+.ch-tab-art[data-of='skin'],
+.ch-tab-art[data-of='backdrop'] {
+  width: 36px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  overflow: hidden;
+}
+
+.ch-tab-art[data-of='backdrop'] {
+  background: var(--tile);
+}
+
+.ch-tab-art svg {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+}
+
+.ch-sheet {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px max(24px, env(safe-area-inset-bottom));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.ch-group + .ch-group {
+  margin-top: 24px;
+}
+
+.ch-group h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.ch-part {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The colors stay under the tabs while the options they color scroll by. */
+.ch-ink {
+  position: sticky;
+  top: -12px;
+  z-index: 1;
+  margin: 0 -16px;
+  padding: 12px 16px 8px;
+  background: var(--paper);
+}
+
+.ch-group:first-child .ch-ink {
+  margin-top: -12px;
+}
+
+/* A color for something that is not worn: still in its place, and quiet. */
+.ch-part:disabled {
+  opacity: 0.3;
+}
+
+.ch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.ch-option {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 16px;
+  aspect-ratio: var(--shape, 1);
+  min-height: 60px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.ch-option svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.ch-option:hover {
+  background: color-mix(in srgb, var(--tile) 45%, var(--paper));
+}
+
+.ch-option:has(input:checked) {
+  background: var(--tile);
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+
+.ch-grid--faces {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
+
+.ch-option--back {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ch-option--back:has(input:checked) {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
+.ch-option:has(input:focus-visible),
+.ch-color:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
+
+/* Six to a row: two depths of skin, each in its three undertones. */
+.ch-colors {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ch-color {
+  flex: none;
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 22%, transparent);
+  cursor: pointer;
+}
+
+.ch-color:has(input:checked) {
+  box-shadow:
+    inset 0 0 0 3px var(--ink),
+    inset 0 0 0 7px var(--paper);
+}
+
+/* One row to swipe, out to both edges of the sheet. */
+.ch-colors--row {
+  display: flex;
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ch-colors--row::-webkit-scrollbar {
+  display: none;
+}
+
+.ch-colors--row .ch-color {
+  width: 44px;
+}
+
+.ch-covered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  font-weight: 700;
+}
+
+/* ---- A wide screen: the stage on the left, the whole sheet open on the right ------------------------------ */
+
+@media (min-width: 860px) {
+  .ch-maker {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, min(56vw, 760px));
+  }
+
+  .ch-top {
+    right: min(56vw, 760px);
+    padding: 24px 24px 0;
+  }
+
+  .ch-tools {
+    inset: auto min(56vw, 760px) 24px 0;
+    padding: 0 24px;
+  }
+
+  .ch-stand {
+    bottom: 96px;
+    height: min(calc(100cqh - 200px), 120cqw);
+  }
+
+  .ch-stage[data-near] .ch-stand {
+    transform: translateX(-50%) translateY(4%) scale(1.16);
+  }
+
+  .ch-panel {
+    border-radius: 32px 0 0 32px;
+    box-shadow: -6px 0 0 var(--shade);
+  }
+
+  .ch-tabs {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    padding: 24px 32px 16px;
+  }
+
+  .ch-tab {
+    width: 100%;
+  }
+
+  .ch-sheet {
+    padding: 24px 32px 48px;
+  }
+
+  .ch-ink {
+    top: -24px;
+    margin: 0 -32px;
+    padding: 24px 32px 12px;
+  }
+
+  .ch-group:first-child .ch-ink {
+    margin-top: -24px;
+  }
+
+  .ch-colors {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .ch-colors--row {
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ch-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+}

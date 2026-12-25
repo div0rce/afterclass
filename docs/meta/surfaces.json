@@ -598,6 +598,15 @@
       ]
     },
     {
+      "id": "character",
+      "kind": "page",
+      "route": "/character",
+      "file": "apps/web/src/app/(platform)/character/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "market",
       "kind": "page",
       "route": "/market",
@@ -872,7 +881,7 @@
       "id": "policy",
       "kind": "page",
       "route": "/policy",
-      "file": "apps/web/src/app/policy/page.tsx",
+      "file": "apps/web/src/app/(platform)/policy/page.tsx",
       "events": [
         "page_view"
       ]
@@ -1002,7 +1011,7 @@
       "evidence": [
         {
           "file": "apps/api/src/platform/schools.ts",
-          "has": "subject: `Afterclass is open at ${row.name}`"
+          "has": "platform.mail.send(schoolOpenEmail("
         }
       ]
     },
@@ -1015,7 +1024,7 @@
       "evidence": [
         {
           "file": "apps/api/src/platform/rivals.ts",
-          "has": "await send(platform, email(platform, secret, r, 'rival', {"
+          "has": "await send(platform, rivalEmail(platform, secret, r, facts, until)"
         }
       ]
     },
@@ -1041,7 +1050,7 @@
       "evidence": [
         {
           "file": "apps/api/src/platform/releases.ts",
-          "has": "await send(platform, email(platform, secret, r, 'release', {"
+          "has": "await send(platform, releaseEmail(platform, secret, r, game)"
         }
       ]
     },

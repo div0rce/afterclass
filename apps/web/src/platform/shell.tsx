@@ -1,27 +1,25 @@
 'use client';
 
 // apps/web — the frame around every Afterclass room: the wordmark, the tabs, your tickets and you.
-// There are three tabs: the feed (what happened), the arcade (what to play) and your room (what you
-// have kept). On a phone they are a tab bar under your thumb. Every other room is on one page, /you,
+// There are three tabs: your room (what you have kept), the feed (what happened) and the arcade (what
+// to play). On a phone they are a tab bar under your thumb. Every other room is on one page, /you,
 // behind one button: your avatar in the bar. No menus. Any screen that is not a tab or You carries one
 // round key, top left, that goes back (ways-back.ts).
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Avatar, Sprite } from './pixels';
 import { Cheers } from './cheer';
+import { Avatar, Sprite, type SpriteName } from './pixels';
 import { Motion, useGoing } from './motion';
 import { PlayerProvider, usePlayer, type Player } from './player';
-import { AVATAR_YOU, ROOMS, TABS, roomOfPath, type RoomKey } from './rooms';
+import { AVATAR_YOU, ROOMS, TABS, arcadeHolds, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
 import { parentOf, wayBack, type Trail } from './ways-back';
 
-const BAR: readonly RoomKey[] = ['feed', 'games', 'room'];
-
 /** Pages that are one job with no detours: no rooms, no tabs. */
-const FOCUSED = ['/signin', '/start'];
+const FOCUSED = ['/signin', '/start', '/character'];
 // The feed is one card to a screen and scrolls inside itself: nothing sits below it, so the page
 // itself has nowhere to scroll to.
 const REEL = ['/feed'];
@@ -33,7 +31,14 @@ function youCurrent(pathname: string, player: Player | null | undefined, rooms: 
   const here = roomOfPath(pathname);
   if (here === 'you') return { 'aria-current': 'page' };
   const own = player ? pathname === `/u/${encodeURIComponent(player.card.handle)}` : false;
-  return own || (here !== null && rooms.includes(here)) ? { 'aria-current': 'true' } : {};
+  // The list of drops is the hub's too; a scanned drop (/d/...) is a page of its own.
+  return own || pathname === '/drops' || (here !== null && rooms.includes(here)) ? { 'aria-current': 'true' } : {};
+}
+
+/** How a tab is lit: its own page, or for the arcade one of its games. */
+function tabCurrent(key: RoomKey, pathname: string): Current {
+  if (roomOfPath(pathname) === key) return { 'aria-current': 'page' };
+  return key === 'games' && arcadeHolds(pathname) ? { 'aria-current': 'true' } : {};
 }
 
 /** Your tickets, your streak, your notifications and you. A visitor gets a way to sign in and the same You button. */
@@ -74,31 +79,38 @@ export function BarEnd(): ReactElement | null {
 }
 
 /**
+ * Leaves the screen the way the back key does: a step back to the screen the player came from when that
+ * was inside Afterclass, and otherwise to the one this screen hangs from. False when there is neither.
+ */
+export function useStepBack(): () => boolean {
+  const pathname = usePathname();
+  const router = useRouter();
+  return () => {
+    const way = wayBack(pathname, window.location.search, (window as { navigation?: Trail }).navigation);
+    if (way?.step === 'back') router.back();
+    else if (way) router.replace(way.href);
+    return way !== null;
+  };
+}
+
+/**
  * The way back: one round key where the name stands, on every screen that is not a tab or You. It is a
  * real link to the screen this one hangs from, so it works before the page wakes up and never leads
  * nowhere; pressed, it steps back to the screen the player came from when that was inside Afterclass.
  */
-export function BackKey(): ReactElement | null {
-  const pathname = usePathname();
-  const router = useRouter();
-  const parent = parentOf(pathname);
+export function BackKey({ className = 'ac-back', icon = 'undo' }: { readonly className?: string; readonly icon?: SpriteName }): ReactElement | null {
+  const parent = parentOf(usePathname());
+  const stepBack = useStepBack();
   if (parent === null) return null;
   const go = (event: MouseEvent<HTMLAnchorElement>): void => {
     // A new tab or window is the player's call: the link is the answer.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const way = wayBack(pathname, window.location.search, (window as { navigation?: Trail }).navigation);
-    if (way?.step === 'back') {
-      event.preventDefault();
-      router.back();
-    } else if (way && way.href !== parent) {
-      event.preventDefault();
-      router.replace(way.href);
-    }
+    if (stepBack()) event.preventDefault();
   };
   // `replace`: going up takes this screen's place, so the next press goes on up instead of back down here.
   return (
-    <Link className="ac-back" href={parent} replace aria-label="Back" onClick={go}>
-      <Sprite name="undo" size={20} />
+    <Link className={className} href={parent} replace aria-label="Back" onClick={go}>
+      <Sprite name={icon} size={20} />
     </Link>
   );
 }
@@ -109,12 +121,12 @@ export function TabBar(): ReactElement {
   const here = roomOfPath(pathname);
   // The tab a tap is heading for lights on the tap, before its screen arrives (platform/motion.tsx).
   const going = useGoing();
-  const lit = going !== null && TABS.includes(going) ? going : here;
+  const lit = going !== null && TABS.includes(going) ? going : arcadeHolds(pathname) ? 'games' : here;
   return (
     <nav className="ac-tabs" aria-label="Rooms">
       {TABS.map((key) => (
         // Loaded ahead whole: a tab opens from what is already here, not from a round trip.
-        <Link key={key} href={ROOMS[key].href} prefetch style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})} {...(lit === key ? { 'data-lit': '' } : {})}>
+        <Link key={key} href={ROOMS[key].href} prefetch style={roomStyle(key)} {...tabCurrent(key, pathname)} {...(lit === key ? { 'data-lit': '' } : {})}>
           <Sprite name={ROOMS[key].icon} size={22} />
           {ROOMS[key].label}
         </Link>
@@ -127,7 +139,6 @@ export function TabBar(): ReactElement {
  *  On the homepage the name is the page's heading. */
 export function TopBar({ focused = false, home = false }: { readonly focused?: boolean; readonly home?: boolean }): ReactElement {
   const pathname = usePathname();
-  const here = roomOfPath(pathname);
   const mark = (
     <Link className="ac-bar-mark" href="/">
       Afterclass
@@ -139,8 +150,8 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
       {home ? <h1 className="ac-bar-name">{mark}</h1> : mark}
       {focused ? null : (
         <nav className="ac-nav" aria-label="Rooms">
-          {BAR.map((key) => (
-            <Link key={key} href={ROOMS[key].href} style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})}>
+          {TABS.map((key) => (
+            <Link key={key} href={ROOMS[key].href} style={roomStyle(key)} {...tabCurrent(key, pathname)}>
               {ROOMS[key].label}
             </Link>
           ))}
