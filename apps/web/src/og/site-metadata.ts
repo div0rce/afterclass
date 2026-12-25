@@ -3,13 +3,19 @@
 import type { Metadata } from 'next';
 import { isTrustedHost, resolveTenantByHost } from '@quad/config';
 import { schemeFor } from '@/platform/routes';
+import { CLIP } from './clip';
 
+// `shared` is the title a message app prints over the link's own address: the page's name alone,
+// since the site's goes out as og:site_name and saying it twice is how a preview reads as spam
+// (Apple TN3156).
 const AFTERCLASS = {
   title: { default: 'Afterclass · New game every week', template: '%s · Afterclass' },
+  shared: 'New game every week',
   description: 'Afterclass is the campus arcade: a new game every week, one account for all of them. First up: Quad.',
 };
 const QUAD = {
   title: { default: 'Quad · Afterclass', template: '%s · Quad' },
+  shared: 'Quad',
   description: 'One campus. One canvas. Place your pixel on the live Quad canvas, the first Afterclass game.',
 };
 
@@ -29,14 +35,20 @@ function baseFor(host: string, forwardedProto: string | null): Pick<Metadata, 'm
  */
 export function siteMetadata(host: string, forwardedProto: string | null): Metadata {
   const site = resolveTenantByHost(host) ? QUAD : AFTERCLASS;
+  const base = isTrustedHost(host) ? baseFor(host, forwardedProto) : {};
+  // Next resolves a picture against metadataBase and leaves a video's address as written, so the clip
+  // is made absolute here: on a host we do not serve there is no base, and so no clip.
+  const clip = site === AFTERCLASS && base.metadataBase instanceof URL ? [{ url: new URL(CLIP.url, base.metadataBase).href, type: CLIP.type, width: CLIP.width, height: CLIP.height }] : null;
   return {
-    ...(isTrustedHost(host) ? baseFor(host, forwardedProto) : {}),
+    ...base,
     title: site.title,
     description: site.description,
     applicationName: 'Afterclass',
     // On an iPhone's Home Screen it opens as its own app, without Safari's bars (app/manifest.ts).
     appleWebApp: { capable: true, title: resolveTenantByHost(host) ? 'Quad' : 'Afterclass', statusBarStyle: 'black' },
-    openGraph: { siteName: 'Afterclass', type: 'website', title: site.title.default, description: site.description },
-    twitter: { card: 'summary_large_image', title: site.title.default, description: site.description },
+    // The clip is the Afterclass card in motion, so only the platform root names it; a page with a card
+    // of its own replaces this openGraph whole and so never carries it.
+    openGraph: { siteName: 'Afterclass', type: 'website', title: site.shared, description: site.description, ...(clip ? { videos: clip } : {}) },
+    twitter: { card: 'summary_large_image', title: site.shared, description: site.description },
   };
 }
