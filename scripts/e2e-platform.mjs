@@ -467,6 +467,9 @@ try {
   // ---- How streaks work: the rules are picture cards behind the streak card's "?" key ----------------------
   const how = page.locator('dialog.ht[open]');
   const askHow = page.getByRole('button', { name: 'How streaks work' });
+  // The page notes "seen" when the sheet's close event arrives, a frame after the sheet is off the screen.
+  // Whatever comes next (clearing the note, leaving the page) waits for it, or it lands on either side of it.
+  const noted = (id) => until(() => page.evaluate((key) => window.localStorage.getItem(key), `ac.how.${id}.1`), (v) => v === '1');
   check('with no streak yet, how streaks work waits behind its key', (await askHow.isEnabled()) && (await how.count()) === 0);
   await askHow.click();
   await how.waitFor();
@@ -487,6 +490,7 @@ try {
     if (i < howCards - 1) await until(cardAt, (n) => n === i + 1);
   }
   check('its keys turn the cards and the last one closes it, back on the key', (await until(() => how.count(), (n) => n === 0)) === 0 && (await askHow.evaluate((el) => el === document.activeElement)));
+  check('and it is noted as seen', (await noted('streak')) === '1');
   // The first time there is a streak to keep it opens by itself, once. The server's own answer, three days in.
   await page.evaluate(() => window.localStorage.removeItem('ac.how.streak.1'));
   await page.route('**/api/v1/streak', async (route) => {
@@ -504,6 +508,7 @@ try {
   await how.waitFor({ timeout: 8000 });
   await page.keyboard.press('Escape');
   check('it opens by itself the first time there is a streak, and Escape closes it', (await until(() => how.count(), (n) => n === 0)) === 0);
+  await noted('streak');
   await go(page, `${WEB}/you`);
   await page.locator('.sk-n').filter({ hasText: '3' }).waitFor();
   await sleep(500);
@@ -832,6 +837,7 @@ try {
   check('with a crew to belong to, how crews work opens by itself', (await how.getAttribute('aria-label')) === 'How crews work');
   await page.keyboard.press('Escape');
   await until(() => how.count(), (n) => n === 0);
+  await noted('crew');
   const rules = {
     invite: async () => { const { lifetime, game } = await json(playerContext, '/api/v1/invites'); return [lifetime.perFriend, lifetime.welcome, ...(game ? [game.goal, game.reward.tickets] : [])]; },
     crew: async () => { const { scoring, createCost } = await json(playerContext, '/api/v1/guilds'); return [scoring.top, scoring.memberCap, createCost]; },
