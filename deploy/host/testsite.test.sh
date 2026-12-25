@@ -29,10 +29,10 @@ stub "$T/stub/sleep" ':'
 stub "$T/stub/pnpm" ':'
 stub "$Q/bin/node" 'echo "node $*" >> "$LOG"
 case "$*" in
-  dist/index.js) echo "api on $HOST:$PORT for $AFTERCLASS_MAIL_ONLY_TO, tokens $QUAD_LOG_MAIL_TOKEN, provider ${EMAIL_PROVIDER:-none}, key ${RESEND_API_KEY:-none}${EMAIL_API_KEY:-}, database $DATABASE_URL" >> "$LOG"; ls -l ../../run/demo-api.log 2> /dev/null >> "$LOG" ;;
+  dist/index.js) echo "api on $HOST:$PORT for $AFTERCLASS_MAIL_ONLY_TO, tokens $QUAD_LOG_MAIL_TOKEN, provider ${EMAIL_PROVIDER:-none}, key ${RESEND_API_KEY:-none}${EMAIL_API_KEY:-}, database $DATABASE_URL" >> "$LOG"; ls -l ../../run/demo-api.log 2> /dev/null >> "$LOG"; [ ! -f "'"$T"'/hang" ] || exec /usr/bin/sleep 60 ;;
   *--emails) echo demo-one@rutgers.edu,demo-two@rutgers.edu ;;
   *--staff-only) echo frontdesk ;;
-  *demo-campus.mjs*) exit "$(cat "'"$T"'/demo" 2> /dev/null || echo 0)" ;;
+  *demo-campus.mjs*) [ ! -f "'"$T"'/hang" ] || exec /usr/bin/sleep 60; exit "$(cat "'"$T"'/demo" 2> /dev/null || echo 0)" ;;
 esac'
 stub "$Q/bin/caddy" ':'
 stub "$Q/bin/cloudflared" 'echo "cloudflared $*" >> "$LOG"
@@ -250,6 +250,21 @@ run demo
 is "a run that did not finish says so" "$rc $(says 'did not go in')" "1 1"
 is "and leaves no log of sign-ins either" "$(ls "$S/run" | grep -c demo-api || true)" 0
 rm "$T/demo"
+
+# Its API is no unit, so stopping the test site's units would leave it running: the watcher stops it itself.
+: > "$LOG"; touch "$T/hang"
+bash "$here/testsite.sh" demo > "$T/demo.out" 2>&1 &
+for _ in $(seq 100); do grep -q -- "--log $S/run/demo-api.log$" "$LOG" && break; /usr/bin/sleep 0.1; done
+pid=$(cat "$S/run/demo.pid")
+is "a demo's API and script are one session" "$(pgrep -s "$pid" -c sleep)" 2
+echo 20000000 > "$T/avail"
+run watch
+for _ in $(seq 20); do left=$(pgrep -s "$pid" -c || true); [ "$left" = 0 ] && break; /usr/bin/sleep 0.1; done
+is "the watcher stops all of it when the disk runs short" "$left" 0
+wait || true
+is "and the demo says why" "$(grep -c 'did not go in: stopped because only' "$T/demo.out")" 1
+is "with no log of sign-ins left" "$(ls "$S/run" | grep -c 'demo' || true)" 0
+rm "$T/avail" "$T/hang" "$S/run/stepped-aside"
 
 run destroy
 is "destroy asks to be sure" "$rc" 1

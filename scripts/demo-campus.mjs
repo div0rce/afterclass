@@ -14,8 +14,8 @@
 //
 // Never for a site real players use. It talks to this machine only, and only to an API whose log says it
 // may write to exactly these players' addresses: any other would mail them, or already has real players.
-// Safe to run again: what is there stays, and what goes stale (today's daily, this week's hunt, a cup
-// to enter, a tournament to join) is made anew.
+// Safe to run again: what is there stays, what a run that stopped halfway left out is added, and what
+// goes stale (today's daily, this week's hunt, a cup to enter, a tournament to join) is made anew.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
@@ -110,7 +110,13 @@ function visitor(n) {
     if (res.status >= 300) throw new Error(`${method} ${path}: ${res.status} ${res.body?.error?.message ?? ''}`);
     return res.body;
   };
-  return { ask, must };
+  /** A call that has to have happened, by now or before: a conflict says it did. */
+  const settle = async (method, path, data, options) => {
+    const res = await ask(method, path, data, options);
+    if (res.status >= 300 && res.status !== 409) throw new Error(`${method} ${path}: ${res.status} ${res.body?.error?.message ?? ''}`);
+    return res.status < 300;
+  };
+  return { ask, must, settle };
 }
 
 /** Sign in as a player does. The first time, pick the name and finish first run; an account that did both keeps both. */
@@ -156,11 +162,12 @@ await step('crews', async () => {
   let made = 0;
   for (const [i, [name, tag]] of CREWS.entries()) {
     const [founder, ...rest] = players.slice(i * size, (i + 1) * size);
-    const mine = (await founder.must('GET', '/api/v1/guilds')).mine;
-    if (mine) continue;
-    const crew = await founder.must('POST', '/api/v1/guilds', { name, tag, description: 'A demo crew on the test site.', visibility: 'public' });
-    for (const p of rest) await p.must('POST', `/api/v1/guilds/${crew.slug}/join`, {});
-    made += 1;
+    let { mine } = await founder.must('GET', '/api/v1/guilds');
+    if (!mine) {
+      mine = await founder.must('POST', '/api/v1/guilds', { name, tag, description: 'A demo crew on the test site.', visibility: 'public' });
+      made += 1;
+    }
+    for (const p of rest) if (!(await p.must('GET', '/api/v1/guilds')).mine) await p.must('POST', `/api/v1/guilds/${mine.slug}/join`, {});
   }
   return `${made} new, ${CREWS.length} in all`;
 });
@@ -169,7 +176,8 @@ await step('friends', async () => {
   for (const [i, p] of players.entries()) {
     for (const far of [1, 2, 3]) {
       const other = players[(i + far) % players.length];
-      if ((await p.ask('POST', '/api/v1/friends/requests', { handle: other.handle })).status < 300) await other.ask('POST', `/api/v1/friends/requests/${p.handle}/accept`, {});
+      await p.ask('POST', '/api/v1/friends/requests', { handle: other.handle });
+      await other.ask('POST', `/api/v1/friends/requests/${p.handle}/accept`, {});
     }
   }
 });
@@ -217,15 +225,25 @@ await step('rooms', async () => {
 const drafts = opt.prompts.flatMap((file) => JSON.parse(readFileSync(file, 'utf8')).prompts);
 await step('daily prompts', async () => {
   if (drafts.length === 0) return 'none given';
-  const known = new Set();
-  for (const status of ['draft', 'approved', 'proven', 'retired']) for (const row of (await staff.must('GET', `/api/v1/staff/daily/prompts?status=${status}&limit=500`)).prompts) known.add(row.text);
+  const PAGE = 500; // the most the staff page's list gives
+  const known = new Map();
+  for (const status of ['draft', 'approved', 'proven', 'retired']) {
+    const { prompts } = await staff.must('GET', `/api/v1/staff/daily/prompts?status=${status}&limit=${PAGE}`);
+    // Past one page nobody can tell from here what is in the bank already, and a guess would add it twice.
+    if (prompts.length >= PAGE) throw new Error(`the bank has ${PAGE} or more ${status} prompts, more than can be compared; none was added`);
+    for (const row of prompts) known.set(row.text, { id: row.id, status });
+  }
+  const approve = (id) => staff.must('POST', `/api/v1/staff/daily/prompts/${id}/status`, { status: 'approved' });
+  // Left as drafts by a run that stopped halfway.
+  const waiting = drafts.flatMap((d) => (known.get(d.text)?.status === 'draft' ? [known.get(d.text).id] : []));
+  for (const id of waiting) await approve(id);
   const fresh = drafts.filter((d) => !known.has(d.text));
   const facts = fresh.filter((d) => d.kind === 'fact');
   const opinions = fresh.filter((d) => d.kind === 'opinion');
   for (let at = 0; at < fresh.length; at += 25) {
     const batch = [...facts, ...opinions].slice(at, at + 25);
     const { ids } = await staff.must('POST', '/api/v1/staff/daily/prompts', { prompts: batch });
-    for (const id of ids) await staff.must('POST', `/api/v1/staff/daily/prompts/${id}/status`, { status: 'approved' });
+    for (const id of ids) await approve(id);
   }
   return `${fresh.length} new, ${known.size + fresh.length} in the bank`;
 });
@@ -252,9 +270,12 @@ const anyMove = () => MOVES[randomInt(3)];
 await step('quick matches', async () => {
   for (let hand = 0; hand < 3; hand += 1) for (const p of players) await p.ask('POST', '/api/v1/quick', { moves: [anyMove(), anyMove(), anyMove()] });
 });
+const joinAll = async (id, entrants) => {
+  for (const p of entrants) await p.settle('POST', `/api/v1/rps/tournaments/${id}/join`, {});
+};
 const tournament = async (entrants) => {
   const { id } = await staff.must('POST', '/api/v1/staff/rps/tournaments', { bestOf: 3 });
-  for (const p of entrants) await p.must('POST', `/api/v1/rps/tournaments/${id}/join`, {});
+  await joinAll(id, entrants);
   return id;
 };
 await step('RPS tournaments', async () => {
@@ -289,7 +310,9 @@ await step('RPS tournaments', async () => {
     if (status === 'live') throw new Error('the sample tournament was still going after 90 seconds');
     made.push('one played out');
   }
-  if (!listed.some((t) => t.status === 'open')) {
+  const open = listed.find((t) => t.status === 'open');
+  if (open) await joinAll(open.id, players.slice(8, 15));
+  else {
     await tournament(players.slice(8, 15));
     made.push('one to join');
   }
@@ -309,39 +332,42 @@ function huntWeek() {
   const start = monday.getTime() + offset + (Date.now() >= monday.getTime() + offset + end ? 7 * 24 * HOUR : 0);
   return { startsAt: iso(start), endsAt: iso(start + end) };
 }
-/** A season with a printed code at each place, found by some of the players. */
-async function season(desk, { name, places, hunt, window }) {
+/** A season with a printed code at each place, found by some of the players. One that is on already gets what it lacks. */
+async function season({ name, places, hunt, window }) {
+  const desk = await staff.must('GET', '/api/v1/staff/drops?limit=200');
+  const running = desk.seasons.filter((s) => s.hunt === hunt && s.state !== 'ended');
+  const on = running.find((s) => s.name === name);
+  if (!on && running.length > 0) return `${running[0].name} is on`;
   const items = desk.items.filter((i) => !i.id.endsWith('_gold'));
   const [bonus, ...pins] = [...items.filter((i) => i.id.startsWith('col_')), ...items.filter((i) => !i.id.startsWith('col_'))];
   if (pins.length < places.length) throw new Error(`the catalogue has only ${items.length} items a drop may give`);
-  const made = await staff.must('POST', '/api/v1/staff/drop-seasons', { name, bonusItemId: bonus.id, hunt, ...window });
+  const made = on ?? (await staff.must('POST', '/api/v1/staff/drop-seasons', { name, bonusItemId: bonus.id, hunt, ...window }));
+  // A place is open exactly as long as its season is.
+  const { startsAt, endsAt } = on ?? window;
+  const there = new Map(desk.drops.filter((d) => d.seasonId === made.id).map((d) => [d.place, d.code]));
   const codes = [];
-  for (const [i, place] of places.entries()) codes.push((await staff.must('POST', '/api/v1/staff/drops', { name: pins[i].name, place, itemId: pins[i].id, seasonId: made.id, hint: `Keep an eye out for this one: ${pins[i].name}.`, ...window })).code);
+  for (const [i, place] of places.entries()) codes.push(there.get(place) ?? (await staff.must('POST', '/api/v1/staff/drops', { name: pins[i].name, place, itemId: pins[i].id, seasonId: made.id, hint: `Keep an eye out for this one: ${pins[i].name}.`, startsAt, endsAt })).code);
   // Nobody has the whole set: the last place is still to be found.
-  if (made.state === 'live') for (const [i, code] of codes.slice(0, -1).entries()) for (const p of players.filter((_, k) => (k + i) % (i + 2) === 0)) await p.ask('POST', `/api/v1/drops/${code}/claim`, {});
-  return `${name}, ${places.length} places`;
+  if (made.state === 'live') for (const [i, code] of codes.slice(0, -1).entries()) for (const p of players.filter((_, k) => (k + i) % (i + 2) === 0)) await p.settle('POST', `/api/v1/drops/${code}/claim`, {});
+  const added = places.length - there.size;
+  return added === 0 ? 'there already' : `${name}, ${added} places`;
 }
-await step('the hunt', async () => {
-  const desk = await staff.must('GET', '/api/v1/staff/drops');
-  if (desk.seasons.some((s) => s.hunt && s.state !== 'ended')) return 'there already';
-  return season(desk, { name: 'Bus Stop Week', places: ['Student center stop', 'Library stop', 'Gym stop'], hunt: true, window: huntWeek() });
-});
-await step('a season of drops', async () => {
-  const desk = await staff.must('GET', '/api/v1/staff/drops');
-  if (desk.seasons.some((s) => !s.hunt && s.state !== 'ended')) return 'there already';
-  return season(desk, { name: 'Night Owls', places: ['The all-night study room', 'The late grill', 'The bridge'], hunt: false, window: { startsAt: iso(Date.now() - HOUR), endsAt: iso(Date.now() + 28 * 24 * HOUR) } });
-});
+await step('the hunt', () => season({ name: 'Bus Stop Week', places: ['Student center stop', 'Library stop', 'Gym stop'], hunt: true, window: huntWeek() }));
+await step('a season of drops', () => season({ name: 'Night Owls', places: ['The all-night study room', 'The late grill', 'The bridge'], hunt: false, window: { startsAt: iso(Date.now() - HOUR), endsAt: iso(Date.now() + 28 * 24 * HOUR) } }));
 await step('a cup', async () => {
   const title = 'Dorm Cup';
   const day = 24 * HOUR;
-  const on = (await staff.must('GET', '/api/v1/staff/events')).events.find((e) => e.title === title && !['completed', 'cancelled'].includes(e.status));
-  if (on) return 'there already';
-  const cup = await staff.must('POST', '/api/v1/staff/events', {
+  const { events } = await staff.must('GET', '/api/v1/staff/events');
+  // A cup nobody can enter any more is over for this: the next one opens. So is a draft whose dates have passed.
+  const on = events.find((e) => e.title === title && ['draft', 'registration'].includes(e.state) && Date.parse(e.registrationClosesAt) > Date.now());
+  const { slug } = on ?? (await staff.must('POST', '/api/v1/staff/events', {
     title, description: 'Most pixels placed on Quad in a day.', format: 'leaderboard', entryKind: 'solo', gameId: 'quad',
     registrationOpensAt: iso(Date.now() - day), registrationClosesAt: iso(Date.now() + 6 * day), startsAt: iso(Date.now() + 6 * day), endsAt: iso(Date.now() + 7 * day), prizes: [{ rank: 1, tickets: 300 }, { rank: 2, tickets: 150 }],
-  });
-  await staff.must('POST', `/api/v1/staff/events/${cup.slug}/publish`, {});
-  for (const p of players.slice(0, 11)) await p.must('POST', `/api/v1/events/${cup.slug}/enter`, {});
+  }));
+  if (!on || on.state === 'draft') await staff.must('POST', `/api/v1/staff/events/${slug}/publish`, {});
+  let entered = 0;
+  for (const p of players.slice(0, 11)) if (await p.settle('POST', `/api/v1/events/${slug}/enter`, {})) entered += 1;
+  return on && entered === 0 ? 'there already' : `${entered} entered`;
 });
 
 // ---- Quad: one pixel each, which is all a cooldown allows, and together they make a heart ----------------

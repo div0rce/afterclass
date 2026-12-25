@@ -333,7 +333,7 @@ build() {
   # machine, also before the site has ever been started.
   mkdir -p "$T/run"; rm -f "$T/run/stepped-aside"
   systemctl --user start actest-watch.timer 2> /dev/null || true
-  setsid --wait bash "$0" _build 9>&- || fail "the build did not finish$([ ! -f "$T/run/stepped-aside" ] || echo ": stopped because $(cat "$T/run/stepped-aside" | cut -d' ' -f2-)")"
+  setsid --wait bash "$0" _build 9>&- || fail "the build did not finish$(stepped_aside)"
   rm -f "$T/run/build.pid"
   health "after the test site build"
   rm -rf "$T/release.old"
@@ -363,19 +363,21 @@ _build() {
 }
 
 # The session of a build that is still running, or nothing.
-building() {
+# A build and a demo are not units, so each leaves the id of its session here for the watcher.
+running() { # build | demo
   local pid
-  pid=$(cat "$T/run/build.pid" 2> /dev/null) || return 1
+  pid=$(cat "$T/run/$1.pid" 2> /dev/null) || return 1
   case "$pid" in '' | *[!0-9]*) return 1;; esac
-  grep -qa "testsite.sh" "/proc/$pid/cmdline" 2> /dev/null && grep -qa "_build" "/proc/$pid/cmdline" && echo "$pid"
+  grep -qa "testsite.sh" "/proc/$pid/cmdline" 2> /dev/null && grep -qa "_$1" "/proc/$pid/cmdline" && echo "$pid"
 }
-stop_build() {
+stop_running() { # build | demo
   local pid
-  pid=$(building) || return 0
+  pid=$(running "$1") || return 0
   kill -TERM -- "-$pid" 2> /dev/null || true
   sleep 5
   kill -KILL -- "-$pid" 2> /dev/null || true
 }
+stepped_aside() { [ ! -f "$T/run/stepped-aside" ] || echo ": stopped because $(cut -d' ' -f2- "$T/run/stepped-aside")"; }
 
 # --- running it -------------------------------------------------------------------------------
 
@@ -447,7 +449,7 @@ status() {
 # The timer: production not ready twice running, memory nearly gone, or the disk nearly full, and
 # the test site stops itself and says why. It comes back only when someone runs `up`.
 watch() {
-  active actest-api || active actest-postgres || building > /dev/null || exit 0
+  active actest-api || active actest-postgres || running build > /dev/null || running demo > /dev/null || exit 0
   local why=''
   if prod_installed && ! prod_ready; then
     if [ -f "$T/run/prod-miss" ]; then why="production did not answer /readyz twice in a row"; else touch "$T/run/prod-miss"; fi
@@ -456,7 +458,8 @@ watch() {
   [ "$(disk_free_percent)" -ge 12 ] || why="only $(disk_free_percent)% of the disk was free"
   [ -n "$why" ] || exit 0
   echo "$(date -u +%FT%TZ) $why" > "$T/run/stepped-aside"
-  stop_build
+  stop_running build
+  stop_running demo
   down
   rm -f "$T/run/prod-miss"
   echo "testsite: stepped aside: $why" >&2
@@ -481,16 +484,15 @@ staff() { # username
 # itself writes to its owner only and never logs a token, and neither changes. A second API, on this
 # machine's loopback for as long as this runs, has no mail provider at all, answers these players'
 # addresses only, and writes their tokens to a file that is deleted with it.
-DEMO_PID=''
+# Whatever ended it: nothing it started is left, nor the log with the sign-ins.
 demo_stop() {
-  [ -z "$DEMO_PID" ] || { kill "$DEMO_PID" 2> /dev/null || true; wait "$DEMO_PID" 2> /dev/null || true; }
-  DEMO_PID=''
-  rm -f "$T/run/demo-api.log"
+  stop_running demo
+  rm -f "$T/run/demo.pid" "$T/run/demo-api.log"
 }
 demo_ready() { curl -s -m 3 "http://127.0.0.1:$DEMO_PORT/readyz" | grep -q '"ready":true'; }
 demo() { # [--friend username] [prompt files]
-  local script="$APP/scripts/demo-campus.mjs" log="$T/run/demo-api.log" emails f
-  local -a more=() run
+  local script="$APP/scripts/demo-campus.mjs" f
+  local -a more=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --friend) [[ "${2:-}" =~ ^[A-Za-z0-9_]{1,32}$ ]] || fail "usage: testsite.sh demo [--friend <username>] [prompts.json ...]"; more+=(--friend "$2"); shift 2 ;;
@@ -502,9 +504,21 @@ demo() { # [--friend username] [prompt files]
   edge_ready || fail "the test site is not up; run testsite.sh up"
   port_free "$DEMO_PORT" || fail "port $DEMO_PORT is in use by something else"
   health "before the made-up players"
+  # In a session of its own like the build, so the watcher can stop all of it: its API is no unit.
+  rm -f "$T/run/stepped-aside"
+  trap demo_stop EXIT
+  setsid --wait bash "$0" _demo ${more[@]+"${more[@]}"} 9>&- ||
+    fail "some of it did not go in$(stepped_aside) (see above); the rest is there, and running this again adds what is missing"
+  demo_stop
+  health "after the made-up players"
+  say "the campus has made-up players on it. Every one signs in as demo-…; run this again for a new day's daily and a new week's hunt"
+}
+_demo() { # what demo passes on
+  local script="$APP/scripts/demo-campus.mjs" log="$T/run/demo-api.log" emails api
+  local -a run
+  echo $$ > "$T/run/demo.pid"
   emails=$("$Q/bin/node" "$script" --emails)
   [ -n "$emails" ] || fail "scripts/demo-campus.mjs names no addresses"
-  trap demo_stop EXIT
   ( umask 077; : > "$log" )
   ( set -a
     # shellcheck source=/dev/null
@@ -513,16 +527,15 @@ demo() { # [--friend username] [prompt files]
     unset RESEND_API_KEY EMAIL_API_KEY EMAIL_PROVIDER
     export HOST=127.0.0.1 PORT=$DEMO_PORT QUAD_LOG_MAIL_TOKEN=1 AFTERCLASS_MAIL_ONLY_TO="$emails"
     cd "$REL/api"
-    exec nice -n 10 "$Q/bin/node" dist/index.js ) > "$log" 2>&1 9>&- &
-  DEMO_PID=$!
+    exec nice -n 10 "$Q/bin/node" dist/index.js ) > "$log" 2>&1 &
+  api=$!
+  # shellcheck disable=SC2064 # this API, whatever the name holds later
+  trap "kill $api 2> /dev/null || true; wait $api 2> /dev/null || true" EXIT
   wait_for "the API for the made-up players" demo_ready
   run=("$Q/bin/node" "$script" --api "http://127.0.0.1:$DEMO_PORT" --host "$ROOT" --log "$log")
   "${run[@]}" --staff-only > /dev/null
   make_admin frontdesk
-  "${run[@]}" ${more[@]+"${more[@]}"} || fail "some of it did not go in (see FAIL above); the rest is there, and running this again adds what is missing"
-  demo_stop
-  health "after the made-up players"
-  say "the campus has made-up players on it. Every one signs in as demo-…; run this again for a new day's daily and a new week's hunt"
+  "${run[@]}" "$@"
 }
 
 # --- the tunnel and the wall ------------------------------------------------------------------
@@ -623,6 +636,7 @@ destroy() {
 
 case "${1:-}" in
   check | status | watch | _build) "$1" ;;
+  _demo) shift; _demo "$@" ;;
   setup) lock; shift; setup "$@" ;;
   take) lock; take "${2:-}" ;;
   build | up | down) lock; "$1" ;;
