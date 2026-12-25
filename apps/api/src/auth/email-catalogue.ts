@@ -1,13 +1,13 @@
 // apps/api — every email Afterclass sends, built by the code that sends it, for the look check
-// (docs/TESTING.md §5.3): each is drawn as a mail app draws it and every picture in it is fetched the
-// way a mail app fetches it, by a stranger with no cookie. All mail goes through `renderEmail`
+// (docs/TESTING.md §5.3): each is drawn as a mail app draws it, with the pictures it
+// carries (a picture with a web address is fetched by a stranger with no cookie). All mail goes through `renderEmail`
 // (email-layout.test.ts holds that), so the pictures are the layout's; this list is the layout in
 // every shape it takes, with the sign-in mails and the billing notice word for word.
 //
 // A new kind of email gets an entry here in the pull request that adds it.
 import { reminderEmail } from '../platform/plus.js';
 import { renderEmail, type EmailContent } from './email-layout.js';
-import { ResendMailTransport } from './mail.js';
+import { ResendMailTransport, inlineArt } from './mail.js';
 
 export interface CatalogueEmail {
   readonly name: string;
@@ -17,16 +17,23 @@ export interface CatalogueEmail {
   readonly attachments?: readonly { readonly contentId: string; readonly content: string }[];
 }
 
+/** What the transport attaches to a mail with this HTML. */
+const carried = (html: string): NonNullable<CatalogueEmail['attachments']> => inlineArt(html).map((a) => ({ contentId: a.contentId, content: a.content.toString('base64') }));
+
 /** The sign-in mail as the real transport writes it, with a client that keeps the mail and sends nothing. */
-async function signIn(siteUrl: string, code?: string, codeOnly?: boolean): Promise<{ subject: string; html: string }> {
-  let kept: { subject: string; html: string } | undefined;
+async function signIn(siteUrl: string, code?: string, codeOnly?: boolean): Promise<Omit<CatalogueEmail, 'name'>> {
+  let kept: Omit<CatalogueEmail, 'name'> | undefined;
   const transport = new ResendMailTransport({
     baseUrl: siteUrl,
     from: 'hello@afterclass.lol',
     client: {
       emails: {
         send: (payload) => {
-          kept = { subject: String(payload.subject), html: String(payload.html) };
+          kept = {
+            subject: String(payload.subject),
+            html: String(payload.html),
+            attachments: (payload.attachments ?? []).map((a) => ({ contentId: String(a.contentId), content: Buffer.isBuffer(a.content) ? a.content.toString('base64') : '' })),
+          };
           return Promise.resolve({ data: { id: 'catalogue' }, error: null, headers: null });
         },
       },
@@ -38,11 +45,14 @@ async function signIn(siteUrl: string, code?: string, codeOnly?: boolean): Promi
 }
 
 export async function emailCatalogue(siteUrl: string): Promise<readonly CatalogueEmail[]> {
-  const layout = (name: string, content: Omit<EmailContent, 'siteUrl'>): CatalogueEmail => ({ name, subject: content.subject, html: renderEmail({ siteUrl, ...content }).html });
+  const layout = (name: string, content: Omit<EmailContent, 'siteUrl'>): CatalogueEmail => {
+    const { html } = renderEmail({ siteUrl, ...content });
+    return { name, subject: content.subject, html, attachments: carried(html) };
+  };
   const failedAt = new Date('2027-01-10T12:00:00Z');
   const reminder = (name: string, step: number, daysLater: number): CatalogueEmail => {
     const mail = reminderEmail(siteUrl, { email: 'player@example.edu', failedAt, step }, new Date(failedAt.getTime() + daysLater * 24 * 3600_000));
-    return { name, subject: mail.subject, html: mail.html };
+    return { name, subject: mail.subject, html: mail.html, attachments: carried(mail.html) };
   };
   return [
     { name: 'sign-in, code and link', ...(await signIn(siteUrl, '482913')) },
