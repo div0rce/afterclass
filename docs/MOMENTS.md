@@ -62,7 +62,7 @@ Turning the switch on takes every moment of that player off every feed at the ne
 
 ### 5.1 The daily game: `beat`
 
-Finishing the day's five leaves the score, until midnight on the campus clock. Only for a reader who has not finished theirs. Their try is decided when they finish, against the provisional score both were given at the end of the game, not the settled one: the settled count can move a score by a few points the next day and does not reopen a try. A try stored just as they finish in another tab is decided there and then. A score of 0 leaves nothing.
+Finishing the day's five leaves the score, until midnight on the campus clock. A visitor's finished game leaves it when an account claims it. Only for a reader who has not finished theirs. Their try is decided when they finish, against the provisional score both were given at the end of the game, not the settled one: the settled count can move a score by a few points the next day and does not reopen a try. A try stored just as they finish in another tab is decided there and then. A score of 0 leaves nothing.
 
 ### 5.2 Quick matches: `ghost`
 

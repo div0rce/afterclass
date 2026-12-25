@@ -140,6 +140,17 @@ describe('a run of quick matches', () => {
     expect((await cards(ben)).map((c) => c.moment)).not.toContain(id);
   });
 
+  it('that a player ends is theirs, though the timed pass runs before the try is stored as beaten', async () => {
+    const id = await streak();
+    const settle = platformRepo.moments.settle;
+    vi.spyOn(platformRepo.moments, 'settle').mockImplementation(async (input) => {
+      await world.app.runEvents?.();
+      return settle(input);
+    });
+    expect((await attempt(ben, id, { moves: PAPERS })).body).toMatchObject({ outcome: 'beat', tally: { tried: 1, beat: 1 } });
+    expect(await prisma.momentTry.findFirst({ where: { userId: ben.userId } })).toMatchObject({ outcome: 'beat' });
+  });
+
   it('gives the try back when nothing was played', async () => {
     const id = await streak();
     for (const bad of [undefined, 'rock', ['rock'], ['rock', 'rock', 'lizard']]) expect((await attempt(ben, id, { moves: bad })).status).toBe(422);
@@ -295,6 +306,17 @@ describe('the daily five', () => {
     // Nothing is a score to beat, and a player who is done has nothing left to beat today.
     expect(await prisma.moment.count({ where: { ownerUserId: ben.userId } })).toBe(0);
     expect((await cards(ben)).filter((c) => c.game === 'daily')).toEqual([]);
+  });
+
+  it('leaves the score of a game played signed out, once an account claims it', async () => {
+    await bank();
+    const begun = await call<{ guestToken: string }>(world, null, 'POST', '/api/v1/daily/start', { campus: 'rutgers' });
+    const who = { campus: 'rutgers', guest: begun.body.guestToken };
+    for (let i = 1; i <= 5; i++) expect((await call(world, null, 'POST', '/api/v1/daily/answer', { ...who, position: i, text: 'alpha' })).status).toBe(200);
+    expect(await prisma.moment.count()).toBe(0);
+    expect((await call(world, ana, 'POST', '/api/v1/daily/claim', { guest: begun.body.guestToken })).status).toBe(200);
+    const run = await prisma.dailyRun.findFirstOrThrow({ where: { userId: ana.userId } });
+    expect((await cards(ben)).filter((c) => c.game === 'daily')).toMatchObject([{ type: 'beat', owner: { handle: 'ana' }, facts: { score: run.provisional } }]);
   });
 
   it('decides a try that lands as the challenger finishes in another tab', async () => {

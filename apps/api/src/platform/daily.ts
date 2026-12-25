@@ -99,6 +99,19 @@ export function createDaily(platform: Platform) {
     return points;
   }
 
+  /**
+   * A player's finished score is something another player can try to beat today, and decides this
+   * player's own open tries at other scores of the day (docs/MOMENTS.md §5.1).
+   */
+  async function leaveScore(run: DailyRunRow, score: number, now: Date): Promise<void> {
+    const zone = campusZone(run.tenantId);
+    if (run.userId === null || run.day !== core.localDay(now, zone)) return;
+    await scored(platform, {
+      tenantId: run.tenantId, userId: run.userId, game: DAILY_GAME, about: run.day, score,
+      min: moments.DAILY_MIN_SCORE, play: { day: run.day }, expiresAt: core.nextMidnight(now, zone), now,
+    });
+  }
+
   /** Close a run whose five prompts are done: provisional points, then the play and its tickets, once. */
   async function finish(run: DailyRunRow, dayRow: DailyDayRow, now: Date): Promise<void> {
     const isCounted = await counted(run);
@@ -106,15 +119,7 @@ export function createDaily(platform: Platform) {
     if (!(await repo.daily.finish(run.id, points, now))) return;
     if (run.userId === null) return count(run.day, run.tenantId, 'guest_finished');
     await credit(run, now, isCounted);
-    // The score is now something another player can try to beat today, and this player's own tries
-    // at other scores of the day are decided by it (docs/MOMENTS.md §5.1).
-    const zone = campusZone(run.tenantId);
-    if (run.day === core.localDay(now, zone)) {
-      await scored(platform, {
-        tenantId: run.tenantId, userId: run.userId, game: DAILY_GAME, about: run.day, score: [...points.values()].reduce((sum, p) => sum + p, 0),
-        min: moments.DAILY_MIN_SCORE, play: { day: run.day }, expiresAt: core.nextMidnight(now, zone), now,
-      });
-    }
+    await leaveScore(run, [...points.values()].reduce((sum, p) => sum + p, 0), now);
   }
 
   /** What a finished run earns its account: a play (streak, active day, boards) and the tickets for playing. */
@@ -342,8 +347,11 @@ export function createDaily(platform: Platform) {
     }
   }
 
-  /** A claimed guest run that was already finished earns what a finished game earns. */
-  const creditClaim = async (run: DailyRunRow, now: Date): Promise<void> => credit(run, now, await counted(run));
+  /** A claimed guest run that was already finished earns what a finished game earns, and leaves what one leaves. */
+  async function creditClaim(run: DailyRunRow, now: Date): Promise<void> {
+    await credit(run, now, await counted(run));
+    if (run.provisional !== null) await leaveScore(run, run.provisional, now);
+  }
 
   return { sweep, state, start, answer, resultOn, creditClaim };
 }

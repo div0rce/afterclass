@@ -32,6 +32,8 @@ export interface MomentTryRow {
 }
 
 const ROW = Prisma.sql`m.id, m.tenant_id AS "tenantId", m.game, m.type, m.owner_user_id AS "ownerUserId", m.about, m.facts, m.play, m.created_at AS "createdAt", m.expires_at AS "expiresAt"`;
+/** Longer than any try takes to judge. */
+const JUDGING_MS = 60_000;
 const MOMENT_SELECT = { id: true, tenantId: true, game: true, type: true, ownerUserId: true, about: true, facts: true, play: true, createdAt: true, expiresAt: true } as const;
 /** Decided tries by counted players. */
 const TALLY = Prisma.sql`
@@ -162,12 +164,13 @@ export function moments(db: Db) {
   /**
    * The timed pass: an open try on a moment that is over was not done in time. `except` are the kinds
    * ("quad/turf") whose tries run on their own clock and are looked at before they are closed (`openTriesFrom`).
-   * Returns how many were closed.
+   * A try taken in the last minute is left for the next pass: it can be one being judged right now,
+   * and beating a run ends its moment before the try is stored as beaten. Returns how many were closed.
    */
   async function lapse(now: Date, except: readonly string[] = []): Promise<number> {
     return db.$executeRaw`
       UPDATE moment_tries t SET outcome = 'missed', settled_at = ${now}
-      FROM moments m WHERE m.id = t.moment_id AND t.outcome = 'open' AND (m.expires_at <= ${now} OR m.ended_at IS NOT NULL)
+      FROM moments m WHERE m.id = t.moment_id AND t.outcome = 'open' AND t.at <= ${new Date(now.getTime() - JUDGING_MS)} AND (m.expires_at <= ${now} OR m.ended_at IS NOT NULL)
         AND (m.game || '/' || m.type) <> ALL(${[...except]}::text[])`;
   }
 
