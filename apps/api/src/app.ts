@@ -136,6 +136,8 @@ export interface BuildAppOptions {
     readonly siteUrl?: string;
     /** Keys the hashes of school-request addresses. Without it those requests are refused. */
     readonly hashSecret?: string;
+    /** This is a private test site (platform/test-site.ts). Left out everywhere else. */
+    readonly testSite?: true;
     /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
     readonly texts?: Texts;
     /** Push to an installed app. Left out, push is "not available": nothing is asked, stored or sent. */
@@ -280,6 +282,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       mail: opts.platform.mail ?? new NullMailTransport(),
       siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
+      ...(opts.platform.testSite ? { testSite: opts.platform.testSite } : {}),
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
       ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
       quadCharges: async (tenantId, userId) => (quadGame ? ((await quadGame.state(tenantId, userId))?.me?.charges ?? null) : null),

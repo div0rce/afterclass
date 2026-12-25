@@ -11,7 +11,7 @@
 // the facts it decides from and builds the card. Every card is something that exists now: a board the
 // player is on, a guild with a seat, news that happened. When nothing is left the mix says so.
 import type { FastifyPluginAsync } from 'fastify';
-import { cooldown, feed as rules, platform as contracts, quick } from '@quad/core';
+import { cooldown, feed as rules, moments as momentRules, platform as contracts, quick } from '@quad/core';
 import { campusOffers, currentGame } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { FeedEventRow, FeedShowRow } from '@quad/db';
@@ -292,10 +292,12 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
       // A crew with a seat and an event coming up take turns in the one kind they share.
       const open: Source[] = [];
       for (let i = 0; i < Math.max(seats.length, soon.length); i++) open.push(...(seats[i] ? [seats[i] as Source] : []), ...(soon[i] ? [soon[i] as Source] : []));
-      const sources: Source[] = [...splits, ...pairs, ...left.map((m): Source => ({ kind: 'moment', ...m })), ...(board ? [board] : []), ...old, ...open, ...clues, ...rooms];
       // The starter run: a player who has never been sent a mix before today gets one of each kind first.
       // Shown cards are kept 90 days, so an empty history alone could be an old player back; the account's age settles it.
       const starter = !history.some((h) => h.day !== day) && now.getTime() - joined.getTime() < rules.SHOWN_KEEP_DAYS * DAY_MS;
+      // Quad is what a new player is shown first, so the run's one moment is Quad's when the campus has one.
+      const dealt = starter ? momentRules.leadWith(left, (m) => m.card.game, 'quad') : left;
+      const sources: Source[] = [...splits, ...pairs, ...dealt.map((m): Source => ({ kind: 'moment', ...m })), ...(board ? [board] : []), ...old, ...open, ...clues, ...rooms];
       const byKey = new Map(sources.map((s) => [`${s.kind}:${s.item}`, s]));
 
       const counts = (m: ReadonlyMap<string, rules.Counts>): rules.KindCounts => Object.fromEntries([...m].filter(([k]) => rules.isMixKind(k)));

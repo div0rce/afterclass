@@ -15,10 +15,10 @@ const email = {
 };
 
 describe('renderEmail', () => {
-  it('sets the message in the Afterclass frame, art served by the site', () => {
+  it('sets the message in the Afterclass frame, art carried inside the email', () => {
     const { html } = renderEmail(email);
-    expect(html).toContain('src="https://afterclass.example/mail/wordmark.png"');
-    expect(html).toContain('src="https://afterclass.example/mail/shelf.png"');
+    expect(html).toContain('src="cid:afterclass-wordmark"');
+    expect(html).toContain('src="cid:afterclass-shelf"');
     expect(html).toContain('<title>Sign in to Afterclass</title>');
     expect(html).toContain('Your sign-in link.');
     expect(html).toContain('Use this &lt;link&gt;.');
@@ -61,5 +61,41 @@ describe('renderEmail', () => {
     expect(codeOnly.html).not.toContain('<table role="presentation" class="ac-btn"');
     expect(codeOnly.html).not.toContain('Button not working');
     expect(codeOnly.text).toContain('048213');
+  });
+
+  it('asks for no typeface a mail app would have to load', () => {
+    const { html } = renderEmail({ ...email, code: { value: '048213' } });
+    const faces = [...html.matchAll(/font-family:([^;]+);/g)].map((m) => m[1] ?? '');
+    expect(faces.length).toBeGreaterThan(5);
+    for (const face of faces) expect(face).not.toMatch(/Dela|Figtree|Press Start|League/);
+    expect(new Set(faces).size, 'one face for words, one for a pasted address').toBe(2);
+  });
+
+  describe("in Gmail's dark mode on an iPhone, which turns every color over", () => {
+    const { html } = renderEmail({ ...email, code: { value: '048213' } });
+    const body = html.slice(html.indexOf('<body'));
+
+    it('every dark surface is also painted as a picture, which Gmail leaves alone', () => {
+      const surfaces = [...body.matchAll(/<[a-z]+\b[^>]*background-color:(#0b0e24|#141838)[^>]*>/g)];
+      expect(surfaces.length).toBeGreaterThan(5);
+      for (const [tag, color] of surfaces) expect(tag, tag).toMatch(color === '#0b0e24' ? /class="[^"]*\bac-night\b/ : /class="[^"]*\bac-deck\b/);
+      expect(html).toContain('u + .body .ac-night { background-image: linear-gradient(#0b0e24, #0b0e24)');
+      expect(html).toContain('u + .body .ac-deck { background-image: linear-gradient(#141838, #141838)');
+      expect(body).toMatch(/^<body class="body /);
+    });
+
+    it('every word sits in the boxes that turn its color back', () => {
+      // Walk the tags: the first line of the body is the hidden preview line, which nobody reads there.
+      const open: string[] = [];
+      const loose: string[] = [];
+      for (const [, close, tag, attrs = '', words = ''] of body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)([a-z0-9]+)\b([^>]*)>([^<]*)/g)) {
+        if (close) open.pop();
+        else if (tag !== 'img') open.push(/class="([^"]*)"/.exec(attrs)?.[1] ?? (attrs.includes('display:none') ? 'hidden' : ''));
+        const text = words.replace(/&nbsp;|\s/g, '');
+        const inside = open.join(' ');
+        if (text && !/hidden/.test(inside) && !/\bac-(keep|ink)\b.*\bac-turn\b/.test(inside)) loose.push(text);
+      }
+      expect(loose).toEqual([]);
+    });
   });
 });

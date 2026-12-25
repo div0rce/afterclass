@@ -95,12 +95,12 @@ describe('the mix: the starter run', () => {
   };
 
   it('a new player gets one of each kind first, in the starter order', () => {
-    expect(run([...all, said, match], true).slice(0, 4)).toEqual(['said', 'match', 'pixel', 'crew']);
+    expect(run([...all, said, match], true).slice(0, 4)).toEqual(['pixel', 'said', 'match', 'crew']);
   });
 
   it('a kind with nothing to show is left out, and the normal pick takes over after the run', () => {
     const got = run([...all, match], true);
-    expect(got.slice(0, 3)).toEqual(['match', 'pixel', 'crew']);
+    expect(got.slice(0, 3)).toEqual(['pixel', 'match', 'crew']);
     // Slots 3 and 4 are still inside the run with every starter kind placed: the rules decide.
     expect(got[3]).toBe('match');
     expect(got.length).toBe(6);
@@ -108,11 +108,11 @@ describe('the mix: the starter run', () => {
 
   it('a returning player gets no starter run', () => {
     expect(run([...all, said, match], false)[0]).toBe(feed.pickSlot({ slot: 0, seed: 1, candidates: [...all, said, match], before: [], ...base })?.candidate.kind);
-    expect(feed.STARTER).toEqual(['call', 'said', 'match', 'moment', 'pixel', 'room', 'crew']);
+    expect(feed.STARTER).toEqual(['call', 'pixel', 'said', 'moment', 'match', 'room', 'crew']);
   });
 
   it('a new player with a call to make gets it before anything else', () => {
-    expect(run([...all, said, match, { kind: 'call', item: 'k' }], true).slice(0, 3)).toEqual(['call', 'said', 'match']);
+    expect(run([...all, said, match, { kind: 'call', item: 'k' }], true).slice(0, 3)).toEqual(['call', 'pixel', 'said']);
   });
 });
 

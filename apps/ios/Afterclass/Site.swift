@@ -1,5 +1,6 @@
-// Which addresses are ours. Read from the bundle (Config/App.xcconfig), never written in code,
-// so the same source builds the live app and a private test build.
+// Which addresses are ours, and where a tap may go. Read from the bundle (Config/App.xcconfig), never
+// written in code, so the same source builds the live app and a private test build. Only Foundation in
+// here: apps/ios/Checks runs these rules on their own, without a phone.
 import Foundation
 
 struct Site {
@@ -7,9 +8,8 @@ struct Site {
     let gates: [String]
 
     static let current = Site(
-        root: (Bundle.main.object(forInfoDictionaryKey: "AfterclassRootHost") as? String) ?? "",
-        gates: ((Bundle.main.object(forInfoDictionaryKey: "AfterclassGateHosts") as? String) ?? "")
-            .split(separator: " ").map { $0.lowercased() }
+        root: Site.setting("AfterclassRootHost"),
+        gates: Site.setting("AfterclassGateHosts").split(separator: " ").map { $0.lowercased() }
     )
 
     init(root: String, gates: [String]) {
@@ -35,7 +35,29 @@ struct Site {
         return gates.contains { Site.matches(host, $0) }
     }
 
+    /// What to do with a page the top frame wants to open.
+    enum Move: Equatable {
+        case stay
+        /// Another site: Safari, mail, phone or messages.
+        case leave
+        case drop
+    }
+
+    /// `here` is the page now showing.
+    func move(to url: URL, from here: URL?) -> Move {
+        if url.scheme == "about" { return .stay }
+        if staysInApp(url) { return .stay }
+        // Signing in at a wall may go through sites nobody listed. Until it is back on our page, nothing
+        // it opens leaves the app. A release has no wall, so there every other site still leaves.
+        if !gates.isEmpty, url.scheme == "https", let here, here.scheme == "https", !owns(here) { return .stay }
+        return ["https", "http", "mailto", "tel", "sms"].contains(url.scheme ?? "") ? .leave : .drop
+    }
+
     private static func matches(_ host: String, _ name: String) -> Bool {
         host == name || host.hasSuffix("." + name)
+    }
+
+    private static func setting(_ name: String) -> String {
+        (Bundle.main.object(forInfoDictionaryKey: name) as? String) ?? ""
     }
 }

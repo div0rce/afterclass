@@ -285,6 +285,12 @@ export function order<T extends Ranked>(moments: readonly T[]): T[] {
   return out;
 }
 
+/** The same moments with the first of `game`, when there is one, moved to the front: the game a new player is shown first. */
+export function leadWith<T>(moments: readonly T[], gameOf: (moment: T) => string, game: string): T[] {
+  const at = moments.findIndex((m) => gameOf(m) === game);
+  return at < 1 ? [...moments] : [moments[at] as T, ...moments.slice(0, at), ...moments.slice(at + 1)];
+}
+
 // ---- The games that exist now ---------------------------------------------------------------------
 
 /** A daily score is something to beat only when it is worth this much. Zero points is nothing to beat. */

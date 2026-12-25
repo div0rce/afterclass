@@ -162,7 +162,7 @@ When the rules leave no card, the mix ends: "That's everything for today", with 
 
 ### 7.5 The starter run
 
-A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: a call, the campus vote, a quick match, a moment, a pixel, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). The call is first because it is understood in a glance and answered in one tap. A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is seven slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
+A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: a call, a pixel, the campus vote, a moment, a quick match, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). The call is first because it is understood in a glance and answered in one tap. Quad is the game the app puts forward, so its pixel comes next, ahead of any Rock Paper Scissors, and the run's moment is a Quad one when the campus has one to show. A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is seven slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
 
 ### 7.6 The quick match
 
@@ -198,7 +198,7 @@ Every card is a drawn scene in the color of the game it is about, standing on an
 A reel that answers a thumb feels alive; one that does not feels like a page. Every sound is made in the browser from a few notes (`src/platform/feed-juice.ts`): there is no audio file and nothing is fetched. A card coming to rest, a tap, a right call, a miss and a mark each have one, all short and quiet.
 
 - **Sound starts after the first tap or key**, as browsers require, and never before.
-- **Touch:** a phone that can vibrate gives a short tick on a tap and a pattern on a result. An iPhone's browser cannot vibrate; from Safari 18 it gives one system tick, inside a tap only.
+- **Touch:** a phone that can vibrate gives a short tick on a tap and a pattern on a result. An iPhone's browser cannot vibrate; from Safari 18 it gives one system tick, inside a tap only. In the iPhone app a result is the phone's own success or error feel ([IOS.md](IOS.md) §1), and a tap is the app's.
 - **One switch, "Sound", on every mix card's gear**, kept on the device (`ac.feed.sound`). Off means silent and still.
 - **Reduce motion** leaves sound as the switch says and drops every slide and shake.
 

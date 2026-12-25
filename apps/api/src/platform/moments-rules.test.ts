@@ -112,6 +112,19 @@ describe('the order a reader meets them in', () => {
   });
 });
 
+describe('the game a new player is shown first', () => {
+  const m = (id: string, game: string) => ({ id, game });
+  const ids = (list: ReadonlyArray<{ id: string; game: string }>) => moments.leadWith(list, (x) => x.game, 'quad').map((x) => x.id);
+  it('has its first moment moved to the front, and the rest keep their order', () => {
+    expect(ids([m('hand', 'quick'), m('five', 'daily'), m('turf', 'quad'), m('turf2', 'quad')])).toEqual(['turf', 'hand', 'five', 'turf2']);
+  });
+  it('changes nothing when that game has none, or is first already', () => {
+    expect(ids([m('hand', 'quick'), m('five', 'daily')])).toEqual(['hand', 'five']);
+    expect(ids([m('turf', 'quad'), m('hand', 'quick')])).toEqual(['turf', 'hand']);
+    expect(ids([])).toEqual([]);
+  });
+});
+
 describe('a win streak', () => {
   it('stops at the first match that was not a win', () => {
     expect(moments.winStreak(['won', 'won', 'drew', 'won'])).toBe(2);

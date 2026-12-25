@@ -183,9 +183,10 @@ export interface MixInput {
 
 /**
  * The starter run (docs/FEED.md §7.5): a new player's first cards below the line are one of each
- * kind, in this order, for the kinds that have something to show. After it the normal pick takes over.
+ * kind, in this order, for the kinds that have something to show. Quad is the game a new player meets
+ * first: its pixel comes before the quick match, and so does a moment, from Quad when there is one (`leadWith`). After it the normal pick takes over.
  */
-export const STARTER: readonly MixKind[] = ['call', 'said', 'match', 'moment', 'pixel', 'room', 'crew'];
+export const STARTER: readonly MixKind[] = ['call', 'pixel', 'said', 'moment', 'match', 'room', 'crew'];
 
 export interface MixPick {
   readonly candidate: Candidate;

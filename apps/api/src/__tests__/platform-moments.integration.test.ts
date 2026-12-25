@@ -443,6 +443,20 @@ describe('ground on the Quad canvas', () => {
     expect(await outcome()).toBe('beat');
   });
 
+  it("is a new player's first moment, ahead of a stronger one from Rock Paper Scissors; an old player keeps the usual order", async () => {
+    await start(null);
+    await offer(cat, 'run');
+    for (const [x, y] of corner(6)) expect(await place(world, ana, x, y)).toBe(201);
+    await tick();
+    const kinds = (await call<feed.MixResponse>(world, ben, 'GET', '/api/v1/feed/mix')).body.cards.map((c) => c.kind);
+    expect(kinds.indexOf('pixel'), kinds.join(' ')).toBe(0);
+    expect(kinds.indexOf('match'), kinds.join(' ')).toBeGreaterThan(kinds.indexOf('moment'));
+    expect((await cards(ben)).map((c) => c.game)[0]).toBe('quad');
+    const old = await signIn(world, 'old');
+    await prisma.user.update({ where: { id: old.userId }, data: { createdAt: new Date(Date.now() - 100 * DAY_MS) } });
+    expect((await cards(old)).map((c) => c.game)[0]).toBe('quick');
+  });
+
   it('is missed when a day goes by', async () => {
     await start(null);
     for (const [x, y] of corner(6)) await place(world, ana, x, y);
