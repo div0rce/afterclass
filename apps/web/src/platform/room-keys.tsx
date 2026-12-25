@@ -427,8 +427,8 @@ export function weekLine(mine: boolean): string {
   return mine ? 'Yours is the room of the week. Campus can visit until Monday.' : 'If yours is room of the week, campus can visit until Monday.';
 }
 
-/** Who may come in, the room of the week, and who has been by. */
-export function DoorStrip({ own, busy, onEntry, onClose }: { readonly own: NonNullable<rules.RoomView['own']>; readonly busy: boolean; readonly onEntry: (entry: rules.Entry) => void; readonly onClose: () => void }): ReactElement {
+/** Who may come in, the hall the room is in, the room of the week, and who has been by. */
+export function DoorStrip({ own, hall, busy, onEntry, onHall, onClose }: { readonly own: NonNullable<rules.RoomView['own']>; readonly hall: string | null; readonly busy: boolean; readonly onEntry: (entry: rules.Entry) => void; readonly onHall: () => void; readonly onClose: () => void }): ReactElement {
   const week = own.week && !own.week.mine ? own.week.card : null;
   return (
     <Strip name="Who can visit" onClose={onClose}>
@@ -440,6 +440,13 @@ export function DoorStrip({ own, busy, onEntry, onClose }: { readonly own: NonNu
           </button>
         </li>
       ))}
+      <Rule />
+      <li>
+        <button type="button" className="rm-chip" aria-label={`Where you live: ${hall ?? 'pick your building'}`} onClick={onHall}>
+          <Sprite name="home" size={24} />
+          {hall ?? 'Your building'}
+        </button>
+      </li>
       {week || own.visitors.length > 0 ? <Rule /> : null}
       {week ? (
         <li>

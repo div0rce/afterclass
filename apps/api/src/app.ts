@@ -15,6 +15,7 @@ import accessLogPlugin from './plugins/access-log.js';
 import { makeMetricsPlugin } from './plugins/metrics.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import type { UCompute } from './services/ucompute.js';
+import { fixedWeather, type WeatherSource } from './platform/weather.js';
 import tenantPlugin from './plugins/tenant.js';
 import tenantCorsPlugin from './plugins/tenant-cors.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
@@ -149,6 +150,8 @@ export interface BuildAppOptions {
     readonly payments?: Payments;
     /** The local UCompute sidecar. Left out, names are checked by the rules alone (docs/UCOMPUTE.md). */
     readonly ucompute?: UCompute;
+    /** Absent: always clear. */
+    readonly weather?: WeatherSource;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -288,6 +291,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       ...(opts.platform.testSite ? { testSite: opts.platform.testSite } : {}),
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
       ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
+      weather: opts.platform.weather ?? fixedWeather('clear'),
       quadCharges: async (tenantId, userId) => (quadGame ? ((await quadGame.state(tenantId, userId))?.me?.charges ?? null) : null),
     };
     const ucompute = opts.platform.ucompute;

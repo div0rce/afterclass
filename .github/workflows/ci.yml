@@ -305,6 +305,8 @@ jobs:
       # Push needs keys; the browser suite checks the ask and the off switch, so this run prints pushes
       # to the API log with a key pair of its own and sends nothing.
       PUSH_DEV_LOG: "1"
+      # One weather over the rooms, whatever it is doing outside.
+      WEATHER: clear
       E2E_REQUIRE_PUSH: "1"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

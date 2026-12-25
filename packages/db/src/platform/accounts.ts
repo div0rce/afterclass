@@ -31,6 +31,8 @@ export interface AccountRow {
   readonly profileCard: string | null;
   /** False until they have made their own character; until then they are drawn as a starting one. */
   readonly characterMade: boolean;
+  /** Where they said they live: a hall's id, `none`, or null when they have not been asked. Private: the room decides who is sent it. */
+  readonly hall: string | null;
 }
 
 /**
@@ -119,7 +121,7 @@ export function accounts(db: Db) {
         rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
         graduationYear: true, adultAttestedAt: true, minorSaidAt: true, instagramHandle: true,
-        profileColor: true, profileCard: true, look: true,
+        profileColor: true, profileCard: true, look: true, hall: true,
       },
     });
     if (!u || !u.publicHandle || !u.referralCode) return null;
@@ -144,6 +146,7 @@ export function accounts(db: Db) {
       profileColor: u.profileColor,
       profileCard: u.profileCard,
       characterMade: character.isLook(u.look),
+      hall: u.hall,
     };
   }
 
@@ -187,6 +190,11 @@ export function accounts(db: Db) {
       if (isUniqueViolation(e)) return { kind: 'handle_taken' };
       throw e;
     }
+  }
+
+  /** Save where a player said they live. The caller has checked it is a hall of their campus, or `none`. */
+  async function saveHall(userId: string, hall: string): Promise<void> {
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { hall } });
   }
 
   /** Save the character a player made. The caller has checked it is a look (`character.parse`). */
@@ -275,5 +283,5 @@ export function accounts(db: Db) {
     return db.user.count({ where: { id: { in: [...userIds] }, isSynthetic: false } });
   }
 
-  return { ensureDefaults, get, update, saveLook, findByHandle, markOnboarded, cards, nameless, isSynthetic, countReal };
+  return { ensureDefaults, get, update, saveLook, saveHall, findByHandle, markOnboarded, cards, nameless, isSynthetic, countReal };
 }

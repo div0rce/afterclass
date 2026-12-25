@@ -76,6 +76,10 @@ const screens = [];
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+  // A hall is drawn a slice at a time (docs/ROOM.md §2b): wait for the block round the room and each picture in the list.
+  await page
+    .waitForFunction(() => document.querySelector('.hs-ground:not([data-drawn]), .hl-art:not([data-drawn])') === null, undefined, { timeout: 15000 })
+    .catch(() => {});
   await page
     .evaluate(async () => {
       await document.fonts.ready;

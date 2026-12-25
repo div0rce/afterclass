@@ -63,52 +63,16 @@ html:has(.rm-game) {
   left: 0;
   top: 0;
   z-index: 0;
-  --wall-a: #1d2350;
-  --wall-b: #151a3c;
-  --roof: #1b2150;
-  --glass: #0e1230;
 }
 
-.rm-out[data-season='winter'] {
-  --roof: #343c70;
-}
-
-.rm-out-roof,
 .rm-out-face {
   transform-origin: 0 0;
 }
 
-/* The L of roof: the whole floor, less the corner that is the room. A parapet runs round it. */
-.rm-out-roof {
-  background: var(--roof);
-  box-shadow: inset 0 0 0 4px var(--wall-a), inset 0 0 0 5px #0b0d1c;
-  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
-}
-
-/* A face: brick courses, and a band at every floor. */
-.rm-out-face {
-  background:
-    linear-gradient(#0b0d1c 0 2px, transparent 2px) 0 0 / 100% 48px,
-    repeating-linear-gradient(rgb(11 13 28 / 0.22) 0 1px, transparent 1px 8px),
-    var(--wall-a);
-  box-shadow: inset 0 0 0 1px #0b0d1c;
-}
-
-.rm-out-face--right {
-  background:
-    linear-gradient(#0b0d1c 0 2px, transparent 2px) 0 0 / 100% 48px,
-    repeating-linear-gradient(rgb(11 13 28 / 0.22) 0 1px, transparent 1px 8px),
-    var(--wall-b);
-}
-
 .rm-out-pane {
-  background: var(--glass);
-  box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #2a3070;
-}
-
-/* Blinds down. */
-.rm-out-pane[data-blind] {
-  background: repeating-linear-gradient(#232a5c 0 2px, var(--glass) 2px 4px);
+  box-sizing: border-box;
+  border: 2px solid #f1efe6;
+  box-shadow: 0 0 0 1px #0b0d1c;
 }
 
 /* A friend's floor: every window of it dim when they have not played today, warm when they have. The
@@ -122,13 +86,13 @@ html:has(.rm-game) {
   position: absolute;
 }
 
-.rm-out-pane--friend {
+.rm-out-home > .rm-out-pane {
   display: grid;
   place-items: end center;
   background: #2a3070;
 }
 
-.rm-out-home[data-lit] > .rm-out-pane--friend {
+.rm-out-home[data-lit] > .rm-out-pane {
   background: linear-gradient(#ffe9a8, #ffc857);
   box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #c9892a, 0 0 10px 2px rgb(255 200 87 / 0.35);
 }
@@ -245,37 +209,8 @@ html:has(.rm-game) {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
-  /* The sky the building stands in: the hour on the campus clock, kept low so the room is the light. */
-  background: linear-gradient(#070914, #141a40 70%);
-}
-
-.rm-view[data-light='dawn'] {
-  background: linear-gradient(#1d1a3d, #5a3a5e 62%, #8a5560);
-}
-
-.rm-view[data-light='day'] {
-  background: linear-gradient(#1c2f5e, #2f5288 70%);
-}
-
-.rm-view[data-light='dusk'] {
-  background: linear-gradient(#15122f, #4a2a5a 60%, #8a4048);
-}
-
-/* Stars, at night and as it gets dark: single cells, so they stay pixels. */
-.rm-view[data-light='night']::before,
-.rm-view[data-light='dusk']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 2px;
-  height: 2px;
-  color: #f7f4ea;
-  box-shadow:
-    8vw 14vh, 22vw 7vh, 37vw 19vh, 55vw 9vh, 71vw 16vh, 88vw 6vh, 94vw 24vh, 14vw 30vh,
-    46vw 27vh, 63vw 33vh, 80vw 30vh, 30vw 38vh, 5vw 45vh, 92vw 44vh;
-  opacity: 0.7;
-  pointer-events: none;
+  /* The first moment, before the sky is on the screen. */
+  background: #101845;
 }
 
 .rm-game:has(.rm-view) {
@@ -832,7 +767,7 @@ html:has(.rm-game) {
   line-height: 1.25;
   text-align: center;
   text-decoration: none;
-  /* Outlined in ink, so a label reads over a lit window as well as over the night. */
+  /* Outlined in ink, so a label reads on a sunlit wall, on snow and on the night alike. */
   text-shadow:
     2px 0 var(--ink),
     -2px 0 var(--ink),
@@ -905,6 +840,7 @@ html:has(.rm-game) {
   border-radius: 12px;
   background: var(--paper);
   color: var(--ink);
+  text-shadow: none;
   font-size: 0.875rem;
   font-weight: 800;
 }

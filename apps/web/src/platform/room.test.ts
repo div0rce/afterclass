@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { room as rules_, type art, type room as rules } from '@quad/core';
 import { arriving, historyLine, landing, lineUp, roomLine, trayOf, trialLine, trialState, withMoves, withTrial, type Move } from './room';
 import { STORY, floorsAbove, storeysBelow, windowsAcross } from './room-outside';
-import { backToFront, clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, project, slideTo, stampWall, standingTile, wallShift, worldOf } from './room-scene';
+import { backToFront, clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, project, slideTo, stampWall, standingTile, wallShift, wholeCamera, worldOf } from './room-scene';
 
 const pixels = (w: number, h: number): art.PixelArt => ({ type: 'pixels', palette: ['#000000'], rows: Array.from({ length: h }, () => '0'.repeat(w)) });
 /** A piece `up` cells tall: furniture drawn corner-on over its tiles, anything else flat on whole tiles. */
@@ -416,6 +416,19 @@ describe('the camera', () => {
     expect(far.y + world.h * far.k).toBeGreaterThan(0);
   });
 
+  it('steps back until the whole hall is on the screen, clear of the keys, and lets the board stay that far out', () => {
+    const box = { x0: -300, y0: -200, x1: 520, y1: 420 };
+    for (const screen of [{ w: 375, h: 667 }, { w: 390, h: 844 }, { w: 1440, h: 900 }]) {
+      const far = wholeCamera(screen, box);
+      expect(far.x + box.x0 * far.k).toBeGreaterThanOrEqual(-0.01);
+      expect(far.x + box.x1 * far.k).toBeLessThanOrEqual(screen.w + 0.01);
+      expect(far.y + box.y0 * far.k).toBeGreaterThanOrEqual(75.99); // under the top keys
+      expect(far.y + box.y1 * far.k).toBeLessThanOrEqual(screen.h - 131.99); // over the bottom ones
+      const base = fitCamera(screen, world).k;
+      expect(clampCamera(far, base, screen, world, { up: 999, down: 999 }, Math.min(base * 0.6, far.k)).k).toBeCloseTo(far.k);
+    }
+  });
+
   it('can be dragged along the building as far as a friend lives, and no further', () => {
     const screen = { w: 390, h: 844 };
     const base = fitCamera(screen, world).k;
@@ -453,22 +466,29 @@ describe('the building round the room', () => {
   });
 
   it('puts each friend one storey under the last from your own room, a floor each', () => {
-    const { homes, count } = storeysBelow(0, friends);
+    const { homes, count } = storeysBelow(0, friends, 4);
     expect([...homes].map(([storey, who]) => [storey, who.card.handle])).toEqual([[1, 'ana'], [2, 'ben'], [5, 'cy']]);
-    expect(count).toBeGreaterThan(5); // the building goes on down past the last friend
+    expect(count).toBe(5); // down to the lowest friend, past the hall's own four storeys
   });
 
   it('keeps every friend on their own floor when the room in view is a friend’s', () => {
     // From ben's room on floor 2: ana is still one floor above it, cy still three floors below.
     expect([...floorsAbove(2, friends)].map(([floor, who]) => [floor, who.card.handle])).toEqual([[1, 'ana']]);
-    expect([...storeysBelow(2, friends).homes].map(([storey, who]) => [storey, who.card.handle])).toEqual([[3, 'cy']]);
+    expect([...storeysBelow(2, friends, 4).homes].map(([storey, who]) => [storey, who.card.handle])).toEqual([[3, 'cy']]);
     // The room in view is drawn itself, never as a window of the building.
-    expect([...floorsAbove(2, friends).values(), ...storeysBelow(2, friends).homes.values()].some((who) => who.card.handle === 'ben')).toBe(false);
+    expect([...floorsAbove(2, friends).values(), ...storeysBelow(2, friends, 4).homes.values()].some((who) => who.card.handle === 'ben')).toBe(false);
   });
 
   it('has nobody over a room on the floor under your own, and nobody under the lowest', () => {
     expect(floorsAbove(1, friends).size).toBe(0);
-    expect(storeysBelow(5, friends).homes.size).toBe(0);
+    expect(storeysBelow(5, friends, 4).homes.size).toBe(0);
+  });
+
+  it('has as many storeys as the real hall, whatever floor the room in view is on, and never fewer', () => {
+    expect(storeysBelow(0, [], 4).count).toBe(3);
+    expect(storeysBelow(2, [], 9).count).toBe(6);
+    expect(storeysBelow(12, [], 4).count).toBe(0);
+    for (const floor of [0, 1, 2, 5]) expect(floor + storeysBelow(floor, friends, 4).count).toBe(5);
   });
 
   it('fits whole windows on a face, however deep the room is', () => {

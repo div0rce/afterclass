@@ -17,6 +17,7 @@ import { useOpening } from './motion';
 import { bleed, feel } from './native';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
+import { HallPicker } from './room-hall';
 import { Dock, DoorStrip, GrowStrip, KeptDock, KeptStrip, OwnDock, PaintStrip, PieceDock, PiecesStrip, PinsStrip, STAMP_INK, StampDock, StampsStrip, StepKeys, VisitDock, growLine, weekLine } from './room-keys';
 import { Scene } from './room-scene';
 import { SignInLink, Tickets, roomStyle } from './ui';
@@ -178,7 +179,7 @@ export function lineUp(waiting: readonly Move[], next: Move): Move[] {
   return [...(last?.itemId === next.itemId ? waiting.slice(0, -1) : waiting), next];
 }
 
-type StripName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
+type StripName = 'hall' | 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
 
 /** A door drawn shut, for a room that is not open to you (or to anyone yet). */
 function Door({ mark }: { readonly mark: ReactNode }): ReactElement {
@@ -235,6 +236,50 @@ function Skeleton(): ReactElement {
   );
 }
 
+/** How long an open room waits before it looks out of the window again: soon after it opens, since the first answer may come before the weather is known, and then now and then. */
+const LOOK_OUT_MS = [20_000, 5 * 60_000] as const;
+
+/**
+ * The sky over an open room as time goes by. The room is asked for again and only its sky is taken, so
+ * nothing in hand moves, and an answer that does not come leaves the sky as it was.
+ */
+function useSkyOver(path: string | null, room: rules.RoomResponse | null): rules.Sky | null {
+  const [seen, setSeen] = useState<{ readonly of: rules.RoomResponse; readonly sky: rules.Sky } | null>(null);
+  const latest = useRef(room);
+  useEffect(() => {
+    latest.current = room;
+  }, [room]);
+  useEffect(() => {
+    if (!path) return undefined;
+    let timer = 0;
+    let gone = false;
+    let asking = false;
+    const look = async (): Promise<void> => {
+      asking = true;
+      const of = latest.current;
+      const res = document.hidden || !of ? null : await api<rules.RoomResponse>('GET', path);
+      asking = false;
+      if (gone) return;
+      if (of && res?.ok && res.data && res.data.closed === undefined) setSeen({ of, sky: res.data.sky });
+      timer = window.setTimeout(() => void look(), LOOK_OUT_MS[1]);
+    };
+    timer = window.setTimeout(() => void look(), LOOK_OUT_MS[0]);
+    const back = (): void => {
+      if (document.hidden || asking) return; // one on its way sets the next itself
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void look(), 1000);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [path]);
+  // A room loaded since has a newer sky of its own.
+  return seen && seen.of === room ? seen.sky : null;
+}
+
 /**
  * The room of `handle`, or your own with none. `name`: the handle again, when it is one an account could
  * have. `want`: something the shop's page was asked to show in your room (`/room?try=<item>`).
@@ -274,6 +319,7 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
   const sending = useRef<Promise<void> | null>(null);
   const latest = useRef<rules.RoomResponse | null>(null);
   const room = data ?? null;
+  const sky = useSkyOver(path, room);
   useEffect(() => {
     latest.current = room;
   }, [room]);
@@ -365,7 +411,9 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
   } else {
     const now = keptTerm && keptLoaded.data ? keptLoaded.data : data;
     // The owner's own moves show before the server has answered them, and what they are trying shows only here.
-    const mine = now === data && data.mine ? withMoves(data, new Map([...shifts].filter(([, s]) => s.settled === null || s.settled === data).map(([id, s]) => [id, s.spot]))) : now;
+    const placed = now === data && data.mine ? withMoves(data, new Map([...shifts].filter(([, s]) => s.settled === null || s.settled === data).map(([id, s]) => [id, s.spot]))) : now;
+    // A kept room keeps the evening it was kept in.
+    const mine = now === data && sky ? { ...placed, sky } : placed;
     const own = mine.own;
     const has = new Set(mine.items.map((i) => i.id));
     const forSale = (shelf.data?.items ?? []).filter((i) => !has.has(i.id));
@@ -641,8 +689,21 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
           onClose={reset}
         />
       );
-    } else if (strip === 'door' && own) row = <DoorStrip own={own} busy={busy} onEntry={(entry) => void act(() => api('PUT', '/api/v1/room/entry', { entry }))} onClose={reset} />;
-    else if (strip === 'grow' && own) row = <GrowStrip own={own} busy={busy} onGrow={(expansion) => void act(() => api('POST', '/api/v1/room/loans', { expansion }))} onClose={reset} />;
+    } else if (strip === 'door' && own) row = <DoorStrip own={own} busy={busy} hall={view.hall?.name ?? null} onEntry={(entry) => void act(() => api('PUT', '/api/v1/room/entry', { entry }))} onHall={() => toggle('hall')} onClose={reset} />;
+    else if (strip === 'hall' && own) {
+      row = (
+        <HallPicker
+          own={own}
+          season={view.sky.season}
+          busy={busy}
+          onPick={(hall) => {
+            reset();
+            void act(() => api('PUT', '/api/v1/room/hall', { hall }));
+          }}
+          onClose={reset}
+        />
+      );
+    } else if (strip === 'grow' && own) row = <GrowStrip own={own} busy={busy} onGrow={(expansion) => void act(() => api('POST', '/api/v1/room/loans', { expansion }))} onClose={reset} />;
     else if (strip === 'kept' && own) row = <KeptStrip kept={own.kept} onOpen={(term) => (reset(), setKeptTerm(term))} onClose={reset} />;
     else if (strip === 'stamps') row = <StampsStrip stamps={view.stamps} onOpen={(who) => (reset(), setStampOf(who))} onClose={reset} />;
     else if (strip === 'pins') row = <PinsStrip pins={pins} mine={view.mine} onOpen={(id) => (reset(), setPicked(id))} onClose={reset} />;
@@ -760,6 +821,12 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
                 </button>
               ))}
             </div>
+          ) : null}
+          {own?.hall === null && !firstVisit && !strip && !shown && !stamp ? (
+            <button type="button" className="hl-ask" onClick={() => toggle('hall')}>
+              <Sprite name="home" size={16} />
+              Where do you live?
+            </button>
           ) : null}
           {row ?? dock}
         </div>

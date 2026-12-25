@@ -300,7 +300,7 @@ describe('opening a room', () => {
     expect(first.body.mine).toBe(true);
     expect(first.body.term).toBe('Spring 2027');
     expect(first.body.layout).toEqual({ loft: false, nook: false });
-    expect(first.body.sky).toEqual({ season: 'winter', light: 'night' });
+    expect(first.body.sky).toMatchObject({ season: 'winter', light: 'night', weather: 'clear' });
     expect(first.body.standing.map((s) => s.itemId).sort()).toEqual(STARTER.place.map((p) => p.itemId).sort());
     expect(first.body.items.map((i) => i.id)).toEqual(expect.arrayContaining([...STARTER.grant]));
     expect(first.body.items.find((i) => i.id === 'fur_fern')).toMatchObject({ how: 'starter', got: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), w: 1, h: 1 });
@@ -743,6 +743,88 @@ describe('visiting', () => {
     const look = (await visit(dana, 'ana')).body as room.RoomView;
     expect(look.closed).toBeUndefined();
     expect(look.building).toBeUndefined();
+  });
+
+  it('draws the building as the hall you say you live in, and takes it only from the campus list', async () => {
+    const pick = (p: Player, hall: unknown) => call<{ hall: string }>(world, p, 'PUT', '/api/v1/room/hall', { hall });
+    const first = (await mine(ana)).body;
+    expect(first.own).toMatchObject({ hall: null, hallSeenBy: 'me' });
+    expect(first.hall).toBeUndefined();
+    const { halls } = (await call<room.HallsResponse>(world, ana, 'GET', '/api/v1/room/halls')).body;
+    expect(halls.map((h) => h.id)).toContain('tinsley');
+    expect((await call(world, null, 'GET', '/api/v1/room/halls')).status).toBe(401);
+    expect((await call(world, null, 'PUT', '/api/v1/room/hall', { hall: 'tinsley' })).status).toBe(401);
+    for (const junk of ['Tinsley Hall', 'nowhere', '', null, 4, ['tinsley'], '__proto__']) expect((await pick(ana, junk)).status, String(junk)).toBe(422);
+    expect((await mine(ana)).body.own?.hall).toBeNull();
+
+    expect((await pick(ana, 'tinsley')).body).toEqual({ hall: 'tinsley' });
+    const lived = (await mine(ana)).body;
+    expect(lived.own?.hall).toBe('tinsley');
+    expect(lived.hall).toEqual(halls.find((h) => h.id === 'tinsley'));
+    // Rather not say: remembered, so it is not asked again, and drawn as the made-up building.
+    expect((await pick(ana, 'none')).status).toBe(200);
+    const quiet = (await mine(ana)).body;
+    expect(quiet.own?.hall).toBe('none');
+    expect(quiet.hall).toBeUndefined();
+  });
+
+  it('shows a hall to a friend of an adult and to nobody else', async () => {
+    const dana = await signIn(world, 'dana');
+    const settle = async (p: Player, hall: string, adult: boolean | null): Promise<void> => {
+      await mine(p);
+      await prisma.user.update({ where: { id: p.userId }, data: { adultAttestedAt: adult ? new Date(NOW) : null, minorSaidAt: adult === false ? new Date(NOW) : null } });
+      expect((await call(world, p, 'PUT', '/api/v1/room/hall', { hall })).status).toBe(200);
+    };
+    const seenBy = async (p: Player | null): Promise<string | undefined> => {
+      const res = await visit(p, 'ana');
+      const id = (res.body as room.RoomView).hall?.id;
+      if (id !== 'tinsley') expect(res.raw).not.toMatch(/tinsley/i);
+      return id;
+    };
+    await settle(ana, 'tinsley', true);
+    await settle(ben, 'pell', true);
+    await mine(cara);
+    await entry(ana, 'campus');
+    await befriend(world, ana, ben);
+    await befriend(world, ana, dana);
+    expect((await mine(ana)).body.own?.hallSeenBy).toBe('friends');
+    expect(await seenBy(ben)).toBe('tinsley');
+    expect(await seenBy(dana)).toBe('tinsley'); // with no hall of their own too
+    // Somebody let in off the campus is not a friend: their own hall, or the made-up one.
+    expect(await seenBy(cara)).toBeUndefined();
+    await settle(cara, 'pell', true);
+    expect(await seenBy(cara)).toBe('pell');
+    // An owner who said they are under 18, or has not said, is kept to themselves. A friend sees their own hall and no difference.
+    for (const adult of [false, null]) {
+      await settle(ana, 'tinsley', adult);
+      expect((await mine(ana)).body.own).toMatchObject({ hall: 'tinsley', hallSeenBy: 'me' });
+      expect((await mine(ana)).body.hall?.id).toBe('tinsley');
+      expect(await seenBy(ben)).toBe('pell');
+      expect(await seenBy(dana)).toBeUndefined();
+    }
+    // Nor is it on the page of a player, in a list of friends, or in the feed.
+    await settle(ana, 'tinsley', true);
+    for (const path of ['/api/v1/players/ana', '/api/v1/friends', '/api/v1/feed/mix', '/api/v1/room']) expect((await call(world, ben, 'GET', path)).raw, path).not.toMatch(/tinsley/i);
+    // Staff looking in are told nothing about it.
+    await settle(dana, 'none', true);
+    await prisma.friendship.deleteMany({});
+    await entry(ana, 'nobody');
+    await promote(dana, 'moderator');
+    expect(await seenBy(dana)).toBeUndefined();
+  });
+
+  it('has the campus sky over it: the real light, and the weather the server holds', async () => {
+    const at = async (iso: string): Promise<room.Sky> => {
+      world.clock.now = Date.parse(iso);
+      return (await mine(ana)).body.sky;
+    };
+    const noon = await at('2027-01-21T17:00:00.000Z');
+    expect(noon).toMatchObject({ season: 'winter', light: 'day', weather: 'clear', white: false });
+    expect(noon.sun).toBeCloseTo(0.5, 1);
+    const late = await at('2027-01-22T04:00:00.000Z');
+    expect(late.light).toBe('night');
+    expect(late.sun).toBeUndefined();
+    expect(late.moon?.phase).toBeCloseTo(0.5, 1); // full that night
   });
 
   it('lets staff look in without leaving a visit, and not sign the wall', async () => {

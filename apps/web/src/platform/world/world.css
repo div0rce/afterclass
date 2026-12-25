@@ -1,0 +1,185 @@
+/* The world round a room (docs/ROOM.md §2b). Everything is in the room's art cells and stays in whole
+   pixels. What moves does it by transform or opacity alone, so nothing here is painted twice. */
+
+.hs-world,
+.hs-world > *,
+.hs-sky,
+.hs-sheet,
+.hs-sheet > canvas,
+.hs-sky > *,
+.hs-bodies > * {
+  position: absolute;
+}
+
+.hs-world {
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ---- The sky: it stands on the horizon and goes up past anything the room can be dragged to -------- */
+
+.hs-far {
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.rm-world[data-glide] .hs-far {
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.hs-sky {
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.hs-bands {
+  left: -1400px;
+  bottom: 0;
+  width: 2800px;
+  height: 1800px;
+  background: linear-gradient(to top, var(--hs-low) 0 26px, var(--hs-lower) 26px 58px, var(--hs-upper) 58px 104px, var(--hs-high) 104px);
+}
+
+/* Ground that is not drawn yet is plain ground, not a hole. */
+.hs-base {
+  left: -4000px;
+  width: 8000px;
+  height: 6000px;
+}
+
+.hs-ground {
+  left: 0;
+  top: 0;
+}
+
+.hs-stars {
+  left: -700px;
+  top: -540px;
+}
+
+.hs-stars[data-dim] {
+  opacity: 0.45;
+}
+
+.hs-bodies {
+  left: 0;
+  top: 0;
+}
+
+.hs-body {
+  overflow: visible;
+}
+
+.hs-rays {
+  animation: hs-shine 4s steps(2, jump-none) infinite;
+}
+
+.hs-twinkle {
+  animation: hs-shine 5s steps(3, jump-none) infinite alternate;
+}
+
+.hs-cloud {
+  animation: hs-drift 200s linear infinite;
+  will-change: transform;
+}
+
+/* ---- The ground and the hall: squares of one drawing --------------------------------------------- */
+
+.hs-sheet {
+  left: 0;
+  top: 0;
+}
+
+.hs-sheet > canvas {
+  image-rendering: pixelated;
+}
+
+/* ---- In front of everything ----------------------------------------------------------------------- */
+
+.hs-falling {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hs-fall {
+  position: absolute;
+  left: 0;
+  top: calc(-1 * var(--hs-tall));
+  width: calc(100% + var(--hs-wide));
+  height: calc(100% + var(--hs-tall));
+  opacity: 0.75;
+  animation: hs-fall 1s linear infinite;
+  will-change: transform;
+}
+
+.hs-falling[data-kind='petals'] > .hs-fall,
+.hs-falling[data-kind='leaves'] > .hs-fall {
+  animation-name: hs-blow;
+}
+
+@keyframes hs-shine {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.45;
+  }
+}
+
+@keyframes hs-drift {
+  from {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(170px);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes hs-fall {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(var(--hs-tall));
+  }
+}
+
+/* A petal goes sideways as it comes down: one tile each way, so the sheet meets itself. */
+@keyframes hs-blow {
+  from {
+    transform: translate(0, 0);
+  }
+
+  to {
+    transform: translate(calc(-1 * var(--hs-wide)), var(--hs-tall));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-rays,
+  .hs-twinkle,
+  .hs-cloud,
+  .hs-fall {
+    animation: none;
+  }
+
+  .rm-world[data-glide] .hs-far {
+    transition: none;
+  }
+}

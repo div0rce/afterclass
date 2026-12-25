@@ -257,13 +257,17 @@ describe('the floors of a building', () => {
 
 describe('the window', () => {
   it('shows the season and the light on the campus clock', () => {
-    const zone = 'America/New_York';
-    expect(room.skyAt(new Date('2027-01-19T17:00:00Z'), zone)).toEqual({ season: 'winter', light: 'day' }); // noon
-    expect(room.skyAt(new Date('2027-01-19T21:30:00Z'), zone)).toEqual({ season: 'winter', light: 'dusk' }); // 4:30 PM
-    expect(room.skyAt(new Date('2027-01-20T04:00:00Z'), zone)).toEqual({ season: 'winter', light: 'night' }); // 11 PM
-    expect(room.skyAt(new Date('2027-04-10T10:30:00Z'), zone)).toEqual({ season: 'spring', light: 'dawn' }); // 6:30 AM
-    expect(room.skyAt(new Date('2027-07-04T23:30:00Z'), zone)).toEqual({ season: 'summer', light: 'dusk' }); // 7:30 PM
-    expect(room.skyAt(new Date('2027-10-31T16:00:00Z'), zone)).toEqual({ season: 'fall', light: 'day' });
+    const at = (iso: string): unknown => {
+      const { season, light } = room.skyAt(new Date(iso), 'America/New_York', { lat: 40.5, lon: -74.45 });
+      return { season, light };
+    };
+    expect(at('2027-01-19T17:00:00Z')).toEqual({ season: 'winter', light: 'day' }); // noon
+    expect(at('2027-01-19T21:30:00Z')).toEqual({ season: 'winter', light: 'dusk' }); // 4:30 PM
+    expect(at('2027-01-20T04:00:00Z')).toEqual({ season: 'winter', light: 'night' }); // 11 PM
+    expect(at('2027-04-10T10:30:00Z')).toEqual({ season: 'spring', light: 'dawn' }); // 6:30 AM
+    expect(at('2027-07-04T23:30:00Z')).toEqual({ season: 'summer', light: 'day' }); // 7:30 PM, an hour before the sun is down
+    expect(at('2027-07-05T00:30:00Z')).toEqual({ season: 'summer', light: 'dusk' }); // 8:30 PM
+    expect(at('2027-10-31T16:00:00Z')).toEqual({ season: 'fall', light: 'day' });
   });
 });
 

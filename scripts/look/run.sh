@@ -53,6 +53,8 @@ start() {
   export DATABASE_URL="$PG/look_$name" REDIS_URL="$REDIS/$rdb"
   export QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_HOST=afterclass.localhost QUAD_COOKIE_INSECURE=1
   export API_PROXY_ORIGIN="http://127.0.0.1:$api" AFTERCLASS_GAMES_FILE="$WORK/$name/games.json" PUSH_DEV_LOG=1
+  # One weather over the rooms, whatever it is doing outside.
+  export WEATHER=clear
   mkdir -p "$WORK/$name"
   # A copy of its own: a flow turns a game on in one side's file while the other is still being photographed.
   cp "$ROOT/scripts/e2e-games.json" "$AFTERCLASS_GAMES_FILE"

@@ -8,7 +8,7 @@
 //   can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
-//   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
+//   the room (a piece placed, a friend's stamp, a friend's room on its floor, a hall picked and stepped back from, a loft on loan and looked under, a shut door),
 //   another player's winning run met and ended in the feed, on a phone and on a laptop, and its owner told
 //   scores, achievements and the flash when one unlocks, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
@@ -1195,7 +1195,7 @@ try {
   await page.locator('.rm-view').waitFor();
   check('the stamp is on the owner\'s wall', (await page.locator('.rm-sticker').count()) === 1);
   const home = page.locator(`a.rm-out-home[href="/room/${boss}"]:not([aria-hidden])`);
-  check('a friend with an open door has a floor of the building, and it leads to their room', (await home.count()) === 1 && (await home.getAttribute('data-floor')) === '1' && (await home.locator('.rm-out-pane--friend').count()) >= 1, String(await home.count()));
+  check('a friend with an open door has a floor of the building, and it leads to their room', (await home.count()) === 1 && (await home.getAttribute('data-floor')) === '1' && (await home.locator('.rm-out-pane > *').count()) === 1, String(await home.count()));
   await home.click(); // on screen under the room at the size of a phone
   await page.waitForURL((url) => url.pathname === `/room/${boss}`);
   await page.locator('.rm-view[data-floor="1"]').waitFor();
@@ -1204,6 +1204,97 @@ try {
   await go(page, `${WEB}/room`);
   await page.locator('.rm-view').waitFor();
   check('and at home again the friend is on the same floor', (await home.getAttribute('data-floor')) === '1');
+  // Where you live (docs/ROOM.md §2b): asked for once, picked from the campus's halls, and the building becomes it.
+  await page.locator('.hs-ground[data-drawn]').waitFor({ state: 'attached' });
+  check('until a hall is picked the building is a made-up one', !(await room()).hall && (await room()).own.hall === null);
+  await page.getByRole('button', { name: 'Where do you live?' }).click();
+  await page.locator('.hl-hall .hl-name').first().waitFor();
+  await page.getByRole('button', { name: 'Off campus', exact: true }).click();
+  check('the list has the buildings off campus too', (await page.locator('.hl-name').allTextContents()).includes('VERVE'));
+  await page.getByRole('button', { name: 'College Ave', exact: true }).click();
+  await page.locator('.hl-art[data-drawn]').first().waitFor();
+  await shots(page, 'room-hall');
+  /** The drawn block as one number, so two buildings can be told apart. */
+  const block = () => page.locator('.hs-ground').evaluate((el) => {
+    let sum = 0;
+    for (const canvas of el.querySelectorAll('canvas')) for (const byte of canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data) sum = (sum * 31 + byte) >>> 0;
+    return sum;
+  });
+  const madeUp = await block();
+  await page.locator('.hl-hall', { hasText: 'Tinsley Hall' }).click();
+  const housed = await until(room, (r) => r.own?.hall === 'tinsley');
+  check('a hall is picked, and it is kept', housed.own?.hall === 'tinsley' && housed.hall?.name === 'Tinsley Hall', JSON.stringify(housed.own?.hall));
+  await until(async () => (await page.locator('.hs-ground[data-drawn]').count()) === 1 && (await block()), (sum) => sum !== false && sum !== madeUp);
+  check('and the building round the room is drawn as that hall', (await block()) !== madeUp);
+  await go(page, `${WEB}/room`);
+  await page.locator('.hs-ground[data-drawn]').waitFor({ state: 'attached' });
+  check('it is not asked for again', (await page.getByRole('button', { name: 'Where do you live?' }).count()) === 0);
+  const whole = page.getByRole('button', { name: 'See the whole building' });
+  const wide = () => page.locator('.rm-floor').first().evaluate((el) => el.getBoundingClientRect().width);
+  const near = await wide();
+  await whole.click();
+  const far = await until(wide, (w) => w < near / 2);
+  check('the house key steps back until the whole hall is on the screen', far < near / 2 && (await whole.getAttribute('aria-pressed')) === 'true', `${near} to ${far}`);
+  check('the words under the keys have an ink edge, so they read over a sunlit block', (await dock(page, 'Paint').evaluate((el) => getComputedStyle(el).textShadow)) !== 'none');
+  check('and the count on a key has none, which would blot it out', (await page.locator('.rm-count').count()) === 0 || (await page.locator('.rm-count').first().evaluate((el) => getComputedStyle(el).textShadow)) === 'none');
+  await shots(page, 'room-hall-whole');
+  await whole.click();
+  check('and goes back in on a second tap', Math.abs((await until(wide, (w) => Math.abs(w - near) < 2)) - near) < 2);
+  // The sky goes on over an open room, and the building is drawn once: an answer with the same hall in it redraws nothing.
+  {
+    const evening = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    const open = await evening.newPage();
+    let sky = { light: 'day', weather: 'clear' };
+    let asked = 0;
+    let held = Promise.resolve();
+    await open.route('**/api/v1/room', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      asked += 1;
+      await held;
+      const res = await route.fetch();
+      const answer = await res.json();
+      return route.fulfill({ response: res, json: { ...answer, sky: { ...answer.sky, ...sky } } });
+    });
+    await open.clock.install();
+    await open.goto(`${WEB}/room`);
+    const drawn = async () => {
+      for (let n = 0; n < 200 && (await open.locator('.hs-ground[data-drawn]').count()) === 0; n += 1) await open.clock.runFor(100);
+      return open.locator('.hs-ground[data-drawn]').count();
+    };
+    await open.locator('.rm-view').waitFor();
+    await drawn();
+    await open.locator('.hs-sheet').evaluate((el) => { el.dataset.first = ''; });
+    // Any change made in the room has the whole answer sent again, the hall with it.
+    const again = open.waitForResponse((res) => res.url().endsWith('/api/v1/room') && res.request().method() === 'GET');
+    await dock(open, 'Door').click();
+    await open.getByRole('button', { name: 'Friends', exact: true }).click();
+    await again;
+    await open.clock.runFor(1000);
+    check('the same hall answered again is not drawn again', (await drawn()) === 1 && (await open.locator('.hs-sheet[data-first]').count()) === 1);
+    sky = { light: 'night', weather: 'rain' };
+    const later = open.waitForResponse((res) => res.url().endsWith('/api/v1/room') && res.request().method() === 'GET');
+    await open.clock.runFor(21_000);
+    await later;
+    await open.clock.runFor(500);
+    check('night falls and rain starts over a room that stays open', (await open.locator('.rm-view').getAttribute('data-light')) === 'night' && (await open.locator('.hs-falling[data-kind="rain"]').count()) === 1, String(await open.locator('.rm-view').getAttribute('data-light')));
+    // Coming back to the tab while the sky is being asked for does not start a second round of asking.
+    let answerNow;
+    held = new Promise((done) => { answerNow = done; });
+    asked = 0;
+    await open.clock.runFor(5 * 60_000 + 1000);
+    await open.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await open.clock.runFor(3000);
+    await sleep(200);
+    check('one request for the sky at a time, however often the player comes back', asked === 1, String(asked));
+    answerNow();
+    await open.unrouteAll({ behavior: 'wait' });
+    await evening.close();
+  }
+  // Only a friend of a player who said they are 18 or over is told the hall; to anyone else it is as if none were picked.
+  const toldTo = (await room()).own.hallSeenBy;
+  const seenByFriend = (await json(staffContext, `/api/v1/rooms/${me}`)).hall?.id ?? null;
+  check('a friend is told the hall only when its owner is an adult', seenByFriend === (toldTo === 'friends' ? 'tinsley' : null), `${toldTo}: ${seenByFriend}`);
+
   await dock(page, 'Door').click();
   check('the owner sees who stopped by', (await page.locator(`.rm-strip a.rm-chip[href="/room/${boss}"]`).count()) === 1);
   check('every room is up for room of the week, with no switch', (await page.getByText(/^(If yours is|Yours is the) room of the week/).count()) === 1 && (await page.getByRole('button', { name: /mine/i }).count()) === 0);
