@@ -28,10 +28,13 @@ class FakeStripe extends FakeInvoices implements StripeClient {
 
   /** Checkout Sessions by id: open until paid (`complete`, with its subscription) or closed (`expired`). */
   readonly sessions = new Map<string, { status: string; subscriptionId: string | null }>();
+  /** Runs while a checkout is being opened, before its request hears back. */
+  opening: (() => Promise<void>) | null = null;
   async createCheckout(input: { userId: string; customerId: string | null; priceId: string }): Promise<{ id: string; url: string }> {
     this.checkouts.push({ userId: input.userId, customerId: input.customerId, priceId: input.priceId });
     const id = `cs_test_${this.checkouts.length}`;
     this.sessions.set(id, { status: 'open', subscriptionId: null });
+    await this.opening?.();
     return { id, url: `https://checkout.stripe.com/c/pay/${id}` };
   }
   async expireCheckout(id: string): Promise<StripeCheckout | null> {
@@ -448,6 +451,24 @@ describe('entitlement, managing and counts', () => {
     expect([...stripe.cancels].sort()).toEqual([first.id, second.id].sort());
     expect(stripe.sessions.get('cs_test_3')).toMatchObject({ status: 'expired' });
     for (const sub of [first, second]) expect(await prisma.plusSubscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: 'canceled' });
+  });
+
+  it('a checkout still being opened when the account is deleted is closed, and its address never given out', async () => {
+    stripe.opening = async () => {
+      stripe.opening = null;
+      expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    };
+    const res = await call(world, ana, 'POST', '/api/v1/plus/checkout', { adult: true });
+    expect(res.status).toBe(409);
+    expect(res.raw).not.toContain('checkout.stripe.com');
+    expect(stripe.sessions.get('cs_test_1')).toMatchObject({ status: 'expired' });
+  });
+
+  it('a checkout recorded while the account is being deleted stops the deletion until it is closed', async () => {
+    expect((await call(world, ana, 'POST', '/api/v1/plus/checkout', { adult: true })).status).toBe(200);
+    expect(await platformRepo.erasure.erase(ana.userId, new Date(), [])).toBe('checkout_open');
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).status).toBe('active');
+    expect(await platformRepo.erasure.erase(ana.userId, new Date(), ['cs_test_1'])).toBe('ok');
   });
 
   it('Manage subscription opens the portal for their own customer; nothing to manage is a 404', async () => {

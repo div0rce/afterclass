@@ -13,6 +13,7 @@ import type { RewardsConfig } from './rewards.js';
 import { StripeError } from './stripe.js';
 import { body, fail, noStore, requireAccount } from './http.js';
 import { moneyOpen } from './money-gates.js';
+import { endCheckouts } from './plus.js';
 
 const PRICE_TTL_MS = 10 * 60_000;
 /** Checkout and its hold last 31 minutes: Stripe's shortest session expiry is 30 minutes after creation. */
@@ -239,7 +240,16 @@ export function makeStoreRoutes(platform: Platform): FastifyPluginAsync {
         const session = await payments.stripe.createPaymentCheckout({
           userId: account.userId, purchaseId: held.id, priceId, expiresAt: holdUntil, successUrl: `${origin}/store?checkout=done`, cancelUrl: `${origin}/store`,
         });
-        await repo.catalogue.attachSession(held.id, session.id);
+        const kept = await repo.catalogue.attachSession(held.id, session.id).catch((err: unknown) => {
+          platform.warn('store: a checkout could not be recorded', err);
+          return false;
+        });
+        // One that could not be recorded (the account was deleted meanwhile) is closed, never handed out.
+        if (!kept) {
+          await endCheckouts(platform, [session.id]);
+          await repo.catalogue.release(held.id);
+          return fail(reply, request, 409, 'CONFLICT', 'That checkout was closed. Nothing was charged.');
+        }
         noStore(reply);
         return reply.send({ url: session.url } satisfies contracts.PlusRedirect);
       } catch (err) {
