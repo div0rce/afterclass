@@ -9,11 +9,6 @@ AFTERCLASS_ROOT_HOST = afterclass.lol
 // test site). Space separated, each matches itself and every name below it. Empty in a release.
 AFTERCLASS_GATE_HOSTS =
 
-// The app's own key to that wall (a Cloudflare Access service token), so nobody testing meets it.
-// Always empty here and in a release; the real values live only in Local.xcconfig.
-AFTERCLASS_GATE_ID =
-AFTERCLASS_GATE_SECRET =
-
 AFTERCLASS_BUNDLE_ID = lol.afterclass.app
 DEVELOPMENT_TEAM =
 

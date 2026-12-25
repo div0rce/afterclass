@@ -6,10 +6,6 @@
 	<string>$(AFTERCLASS_ROOT_HOST)</string>
 	<key>AfterclassGateHosts</key>
 	<string>$(AFTERCLASS_GATE_HOSTS)</string>
-	<key>AfterclassGateId</key>
-	<string>$(AFTERCLASS_GATE_ID)</string>
-	<key>AfterclassGateSecret</key>
-	<string>$(AFTERCLASS_GATE_SECRET)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Afterclass</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

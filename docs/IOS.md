@@ -7,10 +7,9 @@ Afterclass on an iPhone is the site inside a small native shell. The server stil
 | Thing | Where | Rule |
 | --- | --- | --- |
 | Which addresses are ours | `Site.swift` | The platform root and any host below it, over https. The root comes from `Config/App.xcconfig` (`AFTERCLASS_ROOT_HOST`), never from code. |
-| Links that leave | `Browser.swift` | A top-level link to any other host opens in Safari. `mailto`, `tel` and `sms` open their apps. |
+| Links that leave | `Site.move` | A top-level link to any other host opens in Safari. `mailto`, `tel` and `sms` open their apps. |
 | Links that stay | `Site.move` | One rule decides for every page the top frame opens: ours stays, another site leaves. While a sign-in wall is showing, nothing it opens leaves the app, listed or not, so signing in always comes back to the app. |
 | A private test site | `AFTERCLASS_GATE_HOSTS` | Hosts of a sign-in wall that may load inside the app. Empty in the checked-in settings and in a release. |
-| Its key | `Wall.swift`, `AFTERCLASS_GATE_ID`, `AFTERCLASS_GATE_SECRET` | With a Cloudflare Access service token the app opens the wall itself, so nobody testing sees it: one request per host of ours, no redirect followed, and the pass it answers with goes into the web view's cookies. Renewed when the app comes back after an hour. A refused key shows the wall, in the app. The two values live only in the ignored `Local.xcconfig` and in builds made from it; a build with them must never be handed out or uploaded. Cloudflare's strict service token setting has to be off, since with it on no pass is given. |
 | No signal | `Lost` in `Shell.swift` | The mark, "No signal." and one key, "Again", which reloads where the player was. |
 | Opening | `Mark` in `Shell.swift` | The night field and the mark until the first page has loaded. |
 | First open | the site | The shell opens one address, the platform root tagged `utm_source=app&utm_medium=ios`. A visitor who asks for it gets first run's tour, then the way in ([FRONTEND.md](FRONTEND.md) §9b); a signed-in player gets the feed, and an account that quit setup halfway is brought back to the step it left. Nothing in the shell knows any of this. |
@@ -49,7 +48,7 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The shell has no logic the server relies on. Where a tap may go, who is shown the wall's key and what counts as a pass are plain rules in `Site.swift`, run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
+The shell has no logic the server relies on. Where a tap may go is a plain rule in `Site.swift`, run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
 `swiftc apps/ios/Afterclass/Site.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
 

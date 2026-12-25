@@ -34,9 +34,7 @@ struct Shell: View {
         }
         .onChange(of: phase) { _, now in
             // Asks only whether a link is there; reading it waits for the tap.
-            guard now == .active else { return }
-            copiedLink = UIPasteboard.general.hasURLs
-            browser.wake()
+            if now == .active { copiedLink = UIPasteboard.general.hasURLs }
         }
     }
 }

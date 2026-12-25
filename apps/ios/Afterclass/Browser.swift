@@ -21,7 +21,6 @@ final class Browser: NSObject, ObservableObject {
     private var shade: NSKeyValueObservation?
     private var saved: [ObjectIdentifier: URL] = [:]
     private var reminders: Reminders?
-    private let wall: Wall?
 
     init(site: Site = .current) {
         self.site = site
@@ -36,7 +35,6 @@ final class Browser: NSObject, ObservableObject {
         config.userContentController.addUserScript(WKUserScript(source: Native.printHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // Lets a page that asks for the whole screen read where the island and the home bar are.
         config.userContentController.addUserScript(WKUserScript(source: Native.coverHook, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-        wall = site.key.map { Wall(key: $0, store: config.websiteDataStore.httpCookieStore) }
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self
@@ -69,11 +67,6 @@ final class Browser: NSObject, ObservableObject {
     func open(path: String) {
         let url = URL(string: "https://\(site.root)\(path)")
         open(url.flatMap { site.owns($0) ? $0 : nil } ?? site.start)
-    }
-
-    /// The app is in front again.
-    func wake() {
-        Task { await wall?.renew() }
     }
 
     /// Try again where the player was, or from the start when nothing ever loaded.
@@ -110,17 +103,9 @@ extension Browser: WKNavigationDelegate {
         }
         // Only the top page is held to our hosts; a frame inside it is the page policy's business.
         guard action.targetFrame?.isMainFrame ?? true else { return decisionHandler(.allow) }
-        let next = site.behindWall(url)?.host ?? url.host?.lowercased()
-        let mayPass = (action.request.httpMethod ?? "GET") == "GET" && (wall?.mayTry(next) ?? false)
-        switch site.move(to: url, from: webView.url, held: { wall?.holds($0) ?? true }, mayPass: mayPass) {
+        switch site.move(to: url, from: webView.url) {
         case .stay:
             decisionHandler(.allow)
-        case .pass(let host, let then):
-            decisionHandler(.cancel)
-            Task {
-                await wall?.pass(host)
-                view.load(URLRequest(url: then))
-            }
         case .leave:
             leave(url)
             decisionHandler(.cancel)
@@ -187,8 +172,8 @@ extension Browser: WKUIDelegate {
     // A link that asks for a new window: ours loads here, anything else leaves.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url {
-            switch site.move(to: url, from: webView.url, held: { _ in true }, mayPass: false) {
-            case .stay, .pass: open(url)
+            switch site.move(to: url, from: webView.url) {
+            case .stay: open(url)
             case .leave: leave(url)
             case .drop: break
             }

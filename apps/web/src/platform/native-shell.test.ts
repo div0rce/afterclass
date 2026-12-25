@@ -56,12 +56,9 @@ describe('signing in never leaves the app (docs/IOS.md §1)', () => {
     expect(browser.match(/case \.leave/g)).toHaveLength(2);
   });
 
-  it('a release has no wall and no key', () => {
-    const checkedIn = ios('Config/App.xcconfig');
-    for (const name of ['AFTERCLASS_GATE_HOSTS', 'AFTERCLASS_GATE_ID', 'AFTERCLASS_GATE_SECRET']) {
-      expect(checkedIn).toMatch(new RegExp(`^${name} =\\s*$`, 'm'));
-      expect(ios('Info.plist')).toContain(`$(${name})`);
-    }
+  it('a release has no wall', () => {
+    expect(ios('Config/App.xcconfig')).toMatch(/^AFTERCLASS_GATE_HOSTS =\s*$/m);
+    expect(ios('Info.plist')).toContain('$(AFTERCLASS_GATE_HOSTS)');
   });
 
   it('CI runs the shell\'s own rules, not only its compiler', () => {
