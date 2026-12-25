@@ -9,9 +9,10 @@ import './feed.css';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { feed as rules, type feed, type platform } from '@quad/core';
+import { feed as rules, type daily, type feed, type platform } from '@quad/core';
 import { api, useApi } from './api';
 import { campusOf } from './daily';
+import { PlayHere } from './daily-here';
 import { COVERS } from './covers';
 import { DropScene, FinishedScene, JoinScene, KnockoutScene, QuietScene, TodayScene, WonScene } from './feed-art';
 import { Card, NIGHT, ReportPlayer } from './feed-card';
@@ -155,10 +156,27 @@ function Tiles({ points }: { readonly points: readonly number[] }): ReactElement
   );
 }
 
+/** Today's one small line: what the score stands at, the streak it would carry on, or how the game is won. */
+export function todaySub(card: feed.TodayCard): string {
+  if (card.daily === 'done') return card.result ? `${card.result.score.toLocaleString('en-US')} so far. It settles at midnight.` : '';
+  if (card.daily === 'off') return '';
+  return card.streak > 0 ? `Day ${card.streak.toLocaleString('en-US')} of your streak.` : 'Say what nobody else says.';
+}
 
-function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
-  const href = card.daily === 'off' ? '/arcade' : campus ? `/daily?campus=${campus}` : '/daily';
+/** Today's game. Its key plays it right here, over the feed; `onPlayed` asks for the card again after. */
+export function Today({ card: sent, campus, onPlayed }: { readonly card: feed.TodayCard; readonly campus: string | null; readonly onPlayed?: () => void }): ReactElement {
+  // A game finished here shows at once, and to a visitor, whose game the feed's own answer never knows.
+  const [played, setPlayed] = useState<feed.TodayCard['result']>(null);
+  const card: feed.TodayCard = sent.daily === 'open' && played ? { ...sent, daily: 'done', result: played } : sent;
   const done = card.daily === 'done';
+  const sub = todaySub(card);
+  // Left in the middle: the server's clock is still running, and the key says there is a game to go back to.
+  const [midway, setMidway] = useState(false);
+  const closed = useCallback((state: daily.DailyState | null): void => {
+    setMidway(state?.status === 'playing');
+    if (state?.result) setPlayed({ score: state.result.score, points: state.result.answers.map((a) => a.points) });
+    if (state) onPlayed?.();
+  }, [onPlayed]);
   return (
     <Card
       room="daily"
@@ -177,13 +195,17 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
         </>
       }
     >
-      <h2 className="fd-line">{done ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
-      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : card.daily === 'open' && card.streak > 0 ? <p className="fd-sub">Day {card.streak.toLocaleString('en-US')} of your streak.</p> : null}
-      {done ? null : (
-        <Link className="fd-key" href={href}>
-          {card.daily === 'open' ? 'Play' : 'Open the arcade'}
+      <h2 className="fd-line">{done ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'The next five are on their way.'}</h2>
+      {sub ? <p className="fd-sub">{sub}</p> : null}
+      {card.daily === 'open' ? (
+        <PlayHere className="fd-key" campus={campus} onClosed={closed}>
+          {midway ? 'Keep going' : 'Give me five'}
+        </PlayHere>
+      ) : card.daily === 'off' ? (
+        <Link className="fd-key" href="/arcade">
+          Open the arcade
         </Link>
-      )}
+      ) : null}
     </Card>
   );
 }
@@ -320,14 +342,18 @@ function CaughtUp({ until }: { /** The end of what this feed covered. */ readonl
   return <div ref={ref} className="fd-caught-mark" aria-hidden="true" />;
 }
 
-/** A card standing in while the feed loads: the frame of a card, with nothing on it yet. */
-function Waiting(): ReactElement {
+/**
+ * The first card while the feed loads. It is always today's game, so its scene is already the right
+ * one: only its line and key are still to come, and nothing changes color or moves when they do.
+ */
+export function Waiting(): ReactElement {
   return (
-    <Card room="feed" kind="waiting" style={NIGHT} scene={null} aria-busy="true">
+    <Card room="daily" kind="waiting" word="Daily" scene={<TodayScene done={false} points={null} />} aria-busy="true">
       <p className="ac-sr" role="status">
         Loading the feed
       </p>
       <span className="fd-ghost" />
+      <span className="fd-ghost fd-ghost--sub" />
       <span className="fd-ghost fd-ghost--key" />
     </Card>
   );
@@ -382,7 +408,7 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
   const crew = stored.find((c): c is feed.StandingCard => c.kind === 'standing') ?? null;
   // The catch-up in the order it is drawn. The sponsored card takes slot 4 (§11) when there are three before it.
   const before: ReactElement[] = [
-    ...(first?.kind === 'today' ? [<Today key="today" card={first} campus={visitor} />] : []),
+    ...(first?.kind === 'today' ? [<Today key="today" card={first} campus={visitor} onPlayed={loaded.reload} />] : []),
     ...yours.map(draw),
     ...(week ? [<Week key="week" game={week} now={now} crew={crew} />] : []),
     ...told.map(draw),

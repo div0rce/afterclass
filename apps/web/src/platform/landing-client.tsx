@@ -3,6 +3,7 @@
 // apps/web — the parts of the Afterclass homepage that run in the browser: a countdown that starts
 // from the server-rendered time and re-renders the page when it reaches zero, and the Daily band's key,
 // which asks what today holds for this player.
+import { DAILY_CLOSED } from './daily-here';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { daily } from '@quad/core';
@@ -98,7 +99,10 @@ function DailyKeyOf({ signedIn }: { readonly signedIn: boolean }) {
     const wait = dailyAskAgainIn(closesAt, Date.now());
     const timer = wait === null ? null : setTimeout(again, wait);
     document.addEventListener('visibilitychange', looked);
+    // Played over this page (daily-here.tsx): the key says so as the game closes.
+    window.addEventListener(DAILY_CLOSED, again);
     return () => {
+      window.removeEventListener(DAILY_CLOSED, again);
       if (timer !== null) clearTimeout(timer);
       document.removeEventListener('visibilitychange', looked);
     };
