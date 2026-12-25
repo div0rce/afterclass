@@ -64,10 +64,16 @@ export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null
 export function landing(view: Pick<rules.RoomView, 'layout' | 'standing'>, item: Pick<rules.RoomItem, 'id' | 'kind' | 'art'>, target: rules.Spot | null): rules.Spot | null {
   const piece = rules.pieceAt(item);
   if (!piece || item.kind !== 'furniture') return null;
-  const grid = rules.gridOf('floor', view.layout);
-  const middle = target?.surface === 'floor' ? { x: target.x + 0.5, y: target.y + 0.5 } : { x: grid.w / 2, y: grid.h / 2 };
-  const want: rules.Spot = { surface: 'floor', x: rules.snap(middle.x - piece.w / 2), y: rules.snap(middle.y - piece.h / 2) };
-  return rules.nearestFit(view.layout, view.standing.filter((s) => s.itemId !== item.id), piece, want, Math.max(grid.w, grid.h));
+  const others = view.standing.filter((s) => s.itemId !== item.id);
+  // The floor first; up on the loft, in a room that has one, only when the floor is full.
+  for (const surface of view.layout.loft ? (['floor', 'loft'] as const) : (['floor'] as const)) {
+    const grid = rules.gridOf(surface, view.layout);
+    const middle = target?.surface === 'floor' ? { x: target.x + 0.5, y: target.y + 0.5 } : { x: grid.w / 2, y: grid.h / 2 };
+    const want: rules.Spot = { surface, x: rules.snap(middle.x - piece.w / 2), y: rules.snap(middle.y - piece.h / 2) };
+    const spot = rules.nearestFit(view.layout, others, piece, want, Math.max(grid.w, grid.h));
+    if (spot) return spot;
+  }
+  return null;
 }
 
 type Act = (run: () => Promise<{ ok: boolean; message: string }>) => Promise<void>;

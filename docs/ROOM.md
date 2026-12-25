@@ -80,7 +80,7 @@ A new room is given a bed, a desk, a chair, a whiteboard and a fern, free. The f
 
 ## 5. Moving things
 
-**Choosing.** The owner's pieces are one row along the bottom of the screen, low enough that the whole floor stays in view over it. A piece of furniture chosen from the row stands in the room at once, picked: with its middle on the tile that was tapped, or in the middle of the floor when none was, or as near as it fits (`landing`). A piece is never refused for its length at an edge: against a wall it is held to the wall, so the rightmost column and the front row take a two-tile piece like any other. In a room with no space for it the row closes and the line says so.
+**Choosing.** The owner's pieces are one row along the bottom of the screen, low enough that the whole floor stays in view over it. A piece of furniture chosen from the row stands in the room at once, picked: with its middle on the tile that was tapped, or in the middle of the floor when none was, or as near as it fits (`landing`). When the floor is full it goes up on the loft, in a room that has one. A piece is never refused for its length at an edge: against a wall it is held to the wall, so the rightmost column and the front row take a two-tile piece like any other. In a room with no space for it the row closes and the line says so.
 
 **Picked.** A picked piece is lit, its footprint is lit under it and the quarter steps show on the floor round it. Then:
 

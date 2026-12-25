@@ -459,6 +459,16 @@ function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: num
   const [slid, setSlid] = useState<Slid | null>(null);
   const press = useRef<{ pointer: number; x: number; y: number; from: rules.Standing; moved: boolean } | null>(null);
   const wasSlide = useRef(false);
+  // Locked, turned, stepped or put away with a finger still on it: that finger has let go of it, or the
+  // next press would find the piece held for good.
+  const where = mover ? `${mover.itemId} ${mover.surface} ${mover.x} ${mover.y} ${mover.turn}` : '';
+  useEffect(
+    () => () => {
+      press.current = null;
+      setSlid(null);
+    },
+    [where],
+  );
   if (!mover) return { at: null, grip: null };
   const at = slid && slid.id === mover.itemId ? slid : null;
   const reach = (e: ReactPointerEvent, from: rules.Standing, start: { x: number; y: number }): ReturnType<typeof slideTo> => slideTo(view, from, floorShift((e.clientX - start.x) / scale, (e.clientY - start.y) / scale));

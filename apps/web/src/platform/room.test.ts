@@ -309,6 +309,15 @@ describe('where a chosen piece lands', () => {
     expect(landing(view({ items: [lamp] }), lamp, null)).toEqual({ surface: 'floor', x: 3.5, y: 2 });
   });
 
+  it('goes up on the loft when the floor is full, and only then', () => {
+    const packed = Array.from({ length: 40 }, (_, i) => ({ ...stand(lamp, 'floor', i % 8, Math.floor(i / 8)), itemId: `l${i}` }));
+    const loft = { loft: true, nook: false };
+    expect(landing(view({ layout: loft, items: [lamp] }), lamp, null)?.surface).toBe('floor');
+    const up = landing(view({ layout: loft, items: [lamp], standing: packed }), { ...lamp, id: 'more' }, null);
+    expect(up?.surface).toBe('loft');
+    expect(rules_.spotProblem(loft, packed, { kind: 'furniture', w: 1, h: 1 }, up ?? { surface: 'floor', x: 0, y: 0 })).toBeNull();
+  });
+
   it('has nowhere to land in a full room, and is not for a wall piece or a pin', () => {
     const full = view({ items: [lamp], standing: Array.from({ length: 40 }, (_, i) => ({ ...stand(lamp, 'floor', i % 8, Math.floor(i / 8)), itemId: `l${i}` })) });
     expect(landing(full, { ...lamp, id: 'more' }, null)).toBeNull();

@@ -597,6 +597,15 @@ try {
   });
   await page.mouse.up();
   check('a second finger does not take a slide away from the first', (await until(() => at('fur_fern'), (s) => s?.x === 5.5))?.x === 5.5, JSON.stringify(await at('fur_fern')));
+  // Lock pressed by another finger while the piece is still held: it is set down where it was, and the next slide works.
+  await page.mouse.move(grip.x + 16 * scale, grip.y + 8 * scale);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 8 * scale, grip.y + 4 * scale, { steps: 4 });
+  await key(FERN, 'Lock').evaluate((el) => el.click());
+  await page.mouse.up();
+  await piece(page, FERN).click();
+  await drag(FERN, -16 * scale, -8 * scale);
+  check('a piece locked while a finger is on it can be slid again', (await until(() => at('fur_fern'), (s) => s?.x === 4.5))?.x === 4.5, JSON.stringify(await at('fur_fern')));
   // The answer to Put away is held back: the piece is still on the page, and a slide now must not bring it back.
   await page.route('**/api/v1/room/placements/fur_fern', async (route) => {
     if (route.request().method() === 'DELETE') await sleep(700);
