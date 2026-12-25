@@ -1,0 +1,2 @@
+# Placing in the room is new: pieces are one row in place of a tall sheet, a piece chosen lands picked, slides under a finger by quarters of a tile, turns and is locked (asked for Dec 24 and 25)
+/room*

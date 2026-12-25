@@ -5,6 +5,10 @@
 // left face and its right face, the light from the top left, an ink line round the whole. The result
 // is the same palette-indexed rows as every other drawing, with the footprint it stands on.
 //
+// A piece is drawn four times, once for each way it can face (docs/ROOM.md §5): the boxes are turned a
+// quarter at a time on their footprint and looked at again, so a turned piece shows its real other
+// sides, back included, and never a mirror image.
+//
 // Lengths are in sixteenths of a tile: x runs along the long wall, y toward the front, z up.
 import type { art } from '@quad/core';
 
@@ -16,7 +20,28 @@ export type Shades = Readonly<Record<string, readonly [string, string, string] |
 
 const INK = '#0b0d1c';
 
+/**
+ * The same boxes after a quarter turn, counter-clockwise seen from above: what faced the front left
+ * now faces the front right, and the footprint's across and deep change places.
+ */
+export function quarter(foot: readonly [number, number], boxes: readonly Box[]): { readonly foot: readonly [number, number]; readonly boxes: readonly Box[] } {
+  const [across, deep] = foot;
+  return { foot: [deep, across], boxes: boxes.map(([x, y, z, w, d, h, color]): Box => [y, across * 16 - x - w, z, d, w, h, color]) };
+}
+
+/** A piece from all four sides: the drawing it is sold with, and its three turns. */
 export function iso(foot: readonly [number, number], shades: Shades, boxes: readonly Box[]): art.PixelArt {
+  const sides: art.PixelView[] = [];
+  let side = { foot, boxes };
+  for (let turn = 0; turn < 4; turn++) {
+    sides.push(draw(side.foot, shades, side.boxes));
+    side = quarter(side.foot, side.boxes);
+  }
+  const [first, ...turns] = sides as [art.PixelView, art.PixelView, art.PixelView, art.PixelView];
+  return { type: 'pixels', ...first, turns };
+}
+
+function draw(foot: readonly [number, number], shades: Shades, boxes: readonly Box[]): art.PixelView {
   const [across, deep] = foot;
   const height = Math.max(...boxes.map((b) => b[2] + b[5]));
   const w = (across + deep) * 16;
@@ -71,5 +96,5 @@ export function iso(foot: readonly [number, number], shades: Shades, boxes: read
   const lined = cells.map((row, y) => row.map((c, x) => (c !== null && (!at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1)) ? INK : c)));
   const palette = [...new Set(lined.flat().filter((c): c is string => c !== null))];
   if (palette.length > 16) throw new Error(`a piece has ${palette.length} colors; the most is 16`);
-  return { type: 'pixels', palette, rows: lined.map((row) => row.map((c) => (c === null ? '.' : palette.indexOf(c).toString(36))).join('')), foot: [across, deep] };
+  return { palette, rows: lined.map((row) => row.map((c) => (c === null ? '.' : palette.indexOf(c).toString(36))).join('')), foot: [across, deep] };
 }
