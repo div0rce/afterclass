@@ -14,6 +14,8 @@
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
 //   the arcade's covers and stage moving by themselves on a phone, and staying still for less motion
 //   the same pages inside the iPhone app: its tab bar instead of the site's, clear of the clock and the bar
+//   Quad on the arcade's stage before launch, and the "what next" note over it: asked for by the server,
+//   standing when a player comes back to the page, and counted as followed when its key is pressed
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
@@ -26,14 +28,17 @@
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
 // scripts/e2e-quad-gameplay.mjs, reachable on the platform root and the Quad subdomain of it
 // (QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_HOST=afterclass.localhost on
-// both apps; scripts/dev-edge.mjs puts them on one port):
+// both apps; scripts/dev-edge.mjs puts them on one port). AFTERCLASS_GAMES_FILE is the file both were started
+// with, a copy of scripts/e2e-games.json: the suite changes it for a moment to see the arcade with another game
+// on top (scripts/e2e-games-file.mjs).
 //
-//   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log DATABASE_URL=... node scripts/e2e-platform.mjs
+//   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log AFTERCLASS_GAMES_FILE=/tmp/games.json DATABASE_URL=... node scripts/e2e-platform.mjs
 //   E2E_CHANNEL=chrome uses an installed Chrome; E2E_SHOTS=<folder> saves screenshots of every state.
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
+import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
@@ -421,16 +426,26 @@ try {
     await context.close();
     return { ...names, seen };
   };
-  const [touch, mouse, still] = await Promise.all([
-    moved({ isMobile: true, hasTouch: true }),
-    moved({}),
-    moved({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' }),
-  ]);
-  const wanted = [touch.hero, ...touch.covers].filter(Boolean);
-  const missing = wanted.filter((n) => !touch.seen.has(n));
-  check('on a phone every cover and the stage move by themselves, in turn', wanted.length > 4 && missing.length === 0, missing.length > 0 ? `never moved: ${missing.join(', ')}` : '');
-  check('with a mouse only the stage moves by itself', [...mouse.seen].join() === (mouse.hero ?? ''), [...mouse.seen].join(', '));
-  check('nothing in the arcade moves for a player who asked for less motion', still.seen.size === 0, [...still.seen].join(', '));
+  const turns = async (top) => {
+    const [touch, mouse, still] = await Promise.all([
+      moved({ isMobile: true, hasTouch: true }),
+      moved({}),
+      moved({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' }),
+    ]);
+    const wanted = [touch.hero, ...touch.covers].filter(Boolean);
+    const missing = wanted.filter((n) => !touch.seen.has(n));
+    check(`with ${top} on top, on a phone every cover and a drawn stage move by themselves, in turn`, wanted.length > 4 && missing.length === 0, missing.length > 0 ? `never moved: ${missing.join(', ')}` : '');
+    check(`with ${top} on top, with a mouse only a drawn stage moves by itself`, [...mouse.seen].join() === (mouse.hero ?? ''), [...mouse.seen].join(', '));
+    check(`with ${top} on top, nothing in the arcade moves for a player who asked for less motion`, still.seen.size === 0, [...still.seen].join(', '));
+    return touch.hero;
+  };
+  // Quad's stage is its mural, which paints itself; any other game's is a drawn scene that takes its turn.
+  check("Quad's stage is its mural, not a drawn scene", (await turns('Quad')) === undefined);
+  const swapped = await withGames({ quad: { enabled: false }, bracket: { enabled: true } }, async () => {
+    const scene = await turns('the bracket');
+    check('without Quad the next week that is open is on top, on its drawn stage', scene === 'THE BRACKET', String(scene));
+  });
+  check('the arcade was seen with another game on top', swapped || !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the file the API and the web app read, a copy of scripts/e2e-games.json');
   // A tablet lifted off its trackpad with the page open: from then on its covers take turns too. The stage is
   // scrolled away, so until then nothing on screen has a turn to take.
   {
@@ -460,6 +475,50 @@ try {
     await tablet.evaluate(() => window.liftOff());
     const after = await played();
     check('covers start taking turns when a tablet comes off its trackpad', !before && after, `with it ${before}, without it ${after}`);
+    await context.close();
+  }
+
+  // ---- The "what next" note: the player's own character, asking for today's pixel -----------------------
+  {
+    const context = await browser.newContext({ storageState: await playerContext.storageState(), viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const phone = await context.newPage();
+    let asked = 0;
+    // From the second time on, the server's answer waits until the check lets it go.
+    let answer = () => {};
+    const held = new Promise((resolve) => (answer = resolve));
+    await phone.route('**/api/v1/next', async (route) => {
+      asked += 1;
+      if (asked > 1) await held;
+      await route.continue();
+    });
+    await go(phone, `${WEB}/arcade`);
+    const note = phone.locator('.ac-whatnext');
+    await note.waitFor({ timeout: 8000 }).catch(() => {});
+    check('Quad leads the arcade before launch', (await text(phone.locator('.ac-hero h2 .ac-sr'))) === 'QUAD' && (await text(phone.locator('.ac-hero-card'))).includes('Early access'), await text(phone.locator('.ac-hero-card')));
+    check('a player with no pixel today is asked for one', (await text(note)).includes('No pixel today?'), await text(note));
+    const drawing = (at) => phone.locator(at).first().evaluate((svg) => svg.innerHTML);
+    check('by their own character, the one in the bar', (await drawing('.ac-whatnext-glad')) === (await drawing('.ac-bar .ac-me svg')));
+    await shots(phone, 'arcade-note');
+    // Away and back, with the server slow to answer: the note is still there, and the games do not move.
+    await phone.locator('.ac-tabs a[href="/feed"]').click();
+    await phone.waitForURL((url) => url.pathname === '/feed');
+    await phone.locator('.ac-tabs a[href="/arcade"]').click();
+    await phone.waitForURL((url) => url.pathname === '/arcade');
+    await phone.locator('.ac-hero').waitFor();
+    const back = await until(() => note.count(), (n) => n > 0);
+    check('coming back, the note stands before the server has answered', back === 1 && (await note.getAttribute('data-arriving')) === null, `${back} notes, asked ${asked} times`);
+    const at = async () => (await phone.locator('.ac-hero').boundingBox())?.y;
+    const before = await at();
+    answer();
+    await phone.waitForLoadState('networkidle');
+    check('and its answer moves nothing', asked === 2 && (await at()) === before, `asked ${asked} times, the stage at ${before} then ${await at()}`);
+    // Its key goes to Quad, and the decision it came from is closed as followed.
+    const followed = () => sql("SELECT count(*)::int AS n FROM decisions d JOIN \"User\" u ON u.id = d.user_id WHERE u.\"handleKey\" = lower($1) AND d.action = 'play_quad' AND d.outcome = 'acted'", [me]).then((r) => r[0].n);
+    const none = await followed();
+    await phone.locator('.ac-whatnext-go').click();
+    const onQuad = await phone.waitForURL((url) => url.origin === GAME, { timeout: 8000 }).then(() => true, () => false);
+    check('its key opens Quad', onQuad, phone.url());
+    check('and the server counts it as followed, once', (await until(followed, (n) => n > none)) === none + 1, `${none} then ${await followed()}`);
     await context.close();
   }
 
