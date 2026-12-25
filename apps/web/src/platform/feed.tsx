@@ -66,6 +66,8 @@ export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: Ro
   'drop.claimed': { room: 'drop', href: '/locker' },
   'knockout.rps': { room: 'rps', href: '/rps' },
   'quick.won': { room: 'rps', href: null },
+  held: { room: 'games', href: null },
+  tried: { room: 'games', href: null },
   settled: { room: 'daily', href: '/daily' },
   said: { room: 'daily', href: '/daily' },
   added: { room: 'daily', href: '/daily' },
