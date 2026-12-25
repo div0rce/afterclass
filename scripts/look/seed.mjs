@@ -63,6 +63,9 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     return context;
   };
 
+  // The shop lists the newest item first, and the catalogue is written in whatever order the server gets to it:
+  // give every item one birthday, so the shelf is in the same order on every fresh database.
+  await step('shop order', () => db.query(`UPDATE items SET created_at = '2026-01-01T00:00:00Z'`));
   const staff = await signIn(PEOPLE.staff, true);
   await db.query(`UPDATE "Membership" m SET role = 'admin' FROM "User" u WHERE u.id = m."userId" AND u.email = $1 AND m."tenantId" = $2`, [`${PEOPLE.staff}@rutgers.edu`, tenant]);
   const active = await signIn(PEOPLE.active, true);

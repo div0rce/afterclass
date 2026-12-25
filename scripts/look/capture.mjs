@@ -86,6 +86,7 @@ async function still(page) {
     .evaluate(() => {
       const zero = (text) => text.replace(/\d/g, '0');
       const rules = [
+        [/\b(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z?\b/g, (m, day) => `${day} 00:00`], // a timestamp shown raw
         [/\b\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\b/gi, (m) => `00:00${/m$/i.test(m) ? ' PM' : ''}`],
         [/\b\d+\s?[dhm](\s\d+\s?[hms]){1,3}\b/g, (m) => m.replace(/\d+/g, '00')],
         [/\b(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)(\s(ago|left))/gi, (m, n, unit, tail) => `0 ${unit}${tail}`],
