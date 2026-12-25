@@ -202,6 +202,11 @@
   color: var(--ticket);
 }
 
+/* On a filled key the ticket is the key's ink: ticket yellow on a yellow key is no ticket at all. */
+.ac-btn:not(.ac-btn--quiet) .ac-tix .ac-sprite {
+  color: inherit;
+}
+
 .ac-bar-tix {
   display: inline-flex;
   align-items: center;

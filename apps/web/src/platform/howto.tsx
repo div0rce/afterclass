@@ -117,13 +117,15 @@ export interface HowProps<K extends HowId> {
   readonly id: K;
   /** The topic's numbers, when the page that holds the key has already loaded them. */
   readonly data?: HowData[K] | null;
+  /** False where the player is in the middle of something else: the key is there and nothing opens by itself. */
+  readonly unasked?: boolean;
 }
 
 /**
  * The "?" key of a how-to, and the how-to behind it. Put it beside the thing it explains. It opens
  * unasked the first time its subject matters to the player, and on every press of the key.
  */
-export function How<K extends HowId>({ id, data: given }: HowProps<K>): ReactElement {
+export function How<K extends HowId>({ id, data: given, unasked = true }: HowProps<K>): ReactElement {
   const topic: Topic<HowData[K]> = TOPICS[id];
   const loaded = useApi<HowData[K]>(given === undefined ? topic.path : null);
   const data = given === undefined ? loaded.data : given;
@@ -138,7 +140,7 @@ export function How<K extends HowId>({ id, data: given }: HowProps<K>): ReactEle
   const [left, setLeft] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const ready = data !== null && data !== undefined;
-  const open = ready && (asked || (!left && opensUnasked(topic, data, seen)));
+  const open = ready && (asked || (unasked && !left && opensUnasked(topic, data, seen)));
   const closed = useCallback((): void => {
     markHowSeen(id);
     setAsked(false);

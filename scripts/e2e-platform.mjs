@@ -365,6 +365,13 @@ try {
     const res = await route.fetch();
     return route.fulfill({ response: res, json: { ...(await res.json()), current: 3, best: 3, freezes: 1 } });
   });
+  // In the shop the player is there to buy: the freeze's "?" is a key, and nothing opens over the shelf.
+  await go(page, `${WEB}/shop`);
+  await page.locator('#freezes').getByRole('button', { name: 'How streaks work' }).waitFor();
+  await sleep(500);
+  check('the streak freeze in the shop has the how-to behind its key, and it never opens there by itself', (await how.count()) === 0);
+  const priced = await page.locator('#freezes .ac-btn').first().evaluate((el) => [getComputedStyle(el.querySelector('.ac-tix .ac-sprite')).color, getComputedStyle(el).backgroundColor]);
+  check('the ticket on its key can be seen on the key', priced[0] !== priced[1], priced.join(' on '));
   await go(page, `${WEB}/you`);
   await how.waitFor({ timeout: 8000 });
   await page.keyboard.press('Escape');

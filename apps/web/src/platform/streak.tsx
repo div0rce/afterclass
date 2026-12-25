@@ -271,10 +271,12 @@ export function FreezeOffer({ onBought }: { readonly onBought: () => void }): Re
         <Sprite name="snow" size={44} />
       </span>
       <div className="sk-offer-text">
-        <h3>Streak freeze</h3>
-        <p className="ac-dim ac-small">
-          Covers one missed day, used automatically on your next play. Hold up to {s.maxFreezes}. A long streak earns them too. Tickets only, never money.
-        </p>
+        <h3>
+          Streak freeze
+          {/* When one is spent, how many can be held and how a streak earns them: the streak's own cards, only when asked for here. */}
+          <How id="streak" data={s} unasked={false} />
+        </h3>
+        <p className="ac-dim ac-small">Covers one missed day.</p>
         <Freezes held={s.freezes} max={s.maxFreezes} />
       </div>
       <div className="sk-offer-buy">

@@ -315,6 +315,13 @@
   min-width: 0;
 }
 
+.sk-offer-text h3 {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-block: -8px;
+}
+
 .sk-offer-buy {
   grid-column: 1 / -1;
   display: flex;

@@ -236,6 +236,7 @@ describe('the rooms whose rules are a how-to', () => {
     ['../platform/invite.tsx', ['A friend counts when they', 'lifetime track when they are new', 'Sharing is up to you']],
     ['../app/(platform)/guilds/page.tsx', ['each one capped', 'We match on the days']],
     ['../app/(platform)/market/page.tsx', ['The house keeps', 'cannot be cashed out', 'Prices from']],
+    ['../platform/streak.tsx', ['used automatically on your next play', 'A long streak earns them']],
   ])('%s does not print them', (file, gone) => {
     const page = readFileSync(new URL(file, import.meta.url), 'utf8');
     for (const line of gone) expect(page).not.toContain(line);

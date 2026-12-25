@@ -325,7 +325,7 @@ function Sessions(): ReactElement {
   return (
     <Section title="Signed-in devices">
       <div className="ac-card">
-        <p>Signing in on a new phone or laptop keeps you signed in there for 30 days. If you lost a device or used a shared computer, sign out of all of them at once.</p>
+        <p>Lost a phone, or used a shared computer? Sign out everywhere at once.</p>
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
         <div className="ac-actions">
           <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void everywhere()}>
