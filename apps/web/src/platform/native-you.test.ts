@@ -71,7 +71,7 @@ describe('the You page in the iPhone app (docs/IOS.md §1a)', () => {
       '}',
       '',
     ].join('\n');
-    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Fire.swift');
+    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Fire.swift');
   });
 
   it('has the site\'s doors, in its order', async () => {

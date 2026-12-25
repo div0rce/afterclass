@@ -24,6 +24,7 @@ const TLS = process.env.EDGE_CERT && process.env.EDGE_KEY ? { cert: readFileSync
 const PROTO = TLS ? 'https' : 'http';
 
 const answer = (req, res) => {
+  if (process.env.EDGE_VERBOSE) process.stdout.write(`${req.method} ${req.url?.split('?')[0]} ${req.headers['user-agent'] ?? ''}\n`);
   const upstream = upstreamFor(req.url);
   const proxied = http.request(
     {

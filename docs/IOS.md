@@ -32,7 +32,9 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 
 **A link goes where it belongs** (`MainTab.move`, `Router.swift`): another tab's front page brings that tab forward, a path drawn in Swift opens in Swift, and anything else carries on in the page. That holds for a tap on a page, an address a page's script moves to, and a reminder.
 
-**One session.** A Swift screen asks the same API with the web view's own cookies, read for each request and stored nowhere else (`API.swift`, `Jar.swift`), only over https and only from the platform root. A redirect is not followed. When the player changes, every other tab starts over (`Session.swift`).
+**One session.** A Swift screen asks the same API with the web view's own cookies, read for each request and stored nowhere else (`API.swift`, `Jar.swift`), only over https and only from the platform root. A redirect is not followed. When the player changes, every other page starts over, the one under a Swift screen included (`Session.swift`, `Router.turnover`). A page looks again when the last Swift screen over it is put away.
+
+**Counted like the site.** Which Swift screen is in front, and for how long, goes to the same two counts the site's pages send ([ANALYTICS.md](ANALYTICS.md) §13.1, §13.9). `Shell.swift` watches it for every screen (`Views.swift`, `Rules/Showing.swift`), under the ids in `Rules/Surfaces.swift`, written from the site's list by `native-shell.test.ts`. A card that counts its own showing calls `Views.count`.
 
 | Drawn in Swift | File |
 | --- | --- |
@@ -40,7 +42,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
-| `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `MakerRules.swift` and `SelfieRead.swift` (§1c) |
+| `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `Rules/MakerRules.swift` and `Rules/SelfieRead.swift` (§1c) |
 
 Staff and shop-owner pages stay web pages.
 
@@ -90,9 +92,9 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation, and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak,MakerRules,SelfieRead}.swift apps/ios/Checks/main.swift apps/ios/Checks/making.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
 **Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. It also opens the maker on a few parts and on each step of the photo (`INSIDE` in `scripts/ios/pictures.mjs`), places no address leads to. A debug build takes the player, the screen and that place on its launch line (`Rehearsal.swift`); a release has none of it.
 

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { seed } from '../look/seed.mjs';
 
-const { PHONE, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL } = process.env;
+const { PHONE, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const BUNDLE = 'lol.afterclass.app';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
@@ -44,14 +44,18 @@ for (const kind of ['frame', 'title', 'banner']) {
 }
 const session = (await player.cookies()).find((c) => c.name === 'ac_session').value;
 
+/** What the app asked the server so far, by its own name for itself. */
+const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
 const bad = [];
 for (const [i, { screen, part }] of shots.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
+  const before = asked();
   simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen, ...(part ? ['-rehearse-part', part] : []));
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : 9000);
   const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${[screen.slice(1).replaceAll('/', '-'), ...(part ? [part] : [])].join('-')}.png`);
   simctl('io', PHONE, 'screenshot', file);
+  if (asked() === before) bad.push(`${screen} ${part ?? ''}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen} ${part ?? ''}: the app is gone`);
   console.log(`${screen} ${part ?? ''} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
@@ -66,6 +70,11 @@ if (process.env.IOS_PICTURES_IN_LOG) {
 }
 await browser.close();
 await db.end();
+if (bad.length > 0) {
+  // Why, in the phone's own words.
+  const words = simctl('spawn', PHONE, 'log', 'show', '--last', '5m', '--style', 'compact', '--predicate', 'process == "Afterclass" AND (messageType == error OR messageType == fault)');
+  console.error(words.split('\n').slice(0, 40).map((line) => line.slice(0, 400)).join('\n'));
+}
 if (bad.length > 0) {
   console.error(bad.join('\n'));
   process.exit(1);

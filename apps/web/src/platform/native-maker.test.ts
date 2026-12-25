@@ -1,6 +1,6 @@
 // The iPhone app has a character maker of its own (docs/IOS.md §1c). What it offers, under which names and in
 // which order, is written here from the site's (maker-rules.ts), and so is a list of answers its rules are
-// held to: CI works each one out in Swift and compares (apps/ios/Checks/making.swift). After changing what the
+// held to: CI works each one out in Swift and compares (apps/ios/Checks/MakerChecks.swift). After changing what the
 // maker offers or how a photo is read, run `npx vitest run src/platform/native-maker.test.ts -u` in apps/web.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -175,7 +175,7 @@ describe('the character maker in the iPhone app', () => {
   });
 
   it('keeps to the photo\'s frame and its limits', () => {
-    const reader = swift('SelfieRead.swift');
+    const reader = swift('Rules/SelfieRead.swift');
     expect(reader).toContain(`static let width = ${PHOTO.width}, height = ${PHOTO.height}`);
     expect(reader).toContain(`static let x = ${PHOTO.x}.0, y = ${PHOTO.y}.0, rx = ${PHOTO.rx}.0, ry = ${PHOTO.ry}.0`);
     expect(reader).toContain(`static let closest = ${CLOSEST}.0`);
@@ -203,14 +203,14 @@ describe('a photo in the iPhone app goes nowhere', () => {
   const WAYS_OUT = /\b(URLSession|URLRequest|NWConnection|API|Router|Session|WebKit|WK\w+|UserDefaults|AppStorage|SceneStorage|FileManager|FileHandle|NSTemporaryDirectory|URL\(fileURLWithPath|write|NSCache|CoreData|SwiftData|PHPhotoLibrary|PHAsset\w*|UIImageWriteToSavedPhotosAlbum|UIPasteboard|UIActivityViewController|ShareLink|pngData|jpegData|heicData|CGImageDestination\w*|print|debugPrint|dump|NSLog|os_log|Logger|signpost)\b/;
   const FACES = /\b(Vision|VN\w+|CIDetector|CoreImage|CoreML|MLModel|ARKit|ARFace\w*|AVCaptureMetadataOutput|faceBounds)\b/;
 
-  it.each(['Selfie.swift', 'SelfieRead.swift'])('%s names nothing that sends it, saves it or finds a face', (name) => {
+  it.each(['Selfie.swift', 'Rules/SelfieRead.swift'])('%s names nothing that sends it, saves it or finds a face', (name) => {
     expect(code(name)).not.toMatch(WAYS_OUT);
     expect(code(name)).not.toMatch(FACES);
   });
 
   it('brings in only what it needs', () => {
     const imports = (name: string): readonly string[] => [...swift(name).matchAll(/^import (\w+)$/gm)].map((m) => m[1]!);
-    expect(imports('SelfieRead.swift')).toEqual(['Foundation']);
+    expect(imports('Rules/SelfieRead.swift')).toEqual(['Foundation']);
     expect(imports('Selfie.swift')).toEqual(['AVFoundation', 'ImageIO', 'PhotosUI', 'SwiftUI', 'UIKit']);
   });
 

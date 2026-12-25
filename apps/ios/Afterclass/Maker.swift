@@ -77,7 +77,6 @@ struct Maker<Lead: View>: View {
     let onDone: () -> Void
     private let lead: Lead
 
-    @EnvironmentObject private var router: Router
     @EnvironmentObject private var session: Session
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var steps: MakerSteps
@@ -259,8 +258,6 @@ struct Maker<Lead: View>: View {
         let happy = Task { try? await Task.sleep(for: .milliseconds(calm ? 0 : 700)) }
         await session.refresh()
         await happy.value
-        // The page under this one shows them too.
-        router.browser(router.tab).wake()
         onDone()
     }
 

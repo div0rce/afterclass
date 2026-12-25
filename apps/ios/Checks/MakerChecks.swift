@@ -1,5 +1,5 @@
 // The character maker's rules, held to the site's own answers (docs/IOS.md §1c). maker.json is written by
-// apps/web/src/platform/native-maker.test.ts; `making()` is called from main.swift.
+// apps/web/src/platform/native-maker.test.ts.
 import Foundation
 
 private struct Answers: Decodable {
@@ -92,7 +92,7 @@ private func same<T>(_ what: String, _ list: [T], least: Int, _ name: (T) -> Str
     for one in off.prefix(5) { print("      \(name(one))") }
 }
 
-func making(_ art: CharacterArt) {
+func makerChecks(_ art: CharacterArt) {
     let book: MakerBook = read("apps/ios/Afterclass/Maker.json")
     let site: Answers = read("apps/ios/Checks/maker.json")
     let rules = MakerRules(art: art, book: book)

@@ -96,7 +96,7 @@ final class Browser: NSObject, ObservableObject {
     func wake() {
         if stale {
             stale = false
-            URL(string: "https://\(site.root)\(tab.path)").map(open)
+            if let over { open(over) } else { URL(string: "https://\(site.root)\(tab.path)").map(open) }
         } else {
             view.evaluateJavaScript(Native.wakeHook, completionHandler: nil)
         }
