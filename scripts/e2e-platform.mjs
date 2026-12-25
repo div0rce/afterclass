@@ -586,6 +586,24 @@ try {
     await again.getByRole('button', { name: 'Sign out' }).click();
     await again.locator('.fd-card .fd-word').first().waitFor();
     check('signing out of first run leaves a visitor at the way in', (await again.evaluate(async () => (await fetch('/api/v1/account')).json())).authenticated === false && (await text(again.locator('.fd-card .fd-word').first())) === 'Join');
+
+    await signInQuietly(typed, `del${run}`);
+    const deletion = await typed.newPage();
+
+    // ---- Delete a separate account from Settings: typed username, signed out, gone for good ---------------------
+    await go(deletion, `${WEB}/settings`);
+    const mine = await deletion.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).card.handle);
+    await deletion.getByRole('button', { name: 'Delete account', exact: true }).click();
+    const last = deletion.getByRole('button', { name: 'Delete my account' });
+    check('deleting waits for the username', await last.isDisabled());
+    await deletion.getByLabel(/Type your username/).fill('not-me');
+    check('a wrong username keeps the key shut', await last.isDisabled());
+    await shots(deletion, 'settings-delete');
+    await deletion.getByLabel(/Type your username/).fill(mine);
+    await last.click();
+    await deletion.waitForURL((u) => new URL(u).pathname !== '/settings');
+    const after = await deletion.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).authenticated);
+    check('deleting the account signs the player out', after === false);
     await typed.close();
   }
 

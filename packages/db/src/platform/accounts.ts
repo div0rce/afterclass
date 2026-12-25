@@ -86,8 +86,9 @@ export function accounts(db: Db) {
     let handle = u.publicHandle ?? placeholderHandle();
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
-        await db.user.update({
-          where: { id: userId },
+        // Never onto a deleted account: a request that began before the deletion must not name it again.
+        await db.user.updateMany({
+          where: { id: userId, status: { not: 'deleted' } },
           data: { publicHandle: handle, handleKey: handle.toLowerCase(), referralCode: u.referralCode ?? newReferralCode() },
         });
         return;
@@ -162,7 +163,9 @@ export function accounts(db: Db) {
       // A handle is written only onto an account that says 18 or older in the same statement, so an
       // "under 18" saved between a caller's check and this write cannot be followed by the handle.
       const guarded = typeof patch.instagram === 'string' && patch.adult === undefined;
-      const done = await db.user.updateMany({ where: { id: userId, ...(guarded ? { adultAttestedAt: { not: null }, minorSaidAt: null } : {}) }, data });
+      // `status`: a request that was already running when the account was deleted writes nothing
+      // (erase holds the row's lock, so this statement waits and then sees `deleted`).
+      const done = await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' }, ...(guarded ? { adultAttestedAt: { not: null }, minorSaidAt: null } : {}) }, data });
       if (guarded && done.count === 0) return { kind: 'adult_required' };
       return { kind: 'ok' };
     } catch (e) {

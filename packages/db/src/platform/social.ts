@@ -133,14 +133,14 @@ export function social(db: Db) {
       if (theirs) {
         if ((await friendCount(tx, tenantId, fromId)) >= FRIEND_LIMIT || (await friendCount(tx, tenantId, toId)) >= FRIEND_LIMIT) return 'too_many';
         await tx.friendship.update({ where: { id: theirs.id }, data: { status: 'accepted' } });
-        await notify(tx, toId, 'friend.accepted', { handle: input.fromHandle });
+        await notify(tx, toId, 'friend.accepted', { from: fromId, handle: input.fromHandle });
         return 'accepted';
       }
       const target = await tx.user.findUnique({ where: { id: toId }, select: { friendRequestPolicy: true } });
       if (target?.friendRequestPolicy !== 'everyone') return 'refused';
       if ((await tx.friendship.count({ where: { tenantId, requesterUserId: fromId, status: 'pending' } })) >= PENDING_LIMIT) return 'too_many';
       await tx.friendship.create({ data: { tenantId, requesterUserId: fromId, addresseeUserId: toId } });
-      await notify(tx, toId, 'friend.request', { handle: input.fromHandle });
+      await notify(tx, toId, 'friend.request', { from: fromId, handle: input.fromHandle });
       return 'sent';
     });
   }
@@ -156,7 +156,7 @@ export function social(db: Db) {
       if (!pending || (await blockedEither(tx, userId, fromId))) return 'not_found';
       if ((await friendCount(tx, tenantId, userId)) >= FRIEND_LIMIT || (await friendCount(tx, tenantId, fromId)) >= FRIEND_LIMIT) return 'too_many';
       await tx.friendship.update({ where: { id: pending.id }, data: { status: 'accepted' } });
-      await notify(tx, fromId, 'friend.accepted', { handle: input.handle });
+      await notify(tx, fromId, 'friend.accepted', { from: input.userId, handle: input.handle });
       return 'ok';
     });
   }

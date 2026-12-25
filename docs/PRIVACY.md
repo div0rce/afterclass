@@ -191,7 +191,7 @@ without an account, a random token for that game, so the game can be found again
 
 ## 5. How long we keep it
 
-- **Your account (email, handle, display name, bio, settings):** until you ask us to delete it.
+- **Your account (email, handle, display name, bio, settings):** until you delete it (§6).
 - **Your mobile number:** until you remove it in Settings or ask us to delete your account.
 - **Push notifications:** a browser's push address and keys until you turn notifications off in Settings (one tap removes every device), you sign out of that browser, your browser drops them, or your account is deleted. The record that a day's notification was sent: 14 days. We don't keep the words of a notification.
 - **The words of texts we sent you:** 90 days. The rest of each text's record (kind, times, whether it
@@ -204,7 +204,7 @@ without an account, a random token for that game, so the game can be found again
   honored even if the number is removed from the account.
 - **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
 - **Market listings and sales:** kept with the item, permanently, because they are the record of a trade the ticket history points to.
-- **Your streak:** kept with your account, one record that each play overwrites.
+- **Your streak:** kept with your account, one record that each play overwrites, and deleted with it.
 - **Ambassador applications, including the reason you wrote:** kept with your account, one record per term.
   A staff decision about one is also on the staff record (see below).
 - **Afterclass+ and store records, season claims and your 18+ confirmation:** kept with your account. Stripe keeps its own record
@@ -212,10 +212,10 @@ without an account, a random token for that game, so the game can be found again
   personal data and are kept with no set limit.
 - **Avalanche Daily Chain attempts:** deleted in December 2026, when Avalanche was removed. Like
   other deleted data, copies can stay in backups for about three weeks.
-- **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent.
+- **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent, and deleted with it.
 - **New-game alerts sent to you:** kept with your account, one record per game, and deleted with it.
-- **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
-  account. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
+- **Items you own, scores, invite records and event entries:** kept with your
+  account, and after it is deleted with no name on them (§6). **Achievements and notifications:** kept with your account, and deleted with it. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
 - **RPS tournaments, your entries, each match's move log and the bracket:** permanently. They are the
   record of results other players depend on, and a stored match is replayed from its log to check it.
@@ -283,23 +283,41 @@ without an account, a random token for that game, so the game can be found again
 - **Texts:** every kind is off unless you turn it on in Settings, one kind at a time. Verifying a
   number does not sign you up for anything. Turn any kind off there, remove your number, or reply
   STOP to any text to stop them all.
-- **Delete your account:** email **hello@afterclass.lol** from the university address you sign in
-  with. The operator does this by hand. We will:
-  - cancel your Afterclass+ subscription at Stripe, so nothing renews;
-  - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
-    found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador
-    applications, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS predictions, your bracket votes, your daily games and the answers you typed, the drops you claimed, the feed's record of what you did, what it showed you and your feed settings, your quick match hands and matches, your upvotes, your push notification addresses and keys, and your 18+ confirmation;
-  - remove you from friends and your guild, take down your open market listings, and delete your
-    "looking for a guild" flag and any place in the duo queue;
-  - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
-    the staff log: an entry about you keeps the handle you had when the action was taken, because that
-    log can't be edited.
+- **Delete your account:** in Settings, under **Delete account**, on the site or in the iPhone app. You
+  type your username to confirm, and it happens at once; it can't be undone. If you can't sign in, email
+  **hello@afterclass.lol** from the university address you signed in with. Deleting:
+  - closes any checkout page you left open and cancels your Afterclass+ subscription at Stripe first, so
+    nothing can be paid or renew afterwards. If Stripe can't confirm it, nothing is deleted and you are
+    asked to try again;
+  - signs you out everywhere;
+  - deletes your email address, mobile number, how you found Afterclass, your invite code and the open
+    counts of its link, the reasons you wrote in ambassador applications, your graduation year, age answer,
+    Instagram handle and 18+ confirmation, your streak, achievements, notifications and what you had
+    equipped, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS predictions, your
+    bracket votes, your daily games and the answers you typed, the drops you claimed,
+    your room, its saved terms and the stamps you left in other rooms, the feed's record of what you did,
+    what it showed you and your feed settings, your quick match hands and matches, your upvotes, your
+    test group records, the record of your visits, your push notification addresses and keys, and your
+    text switches;
+  - removes you from friends and your guild (a guild you own passes to its longest-standing officer, or
+    else its longest-standing member; alone, it closes), deletes blocks in both directions, takes down
+    your open market listings, and deletes your "looking for a guild" flag, your guild requests and
+    invitations, and any place in the duo queue;
+  - removes your handle, display name and bio everywhere they appear, except the staff log: an entry about
+    you keeps the handle you had when the action was taken, because that log can't be edited. Your
+    username is free for someone else.
 
-  Some records stay, tied to that anonymous label instead of you, because they can't be deleted or other
+  Some records stay, on an account with no name, email or handle, because they can't be deleted or other
   players depend on them: Quad pixels and the canvas archive (a shared artwork other people built on), your
-  ticket history, market sales, guild histories, event results, RPS tournament results and match logs, invite records, your text consent record (including its
+  ticket history and the items it bought, market sales, Afterclass+ and store records, the days you played
+  (they keep each day's counts true; you are on no board), guild histories, event results, RPS tournament results
+  and match logs, invite records, the record of texts sent, your text consent record (including its
   IP addresses), the stop list, and the moderation and staff logs. Workshop items you made stay in buyers'
   lockers unless staff hide them everywhere or refund the buyers.
+
+  One thing is kept for 30 days and then deleted: the one-way hash of your address that invites use, so an
+  account deleted and made again earns nobody invite tickets. Signing in with the same address later makes
+  a new, empty account.
 - **Questions or a copy of your data:** email **hello@afterclass.lol**.
 
 ## 7. Security
