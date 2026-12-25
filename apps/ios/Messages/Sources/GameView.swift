@@ -84,11 +84,15 @@ struct Choice: View {
             }
             .padding(.horizontal, 18)
             .frame(height: 48)
-            HStack(spacing: 0) {
-                ForEach(Throw.allCases, id: \.self) { hand in
-                    Button { pick(hand) } label: { Band(hand: hand).contentShape(Rectangle()) }
-                        .buttonStyle(Press())
-                        .accessibilityLabel(hand.name)
+            // Columns in the tray; in the sheet the bands lie down and stack, as on the arcade's cover.
+            GeometryReader { room in
+                let bands = room.size.height > room.size.width ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                bands {
+                    ForEach(Throw.allCases, id: \.self) { hand in
+                        Button { pick(hand) } label: { Band(hand: hand).contentShape(Rectangle()) }
+                            .buttonStyle(Press())
+                            .accessibilityLabel(hand.name)
+                    }
                 }
             }
             .ignoresSafeArea(edges: .bottom)
@@ -124,7 +128,7 @@ struct Clash: View {
     var word: String {
         if let winner = duel.winner { return winner == me ? "You won" : "You lost" }
         guard let taker = duel.taker(ofRound: round) else { return "Tie" }
-        return taker == me ? "Yours" : "Theirs"
+        return taker == me ? "Your round" : "Their round"
     }
 
     private var took: Bool? { duel.taker(ofRound: round).map { $0 == me } }
@@ -133,42 +137,57 @@ struct Clash: View {
         let mine = duel.hand(of: me, inRound: round) ?? .rock
         let theirs = duel.hand(of: me.other, inRound: round) ?? .rock
         let up = landed || Clash.settled || still
-        VStack(spacing: 0) {
-            GeometryReader { room in
-                let wide = room.size.width > room.size.height
-                let half = wide ? CGSize(width: room.size.width / 2, height: room.size.height) : CGSize(width: room.size.width, height: room.size.height / 2)
-                let away: CGFloat = up ? 0 : 1
-                ZStack {
-                    side(theirs, won: took == false, turn: wide ? -90 : 180, in: half)
-                        .offset(x: wide ? half.width * away : 0, y: wide ? 0 : -half.height * away)
-                        .position(x: wide ? half.width * 1.5 : half.width / 2, y: half.height / 2)
-                    side(mine, won: took == true, turn: wide ? 90 : 0, in: half)
-                        .offset(x: wide ? -half.width * away : 0, y: wide ? 0 : half.height * away)
-                        .position(x: half.width / 2, y: wide ? half.height / 2 : half.height * 1.5)
-                    Text(word)
-                        .font(.display(min(44, room.size.width * 0.12)))
-                        .foregroundStyle(Ink.paper)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 6)
-                        .background(Ink.ink)
-                        .rotationEffect(.degrees(-4))
-                        .scaleEffect(up ? 1 : 1.6)
-                        .opacity(up ? 1 : 0)
-                        .position(x: room.size.width / 2, y: room.size.height / 2)
+        GeometryReader { all in
+            // The tray is too short for a word between the hands, so there it stands over the score.
+            let wide = all.size.width > all.size.height
+            VStack(spacing: 0) {
+                GeometryReader { room in
+                    let half = wide ? CGSize(width: room.size.width / 2, height: room.size.height) : CGSize(width: room.size.width, height: room.size.height / 2)
+                    let away: CGFloat = up ? 0 : 1
+                    ZStack {
+                        side(theirs, won: took == false, turn: wide ? -90 : 180, in: half)
+                            .offset(x: wide ? half.width * away : 0, y: wide ? 0 : -half.height * away)
+                            .position(x: wide ? half.width * 1.5 : half.width / 2, y: half.height / 2)
+                        side(mine, won: took == true, turn: wide ? 90 : 0, in: half)
+                            .offset(x: wide ? -half.width * away : 0, y: wide ? 0 : half.height * away)
+                            .position(x: half.width / 2, y: wide ? half.height / 2 : half.height * 1.5)
+                        if !wide {
+                            Text(word)
+                                .font(.display(min(44, room.size.width * 0.1)))
+                                .foregroundStyle(Ink.paper)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 6)
+                                .background(Ink.ink)
+                                .rotationEffect(.degrees(-4))
+                                .scaleEffect(up ? 1 : 1.6)
+                                .opacity(up ? 1 : 0)
+                                .position(x: room.size.width / 2, y: room.size.height / 2)
+                        }
+                    }
+                    .clipped()
                 }
-                .clipped()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(word). You threw \(mine.name.lowercased()), they threw \(theirs.name.lowercased()).")
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if wide {
+                            Text(word)
+                                .font(.display(19))
+                                .foregroundStyle(Ink.paper)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .accessibilityHidden(true)
+                        }
+                        Score(duel, me)
+                    }
+                    Spacer(minLength: 0)
+                    Slab(title: key, act: act).fixedSize()
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(word). You threw \(mine.name.lowercased()), they threw \(theirs.name.lowercased()).")
-            HStack(spacing: 16) {
-                Score(duel, me)
-                Spacer(minLength: 0)
-                Slab(title: key, act: act)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
         }
         .onAppear {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.62).delay(0.12)) { landed = true }
@@ -201,7 +220,7 @@ struct Held: View {
         let hand = duel.made.last ?? .rock
         VStack(spacing: 0) {
             Hand(hand: hand, skin: Ink.ticket)
-                .frame(maxWidth: 300, maxHeight: 340)
+                .frame(maxWidth: 360, maxHeight: 450)
                 .padding(.top, 18)
                 .frame(maxHeight: .infinity)
             Text(line)

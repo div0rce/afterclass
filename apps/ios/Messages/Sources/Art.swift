@@ -63,25 +63,28 @@ struct Hand: View {
     }
 }
 
-/// One band of the cover. It fits its letter and its hand to the room it has.
+/// One band of the cover. It fits its letter and its hand to the room it has: one above the other in
+/// a tall band, side by side in a wide one.
 struct Band: View {
     let hand: Throw
 
     var body: some View {
         GeometryReader { room in
-            let letter = min(room.size.width * 0.62, room.size.height * 0.42)
-            let tall = min(room.size.width * 0.98, room.size.height * 0.56)
+            let (w, h) = (room.size.width, room.size.height)
+            let wide = w > h
+            let letter = wide ? min(h * 0.8, w * 0.42) : min(w * 0.62, h * 0.34)
+            let tall = wide ? h * 0.86 : min(w * 0.98, h * 0.56)
             ZStack {
                 hand.field
                 Text(String(hand.name.prefix(1)))
                     .font(.display(letter))
                     .foregroundStyle(hand.letterInk)
                     .fixedSize()
-                    .position(x: room.size.width * 0.36, y: letter * 0.72)
+                    .position(x: wide ? w * 0.27 : w * 0.36, y: wide ? h * 0.5 : letter * 0.72)
                 Hand(hand: hand)
                     .frame(height: tall)
                     .rotationEffect(.degrees(hand.tilt))
-                    .position(x: room.size.width * 0.56, y: room.size.height - tall * 0.5 - room.size.height * 0.03)
+                    .position(x: wide ? w * 0.72 : w * 0.56, y: wide ? h * 0.52 : h - tall * 0.5 - h * 0.03)
             }
             .clipped()
         }
