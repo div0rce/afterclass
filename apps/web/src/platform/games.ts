@@ -6,7 +6,8 @@
 // The dates themselves (Week 01, break-aware weekly slots, operator overrides) come from
 // `@quad/config/games`, which the API's release alerts read too.
 import { getGame } from '@quad/config';
-import { withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from '@quad/config/games';
+import { valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from '@quad/config/games';
+import { valentine } from '@quad/core';
 
 export { dailyGameEnabled, dailyPromptSeconds, launchAt, loadGames, loadWeeks, weekSlots, withStatus, type GameDefinition, type GameRun, type GameStatus, type ScheduledGame, type WeekSlot } from '@quad/config/games';
 
@@ -25,6 +26,25 @@ export interface ComingWeek {
   readonly rerun: boolean;
 }
 
+/** A seasonal game that is announced and cannot be played yet: a cover with one line, no day and no link. */
+export type SoonGame = Pick<ScheduledGame, 'id' | 'name' | 'tagline'>;
+
+/**
+ * Whether Valentine is announced at `now`: from December until the fourteenth of February, on the
+ * launch campus's clock. Its room is not built yet, so it is announced and never more; once the
+ * fourteenth has come without it, nothing says it is coming.
+ */
+export function valentineAnnounced(now: number, env: Record<string, string | undefined> = process.env): boolean {
+  const { phase } = valentineStatus(now, env);
+  return phase === 'soon' || phase === 'open';
+}
+
+/** The seasonal games the arcade announces at `now`. */
+export function announced(now: number, env: Record<string, string | undefined> = process.env): readonly SoonGame[] {
+  const game = getGame(valentine.VALENTINE_GAME);
+  return game && valentineAnnounced(now, env) ? [game] : [];
+}
+
 /** How many weeks ahead the arcade lists. */
 export const WEEKS_AHEAD = 4;
 
@@ -38,9 +58,11 @@ export interface Lineup {
   readonly coming: readonly ComingWeek[];
   /** Games whose week is over, the latest first, without the featured one. */
   readonly past: readonly ScheduledGame[];
+  /** Seasonal games that are announced and not open (`announced`). Never featured, next, coming or past. */
+  readonly soon: readonly SoonGame[];
 }
 
-export function lineup(games: readonly GameDefinition[], now: number, weeks: readonly WeekSlot[] = []): Lineup {
+export function lineup(games: readonly GameDefinition[], now: number, weeks: readonly WeekSlot[] = [], soon: readonly SoonGame[] = []): Lineup {
   const scheduled = [...withStatus(games, now)].sort((a, b) => a.week - b.week);
   const live = scheduled.filter((g) => g.status === 'live');
   const played = scheduled.filter((g) => g.playable);
@@ -64,7 +86,7 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
   const past = scheduled
     .filter((g) => g.id !== shown?.id && (g.status === 'ended' || g.status === 'archived'))
     .sort((a, b) => lastEnd(b) - lastEnd(a));
-  return { featured, next, games: scheduled, coming, past };
+  return { featured, next, games: scheduled, coming, past, soon };
 }
 
 /** One cover on the arcade's shelf. */
@@ -74,15 +96,17 @@ export type ShelfEntry =
   /** A game that can be played now and is not the one on top (a second game in early access). */
   | { readonly kind: 'open'; readonly game: ScheduledGame }
   /** A week still to come. */
-  | { readonly kind: 'week'; readonly week: ComingWeek };
+  | { readonly kind: 'week'; readonly week: ComingWeek }
+  /** A seasonal game that is announced and not open. */
+  | { readonly kind: 'soon'; readonly game: SoonGame };
 
 /**
  * The season as one shelf beside the game on top, in the order the weeks run: the games already
- * played, any other game open now, then the weeks ahead. The game on top is never on it, and neither
+ * played, any other game open now, the weeks ahead, then any seasonal game that is announced. The game on top is never on it, and neither
  * is the first week of a game the page already shows (on top, or open on the shelf as a link). A week
  * that brings a game back is always listed: that is news about the week, not the game again.
  */
-export function shelf({ featured, next, games, coming, past }: Lineup): readonly ShelfEntry[] {
+export function shelf({ featured, next, games, coming, past, soon }: Lineup): readonly ShelfEntry[] {
   const top = featured ?? next;
   const open = games.filter((g) => g.playable && g.id !== top?.id && !past.some((p) => p.id === g.id));
   const shown = new Set([...(top ? [top.id] : []), ...open.map((g) => g.id)]);
@@ -90,5 +114,6 @@ export function shelf({ featured, next, games, coming, past }: Lineup): readonly
     ...[...past].sort((a, b) => a.week - b.week).map((game): ShelfEntry => ({ kind: 'played', game })),
     ...open.map((game): ShelfEntry => ({ kind: 'open', game })),
     ...coming.filter((w) => w.rerun || !w.game || !shown.has(w.game.id)).map((week): ShelfEntry => ({ kind: 'week', week })),
+    ...soon.map((game): ShelfEntry => ({ kind: 'soon', game })),
   ];
 }
