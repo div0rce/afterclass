@@ -58,9 +58,26 @@ describe('every email', () => {
     expect(own.map((file) => path.relative(SRC, file))).toEqual(['auth/email-layout.ts']);
   });
 
-  it('names each email once and never names Quad', async () => {
+  it('holds every email there is: each function that writes one is called by the catalogue', () => {
+    const catalogue = readFileSync(path.join(SRC, 'auth', 'email-catalogue.ts'), 'utf8');
+    // `email` is the envelope the rival, weekly and release mails share, not a mail of its own.
+    const writers = sources(SRC).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/^export function (\w+)\([^\n]*\): MailMessage \{$/gm)].map((m) => m[1] ?? '')).filter((name) => name !== 'email');
+    expect(writers.sort()).toEqual(['releaseEmail', 'reminderEmail', 'rivalEmail', 'schoolConfirmEmail', 'schoolOpenEmail', 'weeklyEmail']);
+    for (const name of writers) expect(catalogue, `${name} has an entry in the catalogue`).toContain(`${name}(`);
+  });
+
+  it('is written outside the catalogue: no call site sends words of its own', () => {
+    for (const file of sources(SRC)) {
+      // A mail built where it is sent has no function the catalogue could call, so it would never be photographed.
+      expect(readFileSync(file, 'utf8'), path.relative(SRC, file)).not.toMatch(/(?:mail\.send|\bsend|deliver)\(\s*(?:platform,\s*)?(?:compose|email|renderEmail)\(/);
+    }
+  });
+
+  it('names each email once, and only the mails about a game of Quad name Quad', async () => {
     const mails = await emailCatalogue(SITE);
     expect(new Set(mails.map((m) => m.name)).size).toBe(mails.length);
-    for (const mail of mails) expect(`${mail.subject} ${mail.html}`, mail.name).not.toMatch(/\bQuad\b/);
+    for (const mail of mails.filter((m) => !m.name.startsWith('rival, '))) expect(`${mail.subject} ${mail.html}`, mail.name).not.toMatch(/\bQuad\b/);
+    // Being passed happens on Quad's board, so those say the game's name; they are still from Afterclass.
+    for (const mail of mails.filter((m) => m.name.startsWith('rival, '))) expect(mail.html, mail.name).toContain('Afterclass');
   });
 });
