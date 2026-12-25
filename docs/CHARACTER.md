@@ -84,7 +84,7 @@ Before characters a player wore an icon: a cosmetic of kind `avatar`. Those are 
 
 - The art, the 18 items, who owns which and which one each player had on are all still in the database and the catalog.
 - `art.SHELVED_KINDS` lists the kinds that are put away. The shop, the closet, the market, the Workshop and first run leave them out; buying, wearing, listing or drawing one is refused.
-- To bring them back, take `avatar` off that list.
+- To bring them back, take `avatar` off that list, which opens the shop, the market, the Workshop and wearing one again. Then decide where an icon shows: the web app draws a player's character wherever it drew their icon (`Avatar` in `apps/web/src/platform/pixels.tsx`), and the closet's icon shelf and first run's free icons are gone from the pages.
 
 Badges are not part of this and did not change.
 

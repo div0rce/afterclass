@@ -53,6 +53,9 @@ const wrapped = (p: character.Picks): boolean => character.covered(p).hair && ch
 const seated = (p: character.Picks): boolean => p.move === 1;
 const wearing = (field: character.Field, option: number) => (p: character.Picks): Over => (p[field] > 0 ? {} : { [field]: option });
 
+/** Nothing that can be seen on them is metal: every metal gives the same picture. A chain and the bands of a braid count too. */
+const noMetal = (picks: character.Picks): boolean => new Set(character.OPTIONS.metal.map((_, metal) => character.figure({ ...picks, metal }, 'big').cells.join())).size === 1;
+
 export const TABS: readonly Tab[] = [
   { key: 'start', label: 'Start', near: false, art: { crop: HEAD }, sections: [] },
   {
@@ -125,7 +128,7 @@ export const TABS: readonly Tab[] = [
     near: true,
     art: { crop: [2, 20, 18, 18], over: (p) => (earsCovered(p) ? wearing('piercing', 1)(p) : wearing('earrings', 2)(p)) },
     sections: [
-      { field: 'piercing', label: 'Piercings', as: 'pictures', crop: FACE, color: { field: 'metal', label: 'Metal', off: (p) => (p.earrings === 0 || earsCovered(p)) && p.piercing === 0 } },
+      { field: 'piercing', label: 'Piercings', as: 'pictures', crop: FACE, color: { field: 'metal', label: 'Metal', off: noMetal } },
       { field: 'earrings', label: 'Earrings', as: 'pictures', crop: EARS, gone: earsCovered },
     ],
   },

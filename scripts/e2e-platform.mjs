@@ -551,8 +551,14 @@ try {
   await page.getByRole('tab', { name: 'Backdrop' }).click();
   await page.locator('.ch-option').nth(4).click();
   await shots(page, 'character-backdrop');
+  let answer;
+  const answered = new Promise((resolve) => (answer = resolve));
+  await page.route('**/api/v1/account/character', async (route) => (await answered, route.continue()));
   await page.getByRole('button', { name: 'Save' }).click();
+  check('nothing can be picked while it is being saved', (await until(() => page.locator('.ch-panel').evaluate((el) => el.inert), Boolean)) === true);
+  answer();
   await page.waitForURL((url) => url.pathname !== '/character');
+  await page.unroute('**/api/v1/account/character');
   const newLook = await savedLook();
   check('Save keeps it, on the server', newLook !== oldLook, `${oldLook} to ${newLook}`);
   await go(staff, `${WEB}/u/${me}`);

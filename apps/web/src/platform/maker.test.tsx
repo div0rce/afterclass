@@ -63,6 +63,12 @@ describe('what the maker offers', () => {
     expect(byField('glasses').color?.off?.({ ...PLAIN, glasses: 2 })).toBe(false);
     // Piercings are seen under any headwear, so their metal can always be picked with one in.
     expect(byField('piercing').color?.off?.({ ...hijab, piercing: 1 })).toBe(false);
+    // Metal is also the chain round a neck and the bands of a braid, with no jewelry on the face at all.
+    const bare = { ...PLAIN, hat: 0, hair: 1, piercing: 0, earrings: 0, neck: 0 };
+    const metal = byField('piercing').color!.off!;
+    expect(metal(bare)).toBe(true);
+    expect(metal({ ...bare, neck: character.OPTIONS.neck.indexOf('Chain') })).toBe(false);
+    expect(metal({ ...bare, hair: character.OPTIONS.hair.indexOf('One long braid') })).toBe(false);
   });
 });
 

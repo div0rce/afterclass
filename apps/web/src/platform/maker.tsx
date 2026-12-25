@@ -282,7 +282,8 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
           <Sprite name="dice" size={20} />
         </button>
       </div>
-      <section className="ch-panel" aria-label="Choices">
+      {/* What is being saved is what is on the screen: nothing can be picked until the answer is back. */}
+      <section className="ch-panel" aria-label="Choices" inert={busy}>
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
         <Tabs look={look} at={at} id={id} onOpen={setAt} />
         <Sheet key={at} tab={tab} look={look} id={id} onPick={(next) => go(step(steps, next))} onOpen={setAt} onPhoto={() => setPosing(true)} />
