@@ -286,6 +286,7 @@ const DOORS: readonly Door[] = [
   { key: 'sponsors', href: '/admin/sponsors', label: 'Sponsors', what: 'Presented-by lines: write one, approve another admin’s, see the counts.', icon: 'star', room: 'shop', admin: true },
   { key: 'daily', href: '/admin/daily', label: 'Daily', what: 'The prompt bank and the answers nobody listed.', icon: 'pencil', room: 'daily' },
   { key: 'bracket', href: '/admin/bracket', label: 'Bracket', what: 'The field players vote down to one. Write it, put it on.', icon: 'bracket', room: 'bracket' },
+  { key: 'valentine', href: '/admin/valentine', label: 'Valentine', what: 'How many are playing, and how the pairing went.', icon: 'heart', room: 'valentine' },
   { key: 'drops', href: '/admin/drops', label: 'Drops', what: 'Codes on stickers: make one, print it, see who claimed.', icon: 'flag', room: 'drop' },
   { key: 'bar', href: '/admin/bar', label: 'Hit bar', what: 'Eleven numbers against the levels set before launch.', icon: 'trophy', room: 'scores', admin: true },
   { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },

@@ -58,6 +58,10 @@ model Tenant {
   moments      Moment[]
   campusBrackets     CampusBracket[]
   campusBracketVotes CampusBracketVote[]
+  valentineEntries   ValentineEntry[]
+  valentineAnswers   ValentineAnswer[]
+  valentineRuns      ValentineRun[]
+  valentineResults   ValentineResult[]
 }
 
 model User {
@@ -168,6 +172,10 @@ model User {
   moments           Moment[]
   momentTries       MomentTry[]
   campusBracketVotes CampusBracketVote[]
+  valentineEntry     ValentineEntry[]
+  valentineAnswers   ValentineAnswer[]
+  valentineResults   ValentineResult[]   @relation("valentineResultOf")
+  valentineMatchOf   ValentineResult[]   @relation("valentineResultPartner")
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -2796,4 +2804,101 @@ model MoneyEvent {
   @@index([tenantId, at])
   @@index([userId])
   @@map("money_events")
+}
+
+// ---- Valentine (docs/VALENTINE.md) ----------------------------------------------------------------
+// Everything a player gives is deleted the day after the season's last day, and with the account.
+// None of it is ever read for the feed, a profile, a board, an ad or an offer.
+
+// A player who joined a season: who they are, who they are into, what they want, and the one way to
+// reach them that their match is given. `counted` is false for a load-test account, which is never
+// in a pool. One entry a player a season.
+model ValentineEntry {
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  userId       String   @map("user_id")
+  season       Int
+  gender       String
+  into         String[]
+  goal         String
+  contactKind  String   @map("contact_kind")
+  contactValue String   @map("contact_value")
+  counted      Boolean  @default(true)
+  joinedAt     DateTime @map("joined_at")
+  updatedAt    DateTime @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, season])
+  @@index([tenantId, season])
+  @@map("valentine_entries")
+}
+
+// The option a player picked on a card: once, never changed. Kept whether or not they join; only a
+// joined player's answers are ever compared.
+model ValentineAnswer {
+  userId   String   @map("user_id")
+  season   Int
+  cardId   String   @map("card_id")
+  tenantId String   @map("tenant_id")
+  option   Int      @db.SmallInt
+  counted  Boolean  @default(true)
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, season, cardId])
+  @@index([tenantId, season, cardId])
+  @@map("valentine_answers")
+}
+
+// The one pairing of a campus's season: when it ran, with which engine and bank, and its counts.
+// It holds no name and no answer, so it stays after the season's rows are purged (`purgedAt`).
+model ValentineRun {
+  id       String    @id @default(cuid())
+  tenantId String    @map("tenant_id")
+  season   Int
+  engine   String
+  bank     Int
+  pool     Int
+  pairs    Int
+  nobody   Int
+  low      Int
+  taken    Int
+  ranAt    DateTime  @map("ran_at")
+  purgedAt DateTime? @map("purged_at")
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  results ValentineResult[]
+
+  @@unique([tenantId, season])
+  @@map("valentine_runs")
+}
+
+// What the pairing gave one player of the pool: a partner, or the reason there is none. `alike` is
+// the cards the two answered the same way. A partner who deletes their account leaves the row with
+// no partner.
+model ValentineResult {
+  userId        String  @map("user_id")
+  season        Int
+  tenantId      String  @map("tenant_id")
+  runId         String  @map("run_id")
+  matched       Boolean
+  partnerUserId String? @map("partner_user_id")
+  reason        String?
+  shared        Int     @default(0)
+  agreed        Int     @default(0)
+  alike         String[]
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run     ValentineRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  user    User         @relation("valentineResultOf", fields: [userId], references: [id], onDelete: Cascade)
+  partner User?        @relation("valentineResultPartner", fields: [partnerUserId], references: [id], onDelete: SetNull)
+
+  @@id([userId, season])
+  @@index([runId])
+  @@index([partnerUserId])
+  @@map("valentine_results")
 }
