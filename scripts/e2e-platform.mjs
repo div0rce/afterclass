@@ -950,14 +950,16 @@ try {
     const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
     check('one tap turns it on: the server keeps this browser, and the worker is registered', kept.length === 1 && kept[0].endpoint === device.endpoint && (await result.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL ?? '')).endsWith('/sw.js'), JSON.stringify(kept));
     // The same page left open past midnight: coming back to it opens the new day's game, and a game in play is left alone.
-    const nextDay = { ...(await json(playerContext, '/api/v1/daily')), status: 'ready', result: null, prompt: null };
+    const nextDay = { ...(await json(playerContext, '/api/v1/daily')), status: 'ready', result: null, prompt: null, day: '2099-01-01' };
     let asks = 0;
     const isDaily = (url) => url.pathname === '/api/v1/daily';
     await result.route(isDaily, (route) => ((asks += 1), route.fulfill({ json: nextDay })));
+    const settled = result.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/daily/days/latest', { timeout: 5000 }).then(() => true, () => false);
     await result.evaluate(() => window.dispatchEvent(new Event('focus')));
     const startKey = result.getByRole('button', { name: 'Start', exact: true });
     await startKey.waitFor({ timeout: 5000 }).catch(() => {});
     check('a daily page left open overnight opens the new game when the player comes back', (await startKey.count()) === 1);
+    check('and asks again for the day that has just settled', await settled);
     await result.route((url) => url.pathname === '/api/v1/daily/start', (route) => route.fulfill({ json: { ...nextDay, status: 'playing', prompt: { position: 1, of: 5, text: 'Name a letter', kind: 'fact', seconds: 10, deadline: new Date(Date.now() + 9000).toISOString() } } }));
     await startKey.click();
     await result.locator('.daily-prompt').waitFor({ timeout: 5000 }).catch(() => {});

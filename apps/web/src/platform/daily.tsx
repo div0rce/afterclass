@@ -549,7 +549,7 @@ export function DailyRoom(): ReactElement {
                 <p className="daily-line">{missing ? 'Not open on this campus yet.' : 'No game today. Back tomorrow.'}</p>
               </div>
             </section>
-            {player && !missing ? <Yesterday campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}
+            {player && !missing ? <Yesterday key={state?.day} campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}
           </>
         ) : (
           <>
@@ -604,7 +604,7 @@ export function DailyRoom(): ReactElement {
               </section>
             ) : null}
             {state.status === 'done' ? <Result state={state} campusSlug={campusSlug} onShared={() => void api('POST', '/api/v1/daily/shared')} /> : null}
-            {player && state.status !== 'playing' ? <Yesterday campus={state.campus} campusSlug={campusSlug} /> : null}
+            {player && state.status !== 'playing' ? <Yesterday key={state.day} campus={state.campus} campusSlug={campusSlug} /> : null}
           </>
         )}
       </Gate>
