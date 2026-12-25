@@ -992,7 +992,7 @@
       "evidence": [
         {
           "file": "apps/api/src/platform/schools.ts",
-          "has": "subject: `Afterclass is open at ${row.name}`"
+          "has": "platform.mail.send(schoolOpenEmail("
         }
       ]
     },
@@ -1005,7 +1005,7 @@
       "evidence": [
         {
           "file": "apps/api/src/platform/rivals.ts",
-          "has": "await send(platform, email(platform, secret, r, 'rival', {"
+          "has": "await send(platform, rivalEmail(platform, secret, r, facts, until)"
         }
       ]
     },
@@ -1031,7 +1031,7 @@
       "evidence": [
         {
           "file": "apps/api/src/platform/releases.ts",
-          "has": "await send(platform, email(platform, secret, r, 'release', {"
+          "has": "await send(platform, releaseEmail(platform, secret, r, game)"
         }
       ]
     },
