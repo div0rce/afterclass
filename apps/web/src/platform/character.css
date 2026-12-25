@@ -301,7 +301,10 @@ html:has(.ch-maker) {
   margin-top: 24px;
 }
 
+/* Over the strip of colors, whose blank top edge reaches up behind the name. */
 .ch-group h2 {
+  position: relative;
+  z-index: 2;
   margin: 0 0 8px;
   font-size: 1rem;
   font-weight: 800;
@@ -315,18 +318,15 @@ html:has(.ch-maker) {
   border: 0;
 }
 
-/* The colors stay under the tabs while the options they color scroll by. */
+/* The colors stay under the tabs while the options they color scroll by. The blank top edge hides those
+   options as they pass, and takes no room of its own: it lies over the sheet's edge, or behind a name. */
 .ch-ink {
   position: sticky;
   top: -12px;
   z-index: 1;
-  margin: 0 -16px;
+  margin: -12px -16px 0;
   padding: 12px 16px 8px;
   background: var(--paper);
-}
-
-.ch-group:first-child .ch-ink {
-  margin-top: -12px;
 }
 
 /* A color for something that is not worn: still in its place, and quiet. */
@@ -667,12 +667,8 @@ html:has(.ch-maker) {
 
   .ch-ink {
     top: -24px;
-    margin: 0 -32px;
+    margin: -24px -32px 0;
     padding: 24px 32px 12px;
-  }
-
-  .ch-group:first-child .ch-ink {
-    margin-top: -24px;
   }
 
   .ch-colors {

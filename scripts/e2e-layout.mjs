@@ -205,6 +205,33 @@ function arcadeProblems({ pulse = false } = {}) {
   return problems;
 }
 
+/**
+ * Runs in the maker: the name over each group of choices can be read. A row of colors is a solid strip
+ * that sticks under the tabs, and it once lay over the name above it. Each name is brought into view,
+ * and whatever is on top at points all over its words has to be the name itself.
+ */
+function auditGroupNames() {
+  const sheet = document.querySelector('.ch-sheet');
+  const problems = [];
+  for (const name of sheet.querySelectorAll('.ch-group h2')) {
+    const middle = sheet.getBoundingClientRect().top + sheet.clientHeight / 2;
+    sheet.scrollTop += name.getBoundingClientRect().top - middle;
+    const words = document.createRange();
+    words.selectNodeContents(name);
+    const box = words.getBoundingClientRect();
+    const over = new Set();
+    for (const x of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      for (const y of [0.1, 0.5, 0.9]) {
+        const top = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y);
+        if (top !== name) over.add(top ? `<${top.tagName.toLowerCase()}.${top.className}>` : 'the edge of the screen');
+      }
+    }
+    if (over.size > 0) problems.push(`covered: "${name.textContent}" is under ${[...over].join(' and ')}`);
+  }
+  sheet.scrollTop = 0;
+  return problems;
+}
+
 /** Every page path under apps/web/src/app: route groups `(x)` drop out, `[part]` stays for PARTS. */
 function pages() {
   const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'web', 'src', 'app');
@@ -270,13 +297,13 @@ async function signIn(browser, handle, named) {
   return context;
 }
 
-/** The page as it stands, at every size. */
-async function fits(page, name) {
+/** The page as it stands, at every size. `also` runs in the page and answers more problems of the same kind. */
+async function fits(page, name, also) {
   const was = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
     await sleep(250);
-    const problems = await auditLayout(page);
+    const problems = [...(await auditLayout(page)), ...(also ? await page.evaluate(also) : [])];
     walked += 1;
     check(`${name} @${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 6).join('\n       '));
     if (SHOTS && problems.length > 0) await page.screenshot({ path: `${SHOTS}/${slug(name)}-${size}.png`, fullPage: true });
@@ -514,7 +541,7 @@ try {
         // Every tab of the character maker: its own set of pictures or colors.
         for (const tab of await page.locator('.ch-tab').all()) {
           await tab.click();
-          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`);
+          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`, auditGroupNames);
         }
         // And starting it from a photo, one screen at a time (docs/CHARACTER.md §4a).
         await page.locator('.ch-tab').first().click();
