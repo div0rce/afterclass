@@ -124,6 +124,38 @@ describe('the starting characters', () => {
   });
 });
 
+describe('the character a name gets', () => {
+  const who = (name: string): string => {
+    const p = parse(character.called(name))!;
+    return [p.hair, p.hat, p.skin].join();
+  };
+
+  it('is somebody else with every letter typed, whatever the name', () => {
+    // First run draws it while the name is being typed: a letter that changes nothing looks broken.
+    let roll = 7;
+    for (let n = 0; n < 400; n++) {
+      let name = '';
+      for (let i = 0; i < 24; i++) {
+        roll = (roll * 1103515245 + 12345) % 2147483648;
+        const before = who(name);
+        name += 'abcdefghijklmnopqrstuvwxyz0123456789_-'[Math.floor(roll / 65536) % 38];
+        if (name.length > 1) expect(who(name), name).not.toBe(before);
+      }
+    }
+    // One letter over and over, too.
+    for (let i = 1; i < 24; i++) expect(who('a'.repeat(i + 1))).not.toBe(who('a'.repeat(i)));
+  });
+
+  it('is the same for the same name, whatever its capitals, and everybody turns up about evenly', () => {
+    expect(character.called('NightBus')).toBe(character.called('nightbus'));
+    expect(character.isLook(character.called(''))).toBe(true);
+    const faces = new Map<string, number>();
+    for (let i = 0; i < 1800; i++) faces.set(who(`player${i}`), (faces.get(who(`player${i}`)) ?? 0) + 1);
+    expect(faces.size).toBe(18);
+    expect(Math.min(...faces.values())).toBeGreaterThan(50);
+  });
+});
+
 describe('the pictures', () => {
   it('are the ones in scripts/character, drawn again', () => {
     const now = readFileSync(new URL('../../../../packages/core/src/character/parts.ts', import.meta.url), 'utf8');

@@ -416,7 +416,7 @@ const Backdrop = memo(function Backdrop(): ReactElement {
       <At of={FERN} x={92} y={89} k={3} />
       {/* The cabinet by the wall. */}
       <At of={CABINET} x={-154} y={43} k={3} />
-      <path d={STRING} fill={INK} />
+      <path d={STRING} fill={INK} className="lg-string" />
       {/* The name, in tube light. */}
       <text x="0" y="-11" className="lg-sign lg-sign--back">
         AFTERCLASS
@@ -464,7 +464,9 @@ export function Stage({ label, screen, odd, children }: { readonly label: string
   return (
     <>
       <Backdrop />
-      <Bulbs odd={odd} />
+      <g className="lg-string">
+        <Bulbs odd={odd} />
+      </g>
       <svg x="-48" y="22" width="96" height="54" viewBox="0 0 96 54">
         {screen}
       </svg>

@@ -1,5 +1,5 @@
 // apps/web — the pictures a how-to is told in (docs/FRONTEND.md §9b-2): drawn in the feed's hand, with
-// the same newcomer the tour introduced. Every number a scene shows is handed to it, and it was the
+// one newcomer in all of them. Every number a scene shows is handed to it, and it was the
 // server's first. A scene plays when its card arrives (first-art.tsx `enter`) and is whole without it.
 import type { ReactElement, ReactNode } from 'react';
 import { Board, bubble, crowd, eyes, INK, PAPER, STAMP_MARK } from './feed-art';

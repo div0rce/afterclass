@@ -187,6 +187,7 @@ export function CodeStep({ sentTo, next, onBack, onIn }: {
       }}
       noValidate
     >
+      {sentTo ? <p className="st-hint st-sent">{sentTo}</p> : null}
       <CodeField
         code={code}
         busy={busy !== null}

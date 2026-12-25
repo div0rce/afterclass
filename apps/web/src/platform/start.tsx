@@ -366,7 +366,7 @@ function DailyStep({ yours, onAnswer, onBack, onDone }: { readonly yours: Toppin
         ))}
       </div>
       <p className="st-hint" role="status">
-        {yours === null ? 'Five questions, every day.' : yours === THEIRS ? 'Everyone said that. Try another.' : 'Nobody else said that!'}
+        {yours === null ? 'The Daily: five questions, every day.' : yours === THEIRS ? 'Everyone said that. Try another.' : 'Nobody else said that!'}
       </p>
       <Keys back={onBack}>
         <button type="button" className="st-key st-key--quiet" onClick={onDone}>
@@ -425,7 +425,7 @@ function RoomStep({ pieces, busy, problem, onPlace, onBack, onDone }: {
  * The last screen. `granted` is the server's own count of what it just paid (nothing the second time), so
  * no ticket is shown that was not given. The way on is first and always works; the rest is an offer.
  */
-function InStep({ player, granted, onGo }: { readonly player: Player; readonly granted: number; readonly onGo: () => void }): ReactElement {
+export function InStep({ player, granted, onGo }: { readonly player: Player; readonly granted: number; readonly onGo: () => void }): ReactElement {
   const { refresh } = usePlayer();
   const invites = useApi<platform.InvitesResponse>('/api/v1/invites').data ?? null;
   const [copied, setCopied] = useState(false);
@@ -536,6 +536,14 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
     if (door) window.location.replace(afterSignIn({ onboarded: true, next }, '/'));
     else void complete(next).then((ended) => (typeof ended === 'string' ? setProblem(ended) : leave(ended)));
   }, [settled, door, next]);
+
+  // Signed in, but the account did not load (the connection dropped at that moment): keep asking for it.
+  const stuck = entered && !player;
+  useEffect(() => {
+    if (!stuck) return undefined;
+    const timer = setInterval(() => void refresh(), 2500);
+    return () => clearInterval(timer);
+  }, [stuck, refresh]);
 
   /** The code was right. A player goes on to where they were headed; a new account carries on from here. */
   async function signedIn(answer: platform.ConfirmSignInResponse): Promise<void> {

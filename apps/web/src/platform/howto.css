@@ -100,11 +100,17 @@
 }
 
 .ht-row > .fd-card {
+  /* Six letters stop short of the cross. */
+  --fd-word: min(37cqw, 52cqh);
+
   flex: 0 0 100%;
 }
 
-.ht-sub {
+/* A how-to can open inside any page, so it says its own size over what that page says of a paragraph. */
+.ht .ht-sub {
+  max-width: none;
   margin: 0;
+  font-size: 0.875rem;
 }
 
 /* The way out, on every card: top right, over the scene. */

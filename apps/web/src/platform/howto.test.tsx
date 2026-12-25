@@ -117,7 +117,7 @@ describe('the streak how-to', () => {
   it('draws as many freezes as can be held, and the payout the server named', () => {
     const cards = streakCards({ ...BASE, maxFreezes: 3, comebackTickets: 90 });
     const held = renderToStaticMarkup(<>{cards.find((c) => c.id === 'held')?.scene}</>);
-    expect([...held.matchAll(/class="st-a-drop"/g)]).toHaveLength(3);
+    expect([...held.matchAll(/class="ht-a-drop"/g)]).toHaveLength(3);
     expect(renderToStaticMarkup(<>{cards.find((c) => c.id === 'back')?.scene}</>)).toContain('+90');
   });
 });
@@ -143,7 +143,7 @@ describe('the invites how-to', () => {
     for (const stale of ['200', '150', '100']) expect(text).not.toContain(stale);
     expect(drawn(cards, 'both')).toContain('+1,250');
     expect(drawn(cards, 'both')).toContain('+75');
-    expect([...drawn(cards, 'seats').matchAll(/class="st-a-pop"/g)]).toHaveLength(1 + 5); // the bubble, and a friend a seat
+    expect([...drawn(cards, 'seats').matchAll(/class="ht-a-pop"/g)]).toHaveLength(1 + 5); // the bubble, and a friend a seat
   });
 
   it('leaves the seats out when no game runs invites', () => {
@@ -169,7 +169,7 @@ describe('the crews how-to', () => {
     expect(words(cards)).toContain('The best 4 count, 1,500 points each at most.');
     expect(words(cards)).toContain('It is free.');
     // One bar for each member who counts, and no price drawn where there is none.
-    expect([...drawn(cards, 'week').matchAll(/class="st-a-rise"/g)]).toHaveLength(1 + 4); // the newcomer, and a bar a member
+    expect([...drawn(cards, 'week').matchAll(/class="ht-a-rise"/g)]).toHaveLength(1 + 4); // the newcomer, and a bar a member
     expect(drawn(cards, 'start')).not.toContain('fd-art-num');
     expect(drawn(crewCards(CREWS), 'start')).toContain('100');
   });
@@ -191,7 +191,7 @@ describe('the market how-to', () => {
   it('tears the true share off the ticket, whatever the fee', () => {
     const width = (bps: number): number => {
       const scene = drawn(marketCards({ ...MARKET, rules: { ...MARKET.rules, feeBps: bps } }), 'fee');
-      return Number(/<g class="st-a-drop"[^>]*><rect x="[^"]+" y="16" width="([\d.]+)"/.exec(scene)?.[1]);
+      return Number(/<g class="ht-a-drop"[^>]*><rect x="[^"]+" y="16" width="([\d.]+)"/.exec(scene)?.[1]);
     };
     expect(width(2500)).toBeCloseTo(width(1000) * 2.5, 5);
     expect(words(marketCards({ ...MARKET, rules: { ...MARKET.rules, feeBps: 250 } }))).toContain('The house keeps 2.5% of each sale.');
@@ -244,14 +244,26 @@ describe('the rooms whose rules are a how-to', () => {
 });
 
 describe('the sheet a how-to opens', () => {
+  it('is read left to right, one card to a screen', () => {
+    // The feed's cards stack; these stand side by side. The browser suite measures it, this says it early.
+    const css = readFileSync(new URL('./howto.css', import.meta.url), 'utf8');
+    const row = /\n\.ht-row \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(row).toContain('display: flex;');
+    expect(row).toContain('overflow: auto hidden;');
+    expect(row).toContain('scroll-snap-type: x mandatory;');
+    expect(css).toMatch(/\n\.ht-row > \.fd-card \{[^}]*flex: 0 0 100%;/);
+  });
+
   it('has a way on at every card, a way out at every card, and ends on "Got it"', () => {
     const html = renderToStaticMarkup(<HowSheet title="How streaks work" cards={streakCards(BASE)} onClose={() => undefined} />);
     expect(html).toContain('<dialog class="ht" aria-label="How streaks work"');
     expect([...html.matchAll(/class="fd-key"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(['Next', 'Next', 'Next', 'Next', 'Got it']);
     expect(html).toContain('class="ht-close" aria-label="Close"');
     expect([...html.matchAll(/<h2 class="fd-line">/g)]).toHaveLength(5);
+    // Every card but the first can go back one, at the thumb.
+    expect([...html.matchAll(/class="ht-back" aria-label="Back"/g)]).toHaveLength(4);
     // Where you are is drawn on every card.
-    expect([...html.matchAll(/class="st-pips st-tour-pips"/g)]).toHaveLength(5);
+    expect([...html.matchAll(/class="ht-pips"/g)]).toHaveLength(5);
   });
 });
 

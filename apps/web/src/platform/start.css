@@ -61,6 +61,7 @@ html:has(.st) {
   bottom: 12px;
   left: 50%;
   z-index: 1;
+  width: max-content;
   max-width: calc(100% - 24px);
   padding: 7px 14px 9px;
   border: 3px solid var(--ink);
@@ -68,10 +69,11 @@ html:has(.st) {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  /* Twenty-four wide letters still fit a small phone: the longer the name, the smaller it is set. */
+  /* The longer the name, the smaller it is set; twenty-four of the widest letters take a second line. */
   font-size: clamp(0.7rem, calc(118vw / var(--st-long)), 1.3rem);
   line-height: 1.2;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
   translate: -50% 0;
   rotate: -2deg;
 }
@@ -333,6 +335,12 @@ html:has(.st) {
   color: var(--dim);
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+/* The address a code went to, whole however long it is: a letter wrong in it is why no mail comes. */
+.st-sent {
+  color: var(--paper);
+  overflow-wrap: anywhere;
 }
 
 .st-hint--good {

@@ -112,7 +112,8 @@ export type Channel =
   | { readonly on: 'daily'; readonly yours: Topping | null }
   | { readonly on: 'room'; readonly look: string | null; readonly pieces: readonly Piece[] };
 
-const LABEL: Readonly<Record<Channel['on'], string>> = { boards: 'Quad', pixel: 'Quad', daily: 'Daily', room: 'Room' };
+/** The word on the frame of the screen. In the daily what everybody says hangs in front of it. */
+const LABEL: Readonly<Record<Channel['on'], string>> = { boards: 'Quad', pixel: 'Quad', daily: '', room: 'Room' };
 
 /** What everybody else on the couch answers in the practice daily. */
 export const THEIRS: Topping = 'pepperoni';
@@ -175,11 +176,11 @@ export function Lounge({ channel, seat, near = false, cheer = 0, party = false }
             {seat === 'open' ? (
               <Arrow up={beat % 2 === 0} />
             ) : (
-              <g key={mine} className="lg-land">
+              <g key={mine} className="lg-land" data-who={mine}>
                 {look ? <Person look={look} x={YOURS} y={FACE_Y - (up && beat % 2 ? 5 : 0)} r={12} pose={up ? 'cheer' : 'sit'} over={up ? YAY : beat % 12 === 0 ? BLINK : undefined} /> : <NobodySitting x={YOURS} y={FACE_Y} />}
               </g>
             )}
-            {asking || channel.on === 'daily' ? places.map((x) => <Said key={x} x={x} y={FACE_Y - 14} kind={THEIRS} />) : null}
+            {channel.on === 'daily' ? places.map((x) => <Said key={x} x={x} y={FACE_Y - 14} kind={THEIRS} />) : null}
             {channel.on === 'daily' && channel.yours ? <Said x={YOURS} y={FACE_Y - 14} kind={channel.yours} /> : null}
             {near ? null : acts.map((act, i) => (act.ha ? <Ha key={i} x={i === 2 ? 32 : -32} y={FACE_Y - 18 - (beat % 2) * 2} tilt={i === 2 ? 12 : -12} /> : null))}
             {party ? <Confetti beat={beat} /> : null}

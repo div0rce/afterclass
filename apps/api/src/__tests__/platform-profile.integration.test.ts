@@ -66,7 +66,7 @@ describe('a profile', () => {
     await call(world, ben, 'PATCH', '/api/v1/account', { bio: 'Friends know.' });
     await setPrivacy(ben, { profileVisibility: 'friends' });
     const stranger = await profile(ana, 'ben');
-    expect(stranger.body).toEqual({ card: { handle: 'ben', look: character.starter(ben.userId) }, relation: 'none', limited: true });
+    expect(stranger.body).toEqual({ card: { handle: 'ben', look: character.called('ben') }, relation: 'none', limited: true });
     expect(stranger.raw).not.toContain('Friends know.');
 
     await befriend(world, ana, ben);
@@ -77,7 +77,7 @@ describe('a profile', () => {
     await call(world, ben, 'PATCH', '/api/v1/account', { bio: 'Mine.' });
     await setPrivacy(ben, { profileVisibility: 'private' });
     await befriend(world, ana, ben);
-    expect((await profile(ana, 'ben')).body).toEqual({ card: { handle: 'ben', look: character.starter(ben.userId) }, relation: 'friend', limited: true });
+    expect((await profile(ana, 'ben')).body).toEqual({ card: { handle: 'ben', look: character.called('ben') }, relation: 'friend', limited: true });
     expect((await profile(ben, 'ben')).body).toMatchObject({ limited: false, bio: 'Mine.' });
 
     const mod = await signIn(world, 'kai');
