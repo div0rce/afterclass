@@ -133,6 +133,16 @@ export const FLOWS = [
       await page.getByRole('button', { name: 'See under the loft' }).click();
       await settle(page);
       await shoot('under the loft');
+      await page.getByRole('button', { name: 'See under the loft' }).click();
+      await page.getByRole('button', { name: 'See the whole building' }).click();
+      await settle(page);
+      await shoot('the whole hall');
+      await page.getByRole('button', { name: 'See the whole building' }).click();
+      await dock('Door').click();
+      await page.locator('.rm-choice', { hasText: 'Tinsley Hall' }).click();
+      await page.locator('.hl-hall .hl-name').first().waitFor({ timeout: 10000 });
+      await settle(page);
+      await shoot('Where do you live?');
     },
   },
 ];

@@ -1,5 +1,5 @@
 // @quad/core — the room (docs/ROOM.md): a dorm room a player furnishes with what they own. Pure: the
-// room's grid, where a piece may stand, what the window shows at a moment on the campus clock, who
+// room's grid, where a piece may stand, the sky over the campus at a moment (`sky.ts`), who
 // may come in, how a loan is paid down, and the types the API sends.
 //
 // The room is drawn corner-on (2.5D): a floor of tiles 8 across and 5 deep seen as a diamond, and two
@@ -8,6 +8,8 @@
 // takes its whole rectangle, in tiles of 16 art cells.
 import type { ItemArt, ItemKind, PatternArt, PixelArt, PixelView } from '../art/index.js';
 import type { PlayerCard } from '../platform/index.js';
+import type { Hall } from '../hall/index.js';
+import type { Sky } from './sky.js';
 
 /** Art cells to a tile. */
 export const TILE = 16;
@@ -226,29 +228,13 @@ export function nearestFit(layout: Layout, others: readonly Standing[], piece: {
   return best;
 }
 
-// ---- The window: the real season and time of day on the campus clock ------------------------------
+// ---- The sky: the real season, hour and weather where the campus is ------------------------------
 
-export type Season = 'winter' | 'spring' | 'summer' | 'fall';
-export type Light = 'dawn' | 'day' | 'dusk' | 'night';
+export * from './sky.js';
 
-export interface Sky {
-  readonly season: Season;
-  readonly light: Light;
-}
-
-/** Evening comes early in winter and late in summer: the hour dusk starts, by season. */
-const DUSK: Readonly<Record<Season, number>> = { winter: 16, spring: 18, summer: 19, fall: 17 };
-
-/** What the window shows at `now` where the campus is. */
-export function skyAt(now: Date, timeZone: string): Sky {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, month: 'numeric', hour: 'numeric', hourCycle: 'h23' }).formatToParts(now);
-  const read = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  const month = read('month');
-  const hour = read('hour');
-  const season: Season = month === 12 || month <= 2 ? 'winter' : month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'fall';
-  const dusk = DUSK[season];
-  const light: Light = hour >= 5 && hour < 7 ? 'dawn' : hour >= 7 && hour < dusk ? 'day' : hour >= dusk && hour < dusk + 2 ? 'dusk' : 'night';
-  return { season, light };
+/** Every hall of a campus: where a player picks theirs from. */
+export interface HallsResponse {
+  readonly halls: readonly Hall[];
 }
 
 // ---- Visits and stamps ------------------------------------------------------------------------------
@@ -487,9 +473,15 @@ export interface RoomView {
   readonly keptOn?: string;
   /** Set on a friend's room that has a floor in the viewer's building: where it is, and the building round it. */
   readonly building?: RoomBuilding;
+  /** The real hall the building is drawn as (§2b): the owner's, when they said where they live and the viewer may know it, or else the viewer's own. Absent: the made-up building. */
+  readonly hall?: Hall;
   /** The owner's side of the room. */
   readonly own?: {
     readonly entry: Entry;
+    /** Where the owner said they live: a hall's id, `none` when they would rather not say, null when they have not been asked. */
+    readonly hall: string | null;
+    /** Who the hall is drawn for besides the owner: friends, or nobody until the owner has said they are 18 or over. */
+    readonly hallSeenBy: 'friends' | 'me';
     readonly floorId: string | null;
     readonly wallpaperId: string | null;
     /** The loan being paid, if one is open. */

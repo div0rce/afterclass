@@ -342,7 +342,7 @@
       "events": [
         "page_view"
       ],
-      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
+      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, pick the hall you live in, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
     },
     {
       "id": "room.visit",

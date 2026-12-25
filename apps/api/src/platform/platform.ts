@@ -6,6 +6,7 @@ import type { RewardsConfig } from './rewards.js';
 import type { StripeClient } from './stripe.js';
 import type { Texts } from './texts/service.js';
 import type { Push } from './push/service.js';
+import type { WeatherSource } from './weather.js';
 import type { UCompute } from '../services/ucompute.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -61,6 +62,8 @@ export interface Platform {
   readonly payments?: Payments;
   /** The local UCompute sidecar (docs/UCOMPUTE.md). Absent: names are checked by the rules alone. */
   readonly ucompute?: UCompute;
+  /** The weather over a campus, for the sky round a room (docs/ROOM.md §2b). */
+  readonly weather: WeatherSource;
   /**
    * Quad charges the player has available now on the current canvas, read the way the game screen reads
    * them; null without a canvas. Absent without Quad. Read for Quad Pulse's holdout (EXPERIMENTS.md P-01).

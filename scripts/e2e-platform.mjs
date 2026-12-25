@@ -8,7 +8,7 @@
 //   can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
-//   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
+//   the room (a piece placed, a friend's stamp, a friend's room on its floor, a hall picked and stepped back from, a loft on loan and looked under, a shut door),
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
@@ -864,7 +864,7 @@ try {
   await page.locator('.rm-view').waitFor();
   check('the stamp is on the owner\'s wall', (await page.locator('.rm-sticker').count()) === 1);
   const home = page.locator(`a.rm-out-home[href="/room/${boss}"]:not([aria-hidden])`);
-  check('a friend with an open door has a floor of the building, and it leads to their room', (await home.count()) === 1 && (await home.getAttribute('data-floor')) === '1' && (await home.locator('.rm-out-pane--friend').count()) >= 1, String(await home.count()));
+  check('a friend with an open door has a floor of the building, and it leads to their room', (await home.count()) === 1 && (await home.getAttribute('data-floor')) === '1' && (await home.locator('.rm-out-pane > *').count()) === 1, String(await home.count()));
   await home.click(); // on screen under the room at the size of a phone
   await page.waitForURL((url) => url.pathname === `/room/${boss}`);
   await page.locator('.rm-view[data-floor="1"]').waitFor();
@@ -873,6 +873,45 @@ try {
   await go(page, `${WEB}/room`);
   await page.locator('.rm-view').waitFor();
   check('and at home again the friend is on the same floor', (await home.getAttribute('data-floor')) === '1');
+  // Where you live (docs/ROOM.md §2b): asked for once, picked from the campus's halls, and the building becomes it.
+  await page.locator('.hs-ground[data-drawn]').waitFor({ state: 'attached' });
+  check('until a hall is picked the building is a made-up one', !(await room()).hall && (await room()).own.hall === null);
+  await page.getByRole('button', { name: 'Where do you live?' }).click();
+  await page.locator('.hl-hall .hl-name').first().waitFor();
+  await page.getByRole('button', { name: 'Off campus', exact: true }).click();
+  check('the list has the buildings off campus too', (await page.locator('.hl-name').allTextContents()).includes('VERVE'));
+  await page.getByRole('button', { name: 'College Ave', exact: true }).click();
+  await page.locator('.hl-art[data-drawn]').first().waitFor();
+  await shots(page, 'room-hall');
+  /** The drawn block as one number, so two buildings can be told apart. */
+  const block = () => page.locator('.hs-ground').evaluate((el) => {
+    let sum = 0;
+    for (const canvas of el.querySelectorAll('canvas')) for (const byte of canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data) sum = (sum * 31 + byte) >>> 0;
+    return sum;
+  });
+  const madeUp = await block();
+  await page.locator('.hl-hall', { hasText: 'Tinsley Hall' }).click();
+  const housed = await until(room, (r) => r.own?.hall === 'tinsley');
+  check('a hall is picked, and it is kept', housed.own?.hall === 'tinsley' && housed.hall?.name === 'Tinsley Hall', JSON.stringify(housed.own?.hall));
+  await until(async () => (await page.locator('.hs-ground[data-drawn]').count()) === 1 && (await block()), (sum) => sum !== false && sum !== madeUp);
+  check('and the building round the room is drawn as that hall', (await block()) !== madeUp);
+  await go(page, `${WEB}/room`);
+  await page.locator('.hs-ground[data-drawn]').waitFor({ state: 'attached' });
+  check('it is not asked for again', (await page.getByRole('button', { name: 'Where do you live?' }).count()) === 0);
+  const whole = page.getByRole('button', { name: 'See the whole building' });
+  const wide = () => page.locator('.rm-floor').first().evaluate((el) => el.getBoundingClientRect().width);
+  const near = await wide();
+  await whole.click();
+  const far = await until(wide, (w) => w < near / 2);
+  check('the house key steps back until the whole hall is on the screen', far < near / 2 && (await whole.getAttribute('aria-pressed')) === 'true', `${near} to ${far}`);
+  await shots(page, 'room-hall-whole');
+  await whole.click();
+  check('and goes back in on a second tap', Math.abs((await until(wide, (w) => Math.abs(w - near) < 2)) - near) < 2);
+  // Only a friend of a player who said they are 18 or over is told the hall; to anyone else it is as if none were picked.
+  const toldTo = (await room()).own.hallSeenBy;
+  const seenByFriend = (await json(staffContext, `/api/v1/rooms/${me}`)).hall?.id ?? null;
+  check('a friend is told the hall only when its owner is an adult', seenByFriend === (toldTo === 'friends' ? 'tinsley' : null), `${toldTo}: ${seenByFriend}`);
+
   await dock(page, 'Door').click();
   check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
   await page.getByRole('button', { name: 'Put mine up' }).click();

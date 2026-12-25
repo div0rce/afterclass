@@ -1,6 +1,7 @@
 // Deleting an account from inside the product (docs/PRIVACY.md §6): what goes, what stays, who is told.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { character } from '@quad/core';
+import { ROOM_CATALOG } from '../platform/catalog-room.js';
 import { GAME_HOST, befriend, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type World } from './harness.js';
 
 useGameHost();
@@ -9,6 +10,7 @@ let world: World;
 beforeEach(async () => {
   await reset();
   await seedWorld();
+  await platformRepo.economy.syncCatalog(ROOM_CATALOG); // picking a hall sets out a room
   world = await makeWorld();
 });
 afterAll(async () => {
@@ -33,6 +35,7 @@ describe('DELETE /api/v1/account', () => {
     await give(ana, 50);
     await place(world, ana, 2, 2);
     expect((await call(world, ana, 'PUT', '/api/v1/account/character', { look: character.STARTERS[4] })).status).toBe(200);
+    expect((await call(world, ana, 'PUT', '/api/v1/room/hall', { hall: 'tinsley' })).status).toBe(200);
     await prisma.notification.create({ data: { userId: ana.userId, type: 'test', data: {} } });
     await prisma.block.create({ data: { blockerUserId: ben.userId, blockedUserId: ana.userId } });
 
@@ -71,7 +74,7 @@ describe('DELETE /api/v1/account', () => {
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } });
     expect(row).toMatchObject({
       email: `deleted-${ana.userId}@deleted.invalid`, status: 'deleted', publicHandle: null, handleKey: null, displayName: null, bio: null,
-      referralCode: null, phoneE164: null, instagramHandle: null, graduationYear: null, signupSource: null, profileColor: null, profileCard: null, look: null,
+      referralCode: null, phoneE164: null, instagramHandle: null, graduationYear: null, signupSource: null, profileColor: null, profileCard: null, look: null, hall: null,
     });
     expect(row.deletedAt).not.toBeNull();
     // A write that was already under way when the account went cannot name it again.

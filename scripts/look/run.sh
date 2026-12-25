@@ -53,6 +53,8 @@ start() {
   export DATABASE_URL="$PG/look_$name" REDIS_URL="$REDIS/$rdb"
   export QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_HOST=afterclass.localhost QUAD_COOKIE_INSECURE=1
   export API_PROXY_ORIGIN="http://127.0.0.1:$api" AFTERCLASS_GAMES_FILE="$ROOT/scripts/e2e-games.json" PUSH_DEV_LOG=1
+  # One weather over the rooms, whatever it is doing outside.
+  export WEATHER=clear
   mkdir -p "$WORK/$name"
   echo "look: building $name ($(git -C "$dir" rev-parse --short HEAD))"
   (cd "$dir" && pnpm install --frozen-lockfile --prefer-offline >"$WORK/$name/build.log" 2>&1 && pnpm exec turbo run build --filter=api --filter=web >>"$WORK/$name/build.log" 2>&1) || { tail -n 40 "$WORK/$name/build.log"; exit 1; }

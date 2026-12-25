@@ -26,6 +26,7 @@ import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
 import { placementBatcher, type PlacementDeps } from './services/placement.js';
 import { RedisRateCounter, type RateCounter } from './services/rate-counter.js';
+import { weatherFromEnv } from './platform/weather.js';
 import { ucomputeFromEnv } from './services/ucompute.js';
 import { redactingLogger } from './security/redact.js';
 import { keyringFromEnv } from './security/secrets.js';
@@ -384,6 +385,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
             ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
             ...(payments.payments ? { payments: payments.payments } : {}),
             ...(sidecar.ucompute ? { ucompute: sidecar.ucompute } : {}),
+            weather: weatherFromEnv(process.env, (m, err) => void process.stderr.write(`[weather] ${m} (${err instanceof Error ? err.message : String(err)})\n`)),
           },
         }
       : {}),

@@ -5,11 +5,14 @@
 // screen and is dragged and pinched like a game board. A friend's room is drawn on its own floor of
 // the viewer's building, with the floors over it seen through (room-outside.tsx). Nothing here decides
 // anything: where a piece may go is `rules.spotProblem`, the same check the server makes.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { room as rules, type art as Art, type platform } from '@quad/core';
 import { RoomPerson } from './character';
 import { Pixels, Sprite, patternStyle } from './pixels';
-import { Above, Outside, STORY } from './room-outside';
+import { Above, Outside, STORY, storeysBelow } from './room-outside';
+import { PLAIN_HALL } from './world/plain';
+import { boundsOf } from './world/draw';
+import { Falling, HORIZON } from './world/world';
 
 /** A tile on screen: a diamond 32 art cells wide and 16 high. */
 const HALF_W = 16;
@@ -177,25 +180,35 @@ const SKY: Readonly<Record<rules.Light, readonly [string, string]>> = {
   dusk: ['#ff7a1a', '#8a45d6'],
   night: ['#0b0d1c', '#1e2456'],
 };
+/** The same hours under cloud. */
+const GRAY: Readonly<Record<rules.Light, readonly [string, string]>> = {
+  dawn: ['#8088a0', '#b5b5c0'],
+  day: ['#9ba7b6', '#c0cad3'],
+  dusk: ['#565a78', '#a4908e'],
+  night: ['#0b0e22', '#232b4e'],
+};
 const TREE: Readonly<Record<rules.Season, string | null>> = { winter: null, spring: '#ff9cc0', summer: '#3ddc84', fall: '#ff7a1a' };
 
 /** What is outside: the sky for the hour, a tree for the season, and the weather that goes with it. */
 export function WindowView({ sky }: { readonly sky: rules.Sky }): ReactElement {
-  const [high, low] = SKY[sky.light];
+  const gray = sky.weather !== undefined && sky.weather !== 'clear';
+  const snowing = sky.weather === 'snow';
+  const [high, low] = gray ? GRAY[sky.light] : SKY[sky.light];
   const dark = sky.light === 'night';
   const leaf = TREE[sky.season];
   return (
-    <svg className="rm-window" viewBox="0 0 32 32" shapeRendering="crispEdges" role="img" aria-label={`Outside: ${sky.season}, ${sky.light}`}>
+    <svg className="rm-window" viewBox="0 0 32 32" shapeRendering="crispEdges" role="img" aria-label={`Outside: ${sky.season}, ${sky.light}${gray ? `, ${sky.weather}` : ''}`}>
       <rect x="2" y="2" width="28" height="13" fill={high} />
       <rect x="2" y="15" width="28" height="13" fill={low} />
-      {dark ? <path d="M6 5h1v1h-1zM12 8h1v1h-1zM22 4h1v1h-1zM26 10h1v1h-1zM17 6h1v1h-1z" fill="#f7f4ea" /> : null}
-      {dark ? <path d="M21 7h4v4h-4z" fill="#fff3a6" /> : <path d="M20 9h5v5h-5z" fill={sky.light === 'day' ? '#ffd635' : '#fff3a6'} />}
+      {dark && !gray ? <path d="M6 5h1v1h-1zM12 8h1v1h-1zM22 4h1v1h-1zM26 10h1v1h-1zM17 6h1v1h-1z" fill="#f7f4ea" /> : null}
+      {gray ? null : dark ? (sky.moon || sky.weather === undefined ? <path d="M21 7h4v4h-4z" fill="#fff3a6" /> : null) : <path d="M20 9h5v5h-5z" fill={sky.light === 'day' ? '#ffd635' : '#fff3a6'} />}
       {/* The quad outside: ground, and one tree that keeps the season. */}
-      <rect x="2" y="23" width="28" height="5" fill={sky.season === 'winter' ? '#f7f4ea' : dark ? '#1f8f4f' : '#3ddc84'} />
+      <rect x="2" y="23" width="28" height="5" fill={sky.white ? '#f7f4ea' : sky.season === 'winter' ? '#9db38a' : dark ? '#1f8f4f' : '#3ddc84'} />
       <path d="M8 16h2v8h-2z" fill="#6b3a1e" />
       {leaf ? <path d="M5 11h8v6h-8zM7 9h4v2h-4z" fill={leaf} /> : <path d="M6 14h2v1h-2zM10 13h3v1h-3zM7 11h1v3h-1zM10 10h1v4h-1z" fill="#6b3a1e" />}
-      {sky.season === 'winter' ? <path className="rm-fall" d="M4 6h1v1h-1zM14 9h1v1h-1zM23 15h1v1h-1zM17 12h1v1h-1zM27 5h1v1h-1zM11 3h1v1h-1zM20 20h1v1h-1z" fill="#fff" /> : null}
-      {sky.season === 'fall' ? <path className="rm-fall" d="M15 14h1v1h-1zM18 19h1v1h-1zM13 21h1v1h-1z" fill="#ffd635" /> : null}
+      {snowing ? <path className="rm-fall" d="M4 6h1v1h-1zM14 9h1v1h-1zM23 15h1v1h-1zM17 12h1v1h-1zM27 5h1v1h-1zM11 3h1v1h-1zM20 20h1v1h-1z" fill="#fff" /> : null}
+      {sky.weather === 'rain' ? <path className="rm-fall" d="M5 5h1v3h-1zM13 8h1v3h-1zM24 4h1v3h-1zM19 13h1v3h-1zM27 15h1v3h-1zM9 17h1v3h-1zM21 20h1v2h-1z" fill="#cfe2ff" /> : null}
+      {sky.season === 'fall' && !gray ? <path className="rm-fall" d="M15 14h1v1h-1zM18 19h1v1h-1zM13 21h1v1h-1z" fill="#ffd635" /> : null}
       {/* The frame and its bars, and the sill it sits on. */}
       <path d="M0 0h32v32h-32zM2 2v26h28v-26z" fill="#f7f4ea" fillRule="evenodd" />
       <path d="M15 2h2v26h-2zM2 14h28v2h-28z" fill="#f7f4ea" />
@@ -221,6 +234,8 @@ export interface Reach {
   readonly up: number;
   readonly down: number;
 }
+/** The sky over the horizon that can be looked up at, in art cells. */
+const SKY_UP = 84;
 const NO_REACH: Reach = { up: 0, down: 0 };
 /** How far out the board zooms, against the view it opens with: far enough to see a few floors at once. */
 const ZOOM_OUT = 0.6;
@@ -230,12 +245,28 @@ export function fitCamera(screen: Size, world: Size): Camera {
   const contain = Math.min(screen.w / world.w, (screen.h * 0.72) / world.h);
   // Upright, the empty edge round the room may hang off the sides; the room itself may not.
   const k = screen.h > screen.w ? Math.min(contain * 1.12, (screen.h * 0.6) / world.h, screen.w / (world.w - PAD * 2 + 4)) : contain;
-  return { k, x: (screen.w - world.w * k) / 2, y: (screen.h - world.h * k) * 0.42 };
+  return { k, x: (screen.w - world.w * k) / 2, y: (screen.h - world.h * k) * (screen.h > screen.w ? 0.5 : 0.42) };
+}
+
+/** A part of the world, in its own cells. */
+export interface Area {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/** The view from across the street: all of `box`, clear of the keys over and under it. */
+export function wholeCamera(screen: Size, box: Area): Camera {
+  const top = 76;
+  const under = 132;
+  const k = Math.min(screen.w / (box.x1 - box.x0), Math.max(1, screen.h - top - under) / (box.y1 - box.y0));
+  return { k, x: (screen.w - (box.x0 + box.x1) * k) / 2, y: top + (screen.h - top - under - (box.y1 - box.y0) * k) / 2 - box.y0 * k };
 }
 
 /** Keep the camera inside its zoom, and at least a third of the room, or of the floors in reach, on the screen. */
-export function clampCamera(camera: Camera, base: number, screen: Size, world: Size, reach: Reach = NO_REACH): Camera {
-  const k = Math.min(base * 3, Math.max(base * ZOOM_OUT, camera.k));
+export function clampCamera(camera: Camera, base: number, screen: Size, world: Size, reach: Reach = NO_REACH, least = base * ZOOM_OUT): Camera {
+  const k = Math.min(base * 3, Math.max(least, camera.k));
   const keep = 0.35;
   const x = Math.min(screen.w * (1 - keep), Math.max(screen.w * keep - world.w * k, camera.x));
   const y = Math.min(screen.h * (1 - keep) + reach.up * k, Math.max(screen.h * keep - (world.h + reach.down) * k, camera.y));
@@ -259,6 +290,7 @@ export function glideFrom(floor: number, last: { readonly floor: number; readonl
 
 interface Board {
   readonly camera: Camera | null;
+  readonly screen: Size;
   /** True while the view is easing to its place after arriving from another floor. */
   readonly gliding: boolean;
   readonly settled: () => void;
@@ -270,12 +302,17 @@ interface Board {
     readonly onClickCapture: (e: ReactMouseEvent) => void;
   };
   readonly zoom: (by: number) => void;
+  /** Step back until `whole` is on the screen, or come back to the room. */
+  readonly away: boolean;
+  readonly stepBack: () => void;
 }
 
 /** Drag to move, pinch or wheel to zoom. A drag is not a tap: the press under it is dropped. `floor` is where the room is in the viewer's building, or null when it is not in it. */
-function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Reach, floor: number | null): Board {
+function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Reach, floor: number | null, whole: Area): Board {
   const [camera, setCamera] = useState<Camera | null>(null);
   const [gliding, setGliding] = useState(false);
+  const [away, setAway] = useState(false);
+  const [screen, setScreen] = useState<Size>({ w: 0, h: 0 });
   const base = useRef(1);
   const size = useRef<Size>({ w: 0, h: 0 });
   const touches = useRef(new Map<number, { x: number; y: number }>());
@@ -286,6 +323,7 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
   const origin = useRef<typeof lastRoom | undefined>(undefined);
   const { w, h } = world;
   const { up, down } = reach;
+  const least = useCallback((): number => Math.min(base.current * ZOOM_OUT, wholeCamera(size.current, whole).k), [whole]);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -294,6 +332,7 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
     if (origin.current === undefined) origin.current = lastRoom;
     const fit = (): void => {
       size.current = { w: el.clientWidth, h: el.clientHeight };
+      setScreen(size.current);
       const next = fitCamera(size.current, { w, h });
       base.current = next.k;
       if (!arrived.current) {
@@ -316,7 +355,7 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
       }
       if (starting.current) return; // the first frames of an arrival: the view is about to travel to its place
       // A board the player has moved keeps its place through a resize; one they have not is fitted again.
-      setCamera((was) => (was && moved.current ? clampCamera(was, next.k, size.current, { w, h }, { up, down }) : next));
+      setCamera((was) => (was && moved.current ? clampCamera(was, next.k, size.current, { w, h }, { up, down }, least()) : next));
     };
     fit();
     const watch = new ResizeObserver(fit);
@@ -327,7 +366,7 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
       starting.current = false;
       watch.disconnect();
     };
-  }, [ref, w, h, up, down, floor]);
+  }, [ref, w, h, up, down, floor, least]);
 
   useEffect(() => {
     if (floor === null) return undefined;
@@ -342,12 +381,12 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
       setGliding(false);
       setCamera((was) => {
         if (!was) return was;
-        const k = Math.min(base.current * 3, Math.max(base.current * ZOOM_OUT, was.k * by));
+        const k = Math.min(base.current * 3, Math.max(least(), was.k * by));
         const ratio = k / was.k;
-        return clampCamera({ k, x: cx - (cx - was.x) * ratio, y: cy - (cy - was.y) * ratio }, base.current, size.current, { w, h }, { up, down });
+        return clampCamera({ k, x: cx - (cx - was.x) * ratio, y: cy - (cy - was.y) * ratio }, base.current, size.current, { w, h }, { up, down }, least());
       });
     },
-    [w, h, up, down],
+    [w, h, up, down, least],
   );
 
   useEffect(() => {
@@ -368,10 +407,20 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
     return a && b ? { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 } : null;
   };
 
+  const stepBack = (): void => {
+    moved.current = !away;
+    setAway(!away);
+    setGliding(true);
+    setCamera(away ? fitCamera(size.current, { w, h }) : wholeCamera(size.current, whole));
+  };
+
   return {
     camera,
+    screen,
     gliding,
     settled: () => setGliding(false),
+    away,
+    stepBack,
     zoom: (by) => zoomAt(by, size.current.w / 2, size.current.h / 2),
     handlers: {
       onPointerDown: (e) => {
@@ -405,7 +454,7 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
         dragged.current = true;
         moved.current = true;
         setGliding(false);
-        setCamera((c) => (c ? clampCamera({ ...c, x: c.x + dx, y: c.y + dy }, base.current, size.current, { w, h }, { up, down }) : c));
+        setCamera((c) => (c ? clampCamera({ ...c, x: c.x + dx, y: c.y + dy }, base.current, size.current, { w, h }, { up, down }, least()) : c));
       },
       onPointerUp: (e) => {
         touches.current.delete(e.pointerId);
@@ -414,6 +463,13 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
         touches.current.delete(e.pointerId);
       },
       onClickCapture: (e) => {
+        // From across the street the pieces are too small to press: a tap on the room goes back to it.
+        if (away && !dragged.current && e.target instanceof Element && !e.target.closest('.rm-side, .rm-out-home')) {
+          e.preventDefault();
+          e.stopPropagation();
+          stepBack();
+          return;
+        }
         if (!dragged.current) return;
         dragged.current = false;
         e.stopPropagation();
@@ -884,8 +940,15 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
   const building = view.building;
   const floor = building?.floor ?? 0;
   const neighbors = building?.neighbors ?? view.own?.neighbors ?? [];
-  const lowest = Math.max(floor, ...neighbors.map((n) => n.floor));
-  const board = useBoard(frame, world, { up: floor * STORY, down: (lowest - floor) * STORY }, building || view.mine ? floor : null);
+  const look = view.hall?.look ?? PLAIN_HALL;
+  // Down to the street: the last storey, and the ground in front of the door.
+  const { count } = storeysBelow(floor, neighbors, look.floors);
+  // The whole hall, with some sky over it and the block in front of its door.
+  const whole = useMemo<Area>(() => {
+    const b = boundsOf(look, world.depth * rules.TILE, count);
+    return { x0: world.ox + b.x0 - 24, y0: world.oy + Math.min(b.y0 - 24, -HORIZON - SKY_UP) - floor * STORY, x1: world.ox + b.x1 + 24, y1: world.oy + b.y1 + 48 };
+  }, [look, world.depth, world.ox, world.oy, count, floor]);
+  const board = useBoard(frame, world, { up: floor * STORY + SKY_UP, down: count * STORY }, building || view.mine ? floor : null, whole);
   const [under, setUnder] = useState(false);
   // The piece its owner has picked can be slid where it stands: furniture on the floor or the loft.
   const mover = onMove && picked && !carry ? (view.standing.find((s) => s.itemId === picked && (s.surface === 'floor' || s.surface === 'loft')) ?? null) : null;
@@ -894,6 +957,8 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
   const room = at ? { ...view, standing: view.standing.map((s) => (s.itemId === at.id ? { ...s, x: at.x, y: at.y } : s)) } : view;
   const see = under || looksUnder(room, picked, target);
   const depth = world.depth;
+  const { camera, screen } = board;
+  const seen = camera && screen.w > 0 ? { x0: -camera.x / camera.k - world.ox, y0: -camera.y / camera.k - world.oy, x1: (screen.w - camera.x) / camera.k - world.ox, y1: (screen.h - camera.y) / camera.k - world.oy } : null;
 
   return (
     <div className="rm-view" ref={frame} {...board.handlers} data-carrying={carry ? '' : undefined} data-light={view.sky.light} data-floor={building ? floor : undefined} data-layout="free">
@@ -906,7 +971,7 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
         }}
       >
         <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
-          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} />
+          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} hall={view.hall} seen={seen} />
           <RoomArt room={room} picked={picked} carry={carry} target={target} grip={slide.grip} see={see} onLoft={() => setUnder((was) => !was)} {...taps} />
           {building ? (
             <Above depth={depth} floor={floor} sky={view.sky} neighbors={neighbors}>
@@ -915,12 +980,16 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
           ) : null}
         </div>
       </div>
+      <Falling sky={view.sky} />
       <div className="rm-side">
         {view.layout.loft ? (
           <button type="button" className="rm-round rm-round--small rm-under" onClick={() => setUnder((was) => !was)} aria-pressed={see} aria-label="See under the loft">
             <Sprite name="eye" size={16} />
           </button>
         ) : null}
+        <button type="button" className="rm-round rm-round--small rm-under" onClick={board.stepBack} aria-pressed={board.away} aria-label="See the whole building">
+          <Sprite name="home" size={16} />
+        </button>
         <div className="rm-zoom" role="group" aria-label="Zoom">
           <button type="button" className="rm-round rm-round--small" onClick={() => board.zoom(1.25)} aria-label="Zoom in">
             <Sprite name="plus" size={16} />
