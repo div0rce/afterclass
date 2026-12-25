@@ -28,26 +28,45 @@ const BASE: platform.StreakResponse = {
 };
 
 describe('the streak card', () => {
-  it('shows the server’s numbers, the deadline and the rules', () => {
+  it('shows the server’s numbers and the deadline as things, with no sentence on the card', () => {
     data = BASE;
     const html = renderToStaticMarkup(<StreakCard />);
-    expect(html).toContain('7 days');
-    expect(html).toContain('best 9');
-    expect(html).toContain('1 of 2 freezes held');
-    expect(html).toContain('make it 8');
-    expect(html).toContain('4 of 10');
-    expect(html).toContain('Paid');
-    expect(html).toContain('uses one freeze automatically');
+    expect(html).toContain('<span class="sk-n">7</span>');
+    expect(html).toContain('Best streak </span>9');
+    expect(html).toContain('1 of 2 freezes held. Get a freeze');
+    expect(html).toContain('href="/shop#freezes"');
     expect(html).toContain('dateTime="2099-12-07T05:00:00.000Z"');
+    // What a reader of the screen hears is still the whole standing.
+    expect(html).toContain('make it 8');
+    // The rules and the explanations are the tutorial's (docs/RETENTION.md §3): none is printed here.
+    const seen = html.replace(/aria-label="[^"]*"/g, '').replace(/<[^>]+>/g, ' ');
+    for (const gone of ['uses one freeze automatically', 'Your streak grows', 'All the rules', 'make it 8', 'Play any Afterclass game']) expect(seen).not.toContain(gone);
   });
 
-  it('says when a freeze will be used, and when a comeback pays', () => {
-    data = { ...BASE, freezesNeeded: 1, comebackDue: true };
+  it('draws the dailies as one bar cut where each pays, filled left to right by the same score', () => {
+    data = BASE;
     const html = renderToStaticMarkup(<StreakCard />);
+    const stops = html.split('class="sk-stop"').slice(1);
+    expect(stops).toHaveLength(BASE.dailies.length);
+    expect(html).toContain('data-done="true"');
+    expect(html).toContain(' paid</span>');
+    for (const d of BASE.dailies) expect(html).toContain(`${d.label}: ${d.progress} of ${d.goal}`);
+  });
+
+  it('marks the freeze the next play will spend, and says when a comeback pays', () => {
+    data = { ...BASE, playedToday: false, freezesNeeded: 1, comebackDue: true };
+    const html = renderToStaticMarkup(<StreakCard />);
+    expect(html).toContain('class="sk-block" data-ice="due"');
+    expect(html).toContain('1 used on your next play');
     expect(html).toContain('a freeze covers it');
     expect(html).toContain('Welcome back');
-    data = { ...BASE, current: 0 };
+    data = { ...BASE, playedToday: false, current: 0 };
     expect(renderToStaticMarkup(<StreakCard />)).toContain('Your streak ended');
+    data = { ...BASE, playedToday: true };
+    const played = renderToStaticMarkup(<StreakCard />);
+    expect(played).toContain('data-today="done"');
+    expect(played).toContain('class="sk-today-done"');
+    expect(played).not.toContain('data-ice="due"');
   });
 
   it('puts the count in the bar flame, filled only once there is a streak', () => {

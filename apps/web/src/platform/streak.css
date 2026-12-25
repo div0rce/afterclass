@@ -4,131 +4,193 @@
 
 .sk-card {
   --ice: #51e9f4;
-  box-shadow: inset 0 -5px 0 var(--ticket);
+  gap: 16px;
+  box-shadow: inset 0 -4px 0 var(--ticket);
 }
 
+/* The count and its freezes are one object: the flame, the number, the best, and the ice. */
 .sk-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'flame count ice'
+    'flame best ice';
+  grid-template-rows: 1fr auto;
   align-items: center;
-  gap: 10px 14px;
+  gap: 4px 16px;
 }
 
 .sk-flame {
+  grid-area: flame;
+  position: relative;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
   border-radius: 16px;
   background: var(--deck-2);
-  color: var(--dim);
+  color: var(--line);
+  box-shadow: 4px 4px 0 var(--night);
 }
 
 .sk-flame--lit {
-  background: color-mix(in srgb, var(--ticket) 18%, var(--deck-2));
   color: var(--ticket);
 }
 
-.sk-count {
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(2rem, 7vw, 2.8rem);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: -0.02em;
+.sk-fire {
+  width: 44px;
+  height: 52px;
 }
 
-.sk-held {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.sk-freezes {
-  display: inline-flex;
-  gap: 6px;
-}
-
-.sk-pip {
+/* Today is in: a green check pinned on the flame. */
+.sk-today-done {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 2px dashed var(--line);
-  border-radius: 10px;
-  color: var(--line);
+  width: 28px;
+  height: 28px;
+  border: 4px solid var(--deck);
+  border-radius: 50%;
+  background: var(--good);
+  color: var(--ink);
 }
 
-.sk-pip--on {
-  border: 2px solid var(--ice, #51e9f4);
-  background: color-mix(in srgb, var(--ice, #51e9f4) 16%, transparent);
-  color: var(--ice, #51e9f4);
-}
-
-.sk-standing {
-  font-weight: 800;
-  text-wrap: balance;
-}
-
-.sk-today {
+.sk-count {
+  grid-area: count;
+  align-self: end;
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 400;
+  line-height: 1;
 }
 
-.sk-clock {
-  color: var(--paper);
+.sk-n {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 3rem;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.sk-unit {
+  color: var(--dim);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.sk-best {
+  grid-area: best;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
-.sk-dailies {
-  display: grid;
+/* The ice: every place a freeze can sit. Held is solid, empty is a dashed hole, and one the next
+   play will spend blinks, because it goes without asking. */
+.sk-ice {
+  grid-area: ice;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.sk-block,
+.sk-pip {
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--line);
+  border-radius: 8px;
+  color: var(--line);
+}
+
+/* Two blocks and the gap between them are the flame's 72px: the stack is no taller than the count. */
+.sk-block {
+  flex: 1;
+  width: 56px;
+  min-height: 32px;
+}
+
+.sk-pip {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+:is(.sk-block, .sk-pip):not([data-ice='empty']) {
+  border: 2px solid var(--ice);
+  background: color-mix(in srgb, var(--ice) 20%, var(--deck-2));
+  color: var(--ice);
+  box-shadow: 4px 4px 0 var(--night);
+}
+
+.sk-block[data-ice='due'] {
+  animation: sk-due 1s steps(2, jump-none) infinite;
+}
+
+@keyframes sk-due {
+  to {
+    background: var(--ice);
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-block[data-ice='due'] {
+    animation: none;
+    background: var(--ice);
+    color: var(--ink);
+  }
+}
+
+.sk-ice:hover .sk-block {
+  transform: translateY(-1px);
+}
+
+.sk-freezes {
+  display: inline-flex;
+  gap: 8px;
+}
+
+/* Today: one bar cut where each daily pays, and the time left on the campus day. */
+.sk-today {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+}
+
+.sk-stops {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.sk-daily {
+.sk-stop {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--deck-2);
-}
-
-.sk-daily-check {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 2px solid var(--line);
-  border-radius: 8px;
-}
-
-.sk-daily--done .sk-daily-check {
-  border-color: var(--good);
-  background: var(--good);
-  color: var(--ink);
-}
-
-.sk-daily-text {
-  display: grid;
-  gap: 5px;
+  gap: 8px;
+  justify-items: end;
   min-width: 0;
-  font-weight: 700;
 }
 
 .sk-bar {
   display: block;
-  height: 8px;
-  border-radius: 999px;
+  width: 100%;
+  height: 12px;
+  border-radius: 4px;
   background: var(--night);
   overflow: hidden;
 }
@@ -136,26 +198,41 @@
 .sk-bar > span {
   display: block;
   height: 100%;
-  border-radius: inherit;
   background: var(--ticket);
 }
 
-.sk-daily--done .sk-bar > span {
+.sk-stop[data-done='true'] .sk-bar > span {
   background: var(--good);
 }
 
-.sk-rules summary {
+.sk-prize {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
   font-weight: 800;
-  cursor: pointer;
 }
 
-.sk-rules ul {
-  display: grid;
-  gap: 6px;
-  margin: 8px 0 0;
-  padding-left: 1.1em;
+.sk-stop[data-done='true'] .sk-prize {
+  color: var(--good);
+}
+
+.sk-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: -4px;
   color: var(--dim);
-  font-size: 0.9rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sk-card[data-today='open'] .sk-left {
+  color: var(--ticket);
+}
+
+.sk-clock {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- Top bar: the flame, with the day count inside --------------------------------------------- */
@@ -233,16 +310,6 @@
 }
 
 @media (min-width: 860px) {
-  .sk-head {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .sk-held {
-    grid-column: auto;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-
   .sk-offer {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }

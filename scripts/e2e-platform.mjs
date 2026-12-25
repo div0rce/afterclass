@@ -218,8 +218,30 @@ try {
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
   const hub = await page.locator('main a').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
-  const rooms = ['/locker', '/achievements', '/invite', '/workshop', '/guilds', '/events', '/schools', '/settings', `/u/${me}`];
+  const rooms = ['/shop', '/locker', '/friends', '/scores', '/daily', '/rps', '/drops', '/hunt', '/achievements', '/wrapped', '/invite', '/workshop', '/market', '/store', '/plus', '/guilds', '/events', '/ambassadors', '/schools', '/settings', `/u/${me}`];
   check('the You button opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
+  // The hub is doors and numbers, not reading: no caption under a door, no section heading, no sentence on the streak card.
+  const hubLook = await page.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const doors = [...document.querySelectorAll('.ac-ways a.ac-way')];
+    const card = document.querySelector('.sk-card');
+    return {
+      doors: doors.length,
+      small: doors.filter((d) => box(d).width < 44 || box(d).height < 44).length,
+      cut: doors.filter((d) => { const n = d.querySelector('.ac-way-name'); return n.scrollWidth > n.clientWidth + 1; }).map((d) => d.textContent),
+      headings: document.querySelectorAll('main h2, main h3').length,
+      sentences: card ? [...card.querySelectorAll('p, summary, li')].filter((el) => !el.closest('.sk-stops') && !el.closest('[role=status]')).length : -1,
+      ice: card ? box(card.querySelector('.sk-ice')).height : -1,
+      flame: card ? box(card.querySelector('.sk-flame')).height : 0,
+      blocks: card ? card.querySelectorAll('.sk-block').length : 0,
+      tall: document.scrollingElement.scrollHeight,
+    };
+  });
+  check('the hub is 17 doors, each a thumb wide and tall, with its whole name showing', hubLook.doors === 17 && hubLook.small === 0 && hubLook.cut.length === 0, JSON.stringify(hubLook));
+  check('the hub has one heading under the name: the streak', hubLook.headings === 1, `${hubLook.headings}`);
+  check('the streak card prints no sentence and no rules', hubLook.sentences === 0, `${hubLook.sentences}`);
+  check('the freezes stand stacked beside the count, no taller than the flame', hubLook.blocks >= 1 && hubLook.ice > 0 && hubLook.ice <= hubLook.flame + 1, `${hubLook.ice} against ${hubLook.flame}`);
+  check('the hub is at most two phone screens long', hubLook.tall <= 2 * SIZES.phone.height, `${hubLook.tall}px`);
   check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
