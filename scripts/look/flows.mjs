@@ -58,13 +58,17 @@ const CAUGHT_UP = [
  */
 async function quadInPlay({ page, settle, shoot, db }) {
   const board = page.locator('canvas.quad-canvas');
+  await page.locator('canvas.quad-canvas[aria-busy="false"]').waitFor({ timeout: 15000 });
   const box = await board.boundingBox();
-  await board.click({ position: { x: (10.5 * box.width) / 40, y: (8.5 * box.height) / 30 } });
+  // Inside the seeded picture, so the tag on a phone has a painter's color to name.
+  const [x, y] = [box.x + (19.5 / 40) * box.width, box.y + (14.5 / 30) * box.height];
+  if (page.viewportSize().width < 600) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
   await page.locator('.quad-color-grid > .quad-swatch').nth(3).click();
   await page.locator('.quad-place[data-state="ready"]').waitFor({ timeout: 8000 });
   await settle(page);
   await shoot('a pixel picked');
-  await page.getByRole('button', { name: 'Custom color editor' }).click();
+  await page.getByRole('button', { name: /Mix a color|Custom color editor/ }).click(); // the second name is from before December 25
   await page.locator('#quad-custom-color-editor').waitFor({ timeout: 5000 });
   await settle(page);
   await shoot('the color mixer');

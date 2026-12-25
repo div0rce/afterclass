@@ -184,16 +184,16 @@ function Board({ play: tutorial, paletteKey }: { readonly play: TutorialPlay; re
           <button key={c.index} type="button" aria-label={c.name} aria-pressed={hex === c.hex} className={hex === c.hex ? 'quad-swatch quad-swatch--selected' : 'quad-swatch'} style={{ background: c.hex }} onClick={() => setHex(c.hex)} />
         ))}
       </div>
-      <div className="quad-play-row">
-        {me && now > 0 && <Battery me={me} now={now} />}
+      <div className="quad-act">
+        {/* Once the step is done its Next takes this place: one action at a time, and it fits a short phone. */}
+        {tutorial.did ? null : (
+          <button type="button" className="quad-place" data-state={hex && cell && can.can ? 'ready' : 'pick-pixel'} disabled={!hex || !cell || !can.can} onClick={press}>
+            <span className="quad-place__label">{label}</span>
+            {me && now > 0 && <Battery me={me} now={now} />}
+          </button>
+        )}
         <PowerupSlots held={me?.powerups ?? []} armed={armed} disabled={false} onArm={setArmed} />
       </div>
-      {/* Once the step is done its Next takes this place: one action at a time, and it fits a short phone. */}
-      {tutorial.did ? null : (
-        <button type="button" className="quad-place" data-state={hex && cell && can.can ? 'ready' : 'pick-pixel'} disabled={!hex || !cell || !can.can} onClick={press}>
-          {label}
-        </button>
-      )}
     </div>
   );
 }

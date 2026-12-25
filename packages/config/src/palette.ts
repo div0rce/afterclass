@@ -140,10 +140,100 @@ export function colorHexForValue(paletteKey: string, value: number, fallback = '
   return getPaletteColor(paletteKey, value)?.hex ?? decodeCustomColor(value) ?? fallback;
 }
 
-/** Human color name for palette/custom values. */
+/**
+ * Everyday color words for a mixed color, beside the palette's own names. A word can stand for more
+ * than one shade (a pure red and a paper red are both "Red"), so the nearest shade gives the word a
+ * person would say.
+ */
+const COLOR_WORDS: readonly (readonly [name: string, hex: string])[] = [
+  ['Red', '#FF0000'],
+  ['Red', '#D91A1A'],
+  ['Rose', '#E8315F'],
+  ['Hot Pink', '#FF1F9C'],
+  ['Fuchsia', '#FF00FF'],
+  ['Blush', '#FFD3DE'],
+  ['Mauve', '#A9789F'],
+  ['Plum', '#6E1D52'],
+  ['Wine', '#4A0F2E'],
+  ['Purple', '#A000A0'],
+  ['Purple', '#7A1FA0'],
+  ['Orchid', '#C96BE0'],
+  ['Lavender', '#DCD2FF'],
+  ['Indigo', '#3B22B8'],
+  ['Blue', '#0000FF'],
+  ['Blue', '#2456D6'],
+  ['Denim', '#4A6E96'],
+  ['Baby Blue', '#A9D3F2'],
+  ['Ice', '#DDF3FB'],
+  ['Midnight', '#0C1030'],
+  ['Teal', '#0F7A80'],
+  ['Turquoise', '#22D3D3'],
+  ['Mint', '#A6F2C6'],
+  ['Emerald', '#12B76A'],
+  ['Green', '#00A000'],
+  ['Green', '#3FA535'],
+  ['Neon Green', '#2BFF2B'],
+  ['Neon Green', '#8CFF1A'],
+  ['Lime', '#8FD32A'],
+  ['Forest', '#14401F'],
+  ['Moss', '#5C6B2A'],
+  ['Olive', '#8A8420'],
+  ['Sage', '#9DB08B'],
+  ['Yellow', '#FFFF00'],
+  ['Lemon', '#FFF76A'],
+  ['Mustard', '#C99A1A'],
+  ['Salmon', '#F59A86'],
+  ['Rust', '#A63E12'],
+  ['Chocolate', '#4A2A14'],
+  ['Tan', '#CDAF86'],
+  ['Beige', '#EBDFC6'],
+  ['Taupe', '#8A7460'],
+  ['Light Gray', '#E4E4E4'],
+  ['Silver', '#B8B8B8'],
+  ['Gray', '#808080'],
+  ['Dark Gray', '#505050'],
+  ['Charcoal', '#303030'],
+  ['Black', '#121212'],
+];
+
+/** OKLab: distances in it match how far apart two colors look, which distances in RGB do not. */
+function oklab(hex: string): readonly [number, number, number] {
+  const channel = (at: number): number => {
+    const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const r = channel(1);
+  const g = channel(3);
+  const b = channel(5);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/** The word for the color closest to `input`: the palette's own names first, then the everyday ones. */
+export function closestColorName(paletteKey: string, input: string): string | null {
+  const hex = normalizeColorInput(input);
+  if (!hex) return null;
+  const at = oklab(hex);
+  let best: { readonly name: string; readonly far: number } | null = null;
+  const named = [...(getPaletteByKey(paletteKey)?.colors.map((c) => [c.name, c.hex] as const) ?? []), ...COLOR_WORDS];
+  for (const [name, shade] of named) {
+    const to = oklab(shade);
+    const far = Math.hypot(at[0] - to[0], at[1] - to[1], at[2] - to[2]);
+    if (!best || far < best.far) best = { name, far };
+  }
+  return best?.name ?? null;
+}
+
+/** What a person would call the color of a palette or mixed value. A mixed one goes by its closest color. */
 export function colorNameForValue(paletteKey: string, value: number): string {
   const paletteColor = getPaletteColor(paletteKey, value);
   if (paletteColor) return paletteColor.name;
   const customHex = decodeCustomColor(value);
-  return customHex ? `Custom ${customHex}` : `color ${value}`;
+  return (customHex && closestColorName(paletteKey, customHex)) ?? `color ${value}`;
 }

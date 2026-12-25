@@ -5,8 +5,9 @@
 // checks that every picture a page asks for arrives as a picture.
 // Each page is also read the way Messages reads a pasted link (scripts/unfurl-audit.mjs): it has to
 // come back as a rich bubble, with a large picture that loads, an icon and a title of its own.
-// On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in the
-// top left corner, and signed in that key is pressed and has to leave the page.
+// Each page goes by its own name in the browser's tab, never by the homepage's.
+// On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in its
+// own corner (top left; bottom left on Quad's pages), and signed in that key is pressed and has to leave the page.
 //
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
@@ -38,6 +39,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const SHOTS = process.env.E2E_SHOTS;
 const ONLY = process.env.E2E_ONLY?.split(',').map((s) => s.trim());
 const TENANT = process.env.E2E_TENANT_ID ?? 'ten_rutgers';
+/** The homepage's name (HOME_TITLE, apps/web/src/og/site-metadata.ts): no other page may go by it. */
+const HOME_NAME = 'Afterclass · New game every week';
 if (!API_LOG || !DATABASE_URL) {
   console.error('E2E_API_LOG and DATABASE_URL are required (see the top of this file).');
   process.exit(2);
@@ -373,8 +376,8 @@ async function fits(page, name, also = [], sizes = SIZES) {
 
 /**
  * No screen is a dead end (docs/FRONTEND.md "The way back"). On a phone every page either is a place
- * the player is standing on (its tab, or You, is lit) or carries one round key in the top left corner
- * that is a real link to another page. The room covers the tabs, so its key is the first one of its own
+ * the player is standing on (its tab, or You, is lit) or carries one round key in its own corner (top
+ * left; bottom left on Quad's pages) that is a real link to another page. The room covers the tabs, so its key is the first one of its own
  * bar, in the bottom left corner. A one-job page (sign-in, first run) has no tabs and keeps the
  * name as its way out. With `press`, the key is pressed too and has to leave the page.
  */
@@ -384,7 +387,9 @@ async function wayBack(page, name, press) {
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.visibility === 'hidden' || r.width === 0 || r.height === 0) return null;
-      return { left: r.left, top: r.top, width: r.width, height: r.height, href: el.getAttribute('href') ?? '' };
+      const tray = document.querySelector('.quad-game-dock')?.getBoundingClientRect();
+      const floor = tray && tray.left < r.right ? tray.top : window.innerHeight;
+      return { left: r.left, top: r.top, width: r.width, height: r.height, foot: floor - r.bottom, game: el.matches('.quad-back'), href: el.getAttribute('href') ?? '' };
     };
     const first = (selector) => [...document.querySelectorAll(selector)].map(seen).find(Boolean) ?? null;
     return {
@@ -403,9 +408,10 @@ async function wayBack(page, name, press) {
   }
   const { key, low } = found;
   const to = key.href ? new URL(key.href, page.url()).pathname : '';
-  const screen = page.viewportSize();
-  const cornered = key.left < 96 && (low ? key.top + key.height > screen.height - 60 : key.top < 140);
-  check(`${name}: the back key is thumb-sized, in the ${low ? 'bottom' : 'top'} left corner`, key.width >= 44 && key.height >= 44 && cornered, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
+  // Quad's stands bottom left on a phone, under the thumb: at the foot of the page, or of the board above the tray.
+  const under = key.game ? page.viewportSize().width < 860 : low;
+  const corner = key.left < 96 && (under ? key.foot >= 0 && key.foot <= (key.game ? 24 : 60) : key.top < 140);
+  check(`${name}: the back key is thumb-sized, in the ${under ? 'bottom' : 'top'} left corner`, key.width >= 44 && key.height >= 44 && corner, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
   check(`${name}: the back key is a link to another page`, to !== '' && to !== found.path, `href ${key.href || '(none)'}`);
   if (!press) return;
   // A new player's practice round opens over the game; it is put away first, as a player would.
@@ -468,6 +474,9 @@ try {
       if (url === '/start') continue; // walked step by step below
       await open(page, `${WEB}${url}`);
       await fits(page, `${url} (${who})`);
+      // The name in the tab, in the browser's list of ways back and read out on arrival: this page's own.
+      const name = await page.title();
+      check(`${url} (${who}) goes by its own name`, name !== '' && (name === HOME_NAME) === (new URL(page.url()).pathname === '/'), `"${name}" at ${page.url()}`);
       const broken = await brokenPictures();
       check(`${url} (${who}): every picture loads`, broken.length === 0, broken.slice(0, 6).join('\n       '));
       // Last, because it leaves the page. Pressed once per page, signed in: that is where every room opens.

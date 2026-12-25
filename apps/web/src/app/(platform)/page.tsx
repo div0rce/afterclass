@@ -10,6 +10,7 @@ import { resolveCurrentTenant } from '@/lib/tenant';
 import { isPlatformHost } from '@/platform/host';
 import { Arcade } from '@/platform/arcade';
 import { INVITED } from '@/og/invited';
+import { HOME_TITLE } from '@/og/site-metadata';
 
 // The schedule is read per request, so a config change never needs a rebuild.
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   if ((await searchParams)['invited'] === '1') {
     return { ...INVITED, title: { absolute: INVITED.title } };
   }
-  return {};
+  return { title: { absolute: HOME_TITLE } };
 }
 
 /** The sign-in cookie the API sets (apps/api/src/auth/cookies.ts). Its being there is all this page reads. */

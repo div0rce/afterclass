@@ -163,12 +163,14 @@ describe('page head', () => {
     vi.stubEnv('AFTERCLASS_PLATFORM_HOST', 'afterclass.lol');
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
     try {
-      const { siteMetadata } = await import('./site-metadata');
+      const { siteMetadata, HOME_TITLE } = await import('./site-metadata');
       const platform = siteMetadata('afterclass.lol', 'http');
       expect(platform.metadataBase?.href).toBe('https://afterclass.lol/');
       // The shared title is the page's own name: the site's goes out once, as og:site_name.
       expect(platform.openGraph).toMatchObject({ siteName: 'Afterclass', title: 'New game every week' });
-      expect(platform.title).toMatchObject({ default: 'Afterclass · New game every week' });
+      // No default name on Afterclass: it would sit in front of the <title> each room sets, and win.
+      expect(HOME_TITLE).toBe('Afterclass · New game every week');
+      expect(platform.title).toEqual({ default: '', template: '%s · Afterclass' });
       expect(platform.twitter).toMatchObject({ card: 'summary_large_image' });
       const quad = siteMetadata('quad.afterclass.lol', null);
       expect(quad.metadataBase?.href).toBe('https://quad.afterclass.lol/');

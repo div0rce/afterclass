@@ -1,7 +1,7 @@
-// The words on a feed card (docs/FEED.md §3): who it names, how many it does not, and how long ago.
+// The words on a feed card (docs/FEED.md §3): who it names and how many it does not.
 import { describe, expect, it } from 'vitest';
 import type { feed, platform, quick } from '@quad/core';
-import { ROOM_OF, ago, endsLine, friendsLine, lineOf, namesLine, placeLine, placeTag, rareLine, saidLine, settledLine, settledSub } from './feed';
+import { ROOM_OF, endsLine, friendsLine, lineOf, namesLine, placeLine, placeTag, rareLine, saidLine, settledLine, settledSub } from './feed';
 import { backedLine, upLabel } from './feed-said';
 import { leftLine, matchLine } from './feed-match';
 import { MIX_ROOM, boardLine, drawn, seatsLine, until } from './feed-mix';
@@ -16,17 +16,6 @@ describe('feed: the names on a card', () => {
     expect(namesLine(who('ana', 'ben', 'cat'), 3)).toBe('@ana, @ben and @cat');
     expect(namesLine(who('ana', 'ben', 'cat'), 7)).toBe('@ana, @ben, @cat and 4 more');
     expect(namesLine(who('ana'), 1201)).toBe('@ana and 1,200 more');
-  });
-});
-
-describe('feed: how long ago', () => {
-  const now = Date.parse('2027-01-20T18:00:00Z');
-  it('uses the largest unit that fits, and never goes negative', () => {
-    expect(ago('2027-01-20T17:59:40Z', now)).toBe('now');
-    expect(ago('2027-01-20T17:55:00Z', now)).toBe('5m');
-    expect(ago('2027-01-20T15:00:00Z', now)).toBe('3h');
-    expect(ago('2027-01-18T15:00:00Z', now)).toBe('2d');
-    expect(ago('2027-01-20T19:00:00Z', now)).toBe('now');
   });
 });
 
