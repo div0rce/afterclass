@@ -51,3 +51,6 @@ apps/ios/Config/Local.xcconfig
 apps/ios/build/
 apps/ios/DerivedData/
 xcuserdata/
+*.rdb
+*.aof
+appendonlydir/
