@@ -487,6 +487,9 @@ describe("Valentine's room: the fourteenth", () => {
     const glad = (look: string): string => renderToStaticMarkup(<Whole look={look} over={{ eyes: 5, mouth: 4 }} />);
     const pair = (html: string): string | undefined => /<div class="vl-pair">(.*?)<\/div>/s.exec(html)?.[1];
     expect(pair(draw(open({ phase: 'revealed', ...inPool, match: matched }), { look: mine }))).toBe(glad(mine) + glad(matched.look));
+    // One to a half: the line the heart closed on (100, moved 8) is the middle of the stage they are centered on.
+    const [x = 0, , wide = 0] = (/class="vl-heart" viewBox="([^"]+)"/.exec(renderToStaticMarkup(<ValentineHeart other="matched" />))?.[1] ?? '').split(' ').map(Number);
+    expect(x + wide / 2).toBe(108);
     // Until there is a match, and when there is none, no second person is drawn or hinted at.
     for (const match of [undefined, { state: 'gone' }, { state: 'none', reason: 'nobody' }, { state: 'out' }] as const) {
       expect(pair(draw(open({ phase: 'revealed', ...inPool, ...(match ? { match } : {}) }), { look: mine }))).toBeUndefined();

@@ -78,11 +78,11 @@ export function heartHalves(clip: string, { done, begun = [], other = 'unknown',
   );
 }
 
-/** The heart on the room's stage. */
+/** The heart on the room's stage. The dashed half leans out to the right; a whole heart has the line it closed on in the middle. */
 export function ValentineHeart(heart: Heart): ReactElement {
   const clip = useId();
   return (
-    <svg className="vl-heart" viewBox="0 0 252 192" aria-hidden="true" focusable="false">
+    <svg className="vl-heart" viewBox={heart.other === 'matched' ? '-18 0 252 192' : '0 0 252 192'} aria-hidden="true" focusable="false">
       <g transform="translate(8 8)">{heartHalves(clip, heart)}</g>
     </svg>
   );
