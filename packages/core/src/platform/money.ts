@@ -86,6 +86,6 @@ export function moneyLines(rows: readonly MoneyTotalRow[]): MoneyLine[] {
     lines.set(key, line);
   }
   return [...lines.values()]
-    .sort((a, b) => MONEY_SOURCES.indexOf(a.source) - MONEY_SOURCES.indexOf(b.source) || a.currency.localeCompare(b.currency))
+    .sort((a, b) => MONEY_SOURCES.indexOf(a.source) - MONEY_SOURCES.indexOf(b.source) || (a.currency < b.currency ? -1 : 1))
     .map((l) => ({ source: l.source, currency: l.currency, paid: l.paid, reversed: l.reversed, net: l.paid - l.reversed, payments: l.payments, afterOffer: { net: l.offeredNet, payments: l.offeredPayments } }));
 }

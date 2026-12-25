@@ -18,6 +18,9 @@
 // (`EXPERIMENTS.md` O-01) the bandit. Only a player who attested 18+ at checkout is enrolled; everyone
 // else gets rotation. An offer card shown to an enrolled player is an exposure in their arm.
 //
+// The brain (ADR-0035) thinks about the same options for a player known to be 18 or older; its thought is
+// stored beside the decision. While it only watches, the rules' choice is what is shown.
+//
 // The listener's timed pass (with the event steps) runs `sweepDecisions`: every decision still open after
 // 24 hours is closed with an explicit `none`, and decisions and exposures are deleted DECISION_KEEP_DAYS
 // after they were written.
@@ -33,6 +36,7 @@ import { plusPrice } from './plus.js';
 import { storeOnSale, storeView } from './store.js';
 import { campusDay } from './sponsors.js';
 import { policyVersions, type PolicyName } from './policies.js';
+import { createBrain } from './brain.js';
 
 const DAY_MS = 86_400_000;
 
@@ -56,11 +60,11 @@ export async function observe(
   const now = platform.now();
   const { repo, payments } = platform;
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
-  const [home, member, billing, attested, plusOpen, storeOpen] = await Promise.all([
+  const [home, member, billing, adult, plusOpen, storeOpen] = await Promise.all([
     repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
     repo.plus.isPlus(account.userId, now),
     repo.plus.billing(account.userId),
-    repo.plus.attestedAt(account.userId),
+    repo.plus.knownAdult(account.userId),
     // Open means what the linked page will say: /plus with a price read from Stripe, /store with
     // something this player can buy right now. Otherwise the card would link to a page saying it is not.
     payments ? moneyOpen(platform, 'plus').then(async (open) => open && (await plusPrice(platform)) !== null) : false,
@@ -68,7 +72,7 @@ export async function observe(
   ]);
   // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
   const sponsor = slotShown ? null : await sponsorOffer(platform, account.tenantId, now, member);
-  const offers = await offerPolicy(platform, account, attested !== null, now);
+  const offers = await offerPolicy(platform, account, adult, now);
   // "Today" is the campus's day, the one the card's words mean to the player.
   const playedToday = home.lastPlacedAt !== null && campusDay(home.lastPlacedAt, account.tenantId) === campusDay(now, account.tenantId);
   const quadPlayable = canLinkQuad && (quad?.playable ?? false) && campusOffers(account.tenantId, 'quad');
@@ -134,6 +138,7 @@ export async function sweepDecisions(platform: Platform): Promise<void> {
 
 export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
+  const brain = createBrain(platform);
   // Per player: a homepage asks once per load; past this it is a script.
   const ask = { preHandler: platform.limit('next', 240, 3600) };
   const acted = { preHandler: platform.limit('next-acted', 240, 3600) };
@@ -145,21 +150,26 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
       // The page says whether it has a Quad link to show (`{ quad: false }` when it has none), and
       // whether it already shows the game slot's sponsor line (`{ slot: true }`).
       const ctx = await observe(platform, account, body(request)['quad'] !== false, body(request)['slot'] === true);
-      const decision = contracts.decide(ctx);
+      const ruled = contracts.decide(ctx);
+      // An O-01 arm means the player confirmed 18 or older: nobody else is ever put to the brain (ADR-0023 §2.4).
+      const thought = ctx.offerArm ? await brain.consider(account, ruled.candidates) : null;
+      const chosen = thought !== null && thought.live && thought.arm === 'brain' ? thought : null;
+      const decision = chosen ? { ...ruled, policy: chosen.policy, action: chosen.action } : ruled;
       const now = platform.now();
       // present(decision): stored before it is delivered, so nothing reaches a player without an id, and
       // with the policy versions that produced it (docs/SENTINEL.md §2): the baseline always, the offers
-      // policy when an offer was in the running, Pulse when the card carries its regions.
+      // policy when it had an offer in the running, Pulse when the card carries its regions, the brain when
+      // it thought about this card.
       const versions = await policyVersions(platform);
       const offered = decision.candidates.some((c) => c.eligible && contracts.isOfferAction(c.action));
-      const used: PolicyName[] = ['next-baseline', ...(offered ? (['offers'] as const) : []), ...(ctx.pulse ? (['pulse'] as const) : [])];
+      const used: PolicyName[] = ['next-baseline', ...(offered && !chosen ? (['offers'] as const) : []), ...(ctx.pulse ? (['pulse'] as const) : []), ...(thought ? (['brain'] as const) : [])];
       const decisionId = await repo.decisions.record({
         tenantId: account.tenantId, userId: account.userId, surface: 'home', policy: decision.policy, action: decision.action, candidates: decision.candidates,
-        policyVersions: used.map((name) => versions[name] as string), now,
+        thought, policyVersions: used.map((name) => versions[name] as string), now,
       });
       const card = contracts.cardFor(decision.action, ctx);
       if (card?.kind === 'territory' && ctx.pulseEligible) await expose(platform, account, now);
-      if (card && contracts.isOfferAction(card.kind) && ctx.offerArm) await exposeOffer(platform, account, ctx.offerArm, now);
+      if (card && contracts.isOfferAction(card.kind) && ctx.offerArm && !chosen) await exposeOffer(platform, account, ctx.offerArm, now);
       if (card?.kind === 'sponsor_offer') {
         try {
           // A sponsor line shown here is a view like any other (docs/SPONSORS.md): counted, naming nobody.

@@ -66,6 +66,7 @@ import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
+import { makeBrainRoutes } from './platform/brain.js';
 import { createMoneyPass, makeMoneyRoutes } from './platform/money.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
@@ -368,6 +369,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
     await app.register(makeMoneyRoutes(platform));
     const moments = createMoments(platform, MOMENT_GAMES);
+    await app.register(makeBrainRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame, moments));
     await app.register(makeFeedMixRoutes(platform, moments));
     await app.register(moments.routes);

@@ -144,3 +144,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0034-sentinel-staff-triage.md](adr/0034-sentinel-staff-triage.md): ADR-0034: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone
 - [0035-playable-moments.md](adr/0035-playable-moments.md): ADR-0035: Playable Moments: What a Finished Game Leaves for the Next Player
 - [0036-valentine-opt-in-and-deleted.md](adr/0036-valentine-opt-in-and-deleted.md): ADR-0036: Valentine Matches Only Those Who Join, Shows a Match What They Chose, and Is Deleted
+- [0035-the-brain.md](adr/0035-the-brain.md): ADR-0035: The Brain: Every Homepage Move Scored in Cents over Thirty Days
