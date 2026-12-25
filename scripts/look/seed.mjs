@@ -87,7 +87,6 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
   const made = {};
 
   // ---- Quad: a board with pixels on it, and the term before it in the archive ----
-  // Written straight into the tables, the log and the board it adds up to, so every cell, color and hour is fixed.
   // Quad starts events by itself: the director by a roll of the dice each minute, Power Hour by the clock. Either
   // would put a banner on one side's board and not the other's, so both are off before there is a board to run on.
   await step('no surprise events on Quad', async () => {
@@ -96,6 +95,7 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     const { rules } = await get(staff, '/api/v1/admin/quad');
     if (rules.director.enabled || rules.events.powerHour.enabled) throw new Error('the director or Power Hour is still on');
   });
+  // Written straight into the tables, the log and the board it adds up to, so every cell, color and hour is fixed.
   await step('Quad boards', async () => {
     const people = await db.query('SELECT id, email FROM "User" WHERE email = ANY($1)', [[`${PEOPLE.active}@rutgers.edu`, `${PEOPLE.pal}@rutgers.edu`]]);
     const id = (who) => people.rows.find((r) => r.email === `${who}@rutgers.edu`).id;
