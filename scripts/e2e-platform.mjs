@@ -385,10 +385,12 @@ try {
   const crest = page.locator('.pf-crest');
   const paint = () => page.evaluate(() => getComputedStyle(document.querySelector('.pf-num')).getPropertyValue('--room').trim());
   const plain = await paint();
+  // A player's own color comes from their handle, so the pick is always one the page does not already have.
+  const [tint, tintHex] = plain === '#ff7a1a' ? ['Cobalt', '#2743ff'] : ['Ember', '#ff7a1a'];
   await page.getByRole('button', { name: 'Style' }).click();
-  await page.getByRole('radio', { name: 'Ember' }).click();
+  await page.getByRole('radio', { name: tint }).click();
   await page.getByRole('radio', { name: 'Marquee' }).click();
-  check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === '#ff7a1a' && plain !== '#ff7a1a', `${plain} then ${await paint()}`);
+  check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === tintHex && plain !== tintHex, `${plain} then ${await paint()}`);
   check('without Afterclass+ the tray leads there and has no Save', (await page.locator('.pf-tray a[href="/plus"]').count()) === 1 && (await page.getByRole('button', { name: 'Save' }).count()) === 0);
   const small = await page.locator('.pf-tray button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
   check('every color and cut is a thumb wide and tall', small === 0, `${small} too small`);
@@ -401,7 +403,7 @@ try {
   for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
     await go(page, `${WEB}/u/${me}`);
     await page.getByRole('button', { name: 'Style' }).click();
-    await page.getByRole('radio', { name: 'Ember' }).click();
+    await page.getByRole('radio', { name: tint }).click();
     await page.getByRole('radio', { name: cut }).click();
     // A slow save: the choices rest until it lands, so no pick is made and lost.
     await page.route('**/api/v1/account', async (route) => { await sleep(300); await route.continue(); }, { times: 1 });
@@ -410,7 +412,7 @@ try {
     await page.locator('.pf-tray').waitFor({ state: 'detached' });
     await go(page, `${WEB}/u/${me}`);
     const kept = { Marquee: 'marquee', 'Ticket stub': 'ticket', 'Photo corners': 'photo' }[cut];
-    check(`a subscriber's ${cut.toLowerCase()} is still there after a reload`, (await crest.getAttribute('data-card')) === kept && (await paint()) === '#ff7a1a');
+    check(`a subscriber's ${cut.toLowerCase()} is still there after a reload`, (await crest.getAttribute('data-card')) === kept && (await paint()) === tintHex);
     const face = await page.evaluate(() => { const b = document.querySelector('.pf-crest .ac-avatar').getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + 8); return Boolean(top?.closest('.ac-avatar')); });
     check(`the ${cut.toLowerCase()} leaves the face in front`, face);
     await shots(page, `profile-${kept}`);
