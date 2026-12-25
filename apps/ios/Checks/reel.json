@@ -1,0 +1,1800 @@
+{
+ "feed": {
+  "cards": [
+   {
+    "id": "today",
+    "kind": "today",
+    "face": {
+     "room": "daily",
+     "word": "Daily",
+     "line": "Today's five are up.",
+     "sub": "Day 4 of your streak.",
+     "key": {
+      "label": "Play",
+      "href": "/daily"
+     },
+     "tag": {
+      "text": "Day 4",
+      "flame": true
+     },
+     "people": [],
+     "scene": {
+      "art": "today.open"
+     }
+    }
+   },
+   {
+    "id": "today",
+    "kind": "today",
+    "face": {
+     "room": "daily",
+     "word": "Daily",
+     "line": "Today's five are up.",
+     "key": {
+      "label": "Play",
+      "href": "/daily"
+     },
+     "people": [],
+     "scene": {
+      "art": "today.open"
+     }
+    }
+   },
+   {
+    "id": "today",
+    "kind": "today",
+    "face": {
+     "room": "daily",
+     "word": "Daily",
+     "line": "See what is on today.",
+     "key": {
+      "label": "Open the arcade",
+      "href": "/arcade"
+     },
+     "people": [],
+     "scene": {
+      "art": "today.open"
+     }
+    }
+   },
+   {
+    "id": "today",
+    "kind": "today",
+    "face": {
+     "room": "daily",
+     "word": "Daily",
+     "line": "Today's five are done.",
+     "sub": "312 so far. It settles at midnight.",
+     "tag": {
+      "text": "Day 4",
+      "flame": true
+     },
+     "people": [],
+     "scene": {
+      "art": "today.done",
+      "colors": {
+       "$tile0": "#7cf29a",
+       "$tile1": "#7cf29a",
+       "$tile2": "#3ddc84",
+       "$tile3": "#7cf29a",
+       "$tile4": "#2a3070"
+      }
+     }
+    }
+   },
+   {
+    "id": "settled:1",
+    "kind": "settled",
+    "face": {
+     "room": "daily",
+     "line": "You were 1 of 3 who said Fat Sandwich",
+     "sub": "You beat 2 of 3 friends",
+     "tag": {
+      "text": "Top 6%"
+     },
+     "key": {
+      "label": "See the answers",
+      "href": "/daily"
+     },
+     "people": [],
+     "scene": {
+      "art": "",
+      "score": {
+       "total": "312",
+       "tiles": [
+        {
+         "points": "92",
+         "tier": "top"
+        },
+        {
+         "points": "71",
+         "tier": "top"
+        },
+        {
+         "points": "45",
+         "tier": "mid"
+        },
+        {
+         "points": "104",
+         "tier": "top"
+        },
+        {
+         "points": "0",
+         "tier": "none"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "settled:2",
+    "kind": "settled",
+    "face": {
+     "room": "daily",
+     "line": "Top 6% on campus yesterday",
+     "sub": "You beat 2 of 3 friends",
+     "key": {
+      "label": "See the answers",
+      "href": "/daily"
+     },
+     "people": [],
+     "scene": {
+      "art": "",
+      "score": {
+       "total": "312",
+       "tiles": [
+        {
+         "points": "92",
+         "tier": "top"
+        },
+        {
+         "points": "71",
+         "tier": "top"
+        },
+        {
+         "points": "45",
+         "tier": "mid"
+        },
+        {
+         "points": "104",
+         "tier": "top"
+        },
+        {
+         "points": "0",
+         "tier": "none"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "settled:3",
+    "kind": "settled",
+    "face": {
+     "room": "daily",
+     "line": "Yesterday's five are settled",
+     "key": {
+      "label": "See the answers",
+      "href": "/daily"
+     },
+     "people": [],
+     "scene": {
+      "art": "",
+      "score": {
+       "total": "312",
+       "tiles": [
+        {
+         "points": "92",
+         "tier": "top"
+        },
+        {
+         "points": "71",
+         "tier": "top"
+        },
+        {
+         "points": "45",
+         "tier": "mid"
+        },
+        {
+         "points": "104",
+         "tier": "top"
+        },
+        {
+         "points": "0",
+         "tier": "none"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "settled:4",
+    "kind": "settled",
+    "face": {
+     "room": "daily",
+     "line": "You were 1 of 3 who said Fat Sandwich",
+     "sub": "Top 6% on campus on Jan 17",
+     "tag": {
+      "text": "Top 6%"
+     },
+     "key": {
+      "label": "See the answers",
+      "href": "/daily"
+     },
+     "people": [],
+     "scene": {
+      "art": "",
+      "score": {
+       "total": "312",
+       "tiles": [
+        {
+         "points": "92",
+         "tier": "top"
+        },
+        {
+         "points": "71",
+         "tier": "top"
+        },
+        {
+         "points": "45",
+         "tier": "mid"
+        },
+        {
+         "points": "104",
+         "tier": "top"
+        },
+        {
+         "points": "0",
+         "tier": "none"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "territory:1",
+    "kind": "territory",
+    "face": {
+     "room": "games",
+     "color": "#cc0033",
+     "ink": "#ffffff",
+     "line": "You lost the top-left of Quad",
+     "sub": "7 pixels, 2 painters",
+     "key": {
+      "label": "Take them back",
+      "href": "https://quad.example.test/canvas"
+     },
+     "people": [],
+     "scene": {
+      "art": "territory",
+      "words": {
+       "lost": "-7"
+      },
+      "lit": [
+       0,
+       1,
+       5,
+       6,
+       2,
+       10,
+       7
+      ],
+      "light": "#ff4d8f"
+     }
+    }
+   },
+   {
+    "id": "territory:2",
+    "kind": "territory",
+    "face": {
+     "room": "games",
+     "color": "#cc0033",
+     "ink": "#ffffff",
+     "line": "You lost the middle of Quad",
+     "sub": "1 pixel, 1 painter",
+     "key": {
+      "label": "Take them back",
+      "href": "https://quad.example.test/canvas"
+     },
+     "people": [],
+     "scene": {
+      "art": "territory",
+      "words": {
+       "lost": "-1"
+      },
+      "lit": [
+       6
+      ],
+      "light": "#ff4d8f"
+     }
+    }
+   },
+   {
+    "id": "held:1",
+    "kind": "held",
+    "face": {
+     "room": "daily",
+     "word": "Yours",
+     "line": "4 players went for yours. 1 beat it.",
+     "key": {
+      "label": "See @ben",
+      "href": "/u/ben"
+     },
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "held:2",
+    "kind": "held",
+    "face": {
+     "room": "rps",
+     "word": "Yours",
+     "line": "2 players went for yours. None beat it.",
+     "people": [],
+     "scene": {
+      "art": "join"
+     }
+    }
+   },
+   {
+    "id": "tried:1",
+    "kind": "tried",
+    "face": {
+     "room": "daily",
+     "word": "Beat",
+     "line": "You beat @ben.",
+     "key": {
+      "label": "See @ben",
+      "href": "/u/ben"
+     },
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "moment.out",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "312"
+      }
+     }
+    }
+   },
+   {
+    "id": "tried:2",
+    "kind": "tried",
+    "face": {
+     "room": "games",
+     "word": "Miss",
+     "line": "You didn't get past @ben.",
+     "key": {
+      "label": "See @ben",
+      "href": "/u/ben"
+     },
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "turf",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "held": "1,204"
+      },
+      "lit": [
+       60,
+       61,
+       62,
+       69,
+       70,
+       71,
+       78,
+       79,
+       80
+      ]
+     }
+    }
+   },
+   {
+    "id": "tried:3",
+    "kind": "tried",
+    "face": {
+     "room": "daily",
+     "word": "Level",
+     "line": "You and @ben finished level.",
+     "key": {
+      "label": "See @ben",
+      "href": "/u/ben"
+     },
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "312"
+      }
+     }
+    }
+   },
+   {
+    "id": "added:1",
+    "kind": "added",
+    "face": {
+     "room": "daily",
+     "word": "Jan 17",
+     "line": "You were right. We added it.",
+     "sub": "Brower, +88",
+     "key": {
+      "label": "See the answers",
+      "href": "/daily"
+     },
+     "people": [],
+     "scene": {
+      "art": "added"
+     }
+    }
+   },
+   {
+    "id": "stamped:1",
+    "kind": "stamped",
+    "face": {
+     "room": "room",
+     "line": "6 people stamped your wall",
+     "sub": "@ana, @ben and 4 more",
+     "key": {
+      "label": "See your wall",
+      "href": "/room"
+     },
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "stamped.4",
+      "stamps": [
+       "star",
+       "heart",
+       "bolt",
+       "crown"
+      ]
+     }
+    }
+   },
+   {
+    "id": "stamped:2",
+    "kind": "stamped",
+    "face": {
+     "room": "room",
+     "line": "@ana stamped your wall",
+     "key": {
+      "label": "See your wall",
+      "href": "/room"
+     },
+     "people": [
+      {
+       "handle": "ana"
+      }
+     ],
+     "scene": {
+      "art": "stamped.1",
+      "stamps": [
+       "snow"
+      ]
+     }
+    }
+   },
+   {
+    "id": "standing:1",
+    "kind": "standing",
+    "face": {
+     "room": "guilds",
+     "word": "#2",
+     "line": "Night Owls is #2 of 7 crews this week",
+     "sub": "1,240 points",
+     "key": {
+      "label": "See the crew",
+      "href": "/guilds/night-owls"
+     },
+     "people": [],
+     "scene": {
+      "art": "drop.0",
+      "emblem": {
+       "shape": "shield",
+       "fg": "#f7f4ea",
+       "bg": "#0fa697",
+       "pattern": "stripes"
+      }
+     }
+    }
+   },
+   {
+    "id": "wrapped:1",
+    "kind": "wrapped",
+    "face": {
+     "room": "wrapped",
+     "line": "Your Spring 2027 Wrapped is here",
+     "sub": "41 days you showed up",
+     "key": {
+      "label": "Open it",
+      "href": "/wrapped"
+     },
+     "people": [],
+     "scene": {
+      "art": "wrapped.short",
+      "words": {
+       "n": "41"
+      }
+     }
+    }
+   },
+   {
+    "id": "wrapped:2",
+    "kind": "wrapped",
+    "face": {
+     "room": "wrapped",
+     "line": "Your Spring 2027 Wrapped is here",
+     "sub": "1,204 days you showed up",
+     "key": {
+      "label": "Open it",
+      "href": "/wrapped"
+     },
+     "people": [],
+     "scene": {
+      "art": "wrapped.mid",
+      "words": {
+       "num": "1,204"
+      }
+     }
+    }
+   },
+   {
+    "id": "wrapped:3",
+    "kind": "wrapped",
+    "face": {
+     "room": "wrapped",
+     "line": "Your Spring 2027 Wrapped is here",
+     "sub": "41,204 days you showed up",
+     "key": {
+      "label": "Open it",
+      "href": "/wrapped"
+     },
+     "people": [],
+     "scene": {
+      "art": "wrapped.long",
+      "words": {
+       "number": "41,204"
+      }
+     }
+    }
+   },
+   {
+    "id": "shared:1",
+    "kind": "shared",
+    "face": {
+     "room": "daily",
+     "line": "You and @ana both said Brower",
+     "key": {
+      "label": "See @ana",
+      "href": "/u/ana"
+     },
+     "people": [
+      {
+       "handle": "ana"
+      }
+     ],
+     "scene": {
+      "art": "shared.1",
+      "people": [
+       {
+        "handle": "ana"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "shared:2",
+    "kind": "shared",
+    "face": {
+     "room": "daily",
+     "word": "Jan 17",
+     "line": "You, @ana and 8 more said Brower",
+     "key": {
+      "label": "See @ana",
+      "href": "/u/ana"
+     },
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      },
+      {
+       "handle": "cat"
+      }
+     ],
+     "scene": {
+      "art": "shared.2",
+      "people": [
+       {
+        "handle": "ana"
+       },
+       {
+        "handle": "ben"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "said:1",
+    "kind": "said",
+    "face": {
+     "room": "daily",
+     "word": "Said",
+     "line": "Best late night food",
+     "sub": "40 players yesterday, 2 more answers",
+     "people": [],
+     "scene": {
+      "art": ""
+     }
+    },
+    "said": {
+     "day": "2027-01-19",
+     "split": [
+      {
+       "id": "a",
+       "answer": "Pizza",
+       "count": 21,
+       "votes": 4
+      },
+      {
+       "id": "b",
+       "answer": "Wings",
+       "count": 12,
+       "votes": 0
+      }
+     ],
+     "mine": null
+    }
+   },
+   {
+    "id": "said:2",
+    "kind": "said",
+    "face": {
+     "room": "daily",
+     "word": "Said",
+     "line": "Best late night food",
+     "sub": "You backed Wings",
+     "people": [],
+     "scene": {
+      "art": ""
+     }
+    },
+    "said": {
+     "day": "2027-01-17",
+     "split": [
+      {
+       "id": "a",
+       "answer": "Pizza",
+       "count": 21,
+       "votes": 4
+      },
+      {
+       "id": "b",
+       "answer": "Wings",
+       "count": 12,
+       "votes": 0
+      }
+     ],
+     "mine": "b"
+    }
+   },
+   {
+    "id": "result:1",
+    "kind": "result",
+    "face": {
+     "room": "games",
+     "color": "#cc0033",
+     "ink": "#ffffff",
+     "line": "214 players placed 48,211 pixels",
+     "sub": "@dee placed the most: 1,204",
+     "key": {
+      "label": "See the canvas",
+      "href": "https://quad.example.test/archives/2027-01-18"
+     },
+     "people": [
+      {
+       "handle": "dee"
+      }
+     ],
+     "scene": {
+      "art": "result",
+      "film": "2027-01-18"
+     }
+    }
+   },
+   {
+    "id": "result:2",
+    "kind": "result",
+    "face": {
+     "room": "games",
+     "color": "#cc0033",
+     "ink": "#ffffff",
+     "line": "1 player placed 1 pixel",
+     "key": {
+      "label": "See the canvas",
+      "href": "https://quad.example.test/archives/2027-01-18"
+     },
+     "people": [],
+     "scene": {
+      "art": "result",
+      "film": "2027-01-18"
+     }
+    }
+   },
+   {
+    "id": "hunt:1",
+    "kind": "hunt",
+    "face": {
+     "room": "hunt",
+     "word": "Hunt",
+     "line": "4 players found a spot",
+     "sub": "1 found them all.",
+     "key": {
+      "label": "See The Hunt",
+      "href": "/hunt"
+     },
+     "people": [],
+     "scene": {
+      "art": "hunt",
+      "words": {
+       "finds": "9"
+      }
+     }
+    }
+   },
+   {
+    "id": "bracket:1",
+    "kind": "bracket",
+    "face": {
+     "room": "bracket",
+     "line": "The Yard won the bracket",
+     "sub": "1,204 votes from 310 players",
+     "key": {
+      "label": "See the bracket",
+      "href": "/bracket"
+     },
+     "people": [],
+     "scene": {
+      "art": "bracket"
+     }
+    }
+   },
+   {
+    "id": "roomweek:1",
+    "kind": "roomweek",
+    "face": {
+     "room": "room",
+     "line": "@ana has the room of the week",
+     "key": {
+      "label": "Visit",
+      "href": "/room/ana"
+     },
+     "people": [
+      {
+       "handle": "ana"
+      }
+     ],
+     "scene": {
+      "art": "roomweek"
+     }
+    }
+   },
+   {
+    "id": "roomweek:2",
+    "kind": "roomweek",
+    "face": {
+     "room": "room",
+     "line": "Your room is the room of the week",
+     "key": {
+      "label": "See your room",
+      "href": "/room"
+     },
+     "people": [],
+     "scene": {
+      "art": "roomweek"
+     }
+    }
+   },
+   {
+    "id": "event:1",
+    "kind": "event",
+    "face": {
+     "room": "events",
+     "line": "Finals Cup",
+     "sub": "Fri 6:00 PM",
+     "key": {
+      "label": "Sign up",
+      "href": "/events/finals-cup"
+     },
+     "people": [],
+     "scene": {
+      "art": "event",
+      "words": {
+       "month": "JAN",
+       "day": "22"
+      }
+     }
+    }
+   },
+   {
+    "id": "event:2",
+    "kind": "event",
+    "face": {
+     "room": "events",
+     "line": "Finals Cup",
+     "sub": "Fri 6:00 PM",
+     "key": {
+      "label": "See it",
+      "href": "/events/finals-cup"
+     },
+     "people": [],
+     "scene": {
+      "art": "event",
+      "words": {
+       "month": "JAN",
+       "day": "22"
+      }
+     }
+    }
+   },
+   {
+    "id": "note:1",
+    "kind": "note",
+    "face": {
+     "room": "feed",
+     "line": "Quad is back on Monday.",
+     "key": {
+      "label": "Open",
+      "href": "/arcade"
+     },
+     "people": [],
+     "scene": {
+      "art": "note"
+     }
+    }
+   },
+   {
+    "id": "note:2",
+    "kind": "note",
+    "face": {
+     "room": "feed",
+     "line": "Quad is back on Monday.",
+     "people": [],
+     "scene": {
+      "art": "note"
+     }
+    }
+   },
+   {
+    "id": "today",
+    "kind": "today",
+    "face": {
+     "room": "daily",
+     "word": "Daily",
+     "line": "Today's five are up.",
+     "sub": "Day 4 of your streak.",
+     "key": {
+      "label": "Play",
+      "href": "/daily"
+     },
+     "tag": {
+      "text": "Day 4",
+      "flame": true
+     },
+     "people": [],
+     "scene": {
+      "art": "today.open"
+     }
+    }
+   },
+   {
+    "id": "settled:1",
+    "kind": "settled",
+    "face": {
+     "room": "daily",
+     "line": "You were 1 of 3 who said Fat Sandwich",
+     "sub": "You beat 2 of 3 friends",
+     "tag": {
+      "text": "Top 6%"
+     },
+     "key": {
+      "label": "See the answers",
+      "href": "/daily"
+     },
+     "people": [],
+     "scene": {
+      "art": "",
+      "score": {
+       "total": "312",
+       "tiles": [
+        {
+         "points": "92",
+         "tier": "top"
+        },
+        {
+         "points": "71",
+         "tier": "top"
+        },
+        {
+         "points": "45",
+         "tier": "mid"
+        },
+        {
+         "points": "104",
+         "tier": "top"
+        },
+        {
+         "points": "0",
+         "tier": "none"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "week:quad",
+    "kind": "week",
+    "face": {
+     "room": "games",
+     "line": "One canvas. The whole campus.",
+     "sub": "Ends in 3 days",
+     "key": {
+      "label": "Play Quad",
+      "href": "https://quad.example.test"
+     },
+     "people": [],
+     "scene": {
+      "art": "cover.quad"
+     }
+    }
+   },
+   {
+    "id": "ad:1",
+    "kind": "sponsor",
+    "face": {
+     "room": "feed",
+     "word": "Corner Slice",
+     "line": "Two slices and a drink",
+     "sub": "Golden Slice is waiting at the counter",
+     "key": {
+      "label": "Visit",
+      "href": "/api/v1/slots/go/p1"
+     },
+     "people": [],
+     "scene": {
+      "art": "shop.pizza",
+      "colors": {
+       "$shop": "#e5484d"
+      },
+      "logo": "/sponsors/corner.png",
+      "item": {
+       "type": "pixels",
+       "palette": [
+        "#ff7a1a"
+       ],
+       "rows": [
+        "0"
+       ]
+      }
+     }
+    },
+    "sponsor": {
+     "name": "Corner Slice",
+     "href": "/api/v1/slots/go/p1",
+     "coupon": {
+      "placementId": "p1",
+      "offer": "20% off a pie"
+     }
+    }
+   },
+   {
+    "id": "daily:1",
+    "kind": "daily.finished",
+    "face": {
+     "room": "daily",
+     "line": "@ana, @ben, @cat and 45 more finished the daily five",
+     "sub": "3h",
+     "to": "/daily",
+     "word": "Five",
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      },
+      {
+       "handle": "cat"
+      }
+     ],
+     "scene": {
+      "art": "finished.3",
+      "people": [
+       {
+        "handle": "ana"
+       },
+       {
+        "handle": "ben"
+       },
+       {
+        "handle": "cat"
+       }
+      ],
+      "words": {
+       "more": "+45"
+      }
+     }
+    }
+   },
+   {
+    "id": "daily:2",
+    "kind": "daily.finished",
+    "face": {
+     "room": "daily",
+     "line": "@ana finished the daily five",
+     "sub": "3h",
+     "to": "/daily",
+     "word": "Five",
+     "people": [
+      {
+       "handle": "ana"
+      }
+     ],
+     "scene": {
+      "art": "finished.1",
+      "people": [
+       {
+        "handle": "ana"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "drop:1",
+    "kind": "drop.claimed",
+    "face": {
+     "room": "drop",
+     "line": "@ana, @ben, @cat and 2 more found Golden Fry",
+     "sub": "3h",
+     "to": "/locker",
+     "word": "Found",
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      },
+      {
+       "handle": "cat"
+      }
+     ],
+     "scene": {
+      "art": "drop.2",
+      "people": [
+       {
+        "handle": "ana"
+       },
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "more": "+3"
+      },
+      "item": {
+       "type": "pixels",
+       "palette": [
+        "#ff7a1a"
+       ],
+       "rows": [
+        "0"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "drop:2",
+    "kind": "drop.claimed",
+    "face": {
+     "room": "drop",
+     "line": "@ana found Golden Fry",
+     "sub": "3h",
+     "to": "/locker",
+     "word": "Found",
+     "people": [
+      {
+       "handle": "ana"
+      }
+     ],
+     "scene": {
+      "art": "drop.1",
+      "people": [
+       {
+        "handle": "ana"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "rps:1",
+    "kind": "knockout.rps",
+    "face": {
+     "room": "rps",
+     "line": "@ana knocked out @ben in round 3",
+     "sub": "3h",
+     "to": "/rps",
+     "you": true,
+     "word": "Round 3",
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "knockout",
+      "people": [
+       {
+        "handle": "ana"
+       },
+       {
+        "handle": "ben"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "quick:1",
+    "kind": "quick.won",
+    "face": {
+     "room": "rps",
+     "line": "You won 2 of 3 quick matches",
+     "sub": "3h",
+     "you": true,
+     "word": "You",
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "won.2",
+      "people": [
+       {
+        "handle": "ana"
+       },
+       {
+        "handle": "ben"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "quick:2",
+    "kind": "quick.won",
+    "face": {
+     "room": "rps",
+     "line": "@ana, @ben and 10 more won quick matches",
+     "sub": "3h",
+     "word": "Won",
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "won.2",
+      "people": [
+       {
+        "handle": "ana"
+       },
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "more": "+10"
+      }
+     }
+    }
+   }
+  ],
+  "until": "2027-01-20T12:00:00.000Z",
+  "tag": "Caught up"
+ },
+ "mix": {
+  "cards": [
+   {
+    "id": "m1",
+    "kind": "pixel",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "games",
+     "color": "#cc0033",
+     "ink": "#ffffff",
+     "word": "Quad",
+     "line": "Your pixel is ready.",
+     "key": {
+      "label": "Place it",
+      "href": "https://quad.example.test/canvas"
+     },
+     "scene": {
+      "art": "pixel"
+     }
+    }
+   },
+   {
+    "id": "m2",
+    "kind": "board",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "scores",
+     "word": "#14",
+     "line": "3 pixels behind @ben",
+     "sub": "#14 on Quad this week",
+     "key": {
+      "label": "See the board",
+      "href": "/scores"
+     },
+     "scene": {
+      "art": "board.behind",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "m3",
+    "kind": "board",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "scores",
+     "word": "#1",
+     "line": "1 pixel ahead of @ben",
+     "sub": "#1 on Quad this week",
+     "key": {
+      "label": "See the board",
+      "href": "/scores"
+     },
+     "scene": {
+      "art": "board.ahead",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "m4",
+    "kind": "earlier",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ana"
+      },
+      {
+       "handle": "ben"
+      },
+      {
+       "handle": "cat"
+      }
+     ],
+     "room": "daily",
+     "line": "@ana, @ben, @cat and 45 more finished the daily five",
+     "sub": "3h",
+     "to": "/daily",
+     "word": "Five",
+     "scene": {
+      "art": "finished.3",
+      "people": [
+       {
+        "handle": "ana"
+       },
+       {
+        "handle": "ben"
+       },
+       {
+        "handle": "cat"
+       }
+      ],
+      "words": {
+       "more": "+45"
+      }
+     }
+    }
+   },
+   {
+    "id": "m5",
+    "kind": "crew",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "guilds",
+     "word": "Crew",
+     "line": "Night Owls",
+     "sub": "3 open seats",
+     "key": {
+      "label": "Meet them",
+      "href": "/guilds/night-owls"
+     },
+     "scene": {
+      "art": "",
+      "emblem": {
+       "shape": "shield",
+       "fg": "#f7f4ea",
+       "bg": "#0fa697",
+       "pattern": "stripes"
+      }
+     }
+    }
+   },
+   {
+    "id": "m6",
+    "kind": "event",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "events",
+     "line": "Finals Cup",
+     "sub": "Fri 6:00 PM",
+     "key": {
+      "label": "Sign up",
+      "href": "/events/finals-cup"
+     },
+     "scene": {
+      "art": "event",
+      "words": {
+       "month": "JAN",
+       "day": "22"
+      }
+     }
+    }
+   },
+   {
+    "id": "m7",
+    "kind": "match",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "rps",
+     "word": "Quick match",
+     "line": "Rock, paper, scissors. Best of three.",
+     "sub": "3 hands left today",
+     "scene": {
+      "art": "match.open"
+     }
+    },
+    "match": {
+     "left": 3
+    }
+   },
+   {
+    "id": "m8",
+    "kind": "match",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "rps",
+     "word": "Quick match",
+     "line": "Rock, paper, scissors. Best of three.",
+     "sub": "1 hand left today",
+     "scene": {
+      "art": "match.open"
+     }
+    },
+    "match": {
+     "left": 1
+    }
+   },
+   {
+    "id": "m9",
+    "kind": "said",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "daily",
+     "word": "Said",
+     "line": "Best late night food",
+     "sub": "40 players yesterday, 2 more answers",
+     "scene": {
+      "art": ""
+     }
+    },
+    "said": {
+     "day": "2027-01-19",
+     "split": [
+      {
+       "id": "a",
+       "answer": "Pizza",
+       "count": 21,
+       "votes": 4
+      },
+      {
+       "id": "b",
+       "answer": "Wings",
+       "count": 12,
+       "votes": 0
+      }
+     ],
+     "mine": null
+    }
+   },
+   {
+    "id": "m10",
+    "kind": "call",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "daily",
+     "word": "Call it",
+     "line": "Best late night food",
+     "sub": "Which did more players say?",
+     "scene": {
+      "art": ""
+     }
+    },
+    "call": {
+     "sides": [
+      {
+       "id": "a",
+       "answer": "Pizza",
+       "count": 74,
+       "outcome": "right",
+       "word": "Right",
+       "line": "Right. 74 said Pizza, 12 said Wings."
+      },
+      {
+       "id": "b",
+       "answer": "Wings",
+       "count": 12,
+       "outcome": "wrong",
+       "word": "Miss",
+       "line": "Not this time. 74 said Pizza, 12 said Wings."
+      }
+     ]
+    }
+   },
+   {
+    "id": "m11",
+    "kind": "hint",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "drop",
+     "word": "Hint",
+     "line": "Where the trucks used to park",
+     "sub": "Golden Fry is out there. Find it and tap or scan it.",
+     "key": {
+      "label": "See the drops",
+      "href": "/drops"
+     },
+     "scene": {
+      "art": "drop.0",
+      "mystery": true
+     }
+    }
+   },
+   {
+    "id": "m12",
+    "kind": "room",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ana"
+      }
+     ],
+     "room": "room",
+     "word": "Room",
+     "line": "@ana is in",
+     "sub": "They played today. Go leave a stamp.",
+     "key": {
+      "label": "Visit",
+      "href": "/room/ana"
+     },
+     "scene": {
+      "art": "door.lit",
+      "people": [
+       {
+        "handle": "ana"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "m13",
+    "kind": "room",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ana"
+      }
+     ],
+     "room": "room",
+     "word": "Room",
+     "line": "@ana's door is open",
+     "sub": "Go see the place.",
+     "key": {
+      "label": "Visit",
+      "href": "/room/ana"
+     },
+     "scene": {
+      "art": "door.dark",
+      "people": [
+       {
+        "handle": "ana"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "m14",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "daily",
+     "word": "Beat",
+     "line": "Beat @ben's 312 today.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "312"
+      }
+     }
+    },
+    "moment": {
+     "id": "m14-moment",
+     "throws": 0,
+     "key": "Play today's five",
+     "href": "/daily"
+    }
+   },
+   {
+    "id": "m15",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "rps",
+     "word": "Upset",
+     "line": "End @ben's 4-win streak.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "x4"
+      }
+     }
+    },
+    "moment": {
+     "id": "m15-moment",
+     "throws": 3,
+     "key": "Throw",
+     "href": null
+    }
+   },
+   {
+    "id": "m16",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "rps",
+     "word": "Redo",
+     "line": "@ben was 1 down, and won.",
+     "sub": "Take @ben's seat at 0-1.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "0-1"
+      }
+     }
+    },
+    "moment": {
+     "id": "m16-moment",
+     "throws": 4,
+     "key": "Throw",
+     "href": null
+    }
+   },
+   {
+    "id": "m17",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "games",
+     "color": "#cc0033",
+     "ink": "#ffffff",
+     "word": "Turf",
+     "line": "@ben holds the top of Quad with 1,204 pixels.",
+     "sub": "5 players tried. 2 beat it.",
+     "scene": {
+      "art": "turf",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "held": "1,204"
+      },
+      "lit": [
+       3,
+       4,
+       5,
+       12,
+       13,
+       14,
+       21,
+       22,
+       23
+      ]
+     }
+    },
+    "moment": {
+     "id": "m17-moment",
+     "throws": 0,
+     "key": "Take a pixel",
+     "href": "https://quad.example.test/canvas"
+    }
+   },
+   {
+    "id": "ad:2",
+    "kind": "sponsor",
+    "face": {
+     "room": "feed",
+     "word": "Corner Slice",
+     "line": "Two slices and a drink",
+     "key": {
+      "label": "Visit",
+      "href": "/api/v1/slots/go/p1"
+     },
+     "people": [],
+     "scene": {
+      "art": "shop.shop",
+      "colors": {
+       "$shop": "#4d8dff"
+      },
+      "logo": "/sponsors/one.png"
+     }
+    },
+    "sponsor": {
+     "name": "Corner Slice",
+     "href": "/api/v1/slots/go/p1",
+     "coupon": null
+    }
+   }
+  ],
+  "next": null,
+  "end": {
+   "room": "feed",
+   "color": "#2a3070",
+   "ink": "#f7f4ea",
+   "word": "Tomorrow",
+   "line": "That's everything for today.",
+   "sub": "A new day starts in 14h",
+   "people": [],
+   "scene": {
+    "art": "quiet.tomorrow"
+   }
+  }
+ }
+}

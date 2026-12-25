@@ -51,7 +51,7 @@ function Tiles({ points }: { readonly points: readonly number[] }): ReactElement
   );
 }
 
-function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
+export function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
   const href = card.daily === 'off' ? '/arcade' : campus ? `/daily?campus=${campus}` : '/daily';
   const done = card.daily === 'done';
   return (
@@ -87,7 +87,7 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
  * Yesterday's game on the full count: the score is the art. The line is what made it the reader's
  * own (their rarest answer), the small line is who they beat; the place rides on the scene.
  */
-function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
+export function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
   const rare = rareLine(card);
   const sub = settledSub(card, rare !== '');
   return (
@@ -115,7 +115,7 @@ function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
 }
 
 /** What the campus said: one bar for each answer, as long as its share, and a key to upvote one. */
-function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signedIn: boolean }): ReactElement {
+export function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signedIn: boolean }): ReactElement {
   const said = useSaid(card);
   return (
     <Card room="daily" kind="said" word="Said" sceneRead scene={<SaidSplit said={said} canVote={signedIn} />}>
@@ -128,7 +128,7 @@ function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signe
 }
 
 /** This week's game, on its own cover. */
-function Week({ game, now, crew = null }: { readonly game: WeekGame; readonly now: number; /** The reader's crew on this week's board. */ readonly crew?: feed.StandingCard | null }): ReactElement | null {
+export function Week({ game, now, crew = null }: { readonly game: WeekGame; readonly now: number; /** The reader's crew on this week's board. */ readonly crew?: feed.StandingCard | null }): ReactElement | null {
   const cover = COVERS[game.id];
   if (!cover) return null;
   // Days to the end, then where the reader's crew stands: the two things the week is about.

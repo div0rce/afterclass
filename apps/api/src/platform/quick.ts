@@ -12,6 +12,7 @@ import type { Platform } from './platform.js';
 import { noteFeed } from './feed-events.js';
 import { endMoments, offerMoment } from './moments.js';
 import { body, fail, noStore, requireAccount, toCard } from './http.js';
+import { asReel } from './reel.js';
 import { campusZone } from './streaks.js';
 
 const DAY_MS = 86_400_000;
@@ -121,10 +122,12 @@ export function makeQuickRoutes(platform: Platform): FastifyPluginAsync {
       const locked = await lockHand(platform, { tenantId: account.tenantId, userId: account.userId, moves });
       if (locked.state === 'full' || locked.state === 'gone') return fail(reply, request, 409, 'CONFLICT', "That's every hand for today.");
       noStore(reply);
+      // The app is sent the words of it too (docs/FEED.md §12).
+      const told = (result: rules.QuickResponse): rules.QuickResponse & { told?: news.Told } => (asReel(request) ? { ...result, told: news.matchTold(result) } : result);
       const row = locked.state === 'played' ? (await repo.accounts.cards([locked.opponentId])).get(locked.opponentId) : undefined;
-      if (locked.state === 'waiting' || !row) return reply.send({ state: 'waiting', mine: moves, left: locked.left } satisfies rules.QuickResponse);
+      if (locked.state === 'waiting' || !row) return reply.send(told({ state: 'waiting', mine: moves, left: locked.left }));
       // By handle only, as everything the feed shows (ADR-0030).
-      return reply.send({ state: 'played', mine: moves, theirs: locked.theirs, opponent: toCard({ ...row, displayName: null }), score: locked.score, left: locked.left } satisfies rules.QuickResponse);
+      return reply.send(told({ state: 'played', mine: moves, theirs: locked.theirs, opponent: toCard({ ...row, displayName: null }), score: locked.score, left: locked.left }));
     });
   };
 }
