@@ -145,16 +145,7 @@ async function shoot(page, name, facts, missingPictures) {
   };
   const take = async () => {
     await still(page);
-    // Without a graphics card Chrome is still drawing for a moment after a 3D page closes (/squirrels), and
-    // refuses a picture of a page opened behind it that has no first frame yet. Asked again, it has one.
-    for (let left = 5; ; left -= 1) {
-      try {
-        return await page.screenshot(options);
-      } catch (err) {
-        if (left === 0 || !String(err?.message).includes('Unable to capture screenshot')) throw err;
-        await sleep(500);
-      }
-    }
+    return page.screenshot(options);
   };
   let last = await take();
   let steady = false;
