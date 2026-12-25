@@ -31,6 +31,7 @@ export const PAGE_SURFACES = [
   { id: 'guild', route: '/guilds/[slug]' },
   { id: 'invite', route: '/invite' },
   { id: 'locker', route: '/locker' },
+  { id: 'character', route: '/character' },
   { id: 'market', route: '/market' },
   { id: 'notifications', route: '/notifications' },
   { id: 'partners', route: '/partners' },

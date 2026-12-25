@@ -94,7 +94,7 @@ no single pixel does.
   cash them out. They pass between players only as the price of a market sale (§7a). Afterclass sells
   Afterclass+ (§6a) and the store's starter pack, season pass and limited drops (§6b); some of those include
   tickets. Events are free and have no cash prizes.
-- Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
+- Tickets buy cosmetics only (frames, banners, titles, collectibles, emblems and game skins). They
   never buy an advantage in a game.
 - We set every price and every reward, and we may change them at any time.
 - **Items are tied to your account.** They can't be traded or resold, except Workshop items on the market
@@ -112,7 +112,7 @@ no single pixel does.
 
 - **What it is.** Afterclass+ is an optional monthly subscription. Each month you pay for brings the tickets
   shown on the Afterclass+ page (500 today), added on the day the payment goes through; the Plus frame with
-  your first paid month, yours to keep; a Plus badge on your profile while you subscribe; and no ads, once
+  your first paid month, yours to keep; a Plus badge, and colors and card styles for your profile, while you subscribe; and no ads, once
   Afterclass shows any. It never buys an advantage in a game: no cooldown, charge, power-up, placement,
   event benefit or ranking changes. Tickets that come with it are recorded as bought, and can never open a
   random reward.

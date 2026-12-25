@@ -75,12 +75,11 @@ function asArt(value: unknown): art.ItemArt | undefined {
 }
 
 export function toCard(row: CardRow): contracts.PlayerCard {
-  const avatar = asArt(row.avatar);
   const frame = asArt(row.frame);
   return {
     handle: row.handle,
     ...(row.displayName ? { displayName: row.displayName } : {}),
-    ...(avatar ? { avatar } : {}),
+    look: row.look,
     ...(frame ? { frame } : {}),
     ...(row.title ? { title: row.title } : {}),
     ...(row.guild?.tag ? { guildTag: row.guild.tag } : {}),

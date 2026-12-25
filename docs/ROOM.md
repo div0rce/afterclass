@@ -44,7 +44,7 @@ The floor and the wallpaper are patterns laid over the whole surface, one of eac
 
 **The window** shows the campus clock, not the reader's: winter in December to February, spring to May, summer to August, fall after; dawn from 5, day from 7, dusk for two hours from 4 pm in winter, 6 in spring, 7 in summer and 5 in fall, then night (`skyAt`).
 
-**The owner** stands in the room as a small figure with their avatar for a head, on a free tile at the front.
+**The owner** stands in the room as the character they made (`CHARACTER.md`), on a free tile at the front, drawn in the room's own pixels with their own small shadow.
 
 ## 2a. Outside the room
 

@@ -40,6 +40,7 @@ The games and the player-facing systems around them.
 - [DROPS.md](DROPS.md): Drops (a code on a sticker, a signed NFC tap or a rotating code; one claim per account, a dated item; seasons, the rare colour and The Hunt)
 - [WRAPPED.md](WRAPPED.md): Semester Wrapped (a term as cards: one number, one picture, each its own share image)
 - [FEED.md](FEED.md): Feed (what the campus did since you last looked)
+- [CHARACTER.md](CHARACTER.md): Characters (the person every player styles: the picks, the art, the maker, the icons put away)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, the pairing engine, and what the room is held to)
