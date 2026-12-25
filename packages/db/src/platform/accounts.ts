@@ -243,7 +243,7 @@ export function accounts(db: Db) {
         userId: u.id,
         handle: u.publicHandle,
         displayName: u.displayName,
-        look: character.isLook(u.look) ? u.look : character.starter(u.id),
+        look: character.isLook(u.look) ? u.look : character.called(u.publicHandle),
         frame: bySlot.get(`${u.id}:frame`) ?? null,
         banner: bySlot.get(`${u.id}:banner`) ?? null,
         title: typeof titleArt?.text === 'string' ? titleArt.text : null,

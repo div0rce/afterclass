@@ -70,14 +70,13 @@ export function Whole({ look, over, pose, crop, className }: { readonly look: st
 const ASK = ['.######.', '########', '##....##', '......##', '.....###', '....###.', '...###..', '...##...', '........', '...##...', '...##...'];
 const NOBODY = { body: '#9194a6', mark: '#f7f4ea', tile: '#d9dae2' } as const;
 
-/** Somebody's outline in grey: the edge stays ink, everything inside it is one color. */
-function outline(): Drawn {
-  const { w, h, cells } = character.icon(picksOf(character.STARTERS[1]!));
+/** Somebody's outline in grey: the edge stays ink, everything inside it is one color. `down` is how far the mark sits below an icon's. */
+function outline({ w, h, cells }: character.Picture, down = 0): Drawn {
   const at = (x: number, y: number): string | null => (x < 0 || x >= w || y < 0 ? null : (cells[Math.min(y, h - 1) * w + x] ?? null));
   const grey = cells.map((cell, i) => {
     if (!cell) return null;
     const [x, y] = [i % w, Math.floor(i / w)];
-    const row = ASK[y - 13]?.[x - 16];
+    const row = ASK[y - 13 - down]?.[x - 16];
     if (row === '#') return NOBODY.mark;
     return at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1) ? NOBODY.body : character.INK;
   });
@@ -85,12 +84,24 @@ function outline(): Drawn {
 }
 
 let nobody: Drawn | null = null;
+let seated: Drawn | null = null;
 
 /** Nobody yet: a grey head and shoulders with a question mark, for a player who has not typed a name. */
 export function Nobody({ className }: { readonly className?: string }): ReactElement {
-  nobody ??= outline();
+  nobody ??= outline(character.icon(picksOf(character.STARTERS[1]!)));
   return <Picture of={nobody} className={className} />;
 }
+
+/** Nobody, sitting: the same grey person inside another drawing, placed like `Person`. */
+export function NobodySitting({ x, y }: { readonly x: number; readonly y: number }): ReactElement {
+  seated ??= outline(character.figure(picksOf(character.STARTERS[1]!), 'big', 'sit'), 4);
+  return (
+    <g transform={`translate(${x - 20} ${y - 21})`} shapeRendering="crispEdges">
+      <Cells of={seated} />
+    </g>
+  );
+}
+
 /** What to put behind it, in the place of a player's own color. */
 export const NOBODY_TILE: string = NOBODY.tile;
 

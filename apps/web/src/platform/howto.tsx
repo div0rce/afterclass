@@ -1,23 +1,21 @@
 'use client';
 
 // apps/web — a how-to (docs/FRONTEND.md §9b-2): what a part of Afterclass is, told in a few pictures at
-// the moment a player first meets it, in place of a paragraph on the page. It is a small reel of feed
-// cards in the tour's hand, so it reads the way the tour did: a swipe or the key turns to the next
-// card, and it can be left at any card. A how-to opens by itself once, when its subject first
-// matters to the player, and again whenever its "?" key is pressed: nothing it says is out of reach.
+// the moment a player first meets it, in place of a paragraph on the page. It is a short row of feed cards
+// read left to right, the way first run goes: a swipe or the key turns to the next card, and it can be left
+// at any card. A how-to opens by itself once, when its subject first matters to the player, and again
+// whenever its "?" key is pressed: nothing it says is out of reach.
 //
 // Every number on a card is the server's (the how-to's own GET), never one typed here. A how-to that
 // cannot load its numbers shows only its key, and the key waits.
 import './feed.css';
-import './start.css';
 import './howto.css';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type RefObject } from 'react';
 import { useApi } from './api';
-import { useReel } from './feed';
 import { Card } from './feed-card';
 import { feel } from './feed-juice';
 import { TOPICS, type HowCard, type HowData, type HowId, type Topic } from './howto-topics';
-import { useStage } from './tour';
+import { Sprite } from './pixels';
 
 export type { HowId } from './howto-topics';
 
@@ -48,32 +46,81 @@ export function opensUnasked<T>(topic: Pick<Topic<T>, 'due'>, data: T | null | u
   return data !== null && data !== undefined && seen === false && topic.due(data);
 }
 
-/** The sheet itself: the how-to's cards on a reel, over the whole screen. Closing it by any way (its last key, the cross, Escape) calls `onClose`. */
+/**
+ * The row of cards, one to a screen: a swipe settles on a card by itself, and `turn` moves by one. The card
+ * it rests on is marked `data-on`, and howto.css brings the parts of its scene in on their beats; a card
+ * that leaves is reset, so coming back plays it again. Without this (no script, or a browser too old to
+ * watch) every scene is simply drawn whole.
+ */
+function useRow(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void } {
+  const ref = useRef<HTMLDivElement>(null);
+  const turn = useCallback((by: 1 | -1): void => {
+    const el = ref.current;
+    if (!el) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollBy({ left: by * el.clientWidth, behavior: calm ? 'auto' : 'smooth' });
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver !== 'function') return undefined;
+    const watch = new IntersectionObserver(
+      (seen) =>
+        seen.forEach(({ target, intersectionRatio }) => {
+          const on = intersectionRatio >= 0.6;
+          target.toggleAttribute('data-on', on);
+          // Only the card in view can be pressed or read out: the others are off to the side.
+          target.toggleAttribute('inert', !on);
+        }),
+      { root: el, threshold: [0, 0.6, 1] },
+    );
+    el.querySelectorAll('.fd-card').forEach((card) => watch.observe(card));
+    el.setAttribute('data-live', '');
+    return () => watch.disconnect();
+  }, []);
+  return { ref, turn };
+}
+
+/** The sheet itself: the how-to's cards in a row, over the whole screen. Closing it by any way (its last key, the cross, Escape) calls `onClose`. */
 export function HowSheet({ title, cards, onClose }: { readonly title: string; readonly cards: readonly HowCard[]; readonly onClose: () => void }): ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { ref, turn, at } = useReel();
-  useStage(ref);
+  const { ref, turn } = useRow();
   useEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
   }, []);
   const close = (): void => dialog.current?.close();
   return (
-    <dialog ref={dialog} className="ht" aria-label={title} onClose={onClose}>
-      <div className="fd-room st-tour ht-room">
-        <div ref={ref} className="fd" role="region" aria-label={title} tabIndex={0}>
+    <dialog
+      ref={dialog}
+      className="ht"
+      aria-label={title}
+      onClose={onClose}
+      onKeyDown={(event) => {
+        const by = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+        if (by === 0) return;
+        event.preventDefault();
+        turn(by);
+      }}
+    >
+      <div className="fd-room ht-room">
+        <div ref={ref} className="ht-row" role="region" aria-label={title} tabIndex={0}>
           {cards.map((card, index) => {
             const final = index === cards.length - 1;
             return (
               <Card key={card.id} room="you" kind="how" word={card.word} scene={card.scene} style={card.light}>
-                <ol className="st-pips st-tour-pips" aria-hidden="true">
+                <ol className="ht-pips" aria-hidden="true">
                   {cards.map((c, i) => (
                     <li key={c.id} className={i < index ? 'is-done' : i === index ? 'is-here' : undefined} />
                   ))}
                 </ol>
                 <h2 className="fd-line">{card.line}</h2>
                 {card.sub ? <p className="fd-sub ht-sub">{card.sub}</p> : null}
-                <div className="st-tour-keys">
+                <div className="ht-keys">
+                  {index > 0 ? (
+                    <button type="button" className="ht-back" aria-label="Back" onClick={() => turn(-1)}>
+                      <Sprite name="undo" size={22} />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="fd-key"
@@ -95,19 +142,6 @@ export function HowSheet({ title, cards, onClose }: { readonly title: string; re
             <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
           </svg>
         </button>
-        {/* On a wide screen there is no swipe: two keys beside the reel turn it. */}
-        <div className="fd-turn">
-          <button type="button" onClick={() => turn(-1)} disabled={at.first} aria-label="Previous card">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
-          <button type="button" onClick={() => turn(1)} disabled={at.last} aria-label="Next card">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
-        </div>
       </div>
     </dialog>
   );
