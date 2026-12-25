@@ -121,11 +121,12 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     if (crew?.slug) made['/guilds/[slug]'] = [crew.slug];
   });
   await step('room', async () => {
-    await get(active, '/api/v1/room');
+    await get(active, '/api/v1/room'); // the first look at a room sets out its starter pieces
     const room = await get(active, '/api/v1/room');
-    const spare = room.spare?.[0] ?? room.pieces?.find((p) => !p.placed);
-    const itemId = spare?.itemId ?? spare?.id;
-    if (itemId) await send(active, 'put', `/api/v1/room/placements/${itemId}`, { auto: true });
+    const standing = new Set(room.standing.map((s) => s.itemId));
+    const spare = room.items.find((i) => !standing.has(i.id) && !['floor', 'wallpaper'].includes(i.kind));
+    if (!spare) throw new Error('nothing in the locker is left to place');
+    await send(active, 'put', `/api/v1/room/placements/${spare.id}`, { auto: true });
   });
   await step('a stamp on the room', async () => {
     await get(pal, '/api/v1/room');

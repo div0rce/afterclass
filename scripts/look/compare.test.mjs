@@ -78,3 +78,8 @@ test('a change file that names a removed screen has done its job', () => {
   assert.equal(goneRow('out/old@phone', {}, undefined, null).kind, 'gone');
   assert.deepEqual(unused([removal, stale], [goneRow('out/old@phone', {}, removal, null)]), [stale]);
 });
+
+test('a screen that will not open fails, whether or not it opened before', () => {
+  assert.equal(standing({ steady: true }, { failed: 'timeout', steady: true }), 'shut');
+  assert.equal(standing({ failed: 'timeout', steady: true }, { failed: 'timeout', steady: true }), 'shut');
+});

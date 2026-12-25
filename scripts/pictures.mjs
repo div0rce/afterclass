@@ -25,7 +25,10 @@ export function pictures(page) {
   return async () => {
     // A file that arrived as a picture and cannot be drawn (a corrupt PNG, an SVG that does not parse):
     // each one is decoded again in the page, so an SVG <image> and a CSS background are judged like an <img>.
-    const urls = [...new Set(arrived)];
+    // Only on a page of the picture's own host: a page may draw its own pictures and no one else's
+    // (img-src 'self'), and the back key that ends a page's turn can land on the other host.
+    const here = new URL(page.url()).origin;
+    const urls = [...new Set(arrived)].filter((src) => here === 'null' || new URL(src).origin === here); // 'null': a mail, written into an empty page
     const undrawn = await page.evaluate(
       (list) =>
         Promise.all(

@@ -38,11 +38,13 @@ export const goneRow = (name, was, change, id) => ({ name, now: was, kind: chang
 export const unused = (changes, rows) => changes.filter((c) => !rows.some((r) => r.change === c));
 
 /**
- * What can be done with one screen, from how it was before the change and how it is now: `moves` (it will not
+ * What can be done with one screen, from how it was before the change and how it is now: `shut` (it would not
+ * open, or its flow stopped halfway, which fails whether or not it did before), `moves` (it will not
  * hold still, which fails whether or not it moved before), `new`, `steadied` (it moved before, so there is no
  * before to set it against) or `compare`.
  */
 export function standing(was, now) {
+  if (now.failed) return 'shut';
   if (!now.steady) return 'moves';
   if (!was || was.failed) return 'new';
   if (!was.steady) return 'steadied';
@@ -129,7 +131,8 @@ async function main() {
     for (const [name, now] of after) {
       const was = before.get(name);
       const since = (list, old) => (list ?? []).filter((e) => !(old ?? []).includes(e));
-      if (now.failed && !was?.failed) failures.push(`${name} would not open: ${now.failed}`);
+      // Also when it would not open before this change: a flow that stops walking on both sides photographs nothing.
+      if (standing(was, now) === 'shut') failures.push(`${name} would not open: ${now.failed}`);
       const errors = since(now.errors, was?.errors);
       if (errors.length) failures.push(`${name} throws a script error it did not before: ${errors[0]}`);
       const broken = since(now.broken, was?.broken);
@@ -176,7 +179,8 @@ async function main() {
     await pictures.close();
     await browser.close();
   }
-  for (const line of head.seedFailures.filter((l) => !base.seedFailures.includes(l))) failures.push(`the seed could not set up "${line}" on this branch, though it could before.`);
+  // The seed is this branch's on both sides: a step that fails here leaves its screens empty, whatever the base did.
+  for (const line of head.seedFailures) failures.push(`the seed could not set up "${line}". Its screens were photographed without it: fix the step in scripts/look/seed.mjs.`);
   for (const c of unused(changes, rows)) notes.push(`look/changes/${c.file} names pages that did not change.`);
 
   // ---- The report ---------------------------------------------------------------------------------------
