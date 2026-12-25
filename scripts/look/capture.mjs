@@ -66,12 +66,6 @@ const screens = [];
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
-  // An unlock flashes over the whole page and leaves by itself (docs/FRONTEND.md §9c-3): the picture is of the page
-  // under it. Three can line up; one that never leaves is still there for the picture, and fails the compare.
-  for (let i = 0; i < 4 && (await page.locator('.yay').count().catch(() => 0)) > 0; i += 1) {
-    const id = await page.locator('.yay').first().getAttribute('data-cheer', { timeout: 500 }).catch(() => null);
-    if (id) await page.locator(`.yay[data-cheer="${id}"]`).waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
-  }
   await page
     .evaluate(async () => {
       await document.fonts.ready;
@@ -166,11 +160,24 @@ async function shoot(page, name, facts, missingPictures) {
   screens.push({ name, file, steady, broken, ...facts });
 }
 
+/**
+ * Every account here is minutes old, so its first unlocks would flash over whichever page came next
+ * (docs/FRONTEND.md §9c-3) and be photographed on some runs and not others. Each browser is told they
+ * were cheered already; the platform suite is what checks the flash.
+ */
+function cheeredAlready() {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function getItem(key) {
+    return String(key).startsWith('ac_cheered:') ? String(Number.MAX_SAFE_INTEGER) : get.call(this, key);
+  };
+}
+
 /** A page, opened fresh at one size by one person. Errors the page throws are the page's, and are kept. */
 async function visit(browser, state, device, deviceName, url, name, act) {
   const context = await browser.newContext({ ...device, reducedMotion: 'reduce', storageState: state.storage, ...(state.agent ? { userAgent: state.agent } : {}) });
   // The iPhone app's web view has no web push, so nothing about notifications in a browser belongs on its screens.
   if (state.agent === APP_AGENT) await context.addInitScript(() => ['PushManager', 'Notification'].forEach((name) => delete globalThis[name]));
+  await context.addInitScript(cheeredAlready);
   const page = await context.newPage();
   const errors = [];
   const missingPictures = watchPictures(page);
