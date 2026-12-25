@@ -65,6 +65,12 @@ const screens = [];
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+  // An unlock flashes over the whole page and leaves by itself (docs/FRONTEND.md §9c-3): the picture is of the page
+  // under it. Three can line up; one that never leaves is still there for the picture, and fails the compare.
+  for (let i = 0; i < 4 && (await page.locator('.yay').count().catch(() => 0)) > 0; i += 1) {
+    const id = await page.locator('.yay').first().getAttribute('data-cheer', { timeout: 500 }).catch(() => null);
+    if (id) await page.locator(`.yay[data-cheer="${id}"]`).waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
+  }
   await page
     .evaluate(async () => {
       await document.fonts.ready;
