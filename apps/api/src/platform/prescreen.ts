@@ -10,6 +10,7 @@
 import { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
 import type { Screen, ScreenKind } from '../services/ucompute.js';
+import { policyVersion } from './policies.js';
 
 export const PRESCREEN_EXPERIMENT = 'prescreen-1';
 export type PrescreenArm = 'prescreen' | 'human';
@@ -31,6 +32,9 @@ export async function prescreen(platform: Platform, kind: ScreenKind, text: stri
   const arm = type ? prescreenArm(who.userId, platform.ucompute.holdoutPercent) : undefined;
   if (arm === 'human') return { verdict: 'allow', arm };
   const screen = await platform.ucompute.screen(kind, text);
+  // A refusal is a moderation decision the pre-screen took alone: stored with its version (docs/SENTINEL.md §3).
+  // The name was never saved, so nothing names it: the kind and category only.
+  if (screen.verdict === 'refuse') await suggest(platform, who.tenantId, 'refuse', { kind, category: screen.category }, null, null);
   if (!arm) return screen;
   // A refused name is never saved, so it has no id: the exposure records the refusal alone.
   if (screen.verdict === 'refuse') await expose(platform, { ...screen, arm }, who, type as string, null);
@@ -58,10 +62,26 @@ export async function fileFlag(
   if (screen.arm) await expose(platform, { ...screen, arm: screen.arm }, target, target.targetType, target.targetId);
   if (screen.verdict !== 'flag') return;
   // A name staff already cleared and then changed again is flagged anew: the report reopens.
-  await platform.repo.staff
+  const reportId = await platform.repo.staff
     .flagAutomatic({
       tenantId: target.tenantId, reporterUserId: target.userId, targetType: target.targetType, targetId: target.targetId,
       reason: 'name', note: `Automatic pre-screen (UCompute) flagged this name: ${screen.category}. No player reported it.`, now: platform.now(),
     })
-    .catch((err: unknown) => platform.warn('pre-screen flag not filed', err));
+    .catch((err: unknown) => {
+      platform.warn('pre-screen flag not filed', err);
+      return null;
+    });
+  await suggest(platform, target.tenantId, 'flag', { category: screen.category }, { type: target.targetType, id: target.targetId }, reportId);
+}
+
+/** The pre-screen's suggestion, with its policy version and evidence (docs/SENTINEL.md §3). A failure is logged, never the player's problem. */
+async function suggest(
+  platform: Platform, tenantId: string, verdict: 'flag' | 'refuse', evidence: Record<string, unknown>, subject: { type: string; id: string } | null, reportId: string | null,
+): Promise<void> {
+  try {
+    const version = await policyVersion(platform, 'prescreen');
+    await platform.repo.sentinel.suggest({ tenantId, source: 'ucompute', verdict, subject, reportId, policyVersion: version, evidence, now: platform.now() });
+  } catch (err) {
+    platform.warn('pre-screen suggestion not stored', err);
+  }
 }

@@ -1,5 +1,6 @@
 // apps/api — shared setup for the platform integration tests: a real Postgres (the local/CI test
 // database), the real app, and synthetic accounts. Nothing here ever points at production.
+import { currentPolicies, type PolicyName } from '../platform/policies.js';
 import type { FastifyInstance } from 'fastify';
 import { listTenants } from '@quad/config';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
@@ -42,6 +43,7 @@ export function useGameHost(): void {
 export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
+  await prisma.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" DISABLE TRIGGER USER');
   try {
     // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list, the growth counters, the rival pass markers, sponsors, handled Stripe events and early store reversals stand alone.
     await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters","rival_runs","sponsors","stripe_events","catalogue_reversals" CASCADE');
@@ -51,6 +53,7 @@ export async function reset(): Promise<void> {
   } finally {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
+    await prisma.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" ENABLE TRIGGER USER');
   }
 }
 
@@ -111,6 +114,13 @@ export interface World {
 }
 
 export const SITE_URL = `http://${PLATFORM_HOST}`;
+
+/** The id of one of this server's policy versions, stored first (docs/SENTINEL.md §2), for rows a test writes itself. */
+export async function policyId(name: PolicyName): Promise<string> {
+  const rows = currentPolicies();
+  await platformRepo.sentinel.ensure(rows, new Date());
+  return rows.find((r) => r.name === name)?.id as string;
+}
 
 /** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
 /**

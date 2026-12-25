@@ -1,7 +1,7 @@
 // @quad/db — the decision contract's storage (ADR-0021): what observe() reads for the homepage card, the
 // decisions delivered, their attributed outcome, the 24-hour sweep and the counts for staff. Every read
 // and write names the player's campus as well as the player.
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { realPlayer, rolledBackPlacementIds, type Db } from './shared.js';
 
 export interface NewDecision {
@@ -11,6 +11,8 @@ export interface NewDecision {
   readonly policy: string;
   readonly action: string;
   readonly candidates: unknown;
+  /** The policy versions that produced it (docs/SENTINEL.md §2). At least one; the database refuses none or an unknown id. */
+  readonly policyVersions: readonly string[];
   readonly now: Date;
 }
 
@@ -29,6 +31,8 @@ export interface DecisionCount {
   readonly acted: number;
   readonly none: number;
   readonly open: number;
+  /** The policy versions behind these decisions. */
+  readonly policies: string[];
 }
 
 export function decisions(db: Db) {
@@ -76,7 +80,7 @@ export function decisions(db: Db) {
     const row = await db.decision.create({
       data: {
         tenantId: input.tenantId, userId: input.userId, surface: input.surface, policy: input.policy, action: input.action,
-        candidates: input.candidates as Prisma.InputJsonValue, createdAt: input.now,
+        candidates: input.candidates as Prisma.InputJsonValue, policyVersions: [...input.policyVersions], createdAt: input.now,
       },
       select: { id: true },
     });
@@ -108,16 +112,21 @@ export function decisions(db: Db) {
     return { closed: closed.count, deleted: deleted.count };
   }
 
-  /** Per action since a day: delivered and how each closed. Load-test accounts are left out. */
+  /** Per action since a day: delivered, how each closed and the policy versions behind them. Load-test accounts are left out. */
   async function counts(since: Date, tenantId: string | null): Promise<DecisionCount[]> {
-    return db.$queryRaw<DecisionCount[]>`
-      SELECT action, count(*)::int AS delivered,
-        count(*) FILTER (WHERE outcome = 'acted')::int AS acted,
-        count(*) FILTER (WHERE outcome = 'none')::int AS none,
-        count(*) FILTER (WHERE outcome IS NULL)::int AS open
-      FROM decisions
-      WHERE created_at >= ${since} AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId}) AND ${realPlayer('user_id')}
-      GROUP BY action ORDER BY action`;
+    const where = Prisma.sql`created_at >= ${since} AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId}) AND ${realPlayer('user_id')}`;
+    const [rows, versions] = await Promise.all([
+      db.$queryRaw<Array<Omit<DecisionCount, 'policies'>>>`
+        SELECT action, count(*)::int AS delivered,
+          count(*) FILTER (WHERE outcome = 'acted')::int AS acted,
+          count(*) FILTER (WHERE outcome = 'none')::int AS none,
+          count(*) FILTER (WHERE outcome IS NULL)::int AS open
+        FROM decisions WHERE ${where}
+        GROUP BY action ORDER BY action`,
+      db.$queryRaw<Array<{ action: string; version: string }>>`
+        SELECT DISTINCT action, v AS version FROM decisions, unnest(policy_versions) v WHERE ${where} ORDER BY action, v`,
+    ]);
+    return rows.map((r) => ({ ...r, policies: versions.filter((v) => v.action === r.action).map((v) => v.version) }));
   }
 
   /**

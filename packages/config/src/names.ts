@@ -13,7 +13,7 @@ const RESERVED = new Set([
 const BLOCKED_FRAGMENTS = ['nigg', 'fagg', 'kike', 'chink', 'spic', 'tranny', 'retard', 'rapist', 'pedo', 'nazi', 'hitler', 'kkk'];
 
 /** Letters and digits only, lowercased, with common look-alike digits folded back to letters. */
-function fold(value: string): string {
+export function foldName(value: string): string {
   return value
     .toLowerCase()
     .replace(/0/g, 'o')
@@ -31,9 +31,15 @@ export type NameRejection = 'reserved' | 'blocked';
 export function rejectName(value: string): NameRejection | null {
   const plain = value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   if (RESERVED.has(plain)) return 'reserved';
-  const folded = fold(value);
+  const folded = foldName(value);
   return BLOCKED_FRAGMENTS.some((f) => folded.includes(f)) ? 'blocked' : null;
 }
+
+/**
+ * The rules as data, for the policy version that records them (docs/SENTINEL.md §2): a change to either
+ * list, or to the code of `rejectName`, is a new version.
+ */
+export const NAME_RULES = { reserved: [...RESERVED], blocked: BLOCKED_FRAGMENTS } as const;
 
 export const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{3,24}$/;
 
