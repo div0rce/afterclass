@@ -62,6 +62,7 @@ import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
@@ -369,6 +370,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const valentineGame = createValentine(platform);
     app.decorate('runValentine', valentineGame.sweep);
     await app.register(makeValentineRoutes(platform, valentineGame));
+    // Blackout (docs/BLACKOUT.md), the launch week's event: off until an operator enables it.
+    await app.register(makeBlackoutRoutes(platform, createBlackout(platform)));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));

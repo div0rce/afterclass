@@ -13,6 +13,7 @@ import { sittings } from './sittings.js';
 import { brain } from './brain.js';
 import { money } from './money.js';
 import { rooms } from './rooms.js';
+import { blackout } from './blackout.js';
 import { bracket } from './bracket.js';
 import { valentine } from './valentine.js';
 import { catalogue } from './catalogue.js';
@@ -61,6 +62,7 @@ export function createPlatformRepository(db: Db) {
     brain: brain(db),
     wrapped: wrapped(db),
     rooms: rooms(db),
+    blackout: blackout(db),
     bracket: bracket(db),
     valentine: valentine(db),
     decisions: decisions(db),
@@ -149,5 +151,6 @@ export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */
 export type RoomSpot = roomRules.Spot;
 export type { RoomHolding, RoomLoanRow, RoomRow, RoomStanding, RoomsRepository, StarterSet } from './rooms.js';
+export type { BlackoutRepository, KeptBlackout } from './blackout.js';
 export type { BracketRepository, BracketTallies, CampusBracketResult, CampusBracketRow } from './bracket.js';
 export type { ValentineEntryRow, ValentineOutcome, ValentineRepository, ValentineResultRow, ValentineRunRow } from './valentine.js';

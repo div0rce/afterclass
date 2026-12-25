@@ -185,7 +185,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
       platform.warn(`a feed card was left out: ${what}`, err);
       return empty;
     });
-    const [day, mine, went, land, wall, crew, term, week, hunted, voted, showpiece, next, notes] = await Promise.all([
+    const [day, mine, went, land, wall, crew, term, week, hunted, night, voted, showpiece, next, notes] = await Promise.all([
       settled(input),
       safe('held', moments?.held(input) ?? Promise.resolve(null), null),
       safe('tried', moments?.tried(input) ?? Promise.resolve(null), null),
@@ -195,6 +195,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
       safe('wrapped', stored.wrapped(input), null),
       safe('result', stored.result(input), null),
       safe('hunt', stored.hunt(input), null),
+      safe('blackout', stored.dark(input), null),
       safe('bracket', stored.bracket(input), null),
       safe('roomweek', stored.roomWeek(input), null),
       safe('event', stored.event(input), null),
@@ -202,7 +203,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
     ]);
     const [own, ...rest] = day.yours;
     const yours: rules.YoursCard[] = [...(own ? [own] : []), ...(mine ? [mine] : []), ...(went ? [went] : []), ...(land ? [land] : []), ...(wall ? [wall] : []), ...rest, ...(crew ? [crew] : []), ...(term ? [term] : [])];
-    const campus: rules.CampusCard[] = [...(day.said ? [day.said] : []), ...(week ? [week] : []), ...(hunted ? [hunted] : []), ...(voted ? [voted] : []), ...(showpiece ? [showpiece] : []), ...(next ? [next] : []), ...notes];
+    const campus: rules.CampusCard[] = [...(night ? [night] : []), ...(day.said ? [day.said] : []), ...(week ? [week] : []), ...(hunted ? [hunted] : []), ...(voted ? [voted] : []), ...(showpiece ? [showpiece] : []), ...(next ? [next] : []), ...notes];
     return fitStored(yours, campus);
   }
 

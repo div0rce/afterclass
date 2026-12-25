@@ -5,9 +5,10 @@
 // other card; the words are worked out here from the stored numbers and nothing else.
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
-import { moments, wrapped } from '@quad/core';
+import { blackout, moments, wrapped } from '@quad/core';
 import type { feed, platform } from '@quad/core';
 import { AddedScene, BracketScene, DropScene, EventScene, HuntScene, JoinScene, MomentScene, NoteScene, ResultScene, RoomWeekScene, SharedScene, StampedScene, TerritoryScene, WrappedScene } from './feed-art';
+import { HallPicture } from './blackout-hall';
 import { Card } from './feed-card';
 import { MomentArt, momentRoom } from './feed-moment';
 import { GuildEmblem } from './social';
@@ -85,6 +86,28 @@ export function huntLine(card: Pick<feed.HuntCard, 'result'>): string {
 export function huntSub(card: Pick<feed.HuntCard, 'result'>): string {
   const { fullSets, topCrew } = card.result;
   return [fullSets > 0 ? `${n(fullSets)} found them all.` : '', topCrew ? `${topCrew.name} found the most: ${n(topCrew.finds)}` : ''].filter(Boolean).join(' ');
+}
+
+/** The brightest sides on the card's night, by players: the stored winners once it is over. Empty when nobody has come. */
+function brightest(card: feed.BlackoutCard): readonly blackout.Side[] {
+  const zones = card.over ? card.winners : blackout.winnersOf(Object.fromEntries(card.sides.map((s) => [s.zone, s.players])));
+  return card.sides.filter((s) => zones.includes(s.zone));
+}
+
+/** "Busch is the brightest" / "Busch and Livingston are tied" / "Busch won Blackout" / "Every hall is dark". */
+export function blackoutLine(card: feed.BlackoutCard): string {
+  const names = brightest(card).map((s) => s.name);
+  const all = names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
+  if (names.length === 0) return 'Every hall is dark';
+  if (card.over) return `${all} won Blackout`;
+  return names.length === 1 ? `${all} is the brightest` : `${all} are tied`;
+}
+
+/** "38 players there on night 2 of 4". */
+export function blackoutSub(card: feed.BlackoutCard): string {
+  const [top] = brightest(card);
+  const night = card.over ? 'the last night' : `night ${card.night} of ${blackout.NIGHTS}`;
+  return top ? `${some(top.players, 'player', 'players')} there on ${night}` : 'Play anything to light a window.';
 }
 
 /** "86 players placed 4,210 pixels". */
@@ -331,6 +354,19 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
         {sub ? <p className="fd-sub">{sub}</p> : null}
         <Link className="fd-key" href={campus ? `/hunt?campus=${encodeURIComponent(campus)}` : '/hunt'}>
           See The Hunt
+        </Link>
+      </Card>
+    );
+  }
+  if (card.kind === 'blackout') {
+    const side = brightest(card)[0] ?? card.sides[0];
+    const hall = side?.halls[side.halls.length - 1];
+    return (
+      <Card room="blackout" kind="blackout" scene={<div className="bo-sky">{hall ? <HallPicture art={hall.art} day={card.day} lit={hall.lit} /> : null}</div>}>
+        <h2 className="fd-line">{blackoutLine(card)}</h2>
+        <p className="fd-sub">{blackoutSub(card)}</p>
+        <Link className="fd-key" href={campus ? `/blackout?campus=${encodeURIComponent(campus)}` : '/blackout'}>
+          See the halls
         </Link>
       </Card>
     );

@@ -1,6 +1,7 @@
 // @quad/core — tenant config contract (T4 skeleton). Tenant-neutral; NO tenant literal here.
 // The tenant registry (Rutgers = tenant #1) lives in @quad/config, never in platform code.
 import type { TenantId } from '../domain/ids.js';
+import type { HallConfig } from '../blackout/index.js';
 
 export type TenantStatus = 'pending' | 'active' | 'suspended' | 'archived';
 
@@ -111,4 +112,6 @@ export interface LaunchConfig {
   /** Player targets, soonest first. */
   readonly players: readonly PlayerTarget[];
   readonly chalk: readonly ChalkZone[];
+  /** The halls Blackout lights in the first week (docs/BLACKOUT.md), in the order they appear in each zone. Absent: no Blackout here. */
+  readonly blackout?: readonly HallConfig[];
 }

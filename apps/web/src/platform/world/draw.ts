@@ -20,6 +20,8 @@ export interface Scene {
   readonly weather: room.Weather;
   /** Snow is lying. */
   readonly white?: boolean;
+  /** Which windows are lit after dark, by the window's own number. Absent: the hall's usual scatter. Blackout's pictures are drawn with it. */
+  readonly litWindow?: (window: number) => boolean;
 }
 
 /** The part of the picture that is drawn: its size, and where the room's back corner sits in it. */
@@ -333,7 +335,7 @@ function glassInk(scene: Scene, spot: Spot, seed: number, u: number, v: number, 
   const { light, weather } = scene;
   spot.flat = true;
   if (light === 'night' || light === 'dusk') {
-    if (seed % (light === 'night' ? 5 : 4) < 2) {
+    if (scene.litWindow ? scene.litWindow(seed) : seed % (light === 'night' ? 5 : 4) < 2) {
       spot.c = seed % 3 === 0 ? G.lit2 : G.lit;
       if (seed % 4 === 1 && v > h * 0.55) spot.c = mix(spot.c, G.blind, 0.35);
       spot.glow = true;

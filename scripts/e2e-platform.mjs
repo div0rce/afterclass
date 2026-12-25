@@ -23,6 +23,7 @@
 //   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
 //   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
 //   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
+//   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -2014,6 +2015,34 @@ try {
 
   // ---- Valentine, from the cover on the arcade to a match ----------------------------------------------
   await walkValentine({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors });
+
+  // ---- Blackout: a player picks the campus they light, once, and sees it (docs/BLACKOUT.md) --------------
+  // The event's days are the campus's launch week, so what can be pressed depends on the day this runs.
+  const blackout = await playerContext.request.get(`${WEB}/api/v1/blackout`);
+  if (blackout.status() === 404) {
+    check('Blackout is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"blackout":{"enabled":true}} on the API and the web app');
+  } else {
+    const before = await blackout.json();
+    await go(page, `${WEB}/blackout`);
+    await page.locator('.bo-side').first().waitFor();
+    check("every side's players on the page are the server's count", JSON.stringify(await page.locator('.bo-count').allTextContents()) === JSON.stringify(before.sides.map((s) => s.players.toLocaleString('en-US'))));
+    await page.waitForFunction(() => [...document.querySelectorAll('.bo-hall canvas')].every((c) => c.dataset.drawn !== undefined));
+    if (before.state === 'over') {
+      check('once it is over there is nothing left to pick', (await playerContext.request.post(`${WEB}/api/v1/blackout/side`, { data: { zone: before.sides[0].zone } })).status() === 409);
+    } else if (!before.mine.picked) {
+      await page.locator('.bo-side').last().click();
+      await page.locator('.bo-side').last().and(page.locator('[aria-pressed="true"]')).waitFor();
+      const last = before.sides.at(-1);
+      await page.waitForFunction(() => { const s = document.querySelector('.bo-strip'); return Math.abs(s.scrollLeft - (s.scrollWidth - s.clientWidth)) < 2; });
+      await page.getByRole('button', { name: `Light ${last.name}` }).click();
+      await page.getByRole('button', { name: `Light ${last.name}` }).waitFor({ state: 'detached' });
+      const after = await json(playerContext, '/api/v1/blackout');
+      check('the campus a player presses is the one the server holds for them', after.mine.zone === last.zone && after.mine.picked === true, JSON.stringify(after.mine));
+      check('a second pick is refused', (await playerContext.request.post(`${WEB}/api/v1/blackout/side`, { data: { zone: before.sides[0].zone } })).status() === 409);
+    }
+    await shots(page, 'blackout');
+    await unfurls(playerContext, `${WEB}/blackout?campus=rutgers`);
+  }
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

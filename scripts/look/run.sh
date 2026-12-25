@@ -46,6 +46,14 @@ if [ "$(git -C "$WORK/base" rev-parse HEAD 2>/dev/null || true)" != "$BASE" ]; t
   git worktree add --detach "$WORK/base" "$BASE" >/dev/null
 fi
 
+# The games every browser suite turns on, and Blackout on its second night, whatever day it is.
+node -e '
+  const { readFileSync, writeFileSync } = require("node:fs");
+  const day = (at) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(at);
+  const games = JSON.parse(readFileSync(process.argv[1], "utf8"));
+  writeFileSync(process.argv[2], JSON.stringify({ ...games, blackout: { enabled: true, firstDay: day(Date.now() - 86400000) } }));
+' "$ROOT/scripts/e2e-games.json" "$WORK/games.json"
+
 # One side: build it, give it a fresh database, start it. $1 name, $2 folder, $3 first port, $4 Redis database.
 start() {
   local name="$1" dir="$2" port="$3" rdb="$4"
@@ -57,7 +65,7 @@ start() {
   export WEATHER=clear
   mkdir -p "$WORK/$name"
   # A copy of its own: a flow turns a game on in one side's file while the other is still being photographed.
-  cp "$ROOT/scripts/e2e-games.json" "$AFTERCLASS_GAMES_FILE"
+  cp "$WORK/games.json" "$AFTERCLASS_GAMES_FILE"
   echo "look: building $name ($(git -C "$dir" rev-parse --short HEAD))"
   (cd "$dir" && pnpm install --frozen-lockfile --prefer-offline >"$WORK/$name/build.log" 2>&1 && pnpm exec turbo run build --filter=api --filter=web >>"$WORK/$name/build.log" 2>&1) || { tail -n 40 "$WORK/$name/build.log"; exit 1; }
   psql "$PG/postgres" -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS look_$name WITH (FORCE)" -c "CREATE DATABASE look_$name"

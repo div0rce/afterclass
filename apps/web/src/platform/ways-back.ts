@@ -28,6 +28,7 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   // The arcade's own games.
   ['/daily', '/arcade'],
   ['/bracket', '/arcade'],
+  ['/blackout', '/arcade'],
   ['/hunt', '/arcade'],
   ['/rps', '/arcade'],
   ['/valentine', '/arcade'],
