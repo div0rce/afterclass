@@ -1,0 +1,3 @@
+# Noses and glasses sit one row higher (mous, Dec 25: "the mouth spacing and the nose spacing sometimes conflict"), so every face that has one changes by a pixel, in the top bar of every page too. The maker has keys that move the mouth, and its choices are sorted into seven groups instead of 13 tabs.
+/character
+/start

@@ -54,6 +54,7 @@ const RELEASED: Readonly<Record<character.Field, readonly string[]>> = {
   makeup: 'None|Liner|Pink lids|Blue lids|Violet lids|Gold lids|Bindi|Tilak|Glitter'.split('|'),
   neck: 'None|Chain|Pendant|Pearls|Lanyard|Scarf|Tie|Bow tie|Headphones'.split('|'),
   neckColor: 'Cream|Black|Grey|Red|Orange|Yellow|Green|Forest|Teal|Sky|Blue|Denim|Purple|Lilac|Pink|Maroon|Brown|Tan'.split('|'),
+  mouthAt: 'Usual|Higher|Lower|Lowest'.split('|'),
 };
 
 describe('a look', () => {
@@ -78,6 +79,22 @@ describe('a look', () => {
         expect(parse(good.slice(0, i + 1) + ch + good.slice(i + 2)), `${FIELDS[i]} ${ch}`).toBeNull();
       }
     }
+  });
+
+  it('saved before a field was added is the same person, written the same way', () => {
+    // One that was saved by the first release, when a look was 39 characters.
+    const first = '1a000000000024200000d00000005b000011030';
+    expect(first).toHaveLength(character.LENGTH);
+    const picks = parse(first)!;
+    expect(picks.mouthAt).toBe(0);
+    expect(encode(picks)).toBe(first);
+    // A newer pick is written only when it was made, and there is one way to write each person.
+    const moved = encode({ ...picks, mouthAt: 2 });
+    expect(moved).toBe(`${first}2`);
+    expect(parse(moved)).toEqual({ ...picks, mouthAt: 2 });
+    expect(parse(`${first}0`)).toBeNull();
+    expect(parse(`${moved}0`)).toBeNull();
+    expect(parse(`${first}4`)).toBeNull();
   });
 
   it('refuses to be written with an option there is not', () => {
@@ -196,6 +213,66 @@ describe('the pictures', () => {
       } else expect(colors, field).toBeNull();
     }
     expect(character.swatches('beardColor', base)![0]).toBe(character.swatches('hairColor', base)![base.hairColor]);
+  });
+});
+
+describe('a nose and a mouth', () => {
+  /** The cells that change when `field` goes from one option to another: where that part is drawn. */
+  const where = (picks: Picks, field: 'nose' | 'mouth', none: number, size: character.Size): Set<number> => {
+    const [on, off] = [character.figure(picks, size).cells, character.figure({ ...picks, [field]: none }, size).cells];
+    return new Set(on.flatMap((c, i) => (c === off[i] ? [] : [i])));
+  };
+
+  it('never touch, whichever they are and wherever the mouth is, with glasses or without', () => {
+    for (const size of ['big', 'room'] as const) {
+      const { w } = character.FRAME[size];
+      const near = [-w - 1, -w, -w + 1, -1, 0, 1, w - 1, w, w + 1];
+      for (const glasses of [0, 1, 4]) {
+        for (let mouthAt = 0; mouthAt < OPTIONS.mouthAt.length; mouthAt++) {
+          for (let nose = 1; nose < OPTIONS.nose.length; nose++) {
+            for (let mouth = 0; mouth < OPTIONS.mouth.length; mouth++) {
+              const picks: Picks = { ...base, glasses, nose, mouth, mouthAt };
+              const lips = where(picks, 'mouth', mouth === 2 ? 1 : 2, size);
+              const touching = [...where(picks, 'nose', 0, size)].filter((cell) => near.some((d) => lips.has(cell + d)));
+              expect(touching.length, `${size}: ${OPTIONS.nose[nose]} and ${OPTIONS.mouth[mouth]}, ${OPTIONS.mouthAt[mouthAt]}, ${OPTIONS.glasses[glasses]}`).toBe(0);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('can both be seen on everybody, behind glasses and in the darkest beard', () => {
+    for (let mouthAt = 0; mouthAt < OPTIONS.mouthAt.length; mouthAt++) {
+      for (let nose = 1; nose < OPTIONS.nose.length; nose++) expect(where({ ...base, glasses: 1, nose, mouthAt }, 'nose', 0, 'big').size, `${OPTIONS.nose[nose]} ${mouthAt}`).toBeGreaterThan(0);
+      for (const beard of [6, 7]) {
+        for (const skin of [2, 34]) {
+          // A smile is only a line: in ink on black hair it would not be there.
+          const [on, off] = [0, 2].map((mouth) => character.figure({ ...base, skin, beard, beardColor: 1, mouth, mouthAt }, 'big').cells) as [readonly (string | null)[], readonly (string | null)[]];
+          const smile = new Set(on.filter((c, i) => c !== off[i] && off[i] === character.HAIR[0]![1]));
+          expect(smile.size, `${OPTIONS.beard[beard]} on tone ${skin + 1}, ${OPTIONS.mouthAt[mouthAt]}`).toBeGreaterThan(0);
+          for (const color of smile) expect(parseInt(color!.slice(3, 5), 16), `${color} on black hair`).toBeGreaterThan(100);
+        }
+      }
+    }
+  });
+
+  it('move together with what is worn on them, and the rest of the face stays', () => {
+    const rows = (picks: Picks, plain: Picks): number[] => {
+      const [on, off] = [character.figure(picks, 'big'), character.figure(plain, 'big')];
+      return [...new Set(on.cells.flatMap((c, i) => (c === off.cells[i] ? [] : [Math.floor(i / on.w)])))];
+    };
+    const top = (over: Partial<Picks>, without: Partial<Picks>): number => Math.min(...rows({ ...base, glasses: 0, ...over }, { ...base, glasses: 0, ...over, ...without }));
+    for (const [what, worn, off, goes] of [
+      ['lip piercing', { piercing: 4 }, { piercing: 0 }, [0, -1, 1, 2]],
+      ['mole by the lip', { mark: 3 }, { mark: 0 }, [0, -1, 1, 2]],
+      ['nose stud', { piercing: 1 }, { piercing: 0 }, [0, -1, 0, 0]],
+      ['moustache', { beard: 2 }, { beard: 0 }, [0, -1, 0, 0]],
+      ['brow piercing', { piercing: 3 }, { piercing: 0 }, [0, 0, 0, 0]],
+    ] as const) {
+      const usual = top({ ...worn, mouthAt: 0 }, off);
+      expect(goes.map((_, mouthAt) => top({ ...worn, mouthAt }, off) - usual), what).toEqual(goes);
+    }
   });
 });
 

@@ -12,6 +12,7 @@ export const FIELDS = [
   'glasses', 'glassesColor', 'hat', 'hatColor', 'earrings', 'piercing', 'aid', 'metal',
   'build', 'height', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor', 'move', 'tile',
   'makeup', 'neck', 'neckColor',
+  'mouthAt',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 export type Picks = Readonly<Record<Field, number>>;
@@ -59,22 +60,28 @@ export const OPTIONS: Readonly<Record<Field, readonly string[]>> = {
   makeup: NAMES.makeup,
   neck: NAMES.neck,
   neckColor: names(CLOTH),
+  mouthAt: NAMES.mouthAt,
 };
 
 const VERSION = '1';
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** The longest list a single character can count. A test holds every list to it. */
 export const MOST = DIGITS.length;
-/** How long a look is. Anything of another length is not one. */
-export const LENGTH = 1 + FIELDS.length;
+/** How long a look was when the first characters were saved: the version and 38 picks. None is shorter. */
+export const LENGTH = 39;
 
-/** Reads a look. Null for anything that is not exactly one: the only door a look from outside comes through. */
+/**
+ * Reads a look. Null for anything that is not exactly one: the only door a look from outside comes through.
+ * A field added since the first release is written only once it, or one after it, is off its first option. So
+ * a look saved before the field was there still reads, as the same person, and there is one way to write each.
+ */
 export function parse(look: unknown): Picks | null {
-  if (typeof look !== 'string' || look.length !== LENGTH || look[0] !== VERSION) return null;
+  if (typeof look !== 'string' || look.length < LENGTH || look.length > 1 + FIELDS.length || look[0] !== VERSION) return null;
+  if (look.length > LENGTH && look.endsWith('0')) return null;
   const picks: Partial<Record<Field, number>> = {};
   for (let i = 0; i < FIELDS.length; i++) {
     const field = FIELDS[i]!;
-    const n = DIGITS.indexOf(look[i + 1]!);
+    const n = i + 1 < look.length ? DIGITS.indexOf(look[i + 1]!) : 0;
     if (n < 0 || n >= OPTIONS[field].length) return null;
     picks[field] = n;
   }
@@ -89,7 +96,7 @@ export function encode(picks: Picks): string {
     if (!Number.isInteger(n) || n < 0 || n >= OPTIONS[field].length) throw new RangeError(`character: ${field} has no option ${String(n)}`);
     out += DIGITS[n]!;
   }
-  return out;
+  return out.slice(0, LENGTH) + out.slice(LENGTH).replace(/0+$/, '');
 }
 
 export function isLook(look: unknown): look is string {
@@ -102,7 +109,7 @@ const BASE: Picks = {
   hair: 2, hairColor: 2, beard: 0, beardColor: 0,
   glasses: 0, glassesColor: 0, hat: 0, hatColor: 13, earrings: 0, piercing: 0, aid: 0, metal: 0,
   build: 1, height: 1, top: 0, topColor: 5, bottom: 0, bottomColor: 11, shoes: 0, shoeColor: 0, move: 0, tile: 0,
-  makeup: 0, neck: 0, neckColor: 3,
+  makeup: 0, neck: 0, neckColor: 3, mouthAt: 0,
 };
 const make = (over: Partial<Record<Field, number>>): string => encode({ ...BASE, ...over });
 
@@ -172,6 +179,7 @@ export function shuffle(roll: () => number): string {
   picks.move = rare(OPTIONS.move.length, 0.06);
   picks.nose = rare(OPTIONS.nose.length, 0.3);
   picks.eyeGap = rare(OPTIONS.eyeGap.length, 0.3);
+  picks.mouthAt = rare(OPTIONS.mouthAt.length, 0.3);
   picks.hairColor = roll() < 0.8 ? pick(12) : pick(OPTIONS.hairColor.length);
   picks.eyeColor = roll() < 0.6 ? 0 : pick(OPTIONS.eyeColor.length);
   picks.lips = rare(OPTIONS.lips.length, 0.3);

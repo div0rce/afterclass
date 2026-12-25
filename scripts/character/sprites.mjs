@@ -107,6 +107,7 @@ export function names() {
     brows: first(P.BROWS),
     nose: first(P.NOSES),
     mouth: first(P.MOUTHS),
+    mouthAt: ['Usual', 'Higher', 'Lower', 'Lowest'],
     hair: first(P.HAIR),
     beard: first(P.BEARDS),
     glasses: first(P.GLASSES),

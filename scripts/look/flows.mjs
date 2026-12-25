@@ -100,19 +100,41 @@ export const FLOWS = [
     path: '/character',
     as: 'active',
     async walk({ page, settle, shoot }) {
-      const tabs = page.locator('.ch-tab');
-      if (!(await tabs.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a maker
-      for (const tab of await tabs.all()) {
-        await tab.click();
-        await settle(page);
-        await shoot(`maker, ${((await tab.textContent()) ?? '').trim().toLowerCase()}`);
+      // The groups and their parts; one row of tabs in a commit from before there were groups.
+      const groups = page.locator('.ch-tabs > button');
+      if (!(await groups.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a maker
+      const word = async (tab) => ((await tab.textContent()) ?? '').trim().toLowerCase();
+      for (const group of await groups.all()) {
+        await group.click();
+        const parts = await page.locator('.ch-parts > button').all();
+        if (parts.length === 0) {
+          await settle(page);
+          await shoot(`maker, ${await word(group)}`);
+        }
+        for (const part of parts) {
+          await part.click();
+          await settle(page);
+          await shoot(`maker, ${await word(group)}: ${await word(part)}`);
+        }
       }
-      await page.getByRole('tab', { name: 'Headwear' }).click();
+      const open = async (...names) => {
+        for (const name of names) await page.locator('.ch-tabs > button, .ch-parts > button').filter({ hasText: new RegExp(`^${name}$`) }).last().click();
+      };
+      const grouped = (await page.locator('.ch-parts').count()) > 0;
+      await open(...(grouped ? ['Face', 'Mouth'] : ['Face']));
+      const down = page.getByRole('button', { name: 'Mouth down' });
+      if ((await down.count()) > 0) {
+        await down.click();
+        await down.click();
+        await settle(page);
+        await shoot('maker, the mouth as low as it goes');
+      }
+      await open(...(grouped ? ['Hair', 'Headwear'] : ['Headwear']));
       await page.locator('.ch-option', { hasText: /^Hijab$/ }).click();
-      await page.getByRole('tab', { name: 'Hair' }).click();
+      await open('Hair');
       await settle(page);
       await shoot('maker, hair under a hijab');
-      await page.getByRole('tab', { name: 'Start' }).click();
+      await open('Start');
       const own = page.getByRole('button', { name: 'Your photo' });
       if ((await own.count()) === 0) return; // a commit from before a photo could start one
       await own.click();

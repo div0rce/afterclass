@@ -206,29 +206,59 @@ function arcadeProblems({ pulse = false } = {}) {
 }
 
 /**
- * Runs in the maker: the name over each group of choices can be read. A row of colors is a solid strip
- * that sticks under the tabs, and it once lay over the name above it. Each name is brought into view,
- * and whatever is on top at points all over its words has to be the name itself.
+ * Runs in the character maker, on any part of it: every name in its two rows can be read, the keys on the
+ * stage keep clear of each other and of the face, and there is room to see what is being picked.
  */
-function auditGroupNames() {
-  const sheet = document.querySelector('.ch-sheet');
+function auditMaker() {
+  const one = (q) => document.querySelector(q);
+  const all = (q) => [...document.querySelectorAll(q)];
+  const cross = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const named = (el) => el.getAttribute('aria-label') ?? el.textContent.trim();
   const problems = [];
-  for (const name of sheet.querySelectorAll('.ch-group h2')) {
-    const middle = sheet.getBoundingClientRect().top + sheet.clientHeight / 2;
-    sheet.scrollTop += name.getBoundingClientRect().top - middle;
-    const words = document.createRange();
-    words.selectNodeContents(name);
-    const box = words.getBoundingClientRect();
-    const over = new Set();
-    for (const x of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-      for (const y of [0.1, 0.5, 0.9]) {
-        const top = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y);
-        if (top !== name) over.add(top ? `<${top.tagName.toLowerCase()}.${top.className}>` : 'the edge of the screen');
+  // One row of groups and at most one of parts. A row once stayed behind when another group was opened.
+  if (all('.ch-tabs').length !== 1 || all('.ch-parts').length > 1 || all('.ch-sheet').length !== 1) problems.push(`${all('.ch-tabs').length} rows of groups, ${all('.ch-parts').length} of parts and ${all('.ch-sheet').length} sheets`);
+
+  for (const row of all('.ch-tabs, .ch-parts')) {
+    const edge = row.getBoundingClientRect();
+    for (const tab of row.querySelectorAll('[role=tab]')) {
+      const box = tab.getBoundingClientRect();
+      const open = tab.getAttribute('aria-selected') === 'true';
+      if (box.left < edge.left - 1 || box.right > edge.right + 1) {
+        if (open) problems.push(`"${named(tab)}" is open and out of view in its row`);
+        continue; // the rest of a row that is swiped
       }
+      const words = document.createRange();
+      words.selectNodeContents(tab);
+      const at = words.getBoundingClientRect();
+      const over = new Set();
+      for (const x of [0.1, 0.5, 0.9]) {
+        for (const y of [0.1, 0.5, 0.9]) {
+          const top = document.elementFromPoint(at.left + at.width * x, at.top + at.height * y);
+          if (!top || !tab.contains(top)) over.add(top ? `<${top.tagName.toLowerCase()}.${top.className}>` : 'the edge of the screen');
+        }
+      }
+      if (over.size > 0) problems.push(`covered: "${named(tab)}" is under ${[...over].join(' and ')}`);
     }
-    if (over.size > 0) problems.push(`covered: "${name.textContent}" is under ${[...over].join(' and ')}`);
   }
-  sheet.scrollTop = 0;
+
+  const keys = all('.ch-top button, .ch-top a, .ch-tools button, .ch-move button').map((el) => ({ name: named(el), box: el.getBoundingClientRect() }));
+  const stage = one('.ch-stage').getBoundingClientRect();
+  // The head is 28 of the picture's 40 cells across, in the middle.
+  const stand = one('.ch-stand').getBoundingClientRect();
+  const [left, right] = [stand.left + (stand.width * 6) / 40, stand.left + (stand.width * 34) / 40];
+  keys.forEach(({ name, box }, i) => {
+    if (box.top < 0 || box.bottom > stage.bottom + 1 || box.left < 0 || box.right > stage.right + 1) problems.push(`the ${name} key is off the stage`);
+    for (const other of keys.slice(i + 1)) if (cross(box, other.box)) problems.push(`the ${name} key is over the ${other.name} key`);
+  });
+  for (const el of all('.ch-move')) {
+    const box = el.getBoundingClientRect();
+    if (box.left < right && box.right > left && box.top < stand.top + (stand.height * 34) / 54) problems.push('the keys that move a part of the face are over the face');
+  }
+
+  const sheet = one('.ch-sheet').getBoundingClientRect();
+  const under = Math.max(sheet.top, ...all('.ch-ink').map((el) => el.getBoundingClientRect().bottom));
+  const option = one('.ch-option');
+  if (option && Math.min(sheet.bottom, window.innerHeight) - under < option.getBoundingClientRect().height) problems.push('not one option can be seen whole');
   return problems;
 }
 
@@ -298,9 +328,9 @@ async function signIn(browser, handle, named) {
 }
 
 /** The page as it stands, at every size. `also` runs in the page and answers more problems of the same kind. */
-async function fits(page, name, also) {
+async function fits(page, name, also, sizes = SIZES) {
   const was = page.viewportSize();
-  for (const [size, viewport] of Object.entries(SIZES)) {
+  for (const [size, viewport] of Object.entries(sizes)) {
     await page.setViewportSize(viewport);
     await sleep(250);
     const problems = [...(await auditLayout(page)), ...(also ? await page.evaluate(also) : [])];
@@ -538,13 +568,20 @@ try {
         await fits(page, '/start: Pick your class (answered)');
       }
       if (heading.trim() === 'Make it you') {
-        // Every tab of the character maker: its own set of pictures or colors.
-        for (const tab of await page.locator('.ch-tab').all()) {
-          await tab.click();
-          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`, auditGroupNames);
+        // Every part of every group of the character maker, on a phone held sideways too.
+        const sizes = { ...SIZES, sideways: { width: 844, height: 390 } };
+        const word = async (tab) => ((await tab.textContent()) ?? '').trim();
+        for (const group of await page.locator('.ch-tabs > button').all()) {
+          await group.click();
+          const parts = await page.locator('.ch-parts > button').all();
+          if (parts.length === 0) await fits(page, `/start: Make it you (${await word(group)})`, auditMaker, sizes);
+          for (const part of parts) {
+            await part.click();
+            await fits(page, `/start: Make it you (${await word(group)}, ${await word(part)})`, auditMaker, sizes);
+          }
         }
         // And starting it from a photo, one screen at a time (docs/CHARACTER.md §4a).
-        await page.locator('.ch-tab').first().click();
+        await page.locator('.ch-tabs > button').first().click();
         await page.getByRole('button', { name: 'Your photo' }).click();
         const file = page.locator('.ch-selfie input[type=file]').last();
         await file.setInputFiles({ name: 'words.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });

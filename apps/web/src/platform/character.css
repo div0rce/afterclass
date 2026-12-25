@@ -135,6 +135,49 @@ html:has(.ch-maker) {
   pointer-events: auto;
 }
 
+/* Beside the face, over Shuffle: what moves the mouth or the eyes. One key in two halves. */
+.ch-move {
+  position: absolute;
+  right: 12px;
+  bottom: calc(59% + 16px + 60px);
+  z-index: 3;
+  display: grid;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 4px 0 var(--shade);
+}
+
+.ch-move > button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ch-move svg {
+  transition: transform 80ms ease-out;
+}
+
+.ch-move > button:active svg {
+  transform: scale(0.8);
+}
+
+.ch-move > button[aria-disabled='true'] {
+  cursor: default;
+}
+
+.ch-move > button[aria-disabled='true'] svg {
+  opacity: 0.35;
+  transform: none;
+}
+
 /* ---- The stage ---------------------------------------------------------------------------------------- */
 
 .ch-stage {
@@ -224,29 +267,29 @@ html:has(.ch-maker) {
   margin: 12px 16px 0;
 }
 
+/* Two rows: the groups, each a picture of you, and the parts of the one that is open, each a word. */
 .ch-tabs {
   display: flex;
   flex: none;
   gap: 4px;
-  padding: 12px 16px 8px;
+  padding: 8px 12px 0;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 2px solid color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
-.ch-tabs::-webkit-scrollbar {
+.ch-tabs::-webkit-scrollbar,
+.ch-parts::-webkit-scrollbar {
   display: none;
 }
 
-.ch-tab {
+.ch-tabs > button {
   display: grid;
-  flex: 0 0 auto;
+  flex: 1 0 44px;
   justify-items: center;
   gap: 4px;
-  width: 68px;
-  padding: 8px 0;
+  padding: 4px 0;
   border: 0;
-  border-radius: 16px;
+  border-radius: 12px;
   background: none;
   color: inherit;
   font: inherit;
@@ -256,32 +299,74 @@ html:has(.ch-maker) {
   cursor: pointer;
 }
 
-.ch-tab[aria-selected='true'] {
+.ch-tabs > button[aria-selected='true'] {
   background: var(--tile);
+}
+
+.ch-of {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ch-parts {
+  position: relative;
+  display: flex;
+  flex: none;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ch-parts > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* The word is a pill 28 tall in a key 44 tall. */
+.ch-parts > button > span {
+  display: grid;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 16px;
+}
+
+.ch-parts > button[aria-selected='true'] > span {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .ch-tab-art {
   display: grid;
   place-items: center;
   width: 44px;
-  height: 36px;
+  height: 32px;
 }
 
-/* A patch of their own skin, and their face on its own color. */
-.ch-tab-art[data-of='skin'],
-.ch-tab-art[data-of='backdrop'] {
-  width: 36px;
+/* A patch of their own skin. */
+.ch-tab-art[data-of='skin'] {
+  width: 32px;
   border-radius: 12px;
   box-shadow: inset 0 0 0 2px var(--ink);
-  overflow: hidden;
-}
-
-.ch-tab-art[data-of='backdrop'] {
-  background: var(--tile);
 }
 
 .ch-tab-art svg {
   display: block;
+  border-radius: 8px;
   max-width: 100%;
   max-height: 100%;
   width: 100%;
@@ -297,20 +382,6 @@ html:has(.ch-maker) {
   overscroll-behavior: contain;
 }
 
-.ch-group + .ch-group {
-  margin-top: 24px;
-}
-
-/* Over the strip of colors, whose blank top edge reaches up behind the name. */
-.ch-group h2 {
-  position: relative;
-  z-index: 2;
-  margin: 0 0 8px;
-  font-size: 1rem;
-  font-weight: 800;
-  line-height: 1.35;
-}
-
 .ch-part {
   min-width: 0;
   margin: 0;
@@ -319,7 +390,7 @@ html:has(.ch-maker) {
 }
 
 /* The colors stay under the tabs while the options they color scroll by. The blank top edge hides those
-   options as they pass, and takes no room of its own: it lies over the sheet's edge, or behind a name. */
+   options as they pass, and takes no room of its own: it lies over the sheet's edge. */
 .ch-ink {
   position: sticky;
   top: -12px;
@@ -345,17 +416,18 @@ html:has(.ch-maker) {
   place-items: center;
   padding: 4px;
   border-radius: 16px;
-  aspect-ratio: var(--shape, 1);
   min-height: 60px;
   width: 100%;
   cursor: pointer;
 }
 
+/* A cut that is face from edge to edge has the corners of the sticker it is on. */
 .ch-option svg {
   display: block;
+  border-radius: 12px;
   width: 100%;
-  height: 100%;
-  min-height: 0;
+  height: auto;
+  aspect-ratio: var(--shape, 1);
 }
 
 .ch-option:hover {
@@ -374,6 +446,10 @@ html:has(.ch-maker) {
 .ch-option--back {
   padding: 0;
   overflow: hidden;
+}
+
+.ch-option--back svg {
+  border-radius: 0;
 }
 
 .ch-option--back:has(input:checked) {
@@ -440,6 +516,7 @@ html:has(.ch-maker) {
 
 /* The first of the people to start from is you. */
 .ch-option--photo {
+  aspect-ratio: 1;
   align-content: center;
   gap: 8px;
   padding: 0;
@@ -622,7 +699,7 @@ html:has(.ch-maker) {
 
 /* ---- A wide screen: the stage on the left, the whole sheet open on the right ------------------------------ */
 
-@media (min-width: 860px) {
+@media (min-width: 860px), (min-width: 560px) and (max-height: 480px) {
   .ch-maker {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, min(56vw, 760px));
   }
@@ -651,24 +728,27 @@ html:has(.ch-maker) {
     box-shadow: -6px 0 0 var(--shade);
   }
 
-  .ch-tabs {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    padding: 24px 32px 16px;
+  .ch-move {
+    right: calc(min(56vw, 760px) + 24px);
+    bottom: 84px;
   }
 
-  .ch-tab {
-    width: 100%;
+  .ch-tabs {
+    padding: 24px 32px 0;
+  }
+
+  .ch-parts {
+    padding: 4px 24px 0;
   }
 
   .ch-sheet {
-    padding: 24px 32px 48px;
+    padding: 16px 32px 48px;
   }
 
   .ch-ink {
-    top: -24px;
-    margin: -24px -32px 0;
-    padding: 24px 32px 12px;
+    top: -16px;
+    margin: -16px -32px 0;
+    padding: 16px 32px 12px;
   }
 
   .ch-colors {
@@ -682,7 +762,7 @@ html:has(.ch-maker) {
   }
 
   .ch-grid {
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   }
 
   .ch-selfie .ch-top {
@@ -692,5 +772,43 @@ html:has(.ch-maker) {
   .ch-offered {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     width: min(100%, 560px, max(360px, calc((100dvh - 260px) * 1.5)));
+  }
+}
+
+/* A phone on its side has the same two halves, and no height to spare. */
+@media (min-width: 560px) and (max-height: 480px) {
+  .ch-top {
+    padding-top: 12px;
+  }
+
+  .ch-tools {
+    bottom: 16px;
+  }
+
+  .ch-move {
+    bottom: 76px;
+  }
+
+  .ch-stand {
+    bottom: 16px;
+    height: calc(100cqh - 112px);
+  }
+
+  .ch-tabs {
+    padding-top: 12px;
+  }
+
+  .ch-sheet {
+    padding-bottom: 24px;
+  }
+
+  .ch-colors--row {
+    flex-wrap: nowrap;
+    margin: 0 -32px;
+    padding: 0 32px;
+  }
+
+  .ch-grid {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   }
 }

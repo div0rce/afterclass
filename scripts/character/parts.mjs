@@ -63,15 +63,17 @@ export const BROWS = [
   ['Set', (x) => both(x - 1, 13, 2, 1, R.brow) + both(x + 1, 14, 2, 1, R.brow), (x) => rboth(x, 6, 1, 1, R.brow)],
 ];
 
+// A nose ends at row 18 and a mouth starts at row 20, so there is always a row of face between the two. A
+// mouth can be moved (`mouthAt`, draw.ts); a test holds every pair apart wherever it is.
 export const NOSES = [
   ['None', '', ''],
-  ['Dot', cell(19, 19, 2, 1, R.shade), ''],
-  ['Nostrils', cell(18, 19, 1, 1, R.shade) + cell(21, 19, 1, 1, R.shade), ''],
-  ['Line', cell(20, 17, 1, 3, R.shade), ''],
-  ['Wide', cell(18, 19, 4, 1, R.shade), rcell(9, 9, 2, 1, R.shade)],
-  ['Button', cell(19, 18, 2, 2, R.shade), rcell(9, 9, 2, 1, R.shade)],
-  ['Pointed', cell(20, 18, 1, 1, R.shade) + cell(19, 19, 2, 1, R.shade), ''],
-  ['Big', cell(18, 17, 1, 2, R.shade) + cell(21, 17, 1, 2, R.shade) + cell(17, 19, 6, 1, R.shade), rcell(9, 8, 2, 2, R.shade)],
+  ['Dot', cell(19, 18, 2, 1, R.shade), ''],
+  ['Nostrils', cell(18, 18, 1, 1, R.shade) + cell(21, 18, 1, 1, R.shade), ''],
+  ['Line', cell(20, 16, 1, 3, R.shade), ''],
+  ['Wide', cell(18, 18, 4, 1, R.shade), rcell(9, 8, 2, 1, R.shade)],
+  ['Button', cell(19, 17, 2, 2, R.shade), rcell(9, 8, 2, 1, R.shade)],
+  ['Pointed', cell(20, 17, 1, 1, R.shade) + cell(19, 18, 2, 1, R.shade), ''],
+  ['Big', cell(18, 16, 1, 2, R.shade) + cell(21, 16, 1, 2, R.shade) + cell(17, 18, 6, 1, R.shade), rcell(9, 7, 2, 2, R.shade)],
 ];
 
 const teeth = cell(17, 20, 6, 1) + cell(17, 21) + cell(22, 21) + cell(18, 21, 4, 1, R.white) + cell(18, 22, 4, 1);
@@ -144,7 +146,7 @@ export const BEARDS = [
   ['Handlebar', { on: art('', cell(17, 19, 6, 1, R.beard) + both(15, 20, 2, 1, R.beard) + both(14, 19, 1, 1, R.beard), roomMoustache + rboth(7, 8, 1, 1, R.beard)) }],
 ];
 
-const bridge = cell(16, 17, 8, 1, R.frame);
+const bridge = cell(16, 16, 8, 1, R.frame);
 const roomRing = rboth(5, 7, 3, 1, R.frame) + rboth(5, 9, 3, 1, R.frame) + rboth(5, 8, 1, 1, R.frame) + rboth(7, 8, 1, 1, R.frame) + rcell(8, 8, 4, 1, R.frame);
 const squareFrame = both(10, 15, 6, 1, R.frame) + both(10, 20, 6, 1, R.frame) + both(10, 16, 1, 4, R.frame) + both(15, 16, 1, 4, R.frame);
 /** Glasses. The arms are a part of their own, so hair at the temples can cover them. */
@@ -169,8 +171,8 @@ export const EARRINGS = [
 
 export const PIERCINGS = [
   ['None', ''],
-  ['Nose stud', cell(21, 19, 1, 1, R.metal)],
-  ['Septum', cell(19, 19, 2, 1, R.metal)],
+  ['Nose stud', cell(21, 18, 1, 1, R.metal)],
+  ['Septum', cell(19, 18, 2, 1, R.metal)],
   ['Brow', cell(29, 13, 1, 2, R.metal)],
   ['Lip', cell(22, 21, 1, 1, R.metal)],
 ];

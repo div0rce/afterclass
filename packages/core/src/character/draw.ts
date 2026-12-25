@@ -35,13 +35,30 @@ interface Layer {
   readonly line?: boolean;
   /** Hair: what is worn on the head may hide it or cut it off. */
   readonly hair?: boolean;
+  /** Nothing of it above this row of the drawing: a nose starts under the bridge of a pair of glasses. */
+  readonly from?: number;
 }
 
 const WHEELCHAIR = 1;
+/**
+ * Where a mouth can be (`mouthAt`): the rows it moves down from where it is drawn, in the big picture and in
+ * the room's, whose rows are twice as tall. When it goes up the nose goes with it, so the two never meet.
+ */
+const MOUTH_AT = [[0, 0], [-1, 0], [1, 1], [2, 1]] as const;
+/** What belongs to the mouth and goes where it goes: a mole by the lip and dimples, and a lip piercing. */
+const BY_THE_MOUTH = { mark: new Set([3, 8]), piercing: new Set([4]) } as const;
+/** What belongs to the nose: the stud and the septum ring. */
+const IN_THE_NOSE = new Set([1, 2]);
+/** The beards with hair on the lip. It stays between the nose and the mouth. */
+const MOUSTACHE = new Set([1, 2, 3, 6, 7, 9]);
+/** The row of the big drawing where a pair of glasses crosses the nose. */
+const BRIDGE = 16;
 /** The eyes that are only a line: Happy and Line. */
 const CLOSED = new Set([5, 6]);
 /** Stands for ink in a thin line on the face, until the colors are filled in. */
 const LINE = 'line';
+/** The same on a beard, which can be as dark as ink itself. */
+const LINE_ON_BEARD = 'lineOnBeard';
 /** Skin deeper than this gets light lines. */
 const DEEP = 0.25;
 const R = ROLES;
@@ -58,6 +75,8 @@ function stack(p: Picks, size: Size): { layers: Layer[]; height: number } {
   const tuck = hat.tuck ? 1 : 0;
   // On the room's grid a pair of glasses is a ring round one cell, so the eye has to be that cell.
   const gap = size === 'room' && p.glasses > 0 ? 0 : p.eyeGap;
+  const mouth = MOUTH_AT[p.mouthAt]![size === 'big' ? 0 : 1];
+  const nose = Math.min(0, mouth);
   const layers: Layer[] = [];
   const add = (key: string, more: Omit<Layer, 'key'> = {}): void => void layers.push({ key, ...more });
 
@@ -77,13 +96,13 @@ function stack(p: Picks, size: Size): { layers: Layer[]; height: number } {
   else add(`hair.${p.hair}.back`, { hair: true });
   if (hat.ears) add(`ears.${p.ears}`);
   add(`head.${p.head}`);
-  add(`mark.${p.mark}.under`, { face: true, feature: true });
+  add(`mark.${p.mark}.under`, { face: true, feature: true, dy: BY_THE_MOUTH.mark.has(p.mark) ? mouth : 0 });
   add(`freckles.${p.freckles}`, { face: true, feature: true });
   add(`cheeks.${p.cheeks}.${tuck}`, { face: true, feature: true });
   add(`beard.${p.beard}.hang`);
-  add(`beard.${p.beard}.on`, { face: true });
-  add(`nose.${p.nose}`, { feature: true });
-  add(`mouth.${p.mouth}`, { feature: true, line: true });
+  add(`beard.${p.beard}.on`, { face: true, dy: MOUSTACHE.has(p.beard) ? nose : 0 });
+  add(`nose.${p.nose}`, { feature: true, dy: nose, ...(size === 'big' && p.glasses > 0 ? { from: BRIDGE + 1 } : {}) });
+  add(`mouth.${p.mouth}`, { feature: true, line: true, dy: mouth });
   add(`eyes.${p.eyes}.${gap}`, { feature: true, line: CLOSED.has(p.eyes) });
   add(`makeup.${p.makeup}.${gap}`, { feature: true });
   add(`brows.${p.brows}.${gap}`, { feature: true });
@@ -96,7 +115,7 @@ function stack(p: Picks, size: Size): { layers: Layer[]; height: number } {
     add(`earrings.${p.earrings}`, { feature: true });
     add(`aid.${p.aid}`, { feature: true });
   }
-  add(`piercing.${p.piercing}`, { feature: true });
+  add(`piercing.${p.piercing}`, { feature: true, dy: BY_THE_MOUTH.piercing.has(p.piercing) ? mouth : IN_THE_NOSE.has(p.piercing) ? nose : 0 });
   if (seated) add('chair.front');
   if (p.move === 2 || p.move === 3) add(`cane.${p.move - 2}.${p.build}.${height}`, { dy: -up });
   return { layers, height };
@@ -113,9 +132,11 @@ function colors(p: Picks, size: Size): Record<string, string> {
   const neck = CLOTH[p.neckColor]![1];
   const frame = FRAMES[p.glassesColor]![1];
   const dark = (c: string): string => mix(c, INK, 0.3);
+  const line = (on: string): string => (light(on) < DEEP ? mix(on, '#ffc9b8', 0.5) : INK);
   return {
     [R.ink]: INK,
-    [LINE]: light(skin) < DEEP ? mix(skin, '#ffc9b8', 0.5) : INK,
+    [LINE]: line(skin),
+    [LINE_ON_BEARD]: line(beard),
     [R.skin]: skin,
     [R.face]: skin,
     [R.shade]: mix(skin, '#7a2f2a', 0.3),
@@ -181,7 +202,7 @@ function paint(p: Picks, size: Size, forced?: number): Picture {
     for (let r = 0; r < rows.length; r++) {
       if (layer.hair && cut !== null && y0 + r < cut) continue;
       const y = y0 + r + top + (layer.dy ?? 0);
-      if (y < 0 || y >= frame.h) continue;
+      if (y < 0 || y >= frame.h || y - top < (layer.from ?? y - top)) continue;
       const row = rows[r]!;
       for (let c = 0; c < row.length; c++) {
         const role = row[c]!;
@@ -190,7 +211,7 @@ function paint(p: Picks, size: Size, forced?: number): Picture {
         const i = y * frame.w + x;
         if (layer.face && !FACE.has(roles[i]!)) continue;
         // Hair pressed down by a hat gets a line along the top, where it comes out from under it.
-        roles[i] = role === R.erase ? '' : layer.hair && y0 + r === cut ? R.ink : layer.line && role === R.ink ? LINE : role;
+        roles[i] = role === R.erase ? '' : layer.hair && y0 + r === cut ? R.ink : layer.line && role === R.ink ? (roles[i] === R.beard ? LINE_ON_BEARD : LINE) : role;
         small[i] = layer.feature ? 1 : 0;
       }
     }
