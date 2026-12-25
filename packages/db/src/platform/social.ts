@@ -3,7 +3,7 @@
 //
 // Every change to a pair of players runs under an advisory lock on that pair, so two requests
 // crossing in flight can never leave both "A asked B" and "B asked A" behind.
-import type { Conn, Db, Tx } from './shared.js';
+import { lockRoom, type Conn, type Db, type Tx } from './shared.js';
 import { notify } from './progress.js';
 
 /** Most friends one player can have, and most requests they can have waiting. */
@@ -29,7 +29,18 @@ function between(tenantId: string, a: string, b: string) {
   return { tenantId, OR: [{ requesterUserId: a, addresseeUserId: b }, { requesterUserId: b, addresseeUserId: a }] };
 }
 
-/** Two players who stop being friends give up the floor each had in the other's building (docs/ROOM.md §2a). */
+/**
+ * Take both players' buildings in turn, before a friendship between them is ended. A building being
+ * read gives a floor to a friend it has just found (rooms.ts `neighbors`); with the same turn taken
+ * here first, either that floor is already stored and `leaveBuildings` deletes it, or the friendship
+ * is already gone when the building reads again and no floor is given. Always in one order, so two
+ * of these never wait on each other.
+ */
+async function lockBuildings(tx: Tx, a: string, b: string): Promise<void> {
+  for (const id of a < b ? [a, b] : [b, a]) await lockRoom(tx, id);
+}
+
+/** Two players who stop being friends give up the floor each had in the other's building (docs/ROOM.md §2a). Call `lockBuildings` before the friendship is deleted. */
 async function leaveBuildings(tx: Tx, a: string, b: string): Promise<void> {
   await tx.roomFloor.deleteMany({ where: { OR: [{ userId: a, friendUserId: b }, { userId: b, friendUserId: a }] } });
 }
@@ -164,6 +175,7 @@ export function social(db: Db) {
   async function drop(tenantId: string, userId: string, otherId: string, status: 'pending' | 'accepted'): Promise<boolean> {
     return db.$transaction(async (tx) => {
       await lockPair(tx, userId, otherId);
+      if (status === 'accepted') await lockBuildings(tx, userId, otherId);
       const gone = (await tx.friendship.deleteMany({ where: { ...between(tenantId, userId, otherId), status } })).count > 0;
       if (gone && status === 'accepted') await leaveBuildings(tx, userId, otherId);
       return gone;
@@ -174,6 +186,7 @@ export function social(db: Db) {
   async function block(tenantId: string, userId: string, otherId: string, now: Date): Promise<void> {
     await db.$transaction(async (tx) => {
       await lockPair(tx, userId, otherId);
+      await lockBuildings(tx, userId, otherId);
       await tx.block.createMany({ data: [{ blockerUserId: userId, blockedUserId: otherId }], skipDuplicates: true });
       await tx.friendship.deleteMany({ where: between(tenantId, userId, otherId) });
       await leaveBuildings(tx, userId, otherId);

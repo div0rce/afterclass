@@ -520,6 +520,52 @@ describe('visiting', () => {
     expect(await prisma.roomFloor.count({ where: { OR: [{ userId: bare.id }, { friendUserId: bare.id }] } })).toBe(0);
   });
 
+  it('ends a friendship in turn with both buildings, so a floor given as two players part is not left behind', async () => {
+    for (const p of [ana, ben]) await mine(p);
+    const between = () => prisma.roomFloor.count({ where: { OR: [{ userId: ana.userId, friendUserId: ben.userId }, { userId: ben.userId, friendUserId: ana.userId }] } });
+    const friends = () => prisma.friendship.count({ where: { status: 'accepted', OR: [{ requesterUserId: ana.userId, addresseeUserId: ben.userId }, { requesterUserId: ben.userId, addresseeUserId: ana.userId }] } });
+    const waiting = async (): Promise<number> =>
+      Number((await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)[0]?.n ?? 0);
+    // A building being read holds its owner's turn (`lockRoom` in @quad/db), has found the friend
+    // and is about to give them a floor. The ending has to wait for it and then take the floor away:
+    // before, it went ahead, and the floor written a moment later stayed until the building was next read.
+    const whileGiving = async (owner: Player, friend: Player, end: () => Promise<{ status: number }>): Promise<void> => {
+      await prisma.roomFloor.deleteMany({});
+      let give = (): void => undefined;
+      const told = new Promise<void>((done) => (give = done));
+      let held = (): void => undefined;
+      const holding = new Promise<void>((done) => (held = done));
+      const building = prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`room:${owner.userId}`}))`;
+          held();
+          await told;
+          await tx.roomFloor.create({ data: { userId: owner.userId, friendUserId: friend.userId, floor: 1 } });
+        },
+        { timeout: 20_000, maxWait: 20_000 },
+      );
+      await holding;
+      const ending = end();
+      await expect.poll(waiting, { timeout: 10_000, interval: 25 }).toBeGreaterThan(0);
+      expect(await friends()).toBe(1); // still friends: nothing has been ended ahead of the building
+      give();
+      await building;
+      expect((await ending).status).toBeLessThan(300);
+      expect(await friends()).toBe(0);
+      expect(await between()).toBe(0);
+    };
+    await befriend(world, ana, ben);
+    await whileGiving(ana, ben, () => call(world, ben, 'DELETE', '/api/v1/friends/ana'));
+    // The other player's building, and a block.
+    await befriend(world, ana, ben);
+    await whileGiving(ben, ana, () => call(world, ben, 'DELETE', '/api/v1/friends/ana'));
+    await befriend(world, ben, ana);
+    await whileGiving(ana, ben, () => call(world, ben, 'PUT', '/api/v1/blocks/ana'));
+    // And a building opened after the ending gives nothing back.
+    expect((await mine(ana)).body.own?.neighbors).toEqual([]);
+    expect(await between()).toBe(0);
+  });
+
   it('draws a friend\'s room on its floor of the visitor\'s own building, with the visitor\'s room above it', async () => {
     const dana = await signIn(world, 'dana');
     for (const p of [ana, ben, dana]) await mine(p);
@@ -596,6 +642,41 @@ describe('a friend\'s room in the feed', () => {
     expect(JSON.stringify(cards)).not.toContain('Ben Real');
     // The same stored slot on a reload.
     expect((await rooms(ana)).map((c) => c.id)).toEqual(cards.map((c) => c.id));
+  });
+
+  it('may be a card for any friend with an open door, also one past the last floor of the building', async () => {
+    await mine(ana);
+    // More friends than the building has floors, written straight to the database in the order they arrived.
+    const count = room.FLOORS + 1;
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const handle = `floor_${String(i).padStart(2, '0')}`;
+      const user = await prisma.user.create({ data: { email: `${handle}@rutgers.example`, status: 'active', publicHandle: handle, handleKey: handle } });
+      ids.push(user.id);
+    }
+    await prisma.membership.createMany({ data: ids.map((userId) => ({ tenantId: TENANT_ID, userId, role: 'participant', status: 'active' })) });
+    await prisma.room.createMany({ data: ids.map((userId) => ({ userId, tenantId: TENANT_ID, term: 'S27' })) });
+    for (const [i, userId] of ids.entries()) {
+      await prisma.friendship.create({ data: { tenantId: TENANT_ID, requesterUserId: userId, addresseeUserId: ana.userId, status: 'accepted', updatedAt: new Date(Date.parse(NOW) + i * 1000) } });
+    }
+    // The last to arrive has no floor: the building is full.
+    const last = ids[count - 1] ?? '';
+    const building = (await mine(ana)).body.own?.neighbors ?? [];
+    expect(building).toHaveLength(room.FLOORS);
+    expect(building.map((n) => n.card.handle)).not.toContain(`floor_${count - 1}`);
+    expect(await prisma.roomFloor.count({ where: { userId: ana.userId, friendUserId: last } })).toBe(0);
+    // They are the only one who played today. Their door is still a door: the feed puts them first.
+    await prisma.streak.create({ data: { userId: last, current: 1, best: 1, lastDay: new Date('2027-01-20T00:00:00.000Z') } });
+    const doors = await platformRepo.rooms.doors({ tenantId: TENANT_ID, userId: ana.userId, day: '2027-01-20' });
+    expect(doors).toHaveLength(count);
+    expect(doors.filter((d) => d.lit).map((d) => d.userId)).toEqual([last]);
+    const cards = await rooms(ana);
+    expect(cards.find((c) => c.lit)).toMatchObject({ owner: { handle: `floor_${count - 1}` }, lit: true });
+    // Reading the doors gives nobody a floor.
+    expect(await prisma.roomFloor.count({ where: { userId: ana.userId } })).toBe(room.FLOORS);
+    // A shut door is no door, with or without a floor.
+    await prisma.room.updateMany({ where: { userId: { in: [last, ids[0] ?? ''] } }, data: { entry: 'nobody' } });
+    expect((await platformRepo.rooms.doors({ tenantId: TENANT_ID, userId: ana.userId, day: '2027-01-20' })).map((d) => d.userId).sort()).toEqual(ids.slice(1, count - 1).sort());
   });
 
   it('never puts a friend who is hidden, under 18, suspended or behind a shut door on a card', async () => {

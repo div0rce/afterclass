@@ -205,14 +205,14 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   /**
-   * Friends' rooms the reader may walk into (`repo.rooms.neighbors`, ROOM.md §2a): those who played
-   * today first. A friend the feed never names (§4) is not put on a card. By handle only. Every
+   * Friends' rooms the reader may walk into (`repo.rooms.doors`, ROOM.md §2a): those who played
+   * today first. Every such friend may be on a card, also one past the last floor of the reader's building. A friend the feed never names (§4) is not put on a card. By handle only. Every
    * friend who may be on a card is sent on, so a slot filled earlier today is rebuilt whoever has
    * played since.
    */
   async function doors(tenantId: string, userId: string, day: string): Promise<Source[]> {
-    // The building's floors are in the order friends moved in; the feed wants whoever played today first.
-    const near = (await repo.rooms.neighbors({ tenantId, userId, day })).sort((a, b) => Number(b.lit) - Number(a.lit) || (a.userId < b.userId ? -1 : 1)).slice(0, ROOM_LOOK);
+    // Whoever played today first, whenever they became friends.
+    const near = (await repo.rooms.doors({ tenantId, userId, day })).sort((a, b) => Number(b.lit) - Number(a.lit) || (a.userId < b.userId ? -1 : 1)).slice(0, ROOM_LOOK);
     if (near.length === 0) return [];
     const ids = near.map((n) => n.userId);
     const [hidden, gone, rows] = await Promise.all([repo.feed.hiddenAmong(ids), repo.feed.goneAmong(tenantId, ids), repo.accounts.cards(ids)]);
