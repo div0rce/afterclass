@@ -58,6 +58,7 @@ Postgres is the truth tier; everything fast-but-ephemeral lives in Redis (`§16`
 
 - **Only `@quad/db` performs database I/O** (`ARCH-INV-10`, `BE-INV-9`, `DB-INV-5`).
 - **`apps/api` talks to the DB only through repositories/services** exposed by `@quad/db`: never raw SQL/Prisma in routes, handlers, or jobs.
+- **Every session runs in UTC**: the time columns carry no zone and are read as UTC, so `createPrismaClient` pins the session's `TimeZone`. Without it, a server installed in another zone fills `created_at` with its own local time, and everything that counts recent placements reads the wrong hours. A time the server fills in outside the client (a `psql` session) needs `SET timezone TO 'UTC'` first.
 - **No direct DB writes anywhere else**: not from `apps/web`, not from scripts that bypass repositories. The canvas/event invariants are only enforceable if there is a single, narrow write path.
 - Repositories expose **domain-typed** operations (append event, upsert projection cell, read history, write audit, record idempotency).
 
