@@ -450,7 +450,7 @@ describe('visiting', () => {
     expect((await mine(ana)).body.own?.neighbors).toEqual([]);
     await befriend(world, ana, ben);
     await befriend(world, ana, cara); // cara has not moved in: no window
-    expect((await mine(ana)).body.own?.neighbors).toEqual([{ card: expect.objectContaining({ handle: 'ben' }), lit: false }]);
+    expect((await mine(ana)).body.own?.neighbors).toEqual([{ card: expect.objectContaining({ handle: 'ben' }), floor: 1, lit: false }]);
     await prisma.streak.upsert({ where: { userId: ben.userId }, create: { userId: ben.userId, current: 1, best: 1, lastDay: new Date('2027-01-20T00:00:00.000Z') }, update: { lastDay: new Date('2027-01-20T00:00:00.000Z') } });
     expect((await mine(ana)).body.own?.neighbors).toMatchObject([{ lit: true }]);
     // A friend's room never says who their friends are.
@@ -468,6 +468,93 @@ describe('visiting', () => {
     expect((await mine(ana)).body.own?.neighbors).toHaveLength(1);
     await platformRepo.social.block(TENANT_ID, ben.userId, ana.userId, new Date(NOW));
     expect((await mine(ana)).body.own?.neighbors).toEqual([]);
+  });
+
+  it('keeps each friend on one floor of the building, whoever played, came or went since', async () => {
+    const dana = await signIn(world, 'dana');
+    const eli = await signIn(world, 'eli');
+    for (const p of [ana, ben, cara, dana, eli]) await mine(p);
+    const floors = async (p: Player): Promise<Record<string, number>> => Object.fromEntries(((await mine(p)).body.own?.neighbors ?? []).map((n) => [n.card.handle, n.floor]));
+    await befriend(world, ana, ben);
+    world.clock.now += 60_000;
+    await befriend(world, cara, ana); // who asked whom is not what orders them
+    expect(await floors(ana)).toEqual({ ben: 1, cara: 2 });
+    expect((await mine(ana)).body.own?.neighbors.map((n) => n.card.handle)).toEqual(['ben', 'cara']); // highest first
+    // Playing lights a window. It does not move a room: the old order put whoever played first.
+    world.clock.now += 24 * 3600_000;
+    await prisma.streak.upsert({ where: { userId: cara.userId }, create: { userId: cara.userId, current: 1, best: 1, lastDay: new Date('2027-01-21T00:00:00.000Z') }, update: { lastDay: new Date('2027-01-21T00:00:00.000Z') } });
+    expect((await mine(ana)).body.own?.neighbors).toMatchObject([{ floor: 1, lit: false }, { floor: 2, lit: true }]);
+    // A newcomer takes the next floor down, and two opens at once give them one floor.
+    await befriend(world, ana, dana);
+    await Promise.all(Array.from({ length: 4 }, () => mine(ana)));
+    expect(await floors(ana)).toEqual({ ben: 1, cara: 2, dana: 3 });
+    expect(await prisma.roomFloor.count({ where: { userId: ana.userId } })).toBe(3);
+    // A shut door has no window, and the floor is still theirs when it opens again.
+    await entry(ben, 'nobody');
+    expect(await floors(ana)).toEqual({ cara: 2, dana: 3 });
+    await befriend(world, ana, eli);
+    expect(await floors(ana)).toEqual({ cara: 2, dana: 3, eli: 4 });
+    await entry(ben, 'friends');
+    expect(await floors(ana)).toEqual({ ben: 1, cara: 2, dana: 3, eli: 4 });
+    // A friend who leaves gives the floor up at once, in both buildings. Nobody else moves, and the
+    // next to arrive takes it.
+    expect(await floors(cara)).toEqual({ ana: 1 });
+    const between = (a: Player, b: Player) => prisma.roomFloor.count({ where: { OR: [{ userId: a.userId, friendUserId: b.userId }, { userId: b.userId, friendUserId: a.userId }] } });
+    expect(await between(ana, cara)).toBe(2);
+    expect((await call(world, ana, 'DELETE', '/api/v1/friends/cara')).status).toBeLessThan(300);
+    expect(await between(ana, cara)).toBe(0);
+    expect(await floors(ana)).toEqual({ ben: 1, dana: 3, eli: 4 });
+    await befriend(world, ana, cara);
+    expect(await floors(ana)).toEqual({ ben: 1, cara: 2, dana: 3, eli: 4 });
+    // Each player's building is their own: ben has one friend, on the floor under his.
+    expect(await floors(ben)).toEqual({ ana: 1 });
+    // A block ends it the same way.
+    expect((await call(world, eli, 'PUT', '/api/v1/blocks/ana')).status).toBeLessThan(300);
+    expect(await between(ana, eli)).toBe(0);
+    expect(await floors(ana)).toEqual({ ben: 1, cara: 2, dana: 3 });
+    // The floors go with either account.
+    const bare = await prisma.user.create({ data: { email: 'gone@floors.example', status: 'active', publicHandle: 'gone_f', handleKey: 'gone_f' } });
+    await prisma.roomFloor.create({ data: { userId: ana.userId, friendUserId: bare.id, floor: 9 } });
+    await prisma.roomFloor.create({ data: { userId: bare.id, friendUserId: ana.userId, floor: 1 } });
+    await prisma.user.delete({ where: { id: bare.id } });
+    expect(await prisma.roomFloor.count({ where: { OR: [{ userId: bare.id }, { friendUserId: bare.id }] } })).toBe(0);
+  });
+
+  it('draws a friend\'s room on its floor of the visitor\'s own building, with the visitor\'s room above it', async () => {
+    const dana = await signIn(world, 'dana');
+    for (const p of [ana, ben, dana]) await mine(p);
+    await befriend(world, ben, dana);
+    world.clock.now += 60_000;
+    await befriend(world, ben, ana);
+    await befriend(world, ana, cara); // ana's friend, not ben's, and not moved in
+    await put(ben, 'fur_fern', { surface: 'floor', x: 4, y: 4 });
+    const seen = (await visit(ben, 'ana')).body as room.RoomView;
+    expect(seen.mine).toBe(false);
+    expect(seen.own).toBeUndefined();
+    // Second to arrive in ben's building: the second floor down, however often it is opened.
+    expect(seen.building?.floor).toBe(2);
+    expect(((await visit(ben, 'ana')).body as room.RoomView).building?.floor).toBe(2);
+    expect(seen.building?.me).toMatchObject({ handle: 'ben' });
+    // The building is the visitor's: their friends by floor, never the friends of whoever they visit.
+    expect(seen.building?.neighbors.map((n) => [n.card.handle, n.floor])).toEqual([['dana', 1], ['ana', 2]]);
+    expect(JSON.stringify(seen.building)).not.toContain('cara');
+    // The visitor's own room as it stands, to draw above: what is in it and nothing about how it was got.
+    expect(seen.building?.home?.standing.map((s) => s.itemId).sort()).toEqual([...STARTER.place.map((p) => p.itemId), 'fur_fern'].sort());
+    for (const piece of seen.building?.home?.items ?? []) expect(Object.keys(piece).sort(), piece.id).toEqual(['art', 'h', 'id', 'kind', 'name', 'rarity', 'w']);
+    expect(Object.keys(seen.building?.home ?? {}).sort()).toEqual(['floor', 'items', 'layout', 'standing', 'wallpaper']);
+    // A friend who has not moved in has a building too, with no room of their own to draw above.
+    expect(((await visit(cara, 'ana')).body as room.RoomView).building).toMatchObject({ floor: 1, me: { handle: 'cara' }, home: null });
+    // A room that is not on a floor of the visitor's building is drawn alone: a campus door, their
+    // own room by its address, and a look by staff.
+    await entry(ana, 'campus');
+    expect(((await visit(dana, 'ana')).body as room.RoomView).building).toBeUndefined();
+    expect(((await visit(ana, 'ana')).body as room.RoomView).building).toBeUndefined();
+    expect((await mine(ana)).body.building).toBeUndefined();
+    await entry(ana, 'nobody');
+    await promote(dana, 'moderator');
+    const look = (await visit(dana, 'ana')).body as room.RoomView;
+    expect(look.closed).toBeUndefined();
+    expect(look.building).toBeUndefined();
   });
 
   it('lets staff look in without leaving a visit, and not sign the wall', async () => {

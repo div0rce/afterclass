@@ -3,7 +3,8 @@
 //
 // The server decides everything: who may come in (the owner's setting, friendship and blocks), that a
 // piece is the player's and its spot is free, and what a loan costs. A room is reached by its owner's
-// username and nothing else: it is never tied to a building, and there is no list of who is where.
+// username and nothing else: it is never tied to a real building, and there is no list of who is where.
+// The building a room is drawn in is made up, and is the viewer's own: their friends, a floor each.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts, room as rules, type art } from '@quad/core';
 import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding } from '@quad/db';
@@ -20,9 +21,6 @@ const STAMPS_SHOWN = 120;
 /** A room set up within this many days of joining counts toward the hit bar (LAUNCH: "in their first week"). */
 const SETUP_DAYS = 7;
 const VISITORS_SHOWN = 50;
-/** The most friends' windows the building round a room shows. */
-const NEIGHBORS_SHOWN = 24;
-
 /** How an inventory row came to its owner, in the room's words. */
 export function howOf(source: string, refId: string | null): rules.How {
   if (refId === 'room:starter') return 'starter';
@@ -78,7 +76,7 @@ function keeper(platform: Platform) {
     return drawn ? repo.rooms.keep({ roomId: room.id, userId: room.userId, term: term.label, day, picture: drawn.picture, stamps: drawn.stamps }) : false;
   }
 
-  return { keepIfDue };
+  return { keepIfDue, picture };
 }
 
 /** The timed pass: keep the rooms of every term whose keep day has passed and whose owner has not been by. */
@@ -105,7 +103,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   const move = { preHandler: platform.limit('room-move', 120, 60) };
   const act = { preHandler: platform.limit('room-act', 20, 60) };
   const stamps = { preHandler: platform.limit('room-stamp', 20, 60) };
-  const { keepIfDue } = keeper(platform);
+  const { keepIfDue, picture } = keeper(platform);
 
   const today = (tenantId: string, at: Date): string => contracts.localDay(at, campusZone(tenantId));
 
@@ -161,6 +159,9 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   /** The room as `viewer` sees it. The owner also gets their side of it. */
   async function view(room: RoomRow, viewer: { userId: string; tenantId: string }, party?: NonNullable<rules.RoomView['own']>['party'], lookOnly = false): Promise<rules.RoomView | null> {
     const mine = room.userId === viewer.userId;
+    // The building is the viewer's own in either case: their friends, each on a floor (ROOM §2a).
+    // Staff looking into a room they were not let into see it with no building round it.
+    const inBuilding = !lookOnly && room.tenantId === viewer.tenantId;
     const now = platform.now();
     const zone = campusZone(room.tenantId);
     const [loans, standing, stampRows, hidden] = await Promise.all([
@@ -170,10 +171,13 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     const keptRows = mine ? await repo.rooms.kept(room.userId) : [];
     const week = mine ? await weekRoom(room.tenantId) : null;
     const weekShown = week && (week.userId === room.userId || !hidden.has(week.userId)) ? week : null;
-    const neighborRows = mine ? await repo.rooms.neighbors({ tenantId: room.tenantId, userId: room.userId, day: contracts.localDay(now, zone), limit: NEIGHBORS_SHOWN }) : [];
+    const neighborRows = inBuilding ? await repo.rooms.neighbors({ tenantId: viewer.tenantId, userId: viewer.userId, day: contracts.localDay(now, zone) }) : [];
+    // A room with no floor in the viewer's building (not a friend's, or the building is full) is drawn on its own.
+    const floor = mine ? undefined : neighborRows.find((n) => n.userId === room.userId)?.floor;
+    const home = floor === undefined ? null : await repo.rooms.current(viewer.userId);
     const held = mine ? await repo.rooms.holdings(room.userId) : standing;
     const laid = await repo.rooms.laid(room.userId, [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : [])));
-    const cards = await repo.accounts.cards([room.userId, ...stampRows.map((s) => s.visitorUserId), ...visitorRows.map((v) => v.visitorUserId), ...neighborRows.map((n) => n.userId), ...(weekShown ? [weekShown.userId] : [])]);
+    const cards = await repo.accounts.cards([room.userId, viewer.userId, ...stampRows.map((s) => s.visitorUserId), ...visitorRows.map((v) => v.visitorUserId), ...neighborRows.map((n) => n.userId), ...(weekShown ? [weekShown.userId] : [])]);
     const owner = cards.get(room.userId);
     if (!owner) return null;
     const pattern = (id: string | null, kind: string): art.PatternArt | null => {
@@ -181,6 +185,11 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const drawn = row?.kind === kind ? (row.art as art.ItemArt) : null; // stored art was validated on the way in
       return drawn?.type === 'pattern' ? drawn : null;
     };
+    const neighbors = neighborRows.flatMap((n) => {
+      const card = cards.get(n.userId);
+      return card ? [{ card: toCard(card), floor: n.floor, lit: n.lit }] : [];
+    });
+    const me = cards.get(viewer.userId);
     const layout = layoutOf(loans);
     const open = loans.find((l) => l.paidAt === null);
     const next = open ? null : rules.nextExpansion(layout);
@@ -213,6 +222,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       stamps: shownStamps,
       // A staff look into a room they were not let into carries no `myStamp`: they cannot stamp, so they are not asked to.
       ...(mine || lookOnly ? {} : { myStamp: rules.isStamp(myStamp) ? myStamp : null }),
+      ...(floor !== undefined && me ? { building: { floor, me: toCard(me), home: home ? ((await picture(home.id))?.picture ?? null) : null, neighbors } } : {}),
       ...(mine
         ? {
             own: {
@@ -225,10 +235,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
                 const card = cards.get(v.visitorUserId);
                 return card && !hidden.has(v.visitorUserId) ? [{ card: toCard(card), day: contracts.localDay(v.lastAt, zone) }] : [];
               }),
-              neighbors: neighborRows.flatMap((n) => {
-                const card = cards.get(n.userId);
-                return card ? [{ card: toCard(card), lit: n.lit }] : [];
-              }),
+              neighbors,
               showcase: room.showcase,
               ...(weekShown && cards.get(weekShown.userId) ? { week: { card: toCard(cards.get(weekShown.userId)!), mine: weekShown.userId === room.userId } } : {}),
               kept: keptRows.map((k) => ({ term: k.term, name: contracts.termByLabel(k.term)?.name ?? k.term, day: k.day })),
