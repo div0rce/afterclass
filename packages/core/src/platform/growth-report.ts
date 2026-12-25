@@ -104,7 +104,7 @@ export function growthReport({ rows, counters, withVisits, now }: GrowthReportIn
 
   const sources = [...groupBy(rows, sourceOf)]
     .map(([source, members]) => ({ source, signups: members.length, played: played(members), ...returns(members, today) }))
-    .sort((a, b) => b.signups - a.signups || a.source.localeCompare(b.source));
+    .sort((a, b) => b.signups - a.signups || (a.source < b.source ? -1 : 1));
 
   const referred = rows.filter(invited);
   const organic = rows.filter((r) => !invited(r));

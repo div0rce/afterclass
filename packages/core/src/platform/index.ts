@@ -1279,5 +1279,6 @@ export * from './pairing.js';
 export * from './decisions.js';
 export * from './pulse.js';
 export * from './offers.js';
+export * from './brain.js';
 export * from './bracket.js';
 export * from './sentinel.js';

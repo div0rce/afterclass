@@ -100,13 +100,13 @@ export function playerSpread(kind: MixKind, campus: Counts = NONE, mine: Counts 
 }
 
 /** A standard normal draw (Box-Muller) from a uniform generator. */
-function normal(random: () => number): number {
+export function normal(random: () => number): number {
   const u = Math.max(random(), Number.MIN_VALUE);
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random());
 }
 
 /** A Gamma(shape, 1) draw (Marsaglia and Tsang), for shape > 0. */
-function gamma(shape: number, random: () => number): number {
+export function gamma(shape: number, random: () => number): number {
   if (shape < 1) return gamma(shape + 1, random) * Math.pow(Math.max(random(), Number.MIN_VALUE), 1 / shape);
   const d = shape - 1 / 3;
   const c = 1 / Math.sqrt(9 * d);

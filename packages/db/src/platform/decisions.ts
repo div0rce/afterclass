@@ -13,6 +13,8 @@ export interface NewDecision {
   readonly candidates: unknown;
   /** The policy versions that produced it (docs/SENTINEL.md §2). At least one; the database refuses none or an unknown id. */
   readonly policyVersions: readonly string[];
+  /** What the brain made of the same options (ADR-0035); left out when it was not asked. */
+  readonly thought?: unknown;
   readonly now: Date;
 }
 
@@ -81,6 +83,7 @@ export function decisions(db: Db) {
       data: {
         tenantId: input.tenantId, userId: input.userId, surface: input.surface, policy: input.policy, action: input.action,
         candidates: input.candidates as Prisma.InputJsonValue, policyVersions: [...input.policyVersions], createdAt: input.now,
+        ...(input.thought ? { thought: input.thought as Prisma.InputJsonValue } : {}),
       },
       select: { id: true },
     });

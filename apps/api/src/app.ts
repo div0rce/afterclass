@@ -65,6 +65,7 @@ import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
+import { makeBrainRoutes } from './platform/brain.js';
 import { createMoneyPass, makeMoneyRoutes } from './platform/money.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
@@ -357,6 +358,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
     await app.register(makeMoneyRoutes(platform));
+    await app.register(makeBrainRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame));
     await app.register(makeFeedMixRoutes(platform));
     await app.register(makeFeedNoteRoutes(platform));
