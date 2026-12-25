@@ -304,16 +304,19 @@ function useSkyOver(path: string | null, room: rules.RoomResponse | null): rules
     if (!path) return undefined;
     let timer = 0;
     let gone = false;
+    let asking = false;
     const look = async (): Promise<void> => {
+      asking = true;
       const of = latest.current;
       const res = document.hidden || !of ? null : await api<rules.RoomResponse>('GET', path);
+      asking = false;
       if (gone) return;
       if (of && res?.ok && res.data && res.data.closed === undefined) setSeen({ of, sky: res.data.sky });
       timer = window.setTimeout(() => void look(), LOOK_OUT_MS[1]);
     };
     timer = window.setTimeout(() => void look(), LOOK_OUT_MS[0]);
     const back = (): void => {
-      if (document.hidden) return;
+      if (document.hidden || asking) return; // one on its way sets the next itself
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void look(), 1000);
     };
