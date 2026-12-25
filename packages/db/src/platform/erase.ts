@@ -70,6 +70,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'DuoPair.userB': 'delete',
   'GuildMember.userId': 'special', // departGuild: the crew gets a new owner, or closes if they were alone
   'MarketListing.sellerId': 'special', // open listings are taken down; sales stay
+  'MoneyEvent.userId': 'special', // retain payment totals without the account link
   'Membership.userId': 'special', // status becomes `deleted`: off every board, count and mailing
   'Ambassador.userId': 'special', // the reason they wrote is blanked; the term's record stays
   // ---- Records other players or the books depend on: kept, with no name ------------------------------
@@ -127,6 +128,7 @@ type Deleter = { deleteMany(args: { where: Record<string, string> }): Promise<{ 
 
 /** Delete everything that was only theirs (the `delete` entries of the plan), in the plan's order. */
 async function scrub(tx: Tx, userId: string): Promise<void> {
+  await tx.moneyEvent.updateMany({ where: { userId }, data: { userId: null } });
   for (const [column, how] of Object.entries(ERASE_PLAN)) {
     if (how !== 'delete') continue;
     const [model, field] = column.split('.') as [string, string];

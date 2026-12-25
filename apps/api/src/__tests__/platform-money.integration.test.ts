@@ -75,6 +75,17 @@ afterAll(async () => {
 });
 
 describe('posting', () => {
+  it('removes the payer on deletion and keeps later refunds anonymous', async () => {
+    const bought = await purchase(ana.userId);
+    await pass();
+    expect((await events())[0]?.userId).toBe(ana.userId);
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    await prisma.cataloguePurchase.update({ where: { id: bought.id }, data: { status: 'revoked', revokedAt: at(HOUR), revokeReason: 'refund' } });
+    later(2 * HOUR);
+    await pass();
+    expect((await events()).map((row) => [row.amountCents, row.userId])).toEqual([[499, null], [-499, null]]);
+  });
+
   it('posts one event for each payment on record and nothing for what was not paid', async () => {
     const bought = await purchase(ana.userId);
     await purchase(ana.userId, { paidAt: null }); // still at checkout
