@@ -40,7 +40,7 @@ function Perks({ data }: { readonly data: Page }): ReactElement {
       ) : null}
       <li>
         <Sprite name="crown" size={18} />
-        <span>A Plus badge on your profile while you subscribe</span>
+        <span>A Plus badge, colors and card styles for your profile while you subscribe</span>
       </li>
       <li>
         <Sprite name="eye" size={18} />

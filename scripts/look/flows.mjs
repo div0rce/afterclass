@@ -6,6 +6,7 @@
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
 import { HOW_TOS } from '../how-tos.mjs';
+import { PEOPLE } from './seed.mjs';
 
 export const FLOWS = [
   {
@@ -52,7 +53,9 @@ export const FLOWS = [
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {
-      await page.getByRole('button', { name: title }).click({ timeout: 8000 });
+      const key = page.getByRole('button', { name: title });
+      if ((await key.count()) === 0) return; // a commit from before there was a how-to
+      await key.click({ timeout: 8000 });
       const cards = page.locator('dialog.ht[open] .fd-card');
       await cards.first().waitFor({ timeout: 8000 });
       for (let i = 0; i < (await cards.count()); i += 1) {
@@ -63,4 +66,21 @@ export const FLOWS = [
       }
     },
   })),
+  {
+    // The Style tray on your own profile, and each cut of the card tried on (docs/PROFILES.md §5b).
+    path: `/u/${PEOPLE.active}`,
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const style = page.getByRole('button', { name: 'Style' });
+      if ((await style.count()) === 0) return; // a commit from before there was a tray
+      await style.click();
+      await shoot('style tray');
+      await page.getByRole('radio', { name: 'Ember' }).click();
+      for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
+        await page.getByRole('radio', { name: cut }).click();
+        await settle(page);
+        await shoot(cut);
+      }
+    },
+  },
 ];

@@ -61,6 +61,8 @@ export interface UpdateAccountCommand {
   readonly adult?: boolean;
   /** An Instagram handle to show, or null for none. Refused unless the account said 18 or older. */
   readonly instagram?: string | null;
+  /** The profile page's color and cut (profile-look.ts). Putting one on is refused without Afterclass+. */
+  readonly look?: import('./profile-look.js').ProfileLookPatch;
   readonly handle?: string;
   readonly displayName?: string;
   readonly bio?: string;
@@ -297,6 +299,8 @@ export interface PlayerProfile {
    * show one and said they are 18 or older. Every reader of a profile is a signed-in campus account.
    */
   readonly instagram?: string;
+  /** The color and cut the owner picked for this page, while they subscribe to Afterclass+ (profile-look.ts). */
+  readonly look?: import('./profile-look.js').ProfileLook;
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------
@@ -1260,6 +1264,7 @@ export interface StaffActivityResponse {
 
 export * from './details.js';
 export * from './handles.js';
+export * from './profile-look.js';
 import type { AccountDetails } from './details.js';
 export * from './bar.js';
 export * from './growth.js';

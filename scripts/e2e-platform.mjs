@@ -451,6 +451,44 @@ try {
   check('the profile shows no email and no phone', !profile.includes('@rutgers.edu') && !/555|\(201\)|\d{3}[\s.-]\d{4}/.test(profile));
   await shots(page, 'profile');
 
+  // ---- The look of the page: anyone tries one, a subscriber keeps it, the server decides -----------------
+  const crest = page.locator('.pf-crest');
+  const paint = () => page.evaluate(() => getComputedStyle(document.querySelector('.pf-num')).getPropertyValue('--room').trim());
+  const plain = await paint();
+  await page.getByRole('button', { name: 'Style' }).click();
+  await page.getByRole('radio', { name: 'Ember' }).click();
+  await page.getByRole('radio', { name: 'Marquee' }).click();
+  check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === '#ff7a1a' && plain !== '#ff7a1a', `${plain} then ${await paint()}`);
+  check('without Afterclass+ the tray leads there and has no Save', (await page.locator('.pf-tray a[href="/plus"]').count()) === 1 && (await page.getByRole('button', { name: 'Save' }).count()) === 0);
+  const small = await page.locator('.pf-tray button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
+  check('every color and cut is a thumb wide and tall', small === 0, `${small} too small`);
+  await page.keyboard.press('ArrowLeft');
+  check('the arrow keys move the pick', (await crest.getAttribute('data-card')) === 'photo');
+  await shots(page, 'profile-style');
+  const refused = await page.evaluate(async () => (await fetch('/api/v1/account', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"look":{"color":"ember"}}' })).status);
+  check('the server refuses a look without Afterclass+', refused === 403, String(refused));
+  await sql("INSERT INTO plus_subscriptions(id, user_id, customer_id, status, current_period_start, current_period_end) SELECT $1, id, $2, 'active', now() - interval '1 day', now() + interval '20 days' FROM \"User\" WHERE \"publicHandle\" = $3", [`sub_look_${run}`, `cus_look_${run}`, me]);
+  for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
+    await go(page, `${WEB}/u/${me}`);
+    await page.getByRole('button', { name: 'Style' }).click();
+    await page.getByRole('radio', { name: 'Ember' }).click();
+    await page.getByRole('radio', { name: cut }).click();
+    // A slow save: the choices rest until it lands, so no pick is made and lost.
+    await page.route('**/api/v1/account', async (route) => { await sleep(300); await route.continue(); }, { times: 1 });
+    await page.getByRole('button', { name: 'Save' }).click();
+    if (cut === 'Ticket stub') check('the choices rest while a save is on its way', await page.getByRole('radio', { name: 'Grape' }).isDisabled());
+    await page.locator('.pf-tray').waitFor({ state: 'detached' });
+    await go(page, `${WEB}/u/${me}`);
+    const kept = { Marquee: 'marquee', 'Ticket stub': 'ticket', 'Photo corners': 'photo' }[cut];
+    check(`a subscriber's ${cut.toLowerCase()} is still there after a reload`, (await crest.getAttribute('data-card')) === kept && (await paint()) === '#ff7a1a');
+    const face = await page.evaluate(() => { const b = document.querySelector('.pf-crest .ac-avatar').getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + 8); return Boolean(top?.closest('.ac-avatar')); });
+    check(`the ${cut.toLowerCase()} leaves the face in front`, face);
+    await shots(page, `profile-${kept}`);
+  }
+  await sql('DELETE FROM plus_subscriptions WHERE id = $1', [`sub_look_${run}`]);
+  await go(page, `${WEB}/u/${me}`);
+  check('the look comes off when the subscription ends', (await crest.getAttribute('data-card')) === null && (await paint()) === plain);
+
   // ---- The staff account ----------------------------------------------------------------------------------
   const boss = `st${run}`;
   const bossId = await signInQuietly(staffContext, boss);
