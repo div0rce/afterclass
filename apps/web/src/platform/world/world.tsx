@@ -253,9 +253,11 @@ export interface WorldProps {
 export function World({ look, depth, under, homes, sky, seen }: WorldProps): ReactElement {
   const lived = [...homes].sort((a, b) => a - b).join();
   const { season, light, weather = 'clear', white = false } = sky;
+  // Every answer from the server carries the hall again. The same hall is the same drawing: it is told by what it says.
+  const plan = useMemo(() => JSON.stringify(look), [look]);
   const scene = useMemo<Scene>(
-    () => ({ look, depth, under, homes: new Set(lived ? lived.split(',').map(Number) : []), season, light, weather, white }),
-    [look, depth, under, lived, season, light, weather, white],
+    () => ({ look: JSON.parse(plan) as typeof look, depth, under, homes: new Set(lived ? lived.split(',').map(Number) : []), season, light, weather, white }),
+    [plan, depth, under, lived, season, light, weather, white],
   );
   // The squares change when the view crosses into new ones, not with every finger movement.
   const reach = seen ? [Math.floor((seen.x0 - 40) / SQUARE), Math.floor((seen.y0 - 40) / SQUARE), Math.ceil((seen.x1 + 40) / SQUARE), Math.ceil((seen.y1 + 40) / SQUARE)].join() : '';

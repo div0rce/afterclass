@@ -924,6 +924,41 @@ try {
   await shots(page, 'room-hall-whole');
   await whole.click();
   check('and goes back in on a second tap', Math.abs((await until(wide, (w) => Math.abs(w - near) < 2)) - near) < 2);
+  // The sky goes on over an open room, and the building is drawn once: an answer with the same hall in it redraws nothing.
+  {
+    const evening = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    const open = await evening.newPage();
+    let sky = { light: 'day', weather: 'clear' };
+    await open.route('**/api/v1/room', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      const answer = await res.json();
+      return route.fulfill({ response: res, json: { ...answer, sky: { ...answer.sky, ...sky } } });
+    });
+    await open.clock.install();
+    await open.goto(`${WEB}/room`);
+    const drawn = async () => {
+      for (let n = 0; n < 200 && (await open.locator('.hs-ground[data-drawn]').count()) === 0; n += 1) await open.clock.runFor(100);
+      return open.locator('.hs-ground[data-drawn]').count();
+    };
+    await open.locator('.rm-view').waitFor();
+    await drawn();
+    await open.locator('.hs-sheet').evaluate((el) => { el.dataset.first = ''; });
+    // Any change made in the room has the whole answer sent again, the hall with it.
+    const again = open.waitForResponse((res) => res.url().endsWith('/api/v1/room') && res.request().method() === 'GET');
+    await dock(open, 'Door').click();
+    await open.getByRole('button', { name: 'Friends', exact: true }).click();
+    await again;
+    await open.clock.runFor(1000);
+    check('the same hall answered again is not drawn again', (await drawn()) === 1 && (await open.locator('.hs-sheet[data-first]').count()) === 1);
+    sky = { light: 'night', weather: 'rain' };
+    const later = open.waitForResponse((res) => res.url().endsWith('/api/v1/room') && res.request().method() === 'GET');
+    await open.clock.runFor(21_000);
+    await later;
+    await open.clock.runFor(500);
+    check('night falls and rain starts over a room that stays open', (await open.locator('.rm-view').getAttribute('data-light')) === 'night' && (await open.locator('.hs-falling[data-kind="rain"]').count()) === 1, String(await open.locator('.rm-view').getAttribute('data-light')));
+    await evening.close();
+  }
   // Only a friend of a player who said they are 18 or over is told the hall; to anyone else it is as if none were picked.
   const toldTo = (await room()).own.hallSeenBy;
   const seenByFriend = (await json(staffContext, `/api/v1/rooms/${me}`)).hall?.id ?? null;
