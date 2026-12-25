@@ -1,0 +1,2 @@
+# The privacy page says a waiting text keeps the account ids of the people it is about, so a deleted player can be taken out of it (review of #226)
+/privacy

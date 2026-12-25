@@ -85,23 +85,35 @@ export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions
       if (confirm === '' || confirm !== row.handle.toLowerCase()) {
         return fail(reply, request, 422, 'VALIDATION_ERROR', 'Type your username to delete your account.');
       }
-      // A checkout left open in another tab could be paid after the account is gone: each is closed first.
-      try {
-        await endCheckouts(platform, await platform.repo.erasure.openCheckouts(account.userId));
-      } catch (err) {
-        platform.warn('account: could not close an open checkout before deleting; nothing was deleted', err);
-        return fail(reply, request, 503, 'INTERNAL', 'A checkout of yours is still open with Stripe, so nothing was deleted. Try again in a minute.');
-      }
-      // Every subscription that could still charge, not only the newest: two paid checkouts make two.
-      try {
-        for (const id of await platform.repo.plus.billable(account.userId)) await cancelPlusNow(platform, id);
-      } catch (err) {
-        platform.warn('account: could not cancel Afterclass+ before deleting; nothing was deleted', err);
-        return fail(reply, request, 503, 'INTERNAL', 'Afterclass+ could not be cancelled just now, so nothing was deleted. Try again in a minute.');
-      }
-      // Sessions first: from here no other request of theirs can write into what is being deleted.
+      // A checkout left open in another tab could be paid after the account is gone, so each is closed
+      // first, and every subscription that could still charge is ended (two paid checkouts make two).
+      const closed: string[] = [];
+      const endBilling = async (): Promise<string | null> => {
+        try {
+          const open = await platform.repo.erasure.openCheckouts(account.userId);
+          await endCheckouts(platform, open.filter((id) => !closed.includes(id)));
+          closed.push(...open);
+        } catch (err) {
+          platform.warn('account: could not close an open checkout before deleting; nothing was deleted', err);
+          return 'A checkout of yours is still open with Stripe, so nothing was deleted. Try again in a minute.';
+        }
+        try {
+          for (const id of await platform.repo.plus.billable(account.userId)) await cancelPlusNow(platform, id);
+        } catch (err) {
+          platform.warn('account: could not cancel Afterclass+ before deleting; nothing was deleted', err);
+          return 'Afterclass+ could not be cancelled just now, so nothing was deleted. Try again in a minute.';
+        }
+        return null;
+      };
+      let refused = await endBilling();
+      if (refused) return fail(reply, request, 503, 'INTERNAL', refused);
+      // Sessions first: from here no new request of theirs can write into what is being deleted. One
+      // already under way may still record a checkout; the deletion then stops, and it is closed too.
       await sessions.endAll(account.userId);
-      await platform.repo.erasure.erase(account.userId, platform.now());
+      while ((await platform.repo.erasure.erase(account.userId, platform.now(), closed)) === 'checkout_open') {
+        refused = await endBilling();
+        if (refused) return fail(reply, request, 503, 'INTERNAL', refused);
+      }
       sessions.clearCookies(reply, request);
       request.log.info({ userId: account.userId }, 'account deleted');
       noStore(reply);

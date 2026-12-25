@@ -57,7 +57,7 @@ export interface TextRequest {
   /** 0 (the default) to 9. When the budget or a tick is tight, higher goes first. */
   readonly significance?: number;
   /** Requests with the same key that arrive while one is waiting share that one text; `name` fills `{who}`. */
-  readonly batch?: { readonly key: string; readonly name: string };
+  readonly batch?: { readonly key: string; readonly name: string; readonly id: string };
 }
 
 export type SendCodeResult =
@@ -354,13 +354,13 @@ export function createTexts(deps: TextsDeps) {
    * A friend request or guild invite just reached `toUserId` in the app. If they have been away two
    * hours, ask for a text as well. Requests with the same words share one text while it waits.
    */
-  async function social(toUserId: string, draft: TextDraft, from: string): Promise<void> {
+  async function social(toUserId: string, draft: TextDraft, from: { readonly id: string; readonly handle: string }): Promise<void> {
     if (!channel) return;
     try {
       const now = deps.now();
       const seenAt = await repo.texts.lastSeen(toUserId);
       if (seenAt && now.getTime() - seenAt.getTime() < AWAY_MS) return;
-      await request({ userId: toUserId, ...draft, dedupeKey: `${draft.kind}:${from}:${now.toISOString().slice(0, 10)}`, batch: { key: draft.body, name: from } });
+      await request({ userId: toUserId, ...draft, dedupeKey: `${draft.kind}:${from.handle}:${now.toISOString().slice(0, 10)}`, batch: { key: draft.body, name: from.handle, id: from.id } });
     } catch (err) {
       deps.warn('texts: a social text could not be requested', err);
     }
