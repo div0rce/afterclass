@@ -16,7 +16,7 @@ Code:
 
 A player has one room per term, named by the term (`S27`, shown as "Spring 2027"). The current room is the newest. It is made the first time its owner opens `/room`, with the starter set standing (§4). Rooms of past terms stay stored; showing them is later work (§10).
 
-A room is not a place. It has no real floor, number or address. A player may say which hall they live in, and then the building round the room is drawn as that hall (§2b); nobody has to, and nothing closer than the hall is ever asked for or stored. Which floor a room is on is made up and is the viewer's own (§2a): a friend's room has a floor in your drawing and another in everyone else's, and neither is a fact about them. There is no map of rooms, no list of who lives in a hall and no list of who is in a room now. ADR-0035 says why a hall may be known and who may know it; the rest of this rule does not bend.
+A room is not a place. It has no real floor, number or address. A player may say which hall they live in, and then the building round the room is drawn as that hall (§2b); nobody has to, and nothing closer than the hall is ever asked for or stored. Which floor a room is on is made up and is the viewer's own (§2a): a friend's room has a floor in your drawing and another in everyone else's, and neither is a fact about them. There is no map of rooms, no list of who lives in a hall and no list of who is in a room now. ADR-0037 says why a hall may be known and who may know it; the rest of this rule does not bend.
 
 ## 2. The drawing
 

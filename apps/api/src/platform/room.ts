@@ -5,7 +5,7 @@
 // piece is the player's and its spot is free, and what a loan costs. A room is reached by its owner's
 // username and nothing else, and there is no list of who is where. The building a room is drawn in looks
 // like the hall its owner said they live in, when they said so and the viewer may know (ROOM §2b,
-// ADR-0035); which floor a friend has in it is made up, and is the viewer's own: their friends, a floor each.
+// ADR-0037); which floor a friend has in it is made up, and is the viewer's own: their friends, a floor each.
 import type { FastifyPluginAsync } from 'fastify';
 import { art, hall as halls, platform as contracts, room as rules } from '@quad/core';
 import { hallOf, hallsOf } from '@quad/config/halls';

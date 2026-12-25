@@ -1,4 +1,4 @@
-# ADR-0035: The Hall a Player Lives In
+# ADR-0037: The Hall a Player Lives In
 
 - **Status:** **Accepted** · **Date:** 2026-12 · **Deciders:** Product owner · **Linked docs:** `ROOM.md` §1, §2a, §2b, `PRIVACY.md`, `PROFILES.md`, `DEPLOYMENT.md`, ADR-0015
 
@@ -48,4 +48,4 @@ Where a student lives is the most sensitive fact this product could hold: with a
 
 ## Document Control
 
-- **Path:** `docs/adr/0035-the-hall-a-player-lives-in.md` · **Acceptance:** ☑ chosen, optional and removable ☑ hall and nothing closer ☑ friends of an adult only, integration-tested against every other viewer ☑ omission not visible ☑ deleted with the account ☑ no marks in the art, tested ☑ additive migration ☑ privacy policy and page.
+- **Path:** `docs/adr/0037-the-hall-a-player-lives-in.md` · **Acceptance:** ☑ chosen, optional and removable ☑ hall and nothing closer ☑ friends of an adult only, integration-tested against every other viewer ☑ omission not visible ☑ deleted with the account ☑ no marks in the art, tested ☑ additive migration ☑ privacy policy and page.

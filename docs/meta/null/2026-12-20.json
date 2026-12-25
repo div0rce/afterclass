@@ -1552,7 +1552,7 @@
       "id": "room",
       "kind": "feature",
       "decision": "test",
-      "because": "The spring plan's third surface (M27): the thing a player keeps. Every other feature gives items, and until now an item had nowhere to stand; the room gives drops, the shop and the calendar a place to show. It costs five small tables and one branch in the ledger (a loan is paid from play). The first weeks read room/placed and room/visited against the hit bar on Feb 15. The building is drawn as the hall a player says they live in, under the campus's real sky (ADR-0035): the same routes, one column, and a public weather station read by the server.",
+      "because": "The spring plan's third surface (M27): the thing a player keeps. Every other feature gives items, and until now an item had nowhere to stand; the room gives drops, the shop and the calendar a place to show. It costs five small tables and one branch in the ledger (a loan is paid from play). The first weeks read room/placed and room/visited against the hit bar on Feb 15. The building is drawn as the hall a player says they live in, under the campus's real sky (ADR-0037): the same routes, one column, and a public weather station read by the server.",
       "evidence": [
         {
           "file": "docs/ROOM.md",

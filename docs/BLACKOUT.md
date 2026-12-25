@@ -25,7 +25,7 @@ It is an event, not a game: it has no board, no score of a player's own, and it 
 
 1. A player picks a part of campus once for the week, before or during it. **A pick cannot be changed.**
 2. Until they pick, they count for one given to them by their account's id, spread evenly.
-3. **It is a campus they choose, never where they live.** The hall a player set for their room (ADR-0035) is private, is not read here, and must not be: a lit window would say where somebody sleeps.
+3. **It is a campus they choose, never where they live.** The hall a player set for their room (ADR-0037) is private, is not read here, and must not be: a lit window would say where somebody sleeps.
 
 ## 4. Who wins
 
