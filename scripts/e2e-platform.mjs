@@ -244,7 +244,8 @@ try {
       await page.locator('.ch-option', { hasText: /^Two buns$/ }).click();
       await shots(page, 'start-look-hair');
       await page.getByRole('button', { name: 'Save' }).click();
-      const saved = await until(() => json(playerContext, '/api/v1/account'), (a) => a.characterMade === true);
+      // The answer reads "made" and the look apart, so one asked for mid-save can say made and still show the old look.
+      const saved = await until(() => json(playerContext, '/api/v1/account'), (a) => a.characterMade === true && a.card.look !== was);
       check('the character made in first run is saved', saved.characterMade === true && saved.card.look !== was, JSON.stringify(saved.card.look));
     } else if (heading === 'Bring friends?') {
       await shots(page, 'start-last');
