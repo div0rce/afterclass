@@ -95,7 +95,7 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`; a character's picture comes from `Figure.swift` alone (§1b), the streak card's sums from `Streak.swift` and `Fire.swift`, the site's drawings from `Sketch.swift` (§1c) and the mural from `MuralArt.swift` and `Mural.swift` (§1d). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,MuralArt,Mural,Fire,Streak,Sketch}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,MuralArt,Mural,Fire,Streak,Sketch,Lineup}.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
 **Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 
