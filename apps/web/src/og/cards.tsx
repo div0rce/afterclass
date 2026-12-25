@@ -11,7 +11,7 @@ import { rejectName } from '@quad/config';
 import { RIVAL_CELLS, WORDMARK_CELLS } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
-import { identicon } from '@/platform/pixels';
+import { identicon } from './mark';
 import { BracketTree, blankField } from '@/platform/bracket-art';
 import { heartHalves } from '@/platform/valentine-art';
 import { ROOMS } from '@/platform/rooms';
@@ -433,7 +433,7 @@ export function cardHandle(raw: string): string {
   return /^[A-Za-z0-9_.-]{1,32}$/.test(raw) && rejectName(raw) === null ? raw.slice(0, 24) : '';
 }
 
-/** A player's mark (the 5x5 face every username has) at `cell` px a pixel, on its ink tile. */
+/** A player's mark (the 5x5 pattern every username makes) at `cell` px a pixel, on its ink tile. */
 function Mark({ handle, cell, turn = -3 }: { readonly handle: string; readonly cell: number; readonly turn?: number }) {
   const mark = identicon(handle);
   const color = mark.palette[0] ?? PAPER;

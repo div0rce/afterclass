@@ -98,6 +98,21 @@ describe('looking for a guild', () => {
 });
 
 describe('guild recruiting', () => {
+  it('never offers an account under the name it was created with, even one that finished first run that way', async () => {
+    await found(ana, 'Night Owls', 'OWL');
+    // An older account: through first run and looking for a guild before names were asked for.
+    const old = await signIn(world, 'old', { unnamed: true });
+    await prisma.user.update({ where: { id: old.userId }, data: { onboardedAt: new Date('2026-11-01T00:00:00Z') } });
+    await prisma.guildSeeker.create({ data: { userId: old.userId, tenantId: TENANT_ID, createdAt: new Date('2026-11-02T00:00:00Z') } });
+    // A picked name that only starts like one is a name: offered like anyone.
+    expect((await call(world, ben, 'PATCH', '/api/v1/account', { handle: 'user_friendly' })).status).toBe(200);
+    await look(ben, true);
+    expect(await handles(ana, 'night-owls')).toEqual(['user_friendly']);
+    // A page full of older nameless flags is read past, not shown as nobody looking.
+    const { id } = await prisma.guild.findFirstOrThrow({ where: { slug: 'night-owls' }, select: { id: true } });
+    expect(await platformRepo.pairing.seekers(TENANT_ID, id, [ana.userId], 1)).toEqual([ben.userId]);
+  });
+
   it('shows an officer the players looking, best schedule match first, and lets them invite a stranger who is looking', async () => {
     await found(ana, 'Night Owls', 'OWL');
     await played(ana, ['2026-12-05', '2026-12-06', '2026-12-07']);

@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLATFORM_PATHS, chalkLanding, gameOfHost, parseInvite, routePage, schemeFor, siteOrigins } from './routes';
 import { listTenants } from '@quad/config';
@@ -16,6 +17,12 @@ describe('routePage on the platform root', () => {
     for (const path of ['/', '/signin', '/signin/confirm', '/shop', '/u/mira', '/guilds/owls', '/scores', '/settings', '/schools', '/schools/princeton', '/admin/schools', '/you', '/terms', '/privacy']) {
       expect(route('afterclass.lol', path)).toEqual({ kind: 'next' });
     }
+  });
+
+  it('serves every page the platform has: one left off the list opens the homepage instead', () => {
+    const rooms = readdirSync(new URL('../app/(platform)', import.meta.url), { withFileTypes: true }).filter((e) => e.isDirectory() && !/^[([_]/.test(e.name)).map((e) => `/${e.name}`);
+    expect(rooms).toContain('/character');
+    for (const room of rooms) expect(route('afterclass.lol', room), room).toEqual({ kind: 'next' });
   });
 
   it('sends a game page to the game', () => {

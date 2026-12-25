@@ -7,7 +7,8 @@
 import { promoPushesAllowed } from '@quad/config';
 import { loadGames, type GameDefinition } from '@quad/config/games';
 import type { Platform } from './platform.js';
-import { email, send } from './rivals.js';
+import type { MailMessage } from '../auth/mail.js';
+import { email, send, type Site } from './rivals.js';
 import { weeklyRelease } from './texts/messages.js';
 
 /** Alerts go out only this soon after a release; a pass that comes later (or a late opt-in) sends nothing stale. */
@@ -29,6 +30,19 @@ export function freshReleases(games: readonly GameDefinition[], now: number): Re
   });
 }
 
+/** "A new game is out", to one player who asked to hear. */
+export function releaseEmail(site: Site, secret: string, to: { readonly userId: string; readonly email: string }, game: Pick<GameDefinition, 'name' | 'tagline'>): MailMessage {
+  const subject = `${game.name} is out on Afterclass`;
+  return email(site, secret, to, 'release', {
+    subject,
+    preheader: game.tagline,
+    heading: subject,
+    lead: [`${game.name}: ${game.tagline}`],
+    reason: 'You got this because you asked to hear when a new game comes out. One email per game.',
+    button: { label: `Play ${game.name}`, href: site.siteUrl },
+  });
+}
+
 /** The timed pass. `games` is read fresh each pass, so a games-file change needs no restart. */
 export async function runReleaseAlerts(platform: Platform, games: readonly GameDefinition[] = loadGames()): Promise<void> {
   const { repo } = platform;
@@ -44,15 +58,7 @@ export async function runReleaseAlerts(platform: Platform, games: readonly GameD
       });
       // The inbox line is in; mail only with a signed unsubscribe link. No secret, no email.
       if (!claimed || !secret) continue;
-      const subject = `${game.name} is out on Afterclass`;
-      await send(platform, email(platform, secret, r, 'release', {
-        subject,
-        preheader: game.tagline,
-        heading: subject,
-        lead: [`${game.name}: ${game.tagline}`],
-        reason: 'You got this because you asked to hear when a new game comes out. One email per game.',
-        button: { label: `Play ${game.name}`, href: platform.siteUrl },
-      }), () => repo.releases.emailed(game.id, r.userId, platform.now()));
+      await send(platform, releaseEmail(platform, secret, r, game), () => repo.releases.emailed(game.id, r.userId, platform.now()));
     }
     // Texts go to the players who turned on the "Weekly release" text switch, a separate opt-in. The
     // text service keys each one by `dedupeKey`, so this too sends once however many passes run.

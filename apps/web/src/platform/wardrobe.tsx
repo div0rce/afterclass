@@ -22,7 +22,6 @@ export const KIND_LABEL: Readonly<Record<art.ItemKind, string>> = {
 
 /** The kinds in the order shelves and the locker show them, named in the plural. */
 export const KINDS: ReadonlyArray<{ readonly value: art.ItemKind; readonly label: string }> = [
-  { value: 'avatar', label: 'Avatars' },
   { value: 'frame', label: 'Frames' },
   { value: 'banner', label: 'Banners' },
   { value: 'title', label: 'Titles' },
@@ -59,14 +58,13 @@ export function wearing(
   banner: art.ItemArt | undefined,
   item: Wearable,
 ): { readonly card: platform.PlayerCard; readonly banner: art.ItemArt | undefined } {
-  if (item.kind === 'avatar') return { card: { ...card, avatar: item.art }, banner };
   if (item.kind === 'frame') return { card: { ...card, frame: item.art }, banner };
   if (item.kind === 'title' && item.art.type === 'title') return { card: { ...card, title: item.art.text }, banner };
   if (item.kind === 'banner') return { card, banner: item.art };
   return { card, banner };
 }
 
-/** A player card at full size: banner, avatar in its frame, name, title and guild tag. */
+/** A player card at full size: banner, their face in its frame, name, title and guild tag. */
 export function BigCard({ card, banner, caption }: { readonly card: platform.PlayerCard; readonly banner?: art.ItemArt | undefined; readonly caption?: string }): ReactElement {
   return (
     <figure className="wr-card">

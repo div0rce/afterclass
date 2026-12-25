@@ -8,7 +8,7 @@
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Avatar, Sprite } from './pixels';
+import { Avatar, Sprite, type SpriteName } from './pixels';
 import { Motion, useGoing } from './motion';
 import { PlayerProvider, usePlayer, type Player } from './player';
 import { AVATAR_YOU, ROOMS, TABS, arcadeHolds, roomOfPath, type RoomKey } from './rooms';
@@ -18,7 +18,7 @@ import { SignInLink, Tickets, roomStyle } from './ui';
 import { parentOf, wayBack, type Trail } from './ways-back';
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
-const FOCUSED = ['/signin', '/start'];
+const FOCUSED = ['/signin', '/start', '/character'];
 // The feed is one card to a screen and scrolls inside itself: nothing sits below it, so the page
 // itself has nowhere to scroll to.
 const REEL = ['/feed'];
@@ -78,31 +78,38 @@ export function BarEnd(): ReactElement | null {
 }
 
 /**
+ * Leaves the screen the way the back key does: a step back to the screen the player came from when that
+ * was inside Afterclass, and otherwise to the one this screen hangs from. False when there is neither.
+ */
+export function useStepBack(): () => boolean {
+  const pathname = usePathname();
+  const router = useRouter();
+  return () => {
+    const way = wayBack(pathname, window.location.search, (window as { navigation?: Trail }).navigation);
+    if (way?.step === 'back') router.back();
+    else if (way) router.replace(way.href);
+    return way !== null;
+  };
+}
+
+/**
  * The way back: one round key where the name stands, on every screen that is not a tab or You. It is a
  * real link to the screen this one hangs from, so it works before the page wakes up and never leads
  * nowhere; pressed, it steps back to the screen the player came from when that was inside Afterclass.
  */
-export function BackKey(): ReactElement | null {
-  const pathname = usePathname();
-  const router = useRouter();
-  const parent = parentOf(pathname);
+export function BackKey({ className = 'ac-back', icon = 'undo' }: { readonly className?: string; readonly icon?: SpriteName }): ReactElement | null {
+  const parent = parentOf(usePathname());
+  const stepBack = useStepBack();
   if (parent === null) return null;
   const go = (event: MouseEvent<HTMLAnchorElement>): void => {
     // A new tab or window is the player's call: the link is the answer.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const way = wayBack(pathname, window.location.search, (window as { navigation?: Trail }).navigation);
-    if (way?.step === 'back') {
-      event.preventDefault();
-      router.back();
-    } else if (way && way.href !== parent) {
-      event.preventDefault();
-      router.replace(way.href);
-    }
+    if (stepBack()) event.preventDefault();
   };
   // `replace`: going up takes this screen's place, so the next press goes on up instead of back down here.
   return (
-    <Link className="ac-back" href={parent} replace aria-label="Back" onClick={go}>
-      <Sprite name="undo" size={20} />
+    <Link className={className} href={parent} replace aria-label="Back" onClick={go}>
+      <Sprite name={icon} size={20} />
     </Link>
   );
 }

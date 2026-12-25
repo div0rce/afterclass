@@ -1,7 +1,6 @@
 // apps/api — first run and tutorials: things a player does once and is paid for once.
 //
-//   GET  /api/v1/account/onboarding            what first run offers: its reward, the starter avatars
-//   POST /api/v1/account/onboarding/avatar     start with one of the free avatars
+//   GET  /api/v1/account/onboarding            what first run offers: its reward and the graduation years
 //   POST /api/v1/account/onboarding/complete   finished: mark it, pay once, say where to go (needs a verified phone where texts
 //                                              work, and a graduation year and an age answer, saved through PATCH /api/v1/account)
 //   GET  /api/v1/tutorials/:gameId             the game's current tutorial, and whether it is done
@@ -10,7 +9,7 @@
 // "Once" is never a check-then-pay here: each payment has its own ledger key, so a second tab, a
 // retry or ten requests at the same instant all land on the same entry.
 import type { FastifyPluginAsync } from 'fastify';
-import { platform as contracts, type art, type domain } from '@quad/core';
+import { platform as contracts } from '@quad/core';
 import { GAMES, currentGame, platformOrigin, platformRootFor, safeReturnUrl } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount } from './http.js';
@@ -23,16 +22,6 @@ import { checkAchievements } from './achievements.js';
 export const TUTORIALS: ReadonlyMap<string, number> = new Map(GAMES.flatMap((g) => (g.tutorialVersion ? [[g.id, g.tutorialVersion] as const] : [])));
 /** One tutorial per game so far; the table has room for more. */
 const TUTORIAL_ID = 'main';
-const STARTERS_MAX = 8;
-
-/**
- * The free avatars in the catalog: what a new player may start with.
- * ponytail: reads the whole shop to pick them out. Filter in the query once the catalog is large.
- */
-async function starters(platform: Platform, account: domain.Account) {
-  const shop = await platform.repo.economy.listShop(account.tenantId, account.userId, platform.now());
-  return shop.filter((item) => item.kind === 'avatar' && item.price === 0).slice(0, STARTERS_MAX);
-}
 
 /** Where a player with nowhere else to be starts: the current game. */
 function frontDoor(host: string | undefined): string {
@@ -50,24 +39,10 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const response: contracts.OnboardingResponse = {
         reward: rewards.onboarding,
-        starters: (await starters(platform, account)).map((item) => ({ id: item.id, name: item.name, art: item.art as art.ItemArt })),
         years: contracts.graduationYears(platform.now()),
       };
       noStore(reply);
       return reply.send(response);
-    });
-
-    app.post('/api/v1/account/onboarding/avatar', write, async (request, reply) => {
-      const account = requireAccount(request, reply);
-      if (!account) return reply;
-      const itemId = body(request)['itemId'];
-      // Only a starter can be taken here; everything else in the catalog is the shop's business.
-      if (typeof itemId !== 'string' || !(await starters(platform, account)).some((item) => item.id === itemId)) {
-        return fail(reply, request, 404, 'NOT_FOUND', 'That is not a starter avatar.');
-      }
-      await repo.economy.grant(account.userId, itemId, 'grant'); // the locker reads this as a gift
-      await repo.economy.equip(account.userId, itemId, 'avatar');
-      return reply.send({ status: 'equipped' });
     });
 
     app.post('/api/v1/account/onboarding/complete', write, async (request, reply) => {
