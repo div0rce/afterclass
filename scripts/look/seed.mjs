@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 
 export const PEOPLE = { fresh: 'looknew', active: 'lookactive', pal: 'lookpal', staff: 'lookstaff' };
 /** A character somebody made: long waves, freckles, round glasses, a cardigan (docs/CHARACTER.md §2). */
-const LOOK = '15002105000010id00100d000011ad0b110b003';
+export const LOOK = '15002105000010id00100d000011ad0b110b003';
 /** Noon UTC so many days from today: a date that reads the same whenever in the day the run starts. */
 const day = (n) => new Date(Math.floor(Date.now() / 86400000 + n) * 86400000 + 43200000).toISOString();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
