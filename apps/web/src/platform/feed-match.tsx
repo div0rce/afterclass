@@ -111,7 +111,7 @@ export function useMatch(card: feed.MatchMixCard, onDone: (result: quick.QuickRe
             );
           })}
         </ol>
-        <h2 className="fd-line">{error ?? 'Pick three throws.'}</h2>
+        <h2 className="fd-line">{error ?? 'Rock, paper, scissors. Best of three.'}</h2>
         {hand.length < 3 ? (
           <div className="fd-throws">
             {rps.MOVES.map((move) => (

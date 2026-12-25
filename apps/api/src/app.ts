@@ -37,13 +37,14 @@ import type { PlacementDeps } from './services/placement.js';
 import type { SessionStore } from './auth/session-store.js';
 import type { AuthService } from './auth/auth-service.js';
 import { makeAuthRoutes } from './routes/auth.js';
+import { clearSessionCookies } from './auth/cookies.js';
 import csrfPlugin from './plugins/csrf.js';
 import type { PlatformRepository } from '@quad/db';
 import { DEV_PLATFORM_HOST } from '@quad/config';
 import { NullMailTransport, type MailTransport } from './auth/mail.js';
 import type { Payments, Platform } from './platform/platform.js';
 import { DEFAULT_REWARDS, type RewardsConfig } from './platform/rewards.js';
-import { makeAccountRoutes } from './platform/account.js';
+import { makeAccountRoutes, sweepDeletedAccounts } from './platform/account.js';
 import { makeSocialRoutes } from './platform/social.js';
 import { closeGuildWeeks, makeGuildRoutes } from './platform/guilds.js';
 import { makePairingRoutes, runPairingSweep } from './platform/pairing.js';
@@ -64,6 +65,7 @@ import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
+import { createMoneyPass, makeMoneyRoutes } from './platform/money.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
@@ -79,6 +81,7 @@ import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
 import { makeSponsorPlanRoutes } from './platform/sponsor-plans.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
+import { makeNameFirst } from './platform/name-first.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { makeStoreRoutes } from './platform/store.js';
 import { recordPlay } from './platform/play.js';
@@ -287,6 +290,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.addHook('onRequest', async (request) => {
       if (request.account) texts.seen(request.account.userId);
     });
+    // An account plays under a name its player picked, or not at all (platform/name-first.ts).
+    app.addHook('preHandler', makeNameFirst(opts.platform.repo.accounts));
     // Sittings (ADR-0032): read off each finished request, after the answer has gone, held in memory.
     const held = createSittings({ repo: opts.platform.repo, now, warn });
     sittings = held;
@@ -321,7 +326,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeSponsorRoutes(platform));
     await app.register(makeSponsorPlanRoutes(platform));
     await app.register(makeOnboardingRoutes(platform));
-    await app.register(makeAccountRoutes(platform));
+    const sessionStore = opts.auth?.sessionStore;
+    await app.register(makeAccountRoutes(platform, sessionStore ? { endAll: (userId) => sessionStore.revokeAllForUser(userId), clearCookies: clearSessionCookies } : undefined));
     await app.register(makeSocialRoutes(platform));
     await app.register(makeGuildRoutes(platform));
     await app.register(makePairingRoutes(platform));
@@ -352,6 +358,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
+    await app.register(makeMoneyRoutes(platform));
     const moments = createMoments(platform, MOMENT_GAMES);
     await app.register(makeFeedRoutes(platform, dailyGame, moments));
     await app.register(makeFeedMixRoutes(platform, moments));
@@ -366,6 +373,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing
     // homepage-card decisions past their 24-hour window (ADR-0021).
     const events = platform;
+    const postMoney = createMoneyPass(events);
     app.decorate('runEvents', async () => {
       await runEvents(events);
       await closeGuildWeeks(events);
@@ -376,7 +384,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepQuick(events);
       await moments.sweep();
       await sweepRooms(events);
+      await sweepDeletedAccounts(events);
       await sittings?.sweep();
+      await postMoney();
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
@@ -437,7 +447,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('quad', game);
     await app.register(makeGameRoutes(game, placementRateLimit));
     if (opts.gameplay && opts.auth) await app.register(makeGameAdminRoutes(game));
-    await app.register(makeSessionRoutes(opts.placement.repo));
+    const players = platform?.repo.accounts;
+    await app.register(makeSessionRoutes(opts.placement.repo, players ? async (userId) => (await players.get(userId))?.onboarded ?? false : undefined));
     await app.register(makeArchiveRoutes(opts.placement.repo));
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));
     app.addHook('onClose', async () => {

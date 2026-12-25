@@ -425,7 +425,7 @@ const step = (el: HTMLElement): number => el.querySelector<HTMLElement>('.fd-car
  * kept in `--fd-h`, and one card to a turn of the wheel or a press of a key. A swipe needs no help:
  * the scroll stops on every card by itself.
  */
-function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void; readonly at: { readonly first: boolean; readonly last: boolean } } {
+export function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void; readonly at: { readonly first: boolean; readonly last: boolean } } {
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ first: true, last: false });
   const turn = useCallback((by: 1 | -1): void => {

@@ -4,6 +4,7 @@
 import { isSessionResponse } from '@/lib/api-response';
 import { apiPath } from '@/lib/api-base';
 import { leaveHere } from '@/platform/app-install';
+import { openBeforeSetup, setupAddress, unfinished } from '@/platform/setup';
 
 /** Loose shape check — the server is the authority on which universities may join. */
 export function isLikelyEmail(value: string): boolean {
@@ -95,6 +96,19 @@ export interface SessionInfo {
   readonly authenticated: boolean;
   readonly handle?: string;
   readonly role?: string;
+  /** Whether first run is finished. Absent when the API does not say. */
+  readonly onboarded?: boolean;
+}
+
+/**
+ * Where a game's page sends this session, if anywhere: an account that left first run unfinished
+ * goes back to it and returns to `here` (a path with its query) when it is done. Null for a
+ * visitor, a finished account, a page that stays open, and an API that does not say.
+ */
+export function setupFor(session: SessionInfo, here: string): string | null {
+  if (!session.authenticated || session.onboarded === undefined) return null;
+  if (!unfinished({ onboarded: session.onboarded, handle: session.handle ?? '' })) return null;
+  return openBeforeSetup(here.split('?')[0] ?? '') ? null : setupAddress(here);
 }
 
 export async function fetchSession(): Promise<SessionInfo> {
@@ -103,11 +117,17 @@ export async function fetchSession(): Promise<SessionInfo> {
     if (!res.ok) return { authenticated: false };
     const body = (await res.json()) as unknown;
     if (!isSessionResponse(body)) return { authenticated: false };
-    return {
+    const session: SessionInfo = {
       authenticated: body.authenticated,
       ...(body.user?.handle ? { handle: body.user.handle } : {}),
       ...(body.role ? { role: body.role } : {}),
+      ...(typeof body.onboarded === 'boolean' ? { onboarded: body.onboarded } : {}),
     };
+    // Every page of a game asks who is here through this one call, so this is where an account
+    // that quit first run halfway is sent back to it (docs/FRONTEND.md §9b).
+    const setup = typeof window === 'undefined' ? null : setupFor(session, `${window.location.pathname}${window.location.search}`);
+    if (setup) window.location.replace(setup);
+    return session;
   } catch {
     return { authenticated: false };
   }

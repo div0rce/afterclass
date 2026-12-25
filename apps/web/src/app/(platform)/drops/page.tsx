@@ -7,7 +7,8 @@ const description = 'The spots on campus this season, each with its own dated it
 export const metadata: Metadata = {
   title: 'Drops',
   description,
-  openGraph: { siteName: 'Afterclass', type: 'website', title: 'Drops · Afterclass', description },
+  openGraph: { siteName: 'Afterclass', type: 'website', title: 'Drops', description },
+  twitter: { card: 'summary_large_image', title: 'Drops', description },
 };
 
 // The room reads the campus a visitor's link names from the address, so it renders inside a boundary.

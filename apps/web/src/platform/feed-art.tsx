@@ -6,16 +6,16 @@ import type { ReactElement, ReactNode } from 'react';
 import type { art as Art, platform, room, rps } from '@quad/core';
 import { identicon, runs } from './pixels';
 
-const INK = '#0b0d1c';
-const PAPER = '#f7f4ea';
+export const INK = '#0b0d1c';
+export const PAPER = '#f7f4ea';
 
 type Who = Pick<platform.PlayerCard, 'handle' | 'avatar'>;
 type Stamp = room.StampId;
-type Mood = 'glad' | 'plain' | 'out' | 'asleep';
+export type Mood = 'glad' | 'plain' | 'out' | 'asleep';
 
 /** A scene is drawn on a 400 wide board whose bottom edge is the counter the players stand behind. */
-const W = 400;
-const H = 440;
+export const W = 400;
+export const H = 440;
 
 /** The color a player wears: their avatar's first color, or the color of the mark their name makes. */
 export function colorOf(who: Who): string {
@@ -24,7 +24,7 @@ export function colorOf(who: Who): string {
 }
 
 /** A player's avatar as a patch on their chest. */
-function patch(who: Who, x: number, y: number, size: number): ReactElement {
+export function patch(who: Who, x: number, y: number, size: number): ReactElement {
   const own: Art.PixelArt = who.avatar?.type === 'pixels' ? who.avatar : identicon(who.handle);
   const cols = own.rows[0]?.length ?? 1;
   const marked = who.avatar?.type !== 'pixels';
@@ -42,7 +42,7 @@ function patch(who: Who, x: number, y: number, size: number): ReactElement {
   );
 }
 
-function eyes(r: number, mood: Mood, look: number): ReactElement {
+export function eyes(r: number, mood: Mood, look: number): ReactElement {
   const at = r * 0.36;
   if (mood === 'out') {
     const k = r * 0.17;
@@ -101,12 +101,12 @@ function someone(x: number, y: number, r: number, look: number): ReactElement {
 }
 
 /** The far row: the rest of the campus, looking toward the middle. */
-function crowd(y = 250, r = 30): ReactElement[] {
+export function crowd(y = 250, r = 30): ReactElement[] {
   return [28, 114, 200, 286, 372].map((x) => someone(x, y, r, x < W / 2 ? 1 : x > W / 2 ? -1 : 0));
 }
 
 /** A speech bubble with a hard shadow, the tail pointing down at whoever is under it. */
-function bubble(x: number, y: number, w: number, h: number, children: ReactNode, className?: string): ReactElement {
+export function bubble(x: number, y: number, w: number, h: number, children: ReactNode, className?: string): ReactElement {
   return (
     <g className={className} transform={`translate(${x} ${y})`}>
       <rect x={-w / 2 + 6} y={6} width={w} height={h} rx={h * 0.24} fill={INK} />
@@ -118,7 +118,7 @@ function bubble(x: number, y: number, w: number, h: number, children: ReactNode,
   );
 }
 
-function Board({ children, label }: { readonly children: ReactNode; readonly label?: string }): ReactElement {
+export function Board({ children, label }: { readonly children: ReactNode; readonly label?: string }): ReactElement {
   return (
     <svg className="fd-board" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMax slice" focusable="false" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
       {children}
@@ -148,7 +148,7 @@ function more(count: number): ReactElement | null {
 }
 
 /** Five tiles, the daily game's own mark. `points` fills them: the rarer the answer, the brighter. */
-function tiles(x: number, y: number, size: number, points: readonly (number | null)[] = [null, null, null, null, null]): ReactElement {
+export function tiles(x: number, y: number, size: number, points: readonly (number | null)[] = [null, null, null, null, null]): ReactElement {
   const gap = size * 0.18;
   const tier = (p: number | null): string => (p === null ? '#fff' : p >= 70 ? '#7cf29a' : p >= 40 ? '#3ddc84' : p > 0 ? '#1f9d57' : '#2a3070');
   return (
@@ -530,7 +530,7 @@ export function SharedScene({ people }: { readonly people: readonly Who[] }): Re
 
 const STAMP_INK: Readonly<Record<Stamp, string>> = { star: '#ffd635', heart: '#ff4d8f', bolt: '#7cf29a', crown: '#ffb14d', flame: '#ff6a3d', snow: '#8fd3ff' };
 /** A stamp's mark, drawn inside a 40 wide box around 0,0. */
-const STAMP_MARK: Readonly<Record<Stamp, string>> = {
+export const STAMP_MARK: Readonly<Record<Stamp, string>> = {
   star: 'M0 -18L5 -6H18L8 2L12 16L0 8L-12 16L-8 2L-18 -6H-5Z',
   heart: 'M0 16L-16 0A9 9 0 0 1 0 -10A9 9 0 0 1 16 0Z',
   bolt: 'M4 -18L-12 2H-1L-4 18L12 -2H1Z',
@@ -566,27 +566,36 @@ export function StampedScene({ stamps }: { readonly stamps: readonly Stamp[] }):
   );
 }
 
+/** A dorm room seen from its corner: both walls, the floor, a window, a poster and a bed. Drawn around x = 0; the floor's near corner is at y = 422. */
+export function dorm(): ReactElement {
+  const WOOD = '#c9783a';
+  return (
+    <>
+      <path d="M-100 372L0 322L100 372L0 422Z" fill={INK} transform="translate(8 8)" />
+      <path d="M-100 372L0 322V222L-100 272Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M0 322L100 372V272L0 222Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M-100 372L0 322L100 372L0 422Z" fill={WOOD} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M-50 347L50 397M0 322L100 372M-100 372L0 422" stroke={INK} strokeWidth="2" opacity="0.25" />
+      {/* a window on the left wall, a poster on the right */}
+      <path d="M-78 290L-36 269V309L-78 330Z" fill="#59e3f0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M-57 279.5V319.5" stroke={INK} strokeWidth="3" />
+      <path d="M34 262L72 281V323L34 304Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      {/* a bed along the right wall */}
+      <path d="M14 352L62 376L32 391L-16 367Z" fill="#7ce495" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M-16 367L32 391V403L-16 379Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M32 391L62 376V388L32 403Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+    </>
+  );
+}
+
 /** The room of the week: a room seen from its corner, both walls and the floor, with the week's rosette pinned where the walls meet. It keeps clear of the named player down the right edge. */
 export function RoomWeekScene(): ReactElement {
-  const WOOD = '#c9783a';
   const GOLD = '#ffd23f';
   return (
     <Board>
       {crowd(236, 26)}
       <g transform="translate(196 0)">
-        <path d="M-100 372L0 322L100 372L0 422Z" fill={INK} transform="translate(8 8)" />
-        <path d="M-100 372L0 322V222L-100 272Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        <path d="M0 322L100 372V272L0 222Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        <path d="M-100 372L0 322L100 372L0 422Z" fill={WOOD} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        <path d="M-50 347L50 397M0 322L100 372M-100 372L0 422" stroke={INK} strokeWidth="2" opacity="0.25" />
-        {/* a window on the left wall, a poster on the right */}
-        <path d="M-78 290L-36 269V309L-78 330Z" fill="#59e3f0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        <path d="M-57 279.5V319.5" stroke={INK} strokeWidth="3" />
-        <path d="M34 262L72 281V323L34 304Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        {/* a bed along the right wall */}
-        <path d="M14 352L62 376L32 391L-16 367Z" fill="#7ce495" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        <path d="M-16 367L32 391V403L-16 379Z" fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        <path d="M32 391L62 376V388L32 403Z" fill="#e4dfcf" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        {dorm()}
         <g transform="translate(0 230)" className="fd-a-say">
           <path d="M-14 14L-22 52L-8 42L0 54V14ZM14 14L22 52L8 42L0 54V14Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
           <circle r="26" fill={GOLD} stroke={INK} strokeWidth="4" />

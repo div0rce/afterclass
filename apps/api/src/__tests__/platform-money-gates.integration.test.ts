@@ -16,8 +16,11 @@ const DAY = 24 * 3600_000;
 
 class FakeStripe extends FakeInvoices implements StripeClient {
   readonly subs = new Map<string, StripeSubscription>();
-  async createCheckout(): Promise<{ url: string }> {
-    return { url: 'https://checkout.stripe.com/c/pay/cs_test_1' };
+  async createCheckout(): Promise<{ id: string; url: string }> {
+    return { id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' };
+  }
+  async expireCheckout(): Promise<StripeCheckout | null> {
+    return null;
   }
   async createPortal(): Promise<{ url: string }> {
     return { url: 'https://billing.stripe.com/p/session/test_1' };

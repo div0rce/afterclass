@@ -87,7 +87,7 @@ describe('Stripe', () => {
 
   it('reads a Checkout Session and refuses anything else', () => {
     expect(parseCheckout({ object: 'checkout.session', id: 'cs_1', status: 'complete', payment_status: 'paid', payment_intent: { id: 'pi_1' }, amount_total: 499, currency: 'usd', metadata: { purchase_id: 'p1' } }))
-      .toEqual({ id: 'cs_1', status: 'complete', paymentStatus: 'paid', paymentIntentId: 'pi_1', amountCents: 499, currency: 'usd', purchaseId: 'p1', url: null });
+      .toEqual({ id: 'cs_1', status: 'complete', paymentStatus: 'paid', paymentIntentId: 'pi_1', amountCents: 499, currency: 'usd', purchaseId: 'p1', url: null, subscriptionId: null });
     expect(parseCheckout({ object: 'subscription', id: 'sub_1' })).toBeNull();
   });
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
-import { dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, weekSlots, withStatus } from './games';
+import { dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, shelf, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
@@ -253,6 +253,57 @@ describe('before launch is set', () => {
 
   it('turns early access into a normal release once launch is set', () => {
     expect(lineup(loadGames(env), at(WEEK1) + DAY).games.filter(isEarlyAccess)).toEqual([]);
+  });
+});
+
+describe('shelf', () => {
+  const file = (games: object): string => {
+    const at = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(at, JSON.stringify(games));
+    return at;
+  };
+  /** Each cover as the page reads it: what it is, and which game or week. */
+  const read = (entries: readonly ShelfEntry[]) => entries.map((e) => (e.kind === 'week' ? `week ${e.week.week}: ${e.week.game?.id ?? 'encore'}` : `${e.kind}: ${e.game.id}`));
+
+  it('lists the weeks ahead beside Quad in its first week, and never Quad itself', () => {
+    const l = lineup(loadGames(env), at(WEEK1) + DAY, loadWeeks(env));
+    expect(l.featured?.id).toBe('quad');
+    expect(read(shelf(l))).toEqual(['week 2: rps', 'week 3: bracket', 'week 4: encore', 'week 5: hunt']);
+  });
+
+  it('does not repeat the week of a game that is still counting down on top', () => {
+    const l = lineup(loadGames(env), at(WEEK1) - 2 * DAY, loadWeeks(env));
+    expect(l.featured).toBeNull();
+    expect(l.next?.id).toBe('quad');
+    expect(read(shelf(l))).toEqual(['week 2: rps', 'week 3: bracket', 'week 4: encore']);
+  });
+
+  it('puts a second game in early access on the shelf as a game to open, not as its week', () => {
+    // The private test site before launch: Quad and RPS are both open, RPS the later one, so it is on top.
+    const e = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol', AFTERCLASS_GAMES_FILE: file({ quad: { enabled: true }, rps: { enabled: true } }) };
+    const l = lineup(loadGames(e), at(WEEK1) + DAY, loadWeeks(e));
+    expect(l.featured?.id).toBe('rps');
+    expect(read(shelf(l))).toEqual(['open: quad', 'week 3: bracket', 'week 4: encore', 'week 5: hunt']);
+  });
+
+  it('stands the games already played first, in the order their weeks ran, then the weeks ahead', () => {
+    const e = { ...env, AFTERCLASS_GAMES_FILE: file({ rps: { enabled: true }, bracket: { enabled: true } }) };
+    // Tuesday of the bracket's week.
+    const l = lineup(loadGames(e), at('2026-12-15T12:00:00Z'), loadWeeks(e));
+    expect(l.featured?.id).toBe('bracket');
+    expect(read(shelf(l))).toEqual(['played: quad', 'played: rps', 'week 4: encore', 'week 5: hunt']);
+  });
+
+  it('still lists the week that brings a game back, even the game on top', () => {
+    const e = { ...env, AFTERCLASS_GAMES_FILE: file({ rps: { enabled: true }, schedule: { 4: 'rps' } }) };
+    // Tuesday of RPS's own week: it is on top, and week 4 says it comes back.
+    const l = lineup(loadGames(e), at('2026-12-08T12:00:00Z'), loadWeeks(e));
+    expect(l.featured?.id).toBe('rps');
+    expect(read(shelf(l))).toEqual(['played: quad', 'week 3: bracket', 'week 4: rps', 'week 5: hunt']);
+  });
+
+  it('is only the weeks ahead when no schedule is known', () => {
+    expect(shelf(lineup(loadGames(env), at(WEEK1) + DAY))).toEqual([]);
   });
 });
 

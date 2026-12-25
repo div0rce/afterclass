@@ -10,11 +10,13 @@ import { feed } from './feed.js';
 import { quick } from './quick.js';
 import { moments } from './moments.js';
 import { sittings } from './sittings.js';
+import { money } from './money.js';
 import { rooms } from './rooms.js';
 import { bracket } from './bracket.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
+import { erasure } from './erase.js';
 import { experiments } from './experiments.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
@@ -31,6 +33,7 @@ import { rivals } from './rivals.js';
 import { rps } from './rps.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
+import { sentinel } from './sentinel.js';
 import { social } from './social.js';
 import { sponsors } from './sponsors.js';
 import { staff } from './staff.js';
@@ -51,11 +54,13 @@ export function createPlatformRepository(db: Db) {
     quick: quick(db),
     moments: moments(db),
     sittings: sittings(db),
+    money: money(db),
     wrapped: wrapped(db),
     rooms: rooms(db),
     bracket: bracket(db),
     decisions: decisions(db),
     economy: economy(db),
+    erasure: erasure(db),
     experiments: experiments(db),
     events: events(db),
     growth: growth(db),
@@ -72,6 +77,7 @@ export function createPlatformRepository(db: Db) {
     rps: rps(db),
     schools: schools(db),
     scores: scores(db),
+    sentinel: sentinel(db),
     social: social(db),
     sponsors: sponsors(db),
     staff: staff(db),
@@ -83,6 +89,7 @@ export function createPlatformRepository(db: Db) {
 }
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
+export { ERASE_PLAN, IDENTITY_KEEP_DAYS, erasedEmail } from './erase.js';
 export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
@@ -114,6 +121,9 @@ export type { CouponRow, InvoiceAtStripe, InvoiceRow, PlanAtStripe, PlanRow, Lin
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
+export type { NewSuggestion, SentinelArmRow, SuggestionRow } from './sentinel.js';
+/** Sentinel's storage, exported only so its policy version hashes the evidence gathering in it (docs/SENTINEL.md §2). */
+export { sentinel as sentinelStore } from './sentinel.js';
 export type { FreezeResult, StreakRow } from './streaks.js';
 export type {
   DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
@@ -124,6 +134,7 @@ export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedSh
 export type { QuickLocked, QuickRepository } from './quick.js';
 export type { MomentRow, MomentsRepository, MomentTryRow, OpenMomentRow } from './moments.js';
 export type { NewSitting, SittingsRepository } from './sittings.js';
+export type { MoneyRepository } from './money.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */

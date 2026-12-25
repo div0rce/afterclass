@@ -54,6 +54,8 @@ export interface StripeCheckout {
   readonly purchaseId: string | null;
   /** The hosted page, while the session is open. */
   readonly url: string | null;
+  /** The subscription a completed `subscription` session made (Afterclass+). */
+  readonly subscriptionId?: string | null;
 }
 
 /** An invoice to a shop (docs/SPONSORS.md §12), as Stripe has it now. */
@@ -90,7 +92,12 @@ export interface SponsorInvoiceInput {
 
 /** What the routes need from Stripe. Tests pass a fake; nothing in a test reaches Stripe. */
 export interface StripeClient {
-  createCheckout(input: { userId: string; customerId: string | null; priceId: string; successUrl: string; cancelUrl: string }): Promise<{ url: string }>;
+  createCheckout(input: { userId: string; customerId: string | null; priceId: string; successUrl: string; cancelUrl: string }): Promise<{ id: string; url: string }>;
+  /**
+   * Close an open Checkout Session so it can no longer be paid, and return how Stripe then has it. One
+   * Stripe will not close (already paid, already expired) is read back as it is; null when unknown.
+   */
+  expireCheckout(id: string): Promise<StripeCheckout | null>;
   createPortal(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
   getSubscription(id: string): Promise<StripeSubscription | null>;
   /** Cancel now, without a refund (Stripe's default). Null when Stripe has no such subscription. */
@@ -228,6 +235,7 @@ export function parseCheckout(raw: unknown): StripeCheckout | null {
     currency: str(raw['currency']),
     purchaseId: str(metadata['purchase_id']),
     url: str(raw['url']),
+    subscriptionId: idOf(raw['subscription']),
   };
 }
 
@@ -367,7 +375,7 @@ export class StripeRest implements StripeClient {
     return parsed;
   }
 
-  async createCheckout(input: { userId: string; customerId: string | null; priceId: string; successUrl: string; cancelUrl: string }): Promise<{ url: string }> {
+  async createCheckout(input: { userId: string; customerId: string | null; priceId: string; successUrl: string; cancelUrl: string }): Promise<{ id: string; url: string }> {
     const session = await this.#call('POST', '/checkout/sessions', {
       mode: 'subscription',
       'line_items[0][price]': input.priceId,
@@ -382,9 +390,19 @@ export class StripeRest implements StripeClient {
       cancel_url: input.cancelUrl,
       ...(input.customerId ? { customer: input.customerId } : {}),
     });
+    const id = str(session?.['id']);
     const url = str(session?.['url']);
-    if (!url) throw new StripeError(502);
-    return { url };
+    if (!id || !url) throw new StripeError(502);
+    return { id, url };
+  }
+
+  async expireCheckout(id: string): Promise<StripeCheckout | null> {
+    try {
+      return parseCheckout(await this.#call('POST', `/checkout/sessions/${encodeURIComponent(id)}/expire`));
+    } catch (err) {
+      if (err instanceof StripeError && err.status >= 400 && err.status < 500) return this.getCheckoutSession(id);
+      throw err;
+    }
   }
 
   async createPortal(input: { customerId: string; returnUrl: string }): Promise<{ url: string }> {

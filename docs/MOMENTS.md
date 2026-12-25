@@ -1,6 +1,6 @@
 # Playable Moments (what a finished game leaves for the next player)
 
-A game that ends leaves something behind that another player can play: a score to beat, a hand to meet, a match to pick up from where it turned, ground to take. Nobody publishes anything. The game commits its own result, then hands over the numbers it measured; the feed (`FEED.md` §7.14) does the rest. The decision is ADR-0034.
+A game that ends leaves something behind that another player can play: a score to beat, a hand to meet, a match to pick up from where it turned, ground to take. Nobody publishes anything. The game commits its own result, then hands over the numbers it measured; the feed (`FEED.md` §7.14) does the rest. The decision is ADR-0035.
 
 ## 1. The words
 
@@ -23,7 +23,7 @@ Four types, and every game picks from them:
 
 ## 2. What is stored
 
-`moments` holds one row per game, type, owner and what it was about, so offering twice is one moment. `moment_tries` holds one row per player and moment: the outcome and when. A moment lives 14 days at most. Tries still open when it ends are closed as missed by the timed pass. Both tables are deleted 90 days after the moment ended, and with either account (`PRIVACY.md` §5).
+`moments` holds one row per game, type, owner and what it was about, so offering twice is one moment. `moment_tries` holds one row per player and moment: the outcome and when. A moment lives 14 days at most. Tries still open when it ends are closed as missed by the timed pass. Both tables are deleted 90 days after the moment ended, and with the account: a deleted account's moments go with every try at them, and so do its own tries (`ERASE_PLAN`, `PRIVACY.md` §6).
 
 Making a moment is best-effort: a failure is logged and never undoes the play it is about. A draft that is not well formed is refused, never repaired. A load-test account's play makes none.
 

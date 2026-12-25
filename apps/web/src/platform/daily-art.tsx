@@ -75,6 +75,24 @@ export function DailyScene({ quiet = false, width, height }: { readonly quiet?: 
   );
 }
 
+const BAND_BACK = [414, 322, 230, 138, 46, -46];
+const BAND_FRONT = [348, 236, 124, 12, -100];
+
+/**
+ * The crowd in the arcade's daily band: the same answer over and over, running off the band's left
+ * edge, and at the near end the one who says something else. It is held by its right end, so a band
+ * of any width cuts the crowd and never the one.
+ */
+export function DailyBandScene(): ReactElement {
+  return (
+    <svg className="daily-band" viewBox="0 86 520 214" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" focusable="false">
+      {BAND_BACK.map((x) => same(x, 196, 30, FAR, 1))}
+      {BAND_FRONT.map((x) => same(x, 268, 42, INK, 1))}
+      {odd(460, 248, 44)}
+    </svg>
+  );
+}
+
 /** One of the crowd with nothing to say yet: a head and two eyes turned up toward the prompt. */
 function waiting(x: number, y: number, r: number, fill: string, look: number): ReactElement {
   const eye = r * 0.26;
