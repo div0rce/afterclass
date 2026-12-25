@@ -1,0 +1,2 @@
+# The sponsor desk's Shown and Tapped counts go up while the check itself opens other pages, so they are marked as live and painted over. Nothing a person sees changes.
+/admin/sponsors
