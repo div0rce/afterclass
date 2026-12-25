@@ -51,7 +51,6 @@ export const flip = (outcome: Outcome): Outcome => (outcome === 'won' ? 'lost' :
 /** Hands a player may still lock today. Never below zero. */
 export const handsLeft = (perDay: number, playedToday: number): number => Math.max(0, Math.floor(perDay) - playedToday);
 
-/** POST /api/v1/quick */
 /** GET /api/v1/quick */
 export interface QuickHome {
   /** Quick matches are on. */
@@ -60,6 +59,7 @@ export interface QuickHome {
   readonly left: number;
 }
 
+/** POST /api/v1/quick */
 export interface QuickRequest {
   readonly moves: readonly Move[];
 }

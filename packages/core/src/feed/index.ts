@@ -9,6 +9,7 @@ import type { HuntResult } from '../drops/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
 import type { StampId } from '../room/index.js';
 import type { CardKind as WrappedKind } from '../wrapped/index.js';
+import type { HeldCard, MomentCard, TriedCard } from '../moments/index.js';
 import type { SponsoredCard, SponsorMixCard } from './sponsor.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
@@ -472,11 +473,11 @@ export type NewsCard = DailyCard | DropCard | KnockoutCard | QuickCard;
 /** The reader's own game and the campus's answers: drawn from the daily game's settled rows, not from events. */
 export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
-export type YoursCard = SettledCard | AddedCard | TerritoryCard | StampedCard | SharedCard | StandingCard | WrappedOpenCard;
+export type YoursCard = SettledCard | AddedCard | HeldCard | TriedCard | TerritoryCard | StampedCard | SharedCard | StandingCard | WrappedOpenCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
 export type CampusCard = SaidCard | ResultCard | HuntCard | BracketCard | RoomWeekCard | EventCard | NoteCard;
 export type StoredCard = YoursCard | CampusCard;
-export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'territory', 'stamped', 'shared', 'standing', 'wrapped'];
+export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'held', 'tried', 'territory', 'stamped', 'shared', 'standing', 'wrapped'];
 export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'bracket', 'roomweek', 'event', 'note'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
@@ -596,7 +597,12 @@ export interface CallMixCard extends MixBase {
   readonly sides: readonly [CallSide, CallSide];
 }
 
-export type MixCard = PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | RoomMixCard | SponsorMixCard;
+/** A playable moment (docs/MOMENTS.md): what another player's finished game left to be played. */
+export interface MomentMixCard extends MixBase, MomentCard {
+  readonly kind: 'moment';
+}
+
+export type MixCard = MomentMixCard | PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | RoomMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {
