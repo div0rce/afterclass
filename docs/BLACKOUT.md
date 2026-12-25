@@ -34,7 +34,7 @@ It is an event, not a game: it has no board, no score of a player's own, and it 
 
 ## 5. The pictures
 
-`scripts/build-blackout-art.mjs` draws each hall with the same code that draws a player's own (`world/draw.ts`): once with every light off, and once as a sheet of its lit windows. It writes the PNGs to `apps/web/public/blackout/` and where each window goes to `blackout-halls.json`. Run it after changing one of the halls or the drawing code. `apps/web/src/platform/blackout-art.test.ts` draws them again and fails when what is committed is not what the code draws, and when a campus's config names a hall that was not drawn, or gives it another number of windows.
+`scripts/build-blackout-art.mjs` draws each hall with the same code that draws a player's own (`world/draw.ts`): once with every light off, and once as a sheet of its lit windows. It writes the PNGs to `apps/web/public/blackout/` and where each window goes to `blackout-halls.json`. Run it with `node --experimental-strip-types` (the drawing code is TypeScript, which Node before 22.18 only reads with that flag) after changing one of the halls or the drawing code. `apps/web/src/platform/blackout-art.test.ts` draws them again and fails when what is committed is not what the code draws, and when a campus's config names a hall that was not drawn, or gives it another number of windows.
 
 ## 6. What is stored, and deletion
 

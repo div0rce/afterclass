@@ -137,6 +137,10 @@ export function BlackoutRoom(): ReactElement {
   useEffect(() => {
     place.current = index;
   }, [index]);
+  // The page may learn who won while it is open: go to that hall, unless the reader chose where to look.
+  useEffect(() => {
+    if (at === null) go(first, false);
+  }, [at, first, go]);
   const there = view !== null;
   useEffect(() => {
     const el = strip.current;

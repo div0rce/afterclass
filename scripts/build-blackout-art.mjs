@@ -2,7 +2,7 @@
 // and the list of where every window goes. Run after changing a hall in packages/config/src/halls, the
 // drawing code in apps/web/src/platform/world, or scripts/blackout/bake.mjs:
 //
-//   pnpm --filter @quad/config... build && node scripts/build-blackout-art.mjs
+//   pnpm --filter @quad/config... build && node --experimental-strip-types scripts/build-blackout-art.mjs
 //
 // `--check` writes nothing and fails when what is committed is not what the code draws now.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +32,7 @@ const list = `{\n${Object.entries(halls).map(([art, it]) => `  ${JSON.stringify(
 
 if (process.argv.includes('--check')) {
   if (readFileSync(LIST, 'utf8') !== list) {
-    console.error("Blackout's halls are drawn differently now. Run node scripts/build-blackout-art.mjs and commit what it writes.");
+    console.error("Blackout's halls are drawn differently now. Run node --experimental-strip-types scripts/build-blackout-art.mjs and commit what it writes.");
     process.exit(1);
   }
   console.log("Blackout's art matches the code that draws it.");

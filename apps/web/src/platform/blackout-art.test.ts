@@ -29,7 +29,7 @@ describe("Blackout's halls", () => {
   it.each((DRAWN as { art: string }[]).map((d) => [d.art, d] as const))('%s is committed as the code draws it', (art, each) => {
     const baked = bakeHall(each);
     const pictures = { ...baked.pictures, ...(art === CARD ? { 'card.png': bakeCard(each) } : {}) } as Record<string, { data: Uint8Array }>;
-    const again = 'drawn differently now: run node scripts/build-blackout-art.mjs';
+    const again = 'drawn differently now: run node --experimental-strip-types scripts/build-blackout-art.mjs';
     expect(halls[art]!.windows, again).toEqual(baked.windows);
     expect(halls[art]!.rest, again).toEqual(baked.rest);
     expect(Object.keys(halls[art]!.drawn).sort()).toEqual(Object.keys(pictures).sort());

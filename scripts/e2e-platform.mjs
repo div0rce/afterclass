@@ -2194,6 +2194,26 @@ try {
       check('a second pick is refused', (await playerContext.request.post(`${WEB}/api/v1/blackout/side`, { data: { zone: before.sides[0].zone } })).status() === 409);
     }
     await shots(page, 'blackout');
+    {
+      // A page left open past the last midnight: it goes to the hall that won, unless the reader chose where to look.
+      const live = await json(playerContext, '/api/v1/blackout'), [mine, won] = [live.sides[0].zone, live.sides.at(-1).zone];
+      let over = false;
+      const feed = (route) => route.fulfill({ json: over ? { ...live, state: 'over', at: null, winners: [won] } : { ...live, state: 'on', at: new Date(Date.now() + 500).toISOString(), winners: [], mine: { ...live.mine, zone: mine } } });
+      const shown = () => page.evaluate(() => { const s = document.querySelector('.bo-strip'); return Math.round(s.scrollLeft / s.clientWidth); });
+      await page.route('**/api/v1/blackout', feed);
+      for (const chose of [false, true]) {
+        over = false;
+        await go(page, `${WEB}/blackout`);
+        await page.locator('.bo-side').first().waitFor();
+        if (chose) { await page.locator('.bo-side').nth(1).click(); await page.waitForFunction(() => { const s = document.querySelector('.bo-strip'); return Math.abs(s.scrollLeft - s.clientWidth) < 2; }); }
+        over = true;
+        await page.getByText('Final night').waitFor({ timeout: 15_000 });
+        await page.waitForTimeout(300);
+        const at = await shown();
+        check(chose ? 'the result leaves a reader on the hall they chose' : "the result brings an open page to the winner's hall", at === (chose ? 1 : live.sides.length - 1), `hall ${at}`);
+      }
+      await page.unroute('**/api/v1/blackout', feed);
+    }
     await unfurls(playerContext, `${WEB}/blackout?campus=rutgers`);
   }
 
