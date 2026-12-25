@@ -36,9 +36,9 @@ interface Pending {
 
 /** The card without whatever sits in `slot`. */
 function without(card: platform.PlayerCard, banner: art.ItemArt | undefined, slot: string): { card: platform.PlayerCard; banner: art.ItemArt | undefined } {
-  const { avatar, frame, title, ...rest } = card;
+  const { frame, title, ...rest } = card;
   return {
-    card: { ...rest, ...(avatar && slot !== 'avatar' ? { avatar } : {}), ...(frame && slot !== 'frame' ? { frame } : {}), ...(title && slot !== 'title' ? { title } : {}) },
+    card: { ...rest, ...(frame && slot !== 'frame' ? { frame } : {}), ...(title && slot !== 'title' ? { title } : {}) },
     banner: slot === 'banner' ? undefined : banner,
   };
 }
@@ -134,7 +134,7 @@ export default function LockerPage(): ReactElement {
   // The server's answer to the last change replaces what was loaded.
   const [answer, setAnswer] = useState<platform.LockerResponse | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [kind, setKind] = useState<art.ItemKind>('avatar');
+  const [kind, setKind] = useState<art.ItemKind>('frame');
   const [error, setError] = useState('');
   const locker = answer ?? loaded.data ?? null;
 
@@ -147,7 +147,7 @@ export default function LockerPage(): ReactElement {
     setPending(null);
     if (res.ok && res.data) {
       setAnswer(res.data);
-      void refresh(); // the avatar in the top bar is the same card
+      void refresh(); // the face in the top bar is the same card
     } else {
       setError(res.message);
     }

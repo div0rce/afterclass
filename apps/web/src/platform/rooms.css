@@ -787,11 +787,6 @@ textarea.ac-input {
   overflow: hidden;
 }
 
-/* The mark a player gets before choosing an avatar sits inside a margin, like a stamp. */
-.ac-avatar--mark {
-  padding: calc(var(--size, 40px) * 0.16);
-}
-
 .ac-pixels {
   display: block;
   width: 100%;

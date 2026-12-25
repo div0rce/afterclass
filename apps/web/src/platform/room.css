@@ -528,24 +528,12 @@ html:has(.rm-game) {
 }
 
 .rm-me {
-  align-content: end;
-  justify-items: center;
   pointer-events: none;
 }
 
-.rm-me-head {
-  display: grid;
-  width: 12px;
-  height: 12px;
-  padding: 1px;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-}
-
-.rm-me-body {
-  width: 10px;
-  height: 8px;
-  margin-top: -1px;
+/* The shadow at their feet reaches a cell past the box. */
+.rm-me > svg {
+  overflow: visible;
 }
 
 /* A tile: nothing to see until it is pressed, lit when the carried piece can go there. */

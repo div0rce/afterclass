@@ -3,7 +3,7 @@
 // the roles are turned into the player's colors last. Pure and the same everywhere: the server never draws,
 // but a test can, and a page draws the same picture on the server and in the browser.
 import { BIG, HATS, HEIGHTS, ROLES, ROOM, SLEEVES, SPRITES } from './generated/parts.js';
-import type { Picks } from './look.js';
+import type { Field, Picks } from './look.js';
 import { CLOTH, EYE, FRAMES, HAIR, INK, LIPS, METAL, PAINT, SKIN, TILES, light, mix } from './palette.js';
 
 /** `big` is the picture an icon is cut from; `room` is drawn on the dorm room's own pixels. */
@@ -135,7 +135,7 @@ function colors(p: Picks, size: Size): Record<string, string> {
     [R.eye]: EYE[p.eyeColor]![1],
     [R.white]: '#ffffff',
     [R.pink]: '#ff6f91',
-    [R.lip]: LIPS[p.lips]![1] ?? mix(skin, '#c2475a', 0.5),
+    [R.lip]: LIPS[p.lips]![1] ?? natural(skin),
     [R.top]: top,
     [R.topDark]: dark(top),
     [R.trim]: light(top) > 0.8 ? mix(top, INK, 0.45) : '#f7f4ea',
@@ -212,6 +212,45 @@ function paint(p: Picks, size: Size, forced?: number): Picture {
     }
   }
   return { w: frame.w, h: frame.h, cells };
+}
+
+const from = (list: readonly (readonly [string, string])[]): readonly string[] => list.map((c) => c[1]);
+const natural = (skin: string): string => mix(skin, '#c2475a', 0.5);
+
+/** Every color a field offers, as it comes out on this person. Null for a field that is not a color. */
+export function swatches(field: Field, p: Picks): readonly string[] | null {
+  switch (field) {
+    case 'skin':
+      return SKIN;
+    case 'eyeColor':
+      return from(EYE);
+    case 'lips':
+      return LIPS.map(([, color]) => color ?? natural(SKIN[p.skin]!));
+    case 'hairColor':
+      return from(HAIR);
+    case 'beardColor':
+      return [HAIR[p.hairColor]![1], ...from(HAIR)];
+    case 'glassesColor':
+      return from(FRAMES);
+    case 'metal':
+      return from(METAL);
+    case 'hatColor':
+    case 'topColor':
+    case 'bottomColor':
+    case 'shoeColor':
+    case 'neckColor':
+      return from(CLOTH);
+    case 'tile':
+      return from(TILES);
+    default:
+      return null;
+  }
+}
+
+/** What the headwear covers entirely: hair and ears that a player picks under it would not be seen. */
+export function covered(picks: Picks): { readonly hair: boolean; readonly ears: boolean } {
+  const hat = HATS[picks.hat]!;
+  return { hair: hat.hair === 'hide', ears: !hat.ears };
 }
 
 /** The whole person, nothing behind them. */

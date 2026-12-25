@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { platform } from '@quad/core';
+import { character, platform } from '@quad/core';
 
 // Whose page is open, and what the API sent for it.
 let profile: platform.PlayerProfile;
@@ -19,7 +19,7 @@ const tray = (plus: boolean, look: platform.ProfileLook = {}): string =>
 
 beforeEach(() => {
   profile = {
-    card: { handle: 'ada', displayName: 'Ada' },
+    card: { handle: 'ada', displayName: 'Ada', look: character.STARTERS[0] },
     relation: 'self',
     limited: false,
     friends: 3,
@@ -46,6 +46,12 @@ describe('a profile', () => {
     expect(html).not.toContain('data-private');
     expect(html).not.toContain('>Style<');
     expect(html).not.toContain('href="/achievements"');
+  });
+
+  it('makes your face the key to the character maker, on your own page only', () => {
+    expect(page()).toMatch(/<a class="pf-me" href="\/character" aria-label="Style your character">/);
+    profile = { ...profile, card: { ...profile.card, handle: 'bo' }, relation: 'none' } as unknown as platform.PlayerProfile;
+    expect(page()).not.toContain('/character');
   });
 
   it('wears the look it was sent, and its own color without one', () => {

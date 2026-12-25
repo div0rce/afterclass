@@ -191,7 +191,8 @@ export function accounts(db: Db) {
 
   /** Save the character a player made. The caller has checked it is a look (`character.parse`). */
   async function saveLook(userId: string, look: string): Promise<void> {
-    await db.user.update({ where: { id: userId }, data: { look } });
+    // Never onto a deleted account, like every other write here.
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { look } });
   }
 
   /** Resolve a username (any case, optional leading @) to an ACTIVE member of the tenant. */
