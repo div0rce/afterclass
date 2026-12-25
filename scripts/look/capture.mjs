@@ -179,6 +179,14 @@ async function visit(browser, state, device, deviceName, url, name, act) {
   }
 }
 
+/** The bytes of the attachment an `<img src="cid:...">` names, if the mail carries it. */
+const carried = (mail, src) => {
+  const found = (mail.attachments ?? []).find((a) => a.contentId === src.slice(4));
+  return found ? Buffer.from(found.content, 'base64') : null;
+};
+/** What kind of picture these bytes are, of the kinds mail apps draw. */
+const kind = (bytes) => (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png' : bytes.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : bytes.subarray(0, 4).toString('latin1') === 'GIF8' ? 'image/gif' : null);
+
 const started = Date.now();
 const pg = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
 const db = new pg.Client({ connectionString: DATABASE_URL });
@@ -248,6 +256,12 @@ try {
         const pictures = [];
         for (const src of sources) {
           const problem = await (async () => {
+            if (src.startsWith('cid:')) {
+              // A picture carried inside the mail: nothing to fetch, but it has to be there and be a picture.
+              const bytes = carried(mail, src);
+              if (!bytes) return 'names an attachment the mail does not carry';
+              return kind(bytes) ? null : 'is carried in the mail but is not a PNG, JPEG or GIF';
+            }
             if (!/^https:\/\//.test(src)) return 'is not a full https address, so a mail app cannot fetch it';
             if (!src.startsWith(`${SITE}/`)) return 'is not served by the site';
             const res = await outside.request.get(here(src), { maxRedirects: 0 }).catch((err) => ({ failed: String(err.message).split('\n')[0] }));
@@ -263,7 +277,12 @@ try {
           const context = await browser.newContext({ ...device, viewport: deviceName === 'desktop' ? { width: 800, height: 900 } : device.viewport });
           await context.route(`${SITE}/**`, async (route) => route.fulfill({ response: await outside.request.get(here(route.request().url()), { maxRedirects: 0 }) }));
           const page = await context.newPage();
-          await page.setContent(mail.html, { waitUntil: 'load' });
+          // Carried pictures are drawn from their own bytes, as a mail app does.
+          const html = mail.html.replace(/src="(cid:[^"]+)"/g, (whole, src) => {
+            const bytes = carried(mail, src);
+            return bytes && kind(bytes) ? `src="data:${kind(bytes)};base64,${bytes.toString('base64')}"` : whole;
+          });
+          await page.setContent(html, { waitUntil: 'load' });
           await settle(page);
           await shoot(page, `mail/${slug(mail.name)}@${deviceName}`, { path: `mail/${mail.name}`, state: 'mail', device: deviceName, status: 200, landed: '', errors: [], pictures });
           await context.close();

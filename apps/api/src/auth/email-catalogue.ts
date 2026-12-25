@@ -13,6 +13,8 @@ export interface CatalogueEmail {
   readonly name: string;
   readonly subject: string;
   readonly html: string;
+  /** Pictures that travel inside the mail: an `<img src="cid:<contentId>">` draws one. `content` is base64. */
+  readonly attachments?: readonly { readonly contentId: string; readonly content: string }[];
 }
 
 /** The sign-in mail as the real transport writes it, with a client that keeps the mail and sends nothing. */
