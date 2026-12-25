@@ -287,6 +287,47 @@ function GrowSheet({ view, act, busy }: { readonly view: rules.RoomView; readonl
   );
 }
 
+/** How long an open room waits before it looks out of the window again: soon after it opens, since the first answer may come before the weather is known, and then now and then. */
+const LOOK_OUT_MS = [20_000, 5 * 60_000] as const;
+
+/**
+ * The sky over an open room as time goes by. The room is asked for again and only its sky is taken, so
+ * nothing in hand moves, and an answer that does not come leaves the sky as it was.
+ */
+function useSkyOver(path: string | null, room: rules.RoomResponse | null): rules.Sky | null {
+  const [seen, setSeen] = useState<{ readonly of: rules.RoomResponse; readonly sky: rules.Sky } | null>(null);
+  const latest = useRef(room);
+  useEffect(() => {
+    latest.current = room;
+  }, [room]);
+  useEffect(() => {
+    if (!path) return undefined;
+    let timer = 0;
+    let gone = false;
+    const look = async (): Promise<void> => {
+      const of = latest.current;
+      const res = document.hidden || !of ? null : await api<rules.RoomResponse>('GET', path);
+      if (gone) return;
+      if (of && res?.ok && res.data && res.data.closed === undefined) setSeen({ of, sky: res.data.sky });
+      timer = window.setTimeout(() => void look(), LOOK_OUT_MS[1]);
+    };
+    timer = window.setTimeout(() => void look(), LOOK_OUT_MS[0]);
+    const back = (): void => {
+      if (document.hidden) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void look(), 1000);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [path]);
+  // A room loaded since has a newer sky of its own.
+  return seen && seen.of === room ? seen.sky : null;
+}
+
 /** The room of `handle`, or your own with none. */
 export function RoomPage({ handle }: { readonly handle?: string }): ReactElement {
   const { player, refresh } = usePlayer();
@@ -311,6 +352,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   const sending = useRef<Promise<void> | null>(null);
   const latest = useRef<rules.RoomResponse | null>(null);
   const room = loaded.data ?? null;
+  const sky = useSkyOver(path, room);
   useEffect(() => {
     latest.current = room;
   }, [room]);
@@ -406,7 +448,9 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   } else {
     const now = keptTerm && keptLoaded.data ? keptLoaded.data : data;
     // The owner's own moves show before the server has answered them.
-    const view = now === data && data.mine ? withMoves(data, new Map([...shifts].filter(([, s]) => s.settled === null || s.settled === data).map(([id, s]) => [id, s.spot]))) : now;
+    const placed = now === data && data.mine ? withMoves(data, new Map([...shifts].filter(([, s]) => s.settled === null || s.settled === data).map(([id, s]) => [id, s.spot]))) : now;
+    // A kept room keeps the evening it was kept in.
+    const view = now === data && sky ? { ...placed, sky } : placed;
     const own = view.own;
     const byId = new Map(view.items.map((i) => [i.id, i]));
     const tray = view.mine ? trayOf(view) : [];
