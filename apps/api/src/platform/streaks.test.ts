@@ -135,6 +135,21 @@ describe('dailies', () => {
     for (const d of v.dailies) expect(d).toMatchObject({ progress: Math.min(7, d.goal), done: d.goal <= 7 });
     expect(v.rules.join(' ')).toContain('uses one freeze automatically');
   });
+
+  it('gives every number its rules name as a number, for a picture to draw from', () => {
+    const v = streakView(run(['2026-12-06']), 'ten_rutgers', new Date('2026-12-06T20:00:00Z'), R);
+    expect(v).toMatchObject({
+      maxFreezes: R.maxFreezes,
+      freezePrice: R.freezePrice,
+      freezeEvery: R.freezeEvery,
+      comebackTickets: R.comeback,
+      comebackAfterDays: R.comebackAfterDays,
+      comebackCooldownDays: R.comebackCooldownDays,
+    });
+    // The sentences and the numbers are the same rules: no number in a sentence that is not also sent bare.
+    const said = v.rules.join(' ');
+    for (const n of [v.maxFreezes, v.freezeEvery, v.freezePrice, v.comebackAfterDays, v.comebackTickets, v.comebackCooldownDays]) expect(said).toContain(String(n));
+  });
 });
 
 describe('reward table', () => {

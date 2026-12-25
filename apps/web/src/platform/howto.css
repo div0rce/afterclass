@@ -1,0 +1,116 @@
+/* apps/web — a how-to (howto.tsx, docs/FRONTEND.md §9b-2): its "?" key and the sheet it opens. The
+   cards, scenes and counters inside are the feed's and the tour's own (feed.css, start.css); this
+   sheet only owns `ht-`. */
+
+/* The key: a small round "?" that sits beside the thing it explains. 44px to the thumb. */
+.ht-key {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ht-key > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.72;
+}
+
+.ht-key:hover > span,
+.ht-key:focus-visible > span {
+  opacity: 1;
+}
+
+.ht-key:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -4px;
+}
+
+.ht-key:disabled {
+  cursor: default;
+}
+
+.ht-key:disabled > span {
+  opacity: 0.3;
+}
+
+/* The sheet: the whole screen, ink, with the reel in a phone's width in the middle. */
+.ht {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--ink, #0b0d1c);
+  color: var(--paper, #f7f4ea);
+  overflow: hidden;
+}
+
+.ht::backdrop {
+  background: var(--ink, #0b0d1c);
+}
+
+.ht-room {
+  width: min(100%, 432px);
+  height: 100%;
+  margin: 0 auto;
+  padding: max(12px, env(safe-area-inset-top)) 12px 0;
+  box-sizing: border-box;
+}
+
+/* The reel fills the sheet whatever bar or tabs the page under it has (the feed measures those). */
+.ht-room .fd {
+  --fd-h: calc(100dvh - max(12px, env(safe-area-inset-top))) !important;
+}
+
+.ht-sub {
+  margin: 0;
+}
+
+/* The way out, on every card: top right, over the scene. */
+.ht-close {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 8px);
+  right: 20px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink, #0b0d1c);
+  color: var(--paper, #f7f4ea);
+  cursor: pointer;
+}
+
+.ht-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ht-close:focus-visible {
+  outline: 3px solid var(--paper, #f7f4ea);
+  outline-offset: 3px;
+}

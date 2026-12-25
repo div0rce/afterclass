@@ -15,10 +15,10 @@ const YELLOW = '#ffd635';
 const CYAN = '#51e9f4';
 
 /** How a part of a scene arrives: up from behind the counter, out of nothing, or down from above. */
-type Entrance = 'rise' | 'pop' | 'drop';
+export type Entrance = 'rise' | 'pop' | 'drop';
 
 /** A part of a scene that arrives `beat` beats after its card does. */
-function enter(how: Entrance, beat: number, children: ReactNode, key?: string): ReactElement {
+export function enter(how: Entrance, beat: number, children: ReactNode, key?: string): ReactElement {
   return (
     <g key={key} className={`st-a-${how}`} style={{ '--st-beat': beat } as CSSProperties}>
       {children}
@@ -27,7 +27,7 @@ function enter(how: Entrance, beat: number, children: ReactNode, key?: string): 
 }
 
 /** Somebody at the counter in one flat color, with something on their chest. */
-function figure(fill: string, x: number, y: number, r: number, mood: Mood = 'plain', look = 0, className?: string, chest?: ReactNode): ReactElement {
+export function figure(fill: string, x: number, y: number, r: number, mood: Mood = 'plain', look = 0, className?: string, chest?: ReactNode): ReactElement {
   return (
     <g transform={`translate(${x} ${y})`}>
       <g className={className}>

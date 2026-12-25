@@ -73,7 +73,7 @@ function withNext(path: string, next: string | null): string {
  * start.css brings its parts in on their beats. A card that leaves is reset, so coming back plays it
  * again. Without this (no script, or a browser too old to watch) every scene is simply drawn whole.
  */
-function useStage(reel: RefObject<HTMLElement | null>): void {
+export function useStage(reel: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const el = reel.current;
     if (!el || typeof IntersectionObserver !== 'function') return undefined;

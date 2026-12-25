@@ -10,6 +10,7 @@ import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { countdownParts } from './countdown';
+import { How } from './howto';
 import { Sprite, runs } from './pixels';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
@@ -162,7 +163,8 @@ export function StreakCard(): ReactElement | null {
           {s.best.toLocaleString('en-US')}
         </span>
         <Ice s={s} />
-        {/* How id="streak" goes here: the "?" key that opens the streak tutorial (howto.tsx). */}
+        {/* How a streak, a freeze and the dailies work: opens once by itself, then from this key. */}
+        <How id="streak" data={s} />
       </div>
       {s.comebackDue ? (
         <Notice tone="good">

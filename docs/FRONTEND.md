@@ -311,6 +311,22 @@ An account that finished first run before a name was asked for comes back for wh
 
 ---
 
+### 9b-2. How-tos (`src/platform/howto.tsx`, `howto-art.tsx`, `howto.css`)
+
+A rule a player has to know is not printed on the page it belongs to. It is a **how-to**: a few picture cards, in the tour's hand (§9b), shown at the moment the rule starts to matter and never more than one press away after that.
+
+- **The key.** `<How id="…" />` draws a round "?" key, 44px to the thumb, named for what it explains ("How streaks work"). It goes beside the thing it explains. The page that already holds the numbers hands them over (`data`); otherwise the how-to loads them itself. Until the numbers are there the key waits, disabled.
+- **The sheet.** Pressing the key opens a modal `<dialog>` over the whole screen: a reel of feed cards (`Card`, `useReel`, the tour's scene motion and pips), a phone's width on a wide screen. Each card is a poster word, a drawn scene, one line and at most one line of small print. "Next" turns to the next card, the last card's key is "Got it", a cross is on every card, and Escape closes it. Focus returns to the key.
+- **Once, unasked.** A how-to opens by itself the first time its subject matters to the player (`due`), and marks itself seen when it is closed, by whichever way. The mark is the browser's own (`localStorage`, `ac.how.<id>.<version>`, listed in `PRIVACY.md`); where the browser cannot keep one, nothing opens unasked and the key still works. Raising a how-to's `version` shows it once more to everyone.
+- **Whose numbers.** Every number on a card or in a scene comes from the how-to's own `GET`. None is typed into the page, so a change to the reward table changes the cards with it.
+- **Words.** A line is at most 52 characters and small print at most 48 (held by `howto.test.tsx`): a how-to that needs more is two cards, or is not a how-to.
+
+| How-to | Opens unasked when | Cards | Numbers from |
+| --- | --- | --- | --- |
+| `streak` | the player has a streak to keep or a freeze that could be spent | Streak (one play a day, before campus midnight), Freeze (spent by itself on a missed day; miss more days than freezes held and the streak starts over), ×N (how many can be held, earned every N days of streak or bought with tickets, never money), Dailies (new at campus midnight, each pays once by itself), Back (the comeback bonus, its wait and its spacing) | `GET /api/v1/streak` (`RETENTION.md` §6) |
+
+The streak how-to carries all five of the server's streak rules (`streakRules`), one card each. The freeze spending rule is said on its second card, in a picture and a line, because a freeze is spent without asking.
+
 ### 9c. Getting around Afterclass
 
 Nothing is behind a menu. Afterclass opens on the feed: a signed-in player who asks for `/` is sent to `/feed` (the page reads only that the sign-in cookie is there; the feed asks the API who they are, and an account that has not finished first run is sent back to it, §9b). A visitor's `/` is the arcade, the front door, and a link that says it is an invite keeps that landing; a visitor who opens the app for the first time gets the tour instead (§9b). The tab bar holds three tabs: Feed, Arcade (the games, `/arcade`, the same page a visitor sees at `/`) and Room (`/room`); the top bar holds your tickets (the shop), the bell (notifications) and the You button, which is your avatar. The You button opens `/you`, a page that lays out every other room as a tile (§4). So every room is one tap away (a tab, the bell) or two (You, then its tile), and always in sight. The button gets a ring on the hub, in every room the hub opens and on your own profile (`AVATAR_YOU` in `src/platform/rooms.ts`); on wide screens the bar shows the same Feed, Arcade and Room. A visitor sees the same tabs and the same You button (a plain mark beside Sign in), leading to the same map and a way to sign in; a room that needs an account asks for one when opened. `/signin` and `/start` show no rooms or tabs. Every other platform page but the feed, which is one card to a screen (`FEED.md` §7.7), ends with the same footer (`SiteFoot` in `src/platform/socials.tsx`): Afterclass's two official accounts, Instagram and TikTok @afterclass.lol (only these two; no other networks), the not-affiliated line, and Privacy and Terms. The social links are plain links that open in a new tab; nothing from either network loads on Afterclass.
