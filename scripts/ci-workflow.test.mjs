@@ -30,5 +30,11 @@ test('a run on main is never stopped or left waiting for another', () => {
 test('verify runs even when a check was stopped, and then fails', () => {
   const verify = workflow.slice(workflow.indexOf('\n  verify:\n'));
   assert.ok(verify.includes('\n    if: always()\n'));
-  for (const check of ['QUALITY', 'INTEGRATION', 'RELEASE', 'BROWSER', 'IOS', 'LOOK']) assert.ok(verify.includes(`test "$${check}_RESULT" = success`), check);
+  const gates = { QUALITY: 'quality', INTEGRATION: 'integration', RELEASE: 'release_validation', BROWSER: 'browser_suites', LOOK: 'look', IOS: 'ios_build' };
+  const needs = /^ {4}needs: \[(.*)\]$/m.exec(verify)?.[1].split(', ');
+  assert.deepEqual(needs?.toSorted(), Object.values(gates).toSorted());
+  for (const [name, job] of Object.entries(gates)) {
+    assert.ok(verify.includes(`\n          ${name}_RESULT: \${{ needs.${job}.result }}\n`), `${name}_RESULT is what ${job} came to`);
+    assert.ok(verify.includes(`test "$${name}_RESULT" = success`), `${job} has to succeed`);
+  }
 });
