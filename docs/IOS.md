@@ -38,6 +38,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/notifications` | `Inbox.swift` |
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
+| `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
 
 Staff and shop-owner pages stay web pages.
 
@@ -78,6 +79,6 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
-The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
+The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.

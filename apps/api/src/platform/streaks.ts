@@ -68,6 +68,7 @@ export function streakView(row: contracts.StreakState, tenantId: string, now: Da
     })),
     rules: contracts.streakRules(rules),
     freezeRule: contracts.FREEZE_RULE,
+    standing: contracts.streakStanding(view),
   };
 }
 

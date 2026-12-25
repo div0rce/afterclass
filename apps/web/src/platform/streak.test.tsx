@@ -1,13 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 
 let data: platform.StreakResponse;
 vi.mock('./api', () => ({ api: vi.fn(), useApi: () => ({ data, error: '', status: 200, reload: () => undefined }) }));
 const { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W } = await import('./streak-fire');
 const { FreezeOffer, StreakCard, StreakFlame, watchDayEnd } = await import('./streak');
 
-const BASE: platform.StreakResponse = {
+/** The server's answer with some of it changed, and its own line to match. */
+const say = (s: Omit<platform.StreakResponse, 'standing'>): platform.StreakResponse => ({ ...s, standing: platform.streakStanding(s) });
+
+const BASE = say({
   current: 7,
   best: 9,
   freezes: 1,
@@ -26,7 +29,7 @@ const BASE: platform.StreakResponse = {
   ],
   rules: ['Your streak grows by one for each campus day.'],
   freezeRule: 'A missed day uses one freeze automatically if you hold one, and your streak carries on.',
-};
+});
 
 describe('the streak card', () => {
   it('shows the server’s numbers and the deadline as things, with no sentence on the card', () => {
@@ -57,15 +60,15 @@ describe('the streak card', () => {
   });
 
   it('marks the freeze the next play will spend, and says when a comeback pays', () => {
-    data = { ...BASE, playedToday: false, freezesNeeded: 1, comebackDue: true };
+    data = say({ ...BASE, playedToday: false, freezesNeeded: 1, comebackDue: true });
     const html = renderToStaticMarkup(<StreakCard />);
     expect(html).toContain('class="sk-block" data-ice="due"');
     expect(html).toContain('1 used on your next play');
     expect(html).toContain('a freeze covers it');
     expect(html).toContain('Welcome back');
-    data = { ...BASE, playedToday: false, current: 0 };
+    data = say({ ...BASE, playedToday: false, current: 0 });
     expect(renderToStaticMarkup(<StreakCard />)).toContain('Your streak ended');
-    data = { ...BASE, playedToday: true };
+    data = say({ ...BASE, playedToday: true });
     const played = renderToStaticMarkup(<StreakCard />);
     expect(played).toContain('data-today="done"');
     expect(played).toContain('class="sk-today-done"');
@@ -75,7 +78,7 @@ describe('the streak card', () => {
   it('burns the same stage on the card and in the bar, and moves up on the day each stage starts', () => {
     const stageAt = (html: string): string | undefined => /data-stage="(\d)"/.exec(html)?.[1];
     for (const [days, stage] of [[0, 0], [1, 1], [2, 1], [3, 2], [6, 2], [7, 3], [13, 3], [14, 4], [29, 4], [30, 5], [99, 5], [100, 6], [1200, 6]] as const) {
-      data = { ...BASE, current: days };
+      data = say({ ...BASE, current: days });
       expect(stageAt(renderToStaticMarkup(<StreakCard />)), `${days} days on the card`).toBe(String(stage));
       expect(stageAt(renderToStaticMarkup(<StreakFlame />)), `${days} days in the bar`).toBe(String(stage));
     }
@@ -104,7 +107,7 @@ describe('the streak card', () => {
     const lit = renderToStaticMarkup(<StreakFlame />);
     expect(lit).toContain('>7</span>');
     expect(lit).toContain('aria-label="7 day streak, play today to keep it"');
-    data = { ...BASE, current: 0, playedToday: true };
+    data = say({ ...BASE, current: 0, playedToday: true });
     expect(renderToStaticMarkup(<StreakFlame />)).toContain('aria-label="0 day streak"');
   });
 
@@ -129,7 +132,7 @@ describe('the streak card', () => {
   it('sells a freeze for its price, and not past the most a player can hold', () => {
     data = BASE;
     expect(renderToStaticMarkup(<FreezeOffer onBought={() => undefined} />)).toContain('Buy for');
-    data = { ...BASE, freezes: 2 };
+    data = say({ ...BASE, freezes: 2 });
     expect(renderToStaticMarkup(<FreezeOffer onBought={() => undefined} />)).toContain('the most');
   });
 });

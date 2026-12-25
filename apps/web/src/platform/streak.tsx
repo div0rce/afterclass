@@ -11,6 +11,7 @@ import type { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { countdownParts } from './countdown';
 import { Sprite, runs } from './pixels';
+import { dueOf, iceLine, iceOf, stopsOf } from './streak-card';
 import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
@@ -44,20 +45,6 @@ function UntilMidnight({ endsAt, onEnd, seconds = true }: { readonly endsAt: str
   );
 }
 
-/** One line on where the streak stands, said plainly. */
-function standing(s: platform.StreakResponse): string {
-  if (s.playedToday) return `Today counts. Come back tomorrow to make it ${s.current + 1}.`;
-  if (s.freezesNeeded > 0) {
-    return `You missed ${s.freezesNeeded === 1 ? 'a day' : `${s.freezesNeeded} days`}. Play today and ${s.freezesNeeded === 1 ? 'a freeze covers it' : `${s.freezesNeeded} freezes cover them`}.`;
-  }
-  if (s.current > 0) return `Play any game before campus midnight to make it ${s.current + 1}.`;
-  return s.best > 0 ? `Your streak ended. Play today to start a new one.` : 'Play any game today to start a streak.';
-}
-
-/** Where a freeze stands: held, held and about to be spent on a missed day, or an empty place. */
-type Ice = 'held' | 'due' | 'empty';
-const iceOf = (i: number, held: number, due: number): Ice => (i >= held ? 'empty' : i < due ? 'due' : 'held');
-
 function Freezes({ held, max, due = 0 }: { readonly held: number; readonly max: number; readonly due?: number }): ReactElement {
   return (
     <span className="sk-freezes" aria-label={`${held} of ${max} freezes held`}>
@@ -75,10 +62,9 @@ function Freezes({ held, max, due = 0 }: { readonly held: number; readonly max: 
  * freeze counter. A freeze the next play will spend is marked, since it goes without asking.
  */
 function Ice({ s }: { readonly s: platform.StreakResponse }): ReactElement {
-  const due = s.playedToday ? 0 : s.freezesNeeded;
-  const said = `${s.freezes} of ${s.maxFreezes} freezes held${due > 0 ? `, ${due} used on your next play` : ''}. ${s.freezes < s.maxFreezes ? 'Get a freeze' : 'Open the shop'}`;
+  const due = dueOf(s);
   return (
-    <Link className="sk-ice" href="/shop#freezes" aria-label={said}>
+    <Link className="sk-ice" href="/shop#freezes" aria-label={iceLine(s)}>
       {Array.from({ length: s.maxFreezes }, (_, i) => (
         <span key={i} className="sk-block" data-ice={iceOf(i, s.freezes, due)} aria-hidden="true">
           <Sprite name="snow" size={20} />
@@ -93,31 +79,25 @@ function Ice({ s }: { readonly s: platform.StreakResponse }): ReactElement {
  * prize stands under its cut.
  */
 function Dailies({ s }: { readonly s: platform.StreakResponse }): ReactElement | null {
-  const stops = [...s.dailies].sort((a, b) => a.goal - b.goal);
+  const stops = stopsOf(s.dailies);
   if (stops.length === 0) return null;
-  const score = Math.max(...stops.map((d) => d.progress));
   return (
     <ol className="sk-stops">
-      {stops.map((d, i) => {
-        const from = stops[i - 1]?.goal ?? 0;
-        const span = Math.max(1, d.goal - from);
-        const fill = Math.min(1, Math.max(0, (score - from) / span));
-        return (
-          <li key={d.id} className="sk-stop" data-done={d.done ? 'true' : 'false'}>
-            <span className="sk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.label}: ${d.progress} of ${d.goal}`}>
-              <span style={{ width: `${100 * fill}%` }} />
+      {stops.map(({ daily: d, fill }) => (
+        <li key={d.id} className="sk-stop" data-done={d.done ? 'true' : 'false'}>
+          <span className="sk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.label}: ${d.progress} of ${d.goal}`}>
+            <span style={{ width: `${100 * fill}%` }} />
+          </span>
+          <span className="sk-prize">
+            <span className="sk-goal" aria-hidden="true">
+              {Math.min(d.progress, d.goal).toLocaleString('en-US')}/{d.goal.toLocaleString('en-US')}
             </span>
-            <span className="sk-prize">
-              <span className="sk-goal" aria-hidden="true">
-                {Math.min(d.progress, d.goal).toLocaleString('en-US')}/{d.goal.toLocaleString('en-US')}
-              </span>
-              {d.done ? <Sprite name="check" size={16} /> : null}
-              <Tickets amount={d.tickets} sign />
-              {d.done ? <span className="ac-sr"> paid</span> : null}
-            </span>
-          </li>
-        );
-      })}
+            {d.done ? <Sprite name="check" size={16} /> : null}
+            <Tickets amount={d.tickets} sign />
+            {d.done ? <span className="ac-sr"> paid</span> : null}
+          </span>
+        </li>
+      ))}
     </ol>
   );
 }
@@ -163,7 +143,7 @@ export function StreakCard(): ReactElement | null {
           ) : null}
         </span>
         {/* The sentence is for a screen reader; the eye gets the number, the check and the ice. */}
-        <h2 id="sk-title" className="sk-count" aria-label={`${s.current} day streak. ${standing(s)}`}>
+        <h2 id="sk-title" className="sk-count" aria-label={`${s.current} day streak. ${s.standing}`}>
           <span className="sk-n">{s.current.toLocaleString('en-US')}</span>
           <span className="sk-unit">{s.current === 1 ? 'day' : 'days'}</span>
         </h2>
