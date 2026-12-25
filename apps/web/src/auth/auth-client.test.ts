@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { afterSignIn, isLikelyEmail, requestMessage, confirmMessage, fetchSession, retainSignInToken, cleanCode, codeMessage, PENDING_MS, pendingSince } from './auth-client';
+import { afterSignIn, isLikelyEmail, requestMessage, confirmMessage, fetchSession, retainSignInToken, cleanCode, codeMessage, PENDING_MS, pendingSince, setupFor } from './auth-client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -57,6 +57,46 @@ describe('fetchSession', () => {
   it('fails closed on a malformed successful session response', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ authenticated: 'yes', user: null }));
     await expect(fetchSession()).resolves.toEqual({ authenticated: false });
+  });
+});
+
+describe('an account that left first run unfinished, on a game\'s own page', () => {
+  const quit = { authenticated: true, handle: 'user_0123456789', onboarded: false };
+  const replaced = (pathname: string, search = ''): string[] => {
+    const went: string[] = [];
+    vi.stubGlobal('window', { location: { pathname, search, replace: (to: string) => went.push(to) } });
+    return went;
+  };
+
+  it('is sent back to first run, to return to the page it opened', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ authenticated: true, user: { handle: 'user_0123456789' }, role: 'participant', onboarded: false }));
+    const went = replaced('/canvas', '?at=3,4');
+    await expect(fetchSession()).resolves.toMatchObject({ authenticated: true, onboarded: false });
+    expect(went).toEqual(['/start?next=%2Fcanvas%3Fat%3D3%2C4']);
+  });
+
+  it('goes nowhere once first run is finished, or as a visitor', async () => {
+    const went = replaced('/canvas');
+    vi.stubGlobal('fetch', async () => Response.json({ authenticated: true, user: { handle: 'ana' }, role: 'participant', onboarded: true }));
+    await fetchSession();
+    vi.stubGlobal('fetch', async () => Response.json({ authenticated: false }));
+    await fetchSession();
+    expect(went).toEqual([]);
+  });
+
+  it('is decided by what the API says: a name picked but first run open, or finished under a name nobody picked', () => {
+    expect(setupFor(quit, '/canvas')).toBe('/start?next=%2Fcanvas');
+    expect(setupFor({ ...quit, handle: 'ana' }, '/archives')).toBe('/start?next=%2Farchives');
+    expect(setupFor({ ...quit, onboarded: true }, '/canvas')).toBe('/start?next=%2Fcanvas');
+    expect(setupFor({ authenticated: true, handle: 'ana', onboarded: true }, '/canvas')).toBeNull();
+    // An API that does not say (a game with no platform wired) holds nobody.
+    expect(setupFor({ authenticated: true, handle: 'user_0123456789' }, '/canvas')).toBeNull();
+  });
+
+  it('may still read the rules and reach its settings', () => {
+    expect(setupFor(quit, '/policy')).toBeNull();
+    expect(setupFor(quit, '/settings?tab=account')).toBeNull();
+    expect(setupFor(quit, '/start?next=%2Fcanvas')).toBeNull();
   });
 });
 

@@ -147,7 +147,7 @@ export function plus(db: Db) {
       where: {
         status: 'past_due', cancelAtPeriodEnd: false, pastDueSince: { gt: new Date(now.getTime() - rules.PLUS_GRACE_MS) },
         OR: rules.PLUS_REMINDER_MS.map((at, step) => ({ remindersSent: { lte: step }, pastDueSince: { lte: new Date(now.getTime() - at) } })),
-        user: { isSynthetic: false, memberships: { none: { status: 'banned' } } },
+        user: { isSynthetic: false, memberships: { none: { status: { in: ['banned', 'deleted'] } } } },
       },
       select: { id: true, userId: true, pastDueSince: true, remindersSent: true, user: { select: { email: true } } },
       orderBy: { pastDueSince: 'asc' },
@@ -173,11 +173,24 @@ export function plus(db: Db) {
 
   /** Record that the player confirmed they are 18 or older, now. */
   async function attestAdult(userId: string, now: Date): Promise<void> {
-    await db.user.update({ where: { id: userId }, data: { adultAttestedAt: now } });
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { adultAttestedAt: now } });
   }
 
   async function attestedAt(userId: string): Promise<Date | null> {
     return (await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true } }))?.adultAttestedAt ?? null;
+  }
+
+  /**
+   * An Afterclass+ Checkout Session they opened, added to the list account deletion closes: a player can
+   * have several open in several tabs, and each could be paid. Never onto a deleted account.
+   */
+  async function rememberCheckout(userId: string, sessionId: string): Promise<void> {
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutIds: { push: sessionId } } });
+  }
+
+  /** Every subscription of theirs that can still charge them (`BILLABLE`): account deletion ends each. */
+  async function billable(userId: string): Promise<string[]> {
+    return (await db.plusSubscription.findMany({ where: { userId, status: { in: BILLABLE } }, select: { id: true } })).map((s) => s.id);
   }
 
   /** A subscription of theirs that can still charge them (`BILLABLE`), newest first, or null. */
@@ -221,7 +234,7 @@ export function plus(db: Db) {
    */
   async function bannedBilling(limit = 50): Promise<string[]> {
     const rows = await db.plusSubscription.findMany({
-      where: { status: { in: BILLABLE }, user: { memberships: { some: { status: 'banned' } } } },
+      where: { status: { in: BILLABLE }, user: { memberships: { some: { status: { in: ['banned', 'deleted'] } } } } },
       select: { id: true },
       orderBy: { updatedAt: 'asc' },
       take: limit,
@@ -259,5 +272,5 @@ export function plus(db: Db) {
         AND (${tenantId}::text IS NULL OR EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = s.user_id AND m."tenantId" = ${tenantId}))`;
   }
 
-  return { latest, billing, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
+  return { latest, rememberCheckout, billing, billable, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
 }

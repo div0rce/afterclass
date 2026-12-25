@@ -1029,7 +1029,8 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
             : { kind: 'idempotency_conflict' };
         }
         const result = await tx.membership.updateMany({
-          where: { tenantId: input.tenantId, userId: input.targetUserId },
+          // A deleted account is never brought back by a status change (docs/AUTHENTICATION.md §16).
+          where: { tenantId: input.tenantId, userId: input.targetUserId, status: { not: 'deleted' } },
           data: { status: input.status },
         });
         if (result.count === 0) return { kind: 'not_found' };

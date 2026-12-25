@@ -28,8 +28,6 @@ import { BOARDS } from './scores.js';
 import { campusZone } from './streaks.js';
 
 const DAY_MS = 86_400_000;
-/** Friends' rooms read for the room card: as many as the windows round a room (ROOM.md §2a). */
-const ROOM_LOOK = 24;
 /** The counter the Feb 15 read uses (docs/ANALYTICS.md §13.1): mix cards seen and done, per campus day. */
 export const MIX_METRIC = 'feed_mix';
 /** The board a board card reads: this week's pixels on Quad. */
@@ -205,14 +203,16 @@ export function makeFeedMixRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   /**
-   * Friends' rooms the reader may walk into (`repo.rooms.neighbors`, ROOM.md §2a): those who played
-   * today first. A friend the feed never names (§4) is not put on a card. By handle only. Every
-   * friend who may be on a card is sent on, so a slot filled earlier today is rebuilt whoever has
-   * played since.
+   * Friends' rooms the reader may walk into (`repo.rooms.doors`, ROOM.md §2a): those who played
+   * today first. Every such friend is sent on, also one past the last floor of the reader's
+   * building, and none is cut off the end of the list: a card served earlier today is rebuilt
+   * from this list, so it has to hold its friend still when two dozen others have played since.
+   * A player has at most `FRIEND_LIMIT` friends, so the three reads below stay one query each.
+   * A friend the feed never names (§4) is not put on a card. By handle only.
    */
   async function doors(tenantId: string, userId: string, day: string): Promise<Source[]> {
-    // The building's floors are in the order friends moved in; the feed wants whoever played today first.
-    const near = (await repo.rooms.neighbors({ tenantId, userId, day })).sort((a, b) => Number(b.lit) - Number(a.lit) || (a.userId < b.userId ? -1 : 1)).slice(0, ROOM_LOOK);
+    // Whoever played today first, whenever they became friends.
+    const near = (await repo.rooms.doors({ tenantId, userId, day })).sort((a, b) => Number(b.lit) - Number(a.lit) || (a.userId < b.userId ? -1 : 1));
     if (near.length === 0) return [];
     const ids = near.map((n) => n.userId);
     const [hidden, gone, rows] = await Promise.all([repo.feed.hiddenAmong(ids), repo.feed.goneAmong(tenantId, ids), repo.accounts.cards(ids)]);

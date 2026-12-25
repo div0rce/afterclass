@@ -124,6 +124,8 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
           successUrl: `${origin}/plus?checkout=done`,
           cancelUrl: `${origin}/plus`,
         });
+        // Remembered so that deleting the account can close it before it is paid (PRIVACY.md §6).
+        await repo.plus.rememberCheckout(account.userId, session.id);
         noStore(reply);
         return reply.send({ url: session.url } satisfies contracts.PlusRedirect);
       } catch (err) {
@@ -257,6 +259,41 @@ async function readSubscription(stripe: StripeClient, id: string, fromSession: s
  * as it was and tried again on the next pass, so a ban always ends the billing. The same pass then
  * settles store purchases whose checkout hold has ended.
  */
+/**
+ * End a subscription with Stripe now and store what Stripe then has (account deletion, PRIVACY.md §6).
+ * Throws when Stripe cannot be reached or still has it billing, so the caller deletes nothing while billing could go on.
+ */
+export async function cancelPlusNow(platform: Platform, subscriptionId: string): Promise<void> {
+  const { repo, rewards, payments } = platform;
+  if (!payments) throw new Error('payments are not configured');
+  let after: StripeSubscription | null = null;
+  await repo.plus.refresh(subscriptionId, () => readSubscription(payments.stripe, subscriptionId, null, async (s) => (after = await cancelled(payments.stripe, s))), rewards.plus, platform.now());
+  // A refused cancel (a 4xx such as a rate limit) falls back to reading the subscription, which can
+  // still be billing. Only an ended one, or one Stripe does not know, lets the deletion go on.
+  const left = after as StripeSubscription | null;
+  if (left && !ENDED.has(left.status)) throw new Error(`the subscription is still ${left.status} after the cancel`);
+}
+
+/**
+ * Close every checkout a player left open, so none can be paid once the account is gone (account
+ * deletion). One already paid for Afterclass+ has made a subscription, whether or not its event has
+ * reached us: that subscription is ended here. Throws when Stripe cannot be reached or a session is
+ * still open afterwards, so the caller deletes nothing.
+ */
+export async function endCheckouts(platform: Platform, sessionIds: readonly string[]): Promise<void> {
+  const { payments } = platform;
+  if (!payments) return;
+  for (const id of sessionIds) {
+    const session = await payments.stripe.expireCheckout(id);
+    if (!session || session.status === 'expired') continue;
+    if (session.status !== 'complete') throw new Error(`checkout ${session.status} after the expire`);
+    if (session.subscriptionId) await cancelPlusNow(platform, session.subscriptionId);
+  }
+}
+
+/** Stripe statuses that can never bill again. */
+const ENDED = new Set(['canceled', 'incomplete_expired']);
+
 export async function runPlusSweep(platform: Platform): Promise<void> {
   const { repo, rewards, payments } = platform;
   if (!payments) return;
@@ -265,7 +302,7 @@ export async function runPlusSweep(platform: Platform): Promise<void> {
       const now = platform.now();
       await repo.plus.refresh(id, () => readSubscription(payments.stripe, id, null, (s) => cancelled(payments.stripe, s)), rewards.plus, now);
     } catch (err) {
-      platform.warn(`plus: could not cancel a banned player's subscription; will retry`, err);
+      platform.warn(`plus: could not cancel a banned or deleted player's subscription; will retry`, err);
     }
   }
   await runPlusReminders(platform);

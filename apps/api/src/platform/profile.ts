@@ -128,7 +128,7 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
           type: n.type,
           at: n.createdAt.toISOString(),
           read: n.read,
-          data: (n.data && typeof n.data === 'object' ? n.data : {}) as contracts.NotificationEntry['data'],
+          data: withoutSender(n.data) as contracts.NotificationEntry['data'],
         })),
         unread,
       };
@@ -149,4 +149,12 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ unread: await repo.progress.unreadCount(account.userId) });
     });
   };
+}
+
+/** A notice's data as a browser gets it: `from` (the sender's account id, kept for deletion) stays here. */
+function withoutSender(data: unknown): Record<string, unknown> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+  const rest = { ...(data as Record<string, unknown>) };
+  delete rest['from'];
+  return rest;
 }

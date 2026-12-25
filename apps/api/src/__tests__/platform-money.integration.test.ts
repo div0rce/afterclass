@@ -5,7 +5,7 @@
 // the database as the webhook would leave them: nothing here reaches Stripe.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
-import { TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { TENANT_ID, call, makeWorld, outsider, platformRepo, policyId, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-01-19T15:00:00.000Z';
 const HOUR = 3_600_000;
@@ -53,7 +53,7 @@ async function shop(name: string) {
 }
 
 async function decision(userId: string, action: string, when: Date, policy = 'baseline-v1') {
-  return prisma.decision.create({ data: { tenantId: TENANT_ID, userId, surface: 'home', policy, action, candidates: [], createdAt: when } });
+  return prisma.decision.create({ data: { tenantId: TENANT_ID, userId, surface: 'home', policy, policyVersions: [await policyId('next-baseline')], action, candidates: [], createdAt: when } });
 }
 
 beforeEach(async () => {
@@ -75,6 +75,17 @@ afterAll(async () => {
 });
 
 describe('posting', () => {
+  it('removes the payer on deletion and keeps later refunds anonymous', async () => {
+    const bought = await purchase(ana.userId);
+    await pass();
+    expect((await events())[0]?.userId).toBe(ana.userId);
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    await prisma.cataloguePurchase.update({ where: { id: bought.id }, data: { status: 'revoked', revokedAt: at(HOUR), revokeReason: 'refund' } });
+    later(2 * HOUR);
+    await pass();
+    expect((await events()).map((row) => [row.amountCents, row.userId])).toEqual([[499, null], [-499, null]]);
+  });
+
   it('posts one event for each payment on record and nothing for what was not paid', async () => {
     const bought = await purchase(ana.userId);
     await purchase(ana.userId, { paidAt: null }); // still at checkout

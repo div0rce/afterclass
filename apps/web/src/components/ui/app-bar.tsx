@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { GameBack } from '@/components/game-bar';
 import { PixelLogo } from './pixel-logo';
 
 export interface NavItem {
@@ -11,61 +12,57 @@ export interface NavItem {
 }
 
 /**
- * Top chrome shared by every screen: the pixel mark + wordmark, an optional tenant
- * label, an optional primary nav grouped with the brand, and a free right slot
- * (user chip, status pills, sign-in button, …). A dark variant is used by the
- * moderation console.
+ * The bar along the top of every Quad screen, laid out like the Afterclass bar (docs/DESIGN.md §7):
+ * the way back to the arcade, Quad's plate, its pages, and a free right slot (your tickets and you,
+ * a status pill, a staff link). On a phone the pages take a row of their own under the keys.
  */
 export function AppBar({
-  variant = 'light',
   tenantLabel,
   nav,
   right,
-  logoSize = 8,
 }: {
-  readonly variant?: 'light' | 'dark';
   readonly tenantLabel?: string | null;
   readonly nav?: readonly NavItem[];
   readonly right?: ReactNode;
-  readonly logoSize?: number;
 }): React.ReactElement {
   const schoolLabel = tenantLabel?.replace(/\s+Quad$/i, '');
 
   return (
-    <header className={variant === 'dark' ? 'quad-appbar quad-appbar--dark' : 'quad-appbar'}>
+    <header className="quad-appbar">
       <div className="quad-appbar__left">
-        <div className="quad-appbar__brand">
-          <Link href="/" className="quad-appbar__home" aria-label="Quad — home">
-            <PixelLogo size={logoSize} />
+        <GameBack />
+        <Link href="/" className="quad-plate" aria-label="Quad, home">
+          <span className="quad-plate__name">
+            <PixelLogo size={6} />
             <span className="quad-wordmark">Quad</span>
-          </Link>
-          {schoolLabel ? (
-            <span className="quad-appbar__tenant" title={tenantLabel ?? undefined}>
-              {schoolLabel}
-            </span>
-          ) : null}
-        </div>
-        {nav && nav.length > 0 ? (
-          <nav className="quad-nav">
-            {nav.map((item) =>
-              item.away ? (
-                <a key={item.href} href={item.href} className="quad-navlink">
-                  {item.label}
-                </a>
-              ) : (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={item.active ? 'page' : undefined}
-                  className={item.active ? 'quad-navlink quad-navlink--active' : 'quad-navlink'}
-                >
-                  {item.label}
-                </Link>
-              ),
-            )}
-          </nav>
+          </span>
+        </Link>
+        {schoolLabel ? (
+          <span className="quad-appbar__tenant" title={tenantLabel ?? undefined}>
+            {schoolLabel}
+          </span>
         ) : null}
       </div>
+      {nav && nav.length > 0 ? (
+        <nav className="quad-nav" aria-label="Quad">
+          {nav.map((item) =>
+            item.away ? (
+              <a key={item.href} href={item.href} className="quad-navlink">
+                {item.label}
+              </a>
+            ) : (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={item.active ? 'page' : undefined}
+                className={item.active ? 'quad-navlink quad-navlink--active' : 'quad-navlink'}
+              >
+                {item.label}
+              </Link>
+            ),
+          )}
+        </nav>
+      ) : null}
       {right ? <div className="quad-appbar__right">{right}</div> : null}
     </header>
   );
