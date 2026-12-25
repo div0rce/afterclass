@@ -6,7 +6,7 @@ export type Sprite = readonly [number, number, string];
 
 export const ROLES = {"ink":"k","skin":"s","face":"f","shade":"d","blush":"c","freckle":"F","mole":"M","scar":"x","birthmark":"X","patch":"L","hair":"h","hairLight":"i","hairDark":"j","fade":"H","brow":"r","beard":"b","stubble":"B","eye":"e","white":"w","pink":"m","lip":"l","top":"t","topDark":"u","trim":"v","bottom":"p","bottomDark":"q","shoe":"o","hat":"a","hatDark":"A","hatLight":"E","frame":"g","lens":"G","metal":"y","device":"z","steel":"n","steelDark":"N","red":"R","neck":"K","neckDark":"D","shadow":"S","erase":"_"} as const;
 
-export const NAMES = {"head":["Round","Oval","Heart","Square","Soft"],"ears":["Regular","Small","Big"],"cheeks":["Blush","None","Rosy"],"freckles":["None","A few","Many"],"mark":["None","Mole, cheek","Mole, other cheek","Mole, lip","Scar, brow","Scar, cheek","Birthmark","Vitiligo","Dimples","Tired eyes","Spots","Cleft chin"],"eyes":["Dot","Tall","Almond","Big","Sleepy","Happy","Line","Lashes","Wink","Wide","Narrow","Hooded","Downturned"],"eyeGap":["Usual","Closer","Wider"],"brows":["Soft","None","Thick","Bushy","Arched","Straight","Raised","Set"],"nose":["None","Dot","Nostrils","Line","Wide","Button","Pointed","Big"],"mouth":["Smile","Cat","Flat","Oh","Grin","Teeth","Lips","Smirk","Tongue","Braces","Frown","Full lips","Laugh"],"hair":["Bald","Buzz","Crop","Flat top","Bowl","Side part","Quiff","Spiky","Messy","Curls","Curly top","Afro","Short afro","Waves","Bob","Bob with a fringe","Long","Long with a fringe","Long waves","Long curls","To one side","High ponytail","Low ponytail","Pigtails","Puffs","Top bun","Two buns","Box braids","Two braids","Cornrows","Short locs","Long locs","Half up","Mohawk","Curtains","Pixie","Receding","Sides only","Twists","Mullet","One long braid","Wolf cut"],"beard":["None","Stubble","Moustache","Goatee","Chin strap","Short beard","Full beard","Long beard","Sideburns","Handlebar"],"glasses":["None","Round","Square","Big","Half rim","Shades","Thin"],"hat":["None","Hijab","Long hijab","Head wrap","Turban","Patka","Kippah","Durag","Beanie","Cap","Cap, backwards","Bucket hat","Headband","Bow","Headphones","Flower"],"earrings":["None","Studs","Hoops","Drops","One stud"],"piercing":["None","Nose stud","Septum","Brow","Lip"],"aid":["None","Hearing aids","Hearing aid","Cochlear implant"],"makeup":["None","Liner","Pink lids","Blue lids","Violet lids","Gold lids","Bindi","Tilak","Glitter"],"neck":["None","Chain","Pendant","Pearls","Lanyard","Scarf","Tie","Bow tie","Headphones"],"build":["Slim","Medium","Curvy","Broad"],"height":["Short","Medium","Tall"],"top":["Hoodie","Crew neck","T-shirt","Stripes","Jacket","Flannel","Tank top","Jersey","Turtleneck","Tunic","Cardigan","Dress","Varsity"],"bottom":["Trousers","Shorts","Skirt","Long skirt","Joggers","Wide leg"],"shoes":["Sneakers","Boots","Slides","High tops"],"move":["None","Wheelchair","Cane","White cane","Prosthetic leg","Prosthetic leg, other side"]} as const;
+export const NAMES = {"head":["Round","Oval","Heart","Square","Soft"],"ears":["Regular","Small","Big"],"cheeks":["Blush","None","Rosy"],"freckles":["None","A few","Many"],"mark":["None","Mole, cheek","Mole, other cheek","Mole, lip","Scar, brow","Scar, cheek","Birthmark","Vitiligo","Dimples","Tired eyes","Spots","Cleft chin"],"eyes":["Dot","Tall","Almond","Big","Sleepy","Happy","Line","Lashes","Wink","Wide","Narrow","Hooded","Downturned"],"eyeGap":["Usual","Closer","Wider"],"brows":["Soft","None","Thick","Bushy","Arched","Straight","Raised","Set"],"nose":["None","Dot","Nostrils","Line","Wide","Button","Pointed","Big"],"mouth":["Smile","Cat","Flat","Oh","Grin","Teeth","Lips","Smirk","Tongue","Braces","Frown","Full lips","Laugh"],"mouthAt":["Usual","Higher","Lower","Lowest"],"hair":["Bald","Buzz","Crop","Flat top","Bowl","Side part","Quiff","Spiky","Messy","Curls","Curly top","Afro","Short afro","Waves","Bob","Bob with a fringe","Long","Long with a fringe","Long waves","Long curls","To one side","High ponytail","Low ponytail","Pigtails","Puffs","Top bun","Two buns","Box braids","Two braids","Cornrows","Short locs","Long locs","Half up","Mohawk","Curtains","Pixie","Receding","Sides only","Twists","Mullet","One long braid","Wolf cut"],"beard":["None","Stubble","Moustache","Goatee","Chin strap","Short beard","Full beard","Long beard","Sideburns","Handlebar"],"glasses":["None","Round","Square","Big","Half rim","Shades","Thin"],"hat":["None","Hijab","Long hijab","Head wrap","Turban","Patka","Kippah","Durag","Beanie","Cap","Cap, backwards","Bucket hat","Headband","Bow","Headphones","Flower"],"earrings":["None","Studs","Hoops","Drops","One stud"],"piercing":["None","Nose stud","Septum","Brow","Lip"],"aid":["None","Hearing aids","Hearing aid","Cochlear implant"],"makeup":["None","Liner","Pink lids","Blue lids","Violet lids","Gold lids","Bindi","Tilak","Glitter"],"neck":["None","Chain","Pendant","Pearls","Lanyard","Scarf","Tie","Bow tie","Headphones"],"build":["Slim","Medium","Curvy","Broad"],"height":["Short","Medium","Tall"],"top":["Hoodie","Crew neck","T-shirt","Stripes","Jacket","Flannel","Tank top","Jersey","Turtleneck","Tunic","Cardigan","Dress","Varsity"],"bottom":["Trousers","Shorts","Skirt","Long skirt","Joggers","Wide leg"],"shoes":["Sneakers","Boots","Slides","High tops"],"move":["None","Wheelchair","Cane","White cane","Prosthetic leg","Prosthetic leg, other side"]} as const;
 
 /** What a thing worn on the head does to the hair, the ears and the blush under it. */
 export const HATS: readonly { readonly hair: 'keep' | 'hide' | number; readonly ears: boolean; readonly tuck: boolean }[] = [{"hair":"keep","ears":true,"tuck":false},{"hair":"hide","ears":false,"tuck":true},{"hair":"hide","ears":false,"tuck":true},{"hair":"hide","ears":true,"tuck":false},{"hair":"hide","ears":true,"tuck":false},{"hair":"hide","ears":true,"tuck":false},{"hair":"keep","ears":true,"tuck":false},{"hair":"hide","ears":true,"tuck":false},{"hair":12,"ears":true,"tuck":false},{"hair":12,"ears":true,"tuck":false},{"hair":12,"ears":true,"tuck":false},{"hair":13,"ears":true,"tuck":false},{"hair":"keep","ears":true,"tuck":false},{"hair":"keep","ears":true,"tuck":false},{"hair":"keep","ears":false,"tuck":false},{"hair":"keep","ears":true,"tuck":false}];
@@ -145,12 +145,12 @@ export const SPRITES: readonly Sprite[] = [
   [10,15,"kkkk............kkkk/wkkw............wkkw/wkkw............wkkw/weew............weew"],
   [9,17,"..F................F../F....................F"],
   [9,17,"..F................F../F........F..F........F/.F..F............F..F."],
-  [10,15,".gggg..........gggg./g....g........g....g/g....gggggggggg....g/g....g........g....g/g....g........g....g/.gggg..........gggg."],
-  [10,15,"gggggg........gggggg/g....g........g....g/g....gggggggggg....g/g....g........g....g/g....g........g....g/gggggg........gggggg"],
-  [9,14,".ggggg..........ggggg./g.....g........g.....g/g.....g........g.....g/g.....gggggggggg.....g/g.....g........g.....g/g.....g........g.....g/g.....g........g.....g/.ggggg..........ggggg."],
-  [10,15,"gggggg........gggggg/g....g........g....g/g....gggggggggg....g/g....g........g....g"],
-  [10,15,"gggggg........gggggg/gGGGGg........gGGGGg/gGGGGggggggggggGGGGg/gGGGGg........gGGGGg/gGGGGg........gGGGGg/gggggg........gggggg"],
-  [10,16,".gggg..........gggg./g....gggggggggg....g/g....g........g....g/.gggg..........gggg."],
+  [10,15,".gggg..........gggg./g....gggggggggg....g/g....g........g....g/g....g........g....g/g....g........g....g/.gggg..........gggg."],
+  [10,15,"gggggg........gggggg/g....gggggggggg....g/g....g........g....g/g....g........g....g/g....g........g....g/gggggg........gggggg"],
+  [9,14,".ggggg..........ggggg./g.....g........g.....g/g.....gggggggggg.....g/g.....g........g.....g/g.....g........g.....g/g.....g........g.....g/g.....g........g.....g/.ggggg..........ggggg."],
+  [10,15,"gggggg........gggggg/g....gggggggggg....g/g....g........g....g/g....g........g....g"],
+  [10,15,"gggggg........gggggg/gGGGGggggggggggGGGGg/gGGGGg........gGGGGg/gGGGGg........gGGGGg/gGGGGg........gGGGGg/gggggg........gggggg"],
+  [10,16,".gggg.gggggggg.gggg./g....g........g....g/g....g........g....g/.gggg..........gggg."],
   [8,17,"gg....................gg"],
   [7,4,"..........kkkkkk........../......kkkkhhhhhhkkkk....../.....khhhhhhhhhhhhhhk...../...kkhhhhhhhhhhhhhhhhkk.../..khhhhhhhhhhhhhhhhhhhhk../.khhhhhhhhhhhhhhhhhhhhhhk./.khhhhhkkkkkkkkkkkkhhhhhk./khhhkkk............kkkhhhk/khhk..................khhk/khk....................khk/.k......................k."],
   [7,-1,"............kkk.........../........kk.khhhk........../......kkhhkhhhhhkkkk....../.....khhhhhhhhhhhhhhk...../.....khhhhiihhhhhhhhhk..../...kkhhhhhhhhhhhhhhhhkk.../..khhhhhhhhhhhhhhhhhhhhk../..khhhhhhhhhhhhhhhhhhhhhk./..khhhhhhhhhhhhhhhhhhhhhk./..khhhhhhhhhhhhhhhhhhhhhk./.kkhhhhhhhhhhhhhhhhhhhhkk./.kHkkkkkkkhhhhhhkkkkkkkHk./kHHHkkk...kkkkkk...kkkHHHk/kHHk..................kHHk/kHk....................kHk/.k......................k."],
@@ -316,15 +316,15 @@ export const SPRITES: readonly Sprite[] = [
   [18,29,"wDDw/.KK./.KK./.KK./.KK./KKKK/KKKK/KKKK/.KK."],
   [16,29,"KKD..DKK/KKKDDKKK/KKD..DKK"],
   [13,28,"Dkkk......kkkD/kKKKk....kKKKk/kKKKk....kKKKk/kKKKk....kKKKk/kKKk......kKKk/.kk........kk."],
-  [19,19,"dd"],
-  [18,19,"d..d"],
-  [20,17,"d/d/d"],
-  [18,19,"dddd"],
-  [19,18,"dd/dd"],
-  [19,18,".d/dd"],
-  [17,17,".d..d./.d..d./dddddd"],
-  [21,19,"y"],
-  [19,19,"yy"],
+  [19,18,"dd"],
+  [18,18,"d..d"],
+  [20,16,"d/d/d"],
+  [18,18,"dddd"],
+  [19,17,"dd/dd"],
+  [19,17,".d/dd"],
+  [17,16,".d..d./.d..d./dddddd"],
+  [21,18,"y"],
+  [19,18,"yy"],
   [29,13,"y/y"],
   [22,21,"y"],
   [13,43,"..kkkk..kkkk../.kooookkooook./koooookkoooook/.kwwwwkkwwwwk./..kkkk..kkkk.."],
@@ -574,8 +574,8 @@ export const SPRITES: readonly Sprite[] = [
   [9,15,"KK/KK/KK/KK"],
   [8,15,"KDDK"],
   [6,15,"KD....DK/KK....KK"],
-  [9,9,"dd"],
-  [9,8,"dd/dd"],
+  [9,8,"dd"],
+  [9,7,"dd/dd"],
   [5,22,"koookkoook/.kkk..kkk."],
   [5,21,"..oo..oo../koookkoook/.kkk..kkk."],
   [5,22,"ksoskksosk/.kkk..kkk."],

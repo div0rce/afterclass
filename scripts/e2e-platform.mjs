@@ -37,6 +37,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
+import { paintedPhoto } from './painted-photo.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 
@@ -86,6 +87,13 @@ async function until(read, want, ms = 8000) {
 }
 
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** The maker's two rows (docs/CHARACTER.md §4): opens a group, and a part of it. */
+async function makerPart(page, group, part) {
+  await page.locator(`.ch-tabs [data-tab=${group}]`).click();
+  if (part) await page.locator(`.ch-parts [data-tab=${part}]`).click();
+}
+/** The group and the part that are open. */
+const makerAt = async (page) => (await page.locator('.ch-maker [role=tab][aria-selected=true]').evaluateAll((all) => all.map((t) => t.dataset.tab))).join(', ');
 /** One state at every size: nothing scrolls sideways. The page is left at the size it came in with. */
 async function shots(page, name) {
   // A flash or a ride is over in under two seconds and belongs in no picture of a screen.
@@ -254,7 +262,7 @@ try {
       // Someone to start from, then one thing of their own, then Save.
       const was = (await json(playerContext, '/api/v1/account')).card.look;
       await page.locator('.ch-option', { hasText: 'Person 7' }).click();
-      await page.getByRole('tab', { name: 'Hair' }).click();
+      await makerPart(page, 'hair', 'hair');
       await page.locator('.ch-option', { hasText: /^Two buns$/ }).click();
       await shots(page, 'start-look-hair');
       await page.getByRole('button', { name: 'Save' }).click();
@@ -674,30 +682,104 @@ try {
   const oldLook = await savedLook();
   const drawn = () => page.locator('.ch-hop').innerHTML();
   const asSaved = await drawn();
-  check('the maker opens on hair, with nothing to undo and nothing to save', (await page.locator('[role=tab][aria-selected=true]').getAttribute('data-tab')) === 'hair' && (await page.getByRole('button', { name: 'Undo' }).isDisabled()) && (await page.getByRole('button', { name: 'Done' }).count()) === 1);
+  check('the maker opens on hair, with nothing to undo and nothing to save', (await makerAt(page)) === 'hair, hair' && (await page.getByRole('button', { name: 'Undo' }).isDisabled()) && (await page.getByRole('button', { name: 'Done' }).count()) === 1);
   await page.locator('.ch-option', { hasText: /^Afro$/ }).click();
   check('a pick shows on the character at once', (await until(drawn, (d) => d !== asSaved)) !== asSaved);
   await page.getByRole('button', { name: 'Undo' }).click();
   check('Undo puts it back', (await until(drawn, (d) => d === asSaved)) === asSaved);
-  await page.getByRole('tab', { name: 'Headwear' }).click();
+  // The mouth goes where its keys say, and stops at each end without losing the key it was moved with.
+  await makerPart(page, 'face', 'mouth');
+  check('opening another group leaves one row of parts', (await page.locator('.ch-parts').count()) === 1);
+  const down = page.getByRole('button', { name: 'Mouth down' });
+  const places = [asSaved];
+  for (let i = 0; i < 2; i += 1) {
+    await down.click();
+    places.push(await until(drawn, (d) => d !== places.at(-1)));
+  }
+  check('the mouth moves down a step at a time', new Set(places).size === 3);
+  await shots(page, 'character-mouth');
+  check('and stops at the bottom, its key still there', (await down.getAttribute('aria-disabled')) === 'true' && (await down.evaluate((el) => el === document.activeElement)));
+  await page.keyboard.press('Enter');
+  check('where pressing it again changes nothing', (await drawn()) === places[2]);
+  for (let i = 0; i < 2; i += 1) await page.getByRole('button', { name: 'Mouth up' }).click();
+  check('and back up it is the face it was', (await until(drawn, (d) => d === asSaved)) === asSaved);
+  await down.click();
+  await makerPart(page, 'face', 'eyes');
+  check('the eyes have keys of their own', (await page.locator('.ch-move button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).join() === 'Eyes closer,Eyes wider');
+  await makerPart(page, 'hair', 'hat');
+  check('and nothing else has any', (await page.locator('.ch-move').count()) === 0);
   await page.locator('.ch-option', { hasText: /^Hijab$/ }).click();
-  await page.getByRole('tab', { name: 'Hair' }).click();
+  await makerPart(page, 'hair', 'hair');
   check('hair under a hijab says where it went', (await text(page.locator('.ch-covered'))).includes('covers your hair'));
+  await page.locator('.ch-covered').getByRole('button', { name: 'Headwear' }).click();
+  check('one key from where it can be taken off', (await makerAt(page)) === 'hair, hat' && (await page.locator('.ch-parts [data-tab=hat]').evaluate((el) => el === document.activeElement)));
+  await makerPart(page, 'face', 'eyes');
+  await makerPart(page, 'hair');
+  check('a group opens where it was left', (await makerAt(page)) === 'hair, hat');
+  await makerPart(page, 'hair', 'hair');
   await shots(page, 'character-covered');
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('.ch-maker').waitFor();
   check('a change that was not saved is still there after a reload', (await page.locator('.ch-covered').count()) === 1 && (await savedLook()) === oldLook);
-  await page.getByRole('tab', { name: 'Backdrop' }).click();
+  await makerPart(page, 'extras', 'tile');
   await page.locator('.ch-option').nth(4).click();
   await shots(page, 'character-backdrop');
+  let answer;
+  const answered = new Promise((resolve) => (answer = resolve));
+  await page.route('**/api/v1/account/character', async (route) => (await answered, route.continue()));
   await page.getByRole('button', { name: 'Save' }).click();
+  check('nothing can be picked while it is being saved', (await until(() => page.locator('.ch-panel').evaluate((el) => el.inert), Boolean)) === true);
+  answer();
   await page.waitForURL((url) => url.pathname !== '/character');
+  await page.unroute('**/api/v1/account/character');
   const newLook = await savedLook();
-  check('Save keeps it, on the server', newLook !== oldLook, `${oldLook} to ${newLook}`);
+  check('Save keeps it, on the server, with the mouth where it was put', newLook !== oldLook && newLook.length === oldLook.length + 1, `${oldLook} to ${newLook}`);
   await go(staff, `${WEB}/u/${me}`);
   check('and another player sees that face on the profile', (await staff.locator('.ac-crest svg.ac-pixels').count()) > 0);
   const bad = await playerContext.request.put(`${WEB}/api/v1/account/character`, { data: { look: `${newLook}z` } });
   check('a character the art has no picture for is refused', bad.status() === 422 && (await savedLook()) === newLook, String(bad.status()));
+
+  // ---- A character from a photo: read on the page, sent nowhere (docs/CHARACTER.md §4a) -------------------
+  await go(page, `${WEB}/character`);
+  await page.locator('.ch-maker').waitFor();
+  await makerPart(page, 'start');
+  const beforePhoto = await drawn();
+  await page.getByRole('button', { name: 'Your photo' }).click();
+  check('the photo is asked for with what happens to it', (await text(page.locator('.ch-selfie'))).includes('Your photo stays on this device.'));
+  const sent = [];
+  const watch = (request) => void (request.method() !== 'GET' || request.postDataBuffer() ? sent.push(`${request.method()} ${request.url()}`) : null);
+  page.on('request', watch);
+  const kept = () => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]).length);
+  const keptBefore = await kept();
+  const photo = page.locator('.ch-selfie input[type=file]').last();
+  await photo.setInputFiles({ name: 'words.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+  check('a file that is not a picture says so', (await text(page.locator('.ch-selfie .ac-notice'))).includes('will not open'));
+  await photo.setInputFiles({ name: 'painted.png', mimeType: 'image/png', buffer: paintedPhoto() });
+  const frame = page.locator('.ch-frame--fit');
+  await frame.waitFor();
+  await shots(page, 'character-photo');
+  const inFrame = () => page.locator('.ch-frame--fit canvas').evaluate((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.reduce((sum, v, i) => (sum * 31 + v * (i % 7)) % 1000003, 7));
+  const allOut = await inFrame();
+  await page.locator('.ch-zoom input').fill('2');
+  check('the slider zooms the photo', (await until(inFrame, (p) => p !== allOut)) !== allOut);
+  const zoomedIn = await inFrame();
+  await frame.focus();
+  await page.keyboard.press('ArrowRight');
+  check('the arrow keys move it', (await until(inFrame, (p) => p !== zoomedIn)) !== zoomedIn);
+  await page.locator('.ch-zoom input').fill('1');
+  check('and all the way out it is where it started', (await until(inFrame, (p) => p === allOut)) === allOut);
+  await page.getByRole('button', { name: 'Use this' }).click();
+  await page.locator('.ch-offered').waitFor();
+  check('six people to pick from', (await page.locator('.ch-offered button').count()) === 6);
+  check('the photo is off the page', (await page.locator('.ch-selfie canvas').count()) === 0);
+  check('the photo was sent nowhere and kept nowhere', sent.length === 0 && (await kept()) === keptBefore, sent.join(', '));
+  await page.locator('.ch-offered button').first().click();
+  check('the one picked is the character, open on hair', (await until(drawn, (d) => d !== beforePhoto)) !== beforePhoto && (await page.locator('.ch-selfie').count()) === 0 && (await makerAt(page)) === 'hair, hair');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  check('and Undo takes it back', (await until(drawn, (d) => d === beforePhoto)) === beforePhoto);
+  page.off('request', watch);
+  await page.locator('.ch-lead a').click();
+  check('the cross leaves the maker', await page.waitForURL((url) => url.pathname !== '/character', { timeout: 8000 }).then(() => true, () => false), page.url());
 
   // ---- Friends: a request, an accept, an invite to a game --------------------------------------------------
   await go(page, `${WEB}/friends`);

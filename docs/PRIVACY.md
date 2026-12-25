@@ -96,6 +96,11 @@ it records that it was opened and sets no cookie. Images in our emails load from
 contacts our server. Our links to Afterclass on Instagram and TikTok are plain links: nothing from either
 network loads on Afterclass, and they learn of you only if you follow one.
 
+We **don't** receive your photo if you start your character from one. Your browser opens it, reads a few colors
+from it (skin, hair, clothes) to suggest characters, and drops it. The photo and what was read from it are never
+sent to us, saved or logged. Only the character you then choose to save is kept, like any other
+([CHARACTER.md](CHARACTER.md) §4a).
+
 Our server logs record each request's id, method, route pattern, status, timing and school. They don't
 record your email, IP address, cookies, or what you typed. When we send a sign-in email, the log notes only
 the address's domain (like `*@rutgers.edu`) and the delivery id. For any other email, it notes the subject

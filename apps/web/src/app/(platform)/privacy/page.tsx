@@ -134,6 +134,11 @@ export default function PrivacyPage(): React.ReactElement {
           plain links: nothing from either network loads on Afterclass, and they learn of you only if you follow one.
         </p>
         <p>
+          We <strong>don&apos;t</strong> receive your photo if you start your character from one. Your browser opens it,
+          reads a few colors from it (skin, hair, clothes) to suggest characters, and drops it. The photo and what was
+          read from it are never sent to us, saved or logged. Only the character you then choose to save is kept.
+        </p>
+        <p>
           Our server logs record each request&apos;s id, method, route pattern, status, timing and school. They
           don&apos;t record your email, IP address, cookies, or what you typed. When we send a sign-in email, the log
           notes only the address&apos;s domain (like <code>*@rutgers.edu</code>) and the delivery id. For any other

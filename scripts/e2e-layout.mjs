@@ -27,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { auditLayout } from './layout-audit.mjs';
+import { paintedPhoto } from './painted-photo.mjs';
 import { pictures } from './pictures.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
@@ -204,6 +205,93 @@ function arcadeProblems({ pulse = false } = {}) {
   return problems;
 }
 
+/**
+ * Runs in the character maker, on any part of it: every name in its two rows can be read, the keys on the
+ * stage keep clear of each other and of the face, and there is room to see what is being picked.
+ */
+function auditMaker() {
+  const one = (q) => document.querySelector(q);
+  const all = (q) => [...document.querySelectorAll(q)];
+  const cross = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const named = (el) => el.getAttribute('aria-label') ?? el.textContent.trim();
+  const problems = [];
+  // One row of groups and at most one of parts. A row once stayed behind when another group was opened.
+  if (all('.ch-tabs').length !== 1 || all('.ch-parts').length > 1 || all('.ch-sheet').length !== 1) problems.push(`${all('.ch-tabs').length} rows of groups, ${all('.ch-parts').length} of parts and ${all('.ch-sheet').length} sheets`);
+
+  for (const row of all('.ch-tabs, .ch-parts')) {
+    const edge = row.getBoundingClientRect();
+    for (const tab of row.querySelectorAll('[role=tab]')) {
+      const box = tab.getBoundingClientRect();
+      const open = tab.getAttribute('aria-selected') === 'true';
+      if (box.left < edge.left - 1 || box.right > edge.right + 1) {
+        if (open) problems.push(`"${named(tab)}" is open and out of view in its row`);
+        continue; // the rest of a row that is swiped
+      }
+      const words = document.createRange();
+      words.selectNodeContents(tab);
+      const at = words.getBoundingClientRect();
+      const over = new Set();
+      for (const x of [0.1, 0.5, 0.9]) {
+        for (const y of [0.1, 0.5, 0.9]) {
+          const top = document.elementFromPoint(at.left + at.width * x, at.top + at.height * y);
+          if (!top || !tab.contains(top)) over.add(top ? `<${top.tagName.toLowerCase()}.${top.className}>` : 'the edge of the screen');
+        }
+      }
+      if (over.size > 0) problems.push(`covered: "${named(tab)}" is under ${[...over].join(' and ')}`);
+    }
+  }
+
+  const keys = all('.ch-lead button, .ch-lead a, .ch-top button, .ch-tools button, .ch-move button').map((el) => ({ name: named(el), box: el.getBoundingClientRect() }));
+  const stage = one('.ch-stage').getBoundingClientRect();
+  // The head is 28 of the picture's 40 cells across, in the middle, down to row 31; there the jaw rounds in.
+  const stand = one('.ch-stand').getBoundingClientRect();
+  const [left, right] = [stand.left + (stand.width * 6) / 40, stand.left + (stand.width * 34) / 40];
+  keys.forEach(({ name, box }, i) => {
+    if (box.top < 0 || box.bottom > stage.bottom + 1 || box.left < 0 || box.right > stage.right + 1) problems.push(`the ${name} key is off the stage`);
+    for (const other of keys.slice(i + 1)) if (cross(box, other.box)) problems.push(`the ${name} key is over the ${other.name} key`);
+  });
+  for (const el of all('.ch-move, .ch-tools button, .ch-lead > *')) {
+    const box = el.getBoundingClientRect();
+    if (box.left < right && box.right > left && box.top < stand.top + (stand.height * 31) / 54 && box.bottom > stand.top) problems.push(`the ${named(el)} key is over the face`);
+  }
+
+  const sheet = one('.ch-sheet').getBoundingClientRect();
+  const under = Math.max(sheet.top, ...all('.ch-ink').map((el) => el.getBoundingClientRect().bottom));
+  const option = one('.ch-option');
+  if (option && Math.min(sheet.bottom, window.innerHeight) - under < option.getBoundingClientRect().height) problems.push('not one option can be seen whole');
+  return problems;
+}
+
+/** Runs in the maker and on its photo screens: the way out is bottom left on a phone, however it is held, and top left on a wide screen. */
+function auditWayOut() {
+  const screens = [...document.querySelectorAll('.ch-maker, .ch-selfie')];
+  const key = screens.at(-1).querySelector(':scope > .ch-lead > *');
+  if (!key) return ['there is no way out'];
+  const box = key.getBoundingClientRect();
+  const sheet = screens.length === 1 ? document.querySelector('.ch-panel').getBoundingClientRect() : null;
+  // A sheet across the whole screen is its bottom edge: the key stands on it.
+  const floor = sheet && sheet.left < 1 ? sheet.top : window.innerHeight;
+  const phone = window.innerWidth < 860 || window.innerHeight <= 480;
+  const at = `${Math.round(box.width)}x${Math.round(box.height)} at ${Math.round(box.left)},${Math.round(box.top)}`;
+  if (box.width < 44 || box.height < 44) return [`the way out is ${at}, smaller than a thumb`];
+  if (box.left > 24 || (phone ? floor - box.bottom > 24 || box.bottom > floor : box.top > 24)) return [`the way out is ${at}, not in the ${phone ? 'bottom' : 'top'} left corner`];
+  return [];
+}
+
+/** Runs in the maker with an iPhone's island and home bar over it, which it is drawn under in the app: nothing is behind either. */
+function auditIsland({ top, bottom }) {
+  const problems = [];
+  for (const el of document.querySelectorAll('.ch-lead > *, .ch-save, .ch-tools button, .ch-move')) {
+    const box = el.getBoundingClientRect();
+    if (box.top < top || box.bottom > window.innerHeight - bottom) problems.push(`the ${el.getAttribute('aria-label') ?? el.textContent} key is behind the phone's own bars`);
+  }
+  // Hair and headwear start on the picture's second row.
+  const stand = document.querySelector('.ch-stand').getBoundingClientRect();
+  const hair = stand.top + (stand.height * 2) / 54;
+  if (hair < top) problems.push(`the top of the head is at ${Math.round(hair)}, behind the island`);
+  return problems;
+}
+
 /** Every page path under apps/web/src/app: route groups `(x)` drop out, `[part]` stays for PARTS. */
 function pages() {
   const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'web', 'src', 'app');
@@ -269,13 +357,13 @@ async function signIn(browser, handle, named) {
   return context;
 }
 
-/** The page as it stands, at every size. */
-async function fits(page, name) {
+/** The page as it stands, at every size. `also` runs in the page and answers more problems of the same kind. */
+async function fits(page, name, also = [], sizes = SIZES) {
   const was = page.viewportSize();
-  for (const [size, viewport] of Object.entries(SIZES)) {
+  for (const [size, viewport] of Object.entries(sizes)) {
     await page.setViewportSize(viewport);
     await sleep(250);
-    const problems = await auditLayout(page);
+    const problems = [...(await auditLayout(page)), ...(await Promise.all(also.map((audit) => page.evaluate(audit)))).flat()];
     walked += 1;
     check(`${name} @${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 6).join('\n       '));
     if (SHOTS && problems.length > 0) await page.screenshot({ path: `${SHOTS}/${slug(name)}-${size}.png`, fullPage: true });
@@ -514,13 +602,49 @@ try {
         await fits(page, '/start: Pick your class (answered)');
       }
       if (heading.trim() === 'Make it you') {
-        // Every tab of the character maker: its own set of pictures or colors.
-        for (const tab of await page.locator('.ch-tab').all()) {
-          await tab.click();
-          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`);
+        // Every part of every group of the character maker, on a phone held sideways too.
+        const sizes = { ...SIZES, sideways: { width: 844, height: 390 } };
+        const word = async (tab) => ((await tab.textContent()) ?? '').trim();
+        for (const group of await page.locator('.ch-tabs > button').all()) {
+          await group.click();
+          const parts = await page.locator('.ch-parts > button').all();
+          if (parts.length === 0) await fits(page, `/start: Make it you (${await word(group)})`, [auditMaker, auditWayOut], sizes);
+          for (const part of parts) {
+            await part.click();
+            await fits(page, `/start: Make it you (${await word(group)}, ${await word(part)})`, [auditMaker, auditWayOut], sizes);
+          }
         }
+        const island = { top: 59, bottom: 34 };
+        const phone = await page.context().newCDPSession(page);
+        await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: island.top, topMax: island.top, bottom: island.bottom, bottomMax: island.bottom } });
+        await page.setViewportSize({ width: 393, height: 852 });
+        for (const [group, part] of [['face', 'mouth'], ['clothes', 'top']]) {
+          await page.locator(`.ch-tabs [data-tab=${group}]`).click();
+          await page.locator(`.ch-parts [data-tab=${part}]`).click();
+          await sleep(500);
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/maker-island-${part}.png` });
+          const behind = await page.evaluate(auditIsland, island);
+          check(`/start: Make it you (${part}), under an iPhone's island`, behind.length === 0, behind.join('\n       '));
+        }
+        await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+        await phone.detach();
+        await page.setViewportSize(SIZES.phone);
+        // And starting it from a photo, one screen at a time (docs/CHARACTER.md §4a).
+        await page.locator('.ch-tabs > button').first().click();
+        await page.getByRole('button', { name: 'Your photo' }).click();
+        const file = page.locator('.ch-selfie input[type=file]').last();
+        await file.setInputFiles({ name: 'words.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+        await page.locator('.ch-selfie .ac-notice').waitFor();
+        await fits(page, '/start: Start from a photo (one that will not open)', [auditWayOut], sizes);
+        await file.setInputFiles({ name: 'painted.png', mimeType: 'image/png', buffer: paintedPhoto() });
+        await page.locator('.ch-frame--fit').waitFor();
+        await fits(page, '/start: Fit your face in the oval', [auditWayOut], sizes);
+        await page.getByRole('button', { name: 'Use this' }).click();
+        await page.locator('.ch-offered').waitFor();
+        await fits(page, '/start: Who is closest?', [auditWayOut], sizes);
+        await page.locator('.ch-selfie').getByRole('button', { name: 'Close' }).click();
       }
-      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      await page.locator('.st-step, .ch-lead').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
     check('first run was walked to its last screen', seen.at(-1) === 'the last screen' || seen.at(-1) === 'Verify your phone', seen.join(' > '));
     const startPictures = await brokenPictures();
