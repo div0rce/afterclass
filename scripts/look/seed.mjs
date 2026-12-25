@@ -85,16 +85,68 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
   await step('a request from the new player', () => send(fresh, 'post', '/api/v1/friends/requests', { handle: PEOPLE.active }));
   // The records with a page of their own: their addresses are photographed beside the "no such" ones.
   const made = {};
+
+  // ---- Quad: a board with pixels on it, and the term before it in the archive ----
+  // Quad starts events by itself: the director by a roll of the dice each minute, Power Hour by the clock. Either
+  // would put a banner on one side's board and not the other's, so both are off before there is a board to run on.
+  // Asked from Quad's own page: its staff routes answer on the campus host only.
+  await step('no surprise events on Quad', async () => {
+    const page = await staff.newPage();
+    await page.goto(`${web}/moderation/quad`, { waitUntil: 'load' });
+    const left = await page.evaluate(async () => {
+      const path = '/api/v1/admin/quad';
+      const res = await fetch(`${path}/rules`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'idempotency-key': 'look-quad-rules' },
+        body: JSON.stringify({ director: { enabled: false }, events: { powerHour: { enabled: false } } }),
+      });
+      if (!res.ok) return `${res.status} ${(await res.text()).slice(0, 160)}`;
+      const { rules } = await (await fetch(path)).json();
+      return rules.director.enabled || rules.events.powerHour.enabled ? 'the director or Power Hour is still on' : '';
+    });
+    await page.close();
+    if (left) throw new Error(left);
+  });
+  // Written straight into the tables, the log and the board it adds up to, so every cell, color and hour is fixed.
+  await step('Quad boards', async () => {
+    const people = await db.query('SELECT id, email FROM "User" WHERE email = ANY($1)', [[`${PEOPLE.active}@rutgers.edu`, `${PEOPLE.pal}@rutgers.edu`]]);
+    const id = (who) => people.rows.find((r) => r.email === `${who}@rutgers.edu`).id;
+    const painters = [id(PEOPLE.active), id(PEOPLE.pal)];
+    const picture = ['..1111..', '.122221.', '12233221', '12333321', '12333321', '12233221', '.122221.', '..1111..'];
+    for (const board of [{ key: 'look_now', term: 'F26', status: 'active', days: -2, x: 16, y: 11 }, { key: 'look_then', term: 'S26', status: 'archived', days: -200, x: 4, y: 4 }]) {
+      const at = day(board.days);
+      await db.query('INSERT INTO "Canvas"(id, "tenantId", "termLabel", status, width, height, "startsAt", "archivedAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 40, 30, $5, $6, $5, $5)', [board.key, tenant, board.term, board.status, at, board.status === 'archived' ? day(board.days + 100) : null]);
+      let seq = 0;
+      for (const [dy, line] of picture.entries()) {
+        for (const [dx, cell] of [...line].entries()) {
+          if (cell === '.') continue;
+          seq += 1;
+          const [x, y, color, who, event] = [board.x + dx, board.y + dy, Number(cell), painters[dy < 5 ? 0 : 1], `${board.key}_${seq}`];
+          await db.query("INSERT INTO pixel_events(id, tenant_id, canvas_id, user_id, type, seq, x, y, new_color, idempotency_key, created_at) VALUES ($1, $2, $3, $4, 'PixelPlaced', $5, $6, $7, $8, $1, $9)", [event, tenant, board.key, who, seq, x, y, color, at]);
+          await db.query('INSERT INTO pixels(tenant_id, canvas_id, x, y, color, owner_user_id, last_event_id, seq, placed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [tenant, board.key, x, y, color, who, event, seq, at]);
+        }
+      }
+    }
+    made['/archives/[term]'] = ['S26'];
+    made['/archives/[term]/replay'] = ['S26'];
+  });
+  // The new player meets the practice round over the board; the active one has done it and sees the board.
+  await step('the practice round', async () => {
+    const { version } = await get(active, '/api/v1/tutorials/quad');
+    await send(active, 'post', '/api/v1/tutorials/quad/complete', { version });
+  });
+
   await step('crew', async () => {
     const crew = await send(active, 'post', '/api/v1/guilds', { name: 'Look Crew', tag: 'LOOK', description: 'The crew the look check photographs.', visibility: 'public' });
     if (crew?.slug) made['/guilds/[slug]'] = [crew.slug];
   });
   await step('room', async () => {
-    await get(active, '/api/v1/room');
+    await get(active, '/api/v1/room'); // the first look at a room sets out its starter pieces
     const room = await get(active, '/api/v1/room');
-    const spare = room.spare?.[0] ?? room.pieces?.find((p) => !p.placed);
-    const itemId = spare?.itemId ?? spare?.id;
-    if (itemId) await send(active, 'put', `/api/v1/room/placements/${itemId}`, { auto: true });
+    const standing = new Set(room.standing.map((s) => s.itemId));
+    const spare = room.items.find((i) => !standing.has(i.id) && !['floor', 'wallpaper'].includes(i.kind));
+    if (!spare) throw new Error('nothing in the locker is left to place');
+    await send(active, 'put', `/api/v1/room/placements/${spare.id}`, { auto: true });
   });
   await step('a stamp on the room', async () => {
     await get(pal, '/api/v1/room');
