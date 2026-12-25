@@ -47,6 +47,7 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - A part names a role, not a color: `skin`, `hair`, `top`. The palette fills the roles in when a person is drawn, with a darker shade of each worked out from it.
 - The ink is one cell wide and one color, `#0b0d1c`, the room's.
 - A face is the top 40 rows of the big picture. In a room the person stands on the middle of the tile, lit from the upper left, with their own small shadow.
+- The big picture has five **poses**: `stand`, `sit`, `play` (a game controller in both hands), `laugh` and `cheer`, given as `pose` to `character.figure`, `Whole` and `Person`. The head stays in the same columns in all of them. Whoever sits has the seat's top edge at row 46 (`character.SEAT`) and their soles at row 53, tall or short, so one couch fits everybody; a player in a wheelchair keeps their own chair. The room picture only stands.
 - To change a drawing: edit `parts.mjs`, run `node scripts/build-character-art.mjs`, commit both. A unit test fails when the built file is not what the drawings make.
 - To add an option: put it at the end of its list, in the drawing and in the test's copy of the lists.
 
@@ -81,7 +82,7 @@ The 39 characters, and nothing else. A look says what a player chose to look lik
 
 ## 8. Tests
 
-- `apps/api/src/platform/character-rules.test.ts`: the lists only grow, every option draws differently, a look survives the round trip, the art is what the drawings make.
+- `apps/api/src/platform/character-rules.test.ts`: the lists only grow, every option draws differently, a look survives the round trip, the poses share one seat and keep the face where it was, the art is what the drawings make.
 - `apps/api/src/__tests__/platform-character.integration.test.ts`: everyone has one, only a real one is saved, others see it, the icons are away and still owned.
 - `apps/web/src/platform/maker.test.tsx`: every pick has one place in the maker, every option can be told apart in its picture, undo, the unsaved copy.
 - `scripts/e2e-platform.mjs` makes a character in first run and changes it on `/character`. The look check photographs every tab.
