@@ -18,6 +18,7 @@ export interface Timed {
 export interface Outcome {
   /** Null: nobody won. */
   readonly winner: Seat | null;
+  /** The game's own word for how it ended. `forfeit`, in every game: one side gave the match up. */
   readonly reason: string;
   /** Match time it ended at. */
   readonly at: number;
@@ -43,6 +44,8 @@ export interface Rules<S, C extends Timed, L> {
   /** Apply one command at its own time. False: refused, and only the clock moved. */
   readonly apply: (state: S, cmd: C) => boolean;
   readonly outcome: (state: S) => Outcome | null;
+  /** What a player has left of whatever the game takes away: after a win, the number for somebody else to beat (docs/MOMENTS.md). */
+  readonly left: (state: S, seat: Seat) => number;
   /** The command that gives the match up, for a player who left and did not come back. */
   readonly forfeit: (seat: Seat, at: number) => C;
   /** What the computer does in the seat during `(from, to]`, at a skill from 0 to 1. */

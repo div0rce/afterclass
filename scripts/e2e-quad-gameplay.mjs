@@ -49,7 +49,7 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(DATABASE_URL)) {
 const SIZES = { phone: { width: 390, height: 844 }, small: { width: 360, height: 640 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1280, height: 800 } };
 const run = Date.now().toString(36);
 const pg = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const sql = (text, values = []) => db.query(text, values).then((r) => r.rows);
 
 let failed = 0;

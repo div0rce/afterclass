@@ -15,7 +15,7 @@ Code:
 
 A game's rules are one pure machine: a seed, two loadouts and a list of timed commands always give the same match. The server and both pages fold the same log through the same code, so nothing about the match is sent except what the players did. Every time is a whole number of milliseconds from the start.
 
-A game supplies: its loadout (what a player brings) and how to check one, `start`, `advance`, `apply`, `outcome`, how a command is read off the wire, giving up, and how the computer plays.
+A game supplies: its loadout (what a player brings) and how to check one, `start`, `advance`, `apply`, `outcome`, how a command is read off the wire, giving up, what a player has left, and how the computer plays.
 
 ## 2. Finding a match
 
@@ -87,6 +87,7 @@ A finished match is deleted after 30 days, by an hourly pass. Both go with an ac
 2. Add it to `GAMES` with `cadence: 'duel'` and a `path`, and to `DUEL_RULES` in `apps/api/src/platform/duel.ts`.
 3. Build its page on `duel-client.ts`, and give it a cover in `covers.tsx`: the arcade's shelf shows it as "1v1" once it is on.
 4. Add the page to `docs/meta/surfaces.json` and `packages/core/src/platform/surfaces.ts` under the game's own id, which is how a match counts in a visit (`ANALYTICS.md` §13.9).
+5. Give a win its words and its judge, so it is there for others to beat (`MOMENTS.md` §5.5 and §6).
 
 ## 9. Limits to know about
 

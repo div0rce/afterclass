@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { duel, squirrels as sq } from '@quad/core';
+import { duel, squirrels as sq, type feed, type moments } from '@quad/core';
 import { COUNTS_AFTER_MS, KEEP_DAYS } from '../platform/duel.js';
 import { PLATFORM_HOST, SITE_URL, TENANT_ID, call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
@@ -134,6 +134,69 @@ describe('head-to-head games', () => {
     page.say({ t: 'queue', computer: true });
     const second = await page.next('match');
     expect(second.sides[1].rating).toBe(duel.ratingOf(duel.computerSkill({ rating: after, played: 1, computerStreak: -1 })));
+  });
+
+  it('leave a win for the next player to beat, and their next match decides how that went', async () => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    const [ben, cat] = [await signIn(world, 'ben'), await signIn(world, 'cat')];
+    const [hers, his] = [open(ana), open(ben)];
+    await Promise.all([hers.next('idle'), his.next('idle')]);
+    hers.say({ t: 'queue' });
+    await hers.next('queued');
+    his.say({ t: 'queue' });
+    const match = await hers.next('match');
+    // Ana defends; Ben never touches the screen, and his tray empties.
+    const mirror = sq.start(match.seed, match.loadouts);
+    let n = 0;
+    for (let t = 0; !mirror.outcome; t += 100) {
+      for (const cmd of sq.bot(mirror, 0, 0.9, t, t + 100)) {
+        if (cmd.t !== 'tap') continue;
+        world.clock.now = match.startsAt + cmd.at;
+        hers.say({ t: 'cmd', n: (n += 1), at: cmd.at, c: cmd });
+        expect((await hers.next('ack')).c).toEqual(cmd);
+        sq.apply(mirror, cmd);
+      }
+      sq.advance(mirror, t + 100);
+    }
+    world.clock.now = match.startsAt + mirror.outcome!.at + duel.VERDICT_GRACE_MS;
+    expect((await hers.next('over')).outcome).toEqual({ ...mirror.outcome, winner: 0, reason: 'empty' });
+    const score = mirror.sides[0].fries;
+    await expect.poll(() => prisma.moment.count()).toBe(1);
+
+    /** The Squirrels cards a player's reel would show. */
+    const cards = async (p: Player): Promise<feed.MomentMixCard[]> => {
+      const out: feed.MomentMixCard[] = [];
+      let from: number | null = 0;
+      while (from !== null && from < 200) {
+        const { body }: { body: feed.MixResponse } = await call<feed.MixResponse>(world, p, 'GET', `/api/v1/feed/mix?from=${from}`);
+        out.push(...body.cards.filter((c): c is feed.MomentMixCard => c.kind === 'moment' && c.game === 'squirrels'));
+        from = body.next;
+      }
+      return out;
+    };
+    const [card] = await cards(cat);
+    expect(card).toMatchObject({ type: 'beat', owner: { handle: 'ana' }, facts: { score }, play: { computer: false }, hook: { kind: 'plain' } });
+    expect(JSON.stringify(card)).not.toContain('ben'); // who lost is nobody's business
+    expect(await cards(ana)).toEqual([]);
+
+    // Cat takes it, starts a match and gives it up.
+    const attempt = await call<moments.TryResponse>(world, cat, 'POST', `/api/v1/moments/${card?.moment}/try`, {});
+    expect(attempt.body).toMatchObject({ outcome: 'open' });
+    const page = open(cat);
+    await page.next('idle');
+    page.say({ t: 'queue', computer: true });
+    const second = await page.next('match');
+    world.clock.now = second.startsAt + 2000;
+    page.say({ t: 'cmd', n: 1, at: 2000, c: { t: 'forfeit' } });
+    expect((await page.next('ack')).c).toMatchObject({ t: 'forfeit' });
+    world.clock.now += duel.VERDICT_GRACE_MS;
+    expect((await page.next('over')).outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    await expect.poll(async () => (await prisma.momentTry.findFirstOrThrow()).outcome).toBe('missed');
+    expect(await prisma.moment.count()).toBe(1); // giving up leaves nothing to beat
+
+    // Turned off again, nobody is sent to a game that is closed.
+    delete process.env['AFTERCLASS_GAMES_FILE'];
+    expect(await cards(await signIn(world, 'dan'))).toEqual([]);
   });
 
   it('delete a finished match after a month and keep the standing', async () => {

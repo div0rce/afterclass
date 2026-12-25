@@ -21,13 +21,14 @@
 // game on and a campus offers it, both routes answer that it is closed.
 import { randomInt, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import { duel, squirrels, type platform as contracts } from '@quad/core';
+import { duel, moments, squirrels, type platform as contracts } from '@quad/core';
 import { campusOffers, getTenantById } from '@quad/config';
 import { duelGameEnabled } from '@quad/config/games';
 import { boundedSend } from '@quad/realtime';
 import { originAllowed } from '../plugins/csrf.js';
 import type { Platform } from './platform.js';
 import { fail, noStore, param, requireAccount, toCard } from './http.js';
+import { scored } from './moments.js';
 import { recordPlay } from './play.js';
 
 type Rules = duel.Rules<unknown, duel.Timed, unknown>;
@@ -227,8 +228,20 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
       platform.warn('a finished duel was not stored', err);
     }
     for (const s of standings) m.seats[s.seat].player?.send({ t: 'over', outcome, rating: stored ? { before: s.before, after: s.after.rating } : null });
-    if (!stored || outcome.at < COUNTS_AFTER_MS) return;
-    for (const s of standings) await recordPlay(platform, { tenantId: m.tenantId, userId: s.userId, gameId: m.game, instanceId: m.id, key: `duel:${m.id}:${s.userId}`, score: 1, at: finishedAt });
+    if (!stored) return;
+    if (outcome.at >= COUNTS_AFTER_MS) {
+      for (const s of standings) await recordPlay(platform, { tenantId: m.tenantId, userId: s.userId, gameId: m.game, instanceId: m.id, key: `duel:${m.id}:${s.userId}`, score: 1, at: finishedAt });
+    }
+    // What a win leaves for others to beat, and this player's own tries at other wins (docs/MOMENTS.md §5.5).
+    // A win the other side handed over by leaving is neither; leaving is a loss like any other.
+    for (const s of standings) {
+      const won = outcome.winner === s.seat;
+      if (won && outcome.reason === 'forfeit') continue;
+      await scored(platform, {
+        tenantId: m.tenantId, userId: s.userId, game: m.game, about: m.id, score: won ? m.rules.left(m.state, s.seat) : 0, min: 1,
+        play: { computer: m.skill !== null }, began: new Date(m.startsAt), expiresAt: new Date(finishedAt.getTime() + moments.DUEL_DAYS * 86_400_000), now: finishedAt,
+      });
+    }
   }
 
   /** One step of every live match and of the queue. The listener calls it every `TICK_MS`. */

@@ -561,7 +561,7 @@ if (missing.length > 0) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const run = Date.now().toString(36);
 const pg = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
 try {

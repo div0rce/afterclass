@@ -237,7 +237,7 @@ const kind = (bytes) => (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1
 
 const started = Date.now();
 const pg = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
 let seedFailures = [];

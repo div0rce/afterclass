@@ -23,6 +23,12 @@ let blocks: Map<string, Set<string>>;
 let synthetic: Set<string>;
 let failStore = false;
 let hub: Duels;
+/** What wins left for others to beat, newest last, and the ones a newer win replaced. */
+let left: Array<{ ownerUserId: string; about: string; facts: object; play: object; expiresAt: Date }>;
+let replaced: Array<{ ownerUserId?: string; keepAbout?: string }>;
+/** Tries at other players' wins that are still open, and how each was decided. */
+let tries: Array<{ userId: string; at: Date; moment: { id: string; type: string; facts: object } }>;
+let decided: Array<[momentId: string, userId: string, outcome: string]>;
 
 function fresh(): void {
   now = Date.parse('2027-02-01T18:00:00Z');
@@ -31,6 +37,7 @@ function fresh(): void {
   blocks = new Map();
   synthetic = new Set();
   failStore = false;
+  [left, replaced, tries, decided] = [[], [], [], []];
   plays.length = 0;
   begun.length = 0;
   const platform = {
@@ -52,6 +59,15 @@ function fresh(): void {
         isSynthetic: async (id: string) => synthetic.has(id),
       },
       social: { blockedWith: async (id: string) => blocks.get(id) ?? new Set<string>() },
+      moments: {
+        openTries: async ({ userId }: { userId: string }) => tries.filter((t) => t.userId === userId),
+        settle: async (t: { momentId: string; userId: string; outcome: string }) => decided.push([t.momentId, t.userId, t.outcome]),
+        offer: async (m: (typeof left)[number]) => {
+          left.push(m);
+          return m.about;
+        },
+        end: async (e: (typeof replaced)[number]) => replaced.push(e),
+      },
     },
   } as unknown as Platform;
   hub = createDuels(platform, (who, game) => begun.push(`${who.userId} ${game}`));
@@ -317,6 +333,23 @@ describe('duels: a live match', () => {
   });
 });
 
+/** Seat 1 defends its lawn as well as the computer can, and never sends anything, until the match is over. */
+async function defend(page: Page, seed: number): Promise<number> {
+  const mirror = sq.start(seed, [sq.DEFAULT_DECK, sq.DEFAULT_DECK]);
+  let n = 0;
+  await run(duel.COUNT_IN_MS);
+  for (let t = 0; !page.last('over') && t < sq.CAP_MS; t += TICK_MS) {
+    for (const cmd of sq.bot(mirror, 1, 0.9, t, t + TICK_MS)) {
+      if (cmd.t !== 'tap') continue;
+      sq.apply(mirror, cmd);
+      page.say({ t: 'cmd', n: (n += 1), at: cmd.at, c: cmd });
+    }
+    sq.advance(mirror, t + TICK_MS);
+    await run(TICK_MS);
+  }
+  return n;
+}
+
 describe('duels: the result', () => {
   it('between two students: rated on what happened, with the computer nowhere in it', async () => {
     const [ana, ben] = [open('ana'), open('ben')];
@@ -324,18 +357,7 @@ describe('duels: the result', () => {
     await queued(ben);
     const seed = ana.last('match')?.seed ?? 0;
     // Ben plays; Ana's lawn is left alone until her tray is empty.
-    const mirror = sq.start(seed, [sq.DEFAULT_DECK, sq.DEFAULT_DECK]);
-    let n = 0;
-    await run(duel.COUNT_IN_MS);
-    for (let t = 0; !ben.last('over') && t < sq.CAP_MS; t += TICK_MS) {
-      for (const cmd of sq.bot(mirror, 1, 0.9, t, t + TICK_MS)) {
-        if (cmd.t !== 'tap') continue; // he only defends
-        sq.apply(mirror, cmd);
-        ben.say({ t: 'cmd', n: (n += 1), at: cmd.at, c: cmd });
-      }
-      sq.advance(mirror, t + TICK_MS);
-      await run(TICK_MS);
-    }
+    const n = await defend(ben, seed);
     const over = ben.last('over');
     expect(over?.outcome).toMatchObject({ winner: 1, reason: 'empty' });
     expect(over?.rating).toEqual({ before: 1000, after: 1016 });
@@ -411,5 +433,52 @@ describe('duels: the result', () => {
     expect(ana.last('over')).toMatchObject({ outcome: { winner: 1 }, rating: null });
     expect(plays).toEqual([]);
     expect(hub.live()).toBe(0);
+  });
+});
+
+describe('duels: what a match leaves for others to beat', () => {
+  const at = (ms: number): Date => new Date(now + ms);
+  const theirs = (id: string, userId: string, score: number, when = at(0)): (typeof tries)[number] => ({ userId, at: when, moment: { id, type: 'beat', facts: { score } } });
+
+  it('a win leaves the fries that were left, replaces the player’s last one, and decides both players’ tries', async () => {
+    const [ana, ben] = [open('ana'), open('ben')];
+    tries = [theirs('easy', 'ben', 1), theirs('full', 'ben', sq.FRIES), theirs('hers', 'ana', 1), theirs('during', 'ben', 1, at(60_000))];
+    await queued(ana);
+    await queued(ben);
+    await defend(ben, ana.last('match')?.seed ?? 0);
+    await settle();
+    const stored = finished[0] as DuelFinished;
+    const fries = duel.replay(sq.RULES, stored.seed, [sq.DEFAULT_DECK, sq.DEFAULT_DECK], stored.log as sq.Cmd[], sq.CAP_MS).sides[1].fries;
+    expect(fries).toBeGreaterThan(1);
+    // Only the winner leaves one, and nothing in it says who lost.
+    expect(left).toEqual([{ tenantId: 'ten_a', game: 'squirrels', type: 'beat', ownerUserId: 'ben', about: ben.last('match')?.id, facts: { score: fries }, play: { computer: false }, expiresAt: at(7 * 86_400_000) }]);
+    expect(replaced).toMatchObject([{ ownerUserId: 'ben', keepAbout: ben.last('match')?.id }]);
+    // Ana lost, so hers is missed. The try taken while the match was already on is for the next one.
+    expect(decided.sort()).toEqual([['easy', 'ben', 'beat'], ['full', 'ben', fries === sq.FRIES ? 'level' : 'missed'], ['hers', 'ana', 'missed']]);
+  });
+
+  it('a win handed over by the other side leaving is nothing to beat and decides nothing; leaving is a loss', async () => {
+    tries = [theirs('one', 'ana', 1), theirs('two', 'ben', 1)];
+    const [ana, ben] = [open('ana'), open('ben')];
+    await queued(ana);
+    await queued(ben);
+    await run(duel.COUNT_IN_MS + 2000);
+    ana.close();
+    await run(AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(ben.last('over')?.outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    await settle();
+    expect(left).toEqual([]);
+    expect(decided).toEqual([['one', 'ana', 'missed']]);
+  });
+
+  it('a match that could not be stored leaves nothing and decides nothing', async () => {
+    failStore = true;
+    tries = [theirs('one', 'ana', 1)];
+    const ana = open('ana');
+    await queued(ana, { computer: true });
+    await run(duel.COUNT_IN_MS + sq.REGULATION_MS);
+    await settle();
+    expect(ana.last('over')?.outcome.winner).toBe(1);
+    expect([left, decided]).toEqual([[], []]);
   });
 });

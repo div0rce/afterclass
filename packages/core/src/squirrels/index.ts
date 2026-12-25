@@ -430,6 +430,7 @@ export const RULES: Rules<State, Cmd, Deck> = {
   advance,
   apply,
   outcome: (state) => state.outcome,
+  left: (state, seat) => state.sides[seat].fries,
   forfeit: (seat, at) => ({ t: 'forfeit', seat, at }),
   bot,
   capMs: CAP_MS,

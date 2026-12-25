@@ -68,7 +68,7 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(DATABASE_URL)) {
 const SIZES = { phone: { width: 375, height: 812 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1440, height: 900 } };
 const run = Date.now().toString(36);
 const pg = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const sql = (text, values = []) => db.query(text, values).then((r) => r.rows);
 
 let failed = 0;
@@ -2657,13 +2657,33 @@ try {
     check('Again starts the next match in one press', await visitor.locator('.sq-verdict').waitFor({ state: 'detached', timeout: 5000 }).then(() => visitor.locator('.sq-clock').isVisible(), () => false));
     await visitorContext.close();
 
-    await go(page, `${WEB}/squirrels`);
+    // Another player's win, met in the reel: the key takes the try, and the next match decides it (docs/MOMENTS.md §5.5).
+    // How a win makes the moment is held by platform-duels.integration.test.ts. Only the deal is staged here.
+    const winner = (await json(staffContext, '/api/v1/account')).card;
+    await sql("INSERT INTO moments(id, tenant_id, game, type, owner_user_id, about, facts, play, expires_at) SELECT $1, $2, 'squirrels', 'beat', u.id, $1, '{\"score\": 14}', '{\"computer\": true}', now() + interval '1 day' FROM \"User\" u WHERE u.\"publicHandle\" = $3", [`sq${run}`, TENANT, winner.handle]);
+    const dealt = { id: `sq${run}`, slot: 0, kind: 'moment', moment: `sq${run}`, game: 'squirrels', type: 'beat', owner: winner, facts: { score: 14 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: { computer: true } };
+    await page.route('**/api/v1/feed/mix**', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { cards: [dealt], next: null, opensAt: null } }) : route.fulfill({ status: 204 })));
+    await go(page, `${WEB}/feed`);
+    const win = page.locator('.fd-card[data-kind="moment"]');
+    for (let i = 0; i < 20 && (await win.count()) === 0; i += 1) {
+      await page.locator('.fd-card').last().evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+      await sleep(400);
+    }
+    await win.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+    check('a Squirrels win is a card with the fries to beat, and says it was the computer', (await text(win.locator('.fd-line'))) === `@${winner.handle} beat the computer with 14 fries left. Win with more.`, await text(win.locator('.fd-line')));
+    await shots(page, 'moment-squirrels');
+    await win.getByRole('button', { name: 'Play Squirrels' }).click();
+    await page.waitForURL('**/squirrels');
+    await page.unroute('**/api/v1/feed/mix**');
+    const tried = async () => (await sql('SELECT outcome FROM moment_tries WHERE moment_id = $1', [`sq${run}`]))[0]?.outcome;
+    check('its key takes the try and opens the game', (await tried()) === 'open', await tried());
     await page.getByRole('button', { name: 'vs computer' }).click();
     check('a student can play the computer straight away, and it is labelled', (await text(page.locator('.sq-who b'))) === 'Computer');
     await playUntilTapped(page);
     await giveUp(page);
     const alone = await json(playerContext, '/api/v1/duels/squirrels');
     check('the result shows the rating the server kept', alone.played === 1 && alone.lost === 1 && (await text(page.locator('.sq-rating b'))) === String(alone.rating), JSON.stringify(alone));
+    check('and the match decides the try', (await until(tried, (o) => o !== 'open')) === 'missed', await tried());
 
     await page.getByRole('button', { name: 'Done' }).click();
     await go(staff, `${WEB}/squirrels`);
