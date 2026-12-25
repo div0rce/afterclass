@@ -28,6 +28,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
+import { postSignIn } from './e2e-sign-in.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://rutgers.localhost:3162').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -90,16 +91,14 @@ async function shots(page, name, sizes = Object.keys(SIZES)) {
 /** Sign a synthetic student in through the real link flow; the link is read from the API's own log. */
 async function signIn(context, handle) {
   const from = readFileSync(API_LOG, 'utf8').length;
-  const asked = await context.request.post(`${WEB}/api/v1/auth/verify/request`, { data: { email: `${handle}@rutgers.edu` } });
-  if (asked.status() !== 202) throw new Error(`sign-in request: ${asked.status()} ${await asked.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/request`, { email: `${handle}@rutgers.edu` }, { what: 'sign-in request', expected: 202 });
   let token;
   for (let i = 0; i < 50 && !token; i += 1) {
     await sleep(100);
     token = [...readFileSync(API_LOG, 'utf8').slice(from).matchAll(/\(token ([^)\s]+)\)/g)].at(-1)?.[1];
   }
   if (!token) throw new Error('no sign-in link in the API log: is E2E_API_LOG the running API and is it outside production?');
-  const confirmed = await context.request.post(`${WEB}/api/v1/auth/verify/confirm`, { data: { token } });
-  if (confirmed.status() !== 200) throw new Error(`sign-in confirm: ${confirmed.status()} ${await confirmed.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/confirm`, { token }, { what: 'sign-in confirm', expected: 200 });
   const named = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
   if (named.status() !== 200) throw new Error(`username: ${named.status()} ${await named.text()}`);
   // The game's page sends an account that has not finished first run back to it.

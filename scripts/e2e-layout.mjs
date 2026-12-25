@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { auditLayout } from './layout-audit.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
+import { postSignIn } from './e2e-sign-in.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -228,11 +229,9 @@ async function fromLog(from, pattern) {
 async function signIn(browser, handle, named) {
   const context = await browser.newContext({ viewport: SIZES.phone });
   const from = readFileSync(API_LOG, 'utf8').length;
-  const asked = await context.request.post(`${WEB}/api/v1/auth/verify/request`, { data: { email: `${handle}@rutgers.edu` } });
-  if (asked.status() !== 202) throw new Error(`sign-in request: ${asked.status()} ${await asked.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/request`, { email: `${handle}@rutgers.edu` }, { what: 'sign-in request', expected: 202 });
   const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
-  const confirmed = await context.request.post(`${WEB}/api/v1/auth/verify/confirm`, { data: { token } });
-  if (confirmed.status() !== 200) throw new Error(`sign-in confirm: ${confirmed.status()} ${await confirmed.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/confirm`, { token }, { what: 'sign-in confirm', expected: 200 });
   if (named) {
     const set = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
     if (set.status() !== 200) throw new Error(`username: ${set.status()} ${await set.text()}`);
