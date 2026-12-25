@@ -5,6 +5,7 @@
 // touched the page (a browser allows no sound before that). A phone ticks where its browser lets a
 // page do so. Both switches are the reader's own and are kept on the device.
 import { useSyncExternalStore } from 'react';
+import { feel as feelInApp, inShell, type Feel } from './native';
 
 /** The reader's own switches for the reel, kept on this device. Both start on. */
 export type Pref = 'sound' | 'auto';
@@ -152,10 +153,13 @@ export function play(sound: Sound): void {
   }
 }
 
+/** The iPhone app's own feel for each sound. A press is not here: the app already answers every one. */
+export const IN_APP: Readonly<Partial<Record<Sound, Feel>>> = { right: 'win', wrong: 'fail', mark: 'win' };
+
 let tick: HTMLLabelElement | null = null;
 
 /**
- * A tick in the hand. Where a browser can vibrate, it is asked to. An iPhone's cannot; since
+ * A tick in the hand. In the iPhone app it is the phone's own (native.ts). Where a browser can vibrate, it is asked to. An iPhone's cannot; since
  * Safari 18 it ticks once when a switch control is flipped inside a tap, so one that is never seen
  * is flipped. Anywhere else nothing happens. It follows the sound switch: one switch, one meaning.
  */
@@ -163,6 +167,11 @@ export function buzz(sound: Sound): void {
   if (typeof window === 'undefined' || !pref('sound')) return;
   const pattern = BUZZ[sound];
   if (pattern.length === 0) return;
+  if (inShell()) {
+    const own = IN_APP[sound];
+    if (own) feelInApp(own);
+    return;
+  }
   if (typeof navigator.vibrate === 'function') {
     navigator.vibrate([...pattern]);
     return;
