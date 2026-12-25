@@ -48,6 +48,8 @@ const LEGS: Crop = [9, 38, 22, 16];
 const WHOLE: Crop = [0, 0, 40, 54];
 
 const earsCovered = (p: character.Picks): boolean => character.covered(p).ears;
+/** Covered all round, so the shape of the head under it cannot be told. */
+const wrapped = (p: character.Picks): boolean => character.covered(p).hair && character.covered(p).ears;
 const seated = (p: character.Picks): boolean => p.move === 1;
 const wearing = (field: character.Field, option: number) => (p: character.Picks): Over => (p[field] > 0 ? {} : { [field]: option });
 
@@ -90,7 +92,7 @@ export const TABS: readonly Tab[] = [
     near: true,
     art: { crop: [12, 24, 16, 12] },
     sections: [
-      { field: 'head', label: 'Shape', as: 'pictures', crop: [5, 10, 30, 28] },
+      { field: 'head', label: 'Shape', as: 'pictures', crop: [5, 10, 30, 28], gone: wrapped },
       { field: 'nose', label: 'Nose', as: 'pictures', crop: JAW },
       { field: 'mouth', label: 'Mouth', as: 'pictures', crop: JAW, color: { field: 'lips', label: 'Lip color' } },
       { field: 'ears', label: 'Ears', as: 'pictures', crop: EARS, gone: earsCovered },

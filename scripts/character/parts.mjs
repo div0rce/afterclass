@@ -17,7 +17,7 @@ export const HEADS = [
   ['Round', 'M7.4 16.5C7.4 9.5 12.5 5.5 20 5.5C27.5 5.5 32.6 9.5 32.6 16.5C32.6 24 28 27.5 20 27.5C12 27.5 7.4 24 7.4 16.5Z'],
   ['Oval', 'M8.4 15.5C8.4 9 13 5.5 20 5.5C27 5.5 31.6 9 31.6 15.5C31.6 22.5 27 27.8 20 27.8C13 27.8 8.4 22.5 8.4 15.5Z'],
   ['Heart', 'M7.4 14.5C7.4 9 12.5 5.5 20 5.5C27.5 5.5 32.6 9 32.6 14.5C32.6 19.5 25 28 20 28C15 28 7.4 19.5 7.4 14.5Z'],
-  ['Square', 'M7.4 15C7.4 9 12 5.5 20 5.5C28 5.5 32.6 9 32.6 15L32.6 23.6L28.6 27.5L11.4 27.5L7.4 23.6Z'],
+  ['Square', 'M7.4 15C7.4 9 12 5.5 20 5.5C28 5.5 32.6 9 32.6 15L32.6 25.4L30.4 27.5L9.6 27.5L7.4 25.4Z'],
   ['Soft', 'M7.4 14.5C7.4 9 12.5 5.5 20 5.5C27.5 5.5 32.6 9 32.6 14.5C33.6 18 34 24.2 30.6 26.2C28 27.5 24 27.5 20 27.5C16 27.5 12 27.5 9.4 26.2C6 24.2 6.4 18 7.4 14.5Z'],
 ];
 
@@ -33,7 +33,6 @@ export const EARS = [
 // ---- The face --------------------------------------------------------------------------------------
 /** Where the left eye starts, for eyes set as usual, closer and wider. */
 export const GAPS = [12, 13, 11];
-const ROOM_GAPS = [6, 7, 5];
 const glint = (x, y) => cell(x, y, 1, 1, R.white) + cell(40 - x - 2, y, 1, 1, R.white);
 const roomTall = (x) => rboth(x, 8) + rboth(x, 9, 1, 1, R.eye);
 
@@ -176,7 +175,8 @@ export const PIERCINGS = [
   ['Lip', cell(22, 21, 1, 1, R.metal)],
 ];
 
-const lids = (x) => both(x - 1, 15, 4, 1, R.shadow);
+/** Over the eye and round its outer corner, so the color still shows inside a pair of glasses. */
+const lids = (x) => both(x - 1, 15, 4, 1, R.shadow) + both(x - 1, 16, 1, 1, R.shadow);
 /** What is painted on the face. The lids sit over the eyes, so they move with them. */
 export const MAKEUP = [
   ['None', null],
@@ -185,8 +185,8 @@ export const MAKEUP = [
   ['Blue lids', lids],
   ['Violet lids', lids],
   ['Gold lids', lids],
-  ['Bindi', () => cell(19, 12, 2, 2, R.shadow), rcell(9, 6, 2, 1, R.shadow)],
-  ['Tilak', () => cell(19, 10, 2, 4, R.shadow), rcell(9, 5, 2, 2, R.shadow)],
+  ['Bindi', () => cell(19, 14, 2, 2, R.shadow), rcell(9, 6, 2, 1, R.shadow)],
+  ['Tilak', () => cell(19, 11, 2, 5, R.shadow), rcell(9, 5, 2, 2, R.shadow)],
   ['Glitter', () => both(10, 18, 1, 1, R.shadow) + both(8, 17, 1, 1, R.shadow) + both(9, 16, 1, 1, R.shadow)],
 ];
 
@@ -550,7 +550,7 @@ export const BOTTOMS = [
   ['Shorts', (b, e, re) => ({ big: leg(44 + e, R.skin) + leg(41.4, R.bottom), room: roomLegs(2 + re, R.skin) + roomLegs(1, R.bottom) })],
   ['Skirt', (b, e, re) => ({ big: leg(44 + e, R.skin) + skirt(b, 42.4) + cell(17, 41, 1, 1, R.bottomDark) + cell(22, 41, 1, 1, R.bottomDark), room: roomLegs(2 + re, R.skin) + roomSkirt(b, 1) })],
   ['Long skirt', (b, e, re) => ({ big: skirt(b, 44.6 + e) + cell(17, 41, 1, 3 + e, R.bottomDark) + cell(22, 41, 1, 3 + e, R.bottomDark), room: roomSkirt(b, 2 + re) + rcell(10 - BUILDS[b][3] - 1, 22 + re, BUILDS[b][3] * 2 + 2, 1) })],
-  ['Joggers', (b, e, re) => ({ big: leg(44 + e, R.bottom) + cell(16, 43 + e, 3, 1, R.bottomDark) + cell(21, 43 + e, 3, 1, R.bottomDark), room: roomLegs(2 + re, R.bottom) + rboth(7, 21 + re, 2, 1, R.bottomDark) })],
+  ['Joggers', (b, e, re) => ({ big: leg(44 + e, R.bottom) + cell(16, 42 + Math.max(e, 0), 3, 1, R.bottomDark) + cell(21, 42 + Math.max(e, 0), 3, 1, R.bottomDark), room: roomLegs(2 + re, R.bottom) + rboth(7, 21 + re, 2, 1, R.bottomDark) })],
   ['Wide leg', (b, e, re) => ({ big: leg(44 + e, R.bottom, 4.4, [16.8, 23.2]), room: roomLegs(2 + re, R.bottom) })],
 ];
 /** Sitting, for a wheelchair: a lap and two short shins. */

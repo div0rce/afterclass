@@ -169,7 +169,14 @@ export default function LockerPage(): ReactElement {
       <Gate loading={player === undefined || (player !== null && loaded.data === undefined)} error={loaded.error} signedOut={player === null}>
         {locker && shown ? (
           <>
-            <Section title="Your card">
+            <Section
+              title="Your card"
+              action={
+                <Link className="ac-btn ac-btn--small ac-btn--quiet" href="/character">
+                  Style your character
+                </Link>
+              }
+            >
               <div className="lk-top">
                 <BigCard card={shown.card} banner={shown.banner} caption="This is how other players see you." />
                 <div className="ac-card">

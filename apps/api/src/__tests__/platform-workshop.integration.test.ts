@@ -37,7 +37,7 @@ afterAll(async () => {
 type Err = { error?: { code: string; message: string; details?: { reason?: string } } };
 
 const DRAWING = { type: 'pixels', palette: ['#ffd635', '#0b0e1a'], rows: ['0110', '1001', '1001', '0110'] };
-const hat = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ kind: 'avatar', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: DRAWING, ...over });
+const hat = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ kind: 'banner', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: DRAWING, ...over });
 
 const submit = (p: Player | null, over: Record<string, unknown> = {}) => call<{ id: string; status: string } & Err>(world, p, 'POST', '/api/v1/workshop', hat(over));
 const mine = async (p: Player) => (await call<contracts.WorkshopResponse>(world, p, 'GET', '/api/v1/workshop')).body;
@@ -76,7 +76,7 @@ describe('submitting', () => {
     expect(dashboard.limits).toEqual({ minPrice: 50, maxPrice: 2000, maxPending: 3, shareBps: 7000 });
     expect(dashboard.pending).toBe(1);
     expect(dashboard.items).toEqual([{
-      id: sent.body.id, kind: 'avatar', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: DRAWING, status: 'pending',
+      id: sent.body.id, kind: 'banner', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: DRAWING, status: 'pending',
       submittedAt: expect.any(String) as string, sold: 0, earned: 0,
     }]);
     expect((await mine(ben)).items).toEqual([]);
@@ -99,7 +99,7 @@ describe('submitting', () => {
       { ...DRAWING, rows: ['0110', '10'] },
       { ...DRAWING, rows: ['0120', '1001'] },
       { ...DRAWING, rows: Array.from({ length: 17 }, () => '0110') },
-      { ...DRAWING, rows: ['0'.repeat(17)] },
+      { ...DRAWING, rows: ['0'.repeat(33)] },
       { ...DRAWING, rows: ['....'] },
       { ...DRAWING, palette: Array.from({ length: 17 }, () => '#ffd635') },
       { ...DRAWING, palette: ['yellow', '#0b0e1a'] },
@@ -226,11 +226,11 @@ describe('review', () => {
     expect((await decide(mod, 'ws_nope', 'approve')).status).toBe(404);
 
     const stranger = await outsider('zed');
-    await prisma.item.create({ data: { id: 'ws_theirs', kind: 'avatar', name: 'Their Hat', price: 100, source: 'community', status: 'pending', tenantId: 'ten_other', creatorUserId: stranger, art: DRAWING } });
+    await prisma.item.create({ data: { id: 'ws_theirs', kind: 'banner', name: 'Their Hat', price: 100, source: 'community', status: 'pending', tenantId: 'ten_other', creatorUserId: stranger, art: DRAWING } });
     expect((await decide(admin, 'ws_theirs', 'approve')).status).toBe(404);
     expect(await queue(admin)).toEqual([expect.objectContaining({ id })]);
     // A first-party catalog item is not a submission.
-    await prisma.item.create({ data: { id: 'cat_item', kind: 'avatar', name: 'Catalog Hat', price: 100, source: 'catalog', status: 'active', art: DRAWING } });
+    await prisma.item.create({ data: { id: 'cat_item', kind: 'banner', name: 'Catalog Hat', price: 100, source: 'catalog', status: 'active', art: DRAWING } });
     expect((await decide(admin, 'cat_item', 'remove', { note: 'Not ours to pull here.' })).status).toBe(404);
   });
 });
@@ -358,7 +358,7 @@ describe('taking a live item down', () => {
     expect(open.body.reports.map((r) => [r.reason, r.reporter, r.target])).toEqual([['copyright', 'ben', id], ['abuse', 'cat', id]]);
     // The item itself is in the queue, so staff judge the drawing and not a name.
     for (const r of open.body.reports) {
-      expect(r.item).toEqual({ kind: 'avatar', name: 'Sun Hat', description: 'A hat for sunny days.', art: DRAWING, status: 'active', source: 'community', creator: 'ana' });
+      expect(r.item).toEqual({ kind: 'banner', name: 'Sun Hat', description: 'A hat for sunny days.', art: DRAWING, status: 'active', source: 'community', creator: 'ana' });
     }
     expect(open.body.reports[0]?.note).toBe('This is the logo of a real company.');
     expect((await queue(mod, 'active'))[0]?.reports).toBe(2);

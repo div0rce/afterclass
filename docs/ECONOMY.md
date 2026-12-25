@@ -165,7 +165,7 @@ buying again takes a new key.
 
 ## 6. The locker
 
-A player owns items and wears at most one per slot: avatar, frame, banner, title, and one reticle
+A player owns items and wears at most one per slot: frame, banner, title, and one reticle
 per game. `PUT /api/v1/locker/equipped/{slot}` wears an owned item of the right kind;
 `DELETE` takes it off. Collectibles are kept, not worn; a guild emblem is flown by a guild, not a
 player. Items removed by moderation leave the locker and every card. Retired items stay owned and

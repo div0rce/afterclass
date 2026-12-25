@@ -142,7 +142,7 @@ export default function TermsPage(): React.ReactElement {
             are free and have no cash prizes.
           </li>
           <li>
-            Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
+            Tickets buy cosmetics only (frames, banners, titles, collectibles, emblems and game skins). They
             never buy an advantage in a game.
           </li>
           <li>We set every price and every reward, and we may change them at any time.</li>

@@ -21,8 +21,8 @@ async function tour({ page, settle, shoot }, cards) {
   }
 }
 
-/** The step first run is on, once it is the one named. */
-const step = (page, name) => page.locator('.st-head h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
+/** The step first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
+const step = (page, name) => page.locator('.st-head h1, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
 
 export const FLOWS = [
   // A visitor's tour ends on the way in.
@@ -62,10 +62,10 @@ export const FLOWS = [
       await shoot('Pick your class, answered');
       await page.locator('.st-class-go').click();
 
-      await step(page, 'Pick a look');
+      await step(page, /Make it you|Pick a look/); // "Pick a look" in a commit from before there were characters
       await settle(page);
-      await shoot('Pick a look');
-      await page.locator('.st-step').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      await shoot('Make it you');
+      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
 
       // This stack sends no texts, so there is no phone step (the platform suite walks it).
       await step(page, 'Bring friends?');
@@ -92,6 +92,25 @@ export const FLOWS = [
         await settle(page);
         await shoot(cut);
       }
+    },
+  },
+  {
+    // The character maker, tab by tab (docs/CHARACTER.md §4).
+    path: '/character',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const tabs = page.locator('.ch-tab');
+      if (!(await tabs.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a maker
+      for (const tab of await tabs.all()) {
+        await tab.click();
+        await settle(page);
+        await shoot(`maker, ${((await tab.textContent()) ?? '').trim().toLowerCase()}`);
+      }
+      await page.getByRole('tab', { name: 'Headwear' }).click();
+      await page.locator('.ch-option', { hasText: /^Hijab$/ }).click();
+      await page.getByRole('tab', { name: 'Hair' }).click();
+      await settle(page);
+      await shoot('maker, hair under a hijab');
     },
   },
 ];

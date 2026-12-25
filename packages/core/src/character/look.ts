@@ -1,7 +1,7 @@
 // A character is a "look": one pick for each thing a player can change (docs/CHARACTER.md §2). It is stored
 // and sent as one short string, a version digit and then one character per pick, so it fits in a column, a
 // card and an address, and the server can check it without knowing anything about art.
-import { NAMES } from './generated/parts.js';
+import { NAMES } from './parts.js';
 import { CLOTH, EYE, FRAMES, HAIR, LIPS, METAL, SKIN, TILES } from './palette.js';
 
 /** Everything a player can pick, in the order a look stores it. Add to the end; never reorder (CHARACTER-INV-2). */

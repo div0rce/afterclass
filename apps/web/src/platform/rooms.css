@@ -1146,6 +1146,39 @@ textarea.ac-input {
   text-decoration: none;
 }
 
+/* Your face is a key of its own: it opens the character maker. */
+.ac-hub-style {
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ac-hub-pen {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--ink);
+  box-shadow: 0 0 0 3px var(--night);
+}
+
+.ac-hub-pen--new {
+  right: 50%;
+  bottom: -12px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateX(50%);
+}
+
 .ac-hub-face {
   display: grid;
   flex: none;

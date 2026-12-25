@@ -205,7 +205,7 @@ try {
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
   // This browser has seen the tour, so first run starts at the name.
-  const steps = 3 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
+  const steps = 4 + (phoneStep ? 1 : 0);
   await page.locator('.st-progress').waitFor();
   check(`first run has ${steps} steps (texts ${prefs.available ? 'available' : 'not configured'})`, (await text(page.locator('.st-progress span'))) === `Step 1 of ${steps}`, await text(page.locator('.st-progress span')));
   await page.locator('#st-handle').fill(me);
@@ -214,7 +214,8 @@ try {
   await page.getByRole('button', { name: 'Continue' }).click();
   const seen = ['Pick your name'];
   for (let i = 0; i < steps - 1; i += 1) {
-    const heading = await until(() => text(page.locator('.st-head h1')), (t) => t !== '' && !seen.includes(t));
+    // The character maker fills the screen, so its heading is its own.
+    const heading = await until(() => text(page.locator('.st-head h1, .ch-title h1')), (t) => t !== '' && !seen.includes(t));
     seen.push(heading);
     if (heading === 'Verify your phone') {
       await shots(page, 'start-phone');
@@ -235,9 +236,17 @@ try {
       await page.locator('.st-class-go').click();
       const details = await until(async () => (await json(playerContext, '/api/v1/account')).details, (d) => d?.graduationYear !== null);
       check('the class year and the age answer are saved', offer.years.includes(details.graduationYear) && details.age === 'adult', JSON.stringify(details));
-    } else if (heading === 'Pick a look') {
+    } else if (heading === 'Make it you') {
       await shots(page, 'start-look');
-      await page.locator('.st-step').getByRole('button', { name: 'Skip' }).click();
+      // Someone to start from, then one thing of their own, then Save.
+      const was = (await json(playerContext, '/api/v1/account')).card.look;
+      await page.locator('.ch-option', { hasText: 'Person 7' }).click();
+      await page.getByRole('tab', { name: 'Hair' }).click();
+      await page.locator('.ch-option', { hasText: /^Two buns$/ }).click();
+      await shots(page, 'start-look-hair');
+      await page.getByRole('button', { name: 'Save' }).click();
+      const saved = await until(() => json(playerContext, '/api/v1/account'), (a) => a.characterMade === true);
+      check('the character made in first run is saved', saved.characterMade === true && saved.card.look !== was, JSON.stringify(saved.card.look));
     } else if (heading === 'Bring friends?') {
       await shots(page, 'start-last');
       await page.getByRole('button', { name: 'Done' }).click();
@@ -495,7 +504,9 @@ try {
   check('no price in money and no checkout anywhere in the shop', !/\$\s?\d|USD|checkout|credit card|buy tickets/i.test(shopText));
   await shots(page, 'shop');
   const shelf = (await json(playerContext, '/api/v1/shop')).items;
-  const cheap = shelf.filter((i) => i.price && i.price > 0 && i.price <= before && i.kind === 'avatar').sort((a, b) => a.price - b.price)[0];
+  // The icons are put away: a player's face is their character, and nothing sells one.
+  check('no icon is for sale', shelf.length > 0 && !shelf.some((i) => i.kind === 'avatar'));
+  const cheap = shelf.filter((i) => i.price && i.price > 0 && i.price <= before && i.kind === 'frame').sort((a, b) => a.price - b.price)[0];
   await page.locator('button', { hasText: cheap.name }).last().click();
   const dialog = page.locator('dialog[open]');
   await dialog.waitFor();
@@ -509,10 +520,44 @@ try {
   await go(page, `${WEB}/locker`);
   const tile = page.locator('.wr-grid button', { hasText: cheap.name });
   await tile.click();
-  const wearing = await until(async () => (await json(playerContext, '/api/v1/locker')).equipped?.avatar ?? null, (v) => v !== null);
+  const wearing = await until(async () => (await json(playerContext, '/api/v1/locker')).equipped?.frame ?? null, (v) => v !== null);
   check('the locker puts it on', wearing === cheap.id, JSON.stringify(wearing));
   check('and lists it under Wearing now', (await until(() => text(page.locator('.lk-worn')), (t) => t.includes(cheap.name))).includes(cheap.name));
   await shots(page, 'locker');
+
+  // ---- The character maker: open it from You, change, undo, save, and be seen that way ------------------
+  await go(page, `${WEB}/you`);
+  await page.getByRole('link', { name: 'Style your character' }).click();
+  await page.waitForURL((url) => url.pathname === '/character');
+  await page.locator('.ch-maker').waitFor();
+  const savedLook = async () => (await json(playerContext, '/api/v1/account')).card.look;
+  const oldLook = await savedLook();
+  const drawn = () => page.locator('.ch-hop').innerHTML();
+  const asSaved = await drawn();
+  check('the maker opens on hair, with nothing to undo and nothing to save', (await page.locator('[role=tab][aria-selected=true]').getAttribute('data-tab')) === 'hair' && (await page.getByRole('button', { name: 'Undo' }).isDisabled()) && (await page.getByRole('button', { name: 'Done' }).count()) === 1);
+  await page.locator('.ch-option', { hasText: /^Afro$/ }).click();
+  check('a pick shows on the character at once', (await until(drawn, (d) => d !== asSaved)) !== asSaved);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  check('Undo puts it back', (await until(drawn, (d) => d === asSaved)) === asSaved);
+  await page.getByRole('tab', { name: 'Headwear' }).click();
+  await page.locator('.ch-option', { hasText: /^Hijab$/ }).click();
+  await page.getByRole('tab', { name: 'Hair' }).click();
+  check('hair under a hijab says where it went', (await text(page.locator('.ch-covered'))).includes('covers your hair'));
+  await shots(page, 'character-covered');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.ch-maker').waitFor();
+  check('a change that was not saved is still there after a reload', (await page.locator('.ch-covered').count()) === 1 && (await savedLook()) === oldLook);
+  await page.getByRole('tab', { name: 'Backdrop' }).click();
+  await page.locator('.ch-color').nth(4).click();
+  await shots(page, 'character-backdrop');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForURL((url) => url.pathname !== '/character');
+  const newLook = await savedLook();
+  check('Save keeps it, on the server', newLook !== oldLook, `${oldLook} to ${newLook}`);
+  await go(staff, `${WEB}/u/${me}`);
+  check('and another player sees that face on the profile', (await staff.locator('.ac-crest svg.ac-pixels').count()) > 0);
+  const bad = await playerContext.request.put(`${WEB}/api/v1/account/character`, { data: { look: `${newLook}z` } });
+  check('a character the art has no picture for is refused', bad.status() === 422 && (await savedLook()) === newLook, String(bad.status()));
 
   // ---- Friends: a request, an accept, an invite to a game --------------------------------------------------
   await go(page, `${WEB}/friends`);

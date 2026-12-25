@@ -2,7 +2,7 @@
 // role letters, in two sizes. A character is those sprites painted one over the other in a fixed order, and
 // the roles are turned into the player's colors last. Pure and the same everywhere: the server never draws,
 // but a test can, and a page draws the same picture on the server and in the browser.
-import { BIG, HATS, HEIGHTS, ROLES, ROOM, SLEEVES, SPRITES } from './generated/parts.js';
+import { BIG, HATS, HEIGHTS, ROLES, ROOM, SLEEVES, SPRITES } from './parts.js';
 import type { Field, Picks } from './look.js';
 import { CLOTH, EYE, FRAMES, HAIR, INK, LIPS, METAL, PAINT, SKIN, TILES, light, mix } from './palette.js';
 
