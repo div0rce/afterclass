@@ -48,17 +48,21 @@ final class MessagesViewController: MSMessagesAppViewController {
 
     private func open(_ message: MSMessage?, in conversation: MSConversation) {
         session = message?.session
-        game.open(link: message?.url, mine: message?.senderParticipantIdentifier == conversation.localParticipantIdentifier)
+        game.open(link: message?.url, mine: message?.senderParticipantIdentifier == conversation.localParticipantIdentifier,
+                  group: conversation.remoteParticipantIdentifiers.count > 1)
     }
 
     private func deliver(_ duel: Duel, fresh: Bool) {
-        guard let conversation = activeConversation else { return }
+        guard let conversation = activeConversation else { return game.failed() }
         let bubble = fresh ? MSSession() : session ?? MSSession()
         session = bubble
         let me = conversation.localParticipantIdentifier
         let root = Bundle.main.object(forInfoDictionaryKey: "AfterclassRootHost") as? String ?? ""
-        guard let card = Card.message(for: duel, sender: me, session: bubble, root: root) else { return }
-        conversation.insert(card)
+        guard let card = Card.message(for: duel, sender: me, session: bubble, root: root) else { return game.failed() }
+        conversation.insert(card) { [weak self] error in
+            guard error != nil else { return }
+            DispatchQueue.main.async { self?.game.failed() }
+        }
         requestPresentationStyle(.compact)
     }
 }
@@ -75,13 +79,13 @@ enum Card {
         message.url = link
         message.layout = layout
         message.summaryText = "Rock Paper Scissors"
-        message.accessibilityLabel = "Rock Paper Scissors. \(duel.winner == nil ? "Round \(duel.round)" : "Finished")."
+        message.accessibilityLabel = "Rock Paper Scissors. \(duel.isOver ? "Finished" : "Round \(duel.round)")."
         return message
     }
 
     /// Both players read the same words, so the card never says "you". Messages puts the sender's name where their id is.
     static func caption(for duel: Duel, sender: UUID) -> String {
-        guard let winner = duel.winner else { return duel.round == 1 ? "Throw back" : "Round \(duel.round)" }
+        guard let winner = duel.winner else { return duel.isOver ? "A draw" : duel.round == 1 ? "Throw back" : "Round \(duel.round)" }
         return "$\(sender.uuidString) \(winner == duel.sender ? "won" : "lost") \(duel.wins(winner))–\(duel.wins(winner.other))"
     }
 }

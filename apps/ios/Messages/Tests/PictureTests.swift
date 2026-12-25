@@ -59,6 +59,9 @@ final class PictureTests: XCTestCase {
             ("waiting", { $0.open(link: self.duel([.paper]), mine: true) }),
             ("game-won", { $0.open(link: self.duel([.rock, .paper, .scissors, .paper]), mine: false) }),
             ("game-lost", { $0.open(link: self.duel([.paper, .rock, .paper, .scissors, .rock, .scissors]), mine: false) }),
+            ("draw", { $0.open(link: self.duel(Array(repeating: .rock, count: Duel.mostThrows)), mine: false) }),
+            ("watching", { $0.open(link: self.duel([.rock, .paper, .rock]), mine: false, group: true) }),
+            ("stuck", { $0.start(); $0.pick(.rock); $0.failed() }),
             ("torn", { $0.open(link: URL(string: "https://example.test/rps"), mine: false) }),
         ]
         for (name, set) in screens {

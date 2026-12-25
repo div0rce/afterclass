@@ -21,15 +21,19 @@ struct GameView: View {
         case .leading(let duel):
             Choice(title: "Round \(duel.round)", score: Score(duel, game.me), pick: game.pick)
         case .reveal(let duel):
-            Clash(duel: duel, me: game.me, key: duel.winner == nil ? "Next round" : "Send it", act: game.goOn)
+            Clash(duel: duel, me: game.me, key: duel.isOver ? "Send it" : "Next round", act: game.goOn)
         case .over(let duel):
             Clash(duel: duel, me: game.me, key: "Rematch", act: game.start)
         case .ready(let duel):
             Held(duel: duel, me: game.me, line: "Now hit send")
         case .waiting(let duel):
             Held(duel: duel, me: game.me, line: "Their throw")
+        case .watching:
+            Aside(line: "Two are playing", key: "New game", act: game.start)
+        case .stuck:
+            Aside(line: "That didn\u{2019}t go in", key: "Try again", act: game.retry)
         case .unreadable:
-            Torn(act: game.start)
+            Aside(line: "This card is torn", key: "New game", act: game.start)
         }
     }
 }
@@ -127,6 +131,7 @@ struct Clash: View {
 
     var word: String {
         if let winner = duel.winner { return winner == me ? "You won" : "You lost" }
+        if duel.isOver { return "A draw" }
         guard let taker = duel.taker(ofRound: round) else { return "Tie" }
         return taker == me ? "Your round" : "Their round"
     }
@@ -238,8 +243,10 @@ struct Held: View {
     }
 }
 
-/// A card that cannot be read: a hand with nothing in it, and a way on.
-struct Torn: View {
+/// Nothing to throw here: a faded hand, why, and a way on.
+struct Aside: View {
+    let line: String
+    let key: String
     let act: () -> Void
 
     var body: some View {
@@ -248,12 +255,12 @@ struct Torn: View {
                 .frame(maxHeight: 200)
                 .rotationEffect(.degrees(24))
                 .opacity(0.4)
-            Text("This card is torn")
+            Text(line)
                 .font(.display(22))
                 .foregroundStyle(Ink.paper)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Slab(title: "New game", act: act)
+            Slab(title: key, act: act)
         }
         .padding(18)
     }

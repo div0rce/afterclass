@@ -22,11 +22,13 @@ enum Side {
 
 struct Duel: Equatable {
     static let winsNeeded = 2
-    /// Ties are played again, so a game has no fixed length. A link longer than this is not one of ours.
+    /// Ties are played again, so a game has no fixed length. After this many throws it is a draw.
     static let mostThrows = 60
 
     let id: UInt32
     private(set) var made: [Throw] = []
+    /// Marks whoever answered the first throw, so in a group chat nobody else can play for them. Zero until then.
+    private(set) var guest: UInt16 = 0
 
     init(id: UInt32 = .random(in: .min ... .max)) { self.id = id }
 
@@ -39,7 +41,7 @@ struct Duel: Equatable {
     /// Rounds both players have thrown in.
     var roundsPlayed: Int { made.count / 2 }
     /// The round being played, or the last one of a finished game. Counted from 1.
-    var round: Int { winner == nil ? roundsPlayed + 1 : roundsPlayed }
+    var round: Int { isOver ? roundsPlayed : roundsPlayed + 1 }
 
     func hand(of side: Side, inRound round: Int) -> Throw? {
         let first = (round - 1) * 2
@@ -59,21 +61,25 @@ struct Duel: Equatable {
 
     var winner: Side? { [Side.opener, .guest].first { wins($0) >= Duel.winsNeeded } }
 
+    /// Won, or a draw that ran out of throws.
+    var isOver: Bool { winner != nil || made.count >= Duel.mostThrows }
+
     /// Whose throw is next, or nil when the game is over.
-    var next: Side? { winner == nil && made.count < Duel.mostThrows ? Duel.side(ofThrow: made.count) : nil }
+    var next: Side? { isOver ? nil : Duel.side(ofThrow: made.count) }
 
     /// The next throw answers one already made, so making it shows how the round went.
     var nextIsAnswer: Bool { next != nil && !made.count.isMultiple(of: 2) }
 
     /// A message leaves with a throw waiting for its answer, or with the finished game.
-    var canBeSent: Bool { winner != nil || nextIsAnswer }
+    var canBeSent: Bool { isOver || nextIsAnswer }
 
     /// Who made the last throw, and so who sent the message that carries this game.
     var sender: Side { Duel.side(ofThrow: max(made.count - 1, 0)) }
 
     @discardableResult
-    mutating func play(_ hand: Throw) -> Bool {
+    mutating func play(_ hand: Throw, as guest: UInt16 = 1) -> Bool {
         guard next != nil else { return false }
+        if made.count == 1 { self.guest = max(guest, 1) }
         made.append(hand)
         return true
     }
@@ -101,27 +107,28 @@ extension Duel {
         self.init(code: code)
     }
 
-    /// The game's number, then its throws and a check, sealed so a link read on a computer does not show
+    /// The game's number and its guest, then its throws and a check, sealed so a link read on a computer does not show
     /// the throw waiting in it. It keeps a secret from a glance, not from someone who reads this file:
     /// nothing rides on a game, and no result from here is ever sent to the site.
     var code: String {
         let sum = check
         let open = [UInt8(sum >> 8), UInt8(sum & 0xff)] + made.map { UInt8($0.rawValue) }
-        return Duel.hex([24, 16, 8, 0].map { UInt8(truncatingIfNeeded: id >> $0) } + sealed(open))
+        return Duel.hex([24, 16, 8, 0].map { UInt8(truncatingIfNeeded: id >> $0) } + [UInt8(guest >> 8), UInt8(guest & 0xff)] + sealed(open))
     }
 
     init?(code: String) {
-        guard let bytes = Duel.bytes(code), bytes.count > 6, bytes.count <= 6 + Duel.mostThrows else { return nil }
+        guard let bytes = Duel.bytes(code), bytes.count > 8, bytes.count <= 8 + Duel.mostThrows else { return nil }
         self.init(id: bytes[0 ..< 4].reduce(0) { $0 << 8 | UInt32($1) })
-        let open = sealed(Array(bytes[4...]))
+        let seat = UInt16(bytes[4]) << 8 | UInt16(bytes[5])
+        let open = sealed(Array(bytes[6...]))
         for raw in open[2...] {
-            guard let hand = Throw(rawValue: Int(raw)), play(hand) else { return nil }
+            guard let hand = Throw(rawValue: Int(raw)), play(hand, as: seat) else { return nil }
         }
-        guard canBeSent, check == UInt16(open[0]) << 8 | UInt16(open[1]) else { return nil }
+        guard canBeSent, guest == seat, check == UInt16(open[0]) << 8 | UInt16(open[1]) else { return nil }
     }
 
     private var check: UInt16 {
-        var hash: UInt32 = 2_166_136_261 ^ id
+        var hash: UInt32 = 2_166_136_261 ^ id ^ UInt32(guest) &* 0x9E37_79B1
         for hand in made { hash = (hash ^ UInt32(hand.rawValue + 1)) &* 16_777_619 }
         return UInt16(truncatingIfNeeded: hash >> 16 ^ hash)
     }

@@ -9,7 +9,7 @@ struct Ledger {
 
     init(store: UserDefaults = .standard) { self.store = store }
 
-    private func name(_ duel: Duel) -> String { "\(duel.id):\(duel.made.count)" }
+    private func name(_ duel: Duel) -> String { "\(duel.id):\(duel.guest):\(duel.made.count)" }
 
     private var lines: [String] { store.stringArray(forKey: Ledger.key) ?? [] }
 
@@ -22,7 +22,21 @@ struct Ledger {
     /// Writes a throw down and returns the one that counts: the first one made here.
     func settle(_ hand: Throw, in duel: Duel) -> Throw {
         if let first = made(in: duel) { return first }
-        store.set(Array((lines + ["\(name(duel))=\(hand.rawValue)"]).suffix(Ledger.kept)), forKey: Ledger.key)
+        write("\(name(duel))=\(hand.rawValue)")
         return hand
+    }
+
+    /// The seat this phone has in a game: zero for the opener, the guest's mark for the guest, nil for neither.
+    func seat(in duel: Duel) -> UInt16? {
+        let start = "seat:\(duel.id)="
+        return lines.last { $0.hasPrefix(start) }.flatMap { UInt16($0.dropFirst(start.count)) }
+    }
+
+    func sit(_ seat: UInt16, in duel: Duel) {
+        if self.seat(in: duel) != seat { write("seat:\(duel.id)=\(seat)") }
+    }
+
+    private func write(_ line: String) {
+        store.set(Array((lines + [line]).suffix(Ledger.kept)), forKey: Ledger.key)
     }
 }

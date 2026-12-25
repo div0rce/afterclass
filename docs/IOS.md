@@ -50,11 +50,12 @@ Rock Paper Scissors played inside a chat. The app carries a Messages extension (
 
 | Thing | Where | Rule |
 | --- | --- | --- |
-| The game | `Duel.swift` | Pure. Every message answers the last throw and leads the next round, so a player sees how a round went the moment they answer it. A tie is played again. |
+| The game | `Duel.swift` | Pure. Every message answers the last throw and leads the next round, so a player sees how a round went the moment they answer it. A tie is played again; a game still open after 60 throws is a draw. |
 | Where it lives | the message's own link, `https://<root>/rps?duel=<code>` | No server, no account, no lookup. The code is the game's number, its throws and a check; a damaged or edited one opens as "This card is torn". On a Mac, which has no such card, the link opens `/rps`. |
 | What it is worth | nothing | The site never reads a result from here: no ticket, record, streak or bracket. The code hides a waiting throw from a glance at the link, not from someone who reads the source. Anything with a prize is played on `/rps`, where the server commits and reveals ([RPS.md](RPS.md)). |
 | A throw is final | `Ledger.swift` | An answer is written down on the phone before its result shows, so closing the card and opening it again does not give another try. The last 200 throws are kept, on the phone only. |
-| What a tap does | `Game.swift` | The states: opening, answering, reveal, leading, ready (in the text field), waiting, over, unreadable. No Messages types, so tests play it. |
+| What a tap does | `Game.swift` | The states: opening, answering, reveal, leading, ready (in the text field), waiting, over, watching, stuck (Messages did not take the card: "Try again" sends the same throw), unreadable. No Messages types, so tests play it. |
+| Group chats | `Game.open`, `Ledger.swift` | The first to answer takes the second seat, and their mark travels in the link. After that only the two phones with a seat can throw; anyone else sees "Two are playing" and can start their own. |
 | Screens | `GameView.swift` | Laid out from the room given: the tray and the tall sheet. Every band of the cover is a key with a name for VoiceOver; motion stops with Reduce Motion. |
 | The bubble | `Card` in `MessagesViewController.swift`, `CardArt` in `Art.swift` | Mid-game it is the RPS cover and says only "Throw back" or the round, never what was thrown. A finished game shows the last two hands and who won. One game is one bubble that moves on (`MSSession`); a rematch is a new one. |
 

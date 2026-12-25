@@ -40,6 +40,16 @@ final class DuelTests: XCTestCase {
         XCTAssertFalse(tied.canBeSent, "a round was answered and nothing leads the next one")
     }
 
+    func testAGameThatNeverSettlesIsADraw() throws {
+        let endless = duel(Array(repeating: .rock, count: Duel.mostThrows))
+        XCTAssertTrue(endless.isOver)
+        XCTAssertNil(endless.winner)
+        XCTAssertNil(endless.next)
+        XCTAssertTrue(endless.canBeSent)
+        XCTAssertEqual(Duel(code: endless.code), endless)
+        XCTAssertEqual(Card.caption(for: endless, sender: UUID()), "A draw")
+    }
+
     /// Whoever opens a card is the one who did not send it, for every message of every game.
     func testAMessageAlwaysHandsTheTurnOver() {
         for _ in 0 ..< 300 {

@@ -19,6 +19,10 @@ final class Game: ObservableObject {
         case waiting(Duel)
         /// Finished and sent.
         case over(Duel)
+        /// A group chat, and two other people hold the seats.
+        case watching
+        /// Messages did not take the card.
+        case stuck(Duel)
         case unreadable
     }
 
@@ -32,14 +36,17 @@ final class Game: ObservableObject {
     init(ledger: Ledger = Ledger()) { self.ledger = ledger }
 
     /// Opens a card from the chat, or a new game when none is selected.
-    func open(link: URL?, mine: Bool) {
+    /// Between two people the one who did not send a card answers it. In a group that is not enough: the
+    /// first to answer takes the guest's seat, and after that only the two phones with a seat play.
+    func open(link: URL?, mine: Bool, group: Bool = false) {
         guard let link else { return start() }
         guard let duel = Duel(link: link) else { return stage = .unreadable }
         fresh = false
-        me = mine ? duel.sender : duel.sender.other
-        if duel.winner != nil {
+        guard let side = mine || !group ? (mine ? duel.sender : duel.sender.other) : seat(in: duel) else { return stage = .watching }
+        me = side
+        if duel.isOver {
             stage = .over(duel)
-        } else if mine {
+        } else if duel.next != me {
             stage = .waiting(duel)
         } else if let first = ledger.made(in: duel) {
             answer(duel, with: first)
@@ -58,6 +65,7 @@ final class Game: ObservableObject {
         switch stage {
         case .opening:
             var duel = Duel()
+            ledger.sit(0, in: duel)
             duel.play(hand)
             handOver(duel)
         case .answering(let duel):
@@ -73,17 +81,42 @@ final class Game: ObservableObject {
     /// The one key under a round that was just shown.
     func goOn() {
         guard case .reveal(let duel) = stage else { return }
-        if duel.winner == nil { stage = .leading(duel) } else { handOver(duel) }
+        if duel.isOver { handOver(duel) } else { stage = .leading(duel) }
     }
 
     func sent() {
         guard case .ready(let duel) = stage else { return }
-        stage = duel.winner == nil ? .waiting(duel) : .over(duel)
+        stage = duel.isOver ? .over(duel) : .waiting(duel)
+    }
+
+    /// The card never reached the text field.
+    func failed() {
+        guard case .ready(let duel) = stage else { return }
+        stage = .stuck(duel)
+    }
+
+    func retry() {
+        guard case .stuck(let duel) = stage else { return }
+        handOver(duel)
+    }
+
+    private func seat(in duel: Duel) -> Side? {
+        switch ledger.seat(in: duel) {
+        case 0: return .opener
+        case duel.guest: return .guest
+        default: return duel.guest == 0 ? .guest : nil
+        }
     }
 
     private func answer(_ duel: Duel, with hand: Throw) {
         var duel = duel
-        duel.play(hand)
+        if duel.guest == 0 {
+            let seat = ledger.seat(in: duel) ?? .random(in: 1 ... .max)
+            ledger.sit(seat, in: duel)
+            duel.play(hand, as: seat)
+        } else {
+            duel.play(hand)
+        }
         stage = .reveal(duel)
     }
 

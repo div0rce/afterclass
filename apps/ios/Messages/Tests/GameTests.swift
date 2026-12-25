@@ -81,6 +81,66 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(a.game.stage, .waiting(duel))
     }
 
+    func testInAGroupOnlyTheTwoWithASeatPlay() {
+        let a = Phone("a"), b = Phone("b"), c = Phone("c")
+        a.game.start()
+        a.game.pick(.rock)
+        b.game.open(link: a.card, mine: false, group: true)
+        c.game.open(link: a.card, mine: false, group: true)
+        guard case .answering = c.game.stage else { return XCTFail("the seat is open to anyone until it is taken") }
+        b.game.pick(.paper)
+        b.game.goOn()
+        b.game.pick(.rock)
+
+        c.game.open(link: b.card, mine: false, group: true)
+        XCTAssertEqual(c.game.stage, .watching)
+        c.game.pick(.paper)
+        XCTAssertEqual(c.game.stage, .watching)
+        a.game.open(link: b.card, mine: false, group: true)
+        XCTAssertEqual(a.game.me, .opener)
+        a.game.pick(.scissors)
+        a.game.goOn()
+        a.game.sent()
+        guard case .over = a.game.stage else { return XCTFail("\(a.game.stage)") }
+        b.game.open(link: a.card, mine: false, group: true)
+        XCTAssertEqual(b.game.me, .guest)
+        c.game.open(link: a.card, mine: false, group: true)
+        XCTAssertEqual(c.game.stage, .watching)
+
+        // c answered the first card too, but never sent it: still nobody else's seat.
+        let d = Phone("d")
+        d.game.open(link: b.card, mine: false, group: true)
+        XCTAssertEqual(d.game.stage, .watching)
+    }
+
+    func testADrawCanBeSent() {
+        var link = Duel(id: 3)
+        for _ in 0 ..< Duel.mostThrows - 1 { link.play(.rock) }
+        let a = Phone("a")
+        a.game.open(link: link.link(root: "example.test"), mine: false)
+        a.game.pick(.rock)
+        a.game.goOn()
+        guard case .ready(let duel) = a.game.stage else { return XCTFail("\(a.game.stage)") }
+        XCTAssertTrue(duel.isOver)
+        XCTAssertNotNil(a.card)
+        a.game.sent()
+        XCTAssertEqual(a.game.stage, .over(duel))
+    }
+
+    func testACardThatDidNotGoInIsTriedAgainWithTheSameThrow() {
+        let a = Phone("a")
+        a.game.pick(.rock)
+        let first = a.card
+        a.game.failed()
+        guard case .stuck = a.game.stage else { return XCTFail("\(a.game.stage)") }
+        a.card = nil
+        a.game.retry()
+        XCTAssertEqual(a.card, first)
+        a.game.sent()
+        a.game.failed()
+        guard case .waiting = a.game.stage else { return XCTFail("a sent card cannot fail any more") }
+    }
+
     func testATornCardOffersANewGame() {
         let a = Phone("a")
         a.game.open(link: URL(string: "https://example.test/rps?duel=nope"), mine: false)
