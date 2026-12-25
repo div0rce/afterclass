@@ -53,7 +53,7 @@ describe('a moment card before it is played', () => {
 
   it('ground on Quad names the part and leads to the canvas on the game host', () => {
     const out = html(QUAD);
-    expect(out).toContain('@ana holds the top-left of Quad.');
+    expect(out).toContain('@ana holds the top-left of Quad with 41 pixels.');
     expect(out).toContain('href="https://quad.example.test/canvas"');
     // Nine of the 81 squares are theirs.
     expect(count(out, 'class="fd-a-blink"')).toBe(9);

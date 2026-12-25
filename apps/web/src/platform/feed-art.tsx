@@ -754,7 +754,7 @@ export function MomentScene({ owner, plate, mood = 'glad' }: { readonly owner: W
     <Board>
       {crowd(226, 28)}
       {player(owner, 200, 268, 74, mood, 0, mood === 'glad' ? 'fd-a-bob' : undefined)}
-      {plate === null ? null : tag(98, 204, plate, -8, '#ffd635')}
+      {plate === null ? null : tag(112, 204, plate, -8, '#ffd635')}
     </Board>
   );
 }
@@ -776,7 +776,7 @@ export function TurfScene({ owner, part, held }: { readonly owner: Who; readonly
         const theirs = Math.floor(cx / 3) === col && Math.floor(cy / 3) === row;
         return <rect key={i} className={theirs ? 'fd-a-blink' : undefined} x={x0 + cx * cell + 2} y={y0 + cy * cell + 2} width={cell - 4} height={cell - 4} rx="4" fill={theirs ? mine : '#1e2456'} />;
       })}
-      {tag(92, 160, held.toLocaleString('en-US'), -8, '#ffd635')}
+      {tag(92, 150, held.toLocaleString('en-US'), -8, '#ffd635')}
     </Board>
   );
 }
