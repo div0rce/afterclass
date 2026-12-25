@@ -6,10 +6,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import type { platform } from '@quad/core';
-import { api, forget } from './api';
+import { api, forget, onEarning } from './api';
 import { openBeforeSetup, setupAddress, unfinished } from './setup';
 
 export type Player = Extract<platform.AccountResponse, { authenticated: true }>;
+
+/** How long after a write the account is read again: a run of quick writes asks once. */
+const EARNED_MS = 500;
 
 interface PlayerState {
   /** undefined while loading, null when signed out. */
@@ -44,7 +47,15 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     const onFocus = (): void => void refresh();
     window.addEventListener('focus', onFocus);
     window.addEventListener('pageshow', onFocus);
+    // Something was just played, bought or accepted: a moment later, once, ask what it earned.
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const stop = onEarning(() => {
+      clearTimeout(soon);
+      soon = setTimeout(onFocus, EARNED_MS);
+    });
     return () => {
+      clearTimeout(soon);
+      stop();
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('pageshow', onFocus);
     };

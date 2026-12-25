@@ -411,6 +411,9 @@ try {
   await shots(page, 'friends-requested');
   await go(staff, `${WEB}/friends`);
   await staff.getByRole('button', { name: `Accept @${me} as a friend` }).click();
+  const first = staff.locator('.yay');
+  await first.waitFor({ timeout: 6000 }).catch(() => {});
+  check('a first friend flashes right there, with no reload and no other tab', (await first.count()) === 1 && /achievement unlocked/i.test(await first.innerText()), staff.url());
   check('the other side accepts it', (await until(async () => (await json(staffContext, '/api/v1/friends')).friends?.length ?? 0, (n) => n === 1)) === 1);
   await go(page, `${WEB}/friends`);
   const invite = page.getByRole('button', { name: `Invite @${boss} to QUAD` });
@@ -735,8 +738,11 @@ try {
   }
   await flash.waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
   check('the flash is gone by itself inside two seconds or so', (await flash.count()) === 0);
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await sleep(1200);
+  // A new page knows nothing of the last one but the mark kept on the device: still unread, and not flashed again.
+  const inboxRead = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/notifications', { timeout: 8000 }).then(() => true, () => false);
+  await page.reload();
+  check('a reload reads the unread unlocks again', await inboxRead);
+  await sleep(700);
   check('the same unlock is never flashed twice', (await page.locator('.yay').count()) === 0);
 
   // Another account signs in from a second tab: the screen left open here asks again as them, and never

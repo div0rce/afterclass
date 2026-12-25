@@ -439,14 +439,17 @@ export function DailyRoom(): ReactElement {
     setReady(true);
   }, []);
 
+  // The account by its campus and handle: the player object itself is replaced each time the account is
+  // read again, and a game being played must not be loaded over because of it.
+  const seated = player ? `${player.university.slug}/${player.card.handle}` : player;
   useEffect(() => {
-    if (player === undefined) return;
+    if (seated === undefined) return;
     let active = true;
     void (async () => {
-      if (player) {
+      if (seated) {
         // A guest game from today in this browser becomes the account's, once. Whatever the server
         // answers (kept, none left, already played), the token has done its job.
-        const slug = player.university.slug;
+        const slug = seated.slice(0, seated.indexOf('/'));
         const held = readToken(slug);
         if (held) {
           await api('POST', '/api/v1/daily/claim', { guest: held });
@@ -466,7 +469,7 @@ export function DailyRoom(): ReactElement {
     return () => {
       active = false;
     };
-  }, [player, campus, load]);
+  }, [seated, campus, load]);
 
   // The link's tags are read while the address still has them (the arrival counter takes them off).
   const arrived = useRef(search.toString());

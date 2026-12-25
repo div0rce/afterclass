@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
+import { isEarning } from './api';
 import { CHEER_MS, newestUnlock, toCheer } from './cheer';
 
 const NOW = Date.parse('2027-02-02T17:00:00Z');
 const ago = (ms: number): string => new Date(NOW - ms).toISOString();
 const note = (id: string, at: string, over: Partial<platform.NotificationEntry> = {}): platform.NotificationEntry => ({ id, type: 'achievement', at, read: false, data: { name: `Medal ${id}`, tickets: 25 }, ...over });
+
+describe('when the account is asked again', () => {
+  it('is after a write that can earn something, on the screen it was earned on', () => {
+    for (const path of ['/api/v1/friends/requests', '/api/v1/daily/answer', '/api/v1/drops/abc/claim', '/api/v1/rps/matches/m/reveal', '/api/v1/quick', '/api/v1/a-game-not-made-yet']) expect(isEarning('POST', path), path).toBe(true);
+  });
+
+  it('is not after a read, a counter, a reading mark or the staff desk', () => {
+    expect(isEarning('GET', '/api/v1/friends')).toBe(false);
+    for (const path of ['/api/v1/views', '/api/v1/notifications/read', '/api/v1/feed/seen', '/api/v1/staff/drops', '/api/v1/account', '/api/v1/auth/signout']) expect(isEarning('POST', path), path).toBe(false);
+  });
+});
 
 describe('which unlocks are cheered', () => {
   it('cheers an unread unlock newer than the last one cheered, with its name and what it paid', () => {
