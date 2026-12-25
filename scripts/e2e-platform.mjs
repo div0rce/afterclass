@@ -1,9 +1,11 @@
 // Afterclass — the platform site in a real browser (docs/PLATFORM.md, docs/TESTING.md). Two signed-in
 // people, a player on a phone and a staff admin, against a running API and web app:
 //
+//   a first open from the app: the tour, card by card, ending on the way in, and seen only once
 //   sign-in by emailed link on the platform root (and by the code in the same mail, typed where it was
 //   asked for), and arriving signed in on the Quad host
-//   first run (the phone step only where the server can text a code), a profile with no email or phone
+//   first run (the tour first in a browser that has not seen it, the phone step only where the server
+//   can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
 //   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
@@ -27,6 +29,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { finishFirstRun } from './e2e-first-run.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -102,6 +105,8 @@ async function signInQuietly(context, handle) {
   if (confirmed.status() !== 200) throw new Error(`sign-in confirm: ${confirmed.status()} ${await confirmed.text()}`);
   const named = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
   if (named.status() !== 200) throw new Error(`username: ${named.status()} ${await named.text()}`);
+  // Past first run, or every page would send them back to it.
+  await finishFirstRun(context, { web: WEB, apiLog: API_LOG });
   const [user] = await sql('SELECT id FROM "User" WHERE email = $1', [`${handle}@rutgers.edu`]);
   return user.id;
 }
@@ -136,6 +141,31 @@ try {
   const me = `pl${run}`;
   const email = `${me}@rutgers.edu`;
 
+  // ---- A first open from the app: the tour, then the way in (docs/FRONTEND.md §9b) -----------------------
+  const APP = `${WEB}/?utm_source=app&utm_medium=ios`;
+  /** The card the reel has come to rest on, counted from the top. */
+  const resting = () => page.locator('.fd').evaluate((el) => Math.round(el.scrollTop / Math.max(1, el.querySelector('.fd-card')?.offsetHeight ?? 1)));
+  const posters = () => page.locator('.fd-card .fd-word').allTextContents();
+  await go(page, APP);
+  await page.locator('.fd-card').first().waitFor();
+  check('a visitor who opens the app starts on the tour', new URL(page.url()).pathname === '/start', page.url());
+  check('the tour is a welcome, a card for each part of Afterclass, and the way in', (await posters()).join(' ') === 'Hey Feed Daily Arcade Room Crews Drops Join', (await posters()).join(' '));
+  check('the card the reel rests on is the one whose scene plays', (await until(() => page.locator('.fd-card[data-on]').evaluateAll((on) => on.map((card) => card.querySelector('.fd-word')?.textContent).join(' ')), (t) => t === 'Hey')) === 'Hey');
+  await shots(page, 'tour');
+  await page.locator('.fd-card').first().getByRole('button', { name: 'Show me' }).click();
+  check('the key turns one card', (await until(resting, (n) => n === 1)) === 1);
+  check('a tour half seen is not marked seen', (await page.evaluate(() => window.localStorage.getItem('ac.toured'))) === null);
+  await page.locator('.fd-card').nth(1).getByRole('button', { name: 'Skip' }).click();
+  check('Skip goes to the way in', (await until(resting, (n) => n === 7)) === 7);
+  check('the browser remembers the tour was seen', (await page.evaluate(() => window.localStorage.getItem('ac.toured'))) === '1');
+  await shots(page, 'tour-way-in');
+  await go(page, APP);
+  await page.locator('.fd-card').first().waitFor();
+  check('once seen, the app opens on the way in', (await posters())[0] === 'Join', (await posters()).join(' '));
+  check('the way in leads to sign-in and to the arcade', (await page.locator('.fd-card').first().locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href')).join(' '))) === '/signin /arcade');
+  await go(page, `${WEB}/`);
+  check("the arcade is still the website's front door", new URL(page.url()).pathname === '/' && (await page.locator('.fd-card').count()) === 0, page.url());
+
   // ---- Sign in on the platform root with an emailed link ------------------------------------------------
   await go(page, `${WEB}/signin`);
   await shots(page, 'signin');
@@ -166,7 +196,8 @@ try {
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  const steps = 4 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
+  // This browser has seen the tour, so first run starts at the name.
+  const steps = 3 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
   await page.locator('.st-progress').waitFor();
   check(`first run has ${steps} steps (texts ${prefs.available ? 'available' : 'not configured'})`, (await text(page.locator('.st-progress span'))) === `Step 1 of ${steps}`, await text(page.locator('.st-progress span')));
   await page.locator('#st-handle').fill(me);
@@ -201,13 +232,19 @@ try {
       await page.locator('.st-step').getByRole('button', { name: 'Skip' }).click();
     } else if (heading === 'Bring friends?') {
       await shots(page, 'start-last');
-      await page.getByRole('button', { name: 'Start playing' }).click();
+      await page.getByRole('button', { name: 'Done' }).click();
     } else {
-      await shots(page, 'start-how');
-      await page.locator('.st-step').getByRole('button', { name: /Got it|Continue/ }).click();
+      check('first run has no step this suite does not know', false, heading);
+      break;
     }
   }
   check('the phone step is there only when the server can text a code', seen.includes('Verify your phone') === phoneStep, seen.join(' > '));
+  // The last screen: the player in their seat, and what the server says finishing paid.
+  await page.locator('.st-tour-end').waitFor();
+  check('first run ends by naming the player', (await text(page.locator('.st-tour-end'))) === `You're in, @${me}.`, await text(page.locator('.st-tour-end')));
+  check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-tour-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-tour-paid').count()) === 0, String(offer.reward));
+  await shots(page, 'start-in');
+  await page.getByRole('button', { name: 'Start playing' }).click();
   await page.waitForURL((url) => url.pathname !== '/start', { timeout: 15000 });
   const account = await json(playerContext, '/api/v1/account');
   check('finishing first run marks the account set up', account.onboarded === true, JSON.stringify(account).slice(0, 120));
@@ -506,20 +543,66 @@ try {
     await typedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await typedPage.waitForURL(/\/start/);
     check('the typed code signs a new account in', new URL(typedPage.url()).pathname === '/start', typedPage.url());
+    // This browser never saw the tour, so the new account gets it first, ending where it picks its name.
+    await typedPage.locator('.fd-card').first().waitFor();
+    check('a new account in a browser that has not seen the tour gets it first', (await typedPage.locator('.fd-card .fd-word').allTextContents()).join(' ') === 'Hey Feed Daily Arcade Room Crews Drops');
+    await typedPage.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await typedPage.getByRole('button', { name: 'Pick your name' }).click();
+    await typedPage.locator('#st-handle').waitFor();
+    check("the tour's last key opens the first step of setup", (await text(typedPage.locator('.st-head h1'))) === 'Pick your name');
+    // Left there: an account that walks away from first run is brought back to it from the feed.
+    await typedPage.goto(`${WEB}/feed`);
+    await typedPage.waitForURL(/\/start/);
+    check('an account that left first run is brought back to it from the feed', new URL(typedPage.url()).pathname === '/start' && new URL(typedPage.url()).searchParams.get('next') === '/feed', typedPage.url());
+    await typedPage.locator('#st-handle').waitFor();
+    check('and is not shown the tour again', (await typedPage.locator('.fd-card').count()) === 0);
+    // Until a name is picked the account plays nothing, whatever page asks: the server refuses.
+    const early = await typed.request.post(`${WEB}/api/v1/friends/requests`, { data: { handle: me } });
+    check('the server refuses a play from an account with no name yet', early.status() === 409 && (await early.json()).error?.details?.reason === 'name_required', `${early.status()}`);
+    // Pick a name, then quit: the app is closed on the class step.
+    const quitter = `q${run}`.slice(0, 20);
+    await typedPage.locator('#st-handle').fill(quitter);
+    await typedPage.getByRole('button', { name: 'Continue' }).click();
+    await typedPage.getByRole('heading', { name: 'Pick your class' }).waitFor();
+    await typedPage.close();
+    // Opened again, on whatever page: back in first run, on the step they left, and that page is next.
+    const again = await typed.newPage();
+    again.setDefaultTimeout(10000);
+    for (const [path, wanted] of [['/arcade', '/arcade'], ['/you', '/you'], [`/room/${me}`, `/room/${me}`], ['/', '/feed']]) {
+      await again.goto(`${WEB}${path}`);
+      await again.waitForURL(/\/start/);
+      const at = new URL(again.url());
+      check(`an account that quit first run is brought back to it from ${path}`, at.pathname === '/start' && at.searchParams.get('next') === wanted, again.url());
+    }
+    await again.getByRole('heading', { name: 'Pick your class' }).waitFor();
+    check('on the step where they left, under the name they picked', (await text(again.locator('.st-card-text strong'))) === `@${quitter}`);
+    await shots(again, 'start-resumed');
+    // What stays open: the rules anyone may read, and the settings, where an account is deleted.
+    await again.goto(`${WEB}/privacy`);
+    await sleep(800);
+    check('the privacy page stays open before first run ends', new URL(again.url()).pathname === '/privacy', again.url());
+    // The one way out that is not the end: signed out, the way in is waiting.
+    await again.goto(`${WEB}/start`);
+    await again.getByRole('button', { name: 'Sign out' }).click();
+    await again.locator('.fd-card .fd-word').first().waitFor();
+    check('signing out of first run leaves a visitor at the way in', (await again.evaluate(async () => (await fetch('/api/v1/account')).json())).authenticated === false && (await text(again.locator('.fd-card .fd-word').first())) === 'Join');
 
-    // ---- Delete that account from Settings: typed username, signed out, gone for good ---------------------
-    const mine = await typedPage.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).card.handle);
-    await go(typedPage, `${WEB}/settings`);
-    await typedPage.getByRole('button', { name: 'Delete account', exact: true }).click();
-    const last = typedPage.getByRole('button', { name: 'Delete my account' });
+    await signInQuietly(typed, `del${run}`);
+    const deletion = await typed.newPage();
+
+    // ---- Delete a separate account from Settings: typed username, signed out, gone for good ---------------------
+    await go(deletion, `${WEB}/settings`);
+    const mine = await deletion.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).card.handle);
+    await deletion.getByRole('button', { name: 'Delete account', exact: true }).click();
+    const last = deletion.getByRole('button', { name: 'Delete my account' });
     check('deleting waits for the username', await last.isDisabled());
-    await typedPage.getByLabel(/Type your username/).fill('not-me');
+    await deletion.getByLabel(/Type your username/).fill('not-me');
     check('a wrong username keeps the key shut', await last.isDisabled());
-    await shots(typedPage, 'settings-delete');
-    await typedPage.getByLabel(/Type your username/).fill(mine);
+    await shots(deletion, 'settings-delete');
+    await deletion.getByLabel(/Type your username/).fill(mine);
     await last.click();
-    await typedPage.waitForURL((u) => new URL(u).pathname !== '/settings');
-    const after = await typedPage.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).authenticated);
+    await deletion.waitForURL((u) => new URL(u).pathname !== '/settings');
+    const after = await deletion.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).authenticated);
     check('deleting the account signs the player out', after === false);
     await typed.close();
   }

@@ -62,9 +62,13 @@
   opacity: 0.72;
 }
 
-/* A sponsor line keeps its own labelled look (sponsor.css), inside the same paper card. */
+/* A sponsor line is its own labelled ticket (sponsor.css): it is the card, with no paper around it. */
 .ac-whatnext--slot {
   display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .ac-whatnext--slot .ac-slot {
@@ -75,6 +79,8 @@
    canvas on that region. Rows are whole tap targets; the why is one quiet line under the place. */
 .ac-whatnext--pulse {
   display: block;
+  /* The places stand side by side where the card itself is wide enough, wherever a page puts it. */
+  container: whatnext / inline-size;
 }
 
 .ac-pulse {
@@ -90,6 +96,9 @@
   grid-template-columns: 1fr auto;
   align-items: center;
   column-gap: 12px;
+  box-sizing: border-box;
+  /* Side by side, the places are all as tall as the one with the most to say. */
+  height: 100%;
   min-height: 48px;
   padding: 8px 12px;
   border: 2px solid var(--ink);
@@ -136,11 +145,13 @@
   opacity: 0.7;
 }
 
-@media (min-width: 900px) {
+@container whatnext (min-width: 820px) {
   .ac-pulse {
     grid-template-columns: repeat(3, 1fr);
   }
+}
 
+@media (min-width: 900px) {
   .ac-pulse-why {
     font-size: 0.875rem;
   }

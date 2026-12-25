@@ -34,9 +34,11 @@ describe('one sign-in for the platform and every game', () => {
     const account = await call(world, null, 'GET', '/api/v1/account', undefined, { cookie: header });
     expect(account.body).toMatchObject({ authenticated: true, role: 'participant', university: { slug: 'rutgers' }, tickets: 0 });
 
-    // Same cookie, game host: Quad sees a signed-in player and accepts a placement.
+    // Same cookie, game host: Quad sees a signed-in player and, once they have picked a name
+    // (platform-name-first), accepts a placement.
     const session = await call(world, null, 'GET', '/api/v1/session', undefined, { cookie: header, host: GAME_HOST });
-    expect(session.body).toMatchObject({ authenticated: true, role: 'participant' });
+    expect(session.body).toMatchObject({ authenticated: true, role: 'participant', onboarded: false });
+    expect((await call(world, null, 'PATCH', '/api/v1/account', { handle: 'ana' }, { cookie: header })).status).toBe(200);
     const placed = await call(world, null, 'POST', '/api/v1/canvas/current/pixels', { at: { x: 1, y: 1 }, color: 2 }, {
       cookie: header, host: GAME_HOST, 'idempotency-key': 'k1',
     });

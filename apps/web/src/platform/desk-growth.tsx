@@ -229,7 +229,7 @@ export function GrowthDesk(): ReactElement {
               {data.nextCard.length > 0 ? (
                 <Section title="What next card">
                   <Table
-                    head={['Shown', 'Times', 'Followed, of closed', 'No outcome', 'Still open']}
+                    head={['Shown', 'Times', 'Followed, of closed', 'No outcome', 'Still open', 'Policy versions']}
                     rows={data.nextCard.map((r) => ({
                       key: r.action,
                       cells: [
@@ -240,11 +240,18 @@ export function GrowthDesk(): ReactElement {
                         r.action === 'none' ? <td key="f">-</td> : cell(platform.wilson(r.acted, r.acted + r.none)),
                         num(r.none),
                         num(r.open),
+                        <td key="p" className="ac-small">
+                          {r.policies.map((v) => (
+                            <code key={v} style={{ display: 'block' }}>
+                              {v}
+                            </code>
+                          ))}
+                        </td>,
                       ],
                     }))}
                   />
                   <p className="ac-dim ac-small">
-                    Each signed-in homepage view is one decision by the baseline policy (ADR-0021). Followed: the card&apos;s link was tapped within 24 hours. Closed: followed, or 24 hours passed without it.
+                    Each signed-in homepage view is one decision by the baseline policy (ADR-0021), stored with the policy versions that produced it (docs/SENTINEL.md). Followed: the card&apos;s link was tapped within 24 hours. Closed: followed, or 24 hours passed without it.
                     Load-test accounts are left out. A tap does not show the card caused the play.
                   </p>
                 </Section>
