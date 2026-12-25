@@ -1727,6 +1727,8 @@ model TextMessage {
   // Requests that share a batch key join one waiting text; `names` is who they are about.
   batchKey     String?   @map("batch_key")
   names        String[]  @default([])
+  // The account id behind each of `names`, in the same order: deleting an account takes its name out.
+  about        String[]  @default([])
   // SHA-256 of the number, for per-number limits on codes and replies. A pseudonym, not anonymity.
   toHash       String?   @map("to_hash")
   // When it may go out; for a held-out text, when it would have.
