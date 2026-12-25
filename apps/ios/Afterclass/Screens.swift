@@ -10,10 +10,49 @@ enum Drawn {
     static func has(_ path: String) -> Bool { paths.contains(path) }
 }
 
+/// A tab whose front page is drawn in Swift. To draw one: its view in `Fronts`, and here when it shows.
+enum Front {
+    enum Face {
+        /// The site's own page, as every tab begins.
+        case web
+        case swift
+        /// Not known yet which (the session is being read): the night with the mark on it.
+        case wait
+    }
+
+    /// The feed is only for a player past first run; the arcade is for a visitor too. Each tab has its own rule.
+    static func face(_ tab: MainTab, _ who: Session.Who) -> Face {
+        switch tab {
+        case .feed: .web
+        case .arcade: .web
+        case .room: .web
+        }
+    }
+}
+
+/// The front pages themselves. A front opens everything with `router.open`. It goes back to its top when
+/// `router.tops[tab]` changes (a second tap on the bar), and asks the server again when
+/// `router.wakes[tab]` does (its tab is up again). `router.asked[tab]` is the whole address when one with
+/// a query or a fragment brought the tab up.
+struct Fronts: View {
+    let tab: MainTab
+
+    var body: some View {
+        switch tab {
+        case .feed, .arcade, .room: EmptyView()
+        }
+    }
+}
+
 struct Screens: View {
     let page: Page
 
     var body: some View {
+        if let url = page.web { WebPage(url: url) } else { drawn }
+    }
+
+    @ViewBuilder
+    private var drawn: some View {
         switch page.path {
         case "/notifications": Inbox()
         case "/shop": Shop()
@@ -46,17 +85,48 @@ struct Screen<Head: View, Content: View>: View {
         .refreshable { await reload() }
         .background(Look.night.ignoresSafeArea())
         .overlay(alignment: .bottomLeading) {
-            Button { dismiss() } label: {
-                Pixels("undo", size: 21)
-                    .foregroundStyle(Look.paper)
-                    .frame(width: 52, height: 52)
-                    .background(Look.deck2, in: Circle())
-                    .overlay(Circle().strokeBorder(Look.line, lineWidth: 2))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-            .padding(16)
+            BackKey { dismiss() }.padding(16)
         }
+        .toolbar(.hidden, for: .navigationBar)
+        .background(SwipeBack())
+    }
+}
+
+/// The way back, under the thumb.
+struct BackKey: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Pixels("undo", size: 21)
+                .foregroundStyle(Look.paper)
+                .frame(width: 52, height: 52)
+                .background(Look.deck2, in: Circle())
+                .overlay(Circle().strokeBorder(Look.line, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+    }
+}
+
+/// A page of the site opened over a front drawn in Swift, with its own history and the way back.
+private struct WebPage: View {
+    let url: URL
+    @EnvironmentObject private var router: Router
+    @Environment(\.dismiss) private var dismiss
+    @State private var browser: Browser?
+
+    var body: some View {
+        ZStack {
+            Look.night.ignoresSafeArea()
+            if let browser {
+                WebStand(browser: browser)
+                    .overlay(alignment: .bottomLeading) {
+                        BackKey { if browser.view.canGoBack { browser.view.goBack() } else { dismiss() } }.padding(16)
+                    }
+            }
+        }
+        .onAppear { if browser == nil { browser = router.page(url) } }
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
     }
