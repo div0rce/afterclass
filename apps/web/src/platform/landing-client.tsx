@@ -71,11 +71,16 @@ const DAILY_FRESH_MS = 60_000;
 
 /**
  * The Daily band's key. It says Play until the server says otherwise for a signed-in player: a day
- * with no game says so here, instead of behind a key that leads to an empty page. The answer is for
- * one day, so it is asked for again when today's game closes and when the page is looked at again.
+ * with no game says so here, instead of behind a key that leads to an empty page. The answer is one
+ * player's: when somebody else signs in from another tab, the key starts over and asks for them.
  */
 export function DailyKey() {
-  const signedIn = Boolean(usePlayer().player);
+  const handle = usePlayer().player?.card.handle;
+  return <DailyKeyOf key={handle ?? ''} signedIn={handle !== undefined} />;
+}
+
+/** One player's key. The answer is for one day, so it is asked for again when today's game closes and when the page is looked at again. */
+function DailyKeyOf({ signedIn }: { readonly signedIn: boolean }) {
   const today = useApi<daily.DailyState>(signedIn ? '/api/v1/daily' : null);
   const { reload } = today;
   const closesAt = today.data?.closesAt;

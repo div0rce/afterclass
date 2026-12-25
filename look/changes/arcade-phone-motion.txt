@@ -1,0 +1,7 @@
+# The arcade on a phone uses its first screen: the line on top takes one line and the stage loses its empty
+# bands, so today's game is on the first screen and the covers start under it (asked for Dec 25).
+/
+/arcade
+# The re-run week's cover: its arrow was cut off by the cover's edge, so the drawing moved up. The sign-in
+# page shows the same cover.
+/signin

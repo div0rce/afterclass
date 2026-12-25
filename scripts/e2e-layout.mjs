@@ -69,10 +69,11 @@ const PARTS = {
   '/archives/[term]/replay': ['f26'],
 };
 
-/** The windows the arcade is measured in: two phones, a tablet, and laptops from a short one to a tall one. */
+/** The windows the arcade is measured in: three phones up to the biggest, a tablet, and laptops from a short one to a tall one. */
 export const ARCADE_SIZES = [
   [375, 667],
   [390, 844],
+  [440, 956],
   [768, 1024],
   [1100, 700],
   [1280, 720],
@@ -181,6 +182,16 @@ function arcadeProblems({ pulse = false } = {}) {
     const ends = all('.ac-shelf .ac-game').filter((g) => Math.round(box(one('.ac-cover', g)).top) === first).map((g) => box(g).bottom);
     const apart = second - Math.max(...ends);
     if (apart > covers[0].height / 2) problems.push(`the shelf's two rows stand ${Math.round(apart)}px apart`);
+  }
+
+  // A phone: the words on top take one line, the stage is no taller than its scene, and on a phone of
+  // today's height the whole of today's game is on the first screen too.
+  if (window.innerWidth <= 620) {
+    const motto = one('.ac-motto');
+    if (box(motto).height > parseFloat(window.getComputedStyle(motto).lineHeight) * 1.5) problems.push('the line on top takes two lines');
+    const art = one('.ac-hero:not([data-art="mural"]) .ac-hero-art');
+    if (art && box(art).height > box(art).width / 2 + 40) problems.push(`the stage is ${Math.round(box(art).height - box(art).width / 2)}px taller than its scene: empty bands`);
+    if (band && window.innerHeight >= 800 && !next && box(band).bottom > floor) problems.push(`today's game ends ${Math.round(box(band).bottom - floor)}px below the first screen`);
   }
 
   // A laptop: the stage, the line under it and both rows of covers, with their words, in one view.
