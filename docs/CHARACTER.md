@@ -14,7 +14,7 @@ Code:
 
 ## 1. Who has one
 
-Everyone, from their first second. A player who has not made one is given one of 18 starting people, chosen by their account id, so it is the same person on every page and every device and never changes by itself. Nothing is written for them: `User.look` stays null until they save, and `AccountResponse.characterMade` says which it is.
+Everyone, from their first second. A player who has not made one is given one of 18 starting people, chosen by their account id, so it is the same person on every page and every device and never changes by itself. Nothing is written for them: `User.look` stays null until they save, and `AccountResponse.characterMade` says which it is. That flag and the look beside it come from one read, so an answer given during a save never mixes the old and the new.
 
 The first run offers the maker as a step with a Skip (`FRONTEND.md` §9b). After that it is one tap from the You page.
 
@@ -96,6 +96,7 @@ The 39 characters, and nothing else. A look says what a player chose to look lik
 
 - `apps/api/src/platform/character-rules.test.ts`: the lists only grow, every option draws differently, a look survives the round trip, the art is what the drawings make.
 - `apps/api/src/__tests__/platform-character.integration.test.ts`: everyone has one, only a real one is saved, others see it, the icons are away and still owned.
+- `apps/api/src/platform/account.test.ts`: your own account answers with one look, also while a save lands.
 - `apps/web/src/platform/maker.test.tsx`: every pick has one place in the maker, every option can be told apart in its picture, undo, the unsaved copy.
 - `apps/web/src/platform/selfie-read.test.ts`: every skin tone and hair color is read back off a painted person, and hair length, curls, beards, glasses and headwear. `selfie-fit.test.ts`: the photo always covers the frame. `selfie.test.ts`: the files that touch the photo have no way to send or keep it.
 - `scripts/e2e-platform.mjs` makes a character in first run, changes it on `/character`, and starts one from a painted photo while it watches that nothing is sent or stored. The look check photographs every tab and the photo's screens.

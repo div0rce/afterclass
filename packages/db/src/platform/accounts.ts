@@ -29,9 +29,14 @@ export interface AccountRow {
   /** The profile look as stored: names from @quad/core's lists, or null. */
   readonly profileColor: string | null;
   readonly profileCard: string | null;
+  /** Their character as drawn, from the same read as `characterMade`, so the two never disagree. */
+  readonly look: string;
   /** False until they have made their own character; until then they are drawn as a starting one. */
   readonly characterMade: boolean;
 }
+
+/** The character a player is drawn as: the one they made, or the starting one their id gives. */
+const drawnLook = (u: { id: string; look: string | null }): string => (character.isLook(u.look) ? u.look : character.starter(u.id));
 
 /**
  * What an account last said about its age. "Under 18" wins while it is set: a later checkout box
@@ -143,6 +148,7 @@ export function accounts(db: Db) {
       instagram: u.instagramHandle,
       profileColor: u.profileColor,
       profileCard: u.profileCard,
+      look: drawnLook(u),
       characterMade: character.isLook(u.look),
     };
   }
@@ -243,7 +249,7 @@ export function accounts(db: Db) {
         userId: u.id,
         handle: u.publicHandle,
         displayName: u.displayName,
-        look: character.isLook(u.look) ? u.look : character.starter(u.id),
+        look: drawnLook(u),
         frame: bySlot.get(`${u.id}:frame`) ?? null,
         banner: bySlot.get(`${u.id}:banner`) ?? null,
         title: typeof titleArt?.text === 'string' ? titleArt.text : null,
