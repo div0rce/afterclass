@@ -474,7 +474,7 @@ try {
   // A new player's practice round opens over the game; it is put away first, as a player would.
   const practice = page.locator('dialog[open] .quad-tutorial__skip');
   if (await practice.count()) await practice.click();
-  await hud.locator('a.quad-back').click();
+  await page.locator('a.quad-back:visible').click(); // bottom left on a phone, in the bar at a desk
   const onArcade = await page.waitForURL((url) => url.origin === WEB && url.pathname === '/arcade', { timeout: 8000 }).then(() => true, () => false);
   check('the back key in Quad lands on the arcade', onArcade, page.url());
 
