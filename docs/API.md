@@ -449,8 +449,8 @@ A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`R
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the windows round the room, `{card, lit}` (`ROOM` §2a); `own.party` the party on today and its favor (§9a); `own.showcase` and `own.week` the room of the week (§9b); `own.kept` the terms kept (§9c) | 401,404,429 | `ROOM` §1, §4 |
-| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView` (`instagram` when the owner shows one), or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
+| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). `own.neighbors` is the friends in the building under the room, `{card, floor, lit}`, highest floor first (`ROOM` §2a); `own.party` the party on today and its favor (§9a); `own.showcase` and `own.week` the room of the week (§9b); `own.kept` the terms kept (§9c) | 401,404,429 | `ROOM` §1, §4 |
+| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView` (`instagram` when the owner shows one; `building` `{floor, me, home, neighbors}` when the room has a floor in the caller's own building: the floor, the caller's card and room as it stands, and the caller's friends by floor, `ROOM` §2a), or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
 | PUT | `/api/v1/room/placements/{itemId}` | account | own room | `{surface, x, y}` or `{auto: true}` | `{itemId, surface, x, y}` | 401,404 (not owned),409 (taken, no loft, no space, listed on the market),422,429 | `ROOM` §2, §5 |
 | DELETE | `/api/v1/room/placements/{itemId}` | account | own room | — | 204 | 401,404,429 | `ROOM` §5 |
 | POST | `/api/v1/room/clear` | account | own room | — | `{cleared}` | 401,404,429 | `ROOM` §5 |

@@ -29,6 +29,11 @@ function between(tenantId: string, a: string, b: string) {
   return { tenantId, OR: [{ requesterUserId: a, addresseeUserId: b }, { requesterUserId: b, addresseeUserId: a }] };
 }
 
+/** Two players who stop being friends give up the floor each had in the other's building (docs/ROOM.md §2a). */
+async function leaveBuildings(tx: Tx, a: string, b: string): Promise<void> {
+  await tx.roomFloor.deleteMany({ where: { OR: [{ userId: a, friendUserId: b }, { userId: b, friendUserId: a }] } });
+}
+
 /** True when either player has blocked the other. A block is silent: neither side is told why. */
 export async function blockedEither(conn: Conn, a: string, b: string): Promise<boolean> {
   const n = await conn.block.count({ where: { OR: [{ blockerUserId: a, blockedUserId: b }, { blockerUserId: b, blockedUserId: a }] } });
@@ -159,7 +164,9 @@ export function social(db: Db) {
   async function drop(tenantId: string, userId: string, otherId: string, status: 'pending' | 'accepted'): Promise<boolean> {
     return db.$transaction(async (tx) => {
       await lockPair(tx, userId, otherId);
-      return (await tx.friendship.deleteMany({ where: { ...between(tenantId, userId, otherId), status } })).count > 0;
+      const gone = (await tx.friendship.deleteMany({ where: { ...between(tenantId, userId, otherId), status } })).count > 0;
+      if (gone && status === 'accepted') await leaveBuildings(tx, userId, otherId);
+      return gone;
     });
   }
 
@@ -169,6 +176,7 @@ export function social(db: Db) {
       await lockPair(tx, userId, otherId);
       await tx.block.createMany({ data: [{ blockerUserId: userId, blockedUserId: otherId }], skipDuplicates: true });
       await tx.friendship.deleteMany({ where: between(tenantId, userId, otherId) });
+      await leaveBuildings(tx, userId, otherId);
       await tx.guildRequest.updateMany({
         where: { kind: 'invite', status: 'pending', OR: [{ userId, actorUserId: otherId }, { userId: otherId, actorUserId: userId }] },
         data: { status: 'cancelled', decidedAt: now },

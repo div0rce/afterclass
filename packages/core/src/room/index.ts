@@ -48,6 +48,11 @@ export const floorRows = (layout: Layout): number => FLOOR_ROWS + (layout.nook ?
 /** The floor tiles the loft's deck stands over, along the short wall, and so the deck's own grid: 2 across and 5 deep. */
 export const LOFT: Rect = { x: 0, y: 0, w: 2, h: 5 };
 
+/** Whether a piece on the floor stands under the loft's deck: the deck is drawn over it unless the page looks under (§2). */
+export function underLoft(layout: Layout, standing: Pick<Standing, 'surface' | 'x' | 'y' | 'w' | 'h'>): boolean {
+  return layout.loft && standing.surface === 'floor' && overlap(standing, LOFT);
+}
+
 /** The grid of a surface: how many tiles across (`w`) and deep or high (`h`). */
 export function gridOf(surface: Surface, layout: Layout): { readonly w: number; readonly h: number } {
   if (surface === 'wall') return { w: COLS, h: WALL_ROWS };
@@ -83,7 +88,9 @@ export interface Standing extends Spot {
   readonly h: number;
 }
 
-const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function overlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
 
 /** The tiles a piece holds on its surface: its whole footprint, or one slot of the corkboard. */
 function held(surface: Surface, spot: { x: number; y: number }, size: { w: number; h: number }): Rect {
@@ -166,6 +173,48 @@ export const STAMPS = ['star', 'heart', 'bolt', 'crown', 'flame', 'snow'] as con
 export type StampId = (typeof STAMPS)[number];
 export const isStamp = (value: unknown): value is StampId => typeof value === 'string' && (STAMPS as readonly string[]).includes(value);
 
+// ---- The building: a floor for each friend (§2a) ----------------------------------------------------
+
+/** The floors of a player's building that hold a friend's room: the 24 under their own. */
+export const FLOORS = 24;
+
+/**
+ * Who has which floor of a building after a look at who is there now. A friend who has a floor keeps
+ * it. One who is no longer a friend gives theirs up. A newcomer takes the highest floor that is free
+ * (floor 1 is the one under the player's own), in the order given, until the building is full. Nobody
+ * who stays is ever moved, so a room is found where it was the day before.
+ */
+export function floorPlan(
+  held: ReadonlyMap<string, number>,
+  friends: ReadonlySet<string>,
+  newcomers: readonly string[],
+  floors: number = FLOORS,
+): { readonly floors: Map<string, number>; readonly gone: string[]; readonly given: Map<string, number> } {
+  const out = new Map<string, number>();
+  const gone: string[] = [];
+  const taken = new Set<number>();
+  for (const [who, floor] of held) {
+    // A floor two friends were both given cannot be drawn: the later one gives it up and is placed again.
+    if (!friends.has(who) || floor < 1 || floor > floors || taken.has(floor)) {
+      gone.push(who);
+      continue;
+    }
+    out.set(who, floor);
+    taken.add(floor);
+  }
+  const given = new Map<string, number>();
+  let next = 1;
+  for (const who of newcomers) {
+    if (out.has(who) || !friends.has(who)) continue;
+    while (taken.has(next)) next++;
+    if (next > floors) break;
+    out.set(who, next);
+    given.set(who, next);
+    taken.add(next);
+  }
+  return { floors: out, gone, given };
+}
+
 // ---- Loans ------------------------------------------------------------------------------------------
 
 /** The part of every ticket earned by playing that goes to an open loan. */
@@ -227,9 +276,8 @@ export function keepDay(label: string, lastDay: string): string {
   return KEEP_DAYS[label] ?? lastDay;
 }
 
-/** A room as it stood on the day it was kept: what a later term can still look at. Nothing in it can be moved. */
-/** A kept room's picture. Its wall is kept beside it as rows by visitor, not in the picture, so a stamp goes with its visitor's account. */
-export interface KeptRoom {
+/** A room as a picture: its shape, its floor and walls, and each piece standing with its drawing. Nothing in it can be moved. */
+export interface RoomPicture {
   readonly layout: Layout;
   readonly floor: PatternArt | null;
   readonly wallpaper: PatternArt | null;
@@ -237,6 +285,12 @@ export interface KeptRoom {
   /** The pieces standing, by id, with their drawings as they were. */
   readonly items: ReadonlyArray<Pick<RoomItem, 'id' | 'kind' | 'name' | 'rarity' | 'art' | 'w' | 'h'>>;
 }
+
+/**
+ * A room as it stood on the day it was kept: what a later term can still look at. Its wall is kept
+ * beside it as rows by visitor, not in the picture, so a stamp goes with its visitor's account.
+ */
+export type KeptRoom = RoomPicture;
 
 /** A stamp on a kept room's wall, by who left it. Names are looked up when the room is shown, never stored. */
 export interface KeptStamp {
@@ -282,10 +336,30 @@ export interface RoomStamp {
   readonly by: PlayerCard;
 }
 
-/** A friend whose room the viewer may enter, for the building round the room: who, and whether they played today. */
+/**
+ * A friend whose room the viewer may enter, for the building round the room: who, the floor of the
+ * viewer's building their room is on (1 is the floor under the viewer's own), and whether they played today.
+ */
 export interface RoomNeighbor {
   readonly card: PlayerCard;
+  readonly floor: number;
   readonly lit: boolean;
+}
+
+/**
+ * The viewer's own building, sent with a room that is in it (§2a) so the page can draw the room on its
+ * floor and not in place of the viewer's: the floor, the viewer's own room at the top as it stands,
+ * and their neighbors. Everything in it is the viewer's own to see.
+ */
+export interface RoomBuilding {
+  /** The floor this room is on, counted down from the viewer's own. */
+  readonly floor: number;
+  /** The viewer, who stands in the room at the top. */
+  readonly me: PlayerCard;
+  /** The viewer's room as it stands now. Null when they have not moved in. */
+  readonly home: RoomPicture | null;
+  /** Every friend with a floor, this room's owner among them. */
+  readonly neighbors: readonly RoomNeighbor[];
 }
 
 export interface RoomLoan {
@@ -316,6 +390,8 @@ export interface RoomView {
   readonly myStamp?: StampId | null;
   /** Set on a kept room: the day it was saved. Such a view is a picture, and nothing in it answers a tap but a look. */
   readonly keptOn?: string;
+  /** Set on a friend's room that has a floor in the viewer's building: where it is, and the building round it. */
+  readonly building?: RoomBuilding;
   /** The owner's side of the room. */
   readonly own?: {
     readonly entry: Entry;
@@ -327,7 +403,7 @@ export interface RoomView {
     readonly next: { readonly expansion: Expansion; readonly amount: number } | null;
     /** Who has been in, newest first. */
     readonly visitors: ReadonlyArray<{ readonly card: PlayerCard; readonly day: string }>;
-    /** Friends whose rooms are open to the owner, those who played today first. */
+    /** Friends whose rooms are open to the owner, each on its floor of the building, highest first. */
     readonly neighbors: readonly RoomNeighbor[];
     /** Whether the owner has put the room up for room of the week (§9b). */
     readonly showcase: boolean;
