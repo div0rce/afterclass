@@ -134,3 +134,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0029-the-daily-game.md](adr/0029-the-daily-game.md): ADR-0029: The Daily Game Counts as One Play, Keeps Its Own Scores, and Lets Guests Try It
 - [0030-the-public-feed.md](adr/0030-the-public-feed.md): ADR-0030: The Campus Feed Is Public, and `NG-SOCIAL-GRAPH` Is Removed
 - [0031-the-weekly-schedule.md](adr/0031-the-weekly-schedule.md): ADR-0031: A Weekly Runs Monday to Friday, and a Game Can Come Back
+- [0032-sittings.md](adr/0032-sittings.md): ADR-0032: Sittings: What a Signed-in Visit Reached, Did and Ended On

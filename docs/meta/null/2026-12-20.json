@@ -1573,6 +1573,30 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "sittings",
+      "kind": "feature",
+      "decision": "build",
+      "because": "M24's oldest gap: nothing said how long a visit runs, where it goes or which page it ends on, and none of the spring features were in any visit. A sitting is built in memory from requests that already happen and written once when it is over, so it costs no write on a request and one table that empties itself after 30 days. It is what a choice at each exit point will be scored against. Read with the hit bar on Feb 15: the pages where most visits end.",
+      "evidence": [
+        {
+          "file": "docs/adr/0032-sittings.md",
+          "has": "Open sittings live in memory"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-sittings.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/sittings-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeSittingsRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

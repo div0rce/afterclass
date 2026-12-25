@@ -1255,6 +1255,7 @@ export * from './bar.js';
 export * from './growth.js';
 export * from './growth-report.js';
 export * from './surfaces.js';
+export * from './sittings.js';
 export * from './activity.js';
 export * from './live.js';
 export * from './liveops.js';
