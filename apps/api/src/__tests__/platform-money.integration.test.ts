@@ -5,7 +5,7 @@
 // the database as the webhook would leave them: nothing here reaches Stripe.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
-import { TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { TENANT_ID, call, makeWorld, outsider, platformRepo, policyId, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-01-19T15:00:00.000Z';
 const HOUR = 3_600_000;
@@ -53,7 +53,7 @@ async function shop(name: string) {
 }
 
 async function decision(userId: string, action: string, when: Date, policy = 'baseline-v1') {
-  return prisma.decision.create({ data: { tenantId: TENANT_ID, userId, surface: 'home', policy, action, candidates: [], createdAt: when } });
+  return prisma.decision.create({ data: { tenantId: TENANT_ID, userId, surface: 'home', policy, policyVersions: [await policyId('next-baseline')], action, candidates: [], createdAt: when } });
 }
 
 beforeEach(async () => {
