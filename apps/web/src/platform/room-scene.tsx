@@ -477,6 +477,10 @@ function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: num
       handlers: {
         onPointerDown: (e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (press.current) {
+            e.stopPropagation(); // one finger has it: a second one on it is neither a slide nor a pinch
+            return;
+          }
           wasSlide.current = false;
           press.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, from: mover, moved: false };
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -502,7 +506,8 @@ function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: num
           setSlid(null);
           if (drop && (drop.x !== p.from.x || drop.y !== p.from.y)) onMove?.(p.from.itemId, drop);
         },
-        onPointerCancel: () => {
+        onPointerCancel: (e) => {
+          if (press.current?.pointer !== e.pointerId) return;
           press.current = null;
           setSlid(null);
         },

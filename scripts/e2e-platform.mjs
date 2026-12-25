@@ -573,9 +573,30 @@ try {
   check('a tap picks it up again', (await piece(page, FERN).getAttribute('aria-pressed')) === 'true' && (await keysOf(FERN)) === 'Turn, Put away, Lock');
   await page.getByRole('button', { name: 'Empty tile, column 1, row 5' }).click();
   check('a tap on the floor locks it and opens nothing', (await piece(page, FERN).getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-strip').count()) === 0);
+  // A second finger on a piece that is being slid is not a slide of its own, and the first one's still counts.
   await piece(page, FERN).click();
+  const held = await piece(page, FERN).boundingBox();
+  const grip = { x: held.x + held.width / 2, y: held.y + held.height / 2 };
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 16 * scale, grip.y + 8 * scale, { steps: 6 });
+  await piece(page, FERN).evaluate((el) => {
+    for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 77, pointerType: 'touch' }));
+  });
+  await page.mouse.up();
+  check('a second finger does not take a slide away from the first', (await until(() => at('fur_fern'), (s) => s?.x === 5.5))?.x === 5.5, JSON.stringify(await at('fur_fern')));
+  // The answer to Put away is held back: the piece is still on the page, and a slide now must not bring it back.
+  await page.route('**/api/v1/room/placements/fur_fern', async (route) => {
+    if (route.request().method() === 'DELETE') await sleep(700);
+    await route.continue();
+  });
   await key(FERN, 'Put away').click();
+  await piece(page, FERN).click();
+  await piece(page, FERN).press('ArrowUp');
   check('a piece is put away without being lost', (await until(standing, (n) => n === 4)) === 4);
+  await sleep(500);
+  check('and a slide made while it was on its way out does not bring it back', (await standing()) === 4 && (await piece(page, FERN).count()) === 0);
+  await page.unroute('**/api/v1/room/placements/fur_fern');
   // From a tile: tap where it should go, then pick it. The rightmost column takes a piece two tiles
   // long, held against the wall.
   await piece(page, DESK).click();

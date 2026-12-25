@@ -106,6 +106,22 @@ export function withMoves<T extends Pick<rules.RoomView, 'standing' | 'items'>>(
 }
 
 
+/** A piece on its way somewhere: a move the server has not been asked for yet. */
+export interface Move {
+  readonly itemId: string;
+  readonly spot: Placed;
+}
+
+/**
+ * The moves still to send, with one more. They are sent in the order they were made, because a piece
+ * may be put where another has just left. Only a run of moves of one piece is cut to its last: a slide
+ * that is still being adjusted is one request, not ten.
+ */
+export function lineUp(waiting: readonly Move[], next: Move): Move[] {
+  const last = waiting.at(-1);
+  return [...(last?.itemId === next.itemId ? waiting.slice(0, -1) : waiting), next];
+}
+
 type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
 
 /** The way out: the room covers the whole screen, so it carries its own. */
@@ -275,7 +291,9 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
   const [shifts, setShifts] = useState<ReadonlyMap<string, Shift>>(() => new Map());
-  const waiting = useRef(new Map<string, Placed>());
+  const waiting = useRef<Move[]>([]);
+  /** True while a change that is not a move is being made: a piece on its way out of the room is not moved meanwhile. */
+  const acting = useRef(false);
   const sending = useRef<Promise<void> | null>(null);
   const latest = useRef<rules.RoomResponse | null>(null);
   const room = loaded.data ?? null;
@@ -285,24 +303,22 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
 
   /**
    * Put a piece somewhere: on the page at once, so a slide, a nudge or a turn is felt under the finger,
-   * and on the server after, one request at a time with the newest place of a piece winning. The server
-   * still decides: a move it refuses is undone on the page and its reason shown.
+   * and on the server after, one request at a time in the order they were made. The server still
+   * decides: a move it refuses is undone on the page, with those after it, and its reason shown.
    */
   const moveTo = (itemId: string, spot: Placed): void => {
+    if (acting.current) return;
     setNote('');
     setTouched(true);
     setShifts((was) => new Map(was).set(itemId, { spot, settled: null }));
-    waiting.current.set(itemId, spot);
+    waiting.current = lineUp(waiting.current, { itemId, spot });
     sending.current ??= (async () => {
       let refused = '';
-      while (waiting.current.size > 0) {
-        const [next] = waiting.current;
-        if (!next) break;
-        waiting.current.delete(next[0]);
-        const res = await api('PUT', `/api/v1/room/placements/${encodeURIComponent(next[0])}`, next[1]);
+      for (let next = waiting.current.shift(); next; next = waiting.current.shift()) {
+        const res = await api('PUT', `/api/v1/room/placements/${encodeURIComponent(next.itemId)}`, next.spot);
         if (res.ok) continue;
         refused = res.message;
-        waiting.current.clear();
+        waiting.current = [];
       }
       sending.current = null;
       const seen = latest.current;
@@ -314,9 +330,11 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   };
 
   const act: Act = async (run) => {
+    acting.current = true;
     setBusy(true);
     await sending.current; // a move still on its way lands first
     const res = await run();
+    acting.current = false;
     setBusy(false);
     setNote(res.ok ? '' : res.message);
     setTouched(true);

@@ -97,7 +97,7 @@ A tap on a piece that is standing picks it up again. A piece that is not picked 
 
 "Clear the room", at the end of the row, puts everything away and asks first.
 
-Every move is one request and the server decides: the piece is owned, is a room kind, fits the surface, stands on a step, is inside the room and shares no floor with another. The page shows a slide, a step or a turn before the answer comes, sends them one at a time with only the newest place of a piece waiting, and undoes a move that is refused. Two moves at once on one room are taken in turn (a lock per room).
+Every move is one request and the server decides: the piece is owned, is a room kind, fits the surface, stands on a step, is inside the room and shares no floor with another. The page shows a slide, a step or a turn before the answer comes, sends them one at a time in the order they were made (a run of moves of one piece goes as its last), and undoes a move that is refused with those after it. While a piece is being put away nothing can be moved, so a late slide never brings it back. Two moves at once on one room are taken in turn (a lock per room).
 
 
 ## 6. More room: a loan

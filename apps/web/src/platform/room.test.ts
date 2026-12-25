@@ -2,7 +2,7 @@
 // server's; these check the page reads them the same way.
 import { describe, expect, it } from 'vitest';
 import { room as rules_, type art, type room as rules } from '@quad/core';
-import { historyLine, landing, promptLine, trayOf, withMoves } from './room';
+import { historyLine, landing, lineUp, promptLine, trayOf, withMoves, type Move } from './room';
 import { STORY, floorsAbove, storeysBelow, windowsAcross } from './room-outside';
 import { backToFront, clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, openSpots, project, slideTo, stampWall, standingTile, worldOf } from './room-scene';
 
@@ -525,5 +525,20 @@ describe('where the owner stands', () => {
   it('is nowhere in a packed room', () => {
     const wide = Array.from({ length: 5 }, (_, y) => stand(item(`row${y}`, 'furniture', 8, 1), 'floor', 0, y));
     expect(standingTile({ layout: bare, standing: wide })).toBeNull();
+  });
+});
+
+describe('moves waiting to be sent', () => {
+  const move = (itemId: string, x: number): Move => ({ itemId, spot: { surface: 'floor', x, y: 0, turn: 0 } });
+
+  it('are sent in the order they were made, so a piece can go where another has just left', () => {
+    // A to 1, B to where A was, A on to where B was: A cannot go there before B has gone.
+    const line = [move('a', 1), move('b', 0), move('a', 2)].reduce<Move[]>(lineUp, []);
+    expect(line).toEqual([move('a', 1), move('b', 0), move('a', 2)]);
+  });
+
+  it('cut a run of moves of one piece to its last', () => {
+    expect([move('a', 1), move('a', 1.25), move('a', 1.5)].reduce<Move[]>(lineUp, [])).toEqual([move('a', 1.5)]);
+    expect([move('b', 3), move('a', 1), move('a', 1.25)].reduce<Move[]>(lineUp, [])).toEqual([move('b', 3), move('a', 1.25)]);
   });
 });
