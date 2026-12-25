@@ -1,0 +1,2 @@
+# The tabs go back to Feed, Arcade, Room (asked for Dec 25, after a day with Room first). Every page has the bar.
+*
