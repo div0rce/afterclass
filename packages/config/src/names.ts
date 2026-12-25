@@ -1,6 +1,7 @@
 // @quad/config — first-line rules for public names (usernames, guild names, guild tags, item
 // names). This is a floor, not moderation: it stops impersonation of the platform and the most
 // obvious abuse at the door. Player reports and the moderation queue handle everything subtler.
+import { platform } from '@quad/core';
 
 const RESERVED = new Set([
   'admin', 'administrator', 'afterclass', 'mod', 'moderator', 'staff', 'support', 'system', 'official',
@@ -42,7 +43,10 @@ export const NAME_RULES = { reserved: [...RESERVED], blocked: BLOCKED_FRAGMENTS 
 
 export const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{3,24}$/;
 
-/** A username is 3-24 letters, digits, underscores or hyphens, and passes the name rules. */
+/**
+ * A username is 3-24 letters, digits, underscores or hyphens, and passes the name rules. The shape
+ * of the name an account is created with is not one a player can pick.
+ */
 export function isValidHandle(value: string): boolean {
-  return HANDLE_PATTERN.test(value) && rejectName(value) === null;
+  return HANDLE_PATTERN.test(value) && !platform.isPlaceholderHandle(value) && rejectName(value) === null;
 }

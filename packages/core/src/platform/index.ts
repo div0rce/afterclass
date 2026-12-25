@@ -1257,6 +1257,7 @@ export interface StaffActivityResponse {
 }
 
 export * from './details.js';
+export * from './handles.js';
 import type { AccountDetails } from './details.js';
 export * from './bar.js';
 export * from './growth.js';

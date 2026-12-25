@@ -204,7 +204,7 @@ export default function PrivacyPage(): React.ReactElement {
         </ul>
         <p>
           Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
-          last few Quad placements, which tutorials you&apos;ve seen, an unsent Workshop draft, and your step in
+          last few Quad placements, which tutorials you&apos;ve seen and whether you&apos;ve seen the tour of Afterclass, an unsent Workshop draft, and your step in
           account setup, that a sign-in email is on its way (the time only, not your address, until the tab closes), and, for as long as a tab is open, that it already counted as a visit. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
         </p>
 

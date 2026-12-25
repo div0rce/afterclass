@@ -2,9 +2,12 @@
 
 // apps/web — who is playing. One request to /api/v1/account, shared by the whole page through
 // context and refreshed when the tab regains focus (a sign-in or purchase in another tab shows up).
+// An account that left first run unfinished is sent back to it from here, whatever page it opened.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import type { platform } from '@quad/core';
 import { api, forget } from './api';
+import { openBeforeSetup, setupAddress, unfinished } from './setup';
 
 export type Player = Extract<platform.AccountResponse, { authenticated: true }>;
 
@@ -44,7 +47,24 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
       window.removeEventListener('pageshow', onFocus);
     };
   }, [refresh]);
-  return <PlayerContext.Provider value={{ player, refresh }}>{children}</PlayerContext.Provider>;
+  // First run comes before everything else: an account that quit it halfway lands back in it, and
+  // returns to this page when it is done. The page itself is not drawn for them in the meantime.
+  const pathname = usePathname() ?? '';
+  const held = player ? unfinished({ onboarded: player.onboarded, handle: player.card.handle }) && !openBeforeSetup(pathname) : false;
+  useEffect(() => {
+    if (held) window.location.replace(setupAddress(`${window.location.pathname}${window.location.search}`));
+  }, [held]);
+  return (
+    <PlayerContext.Provider value={{ player, refresh }}>
+      {held ? (
+        <p className="ac-loading" role="status">
+          One moment…
+        </p>
+      ) : (
+        children
+      )}
+    </PlayerContext.Provider>
+  );
 }
 
 export function usePlayer(): PlayerState {
