@@ -13,6 +13,7 @@ import { useApi } from './api';
 import { ItemArt } from './pixels';
 import { usePlayer } from './player';
 import { Notice, SignInLink, roomStyle } from './ui';
+import { Bones } from './bones';
 
 // A season's days are the campus's: a hunt that opens Monday at midnight there opens Monday on every
 // phone, whatever clock the phone is on. A zone the browser does not know falls back to its own.
@@ -73,24 +74,6 @@ function Plinth({ item, found, label, bonus = false }: { readonly item: drops.Dr
   );
 }
 
-/** While the answer is on its way: the street with nothing on it yet. */
-function Waiting(): ReactElement {
-  return (
-    <section className="hunt-stage" data-state="loading" aria-busy="true">
-      <p className="ac-loading" role="status">
-        Loading…
-      </p>
-      <ol className="hunt-street" aria-hidden="true">
-        {[0, 1, 2, 3].map((i) => (
-          <li key={i} className="hunt-spot" data-found="false">
-            <div className="hunt-plinth" />
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
   const { player } = usePlayer();
   // A visitor's link may name a campus (?campus=rutgers); the server decides whether it is one.
@@ -113,7 +96,7 @@ export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
           </button>
         </section>
       ) : !data ? (
-        <Waiting />
+        <Bones />
       ) : !season ? (
         <section className="hunt-stage" data-state="none">
           <ol className="hunt-street">

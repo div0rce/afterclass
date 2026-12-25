@@ -19,6 +19,7 @@ import { usePlayer, type Player } from './player';
 import { stepAt, stepsFor, type Step } from './setup';
 import { Finale, Tour, toured } from './tour';
 import { Gate, Notice, Tickets, roomStyle } from './ui';
+import { Bones } from './bones';
 
 const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: string }>> = {
   name: { title: 'Pick your name', lede: 'This is how every player sees you, in every game.' },
@@ -335,9 +336,7 @@ function FriendsStep({ player, busy, onDone }: { readonly player: Player; readon
       ) : data === null ? (
         <p className="ac-dim">Your invite link is not loading right now. It will be waiting under You, then Invite.</p>
       ) : (
-        <p className="ac-loading" role="status">
-          Loading…
-        </p>
+        <Bones of={['card 180']} part />
       )}
       <label className="ac-check">
         <input type="checkbox" checked={emailMe} onChange={(e) => void email(e.target.checked)} />

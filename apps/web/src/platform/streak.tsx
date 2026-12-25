@@ -13,6 +13,7 @@ import { countdownParts } from './countdown';
 import { Sprite, runs } from './pixels';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
+import { Bones } from './bones';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -138,6 +139,8 @@ function BigFlame({ on }: { readonly on: boolean }): ReactElement {
 export function StreakCard(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
+  // Its place is kept while it loads, so the keys under it never move.
+  if (s === undefined) return <Bones of={['card 176']} part />;
   if (!s) return null;
   return (
     <section className="ac-card sk-card" data-today={s.playedToday ? 'done' : 'open'} aria-labelledby="sk-title">
@@ -226,6 +229,8 @@ export function StreakFlame(): ReactElement | null {
   // when the tab comes back (a sleeping laptop can miss the timer).
   const endsAt = s?.endsAt;
   useEffect(() => (endsAt ? watchDayEnd(endsAt, reload) : undefined), [endsAt, reload]);
+  // Its place in the bar is kept while it loads, so the tickets beside it never slide.
+  if (s === undefined) return <span className="sk-top" aria-hidden="true" />;
   if (!s) return null;
   const on = s.current > 0;
   return (

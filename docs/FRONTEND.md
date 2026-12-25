@@ -338,6 +338,12 @@ When the player changes (another account signs in, here or in another tab) every
 
 Under `prefers-reduced-motion` there is no slide and no bus; the tab still lights and screens still open from what was kept. The browser suite holds all of it (`scripts/e2e-platform.mjs`): the lit tab on the tap, the bus's side and sign, the ride over inside a second and a half, the way back, a second visit with no empty floor, and no ride with reduced motion. `motion.test.tsx` holds the direction rules, the way back's safety and the kept answers.
 
+### 9c-4. A page while it loads (`src/platform/bones.tsx`, `bones.css`)
+
+No page waits with a word. Until its answer is here a page shows the shapes of what is coming, where it will stand: headings, rows, cards, a poster. `SHAPES` in `bones.tsx` holds each page's by its address, so a page asks for nothing: `Gate` (`ui.tsx`) draws them while `loading`, and a `Suspense` fallback is `<Bones />`. A list that loads inside a page says its own (`<Gate bones={['rows 6 58']}>`). They are the page's own colors and breathe slowly; with reduced motion they stand still. A screen reader hears "Loading". The room (its floor), the feed (its card) and Quad (a blank board, `.quad-ghost`) draw their own.
+
+Nothing already on screen may move when the answer lands: the streak keeps its place in the top bar and on You, and a title's numbers keep theirs. `pnpm test:e2e:layout` opens every page on a phone and a desktop with every answer held back and fails on a loading word, on shapes that leave the first screen bare or the page's foot in it, and on a title or a bar key that moves when the answers land. `bones.test.tsx` fails when a new page has no shapes; add it to `SHAPES`.
+
 ### 9c-3. The flash when an achievement unlocks (`src/platform/cheer.tsx`, `cheer.css`)
 
 An unlock is celebrated where the player is, not on a page they have to visit. The medal bursts up through the middle of the screen over turning light, with "Achievement unlocked", its name and the tickets it paid, for 1.7 seconds, and is gone by itself. It covers the screen and takes no tap (`pointer-events: none`), so play under it never stops. It is a popover, so it stands over an open dialog too. The phone buzzes once (`navigator.vibrate` where the browser has it; the iPhone app answers through its own bridge, `IOS.md`). With reduced motion the same card stands still for the same moment.
@@ -429,7 +435,7 @@ Built directly on the data classes in `SYSTEM_CONTEXT.md` §7:
 
 ## 14. Error / Loading / Offline / Reconnect UX
 
-- **Loading:** skeletons for data views; a clear initial-snapshot state for the canvas before first paint.
+- **Loading:** the shape of what is coming on every page (§9c-4); a clear initial-snapshot state for the canvas before first paint.
 - **Placement outcomes:** a placement is **not shown as final until the server acks it** (`FE-INV-9`); on rejection, show the reason and remaining cooldown (`P-COOL-5/7`). Optimistic feedback, if any, is visibly provisional and reconciled to the server result.
 - **WebSocket disconnect:** show a non-alarming "reconnecting" state; on reconnect, **re-fetch the canvas snapshot and resubscribe**, then converge to server truth (consistent with `ARCHITECTURE.md` §11 and `FE-INV-3`).
 - **Offline:** detect connectivity loss; disable placement affordances with explanation; recover gracefully when back online.

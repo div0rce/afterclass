@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation';
 import type { platform } from '@quad/core';
 import { api, forget, onEarning } from './api';
 import { openBeforeSetup, setupAddress, unfinished } from './setup';
+import { Bones } from './bones';
 
 export type Player = Extract<platform.AccountResponse, { authenticated: true }>;
 
@@ -70,9 +71,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
   return (
     <PlayerContext.Provider value={{ player, refresh }}>
       {held ? (
-        <p className="ac-loading" role="status">
-          One moment…
-        </p>
+        <Bones of={['title', 'card 300']} />
       ) : (
         children
       )}

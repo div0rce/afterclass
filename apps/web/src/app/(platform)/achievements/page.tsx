@@ -90,15 +90,16 @@ export default function AchievementsPage(): ReactElement {
       room="achievements"
       lede="Play, make friends and bring people in. Every unlock pays tickets once."
       aside={
-        data ? (
-          <dl className="av-totals">
+        // Its place is kept while it loads, so the title never moves.
+        player !== null && !error ? (
+          <dl className="av-totals" aria-busy={!data}>
             <div>
               <dt>Points</dt>
-              <dd>{count(data.points)}</dd>
+              <dd>{data ? count(data.points) : '–'}</dd>
             </div>
             <div>
               <dt>Unlocked</dt>
-              <dd>{`${data.unlocked} of ${data.total}`}</dd>
+              <dd>{data ? `${data.unlocked} of ${data.total}` : '–'}</dd>
             </div>
           </dl>
         ) : null
