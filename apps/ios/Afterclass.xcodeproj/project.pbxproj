@@ -6,10 +6,44 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		AC0000000000000000000120 /* DelaGothicOne-Latin.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */; };
+		AC0000000000000000000121 /* DelaGothicOne-Latin.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */; };
+		AC0000000000000000000122 /* AfterclassMessages.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000101 /* AfterclassMessages.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AC0000000000000000000124 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AC000000000000000000000B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AC0000000000000000000110;
+			remoteInfo = AfterclassMessages;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AC0000000000000000000123 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AC0000000000000000000122 /* AfterclassMessages.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		AC0000000000000000000001 /* Afterclass.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Afterclass.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC0000000000000000000002 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = App.xcconfig; path = Config/App.xcconfig; sourceTree = "<group>"; };
 		AC0000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AC0000000000000000000101 /* AfterclassMessages.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AfterclassMessages.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC0000000000000000000102 /* AfterclassMessagesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AfterclassMessagesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC0000000000000000000105 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "DelaGothicOne-Latin.ttf"; path = "../Afterclass/Fonts/DelaGothicOne-Latin.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -18,10 +52,34 @@
 			path = Afterclass;
 			sourceTree = "<group>";
 		};
+		AC0000000000000000000103 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		AC0000000000000000000104 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		AC0000000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000112 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000116 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -37,6 +95,7 @@
 				AC0000000000000000000004 /* Afterclass */,
 				AC0000000000000000000002 /* App.xcconfig */,
 				AC0000000000000000000003 /* Info.plist */,
+				AC0000000000000000000126 /* Messages */,
 				AC0000000000000000000007 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -45,8 +104,21 @@
 			isa = PBXGroup;
 			children = (
 				AC0000000000000000000001 /* Afterclass.app */,
+				AC0000000000000000000101 /* AfterclassMessages.appex */,
+				AC0000000000000000000102 /* AfterclassMessagesTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		AC0000000000000000000126 /* Messages */ = {
+			isa = PBXGroup;
+			children = (
+				AC0000000000000000000103 /* Sources */,
+				AC0000000000000000000104 /* Tests */,
+				AC0000000000000000000105 /* Info.plist */,
+				AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */,
+			);
+			path = Messages;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -59,10 +131,12 @@
 				AC0000000000000000000009 /* Sources */,
 				AC0000000000000000000005 /* Frameworks */,
 				AC000000000000000000000A /* Resources */,
+				AC0000000000000000000123 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AC0000000000000000000125 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AC0000000000000000000004 /* Afterclass */,
@@ -71,6 +145,47 @@
 			productName = Afterclass;
 			productReference = AC0000000000000000000001 /* Afterclass.app */;
 			productType = "com.apple.product-type.application";
+		};
+		AC0000000000000000000110 /* AfterclassMessages */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0000000000000000000130 /* Build configuration list for PBXNativeTarget "AfterclassMessages" */;
+			buildPhases = (
+				AC0000000000000000000111 /* Sources */,
+				AC0000000000000000000112 /* Frameworks */,
+				AC0000000000000000000113 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AC0000000000000000000103 /* Sources */,
+			);
+			name = AfterclassMessages;
+			productName = AfterclassMessages;
+			productReference = AC0000000000000000000101 /* AfterclassMessages.appex */;
+			productType = "com.apple.product-type.app-extension.messages";
+		};
+		AC0000000000000000000114 /* AfterclassMessagesTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0000000000000000000133 /* Build configuration list for PBXNativeTarget "AfterclassMessagesTests" */;
+			buildPhases = (
+				AC0000000000000000000115 /* Sources */,
+				AC0000000000000000000116 /* Frameworks */,
+				AC0000000000000000000117 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AC0000000000000000000103 /* Sources */,
+				AC0000000000000000000104 /* Tests */,
+			);
+			name = AfterclassMessagesTests;
+			productName = AfterclassMessagesTests;
+			productReference = AC0000000000000000000102 /* AfterclassMessagesTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -83,6 +198,12 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					AC0000000000000000000008 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					AC0000000000000000000110 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					AC0000000000000000000114 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -102,6 +223,8 @@
 			projectRoot = "";
 			targets = (
 				AC0000000000000000000008 /* Afterclass */,
+				AC0000000000000000000110 /* AfterclassMessages */,
+				AC0000000000000000000114 /* AfterclassMessagesTests */,
 			);
 		};
 /* End PBXProject section */
@@ -111,6 +234,22 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000113 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC0000000000000000000120 /* DelaGothicOne-Latin.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000117 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC0000000000000000000121 /* DelaGothicOne-Latin.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -124,7 +263,29 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0000000000000000000111 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000115 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AC0000000000000000000125 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AC0000000000000000000110 /* AfterclassMessages */;
+			targetProxy = AC0000000000000000000124 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AC000000000000000000000E /* Debug */ = {
@@ -210,6 +371,82 @@
 			};
 			name = Release;
 		};
+		AC0000000000000000000131 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Messages/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).messages";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AC0000000000000000000132 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Messages/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).messages";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		AC0000000000000000000134 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).messages.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AC0000000000000000000135 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).messages.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -227,6 +464,24 @@
 			buildConfigurations = (
 				AC0000000000000000000010 /* Debug */,
 				AC0000000000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0000000000000000000130 /* Build configuration list for PBXNativeTarget "AfterclassMessages" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000131 /* Debug */,
+				AC0000000000000000000132 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0000000000000000000133 /* Build configuration list for PBXNativeTarget "AfterclassMessagesTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000134 /* Debug */,
+				AC0000000000000000000135 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

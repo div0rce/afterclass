@@ -42,4 +42,23 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The shell has no logic the server relies on. `Site.owns` and `Site.staysInApp` are the only rules; unit tests for them land with the first Xcode test target. Until then a change here is checked by running the app on a phone and saying so in the PR.
+The shell has no logic the server relies on. `Site.owns` and `Site.staysInApp` are the only rules; unit tests for them are still to be written (the first test target is the Messages card's, §5). CI compiles the app on every pull request; how it behaves is still checked by running it on a phone and saying so in the PR.
+
+## 5. The Messages card (`apps/ios/Messages`)
+
+Rock Paper Scissors played inside a chat. The app carries a Messages extension (target `AfterclassMessages`, bundle id `$(AFTERCLASS_BUNDLE_ID).messages`): a player picks a hand in the tray under the chat, a card lands in the text field, they send it, and the friend taps the card to throw back. First to two rounds.
+
+| Thing | Where | Rule |
+| --- | --- | --- |
+| The game | `Duel.swift` | Pure. Every message answers the last throw and leads the next round, so a player sees how a round went the moment they answer it. A tie is played again. |
+| Where it lives | the message's own link, `https://<root>/rps?duel=<code>` | No server, no account, no lookup. The code is the game's number, its throws and a check; a damaged or edited one opens as "This card is torn". On a Mac, which has no such card, the link opens `/rps`. |
+| What it is worth | nothing | The site never reads a result from here: no ticket, record, streak or bracket. The code hides a waiting throw from a glance at the link, not from someone who reads the source. Anything with a prize is played on `/rps`, where the server commits and reveals ([RPS.md](RPS.md)). |
+| A throw is final | `Ledger.swift` | An answer is written down on the phone before its result shows, so closing the card and opening it again does not give another try. The last 200 throws are kept, on the phone only. |
+| What a tap does | `Game.swift` | The states: opening, answering, reveal, leading, ready (in the text field), waiting, over, unreadable. No Messages types, so tests play it. |
+| Screens | `GameView.swift` | Laid out from the room given: the tray and the tall sheet. Every band of the cover is a key with a name for VoiceOver; motion stops with Reduce Motion. |
+| The bubble | `Card` in `MessagesViewController.swift`, `CardArt` in `Art.swift` | Mid-game it is the RPS cover and says only "Throw back" or the round, never what was thrown. A finished game shows the last two hands and who won. One game is one bubble that moves on (`MSSession`); a rematch is a new one. |
+
+- **Who can play.** Both players need the app. Without it a friend sees the picture and is offered the app, so this is of use only once the app is in the App Store.
+- **Signing.** It needs no paid capability. A free team registers a second app id for it.
+- **Tests** (`Messages/Tests`, scheme `AfterclassMessages`; the CI job `ios_build` builds the app and runs them in a simulator on every pull request): the rules and the link for hundreds of random games, damaged links, a whole game between two phones, and every screen and card on the smallest and largest phone against its kept picture (`Messages/Tests/Pictures`). CI then installs the app and checks that the phone lists the card for Messages. After a meant change of look, take the new pictures from the run's `messages-pictures` artifact.
+- **Not checked by a test.** Sending between two real phones.

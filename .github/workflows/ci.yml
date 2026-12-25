@@ -423,17 +423,49 @@ jobs:
   # photographs at a phone's size with the app's user agent.
   ios_build:
     name: iPhone app builds
-    runs-on: macos-15
-    timeout-minutes: 20
+    # Xcode 27, the one the app is built with by hand. The Messages card's kept pictures were drawn here.
+    runs-on: xcode-27
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           persist-credentials: false
 
-      - name: Build for the simulator, unsigned
-        # bash by name, so a failed build is not hidden by the `tail` after it (pipefail).
-        shell: bash
-        run: xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -n 40
+      - name: Pick a simulator
+        run: |
+          xcodebuild -version
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          test -n "$id" && test "$id" != null
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+
+      - name: Build the app and test the card
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          set -o pipefail
+          TEST_RUNNER_PICTURES_OUT="$RUNNER_TEMP/pictures" xcodebuild test \
+            -project apps/ios/Afterclass.xcodeproj -scheme AfterclassMessages \
+            -destination "id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*apps/ios|Test Case|Executed|TEST|BUILD"
+
+      # The proof that Messages can find the card: the phone itself lists it once the app is installed.
+      - name: Messages finds the card
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          xcrun simctl install "$SIMULATOR" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/Afterclass.app"
+          for i in $(seq 1 10); do
+            xcrun simctl spawn "$SIMULATOR" pluginkit -m -p com.apple.message-payload-provider | tee found.txt
+            grep -q "lol.afterclass.app.messages" found.txt && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: messages-pictures
+          path: ${{ runner.temp }}/pictures
+          retention-days: 14
 
   # Preserve the existing required-check name while the implementation fans out for lower latency.
   verify:
