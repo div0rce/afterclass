@@ -1,0 +1,39 @@
+// The three tabs under the player's thumb, and which address belongs to which. Only Foundation in here:
+// apps/ios/Checks runs these rules on their own, without a phone.
+import Foundation
+
+enum MainTab: String, CaseIterable, Identifiable {
+    /// Left to right, the same order as the site's own bar (`TABS` in apps/web/src/platform/rooms.ts).
+    case feed, arcade, room
+
+    var id: String { rawValue }
+    /// Where the tab stands when it is opened, or tapped again.
+    var path: String { "/\(rawValue)" }
+
+    /// The tab whose own front page this path is. A page further in belongs to whichever tab opened it.
+    static func standing(at path: String) -> MainTab? {
+        allCases.first { $0.path == trimmed(path) }
+    }
+
+    /// "/feed/" and "/feed" are one page.
+    static func trimmed(_ path: String) -> String {
+        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
+    /// Where an address on our own root is shown.
+    enum Move: Equatable {
+        /// The tab that asked carries on by itself.
+        case here
+        /// Another tab's front page: that tab comes forward.
+        case tab(MainTab)
+        /// A screen drawn in Swift.
+        case screen
+    }
+
+    /// `drawn` says whether a path has a screen in Swift (`Drawn.has`).
+    static func move(to path: String, from here: MainTab, drawn: (String) -> Bool) -> Move {
+        if drawn(trimmed(path)) { return .screen }
+        if let owner = standing(at: path), owner != here { return .tab(owner) }
+        return .here
+    }
+}

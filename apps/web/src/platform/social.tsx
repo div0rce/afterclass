@@ -3,7 +3,7 @@
 // apps/web — what the social rooms share: saying when something happened, doing something about a
 // player or a guild, a row's menu, a confirmation, and a guild's emblem.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { api, type ApiResult } from './api';
 import { Pixels, Sprite, patternStyle } from './pixels';
 import { Notice } from './ui';
@@ -31,10 +31,7 @@ export function dayLabel(day: string, now: number = Date.now()): string {
 }
 
 /** 1st, 2nd, 3rd, 11th. */
-export function ordinal(n: number): string {
-  const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
-  return `${n}${tail}`;
-}
+export const ordinal = platform.ordinal;
 
 export interface Said {
   readonly tone: 'good' | 'bad';

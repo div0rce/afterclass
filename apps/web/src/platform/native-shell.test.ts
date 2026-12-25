@@ -1,8 +1,10 @@
 // The page and the iPhone shell agree on the bridge: what a page sends, the Swift answers. The two are
 // built apart, so a name changed on one side alone would fail silently on a phone; here it fails.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { SPRITES } from './pixels';
+import { ROOMS, TABS } from './rooms';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const shell = (file: string): string => read(`../../../ios/Afterclass/${file}`);
@@ -13,7 +15,7 @@ const cases = new Set([...native.matchAll(/case ((?:"[^"]+"(?:, )?)+):/g)].flatM
 describe('the iPhone bridge', () => {
   it('answers everything a page asks for', () => {
     const asked = [...page.matchAll(/do: '([^']+)'/g)].map((m) => m[1]);
-    expect(asked).toEqual(expect.arrayContaining(['feel', 'bleed', 'remind', 'notify.ask', 'notify.state']));
+    expect(asked).toEqual(expect.arrayContaining(['feel', 'bleed', 'tabs', 'remind', 'notify.ask', 'notify.state']));
     expect(asked.filter((name) => !cases.has(name))).toEqual([]);
   });
 
@@ -49,8 +51,10 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(room).toContain('bleed(false)');
   });
 
-  it('the shell widens the page and paints the strips in the page\'s own color', () => {
-    expect(shell('Shell.swift')).toContain('edges: browser.bleed ? .all : []');
+  it('the shell runs our pages to the edges and paints what shows behind them in the page\'s own color', () => {
+    expect(shell('Shell.swift')).toContain('edges: browser.edge ? .all : []');
+    // The page starts below the clock by itself; without this line it would sit under it.
+    expect(read('./rooms.css')).toContain('--ac-bar-top: calc(4px + env(safe-area-inset-top));');
     expect(shell('Shell.swift')).toContain('browser.tint');
     expect(shell('Browser.swift')).toContain('underPageBackgroundColor');
     expect(shell('Browser.swift')).toContain('Native.coverHook');
@@ -74,5 +78,64 @@ describe('signing in never leaves the app (docs/IOS.md §1)', () => {
 
   it('CI runs the shell\'s own rules, not only its compiler', () => {
     expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/main.swift');
+  });
+});
+
+describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
+  const tabs = [...(/case ([a-z, ]+)\n/.exec(shell('MainTab.swift'))?.[1] ?? '').split(', ')];
+
+  it('has the site\'s tabs, and each opens at its room\'s address', () => {
+    const paths = TABS.map((key) => ROOMS[key].href).sort();
+    expect(tabs.map((tab) => `/${tab}`).sort()).toEqual(paths);
+  });
+
+  it('stands in one order: Feed, Arcade, Room', () => {
+    expect(tabs).toEqual(['feed', 'arcade', 'room']);
+  });
+
+  it('puts the site\'s bar away with the mark the shell makes, and keeps its measure', () => {
+    expect(native).toContain("setAttribute('data-shell', 'tabs')");
+    expect(shell('Browser.swift')).toContain('Native.tabsHook');
+    expect(read('./rooms.css')).toMatch(/:root\[data-shell~='tabs'\] \.ac-tabs \{\n {2}visibility: hidden;\n {2}height: env\(safe-area-inset-bottom\);/);
+  });
+
+  it('every screen drawn in Swift is a page the site has, with a view of its own', () => {
+    const screens = shell('Screens.swift');
+    const drawn = [...(/static let paths: \[String\] = \[([^\]]*)\]/.exec(screens)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? '');
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const path of drawn) {
+      expect(existsSync(fileURLToPath(new URL(`../app/(platform)${path}/page.tsx`, import.meta.url))), path).toBe(true);
+      expect(screens).toContain(`case "${path}":`);
+    }
+  });
+
+  it('the icons and room colors in Swift are the site\'s own', async () => {
+    const rows = Object.entries(SPRITES).map(([name, art]) => `        "${name}": [${art.map((row) => `"${row}"`).join(', ')}],`);
+    const hex = (color: string): string => `0x${(color.length === 4 ? [...color.slice(1)].map((c) => c + c).join('') : color.slice(1)).toUpperCase()}`;
+    const rooms = Object.entries(ROOMS).map(([key, room]) => `        "${key}": Room(label: "${room.label}", icon: "${room.icon}", color: ${hex(room.color)}, ink: ${hex(room.ink)}),`);
+    const art = [
+      '// Written from the site\'s own pixel icons and rooms by apps/web/src/platform/native-shell.test.ts. Do not',
+      '// edit: change pixels.tsx or rooms.ts, then run that test with `-u`.',
+      '',
+      'enum Art {',
+      '    struct Room {',
+      '        let label: String',
+      '        let icon: String',
+      '        let color: UInt32',
+      '        let ink: UInt32',
+      '    }',
+      '',
+      '    /// Nine rows of nine cells; "#" is drawn.',
+      '    static let sprites: [String: [String]] = [',
+      ...rows,
+      '    ]',
+      '',
+      '    static let rooms: [String: Room] = [',
+      ...rooms,
+      '    ]',
+      '}',
+      '',
+    ].join('\n');
+    await expect(art).toMatchFileSnapshot('../../../ios/Afterclass/Art.swift');
   });
 });

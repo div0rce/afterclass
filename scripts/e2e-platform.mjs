@@ -13,6 +13,7 @@
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
 //   the arcade's covers and stage moving by themselves on a phone, and staying still for less motion
+//   the same pages inside the iPhone app: its tab bar instead of the site's, clear of the clock and the bar
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
@@ -712,6 +713,60 @@ try {
     await calm.waitForURL((url) => url.pathname === '/room');
     check('with reduced motion there is no ride', rides === 0 && (await calm.locator('.mo-ride').count()) === 0);
     await still.close();
+  }
+  // Inside the iPhone app (docs/IOS.md §1a): the app's own tab bar stands under the page. The page runs the
+  // marks the Swift adds, word for word, against a stand-in for its side of the bridge.
+  {
+    const swift = readFileSync(new URL('../apps/ios/Afterclass/Native.swift', import.meta.url), 'utf8');
+    const mark = /tabsHook = "([^"]+)"/.exec(swift)?.[1];
+    const cover = /coverHook = "(.+)"\n/.exec(swift)?.[1];
+    const links = /func linkHook[\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(swift)?.[1]?.replace('\\(root)', new URL(WEB).host).replace('\\(list)', "'/arcade','/room','/notifications'");
+    if (!mark || !cover || !links) throw new Error('the marks the app puts on a page were not found in Native.swift');
+    const app = await browser.newContext({ viewport: { width: 393, height: 852 }, storageState: await playerContext.storageState() });
+    // As text, not a function: the page's own rules forbid making code from a string.
+    await app.addInitScript(`
+      window.asked = [];
+      window.webkit = { messageHandlers: { afterclass: { postMessage: (message) => { window.asked.push(message); return Promise.resolve(true); } } } };
+      const mark = () => { ${mark} };
+      if (document.documentElement) mark();
+      else new MutationObserver((_, seen) => { if (document.documentElement) { seen.disconnect(); mark(); } }).observe(document, { childList: true });
+      document.addEventListener('DOMContentLoaded', () => { ${cover} });
+      ${links}
+    `);
+    const phone = await app.newPage();
+    // The island above, and iOS's tab bar and home bar below, as an iPhone 17 reports them to the page.
+    const INSET = { top: 59, bottom: 83 };
+    await (await app.newCDPSession(phone)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: INSET.top, topMax: INSET.top, bottom: INSET.bottom, bottomMax: INSET.bottom, left: 0, leftMax: 0, right: 0, rightMax: 0 } });
+    const bar = () => phone.evaluate(() => window.asked.filter((m) => m.do === 'tabs').at(-1)?.on ?? null);
+
+    await go(phone, `${WEB}/feed`);
+    const feed = await phone.evaluate(() => ({
+      site: getComputedStyle(document.querySelector('.ac-tabs')).visibility,
+      top: Math.min(...[...document.querySelectorAll('.ac-bar a, .ac-bar button')].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top)),
+      reel: document.querySelector('.fd-reel, [style*="--fd-h"]')?.getBoundingClientRect().bottom ?? 0,
+      high: window.innerHeight,
+    }));
+    check('in the app the site puts its own tab bar away', feed.site === 'hidden', JSON.stringify(feed));
+    check('and starts below the clock', feed.top >= INSET.top, JSON.stringify(feed));
+    check('and a feed card ends where the app\'s bar begins', Math.abs(feed.reel - (feed.high - INSET.bottom)) <= 1, JSON.stringify(feed));
+    check('the feed has the app\'s tab bar', (await bar()) === true);
+    if (SHOTS) await phone.screenshot({ path: `${SHOTS}/in-app-feed.png` });
+
+    await phone.locator('.ac-bar a[href="/notifications"]').first().click();
+    const handed = await phone.evaluate(() => window.asked.filter((m) => m.do === 'open').map((m) => new URL(m.url).pathname).join(' '));
+    check('a tap on a path drawn in Swift goes to the app, and the page stays', handed === '/notifications' && new URL(phone.url()).pathname === '/feed', handed);
+
+    await go(phone, `${WEB}/shop`);
+    await phone.locator('.sh-tile, .wd-tile, .ac-page button').first().waitFor();
+    if (SHOTS) await phone.screenshot({ path: `${SHOTS}/in-app-shop.png` });
+    await phone.evaluate(() => { const box = document.createElement('dialog'); box.id = 'probe'; document.body.append(box); box.showModal(); });
+    const covered = await until(bar, (on) => on === false);
+    await phone.evaluate(() => document.getElementById('probe').close());
+    check('the bar steps aside for anything open over the page, and comes back', covered === false && (await until(bar, (on) => on === true)) === true);
+
+    await go(phone, `${WEB}/character`);
+    check('the character maker has no bar', (await bar()) === false);
+    await app.close();
   }
   await page.locator('.rm-view').waitFor();
   const room = () => json(playerContext, '/api/v1/room');

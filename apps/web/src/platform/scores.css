@@ -124,7 +124,7 @@
 /* Your own row when it is further down than what is loaded: it rides above the tab bar. */
 .sc-you {
   position: sticky;
-  bottom: calc(78px + env(safe-area-inset-bottom));
+  bottom: calc(var(--ac-tabs-h, 84px) - 6px + env(safe-area-inset-bottom));
   z-index: 5;
   border-radius: 18px;
   box-shadow:

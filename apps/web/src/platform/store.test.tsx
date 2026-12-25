@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import type { Player } from './player';
 
 // The store page and the inbox, rendered from a stubbed API answer.
@@ -57,9 +57,9 @@ describe('the store shelf', () => {
 });
 
 describe('store notifications', () => {
-  const inbox = (type: string, payload: Record<string, unknown>) => ({
+  const inbox = (type: string, payload: Record<string, string | number>) => ({
     unread: 0,
-    items: [{ id: 'n1', type, data: payload, read: true, at: '2027-01-10T15:00:00.000Z' }],
+    items: [{ id: 'n1', type, data: payload, read: true, at: '2027-01-10T15:00:00.000Z', line: platform.inboxLine(type, payload) }],
   });
 
   it('a paid purchase names what was bought and links to the store', () => {

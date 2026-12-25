@@ -63,10 +63,15 @@ export const pressAnswers = (target: Pick<Element, 'closest'>, feedSound: boolea
 
 /**
  * A page that fills the screen and pads itself with `env(safe-area-inset-*)` asks for the whole
- * screen, island and home bar included. It lasts until the page is left; say `false` when leaving.
+ * screen: the app's tab bar steps aside. It lasts until the page is left; say `false` when leaving.
  */
 export function bleed(on: boolean): void {
   void ask({ do: 'bleed', on });
+}
+
+/** Whether the app's own tab bar shows under this page. */
+export function tabs(on: boolean): void {
+  void ask({ do: 'tabs', on });
 }
 
 const allowed = (answer: unknown): Allowed | null => (answer === 'on' || answer === 'off' || answer === 'ask' ? answer : null);
