@@ -61,7 +61,7 @@ pnpm --filter @quad/db run db:migrate:deploy
 pnpm test:integration
 ```
 
-The full production stack, the home host, and Vercel are covered in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/OPERATIONS.md`](docs/OPERATIONS.md); testing in [`docs/TESTING.md`](docs/TESTING.md).
+The full production stack and the home host are covered in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/OPERATIONS.md`](docs/OPERATIONS.md); testing in [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Status
 
