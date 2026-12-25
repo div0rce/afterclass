@@ -331,14 +331,15 @@
   color: var(--dim);
 }
 
-/* The arcade's first line starts where every other page does. */
-.ac-bar + .ac-motto,
-.ac-bar + * > .ac-motto:first-child {
-  margin-top: var(--ac-bar-gap);
+/* The arcade's first line starts where every other page does: by its own margin while the page is a
+   column, by the page's padding once it is a grid (arcade.css), never by both. */
+@media (max-width: 1099.98px) {
+  .ac-bar + .ar-page > .ac-motto:first-child {
+    margin-top: var(--ac-bar-gap);
+  }
 }
 
-/* At a desk the arcade's own grid starts there too, not against the bar's keys. */
-@media (min-width: 860px) {
+@media (min-width: 1100px) {
   .ac-bar + .ar-page {
     padding-top: var(--ac-bar-gap);
   }

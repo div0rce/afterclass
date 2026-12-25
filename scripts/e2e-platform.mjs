@@ -300,6 +300,14 @@ try {
       check(`${path} starts within ${most}px of the top on a ${size}, with every key of the bar whole`, bar.next <= most && bar.off === 0, JSON.stringify(bar));
     }
   }
+  // The arcade is a column up to 1099px and a grid from there: its first piece sits on that same line in
+  // both, measured on what is seen, since the page's own box hides a padding or a margin counted twice.
+  for (const [width, top] of [[375, 52], [859, 52], [860, 76], [1000, 76], [1099, 76], [1100, 76], [1440, 76]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await go(page, `${WEB}/arcade`);
+    const first = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.ar-page > *')].map((el) => el.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => b.top + scrollY)));
+    check(`the arcade's first piece is ${top}px down at ${width}px wide`, Math.abs(first - top) <= 1, `${first}px`);
+  }
   await page.setViewportSize(SIZES.phone);
   await go(page, `${WEB}/you`);
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');

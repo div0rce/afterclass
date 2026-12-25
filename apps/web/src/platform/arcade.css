@@ -230,7 +230,6 @@
   /* No daily game: the promise runs the full width. No game on top: so does the shelf. */
   .ar-page:not(:has(> .ac-daily)) > .ac-motto {
     grid-column: 1 / -1;
-    margin: 18px 0 0;
   }
 
   .ar-page:not(:has(> .ar-lead)) > .ac-shelf {
