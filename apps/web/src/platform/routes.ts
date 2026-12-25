@@ -16,16 +16,13 @@ type Env = Record<string, string | undefined>;
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
   '/events', '/invite', '/ambassadors', '/plus', '/store', '/workshop', '/market', '/settings', '/admin', '/notifications', '/schools', '/you',
-  '/terms', '/privacy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps', '/bracket', '/valentine', '/daily', '/d', '/drops', '/hunt', '/feed', '/arcade', '/room', '/character', '/wrapped',
+  '/terms', '/privacy', '/policy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps', '/bracket', '/valentine', '/daily', '/d', '/drops', '/hunt', '/feed', '/arcade', '/room', '/character', '/wrapped',
 ] as const;
 // '/games' and '/avalanche' have no page since Avalanche (/games/avalanche) was removed. They stay here
 // so an old link gets the platform's 404 instead of a redirect to the homepage.
 
 /** Pages that live on a game host. */
 export const GAME_PATHS = ['/canvas', '/archives', '/moderation', '/learn'] as const;
-
-/** Pages every host serves as-is. */
-const SHARED_PATHS = ['/policy'] as const;
 
 /** Old Quad addresses and where they went. Longest prefix first. */
 const MOVED: ReadonlyArray<readonly [from: string, to: string]> = [
@@ -96,7 +93,7 @@ export function routePage(rawHost: string | null, pathname: string, search: stri
   if (text && (isPlatformHost(rawHost, env) || resolveTenantByHost(rawHost))) return { kind: 'redirect', to: `${proto}://${rawHost.trim()}/api/v1/t/${text[1] ?? ''}` };
 
   if (isPlatformHost(rawHost, env)) {
-    if (pathname === '/' || SHARED_PATHS.some((p) => under(pathname, p)) || PLATFORM_PATHS.some((p) => under(pathname, p))) return NEXT;
+    if (pathname === '/' || PLATFORM_PATHS.some((p) => under(pathname, p))) return NEXT;
     // A game page asked for on the platform root: Quad is the game those addresses belong to.
     if (GAME_PATHS.some((p) => under(pathname, p))) return { kind: 'redirect', to: `${site.game('quad')}${pathname}${search}` };
     return { kind: 'redirect', to: `${site.platform}/` };
