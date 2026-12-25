@@ -8,6 +8,6 @@ const tracked = (...patterns: string[]): string[] =>
 
 describe('the repository tree', () => {
   it('tracks no Redis dump or append-only file', () => {
-    expect(tracked(':(glob)**/*.rdb', ':(glob)**/*.aof', ':(glob)**/appendonlydir/**')).toEqual([]);
+    expect(tracked(':(top,glob)**/*.rdb', ':(top,glob)**/*.aof', ':(top,glob)**/appendonlydir/**')).toEqual([]);
   });
 });
