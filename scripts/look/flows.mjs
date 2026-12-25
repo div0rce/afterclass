@@ -118,7 +118,7 @@ export const FLOWS = [
     path: '/feed',
     as,
     async walk({ page, settle, shoot }) {
-      const card = page.locator('.fd-card').filter({ has: page.locator('.bo-sky') });
+      const card = page.locator('.fd-card[data-kind="blackout"]');
       // The reel loads more cards as it is read.
       for (let turn = 0; turn < 12 && (await card.count()) === 0; turn += 1) {
         await page.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
@@ -126,7 +126,6 @@ export const FLOWS = [
       }
       await card.first().waitFor({ timeout: 5000 });
       await card.first().evaluate((el) => el.closest('.fd').scrollTo({ top: el.offsetTop }));
-      await card.first().and(page.locator('[data-on]')).waitFor({ timeout: 5000 });
       await settle(page);
       await shoot('Blackout card');
     },
