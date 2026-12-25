@@ -77,6 +77,76 @@ describe('link previews', () => {
   });
 });
 
+describe('links players paste to each other', () => {
+  const at = (handle: string) => ({ params: Promise.resolve({ handle }) });
+  // The longest username allowed, in the widest letter: the case that runs off a card first.
+  const LONG = 'W'.repeat(24);
+
+  it('a profile and a room answer cards drawn from the address alone', async () => {
+    state.host = PLATFORM;
+    const profile = await import('@/app/(platform)/u/[handle]/opengraph-image');
+    const room = await import('@/app/(platform)/room/[handle]/opengraph-image');
+    for (const [name, handle] of [['short', 'mous'], ['long', LONG]] as const) {
+      expect(await png(await profile.default(at(handle)), `profile-${name}`)).toEqual({ width: 1200, height: 630, type: 'image/png' });
+      expect(await png(await room.default(at(handle)), `room-${name}`)).toEqual({ width: 1200, height: 630, type: 'image/png' });
+    }
+    // Nothing about the player or the room is read: a private one gives nothing away.
+    expect(state.asked).toEqual([]);
+  });
+
+  it('two players get two different cards, and the same player the same card', async () => {
+    const profile = await import('@/app/(platform)/u/[handle]/opengraph-image');
+    const bytes = async (handle: string) => Buffer.from(await (await profile.default(at(handle))).arrayBuffer());
+    expect((await bytes('mous')).equals(await bytes('mous'))).toBe(true);
+    expect((await bytes('mous')).equals(await bytes('scarlet'))).toBe(false);
+  });
+
+  it('an address that is not a username gets the Afterclass card and the root head', async () => {
+    const { cardHandle } = await import('./cards');
+    for (const bad of ['', 'a b', '<script>', 'x'.repeat(33), '../etc']) expect(cardHandle(bad)).toBe('');
+    // Names no account may take: a branded card would vouch for whoever pasted the link.
+    for (const taken of ['support', 'Admin', 'a_d_m_i_n']) expect(cardHandle(taken)).toBe('');
+    expect(cardHandle('scarlet_knight.2029')).toBe('scarlet_knight.2029');
+    const profile = await import('@/app/(platform)/u/[handle]/opengraph-image');
+    const home = await import('@/app/opengraph-image');
+    state.host = PLATFORM;
+    expect(Buffer.from(await (await profile.default(at('<script>'))).arrayBuffer()).equals(Buffer.from(await (await home.default()).arrayBuffer()))).toBe(true);
+    const layout = await import('@/app/(platform)/u/[handle]/layout');
+    expect(await layout.generateMetadata(at('<script>'))).toEqual({});
+  });
+
+  it('their heads carry the username, the site once, and a large card', async () => {
+    const profile = await import('@/app/(platform)/u/[handle]/layout');
+    const room = await import('@/app/(platform)/room/[handle]/layout');
+    expect(await profile.generateMetadata(at('mous'))).toMatchObject({ openGraph: { siteName: 'Afterclass', title: '@mous' }, twitter: { card: 'summary_large_image', title: '@mous' } });
+    expect(await room.generateMetadata(at('mous'))).toMatchObject({ openGraph: { siteName: 'Afterclass', title: "@mous's room" }, twitter: { card: 'summary_large_image' } });
+  });
+
+  it('a crew, Rock Paper Scissors, the drops and one drop have their own cards', async () => {
+    state.host = PLATFORM;
+    for (const [name, load] of [
+      ['crew', () => import('@/app/(platform)/guilds/[slug]/opengraph-image')],
+      ['rps', () => import('@/app/(platform)/rps/opengraph-image')],
+      ['drops', () => import('@/app/(platform)/drops/opengraph-image')],
+      ['drop', () => import('@/app/(platform)/d/[code]/opengraph-image')],
+    ] as const) {
+      expect(await png(await (await load()).default(), name)).toEqual({ width: 1200, height: 630, type: 'image/png' });
+    }
+    expect(state.asked).toEqual([]);
+  });
+
+  it('no shared title says the site twice', async () => {
+    const titles = await Promise.all([
+      import('@/app/(platform)/daily/page'), import('@/app/(platform)/feed/page'), import('@/app/(platform)/hunt/page'), import('@/app/(platform)/bracket/page'),
+      import('@/app/(platform)/drops/page'), import('@/app/(platform)/wrapped/page'), import('@/app/(platform)/guilds/[slug]/layout'), import('@/app/(platform)/rps/layout'), import('@/app/(platform)/d/[code]/layout'),
+    ]).then((pages) => pages.map((p) => String(p.metadata.openGraph?.title)));
+    for (const title of titles) {
+      expect(title).not.toMatch(/·|undefined/);
+      expect(title).not.toMatch(/^Afterclass\b|\bAfterclass$/);
+    }
+  });
+});
+
 describe('page head', () => {
   it('each host gets absolute preview URLs, its own title and a large card', async () => {
     vi.stubEnv('AFTERCLASS_PLATFORM_HOST', 'afterclass.lol');
@@ -85,11 +155,13 @@ describe('page head', () => {
       const { siteMetadata } = await import('./site-metadata');
       const platform = siteMetadata('afterclass.lol', 'http');
       expect(platform.metadataBase?.href).toBe('https://afterclass.lol/');
-      expect(platform.openGraph).toMatchObject({ siteName: 'Afterclass', title: 'Afterclass · New game every week' });
+      // The shared title is the page's own name: the site's goes out once, as og:site_name.
+      expect(platform.openGraph).toMatchObject({ siteName: 'Afterclass', title: 'New game every week' });
+      expect(platform.title).toMatchObject({ default: 'Afterclass · New game every week' });
       expect(platform.twitter).toMatchObject({ card: 'summary_large_image' });
       const quad = siteMetadata('quad.afterclass.lol', null);
       expect(quad.metadataBase?.href).toBe('https://quad.afterclass.lol/');
-      expect(quad.openGraph).toMatchObject({ siteName: 'Afterclass', title: 'Quad · Afterclass' });
+      expect(quad.openGraph).toMatchObject({ siteName: 'Afterclass', title: 'Quad' });
       expect(JSON.stringify([platform, quad])).not.toContain('multi-tenant');
       // A forged Host header never becomes the base of a link in the page.
       expect(siteMetadata('evil.example', 'https').metadataBase).toBeUndefined();
@@ -130,5 +202,18 @@ describe('icons', () => {
     }
     const apple = await import('@/app/apple-icon');
     expect(await png(await apple.default(), `apple-icon-${name}`)).toEqual({ width: 180, height: 180, type: 'image/png' });
+    // The two addresses iOS and Messages try without being told, and the one every browser falls back to.
+    const touch = await import('@/app/apple-touch-icon.png/route');
+    const old = await import('@/app/apple-touch-icon-precomposed.png/route');
+    expect(await png(await touch.GET(), `apple-touch-icon-${name}`)).toEqual({ width: 180, height: 180, type: 'image/png' });
+    expect(await png(await old.GET(), `apple-touch-icon-precomposed-${name}`)).toEqual({ width: 180, height: 180, type: 'image/png' });
+    const favicon = await import('@/app/favicon.ico/route');
+    const res = await favicon.GET();
+    const ico = Buffer.from(await res.arrayBuffer());
+    expect(res.headers.get('content-type')).toBe('image/x-icon');
+    // An ICO header for one 32px image, then the PNG itself where the header says it starts.
+    expect([ico.readUInt16LE(0), ico.readUInt16LE(2), ico.readUInt16LE(4), ico[6], ico[7]]).toEqual([0, 1, 1, 32, 32]);
+    expect(ico.readUInt32LE(14)).toBe(ico.length - 22);
+    expect(ico.subarray(ico.readUInt32LE(18) + 1, ico.readUInt32LE(18) + 4).toString('ascii')).toBe('PNG');
   });
 });

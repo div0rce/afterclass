@@ -3,6 +3,8 @@
 // the layout audit (scripts/layout-audit.mjs) on each: nothing scrolls sideways, nothing a player reads
 // or presses is off the screen, no text runs out of its box, and no two pieces of text overlap. It also
 // checks that every picture a page asks for arrives as a picture.
+// Each page is also read the way Messages reads a pasted link (scripts/unfurl-audit.mjs): it has to
+// come back as a rich bubble, with a large picture that loads, an icon and a title of its own.
 // On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in the
 // top left corner, and signed in that key is pressed and has to leave the page.
 //
@@ -25,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { auditLayout } from './layout-audit.mjs';
+import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -386,6 +389,22 @@ try {
   await db.query(`UPDATE "Membership" m SET role = 'admin' FROM "User" u WHERE u.id = m."userId" AND u.email = $1 AND m."tenantId" = $2`, [`${me}@rutgers.edu`, TENANT]);
   const guest = await browser.newContext({ viewport: SIZES.phone });
   const urls = routes.flatMap((r) => (r.includes('[') ? PARTS[r].map((v) => r.replace(/\[[^\]]+\]/, v === 'me' ? me : v)) : [r])).filter((u) => !ONLY || ONLY.includes(u));
+
+  // ---- Every page as a link in a chat: a reader with no sign-in and no JavaScript gets a rich bubble ----
+  const cards = new Map();
+  let unfurled = 0;
+  for (const url of urls) {
+    const problems = await auditUnfurl(`${WEB}${url}`, cards);
+    unfurled += 1;
+    check(`${url} unfurls in Messages`, problems.length === 0, problems.join('\n       '));
+  }
+  if (!ONLY) {
+    for (const origin of [WEB, new URL((await guest.request.get(`${WEB}/canvas`)).url()).origin]) {
+      const problems = await auditIcons(origin);
+      check(`${origin} serves the icons a phone asks for on its own`, problems.length === 0, problems.join('\n       '));
+    }
+  }
+  console.log(`layout e2e: ${unfurled} links read as Messages reads them, ${cards.size} pictures fetched`);
 
   for (const [who, context] of [['signed out', guest], ['signed in', player]]) {
     const page = await context.newPage();

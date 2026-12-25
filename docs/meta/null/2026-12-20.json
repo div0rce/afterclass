@@ -1209,7 +1209,19 @@
           "opengraph-image.tsx",
           "twitter-image.tsx",
           "(platform)/schools/[slug]/opengraph-image.tsx",
-          "(platform)/schools/[slug]/twitter-image.tsx"
+          "(platform)/schools/[slug]/twitter-image.tsx",
+          "(platform)/u/[handle]/opengraph-image.tsx",
+          "(platform)/u/[handle]/twitter-image.tsx",
+          "(platform)/room/[handle]/opengraph-image.tsx",
+          "(platform)/room/[handle]/twitter-image.tsx",
+          "(platform)/guilds/[slug]/opengraph-image.tsx",
+          "(platform)/guilds/[slug]/twitter-image.tsx",
+          "(platform)/rps/opengraph-image.tsx",
+          "(platform)/rps/twitter-image.tsx",
+          "(platform)/drops/opengraph-image.tsx",
+          "(platform)/drops/twitter-image.tsx",
+          "(platform)/d/[code]/opengraph-image.tsx",
+          "(platform)/d/[code]/twitter-image.tsx"
         ]
       }
     },
