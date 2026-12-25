@@ -19,6 +19,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
+import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
 
@@ -289,9 +290,12 @@ try {
             const bytes = carried(mail, src);
             return bytes && kind(bytes) ? `src="data:${kind(bytes)};base64,${bytes.toString('base64')}"` : whole;
           });
-          await page.setContent(html, { waitUntil: 'load' });
-          await settle(page);
-          await shoot(page, `mail/${slug(mail.name)}@${deviceName}`, { path: `mail/${mail.name}`, state: 'mail', device: deviceName, status: 200, landed: '', errors: [], pictures }, missingPictures);
+          // On a phone, once more as Gmail's dark mode draws it, which turns every color over.
+          for (const [look, drawn] of deviceName === 'phone' ? [['', html], [', Gmail dark', gmailDark(html)]] : [['', html]]) {
+            await page.setContent(drawn, { waitUntil: 'load' });
+            await settle(page);
+            await shoot(page, `mail/${slug(`${mail.name}${look}`)}@${deviceName}`, { path: `mail/${mail.name}`, state: 'mail', device: deviceName, status: 200, landed: '', errors: [], pictures }, missingPictures);
+          }
           await context.close();
         }
       }
