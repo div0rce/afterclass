@@ -1,7 +1,7 @@
 # Afterclass: Streaks, Freezes, Dailies and the Comeback Bonus
 
-Why a player comes back tomorrow, built to ADR-0015: real counts, real deadlines, every rule on the
-screen beside the number it governs, nothing paid for with money. Tickets move only through the ledger
+Why a player comes back tomorrow, built to ADR-0015: real counts, real deadlines, every rule said
+before it can act on a player, nothing paid for with money. Tickets move only through the ledger
 (`ECONOMY.md`). Endpoints are in `API.md` §12.1.
 
 ## 1. The campus day
@@ -38,8 +38,11 @@ campus-day state (§6) instead of reading `game_days`. Both are written by the s
 | Spent | Automatically, on the next play after one or more missed days, one per missed day, if the player holds enough |
 | Not enough held | The streak restarts at 1 on that play and **no freeze is spent**: a freeze is used only when it saves the streak |
 
-The spending rule is printed under the freezes on the You card, never folded away, and in the shop
-beside the price. When freezes are spent or earned the player gets a notification saying how many and
+The You card carries no sentences: the count, the freezes as blocks of ice stacked beside it, and
+today's dailies. The spending rule is taught once in the streak tutorial, which opens by itself the
+first time and again from the card's "?" key (it arrives with the tutorials; until then the shop is
+where the rule is read), and it is printed in the shop beside the price, which the ice on the card opens. A freeze the next play will spend blinks on the card (and is filled, still, under
+reduced motion), and its label says how many will be used, so a freeze never goes unannounced. When freezes are spent or earned the player gets a notification saying how many and
 what is left (`streak.freeze`, `streak.earned`). A freeze protects a streak count and nothing else: it
 changes no rule of play, score or reward.
 
@@ -101,8 +104,9 @@ The streak row is account data, private to its player: never on a profile or a b
   notification, freeze purchases racing on one key and on three keys, a refused purchase charging
   nothing, a daily paid once under concurrent plays and a twice-reported play, expiry at campus
   midnight, and the comeback bonus paid once.
-- `apps/web/src/platform/streak.test.tsx`: the card, strip and freeze counter show the server's numbers,
-  the deadline and the rules.
+- `apps/web/src/platform/streak.test.tsx`: the card, strip and freeze counter show the server's numbers
+  and the deadline; the card prints no rule or explanation, marks a freeze about to be spent, and draws
+  the dailies as one bar cut where each pays.
 
 ## Document Control
 

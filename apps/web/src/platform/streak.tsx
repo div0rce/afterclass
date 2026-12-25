@@ -2,8 +2,8 @@
 
 // apps/web — the streak, its freezes and today's dailies (docs/RETENTION.md). Every number here is
 // the server's (GET /api/v1/streak): the count, the freezes held, each daily's progress and the
-// instant the campus day ends. The rules are printed beside them, so nothing happens to a streak
-// that this card did not say would happen (ADR-0015).
+// instant the campus day ends. The card shows them as things, without sentences; the rules are the
+// tutorial's, opened from the card (ADR-0015: nothing happens to a streak that was not said first).
 import './streak.css';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import Link from 'next/link';
@@ -53,11 +53,15 @@ function standing(s: platform.StreakResponse): string {
   return s.best > 0 ? `Your streak ended. Play today to start a new one.` : 'Play any game today to start a streak.';
 }
 
-function Freezes({ held, max }: { readonly held: number; readonly max: number }): ReactElement {
+/** Where a freeze stands: held, held and about to be spent on a missed day, or an empty place. */
+type Ice = 'held' | 'due' | 'empty';
+const iceOf = (i: number, held: number, due: number): Ice => (i >= held ? 'empty' : i < due ? 'due' : 'held');
+
+function Freezes({ held, max, due = 0 }: { readonly held: number; readonly max: number; readonly due?: number }): ReactElement {
   return (
     <span className="sk-freezes" aria-label={`${held} of ${max} freezes held`}>
       {Array.from({ length: max }, (_, i) => (
-        <span key={i} className={i < held ? 'sk-pip sk-pip--on' : 'sk-pip'} aria-hidden="true">
+        <span key={i} className="sk-pip" data-ice={iceOf(i, held, due)} aria-hidden="true">
           <Sprite name="snow" size={16} />
         </span>
       ))}
@@ -65,78 +69,114 @@ function Freezes({ held, max }: { readonly held: number; readonly max: number })
   );
 }
 
-function Dailies({ s }: { readonly s: platform.StreakResponse }): ReactElement {
+/**
+ * The freezes as part of the count: blocks of ice stacked beside it, together as tall as the flame. The whole stack is one key to the shop's
+ * freeze counter. A freeze the next play will spend is marked, since it goes without asking.
+ */
+function Ice({ s }: { readonly s: platform.StreakResponse }): ReactElement {
+  const due = s.playedToday ? 0 : s.freezesNeeded;
+  const said = `${s.freezes} of ${s.maxFreezes} freezes held${due > 0 ? `, ${due} used on your next play` : ''}. ${s.freezes < s.maxFreezes ? 'Get a freeze' : 'Open the shop'}`;
   return (
-    <ul className="sk-dailies">
-      {s.dailies.map((d) => (
-        <li key={d.id} className={d.done ? 'sk-daily sk-daily--done' : 'sk-daily'}>
-          <span className="sk-daily-check" aria-hidden="true">
-            {d.done ? <Sprite name="check" size={16} /> : null}
-          </span>
-          <span className="sk-daily-text">
-            <span>{d.label}</span>
-            <span className="sk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.progress} of ${d.goal}`}>
-              <span style={{ width: `${(100 * d.progress) / d.goal}%` }} />
-            </span>
-            <span className="ac-dim ac-small">
-              {d.done ? 'Paid' : `${d.progress} of ${d.goal}`}
-            </span>
-          </span>
-          <Tickets amount={d.tickets} sign />
-        </li>
+    <Link className="sk-ice" href="/shop#freezes" aria-label={said}>
+      {Array.from({ length: s.maxFreezes }, (_, i) => (
+        <span key={i} className="sk-block" data-ice={iceOf(i, s.freezes, due)} aria-hidden="true">
+          <Sprite name="snow" size={20} />
+        </span>
       ))}
-    </ul>
+    </Link>
   );
 }
 
-/** The whole card, for the You page: count, freezes, today's dailies with their deadline, and the rules. */
+/**
+ * Today's dailies as one bar cut where each one pays: the same score fills them left to right, and the
+ * prize stands under its cut.
+ */
+function Dailies({ s }: { readonly s: platform.StreakResponse }): ReactElement | null {
+  const stops = [...s.dailies].sort((a, b) => a.goal - b.goal);
+  if (stops.length === 0) return null;
+  const score = Math.max(...stops.map((d) => d.progress));
+  return (
+    <ol className="sk-stops">
+      {stops.map((d, i) => {
+        const from = stops[i - 1]?.goal ?? 0;
+        const span = Math.max(1, d.goal - from);
+        const fill = Math.min(1, Math.max(0, (score - from) / span));
+        return (
+          <li key={d.id} className="sk-stop" data-done={d.done ? 'true' : 'false'}>
+            <span className="sk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.label}: ${d.progress} of ${d.goal}`}>
+              <span style={{ width: `${100 * fill}%` }} />
+            </span>
+            <span className="sk-prize">
+              <span className="sk-goal" aria-hidden="true">
+                {Math.min(d.progress, d.goal).toLocaleString('en-US')}/{d.goal.toLocaleString('en-US')}
+              </span>
+              {d.done ? <Sprite name="check" size={16} /> : null}
+              <Tickets amount={d.tickets} sign />
+              {d.done ? <span className="ac-sr"> paid</span> : null}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The flame the count stands beside: full once there is a streak, an outline until then. */
+function BigFlame({ on }: { readonly on: boolean }): ReactElement {
+  return (
+    <svg className="sk-fire" viewBox="0 0 11 13" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+      <path d={runs(on ? FLAME : FLAME_EDGE, (ch) => ch === '#')} fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * The whole card, for the You page: the count with its freezes, and today's dailies with their
+ * deadline. It is numbers and things, no sentences: how a streak and a freeze work is taught once, in
+ * the tutorial, and stays one tap away on its "?" key (docs/RETENTION.md §3).
+ */
 export function StreakCard(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
   if (!s) return null;
   return (
-    <section className="ac-card sk-card" aria-labelledby="sk-title">
+    <section className="ac-card sk-card" data-today={s.playedToday ? 'done' : 'open'} aria-labelledby="sk-title">
       <SurfaceView id="card.streak" />
       <div className="sk-head">
-        <span className={s.current > 0 ? 'sk-flame sk-flame--lit' : 'sk-flame'} aria-hidden="true">
-          <Sprite name="flame" size={40} />
+        <span className={s.current > 0 ? 'sk-flame sk-flame--lit' : 'sk-flame'}>
+          <BigFlame on={s.current > 0} />
+          {s.playedToday ? (
+            <span className="sk-today-done" aria-hidden="true">
+              <Sprite name="check" size={16} />
+            </span>
+          ) : null}
         </span>
-        <div>
-          <h2 id="sk-title" className="sk-count">
-            {s.current} {s.current === 1 ? 'day' : 'days'}
-          </h2>
-          <p className="ac-dim ac-small">Streak · best {s.best}</p>
-        </div>
-        <div className="sk-held">
-          <Freezes held={s.freezes} max={s.maxFreezes} />
-          <Link className="ac-dim ac-small" href="/shop#freezes">
-            {s.freezes < s.maxFreezes ? 'Get a freeze' : 'Freezes full'}
-          </Link>
-        </div>
+        {/* The sentence is for a screen reader; the eye gets the number, the check and the ice. */}
+        <h2 id="sk-title" className="sk-count" aria-label={`${s.current} day streak. ${standing(s)}`}>
+          <span className="sk-n">{s.current.toLocaleString('en-US')}</span>
+          <span className="sk-unit">{s.current === 1 ? 'day' : 'days'}</span>
+        </h2>
+        <span className="sk-best">
+          <Sprite name="trophy" size={16} />
+          <span className="ac-sr">Best streak </span>
+          {s.best.toLocaleString('en-US')}
+        </span>
+        <Ice s={s} />
+        {/* How id="streak" goes here: the "?" key that opens the streak tutorial (howto.tsx). */}
       </div>
-      <p className="sk-standing">{standing(s)}</p>
-      {/* The freeze rule stands beside the freezes, never folded away: they are spent without asking. */}
-      <p className="ac-dim ac-small">{s.freezeRule}</p>
       {s.comebackDue ? (
         <Notice tone="good">
           Welcome back. Your first play today pays <Tickets amount={s.comebackTickets} />.
         </Notice>
       ) : null}
       <div className="sk-today">
-        <h3>Today&apos;s dailies</h3>
-        <span className="ac-dim ac-small">
-          Ends in <UntilMidnight endsAt={s.endsAt} onEnd={streak.reload} />
+        <Dailies s={s} />
+        <span className="sk-left">
+          <Sprite name="clock" size={16} />
+          <span className="ac-sr">Today ends in </span>
+          <UntilMidnight endsAt={s.endsAt} onEnd={streak.reload} seconds={false} />
         </span>
       </div>
-      <Dailies s={s} />
-      <details className="sk-rules">
-        <summary>All the rules</summary>
-        <ul>
-          {s.rules.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
-      </details>
     </section>
   );
 }
