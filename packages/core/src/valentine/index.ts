@@ -453,8 +453,8 @@ export function bothLines(alike: readonly string[], answers: Answers): readonly 
 export type Standing = 'visitor' | 'age' | 'minor' | 'player';
 
 export type MatchView =
-  /** Paired: who they are, the one way to reach them that they chose, and what the two share. */
-  | { readonly state: 'matched'; readonly handle: string; readonly contact: Contact; readonly shared: number; readonly agreed: number; readonly both: readonly BothLine[] }
+  /** Paired: who they are (handle and character), the one way to reach them that they chose, and what the two share. */
+  | { readonly state: 'matched'; readonly handle: string; readonly look: string; readonly contact: Contact; readonly shared: number; readonly agreed: number; readonly both: readonly BothLine[] }
   /** Paired, and the other player has since left, blocked or been blocked, or is gone. Nothing of theirs is shown. */
   | { readonly state: 'gone' }
   /** In the pool, and no pair was made. The reason is the engine's. */

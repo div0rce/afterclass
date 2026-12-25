@@ -8,7 +8,7 @@
 //
 // Nothing here is read by any other repository: no feed, board, profile or report query touches
 // these tables.
-import type { valentine as rules } from '@quad/core';
+import { character, type valentine as rules } from '@quad/core';
 import type { Conn, Db } from './shared.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -72,10 +72,11 @@ export interface ValentineRepository {
   run(tenantId: string, season: number): Promise<ValentineRunRow | null>;
   result(userId: string, season: number): Promise<ValentineResultRow | null>;
   /**
-   * What a matched player is shown of their match: the handle and the one contact they chose. Null
+   * What a matched player is shown of their match: the handle, the character and the one contact they
+   * chose. Null
    * when the match has left, is no longer an account in good standing, or either blocked the other.
    */
-  reach(viewerId: string, partnerId: string, season: number): Promise<{ handle: string; contact: rules.Contact } | null>;
+  reach(viewerId: string, partnerId: string, season: number): Promise<{ handle: string; look: string; contact: rules.Contact } | null>;
   /**
    * Pair a campus's season, once. `pair` is handed every joined player who may be paired (a real
    * account in good standing at the campus that said it is 18 or over) with their answers, and who
@@ -193,16 +194,17 @@ export function valentine(db: Db): ValentineRepository {
     return row ? { ...row, reason: row.reason as rules.Unmatched | null } : null;
   }
 
-  async function reach(viewerId: string, partnerId: string, season: number): Promise<{ handle: string; contact: rules.Contact } | null> {
+  async function reach(viewerId: string, partnerId: string, season: number): Promise<{ handle: string; look: string; contact: rules.Contact } | null> {
     const [theirs, blocks] = await Promise.all([
       db.valentineEntry.findFirst({
         where: { userId: partnerId, season, user: { status: 'active', adultAttestedAt: { not: null }, minorSaidAt: null } },
-        select: { contactKind: true, contactValue: true, user: { select: { publicHandle: true } } },
+        select: { contactKind: true, contactValue: true, user: { select: { publicHandle: true, look: true } } },
       }),
       db.block.count({ where: { OR: [{ blockerUserId: viewerId, blockedUserId: partnerId }, { blockerUserId: partnerId, blockedUserId: viewerId }] } }),
     ]);
     if (!theirs || !theirs.user.publicHandle || blocks > 0) return null;
-    return { handle: theirs.user.publicHandle, contact: { kind: theirs.contactKind as rules.ContactKind, value: theirs.contactValue } };
+    const look = character.isLook(theirs.user.look) ? theirs.user.look : character.starter(partnerId);
+    return { handle: theirs.user.publicHandle, look, contact: { kind: theirs.contactKind as rules.ContactKind, value: theirs.contactValue } };
   }
 
   async function pair(input: {

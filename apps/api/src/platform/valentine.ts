@@ -9,7 +9,7 @@
 //     it (`join`), said who they are and who they are into, and chose the one contact a match gets.
 //   - A pair is two players who each fit who the other is into, never two who blocked each other,
 //     and never below the engine's floor. Whoever is left is told why (@quad/core `Unmatched`).
-//   - A match is shown the other's handle and chosen contact only while that player is still in:
+//   - A match is shown the other's handle, character and chosen contact only while that player is still in:
 //     leaving, a block either way or a closed account turns it into `gone` on the next read.
 //   - Nothing here is public. No play is recorded, no feed card is made, nothing is granted or sold,
 //     and no other module reads what a player answered or who they are into.
@@ -76,7 +76,7 @@ export function createValentine(platform: Platform) {
     // Read now, not copied at the pairing: what a match can see follows what the other player still allows.
     const them = result.partnerUserId ? await repo.valentine.reach(userId, result.partnerUserId, season) : null;
     if (!them) return { state: 'gone' };
-    return { state: 'matched', handle: them.handle, contact: them.contact, shared: result.shared, agreed: result.agreed, both: rules.bothLines(result.alike, answers) };
+    return { state: 'matched', handle: them.handle, look: them.look, contact: them.contact, shared: result.shared, agreed: result.agreed, both: rules.bothLines(result.alike, answers) };
   }
 
   /** The room as one reader is sent it; null when Valentine is not on there. */

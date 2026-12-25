@@ -172,8 +172,9 @@ export async function walkValentine(t) {
     // The page moves on by itself: nobody reloads it. The pairing pass runs once a minute.
     await ana.page.locator('.vl-line', { hasText: `@${ben.handle}` }).waitFor({ timeout: 120_000 });
     const match = (await json(ana.context, '/api/v1/valentine')).match;
-    check('valentine: the match is the player who answered alike, and exactly what they chose to share', JSON.stringify(Object.keys(match).sort()) === '["agreed","both","contact","handle","shared","state"]' && match.handle === ben.handle && match.contact.value === '+17325550100' && match.agreed === 14 && match.both.length === 3, JSON.stringify(match));
+    check('valentine: the match is the player who answered alike, and exactly what they chose to share', JSON.stringify(Object.keys(match).sort()) === '["agreed","both","contact","handle","look","shared","state"]' && match.handle === ben.handle && match.contact.value === '+17325550100' && match.agreed === 14 && match.both.length === 3, JSON.stringify(match));
     check('valentine: the contact opens in the app it is for', (await ana.page.locator('a.vl-key').getAttribute('href')) === 'sms:+17325550100' && (await ana.page.locator('.vl-heart [data-half="matched"]').count()) === 1);
+    check('valentine: the two of them stand in front of the whole heart', (await ana.page.locator('.vl-pair svg').count()) === 2 && match.look === (await json(ben.context, '/api/v1/account')).card.look);
     await look(ana.page, 'match');
     await go(ben.page, `${WEB}/valentine`);
     await says(ben.page, `@${ana.handle}`);

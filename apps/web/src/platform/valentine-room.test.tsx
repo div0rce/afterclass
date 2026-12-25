@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { valentine } from '@quad/core';
+import { character, valentine } from '@quad/core';
+import { Whole } from './character';
 import { ValentineHeart } from './valentine-art';
 import { JOIN_STEPS, JoinStep, NO_MATCH, ValentinePlay, ValentineScreen, cardsLeft, dateLabel, dayLabel, draftOf, entryOf, momentLabel, nextRound, reach, refreshIn, stepDone, type JoinDraft, type RoomProps } from './valentine-room';
 
@@ -454,6 +455,7 @@ describe("Valentine's room: the fourteenth", () => {
   const matched: valentine.MatchView = {
     state: 'matched',
     handle: 'moth',
+    look: character.STARTERS[4]!,
     contact: { kind: 'instagram', value: 'moth.light' },
     shared: 14,
     agreed: 11,
@@ -475,9 +477,21 @@ describe("Valentine's room: the fourteenth", () => {
     // A card with no prompt of its own is just the pick.
     expect(html).toContain('<li><span>Beach</span></li>');
     // The other player is looking at the same thing, and is told so: their handle, their contact, the same picks.
-    expect(html).toContain('They see your handle, the contact you chose and these same picks.');
+    expect(html).toContain('They see your handle and character, the contact you chose and these same picks.');
     // Report, block and leave are always there.
     expect(keys(html)).toEqual(['Instagram: @moth.light', 'Report', 'Block', 'Leave']);
+  });
+
+  it('stands the two of them in front of the heart, the player first, both glad, and nobody when there is no match', () => {
+    const mine = character.STARTERS[1]!;
+    const glad = (look: string): string => renderToStaticMarkup(<Whole look={look} over={{ eyes: 5, mouth: 4 }} />);
+    const pair = (html: string): string | undefined => /<div class="vl-pair">(.*?)<\/div>/s.exec(html)?.[1];
+    expect(pair(draw(open({ phase: 'revealed', ...inPool, match: matched }), { look: mine }))).toBe(glad(mine) + glad(matched.look));
+    // Until there is a match, and when there is none, no second person is drawn or hinted at.
+    for (const match of [undefined, { state: 'gone' }, { state: 'none', reason: 'nobody' }, { state: 'out' }] as const) {
+      expect(pair(draw(open({ phase: 'revealed', ...inPool, ...(match ? { match } : {}) }), { look: mine }))).toBeUndefined();
+    }
+    for (const phase of ['open', 'matching'] as const) expect(pair(draw(open({ phase, ...inPool }), { look: mine }))).toBeUndefined();
   });
 
   it('hands over nothing about the match that the server did not send: no gender, no orientation, no score', () => {
@@ -492,7 +506,7 @@ describe("Valentine's room: the fourteenth", () => {
     const html = draw(open({ phase: 'revealed', ...inPool, match: { ...matched, contact: { kind: 'phone', value: '+17325550100' }, both: [] } }));
     expect(html).toContain('<a class="vl-key" href="sms:+17325550100">Text: (732) 555-0100</a>');
     expect(html).not.toContain('vl-both');
-    expect(html).toContain('They see your handle and the contact you chose.');
+    expect(html).toContain('They see your handle and character, and the contact you chose.');
     expect(html).not.toContain('same picks');
   });
 

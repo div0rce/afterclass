@@ -40,10 +40,44 @@
   justify-items: center;
 }
 
+.vl-art > * {
+  grid-area: 1 / 1;
+}
+
+.vl-art > .vl-pair {
+  align-self: end;
+}
+
 .vl-heart {
   display: block;
   width: min(100%, 420px);
   height: auto;
+}
+
+/* A match: both players on the counter in front of the heart, one to a half. Whole cells only, so the
+   pixels stay square: two to a cell on a phone, three where there is room. */
+.vl-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: -16px;
+}
+
+.vl-pair > svg {
+  display: block;
+  width: 80px;
+  height: 108px;
+}
+
+@media (min-width: 600px) {
+  .vl-pair {
+    gap: 40px;
+  }
+
+  .vl-pair > svg {
+    width: 120px;
+    height: 162px;
+  }
 }
 
 /* The counter everything stands on. */

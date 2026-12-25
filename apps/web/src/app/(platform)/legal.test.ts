@@ -49,7 +49,7 @@ describe('the privacy policy on Valentine (ADR-0036)', () => {
     expect(row[2]).toMatch(/Who you are into is shown to nobody/);
     // What a match does see is all there, and the number is the code's own.
     expect(valentine.BOTH_MAX).toBe(3);
-    expect(row[2]).toMatch(/your username, the contact you chose, how many cards you answered the same and up to three picks you both made/);
+    expect(row[2]).toMatch(/your username and character, the contact you chose, how many cards you answered the same and up to three picks you both made/);
     expect(valentine.SPLIT_MIN).toBe(10);
     expect(row[2]).toMatch(/once ten players have answered it/);
   });

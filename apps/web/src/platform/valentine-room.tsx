@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { valentine } from '@quad/core';
 import { api } from './api';
+import { Whole, type Over } from './character';
 import { usePlayer } from './player';
 import { useConfirm, useReport } from './social';
 import { SignInLink } from './ui';
@@ -156,13 +157,23 @@ export interface Handlers {
 
 const IDLE: Handlers = { go: () => undefined, pick: () => undefined, next: () => undefined, join: () => undefined, leave: () => undefined, age: () => undefined, block: () => undefined, reload: () => undefined };
 
-/** The stage every state stands on: the name, the heart, and the ink counter with the one line. */
-function Stage({ done, begun, other, line, small, children, busy = false }: { readonly done?: readonly number[]; readonly begun?: readonly number[]; readonly other?: OtherHalf; readonly line: ReactNode; readonly small?: ReactNode; readonly children?: ReactNode; readonly busy?: boolean }): ReactElement {
+/** How a matched pair looks at it: happy, whatever face their player usually wears. */
+const GLAD: Over = { eyes: 5, mouth: 4 };
+
+/** The stage every state stands on: the name, the heart (with the pair in front of it once there is one), and the ink counter with the one line. */
+function Stage({ done, begun, other, pair, line, small, children, busy = false }: { readonly done?: readonly number[]; readonly begun?: readonly number[]; readonly other?: OtherHalf; readonly pair?: readonly string[]; readonly line: ReactNode; readonly small?: ReactNode; readonly children?: ReactNode; readonly busy?: boolean }): ReactElement {
   return (
     <section className="vl-stage" aria-busy={busy}>
       <h1 className="vl-name">Valentine</h1>
       <div className="vl-art">
         <ValentineHeart {...(done ? { done } : {})} {...(begun ? { begun } : {})} {...(other ? { other } : {})} />
+        {pair ? (
+          <div className="vl-pair">
+            {pair.map((look, i) => (
+              <Whole key={i} look={look} over={GLAD} />
+            ))}
+          </div>
+        ) : null}
       </div>
       <div className="vl-front">
         <p className="vl-line" role="status">
@@ -329,11 +340,13 @@ export interface RoomProps {
   readonly busy?: boolean;
   /** Something the server refused, said in its own words. */
   readonly note?: string;
+  /** The reader's own character, to stand beside their match's. */
+  readonly look?: string | undefined;
   readonly on?: Handlers;
 }
 
 /** The room as drawn from what the server said and where the player is in it. It holds no state of the game. */
-export function ValentineScreen({ tagline, state, view, error = '', screen = { at: 'home' }, held = null, busy = false, note = '', on = IDLE }: RoomProps): ReactElement {
+export function ValentineScreen({ tagline, state, view, error = '', screen = { at: 'home' }, held = null, busy = false, note = '', look, on = IDLE }: RoomProps): ReactElement {
   const confirm = useConfirm();
   const reporting = useReport();
   const home = (): void => on.go({ at: 'home' });
@@ -522,7 +535,7 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
       });
     return (
       <>
-        <Stage done={done} begun={begun} other="matched" line={`@${match.handle}`} small={note || `${match.agreed} of ${match.shared} the same.`}>
+        <Stage done={done} begun={begun} other="matched" {...(look ? { pair: [look, match.look] } : {})} line={`@${match.handle}`} small={note || `${match.agreed} of ${match.shared} the same.`}>
           <div className="vl-keys">
             <a className="vl-key" href={theirs.href} {...(match.contact.kind === 'phone' ? {} : { target: '_blank', rel: 'noopener noreferrer nofollow' })}>
               {theirs.where}: {theirs.label}
@@ -538,7 +551,7 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
               ))}
             </ul>
           ) : null}
-          <p className="vl-small">{match.both.length > 0 ? 'They see your handle, the contact you chose and these same picks.' : 'They see your handle and the contact you chose.'}</p>
+          <p className="vl-small">{match.both.length > 0 ? 'They see your handle and character, the contact you chose and these same picks.' : 'They see your handle and character, and the contact you chose.'}</p>
           <div className="vl-keys">
             <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => reporting.report('player', match.handle, `@${match.handle}`)}>
               Report
@@ -684,5 +697,5 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
     block: (handle) => void send('PUT', `/api/v1/blocks/${encodeURIComponent(handle)}`).then(reload),
   };
 
-  return <ValentineScreen tagline={tagline} state={state} view={view} error={error} screen={screen} held={held} busy={busy} note={note} on={on} />;
+  return <ValentineScreen tagline={tagline} state={state} view={view} error={error} screen={screen} held={held} busy={busy} note={note} look={player?.card.look} on={on} />;
 }

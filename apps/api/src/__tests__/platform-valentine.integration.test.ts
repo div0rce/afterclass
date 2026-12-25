@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { valentine as rules } from '@quad/core';
+import { character, valentine as rules } from '@quad/core';
 import { TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'valentine-')), 'games.json');
@@ -354,6 +354,7 @@ describe('the pairing', () => {
     await survey(dev, () => 0);
     await join(ana, entry('woman', ['man'], { contact: { kind: 'instagram', value: '@Ana.Gram' } }));
     await join(ben, entry('man', ['woman'], { contact: { kind: 'phone', value: '732-555-0100' } }));
+    expect((await call(world, ben, 'PUT', '/api/v1/account/character', { look: character.STARTERS[4] })).status).toBe(200);
     await join(cat, entry('woman', ['man']));
     await join(dev, entry('man', ['man']));
 
@@ -373,7 +374,10 @@ describe('the pairing', () => {
     expect(hers).toMatchObject({ state: 'matched', handle: 'ben', contact: { kind: 'phone', value: '+17325550100' }, shared: 14, agreed: 14 });
     expect(his).toMatchObject({ state: 'matched', handle: 'ana', contact: { kind: 'instagram', value: 'ana.gram' }, shared: 14, agreed: 14 });
     // What a match is shown is exactly this, and every shared pick is one both of them stored.
-    expect(Object.keys(hers ?? {}).sort()).toEqual(['agreed', 'both', 'contact', 'handle', 'shared', 'state']);
+    expect(Object.keys(hers ?? {}).sort()).toEqual(['agreed', 'both', 'contact', 'handle', 'look', 'shared', 'state']);
+    // The character each is seen as everywhere: the one a player made, or the one they were given.
+    expect(hers).toMatchObject({ look: character.STARTERS[4] });
+    expect(his).toMatchObject({ look: character.starter(ana.userId) });
     const both = hers?.state === 'matched' ? hers.both : [];
     expect(both).toHaveLength(rules.BOTH_MAX);
     for (const line of both) {

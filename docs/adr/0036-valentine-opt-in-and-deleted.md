@@ -10,7 +10,7 @@ The owner asked for a Valentine's matcher: daily themed games that ask what a lo
 
 1. **Playing and joining are two things.** A card answered is stored so it can count later, and enters nobody. A player joins on screens of their own, which ask who they are, who they are into and what their match may have, in those words. The server refuses an entry that does not carry the player's word that they were shown where the contact goes.
 2. **Nothing about attraction is inferred.** It is asked, or it is not known.
-3. **A match sees four things**: the username, the one contact the other player chose, how many cards both answered alike, and up to three picks both made. The room says so before joining. The contact is read fresh each time, so a block, a suspension or leaving takes it away at once.
+3. **A match sees four things**: the username with the character it always comes with, the one contact the other player chose, how many cards both answered alike, and up to three picks both made. The room says so before joining. The contact is read fresh each time, so a block, a suspension or leaving takes it away at once.
 4. **18 and over**, checked on the server at every step and once more when pairing.
 5. **It is used for the match and nothing else.** No feed card, no push, no profile line, no board, no offer, no experiment, and no play recorded: the feed and the streak read plays, and a play would say who is in it.
 6. **No match is a real answer.** The engine has a floor and the room gives the engine's own reason. Nobody is given a match that was not made (ADR-0015, rule 1).
