@@ -120,6 +120,11 @@ model User {
   deletedAt             DateTime?
   // The Afterclass+ Checkout Session opened last, so deleting the account can close it unpaid.
   plusCheckoutIds       String[]  @default([])
+  // The look of the profile page an Afterclass+ subscriber picked (docs/PROFILES.md §5b): the name of
+  // a color and of a card cut from the lists in @quad/core. Null: the plain look. Kept when the
+  // subscription ends; the page shows them only while it is paid up.
+  profileColor          String?   @map("profile_color")
+  profileCard           String?   @map("profile_card")
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]

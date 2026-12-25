@@ -17,6 +17,7 @@ launch). Each paid month brings:
 | Tickets | 500 per paid billing period, through the ledger (kind `plus.grant`) | `rewards.plus.tickets` |
 | The Plus frame | granted with the first paid period; kept after the subscription ends | `rewards.plus.itemId` (`frm_plus`) |
 | A Plus badge on the profile | `PlayerProfile.plus` while `isPlus` is true | `apps/api/src/platform/profile.ts` |
+| A look for the profile: one of eleven colors, one of three card cuts | `PlayerProfile.look` while `isPlus` is true; the choice is kept, unshown, after the subscription ends (`PROFILES.md` §5b) | `packages/core/src/platform/profile-look.ts` |
 | No ads | `seesAds(isPlus)` in `@quad/core`; there are no ads yet, and every future ad surface calls it first | `packages/core/src/platform/plus.ts` |
 
 Nothing here changes a rule of play (ADR-0013 §2 item 7): game code never reads `isPlus`. Tickets from
