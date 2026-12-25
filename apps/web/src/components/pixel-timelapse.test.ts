@@ -35,9 +35,12 @@ it('settles a half-painted opening to the finished board', () => {
 });
 
 it('holds one finished board still for a player who asked for less motion, and paints a new one for everyone else', () => {
+  // Compared as bytes: a hundred thousand pixels one by one take seconds on a busy machine.
+  const bytes = (mural: ReturnType<typeof opened>) => Buffer.from(Uint32Array.from(mural.pixels).buffer);
   const still = opened(true, 14_000);
-  expect(still.pixels).toEqual(opened(true).pixels);
+  const shown = bytes(still);
+  expect(bytes(opened(true)).equals(shown)).toBe(true);
   still.settle();
-  expect(still.pixels).toEqual(opened(true).pixels);
-  expect(opened(false, 2000).pixels).not.toEqual(opened(false, 2000).pixels);
+  expect(bytes(still).equals(shown)).toBe(true);
+  expect(bytes(opened(false, 2000)).equals(bytes(opened(false, 2000)))).toBe(false);
 });
