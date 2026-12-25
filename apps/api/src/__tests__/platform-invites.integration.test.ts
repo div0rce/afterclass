@@ -1,7 +1,7 @@
 // Invitations: who gets credit for bringing a player in, when it counts, and that it counts once.
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { platform } from '@quad/core';
+import { character, type platform } from '@quad/core';
 import { INVITES_PER_DAY } from '@quad/db';
 import { CATALOG } from '../platform/catalog.js';
 import { identityKey } from '../platform/invites.js';
@@ -374,7 +374,7 @@ describe('GET /api/v1/invites', () => {
     const friends = Object.fromEntries(seen.body.friends.map((f) => [f.card.handle, f]));
     expect(Object.keys(friends).sort()).toEqual(['ben', 'cat', 'dan']);
     expect(friends['ben']).toMatchObject({ lifetime: 'played', season: 'played' });
-    expect(friends['cat']).toEqual({ card: { handle: 'cat' }, since: new Date(world.clock.now).toISOString().slice(0, 10), lifetime: 'waiting' });
+    expect(friends['cat']).toEqual({ card: { handle: 'cat', look: character.starter(cat.userId) }, since: new Date(world.clock.now).toISOString().slice(0, 10), lifetime: 'waiting' });
     expect(friends['dan']).toMatchObject({ season: 'waiting' });
     expect(friends['dan']?.lifetime).toBeUndefined();
     for (const secret of ['@', 'rutgers.edu', 'email', 'identity', 'phone', ben.email, cat.email, ben.userId]) expect(seen.raw).not.toContain(secret);
