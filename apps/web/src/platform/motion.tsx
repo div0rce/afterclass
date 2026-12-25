@@ -156,6 +156,19 @@ function useCampus(): tenant.TenantConfig | undefined {
   return campus?.transit ? campus : undefined;
 }
 
+/** Keep the address the player stands on as the way back out of the room, when it is one to go back to. */
+function keepBack(path: string): boolean {
+  const back = safeBack(path);
+  if (back === null) return false;
+  try {
+    window.sessionStorage.setItem(BACK_KEY, back);
+  } catch {
+    // A browser that keeps nothing still has the way back for as long as the page is open.
+  }
+  set({ back });
+  return true;
+}
+
 export function Motion(): ReactElement | null {
   const pathname = usePathname();
   const { ride, opening } = useSyncExternalStore(subscribe, read, readServer);
@@ -177,6 +190,8 @@ export function Motion(): ReactElement | null {
       if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
       const from = roomOfPath(window.location.pathname);
       const to = roomOfPath(url.pathname);
+      // A filter changes the address without changing the page, so the way back is read as the player goes.
+      if (to === 'room') keepBack(`${window.location.pathname}${window.location.search}`);
       // A screen that never arrives does not leave its tab lit for good.
       window.setTimeout(() => {
         if (state.going === to && window.location.pathname !== url.pathname) set({ going: null });
@@ -201,14 +216,8 @@ export function Motion(): ReactElement | null {
     was.current = pathname;
     const here = roomOfPath(pathname);
     if (here !== null && TABS.includes(here) && here !== 'room') stood.current = here;
-    const back = safeBack(`${pathname}${window.location.search}`);
-    if (back !== null) {
-      try {
-        window.sessionStorage.setItem(BACK_KEY, back);
-      } catch {
-        // A browser that keeps nothing still has the way back for as long as the page is open.
-      }
-      set({ back, going: null });
+    if (keepBack(`${pathname}${window.location.search}`)) {
+      set({ going: null });
     } else {
       let kept: string | null = null;
       try {
@@ -245,7 +254,7 @@ export function Motion(): ReactElement | null {
   if (!ride) return null;
   const look = { '--mo-in': `${RIDE_IN_MS}ms`, '--mo-out': `${RIDE_OUT_MS}ms`, '--mo-line': ride.line } as CSSProperties;
   return (
-    <div className="mo-ride" data-side={ride.side} data-phase={ride.phase} style={look} aria-hidden="true">
+    <div className="mo-ride" data-layout="free" data-side={ride.side} data-phase={ride.phase} style={look} aria-hidden="true">
       <div className="mo-night">
         <span className="mo-road" />
         <Bus sign={ride.sign} />

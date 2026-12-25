@@ -5,8 +5,9 @@ import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
 import { type feed, platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
-import { AppSettings } from '@/platform/app';
+import { AppSettings, RemindSetting } from '@/platform/app';
 import { usePlayer, type Player } from '@/platform/player';
+import { StartOver } from '@/platform/start-over';
 import { Texts } from '@/platform/texts';
 import { Gate, Notice, Room, Section } from '@/platform/ui';
 
@@ -422,6 +423,7 @@ export default function SettingsPage(): ReactElement {
         {player ? (
           <div className="ac-cols ac-cols--even">
             <div className="ac-stack">
+              <StartOver player={player} />
               <Profile player={player} />
               <About player={player} />
               <Privacy player={player} />
@@ -430,6 +432,7 @@ export default function SettingsPage(): ReactElement {
             <div className="ac-stack">
               <Messages player={player} />
               <AppSettings />
+              <RemindSetting />
               <Texts />
               <Sessions />
               <Leave player={player} />

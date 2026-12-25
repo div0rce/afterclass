@@ -12,6 +12,8 @@
 #   testsite.sh up                       migrate, seed an empty database, start everything but the tunnel
 #   testsite.sh status                   what is running, on which commit, and production's health
 #   testsite.sh staff <username>         make one test account an admin (test database only)
+#   testsite.sh demo [--friend <username>] [prompts.json ...]
+#                                        made-up players and something on in every room (test database only)
 #   testsite.sh tunnel-login             prints the link to approve in a browser, on any device
 #   testsite.sh tunnel-create            a tunnel and DNS names of its own; then forgets the approval
 #   testsite.sh access <team> <aud tag>  the sign-in wall the tunnel must see before it passes a request
@@ -31,6 +33,8 @@ DB=afterclass_test DBUSER=actest CAMPUS=rutgers CAMPUS_ID=ten_rutgers TUNNEL=aft
 # or the one address the site may write to could never sign in.
 CAMPUS_DOMAINS=" rutgers.edu scarletmail.rutgers.edu "
 API_PORT=3031 WEB_PORT=3032 EDGE_PORT=8098 PG_PORT=5442 REDIS_PORT=6392
+# The second API that `demo` runs for a minute; nothing outside this machine reaches it.
+DEMO_PORT=3033
 SERVICES="actest-postgres actest-redis actest-api actest-web actest-edge"
 # Production's ports, staging's, and the defaults of Postgres and Redis: the test site never takes one.
 RESERVED=" 3000 3001 3002 3011 3012 3021 5432 6379 6391 8088 8090 8192 "
@@ -45,7 +49,7 @@ B="$Q/env/bin"
 fail() { echo "testsite: $*" >&2; exit 1; }
 say() { echo "testsite: $*"; }
 
-for p in $API_PORT $WEB_PORT $EDGE_PORT $PG_PORT $REDIS_PORT; do
+for p in $API_PORT $WEB_PORT $EDGE_PORT $PG_PORT $REDIS_PORT $DEMO_PORT; do
   case "$RESERVED" in *" $p "*) fail "port $p is production's";; esac
 done
 
@@ -257,6 +261,7 @@ AFTERCLASS_HASH_SECRET=$(openssl rand -hex 32)
 AFTERCLASS_WEEK1_AT=
 AFTERCLASS_GAMES_FILE=$T/games.json
 AFTERCLASS_MAIL_ONLY_TO=$owner
+AFTERCLASS_TEST_SITE=1
 EMAIL_PROVIDER=resend
 RESEND_API_KEY='$(setting "$Q/quad.env" RESEND_API_KEY)'
 EMAIL_FROM='$(setting "$Q/quad.env" EMAIL_FROM)'
@@ -329,7 +334,7 @@ build() {
   # machine, also before the site has ever been started.
   mkdir -p "$T/run"; rm -f "$T/run/stepped-aside"
   systemctl --user start actest-watch.timer 2> /dev/null || true
-  setsid --wait bash "$0" _build 9>&- || fail "the build did not finish$([ ! -f "$T/run/stepped-aside" ] || echo ": stopped because $(cat "$T/run/stepped-aside" | cut -d' ' -f2-)")"
+  setsid --wait bash "$0" _build 9>&- || fail "the build did not finish$(stepped_aside)"
   rm -f "$T/run/build.pid"
   health "after the test site build"
   rm -rf "$T/release.old"
@@ -359,19 +364,21 @@ _build() {
 }
 
 # The session of a build that is still running, or nothing.
-building() {
+# A build and a demo are not units, so each leaves the id of its session here for the watcher.
+running() { # build | demo
   local pid
-  pid=$(cat "$T/run/build.pid" 2> /dev/null) || return 1
+  pid=$(cat "$T/run/$1.pid" 2> /dev/null) || return 1
   case "$pid" in '' | *[!0-9]*) return 1;; esac
-  grep -qa "testsite.sh" "/proc/$pid/cmdline" 2> /dev/null && grep -qa "_build" "/proc/$pid/cmdline" && echo "$pid"
+  grep -qa "testsite.sh" "/proc/$pid/cmdline" 2> /dev/null && grep -qa "_$1" "/proc/$pid/cmdline" && echo "$pid"
 }
-stop_build() {
+stop_running() { # build | demo
   local pid
-  pid=$(building) || return 0
+  pid=$(running "$1") || return 0
   kill -TERM -- "-$pid" 2> /dev/null || true
   sleep 5
   kill -KILL -- "-$pid" 2> /dev/null || true
 }
+stepped_aside() { [ ! -f "$T/run/stepped-aside" ] || echo ": stopped because $(cut -d' ' -f2- "$T/run/stepped-aside")"; }
 
 # --- running it -------------------------------------------------------------------------------
 
@@ -391,6 +398,8 @@ up() {
   guard
   [ -f "$REL/api/dist/index.js" ] || fail "no release yet; run testsite.sh build"
   [ -f "$T/data/pg/PG_VERSION" ] || fail "no database files; run testsite.sh setup"
+  # What lets Settings offer "Start over" (§6a). A site set up before the setting existed gets it here.
+  grep -q '^AFTERCLASS_TEST_SITE=' "$ENVF" || echo 'AFTERCLASS_TEST_SITE=1' >> "$ENVF"
   local p
   # A port in use is fine only while the test site's own service for that port is the one running.
   for p in "$PG_PORT actest-postgres" "$REDIS_PORT actest-redis" "$API_PORT actest-api" "$WEB_PORT actest-web" "$EDGE_PORT actest-edge"; do
@@ -443,7 +452,7 @@ status() {
 # The timer: production not ready twice running, memory nearly gone, or the disk nearly full, and
 # the test site stops itself and says why. It comes back only when someone runs `up`.
 watch() {
-  active actest-api || active actest-postgres || building > /dev/null || exit 0
+  active actest-api || active actest-postgres || running build > /dev/null || running demo > /dev/null || exit 0
   local why=''
   if prod_installed && ! prod_ready; then
     if [ -f "$T/run/prod-miss" ]; then why="production did not answer /readyz twice in a row"; else touch "$T/run/prod-miss"; fi
@@ -452,19 +461,84 @@ watch() {
   [ "$(disk_free_percent)" -ge 12 ] || why="only $(disk_free_percent)% of the disk was free"
   [ -n "$why" ] || exit 0
   echo "$(date -u +%FT%TZ) $why" > "$T/run/stepped-aside"
-  stop_build
+  stop_running build
+  stop_running demo
   down
   rm -f "$T/run/prod-miss"
   echo "testsite: stepped aside: $why" >&2
 }
 
+make_admin() { # username
+  local n
+  n=$(psql_test -tA -c "WITH done AS (UPDATE \"Membership\" SET role = 'admin', \"updatedAt\" = now() WHERE \"userId\" IN (SELECT id FROM \"User\" WHERE \"handleKey\" = lower('$1')) RETURNING 1) SELECT count(*) FROM done")
+  [ "$n" -ge 1 ] || fail "no test account is called $1; sign in on the test site and pick the name first"
+}
+
 staff() { # username
-  local name=${1:-} n
+  local name=${1:-}
   [[ "$name" =~ ^[A-Za-z0-9_]{1,32}$ ]] || fail "usage: testsite.sh staff <username>"
   guard
-  n=$(psql_test -tA -c "WITH done AS (UPDATE \"Membership\" SET role = 'admin', \"updatedAt\" = now() WHERE \"userId\" IN (SELECT id FROM \"User\" WHERE \"handleKey\" = lower('$name')) RETURNING 1) SELECT count(*) FROM done")
-  [ "$n" -ge 1 ] || fail "no test account is called $name; sign in on the test site and pick the name first"
+  make_admin "$name"
   say "$name is an admin on the test site; sign out and in again to pick it up"
+}
+
+# Made-up players, so that the one person who may open the site meets a campus with something on in
+# every room (scripts/demo-campus.mjs). They sign in like anyone, which takes a mailed token; the site
+# itself writes to its owner only and never logs a token, and neither changes. A second API, on this
+# machine's loopback for as long as this runs, has no mail provider at all, answers these players'
+# addresses only, and writes their tokens to a file that is deleted with it.
+# Whatever ended it: nothing it started is left, nor the log with the sign-ins.
+demo_stop() {
+  stop_running demo
+  rm -f "$T/run/demo.pid" "$T/run/demo-api.log"
+}
+demo_ready() { curl -s -m 3 "http://127.0.0.1:$DEMO_PORT/readyz" | grep -q '"ready":true'; }
+demo() { # [--friend username] [prompt files]
+  local script="$APP/scripts/demo-campus.mjs" f
+  local -a more=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --friend) [[ "${2:-}" =~ ^[A-Za-z0-9_]{1,32}$ ]] || fail "usage: testsite.sh demo [--friend <username>] [prompts.json ...]"; more+=(--friend "$2"); shift 2 ;;
+      *) f=$1; [ -f "$f" ] || fail "no file $f"; more+=(--prompts "$(realpath "$f")"); shift ;;
+    esac
+  done
+  guard
+  [ -f "$script" ] || fail "the tree has no scripts/demo-campus.mjs; take a newer one"
+  edge_ready || fail "the test site is not up; run testsite.sh up"
+  port_free "$DEMO_PORT" || fail "port $DEMO_PORT is in use by something else"
+  health "before the made-up players"
+  # In a session of its own like the build, so the watcher can stop all of it: its API is no unit.
+  rm -f "$T/run/stepped-aside"
+  trap demo_stop EXIT
+  setsid --wait bash "$0" _demo ${more[@]+"${more[@]}"} 9>&- ||
+    fail "some of it did not go in$(stepped_aside) (see above); the rest is there, and running this again adds what is missing"
+  demo_stop
+  health "after the made-up players"
+  say "the campus has made-up players on it. Every one signs in as demo-…; run this again for a new day's daily and a new week's hunt"
+}
+_demo() { # what demo passes on
+  local script="$APP/scripts/demo-campus.mjs" log="$T/run/demo-api.log" emails api
+  local -a run
+  echo $$ > "$T/run/demo.pid"
+  emails=$("$Q/bin/node" "$script" --emails)
+  [ -n "$emails" ] || fail "scripts/demo-campus.mjs names no addresses"
+  ( umask 077; : > "$log" )
+  ( set -a
+    # shellcheck source=/dev/null
+    . "$ENVF"
+    set +a
+    unset RESEND_API_KEY EMAIL_API_KEY EMAIL_PROVIDER
+    export HOST=127.0.0.1 PORT=$DEMO_PORT QUAD_LOG_MAIL_TOKEN=1 AFTERCLASS_MAIL_ONLY_TO="$emails"
+    cd "$REL/api"
+    exec nice -n 10 "$Q/bin/node" dist/index.js ) > "$log" 2>&1 &
+  api=$!
+  # shellcheck disable=SC2064 # this API, whatever the name holds later
+  trap "kill $api 2> /dev/null || true; wait $api 2> /dev/null || true" EXIT
+  wait_for "the API for the made-up players" demo_ready
+  run=("$Q/bin/node" "$script" --api "http://127.0.0.1:$DEMO_PORT" --host "$ROOT" --log "$log")
+  "${run[@]}" --staff-only > /dev/null
+  make_admin frontdesk
+  "${run[@]}" "$@"
 }
 
 # --- the tunnel and the wall ------------------------------------------------------------------
@@ -565,15 +639,17 @@ destroy() {
 
 case "${1:-}" in
   check | status | watch | _build) "$1" ;;
+  _demo) shift; _demo "$@" ;;
   setup) lock; shift; setup "$@" ;;
   take) lock; take "${2:-}" ;;
   build | up | down) lock; "$1" ;;
   staff) staff "${2:-}" ;;
+  demo) lock; shift; demo "$@" ;;
   tunnel-login) lock; tunnel_login ;;
   tunnel-create) lock; tunnel_create ;;
   access) lock; shift; access "$@" ;;
   open) lock; open_tunnel ;;
   close) lock; close_tunnel; say "closed: nothing outside this machine reaches the test site" ;;
   destroy) lock; destroy "${2:-}" ;;
-  *) fail "usage: testsite.sh check | setup <root host> <your email> | take <commit> | build | up | status | staff <username> | tunnel-login | tunnel-create | access <team> <aud tag> | open | close | down | destroy --yes" ;;
+  *) fail "usage: testsite.sh check | setup <root host> <your email> | take <commit> | build | up | status | staff <username> | demo [--friend <username>] [prompts.json ...] | tunnel-login | tunnel-create | access <team> <aud tag> | open | close | down | destroy --yes" ;;
 esac

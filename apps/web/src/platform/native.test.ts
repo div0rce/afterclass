@@ -1,0 +1,142 @@
+// What a page asks the iPhone app for, against a stand-in for the shell's bridge.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { push } from '@quad/core';
+import { bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, turnRemindOff, turnRemindOn } from './native';
+
+type Message = Record<string, unknown>;
+const stored = new Map<string, string>();
+const page = (webkit?: unknown): void => {
+  vi.stubGlobal('window', {
+    webkit,
+    addEventListener: () => undefined,
+    localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) },
+  });
+};
+function shell(answer: (m: Message) => unknown): Message[] {
+  const seen: Message[] = [];
+  page({ messageHandlers: { afterclass: { postMessage: async (m: Message) => (seen.push(m), answer(m)) } } });
+  return seen;
+}
+
+beforeEach(() => page());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  stored.clear();
+});
+
+describe('outside the app', () => {
+  it('every call does nothing and says so', async () => {
+    expect(inShell()).toBe(false);
+    expect(() => feel('tap')).not.toThrow();
+    expect(await notifyState()).toBeNull();
+    expect(await turnRemindOn({ at: new Date(), nextOpens: new Date() })).toBeNull();
+    expect(remindOn()).toBe(false);
+    expect(await remindAfter(new Date(), new Date())).toBe(false);
+  });
+});
+
+describe('inside the app', () => {
+  it('asks iOS once, then holds one reminder a day after the game, saying only what is true', async () => {
+    const seen = shell((m) => (m['do'] === 'notify.ask' ? 'on' : m['do'] === 'remind' ? true : null));
+    const finished = new Date('2027-01-20T20:00:00Z');
+    const nextOpens = new Date('2027-01-21T05:00:00Z');
+    expect(await turnRemindOn({ at: finished, nextOpens })).toBe('on');
+    expect(remindOn()).toBe(true);
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(seen).toEqual([{ do: 'notify.ask' }, { do: 'remind', at: push.sendAt(finished, zone).getTime(), ...REMINDER }]);
+    expect(REMINDER).toEqual({ title: 'Afterclass', body: "Today's is open.", path: '/daily' });
+  });
+
+  it('with no shell a feel is a short buzz where the browser has one', () => {
+    const buzzed: unknown[] = [];
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('navigator', { vibrate: (p: unknown) => (buzzed.push(p), true) });
+    feel('win');
+    expect(buzzed).toEqual([[12, 60, 24]]);
+  });
+
+  it('a result on the feed is felt through the app, once, and a press is left to the app', async () => {
+    const seen = shell(() => true);
+    const buzzed: unknown[] = [];
+    vi.stubGlobal('navigator', { vibrate: (p: unknown) => (buzzed.push(p), true) });
+    const { buzz } = await import('./feed-juice');
+    buzz('right');
+    buzz('wrong');
+    buzz('tap');
+    await Promise.resolve();
+    expect(seen).toEqual([{ do: 'feel', kind: 'win' }, { do: 'feel', kind: 'fail' }]);
+    expect(buzzed).toEqual([]);
+  });
+
+  it('a press answers on any key, but not on the feed while its Sound is off', () => {
+    const on = (...found: string[]) => ({ closest: (selector: string) => (found.some((f) => selector.split(', ').includes(f)) ? ({} as Element) : null) });
+    const key = 'button:not(:disabled)';
+    expect(pressAnswers(on(key), true)).toBe(true);
+    expect(pressAnswers(on(key), false)).toBe(true);
+    expect(pressAnswers(on(key, '.fd-room'), true)).toBe(true);
+    expect(pressAnswers(on(key, '.fd-room'), false)).toBe(false);
+    expect(pressAnswers(on('.fd-room'), true)).toBe(false);
+  });
+
+  it('a full-screen page asks for the whole screen and gives it back', async () => {
+    const seen = shell(() => true);
+    bleed(true);
+    bleed(false);
+    await Promise.resolve();
+    expect(seen).toEqual([{ do: 'bleed', on: true }, { do: 'bleed', on: false }]);
+  });
+
+  it('a refusal turns nothing on and holds nothing', async () => {
+    const seen = shell((m) => (m['do'] === 'notify.ask' ? 'off' : true));
+    expect(await turnRemindOn({ at: new Date(), nextOpens: new Date() })).toBe('off');
+    expect(remindOn()).toBe(false);
+    expect(seen).toEqual([{ do: 'notify.ask' }]);
+  });
+
+  it('off clears the reminder on the phone and here', async () => {
+    const seen = shell(() => true);
+    stored.set(REMIND_KEY, '1');
+    stored.set(REMIND_AT_KEY, '2027-01-21T19:30:00.000Z');
+    await turnRemindOff();
+    expect(remindOn()).toBe(false);
+    expect(stored.has(REMIND_AT_KEY)).toBe(false);
+    expect(seen).toEqual([{ do: 'remind', at: null }]);
+  });
+
+  it('a shell that throws or answers nonsense never breaks the page', async () => {
+    shell(() => {
+      throw new Error('gone');
+    });
+    expect(await notifyState()).toBeNull();
+    expect(await remindAfter(new Date(), new Date())).toBe(false);
+    shell(() => 'maybe');
+    expect(await notifyState()).toBeNull();
+  });
+});
+
+describe('when the reminder is due', () => {
+  const CAMPUS = 'America/New_York';
+  const finished = new Date('2027-01-20T20:00:00Z');
+  const opens = new Date('2027-01-21T05:00:00Z'); // midnight on campus
+  it('follows the push rule: the next day, the time they played, never in the quiet hours', () => {
+    expect(remindTime(finished, opens, null, CAMPUS)).toEqual(push.sendAt(finished, CAMPUS));
+    const late = new Date('2027-01-21T07:30:00Z'); // 2:30 AM on campus
+    expect(push.quiet(remindTime(late, new Date('2027-01-22T05:00:00Z'), null, CAMPUS), CAMPUS)).toBe(false);
+  });
+  it('never comes before the next game opens, however early in the day this one was finished', () => {
+    const next = new Date('2027-01-22T05:00:00Z');
+    const justAfterMidnight = new Date('2027-01-21T05:10:00Z');
+    expect(push.sendAt(justAfterMidnight, CAMPUS).getTime()).toBeLessThan(next.getTime());
+    expect(remindTime(justAfterMidnight, next, null, CAMPUS)).toEqual(next);
+    // Midnight on campus is 6 AM in Paris, inside that phone's quiet hours.
+    expect(remindTime(new Date('2027-01-21T05:10:00Z'), next, null, 'Europe/Paris').toISOString()).toBe('2027-01-22T08:00:00.000Z');
+  });
+  it('one already held for after the opening stands; a past, broken or too early one is replaced', () => {
+    const due = push.sendAt(finished, CAMPUS);
+    expect(remindTime(finished, opens, '2027-01-21T19:30:00.000Z', CAMPUS).toISOString()).toBe('2027-01-21T19:30:00.000Z');
+    expect(remindTime(finished, opens, '2027-01-19T19:30:00.000Z', CAMPUS)).toEqual(due);
+    expect(remindTime(finished, opens, 'soon', CAMPUS)).toEqual(due);
+    // Yesterday's reminder, still to come this evening, would call a game open that is already played.
+    expect(remindTime(finished, opens, '2027-01-21T02:30:00.000Z', CAMPUS)).toEqual(due);
+  });
+});
