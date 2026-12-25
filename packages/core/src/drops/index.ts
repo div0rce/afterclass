@@ -2,6 +2,7 @@
 // Pure: the code's shape, a drop's state at a moment, what a tap must carry, a season's set, and the
 // types the API sends.
 import type { ItemArt, ItemKind } from '../art/index.js';
+import type { ShopLook } from '../platform/sponsors.js';
 
 /** Letters and digits that survive being read off a sticker: no i, l, o or u. */
 export const CODE_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
@@ -154,7 +155,8 @@ export interface DropView {
   /** The season this spot belongs to, as the viewer's set. */
   readonly set: SeasonSet | null;
   /** A sponsor's offer the viewer can take a code for, while that placement is live. */
-  readonly coupon: { readonly placementId: string; readonly offer: string; readonly sponsor: string } | null;
+  /** `look`: how the shop is drawn beside its offer (docs/SPONSORS.md §15). */
+  readonly coupon: { readonly placementId: string; readonly offer: string; readonly sponsor: string; readonly look: ShopLook } | null;
   /** Why the viewer cannot claim: not signed in, or signed in at another campus. Absent when they can (or already have). */
   readonly blocked?: 'signed_out' | 'other_campus';
 }

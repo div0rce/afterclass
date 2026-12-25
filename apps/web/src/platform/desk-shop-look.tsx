@@ -9,6 +9,12 @@ import { api } from './api';
 import { ShopScene } from './shop-art';
 import { Notice } from './ui';
 
+/** The drawing as the fields stand now: a logo shows only once its path is one the server would keep. */
+export function previewLook(look: platform.ShopLook, logo: string): platform.ShopLook {
+  const path = logo.trim();
+  return { ...look, logo: platform.isCreativePath(path) ? path : null };
+}
+
 function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; readonly onSaved: () => void }): ReactElement {
   const [look, setLook] = useState<platform.ShopLook>(sponsor.look);
   const [logo, setLogo] = useState(sponsor.look.logo ?? '');
@@ -19,9 +25,14 @@ function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; r
     setBusy(true);
     setNote('');
     setError('');
-    void api('POST', `/api/v1/staff/sponsors/${encodeURIComponent(sponsor.id)}/look`, { kind: look.kind, color: look.color, ...(logo.trim() ? { logo: logo.trim() } : {}) }).then((res) => {
+    void api<{ look: platform.ShopLook }>('POST', `/api/v1/staff/sponsors/${encodeURIComponent(sponsor.id)}/look`, { kind: look.kind, color: look.color, ...(logo.trim() ? { logo: logo.trim() } : {}) }).then((res) => {
       setBusy(false);
       if (!res.ok) return setError(res.message);
+      // What was stored is what is drawn from here on, the logo included. The fields are shut while this runs, so nothing typed since is lost.
+      if (res.data) {
+        setLook(res.data.look);
+        setLogo(res.data.look.logo ?? '');
+      }
       setNote('Saved.');
       onSaved();
     });
@@ -29,7 +40,7 @@ function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; r
   return (
     <li className="ac-card dsl-row">
       <div className="dsl-art">
-        <ShopScene className="dsl-scene" look={look} name={sponsor.name} sign fit="xMidYMid meet" height={376} />
+        <ShopScene className="dsl-scene" look={previewLook(look, logo)} name={sponsor.name} sign fit="xMidYMid meet" height={376} />
       </div>
       <form
         className="ac-form dsl-form"
@@ -44,7 +55,7 @@ function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; r
         </p>
         <label className="ac-field">
           <span>Sells</span>
-          <select className="ac-input" value={look.kind} onChange={(e) => setLook({ ...look, kind: e.target.value as platform.ShopArtKind })}>
+          <select className="ac-input" value={look.kind} disabled={busy} onChange={(e) => setLook({ ...look, kind: e.target.value as platform.ShopArtKind })}>
             {platform.SHOP_ART_KINDS.map((k) => (
               <option key={k} value={k}>
                 {platform.SHOP_ART_LABEL[k]}
@@ -54,11 +65,11 @@ function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; r
         </label>
         <label className="ac-field">
           <span>Its color</span>
-          <input className="dsl-color" type="color" value={look.color} onChange={(e) => setLook({ ...look, color: e.target.value })} />
+          <input className="dsl-color" type="color" value={look.color} disabled={busy} onChange={(e) => setLook({ ...look, color: e.target.value })} />
         </label>
         <label className="ac-field">
           <span>Logo, once the shop has agreed: a file of ours, like /sponsors/name.png</span>
-          <input className="ac-input" value={logo} placeholder="/sponsors/name.png" autoComplete="off" onChange={(e) => setLogo(e.target.value)} />
+          <input className="ac-input" value={logo} placeholder="/sponsors/name.png" autoComplete="off" disabled={busy} onChange={(e) => setLogo(e.target.value)} />
         </label>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         <button type="submit" className="ac-btn ac-btn--small" disabled={busy}>
