@@ -8,12 +8,36 @@
 import { HOW_TOS } from '../how-tos.mjs';
 import { PEOPLE } from './seed.mjs';
 
+/** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
+async function tour({ page, settle, shoot }, cards) {
+  await page.locator('.st-tour .fd-card').first().waitFor({ timeout: 10000 });
+  const words = await page.locator('.fd-card .fd-word').allTextContents();
+  if (words.length !== cards) throw new Error(`the tour has ${words.length} cards and ${cards} were expected: ${words.join(' > ')}`);
+  for (const [n, word] of words.entries()) {
+    await page.locator('.fd').evaluate((el, at) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[at].offsetTop }), n);
+    // The scene starts when the card has arrived, a moment after the scroll.
+    await page.locator('.fd-card').nth(n).and(page.locator('[data-on]')).waitFor({ timeout: 5000 });
+    await settle(page);
+    await shoot(`tour, ${word.trim()}`);
+  }
+}
+
+/** The step first run is on, once it is the one named. */
+const step = (page, name) => page.locator('.st-head h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
+
 export const FLOWS = [
+  // A visitor's tour ends on the way in.
+  { path: '/start', as: 'out', walk: (at) => tour(at, 8) },
+  // A new account: the tour, setup, quitting halfway and coming back to the same step, and the seat at the end.
   {
     path: '/start',
     as: 'unnamed',
-    async walk({ page, settle, shoot }) {
+    async walk(at) {
+      const { page, settle, shoot } = at;
+      await tour(at, 7);
+      await page.getByRole('button', { name: 'Pick your name' }).click();
       await page.locator('.st-progress').waitFor({ timeout: 10000 });
+      await settle(page);
       await shoot('name, empty');
       await page.locator('#st-handle').fill('W'.repeat(24));
       await page.locator('#st-name-hint').filter({ hasText: /free|taken/ }).waitFor({ timeout: 8000 });
@@ -21,31 +45,37 @@ export const FLOWS = [
       await page.locator('#st-handle').fill('lookactive');
       await page.locator('#st-name-hint').filter({ hasText: 'taken' }).waitFor({ timeout: 8000 });
       await shoot('name, taken');
-      const own = `lookwalk${page.viewportSize().width}`;
-      await page.locator('#st-handle').fill(own);
+      await page.locator('#st-handle').fill(`lookwalk${page.viewportSize().width}`);
       await page.locator('#st-name-hint').filter({ hasText: 'is free' }).waitFor({ timeout: 8000 });
       await page.getByRole('button', { name: 'Continue' }).click();
-      const seen = ['Pick your name'];
-      for (let i = 0; i < 8; i += 1) {
-        const heading = await page
-          .locator('.st-head h1')
-          .filter({ hasNotText: new RegExp(`^(${seen.join('|').replace(/[?.*+()[\]]/g, '\\$&')})$`) })
-          .first()
-          .textContent({ timeout: 8000 })
-          .catch(() => null);
-        if (!heading) break;
-        seen.push(heading.trim());
-        await settle(page);
-        await shoot(heading.trim());
-        // The phone step needs a texted code and the last step leaves first run; the platform suite walks both.
-        if (heading.trim() === 'Verify your phone' || heading.trim() === 'Bring friends?') break;
-        if (heading.trim() === 'Pick your class') {
-          await page.locator('.st-year').last().click();
-          await page.locator('.st-age-key').last().click();
-          await shoot(`${heading.trim()}, answered`);
-        }
-        await page.locator('.st-step').getByRole('button', { name: /Skip|Got it|Continue/ }).first().click();
-      }
+
+      await step(page, 'Pick your class');
+      await settle(page);
+      await shoot('Pick your class');
+      // Quitting here and opening another page has to lead back here, not to the start and not past it.
+      await page.goto(new URL('/arcade', page.url()).href);
+      await step(page, 'Pick your class');
+      await settle(page);
+      await shoot('Pick your class, after quitting and coming back');
+      await page.locator('.st-later').click();
+      await page.locator('.st-year').last().click();
+      await page.locator('.st-age-key').last().click();
+      await shoot('Pick your class, answered');
+      await page.locator('.st-class-go').click();
+
+      await step(page, 'Pick a look');
+      await settle(page);
+      await shoot('Pick a look');
+      await page.locator('.st-step').getByRole('button', { name: /Skip|Continue/ }).first().click();
+
+      // This stack sends no texts, so there is no phone step (the platform suite walks it).
+      await step(page, 'Bring friends?');
+      await settle(page);
+      await shoot('Bring friends?');
+      await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
+      await page.locator('.st-tour-end').waitFor({ timeout: 10000 });
+      await settle(page);
+      await shoot('the last screen');
     },
   },
   // Each how-to: the picture cards behind the "?" key of its page.

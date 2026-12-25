@@ -137,8 +137,12 @@ const STOP: Readonly<Record<contracts.MailKind, AccountPatch>> = { rival: { mail
 
 const utcDay = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
 
+/** What an email needs to know of the platform: the address its links and pictures live at. */
+export type Site = Pick<Platform, 'siteUrl'>;
+type To = { readonly userId: string; readonly email: string };
+
 /** A marketing email with its signed unsubscribe link and RFC 8058 headers. */
-export function email(platform: Platform, secret: string, to: { userId: string; email: string }, kind: contracts.MailKind, content: {
+export function email(platform: Site, secret: string, to: To, kind: contracts.MailKind, content: {
   subject: string; preheader: string; heading: string; lead: string[]; reason: string; button: { label: string; href: string };
 }): MailMessage {
   const token = unsubscribeToken(secret, to.userId, kind);
@@ -157,6 +161,34 @@ export function email(platform: Platform, secret: string, to: { userId: string; 
     // RFC 8058: mail apps show their own unsubscribe button and POST here.
     headers: { 'List-Unsubscribe': `<${oneClick.toString()}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   };
+}
+
+/** "Someone passed you" or "your pixels got painted over", for one player and one day. */
+export function rivalEmail(site: Site, secret: string, to: To, facts: RivalFacts, until: string): MailMessage {
+  const copy = rivalCopy(facts, until);
+  return email(site, secret, to, 'rival', {
+    subject: copy.subject,
+    preheader: copy.lines[0] ?? '',
+    heading: copy.subject,
+    lead: copy.lines,
+    reason: 'You got this because you play Quad. At most one of these a day, and only when something happened.',
+    // The platform host sends /canvas on to Quad's own host.
+    button: { label: 'Play Quad', href: new URL('/canvas', site.siteUrl).toString() },
+  });
+}
+
+/** Last week's campus standing, to one player of the campus `mine` who scored `own` points. */
+export function weeklyEmail(site: Site, secret: string, to: To, table: readonly contracts.CampusStanding[], mine: contracts.CampusStanding, own: number): MailMessage {
+  const heading = `${mine.name} finished #${mine.rank} of ${table.length} campuses`;
+  const lines = table.map((c) => `${c.rank}. ${c.name}: ${n(c.points)} points from ${plural(c.players, 'player', 'players')}`);
+  return email(site, secret, to, 'weekly', {
+    subject: heading,
+    preheader: `Last week's campus standing. You scored ${n(own)} points.`,
+    heading,
+    lead: ['Last week, by points scored in every Afterclass game:', ...lines, `You scored ${n(own)} of ${mine.name}'s points. The new week started Monday at 00:00 UTC.`],
+    reason: 'You got this because you played Afterclass last week. One a week at most.',
+    button: { label: 'Play this week', href: site.siteUrl },
+  });
 }
 
 /** Send one email; a failure is logged (address scrubbed), never thrown and never retried. */
@@ -195,16 +227,7 @@ async function dailyFor(platform: Platform, tenantId: string, day: Date): Promis
     });
     // Mail only with a signed unsubscribe link: no secret, no email.
     if (!claimed || !r.rivalEmail || !secret) continue;
-    const copy = rivalCopy(facts, until);
-    await send(platform, email(platform, secret, r, 'rival', {
-      subject: copy.subject,
-      preheader: copy.lines[0] ?? '',
-      heading: copy.subject,
-      lead: copy.lines,
-      reason: 'You got this because you play Quad. At most one of these a day, and only when something happened.',
-      // The platform host sends /canvas on to Quad's own host.
-      button: { label: 'Play Quad', href: new URL('/canvas', platform.siteUrl).toString() },
-    }), () => repo.rivals.emailed(r.userId, 'daily', day, platform.now()));
+    await send(platform, rivalEmail(platform, secret, r, facts, until), () => repo.rivals.emailed(r.userId, 'daily', day, platform.now()));
   }
 }
 
@@ -216,7 +239,6 @@ async function weeklyFor(platform: Platform, week: Date): Promise<void> {
   const table = standing(weeks);
   const secret = platform.hashSecret;
   if (table.length === 0 || !secret) return;
-  const lines = table.map((c) => `${c.rank}. ${c.name}: ${n(c.points)} points from ${plural(c.players, 'player', 'players')}`);
   for (const w of weeks) {
     const mine = table.find((c) => c.slug === w.slug);
     // A campus on a break gets no weekly email: dropped, not delayed (LIVEOPS.md §3).
@@ -228,15 +250,7 @@ async function weeklyFor(platform: Platform, week: Date): Promise<void> {
       const own = points.get(r.userId) ?? 0;
       const data = { rank: mine.rank, campuses: table.length, points: own };
       if (!(await repo.rivals.claim({ userId: r.userId, tenantId: w.tenantId, kind: 'weekly', period: week, data, inbox: null }))) continue;
-      const heading = `${mine.name} finished #${mine.rank} of ${table.length} campuses`;
-      await send(platform, email(platform, secret, r, 'weekly', {
-        subject: heading,
-        preheader: `Last week's campus standing. You scored ${n(own)} points.`,
-        heading,
-        lead: ['Last week, by points scored in every Afterclass game:', ...lines, `You scored ${n(own)} of ${mine.name}'s points. The new week started Monday at 00:00 UTC.`],
-        reason: 'You got this because you played Afterclass last week. One a week at most.',
-      button: { label: 'Play this week', href: platform.siteUrl },
-      }), () => repo.rivals.emailed(r.userId, 'weekly', week, platform.now()));
+      await send(platform, weeklyEmail(platform, secret, r, table, mine, own), () => repo.rivals.emailed(r.userId, 'weekly', week, platform.now()));
     }
   }
 }
