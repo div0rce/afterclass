@@ -1,5 +1,4 @@
-# Start a character from a photo (mous, Dec 24): the Start tab of the maker, and the maker's step in first run, now begin with "Your photo", which moves the starting people along by one.
-# And in every tab of the maker, a group's colors stand 8px under its name: the strip they sit on used to cover the name in Jewelry.
+# Start a character from a photo (mous, Dec 24): Start in the maker, and the maker's step in first run, now begin with "Your photo", which moves the starting people along by one.
 /character
 /start
 /privacy
