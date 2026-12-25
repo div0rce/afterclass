@@ -3,6 +3,8 @@
 // hover carry an `ac-*` class that platform.css animates. A game can also bring a stage: the wide
 // scene the arcade stands behind its card in the week it is on top.
 import type { ReactElement, ReactNode } from 'react';
+import { ROOMS } from './rooms';
+import { ValentineCover } from './valentine-art';
 
 const INK = '#0b0d1c';
 const PAPER = '#f7f4ea';
@@ -513,6 +515,9 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   rps: { color: '#2743ff', Art: RpsCover, Stage: RpsStage },
   bracket: { color: GOLD, ink: INK, Art: BracketCover, Stage: BracketStage },
   hunt: { color: '#0fa697', Art: HuntCover, Stage: HuntStage },
+  // A seasonal game: its cover is drawn with its room (valentine-art.tsx), in the room's color. It is
+  // never the game on top, so it brings no stage.
+  valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */

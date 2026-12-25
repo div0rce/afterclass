@@ -42,8 +42,11 @@ export interface GameSeed {
    *
    * A staged game runs in the week staff open it for (The Hunt: when an admin makes its season), so
    * it has no release slot of its own either.
+   *
+   * A seasonal game runs on the calendar, the same days every year (Valentine: the two weeks before
+   * February 14). It has no week and is never the current game; it is on when an operator enables it.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal';
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -67,6 +70,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'daily', slug: 'daily', name: 'CAMPUS RARITY', tagline: 'Say what nobody else will.', week: 0, cadence: 'daily', path: '/daily' },
   // The Hunt (docs/DROPS.md §11): a Monday-to-Friday week of tags to find. Its week is the one staff open it for.
   { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', plannedWeek: 5, path: '/hunt' },
+  // Valentine (docs/VALENTINE.md): fourteen days of small games before February 14, then one match. Off until an operator enables it.
+  { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

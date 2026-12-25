@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS, ENCORE, LATER, type LaterGame } from './covers';
 import { DailyBandScene } from './daily-art';
-import { isEarlyAccess, shelf, type ComingWeek, type Lineup, type ScheduledGame } from './games';
+import { isEarlyAccess, shelf, type ComingWeek, type Lineup, type ScheduledGame, type SoonGame } from './games';
 import { Countdown, DailyKey } from './landing-client';
 import { LiveNow } from './live-client';
 import { NextCard } from './next-card';
@@ -137,6 +137,11 @@ function Week({ week, isNext, now }: { readonly week: ComingWeek; readonly isNex
   );
 }
 
+/** A seasonal game that is announced: its cover and its line. No day and no link until it can be played. */
+function Soon({ game }: { readonly game: SoonGame }) {
+  return <ShelfCover name={game.name} tagline={game.tagline} when="Coming soon" color={gameColor(game.id)} Art={COVERS[game.id]?.Art} />;
+}
+
 /** A game for later: its cover and its line. No day, no countdown, no link: nothing is promised. */
 function Later({ game }: { readonly game: LaterGame }) {
   return <ShelfCover name={game.name} tagline={game.tagline} when="Later" color={{ '--game': game.color, '--game-ink': game.ink ?? '#fff' } as CSSProperties} Art={game.Art} />;
@@ -197,6 +202,8 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
           {season.map((entry) =>
             entry.kind === 'week' ? (
               <Week key={`week-${entry.week.week}`} week={entry.week} isNext={counted?.week === entry.week.week} now={now} />
+            ) : entry.kind === 'soon' ? (
+              <Soon key={entry.game.id} game={entry.game} />
             ) : (
               <OpenGame key={entry.game.id} game={entry.game} played={entry.kind === 'played'} />
             ),

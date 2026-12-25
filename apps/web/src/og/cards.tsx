@@ -13,6 +13,8 @@ import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from '@/platform/pixels';
 import { BracketTree, blankField } from '@/platform/bracket-art';
+import { heartHalves } from '@/platform/valentine-art';
+import { ROOMS } from '@/platform/rooms';
 
 export const CARD = { width: 1200, height: 630 } as const;
 
@@ -185,6 +187,19 @@ export function bracketCard(): ReactElement {
         <BracketTree entries={SAMPLE.entries} matchups={SAMPLE.matchups} width={760} height={456} />
       </div>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 28, fontSize: 120, lineHeight: 1, letterSpacing: -5, color: INK }}>THE BRACKET</div>
+    </div>
+  );
+}
+
+/** Valentine's link preview: its name over the heart in two halves, on the room's pink. */
+export function valentineCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: ROOMS.valentine.color, position: 'relative' }}>
+      <svg width={567} height={432} viewBox="0 0 252 192" style={{ position: 'absolute', left: 319, top: 186 }}>
+        <g transform="translate(8 8)">{heartHalves('heart', { lettered: false })}</g>
+      </svg>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 695, top: 294, fontSize: 150, lineHeight: 1, color: INK, transform: 'rotate(7deg)' }}>?</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 26, fontSize: 147, lineHeight: 1, letterSpacing: -6, color: INK }}>VALENTINE</div>
     </div>
   );
 }

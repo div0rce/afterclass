@@ -9,7 +9,7 @@
 // Until AFTERCLASS_WEEK1_AT holds a real time, launch is not set: no game has a date, none is
 // released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
-import { daily, platform } from '@quad/core';
+import { daily, platform, valentine } from '@quad/core';
 import { campusCalendar, promoPushesAllowed } from './liveops.js';
 import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
@@ -64,7 +64,7 @@ const CAMPUS_TZ = campusCalendar(undefined)?.timeZone ?? 'America/New_York';
 type Env = Record<string, string | undefined>;
 
 /** Per-game overrides an operator may set in the JSON file (keyed by game id). */
-type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly seconds?: unknown };
+type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly seconds?: unknown; readonly firstDay?: unknown; readonly revealAt?: unknown };
 
 /** The file's one key that is not a game: which game each later week runs (`{ "schedule": { "4": "rps" } }`). */
 const SCHEDULE_KEY = 'schedule';
@@ -268,4 +268,46 @@ export function dailyGameEnabled(id: string, env: Env = process.env): boolean {
  */
 export function dailyPromptSeconds(id: string, env: Env = process.env): number {
   return daily.promptSeconds(readOverrides(env)[id]?.seconds);
+}
+
+/**
+ * Whether a seasonal game is on: enabled by an operator in AFTERCLASS_GAMES_FILE
+ * (`{ "valentine": { "enabled": true } }`) and offered by at least one active campus. Its days are the
+ * calendar's, so turning it on never sets a date: it only lets the season it is in be played.
+ */
+export function seasonalGameEnabled(id: string, env: Env = process.env): boolean {
+  const seed = GAMES.find((g) => g.id === id && g.cadence === 'seasonal');
+  if (!seed) return false;
+  const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));
+  return (readOverrides(env)[id]?.enabled ?? seed.enabled ?? false) && offered;
+}
+
+/**
+ * The days an operator pinned for a seasonal game in AFTERCLASS_GAMES_FILE
+ * (`{ "valentine": { "firstDay": "2027-01-29", "revealAt": "2027-02-12T22:00:00Z" } }`). Unpinned, the
+ * game keeps its own calendar days. The game's rules decide whether a pin is usable.
+ */
+export function seasonPins(id: string, env: Env = process.env): { readonly firstDay?: string; readonly revealAt?: string } {
+  const o = readOverrides(env)[id] ?? {};
+  return { ...(typeof o.firstDay === 'string' ? { firstDay: o.firstDay } : {}), ...(typeof o.revealAt === 'string' ? { revealAt: o.revealAt } : {}) };
+}
+
+/** Where Valentine's season stands on a campus's clock. */
+export interface ValentineStatus {
+  /** Whether an operator has turned the game on. Off, its page only says it is coming. */
+  readonly enabled: boolean;
+  /** The campus day, and the season that day belongs to. */
+  readonly today: string;
+  readonly season: valentine.Season;
+  readonly phase: valentine.Phase;
+}
+
+/**
+ * Valentine's season at a moment, on the clock of `zone` (the launch campus's when none is named),
+ * with any days an operator pinned. The arcade and the room read it to say what is true today.
+ */
+export function valentineStatus(now: number, env: Env = process.env, zone: string = CAMPUS_TZ): ValentineStatus {
+  const today = platform.localDay(new Date(now), zone);
+  const season = valentine.seasonFor(valentine.seasonYear(today), zone, seasonPins(valentine.VALENTINE_GAME, env));
+  return { enabled: seasonalGameEnabled(valentine.VALENTINE_GAME, env), today, season, phase: valentine.phaseOf(season, today, now) };
 }
