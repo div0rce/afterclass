@@ -45,3 +45,26 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(shell('Browser.swift')).toContain('Native.coverHook');
   });
 });
+
+describe('signing in never leaves the app (docs/IOS.md §1)', () => {
+  const ios = (file: string): string => read(`../../../ios/${file}`);
+
+  it('every page the top frame opens goes through the one rule', () => {
+    const browser = shell('Browser.swift');
+    expect(browser.match(/site\.move\(to:/g)).toHaveLength(2);
+    expect(browser.match(/(?<!func )leave\(url\)/g)).toHaveLength(2);
+    expect(browser.match(/case \.leave/g)).toHaveLength(2);
+  });
+
+  it('a release has no wall and no key', () => {
+    const checkedIn = ios('Config/App.xcconfig');
+    for (const name of ['AFTERCLASS_GATE_HOSTS', 'AFTERCLASS_GATE_ID', 'AFTERCLASS_GATE_SECRET']) {
+      expect(checkedIn).toMatch(new RegExp(`^${name} =\\s*$`, 'm'));
+      expect(ios('Info.plist')).toContain(`$(${name})`);
+    }
+  });
+
+  it('CI runs the shell\'s own rules, not only its compiler', () => {
+    expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/main.swift');
+  });
+});

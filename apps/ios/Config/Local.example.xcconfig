@@ -9,3 +9,6 @@
 // Point the app at another root, and let its sign-in wall load inside the app.
 // AFTERCLASS_ROOT_HOST = test.example
 // AFTERCLASS_GATE_HOSTS = cloudflareaccess.com github.com
+// Or let the app open the wall itself with a service token (never commit it, never ship it).
+// AFTERCLASS_GATE_ID =
+// AFTERCLASS_GATE_SECRET =
