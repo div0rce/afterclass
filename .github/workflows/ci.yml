@@ -438,7 +438,7 @@ jobs:
 
       - name: Where a tap goes and what a request carries (the shell's rules and characters, run without a phone)
         run: |
-          swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure}.swift apps/ios/Checks/main.swift -o "$RUNNER_TEMP/shell-checks"
+          swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Sketch}.swift apps/ios/Checks/main.swift -o "$RUNNER_TEMP/shell-checks"
           "$RUNNER_TEMP/shell-checks"
 
       - name: Build for the simulator, unsigned
