@@ -471,6 +471,29 @@ export function DailyRoom(): ReactElement {
     };
   }, [seated, campus, load]);
 
+  // A page left open past midnight holds yesterday's game: coming back asks again. Never over a game in
+  // play, and an answer that lands after Start was pressed is dropped, so nothing is loaded over a prompt.
+  const still = ready && !busy && state?.status !== 'playing';
+  const seat = seated ? '' : campus ? seatQuery(campus, token) : null;
+  useEffect(() => {
+    if (!still || seat === null) return undefined;
+    let active = true;
+    const again = (): void =>
+      void api<State>('GET', `/api/v1/daily${seat}`).then((res) => {
+        if (!active || !res.ok) return;
+        setMissing(false);
+        setError('');
+        setState(res.data);
+      });
+    window.addEventListener('focus', again);
+    window.addEventListener('pageshow', again);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', again);
+      window.removeEventListener('pageshow', again);
+    };
+  }, [still, seat]);
+
   // The link's tags are read while the address still has them (the arrival counter takes them off).
   const arrived = useRef(search.toString());
   useEffect(() => keepSource(arrived.current), []);
