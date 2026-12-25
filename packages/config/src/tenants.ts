@@ -43,6 +43,19 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
         { path: 'cook', name: 'Cook/Douglass' },
       ],
     },
+    // The university's fall 2026 routes: LX is College Ave and Livingston, H is College Ave and
+    // Busch, EE is College Ave and Cook/Douglass. On a weekend two loops run instead: Weekend 1
+    // reaches Busch and Livingston first, Weekend 2 reaches Cook/Douglass first.
+    transit: {
+      weekday: 'LX',
+      weekend: 'WKND 1',
+      homes: [
+        { zone: 'College Ave', weekday: 'LX', weekend: 'WKND 1' },
+        { zone: 'Livingston', weekday: 'LX', weekend: 'WKND 1' },
+        { zone: 'Busch', weekday: 'H', weekend: 'WKND 1' },
+        { zone: 'Cook/Douglass', weekday: 'EE', weekend: 'WKND 2' },
+      ],
+    },
   },
 ];
 

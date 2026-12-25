@@ -56,6 +56,26 @@ export interface Loaded<T> {
   readonly reload: () => void;
 }
 
+/**
+ * The last answer each GET gave, kept while the page is open. Coming back to a room draws what was
+ * known at once and asks again behind it, so a tab never opens on a blank. It holds only what this
+ * browser was already shown; `forget` empties it when the player changes.
+ */
+const kept = new Map<string, unknown>();
+const KEEP = 60;
+
+export function forget(): void {
+  kept.clear();
+}
+
+/** Keep an answer for the next visit to its path. */
+export function remember(path: string, data: unknown): void {
+  kept.delete(path);
+  kept.set(path, data);
+  // The oldest goes first: a long sitting never grows without end.
+  if (kept.size > KEEP) for (const first of kept.keys()) { kept.delete(first); break; }
+}
+
 /** Load a GET endpoint and keep it; `path === null` waits (e.g. until the player is known). */
 export function useApi<T>(path: string | null): Loaded<T> {
   const [state, setState] = useState<{ path: string; data: T | null; error: string; status: number } | null>(null);
@@ -65,6 +85,10 @@ export function useApi<T>(path: string | null): Loaded<T> {
     if (path === null) return undefined;
     let active = true;
     void api<T>('GET', path).then((res) => {
+      // The staff desk always waits for the server: a queue is never drawn from memory.
+      if (res.ok && !path.startsWith('/api/v1/staff')) remember(path, res.data);
+      // A refusal is never papered over with an old answer: what was kept for this path goes.
+      else if (res.status !== 0) kept.delete(path);
       // The page may have moved on to another path; a stale answer is dropped.
       if (active) setState({ path, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status });
     });
@@ -75,5 +99,8 @@ export function useApi<T>(path: string | null): Loaded<T> {
 
   const reload = useCallback(() => setTurn((t) => t + 1), []);
   const fresh = state && state.path === path ? state : null;
-  return { data: fresh ? fresh.data : undefined, error: fresh?.error ?? '', status: fresh?.status ?? 0, reload };
+  if (fresh) return { data: fresh.data, error: fresh.error, status: fresh.status, reload };
+  // Not answered yet this visit: what the last visit knew, when there is any.
+  const known = path !== null && kept.has(path) ? (kept.get(path) as T) : undefined;
+  return { data: known, error: '', status: known === undefined ? 0 : 200, reload };
 }
