@@ -1,0 +1,2 @@
+# Emails carry their pictures inside, so no mail app has to fetch them, and headings fall back to a wide heavy face instead of Impact (mous, Dec 24)
+mail/*

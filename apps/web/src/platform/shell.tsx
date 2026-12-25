@@ -8,6 +8,7 @@
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { Cheers } from './cheer';
 import { Avatar, Sprite, type SpriteName } from './pixels';
 import { Motion, useGoing } from './motion';
 import { PlayerProvider, usePlayer, type Player } from './player';
@@ -186,6 +187,7 @@ export function Shell({ fonts, children }: { readonly fonts: string; readonly ch
       <div className={`ac-root ${home ? '' : 'ac-app '}${fonts}`}>
         <Frame home={home}>{children}</Frame>
         <Motion />
+        <Cheers />
       </div>
     </PlayerProvider>
   );

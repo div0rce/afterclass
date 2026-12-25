@@ -1,6 +1,6 @@
 // apps/web — the browser's client for the Afterclass API. Always same-origin (the edge routes /api
 // on every host), so the HttpOnly session cookie rides along and no token ever touches script.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 export interface ApiResult<T> {
   readonly ok: boolean;
@@ -19,6 +19,21 @@ const FALLBACK: Readonly<Record<number, string>> = {
   429: 'Too many tries. Give it a moment.',
 };
 
+/**
+ * Writes that can unlock nothing and pay nothing: counters, reading marks, sign-in, the staff desk.
+ * After any other write that worked, the account is read again (player.tsx), so tickets and an
+ * unlock show on the screen where they were earned.
+ */
+const QUIET = ['/api/v1/staff', '/api/v1/auth', '/api/v1/account', '/api/v1/views', '/api/v1/notifications', '/api/v1/feed', '/api/v1/slots', '/api/v1/push', '/api/v1/next', '/api/v1/app', '/api/v1/tutorials'];
+export const isEarning = (method: string, path: string): boolean => method !== 'GET' && !QUIET.some((p) => path === p || path.startsWith(`${p}/`));
+
+const earners = new Set<() => void>();
+/** Hear about every write that worked and could have earned something. Returns the way to stop. */
+export function onEarning(tell: () => void): () => void {
+  earners.add(tell);
+  return () => void earners.delete(tell);
+}
+
 export async function api<T>(
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
@@ -34,7 +49,10 @@ export async function api<T>(
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     const parsed = (await res.json().catch(() => null)) as { error?: { message?: string; details?: Record<string, unknown> } } | null;
-    if (res.ok) return { ok: true, status: res.status, data: parsed as T, message: '' };
+    if (res.ok) {
+      if (isEarning(method, path)) for (const tell of earners) tell();
+      return { ok: true, status: res.status, data: parsed as T, message: '' };
+    }
     return {
       ok: false,
       status: res.status,
@@ -68,9 +86,17 @@ const KEEP = 60;
 let sitting = 0;
 export const sittingNow = (): number => sitting;
 
+const seats = new Set<() => void>();
+const onSitting = (tell: () => void): (() => void) => {
+  seats.add(tell);
+  return () => seats.delete(tell);
+};
+
+/** Another player (or nobody) is here now: what was kept goes, and every screen still open asks again as them. */
 export function forget(): void {
   sitting += 1;
   kept.clear();
+  for (const tell of seats) tell();
 }
 
 /**
@@ -90,27 +116,28 @@ export function remember(path: string, data: unknown, askedIn: number = sitting)
 
 /** Load a GET endpoint and keep it; `path === null` waits (e.g. until the player is known). */
 export function useApi<T>(path: string | null): Loaded<T> {
-  const [state, setState] = useState<{ path: string; data: T | null; error: string; status: number } | null>(null);
+  const [state, setState] = useState<{ path: string; askedIn: number; data: T | null; error: string; status: number } | null>(null);
   const [turn, setTurn] = useState(0);
+  const askedIn = useSyncExternalStore(onSitting, sittingNow, sittingNow);
 
   useEffect(() => {
     if (path === null) return undefined;
     let active = true;
-    const askedIn = sittingNow();
     void api<T>('GET', path).then((res) => {
       if (res.ok) remember(path, res.data, askedIn);
       // A refusal is never papered over with an old answer: what was kept for this path goes.
       else if (res.status !== 0) kept.delete(path);
       // The page may have moved on to another path; a stale answer is dropped.
-      if (active) setState({ path, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status });
+      if (active) setState({ path, askedIn, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status });
     });
     return () => {
       active = false;
     };
-  }, [path, turn]);
+  }, [path, turn, askedIn]);
 
   const reload = useCallback(() => setTurn((t) => t + 1), []);
-  const fresh = state && state.path === path ? state : null;
+  // An answer the last player was given is not this one's, on a screen that stayed open through the change.
+  const fresh = state && state.path === path && state.askedIn === askedIn ? state : null;
   if (fresh) return { data: fresh.data, error: fresh.error, status: fresh.status, reload };
   // Not answered yet this visit: what the last visit knew, when there is any.
   const known = path !== null && kept.has(path) ? (kept.get(path) as T) : undefined;
