@@ -89,11 +89,23 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
   // ---- Quad: a board with pixels on it, and the term before it in the archive ----
   // Quad starts events by itself: the director by a roll of the dice each minute, Power Hour by the clock. Either
   // would put a banner on one side's board and not the other's, so both are off before there is a board to run on.
+  // Asked from Quad's own page: its staff routes answer on the campus host only.
   await step('no surprise events on Quad', async () => {
-    const res = await staff.request.put(`${web}/api/v1/admin/quad/rules`, { data: { director: { enabled: false }, events: { powerHour: { enabled: false } } }, ...key('quad-rules') });
-    if (!res.ok()) throw new Error(`the rules were not changed: ${res.status()} ${(await res.text()).slice(0, 160)}`);
-    const { rules } = await get(staff, '/api/v1/admin/quad');
-    if (rules.director.enabled || rules.events.powerHour.enabled) throw new Error('the director or Power Hour is still on');
+    const page = await staff.newPage();
+    await page.goto(`${web}/moderation/quad`, { waitUntil: 'load' });
+    const left = await page.evaluate(async () => {
+      const path = '/api/v1/admin/quad';
+      const res = await fetch(`${path}/rules`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'idempotency-key': 'look-quad-rules' },
+        body: JSON.stringify({ director: { enabled: false }, events: { powerHour: { enabled: false } } }),
+      });
+      if (!res.ok) return `${res.status} ${(await res.text()).slice(0, 160)}`;
+      const { rules } = await (await fetch(path)).json();
+      return rules.director.enabled || rules.events.powerHour.enabled ? 'the director or Power Hour is still on' : '';
+    });
+    await page.close();
+    if (left) throw new Error(left);
   });
   // Written straight into the tables, the log and the board it adds up to, so every cell, color and hour is fixed.
   await step('Quad boards', async () => {
