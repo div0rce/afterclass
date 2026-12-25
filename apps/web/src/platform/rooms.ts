@@ -49,6 +49,9 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
+/** The tabs under a player's thumb, left to right. A page change moves the way its tab sits. */
+export const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
+
 /** Rooms reached from the You hub: every room the tab bar does not hold. */
 const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'wrapped'];
 /** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */

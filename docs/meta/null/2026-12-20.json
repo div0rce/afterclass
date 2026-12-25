@@ -1023,6 +1023,39 @@
       "deployed": null
     },
     {
+      "id": "sentinel-staff-triage",
+      "kind": "integration",
+      "decision": "test",
+      "because": "M18 (ADR-0034) ports Sentinel's provenance model: every what-next decision and every moderation suggestion names an immutable, content-hashed policy version and points at its evidence by id, and the staff desk shows a triage suggestion on each report. The versions and stored suggestions are the audit record and stay whatever happens. Whether the suggestions help is S-01, on real staff decisions against an admin's blind second look; the synthetic sample did not show they do (E0), so the suggestions leave the desk if S-01 is not met.",
+      "evidence": [
+        {
+          "file": "docs/SENTINEL.md",
+          "has": "## 5. The synthetic labelled sample (E0)"
+        },
+        {
+          "file": "apps/api/src/platform/policies.ts",
+          "has": "github.com/div0rce/sentinel"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-sentinel.integration.test.ts",
+          "has": "every suggestion the desk returns resolves to an existing policy version"
+        },
+        {
+          "experiment": "S-01"
+        }
+      ],
+      "covers": {
+        "repos": [
+          "sentinel"
+        ]
+      },
+      "experiments": [
+        "S-01"
+      ],
+      "baseline": "Staff alone: the same report queue with Sentinel's verdict held back (S-01's held arm), which is the desk as it was before M18 plus a policy version line.",
+      "deployed": null
+    },
+    {
       "id": "quiver",
       "kind": "integration",
       "decision": "defer",
@@ -1594,6 +1627,30 @@
       "covers": {
         "modules": [
           "makeSittingsRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "money-ledger",
+      "kind": "feature",
+      "decision": "build",
+      "because": "Money arrives four ways and each record keeps only its latest state, so there was no list of payments over time and no way to say what an offer earned. One event per payment, posted from the records by the timed pass (one statement every five minutes, idempotent), tied to the offer its payer was shown in the 24 hours before. It is what a choice will be scored against in dollars.",
+      "evidence": [
+        {
+          "file": "docs/adr/0033-the-money-ledger.md",
+          "has": "Events are posted from the records"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-money.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/money-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeMoneyRoutes"
         ]
       },
       "deployed": null

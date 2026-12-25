@@ -27,6 +27,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { finishFirstRun } from './e2e-first-run.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://rutgers.localhost:3162').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -101,6 +102,8 @@ async function signIn(context, handle) {
   if (confirmed.status() !== 200) throw new Error(`sign-in confirm: ${confirmed.status()} ${await confirmed.text()}`);
   const named = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
   if (named.status() !== 200) throw new Error(`username: ${named.status()} ${await named.text()}`);
+  // The game's page sends an account that has not finished first run back to it.
+  await finishFirstRun(context, { web: WEB, apiLog: API_LOG });
   const [user] = await sql('SELECT id FROM "User" WHERE email = $1', [`${handle}@rutgers.edu`]);
   return user.id;
 }

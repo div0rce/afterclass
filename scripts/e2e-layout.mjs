@@ -9,11 +9,16 @@
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
 //
+// The arcade is held to more than fitting (docs/FRONTEND.md §3, the arcade row): the week's game, the
+// line under it and both rows of covers in one laptop view, its key above the tab bar on a phone, art
+// that the card never covers, and a shelf with no row left short. Those are checked at the end, as a
+// visitor, as a player, and as a player whose "what next" card is the widest one (Quad Pulse).
+//
 // It needs the same LOCAL, non-production stack as scripts/e2e-platform.mjs:
 //
 //   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log DATABASE_URL=... node scripts/e2e-layout.mjs
 //   E2E_SHOTS=<folder> saves a screenshot of every page that fails. E2E_ONLY=/start,/plus walks only those.
-/* global document, getComputedStyle, Image, location */
+/* global Image, document, getComputedStyle, location, window */
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -58,6 +63,130 @@ const PARTS = {
   '/archives/[term]': ['f26'],
   '/archives/[term]/replay': ['f26'],
 };
+
+/** The windows the arcade is measured in: two phones, a tablet, and laptops from a short one to a tall one. */
+export const ARCADE_SIZES = [
+  [375, 667],
+  [390, 844],
+  [768, 1024],
+  [1100, 700],
+  [1280, 720],
+  [1280, 800],
+  [1440, 900],
+  [1920, 1080],
+];
+
+/**
+ * What the server answers for the "what next" card in the Quad Pulse pass: three places, the most the
+ * card lists, so the widest card a player can get. The real card is the server's choice for a player
+ * whose cells were painted over, which a scratch database never has.
+ */
+const PULSE_NEXT = {
+  decisionId: 'e2e-layout',
+  card: {
+    kind: 'territory',
+    cells: 14,
+    pulse: {
+      regions: [
+        { x: 104, y: 56, w: 16, h: 16, cells: 8, painters: 3, latestAt: Date.now() - 12 * 60_000 },
+        { x: 32, y: 192, w: 16, h: 16, cells: 4, painters: 2, latestAt: Date.now() - 2 * 3600_000 },
+        { x: 224, y: 8, w: 16, h: 16, cells: 2, painters: 1, latestAt: Date.now() - 26 * 3600_000 },
+      ],
+      more: 5,
+    },
+  },
+};
+
+/**
+ * Runs in the page: what the arcade promises and does not keep, as sentences. Empty when it keeps them
+ * all. `pulse` says the Quad Pulse card was asked for, which must then be there.
+ */
+function arcadeProblems({ pulse = false } = {}) {
+  const box = (el) => (el ? el.getBoundingClientRect() : null);
+  const one = (q, root = document) => root.querySelector(q);
+  const all = (q, root = document) => [...root.querySelectorAll(q)];
+  const shown = (el) => el && window.getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+  const cross = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const problems = [];
+  const wide = window.innerWidth >= 1100;
+  const tabs = one('.ac-tabs');
+  const floor = shown(tabs) ? box(tabs).top : window.innerHeight;
+
+  // The week's game: its key in reach, and its art never under its card (Quad's mural is the whole stage).
+  const hero = one('.ac-hero');
+  if (!hero) problems.push('there is no game on top');
+  else {
+    const art = box(one('.ac-hero-art', hero));
+    const card = box(one('.ac-hero-card', hero));
+    const key = box(one('.ac-play, .ac-hero-soon', hero));
+    if (hero.dataset.art !== 'mural' && art.bottom > card.top + 1) problems.push(`the game's card covers its art by ${Math.round(art.bottom - card.top)}px`);
+    if (hero.dataset.art !== 'mural' && art.height < 40) problems.push(`the game's art is only ${Math.round(art.height)}px tall`);
+    if (!key) problems.push("the game's card has no key and no countdown");
+    // (Below a laptop's width the Quad Pulse card, three places tall, stands above the game: it is the
+    // first screen's business then, and the game's key follows it.)
+    else if (key.bottom > floor && (wide || !one('.ac-whatnext--pulse'))) problems.push(`the game's key ends ${Math.round(key.bottom - floor)}px below the first screen`);
+    if (one('.ac-hero-name', hero).getClientRects().length > 0 && card.right > box(hero).right + 1) problems.push("the game's card is wider than its stage");
+  }
+
+  // The game slot's line: its room was kept (nothing moved when it arrived) and its parts stand apart.
+  const room = one('.ar-slot');
+  const line = one('.ac-slot', room ?? document);
+  if (room && !line) problems.push("the game slot's line never arrived");
+  if (room && line) {
+    // One of our own lines always fits the room kept for it; a sponsor writes a line of their own length.
+    const kept = parseFloat(window.getComputedStyle(room).minHeight) || 0;
+    if (line.dataset.kind === 'house' && box(line).height > kept + 1) problems.push(`the slot line is ${Math.round(box(line).height)}px tall and ${kept}px was kept for it: the page jumped when it arrived`);
+    const parts = ['.ac-slot-tag', '.ac-slot-text', '.ac-slot-go'].map((q) => box(one(q, line)));
+    if (parts.some((p) => !p || p.width < 8)) problems.push('the slot line is missing its label, its words or its key');
+    else if (cross(parts[0], parts[1]) || cross(parts[1], parts[2]) || cross(parts[0], parts[2])) problems.push("the slot line's label, words and key run into each other");
+  }
+
+  // Today's game: the crowd, the name and the key side by side.
+  const band = one('.ac-daily');
+  if (band) {
+    const parts = ['.daily-band', '.ac-daily-name', '.ac-daily-play, .ac-daily-note'].map((q) => box(one(q, band)));
+    if (parts.some((p) => !p || p.width < 8)) problems.push('the daily band is missing its crowd, its name or its key');
+    else if (cross(parts[0], parts[1]) || cross(parts[1], parts[2]) || cross(parts[0], parts[2])) problems.push("the daily band's crowd, name and key run into each other");
+  }
+
+  // The "what next" card, whichever one the server chose: everything in it stays inside it.
+  const next = one('.ac-whatnext');
+  const places = one('.ac-whatnext--pulse');
+  if (pulse && !places) problems.push('the Quad Pulse card never arrived');
+  if (next) {
+    const edge = box(next);
+    const out = Math.max(0, ...all('*', next).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - edge.right, edge.left - b.left)));
+    if (out > 1) problems.push(`part of the "what next" card reaches ${Math.round(out)}px past its edge`);
+  }
+
+  // The shelf: full rows of covers that are all one size, and neither tiny nor huge.
+  const covers = all('.ac-shelf .ac-cover').map(box);
+  if (covers.length < 4 || covers.length % 2 === 1) problems.push(`the shelf holds ${covers.length} covers: it should be an even number, four or more`);
+  const rows = new Map();
+  for (const c of covers) rows.set(Math.round(c.top), (rows.get(Math.round(c.top)) ?? 0) + 1);
+  if (new Set(rows.values()).size > 1) problems.push(`the shelf's rows hold ${[...rows.values()].join(', ')} covers: one is short`);
+  if (window.innerWidth > 620 && rows.size !== 2 && hero) problems.push(`the shelf stands in ${rows.size} rows past a phone's width: it should be two`);
+  const widths = covers.map((c) => c.width);
+  if (Math.max(...widths) - Math.min(...widths) > 1) problems.push('the covers are not all one size');
+  if (Math.min(...widths) < 110) problems.push(`a cover is only ${Math.round(Math.min(...widths))}px wide`);
+  if (Math.max(...widths) > 240) problems.push(`a cover is ${Math.round(Math.max(...widths))}px wide: too big`);
+  // A tall card beside the shelf must never pull its two rows apart.
+  if (rows.size === 2 && covers.length > 0) {
+    const [first, second] = [...rows.keys()].sort((a, b) => a - b);
+    const ends = all('.ac-shelf .ac-game').filter((g) => Math.round(box(one('.ac-cover', g)).top) === first).map((g) => box(g).bottom);
+    const apart = second - Math.max(...ends);
+    if (apart > covers[0].height / 2) problems.push(`the shelf's two rows stand ${Math.round(apart)}px apart`);
+  }
+
+  // A laptop: the stage, the line under it and both rows of covers, with their words, in one view.
+  // (The Quad Pulse card takes a row of its own across the page, and the page is then taller by it.)
+  if (wide && hero && !places) {
+    const ends = [box(hero).bottom, room ? box(room).bottom : 0, ...all('.ac-shelf .ac-game').map((g) => box(g).bottom)];
+    const end = Math.max(...ends);
+    if (end > window.innerHeight) problems.push(`the page's games end ${Math.round(end - window.innerHeight)}px below one ${window.innerWidth}x${window.innerHeight} view`);
+  }
+  return problems;
+}
 
 /** Every page path under apps/web/src/app: route groups `(x)` drop out, `[part]` stays for PARTS. */
 function pages() {
@@ -299,12 +428,60 @@ try {
     await page.close();
   }
 
+  // ---- The arcade's own promises, as a visitor's front door and as a player's tab ----------------------
+  if (!ONLY || ONLY.includes('/') || ONLY.includes('/arcade')) {
+    for (const [who, context, url, pulse] of [
+      ['signed out', guest, '/', false],
+      ['signed in', player, '/arcade', false],
+      ['signed in, with the Quad Pulse card', player, '/arcade', true],
+    ]) {
+      const page = await context.newPage();
+      if (pulse) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PULSE_NEXT) }));
+      for (const [width, height] of ARCADE_SIZES) {
+        await page.setViewportSize({ width, height });
+        await open(page, `${WEB}${url}`);
+        // The slot's line and (signed in) the "what next" card come from the API after the page does.
+        await page.locator('.ar-slot .ac-slot').waitFor({ timeout: 5000 }).catch(() => {});
+        if (pulse) await page.locator('.ac-whatnext--pulse').waitFor({ timeout: 5000 }).catch(() => {});
+        await sleep(300);
+        // With the card, the page is also read the way every page is: nothing spilled, cut off or overlapping.
+        const problems = [...(pulse ? await auditLayout(page) : []), ...(await page.evaluate(arcadeProblems, { pulse }))];
+        walked += 1;
+        check(`the arcade keeps its promises: ${url} (${who}) @${width}x${height}`, problems.length === 0, problems.join('\n       '));
+        if (SHOTS && problems.length > 0) await page.screenshot({ path: `${SHOTS}/arcade-${slug(who)}-${width}x${height}.png`, fullPage: true });
+      }
+      await page.close();
+    }
+  }
+
   // ---- First run, step by step, as a new account sees it ---------------------------------------------
   if (!ONLY || ONLY.includes('/start')) {
     const fresh = await signIn(browser, `new${run}`.slice(0, 20), false);
     const page = await fresh.newPage();
     const brokenPictures = pictures(page);
-    await open(page, `${WEB}/start`);
+    /** The tour is a reel: every card of it is a screen to fit. Returns the cards' poster words. */
+    const tour = async (on, who) => {
+      await open(on, `${WEB}/start`);
+      await on.locator('.fd-card').first().waitFor();
+      const stops = await on.locator('.fd-card .fd-word').allTextContents();
+      for (let i = 0; i < stops.length; i += 1) {
+        await on.locator('.fd').evaluate((el, n) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[n].offsetTop }), i);
+        // The card's scene plays as it arrives: measured once it has.
+        await sleep(250);
+        await on.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+        await fits(on, `/start: the tour, ${stops[i]} (${who})`);
+      }
+      return stops;
+    };
+    // A visitor's tour ends on the way in.
+    const visitor = await guest.newPage();
+    const shown = await tour(visitor, 'signed out');
+    check("a visitor's tour was walked to the way in", shown.length === 8 && shown.at(-1) === 'Join', shown.join(' > '));
+    await visitor.close();
+    // A browser that has not seen the tour gets it first, ending where the account picks its name.
+    const stops = await tour(page, 'new account');
+    check("a new account's tour was walked", stops.length === 7, stops.join(' > '));
+    await page.getByRole('button', { name: 'Pick your name' }).click();
     await page.locator('.st-progress').waitFor();
     await fits(page, '/start: Pick your name (empty)');
     // The longest name allowed, and one that is taken: the two widest states of the card and the hint.
@@ -330,7 +507,16 @@ try {
       await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
       await fits(page, `/start: ${heading.trim()}`);
       // The phone step cannot be skipped and needs a texted code; the platform suite walks past it.
-      if (heading.trim() === 'Verify your phone' || heading.trim() === 'Bring friends?') break;
+      if (heading.trim() === 'Verify your phone') break;
+      if (heading.trim() === 'Bring friends?') {
+        // The last screen of first run: the player in their seat.
+        await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
+        await page.locator('.st-tour-end').waitFor();
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+        await fits(page, '/start: the last screen');
+        seen.push('the last screen');
+        break;
+      }
       if (heading.trim() === 'Pick your class') {
         await page.locator('.st-class-go').click();
         await page.locator('.st-step .ac-notice').waitFor();
@@ -341,7 +527,7 @@ try {
         await page.locator('.st-age-key').last().click();
         await fits(page, '/start: Pick your class (answered)');
       }
-      await page.locator('.st-step').getByRole('button', { name: /Skip|Got it|Continue/ }).first().click();
+      await page.locator('.st-step').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
     check('first run was walked past the name', seen.length >= 3, seen.join(' > '));
     const startPictures = await brokenPictures();

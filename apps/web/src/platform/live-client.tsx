@@ -44,7 +44,7 @@ export function LiveNow({ gameId, className, short = false }: { readonly gameId:
   const line = state ? liveLine(state.game, state.now, viewerTimeZone()) : null;
   if (!line) return null;
   return (
-    <span className={className} data-lit={line.lit ? '' : undefined} data-kind={state?.game.here !== null ? 'count' : 'window'} title={line.label}>
+    <span className={className} data-look="live" data-lit={line.lit ? '' : undefined} data-kind={state?.game.here !== null ? 'count' : 'window'} title={line.label}>
       {short ? line.short : line.text}
     </span>
   );

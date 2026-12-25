@@ -115,7 +115,8 @@ html:has(.fd) body {
   inset: 12px 16px auto;
   color: var(--fd-far);
   font-family: var(--font-poster), 'Arial Narrow', sans-serif;
-  font-size: min(44cqw, 52cqh);
+  /* Five letters fill the width. A card with a longer word sets --fd-word to keep it on one line. */
+  font-size: var(--fd-word, min(44cqw, 52cqh));
   line-height: 0.8;
   letter-spacing: -0.01em;
   text-transform: uppercase;

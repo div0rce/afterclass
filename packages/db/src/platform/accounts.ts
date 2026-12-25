@@ -2,6 +2,7 @@
 // Email and phone are DC3: they are never selected into anything that leaves the repository except
 // the two booleans `phoneVerified` and consent flags. The phone number and the consent to
 // promotional texts are written in one place only, `texts.ts`.
+import { platform as contracts } from '@quad/core';
 import type { Conn, Db } from './shared.js';
 import { isUniqueViolation, newReferralCode, placeholderHandle } from './shared.js';
 
@@ -85,8 +86,9 @@ export function accounts(db: Db) {
     let handle = u.publicHandle ?? placeholderHandle();
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
-        await db.user.update({
-          where: { id: userId },
+        // Never onto a deleted account: a request that began before the deletion must not name it again.
+        await db.user.updateMany({
+          where: { id: userId, status: { not: 'deleted' } },
           data: { publicHandle: handle, handleKey: handle.toLowerCase(), referralCode: u.referralCode ?? newReferralCode() },
         });
         return;
@@ -161,7 +163,9 @@ export function accounts(db: Db) {
       // A handle is written only onto an account that says 18 or older in the same statement, so an
       // "under 18" saved between a caller's check and this write cannot be followed by the handle.
       const guarded = typeof patch.instagram === 'string' && patch.adult === undefined;
-      const done = await db.user.updateMany({ where: { id: userId, ...(guarded ? { adultAttestedAt: { not: null }, minorSaidAt: null } : {}) }, data });
+      // `status`: a request that was already running when the account was deleted writes nothing
+      // (erase holds the row's lock, so this statement waits and then sees `deleted`).
+      const done = await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' }, ...(guarded ? { adultAttestedAt: { not: null }, minorSaidAt: null } : {}) }, data });
       if (guarded && done.count === 0) return { kind: 'adult_required' };
       return { kind: 'ok' };
     } catch (e) {
@@ -173,7 +177,8 @@ export function accounts(db: Db) {
   /** Resolve a username (any case, optional leading @) to an ACTIVE member of the tenant. */
   async function findByHandle(tenantId: string, handle: string): Promise<{ userId: string; handle: string } | null> {
     const key = handle.trim().replace(/^@/, '').toLowerCase();
-    if (!key) return null;
+    // An account nobody has named yet is not somebody to look up.
+    if (!key || contracts.isPlaceholderHandle(key)) return null;
     const u = await db.user.findUnique({
       where: { handleKey: key },
       select: { id: true, publicHandle: true, memberships: { where: { tenantId, status: 'active' }, select: { id: true } } },
@@ -228,6 +233,17 @@ export function accounts(db: Db) {
   }
 
   /** Whether this is a load-test account (docs/TESTING.md "Synthetic accounts"). One row by primary key. */
+  /**
+   * Whether this is a real account whose player has not picked a name yet. Such an account plays
+   * nothing and is shown to nobody (docs/API.md "A name first"). A load-test account is never named
+   * and is never held to this.
+   */
+  async function nameless(userId: string): Promise<boolean> {
+    await ensureDefaults(userId);
+    const u = await db.user.findUnique({ where: { id: userId }, select: { publicHandle: true, isSynthetic: true } });
+    return u !== null && !u.isSynthetic && contracts.isPlaceholderHandle(u.publicHandle ?? '');
+  }
+
   async function isSynthetic(userId: string): Promise<boolean> {
     return (await db.user.findUnique({ where: { id: userId }, select: { isSynthetic: true } }))?.isSynthetic === true;
   }
@@ -238,5 +254,5 @@ export function accounts(db: Db) {
     return db.user.count({ where: { id: { in: [...userIds] }, isSynthetic: false } });
   }
 
-  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards, isSynthetic, countReal };
+  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards, nameless, isSynthetic, countReal };
 }

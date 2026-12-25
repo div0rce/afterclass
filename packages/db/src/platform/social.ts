@@ -4,6 +4,7 @@
 // Every change to a pair of players runs under an advisory lock on that pair, so two requests
 // crossing in flight can never leave both "A asked B" and "B asked A" behind.
 import type { Conn, Db, Tx } from './shared.js';
+import { NAMELESS } from './shared.js';
 import { notify } from './progress.js';
 
 /** Most friends one player can have, and most requests they can have waiting. */
@@ -132,14 +133,14 @@ export function social(db: Db) {
       if (theirs) {
         if ((await friendCount(tx, tenantId, fromId)) >= FRIEND_LIMIT || (await friendCount(tx, tenantId, toId)) >= FRIEND_LIMIT) return 'too_many';
         await tx.friendship.update({ where: { id: theirs.id }, data: { status: 'accepted' } });
-        await notify(tx, toId, 'friend.accepted', { handle: input.fromHandle });
+        await notify(tx, toId, 'friend.accepted', { from: fromId, handle: input.fromHandle });
         return 'accepted';
       }
       const target = await tx.user.findUnique({ where: { id: toId }, select: { friendRequestPolicy: true } });
       if (target?.friendRequestPolicy !== 'everyone') return 'refused';
       if ((await tx.friendship.count({ where: { tenantId, requesterUserId: fromId, status: 'pending' } })) >= PENDING_LIMIT) return 'too_many';
       await tx.friendship.create({ data: { tenantId, requesterUserId: fromId, addresseeUserId: toId } });
-      await notify(tx, toId, 'friend.request', { handle: input.fromHandle });
+      await notify(tx, toId, 'friend.request', { from: fromId, handle: input.fromHandle });
       return 'sent';
     });
   }
@@ -155,7 +156,7 @@ export function social(db: Db) {
       if (!pending || (await blockedEither(tx, userId, fromId))) return 'not_found';
       if ((await friendCount(tx, tenantId, userId)) >= FRIEND_LIMIT || (await friendCount(tx, tenantId, fromId)) >= FRIEND_LIMIT) return 'too_many';
       await tx.friendship.update({ where: { id: pending.id }, data: { status: 'accepted' } });
-      await notify(tx, fromId, 'friend.accepted', { handle: input.handle });
+      await notify(tx, fromId, 'friend.accepted', { from: input.userId, handle: input.handle });
       return 'ok';
     });
   }
@@ -194,6 +195,8 @@ export function social(db: Db) {
       where: {
         id: { not: userId },
         handleKey: { not: null },
+        // Nobody is found under a name they did not pick.
+        NOT: NAMELESS,
         memberships: { some: { tenantId, status: 'active' } },
         OR: [{ handleKey: { startsWith: q.toLowerCase() } }, { displayName: { startsWith: q, mode: 'insensitive' } }],
         // A block hides each player from the other everywhere, including here.

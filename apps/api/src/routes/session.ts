@@ -4,7 +4,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { domain, dto } from '@quad/core';
 import type { PlacementRepository } from '@quad/db';
 
-export function makeSessionRoutes(repo: PlacementRepository): FastifyPluginAsync {
+/** `isOnboarded` says whether an account has finished first run (the platform's wiring); without it the answer leaves that out. */
+export function makeSessionRoutes(repo: PlacementRepository, isOnboarded?: (userId: string) => Promise<boolean>): FastifyPluginAsync {
   return async (app) => {
     app.get('/api/v1/session', async (request, reply) => {
       void reply.header('Cache-Control', 'no-store'); // per-user auth state must never be cached
@@ -18,15 +19,17 @@ export function makeSessionRoutes(repo: PlacementRepository): FastifyPluginAsync
         return reply.send(anonymous);
       }
       const identity = await repo.getPublicIdentity(principal.userId);
+      // A game's page sends an account that has not finished first run back to it (docs/FRONTEND.md §9b).
+      const setup = isOnboarded ? { onboarded: await isOnboarded(principal.userId) } : {};
       if (!identity) {
-        const response: dto.SessionResponse = { authenticated: true, role: principal.role };
+        const response: dto.SessionResponse = { authenticated: true, role: principal.role, ...setup };
         return reply.send(response);
       }
       const user: domain.PublicIdentity =
         identity.displayName !== undefined
           ? { handle: identity.handle as domain.PublicHandle, displayName: identity.displayName }
           : { handle: identity.handle as domain.PublicHandle };
-      const response: dto.SessionResponse = { authenticated: true, user, role: principal.role };
+      const response: dto.SessionResponse = { authenticated: true, user, role: principal.role, ...setup };
       return reply.send(response);
     });
   };
