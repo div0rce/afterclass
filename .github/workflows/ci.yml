@@ -449,6 +449,7 @@ jobs:
 
       # The proof that Messages can find the card: the phone itself lists it once the app is installed.
       - name: Messages finds the card
+        if: ${{ !cancelled() }}
         run: |
           xcrun simctl bootstatus "$SIMULATOR" -b
           xcrun simctl install "$SIMULATOR" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/Afterclass.app"
