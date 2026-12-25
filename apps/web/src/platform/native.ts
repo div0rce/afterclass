@@ -55,6 +55,12 @@ export function feel(kind: Feel): void {
   }
 }
 
+/** What a press lands on that answers the finger. */
+const KEYS = 'button:not(:disabled), [role="button"], a.ac-btn';
+
+/** Whether the app answers this press with a tap: any key, but not one on the feed while the feed's Sound is off. */
+export const pressAnswers = (target: Pick<Element, 'closest'>, feedSound: boolean): boolean => target.closest(KEYS) !== null && (feedSound || target.closest('.fd-room') === null);
+
 /**
  * A page that fills the screen and pads itself with `env(safe-area-inset-*)` asks for the whole
  * screen, island and home bar included. It lasts until the page is left; say `false` when leaving.
@@ -92,29 +98,36 @@ export const remindOn = (): boolean => read(REMIND_KEY) === '1';
 
 /**
  * When a reminder for a game finished at `finishedAt` is due: the same rule as the push (the time of
- * day they played, the next day, never in the quiet hours), on this phone's own clock. A reminder
- * already held for a later time stands, so opening the result again does not push it back.
+ * day they played, the next day, never in the quiet hours), on this phone's own clock, and never
+ * before the next game opens at `opensAt` (a game finished just after midnight is due late the same
+ * day by the push's rule, and the server waits for the day to settle; here nothing else would). A
+ * reminder already held for after that opening stands, so opening the result again does not push it back.
  */
-export function remindTime(finishedAt: Date, held: string | null, timeZone: string): Date {
-  const kept = held ? new Date(held) : null;
-  if (kept && Number.isFinite(kept.getTime()) && kept.getTime() > finishedAt.getTime()) return kept;
-  return push.sendAt(finishedAt, timeZone);
+export function remindTime(finishedAt: Date, opensAt: Date, held: string | null, timeZone: string): Date {
+  const kept = held ? new Date(held).getTime() : Number.NaN;
+  if (kept > finishedAt.getTime() && kept >= opensAt.getTime()) return new Date(kept);
+  const due = push.sendAt(finishedAt, timeZone).getTime();
+  if (due >= opensAt.getTime()) return new Date(due);
+  // A phone far from campus may meet the opening in its own quiet hours: then the first time after them.
+  let at = opensAt.getTime();
+  while (push.quiet(new Date(at), timeZone)) at += 60_000;
+  return new Date(at);
 }
 
-/** Hold the one reminder for a game finished now. False when the phone did not take it. */
-export async function remindAfter(finishedAt: Date): Promise<boolean> {
-  const at = remindTime(finishedAt, read(REMIND_AT_KEY), Intl.DateTimeFormat().resolvedOptions().timeZone);
+/** Hold the one reminder for a game finished now, the next one opening at `opensAt`. False when the phone did not take it. */
+export async function remindAfter(finishedAt: Date, opensAt: Date): Promise<boolean> {
+  const at = remindTime(finishedAt, opensAt, read(REMIND_AT_KEY), Intl.DateTimeFormat().resolvedOptions().timeZone);
   const held = (await ask({ do: 'remind', at: at.getTime(), ...REMINDER })) === true;
   write(REMIND_AT_KEY, held ? at.toISOString() : null);
   return held;
 }
 
-/** On: iOS asks if it never has, then the reminder is held. */
-export async function turnRemindOn(finishedAt: Date | null): Promise<Allowed | null> {
+/** On: iOS asks if it never has, then the reminder is held for the game just finished, if there is one. */
+export async function turnRemindOn(finished: { readonly at: Date; readonly nextOpens: Date } | null): Promise<Allowed | null> {
   const state = await notifyAsk();
   if (state !== 'on') return state;
   write(REMIND_KEY, '1');
-  if (finishedAt) await remindAfter(finishedAt);
+  if (finished) await remindAfter(finished.at, finished.nextOpens);
   return state;
 }
 

@@ -295,7 +295,7 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
             {/* Until the score settles there is something to wait for, so this is where push is offered. */}
             {result.settled ? null : <PushAsk />}
             {/* Inside the iPhone app, which has no web push: a reminder held on the phone. */}
-            {result.settled ? null : <RemindAsk />}
+            {result.settled ? null : <RemindAsk opensAt={state.closesAt} />}
           </div>
         )}
         </div>

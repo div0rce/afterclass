@@ -31,6 +31,17 @@ describe('the iPhone bridge', () => {
   });
 });
 
+describe('what the app tells the shell', () => {
+  it('a press asks the feed\'s own Sound switch, on the class the feed wears', () => {
+    expect(read('./app.tsx')).toContain("pressAnswers(event.target, pref('sound'))");
+    expect(read('./feed.tsx')).toContain('className="fd-room"');
+  });
+
+  it('the reminder waits for the next game to open', () => {
+    expect(read('./daily.tsx')).toContain('<RemindAsk opensAt={state.closesAt} />');
+  });
+});
+
 describe('the whole screen (docs/IOS.md §1)', () => {
   it('the room asks for it and gives it back', () => {
     const room = read('./room.tsx');

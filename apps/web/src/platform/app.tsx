@@ -13,7 +13,8 @@ import { useEffect, useState, useSyncExternalStore, type ReactElement } from 're
 import { push } from '@quad/core';
 import { api, useApi } from './api';
 import { BLOCKED_LINE, INSTALLED_KEY, isStandalone, pushSupport, subscribedHere, turnOff, turnOn, WORKER_PATH, type PushSupport } from './app-install';
-import { feel, inShell, notifyState, REMIND_BLOCKED, REMIND_LINE, remindAfter, remindOn, turnRemindOff, turnRemindOn, type Allowed } from './native';
+import { pref } from './feed-juice';
+import { feel, inShell, notifyState, pressAnswers, REMIND_BLOCKED, REMIND_LINE, remindAfter, remindOn, turnRemindOff, turnRemindOn, type Allowed } from './native';
 import { SurfaceView } from './surface-view';
 import { Notice, Section } from './ui';
 
@@ -61,9 +62,9 @@ export function Installed(): null {
     window.addEventListener('beforeinstallprompt', keep);
     window.addEventListener('appinstalled', done);
     if (isStandalone()) reportInstalled();
-    // In the iPhone app a key answers the finger: one light tap per press of a button.
+    // In the iPhone app a key answers the finger: one light tap per press of a button (docs/FEED.md §7.10 for the feed's).
     const press = (event: Event): void => {
-      if (event.target instanceof Element && event.target.closest('button:not(:disabled), [role="button"], a.ac-btn')) feel('tap');
+      if (event.target instanceof Element && pressAnswers(event.target, pref('sound'))) feel('tap');
     };
     if (inShell()) document.addEventListener('click', press);
     return () => {
@@ -299,16 +300,17 @@ function useRemind(): { allowed: Allowed | null; on: boolean; set: (allowed: All
 
 /**
  * The ask inside the iPhone app, on a finished daily game: one key, one line. Once on, each finished
- * game holds tomorrow's reminder on the phone. Absent outside the app.
+ * game holds tomorrow's reminder on the phone, never before the next game opens (`opensAt`). Absent
+ * outside the app.
  */
-export function RemindAsk(): ReactElement | null {
+export function RemindAsk({ opensAt }: { readonly opensAt: string }): ReactElement | null {
   const { allowed, on, set } = useRemind();
   const [busy, setBusy] = useState(false);
   const [justOn, setJustOn] = useState(false);
   // Shown once the game is finished, so now is when they finished (a reminder already held is kept).
   useEffect(() => {
-    if (on) void remindAfter(new Date());
-  }, [on]);
+    if (on) void remindAfter(new Date(), new Date(opensAt));
+  }, [on, opensAt]);
   if (allowed === null) return null;
   if (on) {
     return justOn ? (
@@ -323,7 +325,7 @@ export function RemindAsk(): ReactElement | null {
   if (allowed === 'off') return <p className="pw-ask pw-ask--quiet">{REMIND_BLOCKED}</p>;
   const tap = async (): Promise<void> => {
     setBusy(true);
-    const next = await turnRemindOn(new Date());
+    const next = await turnRemindOn({ at: new Date(), nextOpens: new Date(opensAt) });
     setBusy(false);
     if (next === 'on') {
       feel('win');
