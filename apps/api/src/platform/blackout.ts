@@ -36,8 +36,8 @@ export type Blackout = ReturnType<typeof createBlackout>;
 export function createBlackout(platform: Platform) {
   const { repo } = platform;
 
-  /** The event for one reader; null where there is none. `userId` is null for a visitor. */
-  async function state(tenantId: string, userId: string | null): Promise<(rules.BlackoutView & { settledAt?: Date }) | null> {
+  /** The event for one reader, and when its result was kept for good; null where there is none. `userId` is null for a visitor. */
+  async function state(tenantId: string, userId: string | null): Promise<{ readonly view: rules.BlackoutView; readonly settledAt: Date | null } | null> {
     const setup = blackoutAt(tenantId);
     if (!setup) return null;
     const now = platform.now();
@@ -48,7 +48,7 @@ export function createBlackout(platform: Platform) {
     const input = { tenantId, firstDay: setup.firstDay, day: phase.day, firstNight: phase.night === 1, endsAt, zones: names };
 
     const kept = phase.state === 'over' ? await repo.blackout.result(tenantId, setup.firstDay) : null;
-    let settledAt = kept?.settledAt;
+    let settledAt = kept?.settledAt ?? null;
     let players: Readonly<Record<string, number>> = kept?.result.players ?? {};
     let winners = kept?.result.winners ?? [];
     if (phase.state !== 'soon' && !kept) {
@@ -70,14 +70,14 @@ export function createBlackout(platform: Platform) {
       const halls = setup.zones.find((z) => z.zone === me.zone)?.halls ?? [];
       mine = { zone: me.zone, picked: me.picked, lit, spot: lit && me.rank !== null ? rules.spotOf(halls, me.rank) : null };
     }
-    return {
+    const view: rules.BlackoutView = {
       state: phase.state, campus: setup.campus, day: phase.day, night: phase.night, nights: rules.NIGHTS,
       ...(phase.state === 'over' ? {} : { at: (phase.state === 'soon' ? core.dayStarts(setup.firstDay, clock) : endsAt).toISOString() }),
       sides: setup.zones.map((z) => ({ zone: z.zone, name: z.name, players: players[z.zone] ?? 0, halls: rules.fill(z.halls, players[z.zone] ?? 0) })),
       winners,
       ...(mine ? { mine } : {}),
-      ...(settledAt ? { settledAt } : {}),
     };
+    return { view, settledAt };
   }
 
   return { state };
@@ -93,11 +93,10 @@ export function makeBlackoutRoutes(platform: Platform, event: Blackout): Fastify
       const asked = query(request)['campus'];
       const named = typeof asked === 'string' ? getTenantBySlug(asked) : undefined;
       const tenantId = request.account?.tenantId ?? request.tenant?.id ?? (named?.status === 'active' ? named.id : undefined);
-      const view = tenantId ? await event.state(tenantId, request.account?.userId ?? null) : null;
-      if (!view) return fail(reply, request, 404, 'NOT_FOUND', CLOSED);
+      const found = tenantId ? await event.state(tenantId, request.account?.userId ?? null) : null;
+      if (!found) return fail(reply, request, 404, 'NOT_FOUND', CLOSED);
       noStore(reply);
-      const { settledAt: _kept, ...sent } = view;
-      return reply.send(sent);
+      return reply.send(found.view);
     });
 
     app.post('/api/v1/blackout/side', pick, async (request, reply) => {
@@ -112,11 +111,10 @@ export function makeBlackoutRoutes(platform: Platform, event: Blackout): Fastify
       if (!(await platform.repo.blackout.pick({ tenantId: account.tenantId, firstDay: setup.firstDay, userId: account.userId, zone, now }))) {
         return fail(reply, request, 409, 'CONFLICT', 'You already picked a side.', { reason: 'picked' });
       }
-      const view = await event.state(account.tenantId, account.userId);
-      if (!view) return fail(reply, request, 404, 'NOT_FOUND', CLOSED);
+      const found = await event.state(account.tenantId, account.userId);
+      if (!found) return fail(reply, request, 404, 'NOT_FOUND', CLOSED);
       noStore(reply);
-      const { settledAt: _kept, ...sent } = view;
-      return reply.send(sent);
+      return reply.send(found.view);
     });
   };
 }

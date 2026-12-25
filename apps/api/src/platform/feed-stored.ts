@@ -187,10 +187,11 @@ export function storedCards(platform: Platform) {
    * caught up before it was settled. A night nobody lit is no news.
    */
   async function dark({ tenantId, since }: StoredInput): Promise<rules.BlackoutCard | null> {
-    const view = await dark_.state(tenantId, null);
-    if (!view || view.state === 'soon') return null;
+    const found = await dark_.state(tenantId, null);
+    if (!found || found.view.state === 'soon') return null;
+    const { view, settledAt } = found;
     const over = view.state === 'over';
-    if (over && (view.winners.length === 0 || !view.settledAt || view.settledAt.getTime() <= since.getTime())) return null;
+    if (over && (view.winners.length === 0 || !settledAt || settledAt.getTime() <= since.getTime())) return null;
     return { id: `blackout:${over ? 'over' : view.day}`, kind: 'blackout', over, night: view.night, day: view.day, sides: view.sides, winners: view.winners };
   }
 
