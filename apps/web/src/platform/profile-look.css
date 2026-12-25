@@ -1,0 +1,258 @@
+/* apps/web — a profile's own pieces: the three cuts of its card (docs/PROFILES.md §5b), the strip of
+   numbers under it, and the tray where its owner picks a look. The card itself is the crest in
+   social.css; a cut only adds to it. Colors are the tokens in platform.css and the page's --room. */
+
+.pf-crest {
+  --pf-seam: clamp(96px, 17vw, 190px);
+}
+
+.pf-crest .ac-crest-banner {
+  height: var(--pf-seam);
+}
+
+/* The face stands in front of whatever a cut draws across the card. */
+.pf-crest .ac-crest-body > .ac-avatar {
+  z-index: 1;
+}
+
+.pf-crest::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Ticket stub: a bite out of each side where the banner ends, and a perforation between the bites. */
+.pf-crest[data-card='ticket'] {
+  mask:
+    radial-gradient(circle 12px at 0 var(--pf-seam), #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 12px at 100% var(--pf-seam), #0000 97%, #000) right / 51% 100% no-repeat;
+}
+
+.pf-crest[data-card='ticket']::after {
+  inset: var(--pf-seam) 20px auto;
+  height: 0;
+  margin-top: -2px;
+  border-top: 4px dotted var(--night);
+}
+
+/* Photo corners: the card is a print on paper, held by four black corners. */
+.pf-crest[data-card='photo'] {
+  border: 8px solid var(--paper);
+  border-radius: 8px;
+}
+
+.pf-crest[data-card='photo']::after {
+  background:
+    linear-gradient(135deg, var(--ink) 16px, #0000 0) top left,
+    linear-gradient(225deg, var(--ink) 16px, #0000 0) top right,
+    linear-gradient(45deg, var(--ink) 16px, #0000 0) bottom left,
+    linear-gradient(315deg, var(--ink) 16px, #0000 0) bottom right;
+  background-size: 50% 50%;
+  background-repeat: no-repeat;
+}
+
+/* Marquee: a frame in the page's color with a row of bulbs along the top and where the banner ends. */
+.pf-crest[data-card='marquee'] {
+  border: 4px solid var(--room);
+}
+
+.pf-crest[data-card='marquee']::after {
+  height: var(--pf-seam);
+  background:
+    radial-gradient(circle 4px at center, var(--paper) 96%, #0000) 4px 4px / 24px 16px repeat-x,
+    radial-gradient(circle 4px at center, var(--paper) 96%, #0000) 4px calc(100% - 4px) / 24px 16px repeat-x;
+  filter: drop-shadow(2px 2px 0 var(--ink));
+}
+
+/* ---- The numbers: what a player has, as figures under the card ----------------------------------- */
+
+.pf-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.pf-num {
+  position: relative;
+  display: grid;
+  flex: 1 1 96px;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  white-space: nowrap;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--deck);
+  box-shadow: inset 0 -4px 0 var(--room);
+}
+
+/* A figure that leads somewhere is one key, all of it. */
+.pf-num-way {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pf-num-way::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+
+.pf-num:has(.pf-num-way:hover) {
+  background: var(--deck-2);
+}
+
+.pf-num dd {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-num dd small {
+  color: var(--dim);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.pf-num dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  order: 2;
+  color: var(--dim);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+/* A number only its owner is sent carries a lock and no line under it. */
+.pf-num[data-private='true'] {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+/* The newest badges, as stars with names. */
+.pf-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-badges li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--deck);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.pf-badges .ac-sprite {
+  color: var(--ticket);
+}
+
+/* ---- The tray: colors and cuts, picked on the real page ------------------------------------------- */
+
+.pf-tray {
+  gap: 16px;
+}
+
+.pf-swatches,
+.pf-cuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pf-swatch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 4px solid var(--deck);
+  border-radius: 50%;
+  background: var(--pf-c);
+  box-shadow: 0 4px 0 var(--ink);
+  cursor: pointer;
+}
+
+/* Your own color is cut on the slant, so it is told from the same color on the list. */
+.pf-swatch--own {
+  background: linear-gradient(135deg, var(--pf-c) 50%, var(--deck-2) 0);
+}
+
+.pf-swatch[aria-checked='true'],
+.pf-cut[aria-checked='true'] {
+  outline: 4px solid var(--paper);
+  outline-offset: 0;
+}
+
+.pf-cut {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--deck-2);
+  box-shadow: 0 4px 0 var(--ink);
+  cursor: pointer;
+}
+
+/* A cut in small: the card with its banner, cut the way the real one will be. */
+.pf-cut-art {
+  --pf-seam: 14px;
+  position: relative;
+  width: 48px;
+  height: 32px;
+  border-radius: 6px;
+  background: linear-gradient(var(--room) var(--pf-seam), var(--deck) 0);
+}
+
+.pf-cut-art[data-card='ticket'] {
+  mask:
+    radial-gradient(circle 5px at 0 var(--pf-seam), #0000 96%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 5px at 100% var(--pf-seam), #0000 96%, #000) right / 51% 100% no-repeat;
+}
+
+.pf-cut-art[data-card='photo'] {
+  border: 3px solid var(--paper);
+  border-radius: 2px;
+  background:
+    linear-gradient(135deg, var(--ink) 6px, #0000 0) top left / 50% 50% no-repeat,
+    linear-gradient(225deg, var(--ink) 6px, #0000 0) top right / 50% 50% no-repeat,
+    linear-gradient(45deg, var(--ink) 6px, #0000 0) bottom left / 50% 50% no-repeat,
+    linear-gradient(315deg, var(--ink) 6px, #0000 0) bottom right / 50% 50% no-repeat,
+    linear-gradient(var(--room) var(--pf-seam), var(--deck) 0);
+}
+
+.pf-cut-art[data-card='marquee'] {
+  border: 2px solid var(--room);
+  background:
+    radial-gradient(circle 2px at center, var(--paper) 96%, #0000) 1px 1px / 8px 6px repeat-x,
+    linear-gradient(var(--room) var(--pf-seam), var(--deck) 0);
+}
+
+.pf-tray-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The way to Afterclass+ wears the Plus room's violet wherever it stands. */
+.pf-plus-key {
+  --room: #a98bff;
+  --room-ink: #0b0d1c;
+}

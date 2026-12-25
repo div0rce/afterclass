@@ -123,7 +123,20 @@ export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions
         friendRequestPolicy?: string; activityVisibility?: string; releaseEmail?: boolean;
         mail?: Partial<contracts.MailSwitches>;
         graduationYear?: number; adult?: boolean; instagram?: string | null;
+        profileColor?: string | null; profileCard?: string | null;
       } = {};
+
+      // The profile's look (docs/PROFILES.md §5b): a color and a card cut by name. Putting one on is
+      // Afterclass+'s; taking one off is anyone's. The page never decides this.
+      if (input['look'] !== undefined) {
+        const look = contracts.parseProfileLook(input['look']);
+        if (!look) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick a color and a card from the lists.');
+        if (contracts.setsProfileLook(look) && !(await platform.repo.plus.isPlus(account.userId, platform.now()))) {
+          return fail(reply, request, 403, 'FORBIDDEN', 'Styling your profile is part of Afterclass+.', { reason: 'plus_required' });
+        }
+        if (look.color !== undefined) patch.profileColor = look.color;
+        if (look.card !== undefined) patch.profileCard = look.card;
+      }
 
       // Details (docs/PROFILES.md "Details"): the year, the age answer, and the Instagram handle.
       if (input['graduationYear'] !== undefined) {

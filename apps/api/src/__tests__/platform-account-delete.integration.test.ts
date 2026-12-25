@@ -43,7 +43,7 @@ describe('DELETE /api/v1/account', () => {
     expect(JSON.stringify(inbox.body)).not.toContain(ana.userId);
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'anabel' })).status).toBe(200);
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'ana' })).status).toBe(200);
-    await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea' } });
+    await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea', profileColor: 'grape', profileCard: 'photo' } });
 
     // Another player's notice that names its sender is not taken by a shared name; an old one with no sender is.
     await prisma.notification.create({ data: { userId: ben.userId, type: 'friend.request', data: { from: 'someone-else', handle: 'bea' } } });
@@ -62,7 +62,7 @@ describe('DELETE /api/v1/account', () => {
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } });
     expect(row).toMatchObject({
       email: `deleted-${ana.userId}@deleted.invalid`, status: 'deleted', publicHandle: null, handleKey: null, displayName: null, bio: null,
-      referralCode: null, phoneE164: null, instagramHandle: null, graduationYear: null, signupSource: null,
+      referralCode: null, phoneE164: null, instagramHandle: null, graduationYear: null, signupSource: null, profileColor: null, profileCard: null,
     });
     expect(row.deletedAt).not.toBeNull();
     // A write that was already under way when the account went cannot name it again.

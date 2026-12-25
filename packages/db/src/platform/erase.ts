@@ -211,6 +211,8 @@ export function erasure(db: Db) {
           minorSaidAt: null,
           graduationYear: null,
           instagramHandle: null,
+          profileColor: null,
+          profileCard: null,
           plusCheckoutIds: [],
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },

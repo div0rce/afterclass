@@ -112,7 +112,7 @@ no single pixel does.
 
 - **What it is.** Afterclass+ is an optional monthly subscription. Each month you pay for brings the tickets
   shown on the Afterclass+ page (500 today), added on the day the payment goes through; the Plus frame with
-  your first paid month, yours to keep; a Plus badge on your profile while you subscribe; and no ads, once
+  your first paid month, yours to keep; a Plus badge, and colors and card styles for your profile, while you subscribe; and no ads, once
   Afterclass shows any. It never buys an advantage in a game: no cooldown, charge, power-up, placement,
   event benefit or ranking changes. Tickets that come with it are recorded as bought, and can never open a
   random reward.

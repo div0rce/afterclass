@@ -1,0 +1,6 @@
+# The profile page: figures in place of sentences, and a look an Afterclass+ subscriber picks (asked for Dec 25)
+/u/*
+# The perk list names the profile colors and card styles
+/plus
+/terms
+/privacy
