@@ -26,6 +26,9 @@ export interface AccountRow {
   /** What they last said about their age; null: never asked. */
   readonly age: 'adult' | 'minor' | null;
   readonly instagram: string | null;
+  /** The profile look as stored: names from @quad/core's lists, or null. */
+  readonly profileColor: string | null;
+  readonly profileCard: string | null;
 }
 
 /**
@@ -41,6 +44,9 @@ export interface AccountPatch {
   readonly adult?: boolean;
   /** A cleaned handle, or null to remove it. The caller has checked the account may hold one. */
   readonly instagram?: string | null;
+  /** A profile color or card cut by name, or null to take it off. The caller has checked the account may set one. */
+  readonly profileColor?: string | null;
+  readonly profileCard?: string | null;
   readonly handle?: string;
   readonly displayName?: string | null;
   readonly bio?: string | null;
@@ -110,6 +116,7 @@ export function accounts(db: Db) {
         rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
         graduationYear: true, adultAttestedAt: true, minorSaidAt: true, instagramHandle: true,
+        profileColor: true, profileCard: true,
       },
     });
     if (!u || !u.publicHandle || !u.referralCode) return null;
@@ -131,6 +138,8 @@ export function accounts(db: Db) {
       graduationYear: u.graduationYear,
       age: ageOf(u),
       instagram: u.instagramHandle,
+      profileColor: u.profileColor,
+      profileCard: u.profileCard,
     };
   }
 
@@ -145,6 +154,8 @@ export function accounts(db: Db) {
     if (patch.bio !== undefined) data['bio'] = patch.bio;
     if (patch.graduationYear !== undefined) data['graduationYear'] = patch.graduationYear;
     if (patch.instagram !== undefined) data['instagramHandle'] = patch.instagram;
+    if (patch.profileColor !== undefined) data['profileColor'] = patch.profileColor;
+    if (patch.profileCard !== undefined) data['profileCard'] = patch.profileCard;
     // One answer stands at a time. Saying under 18 takes the Instagram handle down with it.
     if (patch.adult === true) Object.assign(data, { adultAttestedAt: now, minorSaidAt: null });
     if (patch.adult === false) Object.assign(data, { adultAttestedAt: null, minorSaidAt: now, instagramHandle: null });

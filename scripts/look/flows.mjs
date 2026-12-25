@@ -5,6 +5,8 @@
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { PEOPLE } from './seed.mjs';
+
 /** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
 async function tour({ page, settle, shoot }, cards) {
   await page.locator('.st-tour .fd-card').first().waitFor({ timeout: 10000 });
@@ -73,6 +75,23 @@ export const FLOWS = [
       await page.locator('.st-tour-end').waitFor({ timeout: 10000 });
       await settle(page);
       await shoot('the last screen');
+    },
+  },
+  {
+    // The Style tray on your own profile, and each cut of the card tried on (docs/PROFILES.md §5b).
+    path: `/u/${PEOPLE.active}`,
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const style = page.getByRole('button', { name: 'Style' });
+      if ((await style.count()) === 0) return; // a commit from before there was a tray
+      await style.click();
+      await shoot('style tray');
+      await page.getByRole('radio', { name: 'Ember' }).click();
+      for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
+        await page.getByRole('radio', { name: cut }).click();
+        await settle(page);
+        await shoot(cut);
+      }
     },
   },
 ];
