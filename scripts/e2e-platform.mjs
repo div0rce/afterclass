@@ -602,8 +602,8 @@ try {
   await page.mouse.down();
   await page.mouse.move(grip.x + 8 * scale, grip.y + 4 * scale, { steps: 4 });
   await key(FERN, 'Lock').evaluate((el) => el.click());
-  await page.mouse.up();
-  await piece(page, FERN).click();
+  await page.mouse.up(); // a mouse let go over the piece is also a tap on it, a finger that has slid is not
+  if ((await piece(page, FERN).getAttribute('aria-pressed')) !== 'true') await piece(page, FERN).click();
   await drag(FERN, -16 * scale, -8 * scale);
   check('a piece locked while a finger is on it can be slid again', (await until(() => at('fur_fern'), (s) => s?.x === 4.5))?.x === 4.5, JSON.stringify(await at('fur_fern')));
   // The answer to Put away is held back: the piece is still on the page, and a slide now must not bring it back.
