@@ -9,6 +9,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { COVERS, ENCORE, LATER, type LaterGame } from './covers';
+import { PlayHere } from './daily-here';
 import { DailyScene } from './daily-art';
 import { isEarlyAccess, type ComingWeek, type Lineup, type ScheduledGame } from './games';
 import { Countdown } from './landing-client';
@@ -149,11 +150,11 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
           <div className="ac-main ar-main">
           <div className="ar-top">
             {daily ? (
-              <Link className="ac-daily" href="/daily" aria-label="Play today's Daily">
+              <PlayHere className="ac-daily" aria-label="Play today's Daily">
                 <DailyScene />
                 <span className="ac-daily-name">Daily</span>
                 <span className="ac-daily-play">Play</span>
-              </Link>
+              </PlayHere>
             ) : null}
             {hero ? <Hero game={hero} now={now} /> : null}
           </div>

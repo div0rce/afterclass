@@ -10,6 +10,7 @@
 //   scores, achievements and the flash when one unlocks, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
+//   today's game played over the feed card its key is on, left and gone back to,
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
 //   the daily game is on for the run), counted as a game begun from a share
 //   the web app manifest, its icons and the service worker; push offered after a first result, on in one
@@ -691,6 +692,46 @@ try {
     check('the result is still there after a reload', (await text(guest.locator('.daily-total strong'))) === String(state.result.score));
     await unfurls(guestContext, `${WEB}/daily?campus=rutgers`);
     await guestContext.close();
+
+    // The same game from the feed is played over the card its key is on (docs/DAILY.md, The page).
+    const hereContext = await browser.newContext({ viewport: SIZES.phone });
+    const here = await hereContext.newPage();
+    here.on('pageerror', (err) => errors.push(String(err)));
+    here.setDefaultTimeout(10000);
+    await go(here, `${WEB}/feed?campus=rutgers`);
+    const key = here.locator('.fd-card[data-kind="today"] .fd-key');
+    await key.waitFor();
+    await shots(here, 'feed-today');
+    const from = here.url();
+    await key.click();
+    const box = here.locator('dialog.daily-here');
+    await box.getByLabel('Prompt 1 of 5').waitFor();
+    check('one press plays today\'s game right there: the first prompt, no other page and no second Start', here.url() === from && (await here.getByRole('button', { name: 'Start' }).count()) === 0, here.url());
+    check('the answer box already has the keyboard', (await until(() => here.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer');
+    const fits = await box.evaluate((el) => ({ wide: el.scrollWidth <= el.clientWidth, w: el.clientWidth === window.innerWidth, h: el.clientHeight === window.innerHeight, over: el.scrollHeight - el.clientHeight }));
+    check('the game fills the screen and nothing of it hangs off', fits.wide && fits.w && fits.h && fits.over <= 0, JSON.stringify(fits));
+    await shots(here, 'daily-here-prompt');
+    await box.getByLabel('Your answer').last().fill('alpha');
+    await here.keyboard.press('Enter');
+    await box.getByLabel('Prompt 2 of 5').waitFor();
+    check('the next prompt keeps the keyboard', (await until(() => here.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer');
+    await here.goBack();
+    await box.waitFor({ state: 'detached' });
+    check('going back leaves the game and not the feed, and the key says there is one to go back to', here.url() === from && (await text(key)) === 'Keep going', `${here.url()} ${await text(key)}`);
+    await key.click();
+    await box.getByLabel('Prompt 2 of 5').waitFor();
+    for (let i = 2; i <= 5; i += 1) {
+      await box.getByLabel(`Prompt ${i} of 5`).waitFor();
+      await box.getByLabel('Your answer').last().fill('alpha');
+      await here.keyboard.press('Enter');
+    }
+    await box.locator('.daily-total').waitFor();
+    await shots(here, 'daily-here-done');
+    const scored = await text(box.locator('.daily-total strong'));
+    await box.getByRole('button', { name: 'Close' }).click();
+    await box.waitFor({ state: 'detached' });
+    check('closing it is the feed again, with the card done and its score', here.url() === from && (await text(here.locator('.fd-card[data-kind="today"] .fd-sub'))).startsWith(`${scored} so far`), await text(here.locator('.fd-card[data-kind="today"]')));
+    await hereContext.close();
   }
 
   // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
@@ -734,6 +775,16 @@ try {
     await ask.waitFor();
     check('a finished game offers push with one key and one line that says what it sends', (await result.locator('.pw-ask').count()) === 1 && (await text(ask)).startsWith('Tell me when my score settles.'), await text(ask));
     await shots(result, 'daily-push-ask');
+    // The arcade's tile opens it over the arcade too, on the result of a game that is done.
+    await go(result, `${WEB}/arcade`);
+    await result.locator('a.ac-daily').click();
+    await result.locator('dialog.daily-here .daily-total').waitFor();
+    check('the arcade opens today\'s game over itself', new URL(result.url()).pathname === '/arcade', result.url());
+    await result.keyboard.press('Escape');
+    await result.locator('dialog.daily-here').waitFor({ state: 'detached' });
+    check('and Escape closes it on the arcade', new URL(result.url()).pathname === '/arcade', result.url());
+    await go(result, `${WEB}/daily`);
+    await ask.waitFor();
     await ask.click();
     await result.locator('.pw-ask--on').waitFor();
     const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
