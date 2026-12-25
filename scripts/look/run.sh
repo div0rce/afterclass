@@ -25,6 +25,7 @@ case "$PG" in
 esac
 
 cd "$ROOT"
+[ "${1:-}" = "--" ] && shift # pnpm hands the separator on
 BASE="$(git merge-base HEAD "${1:-origin/main}")"
 # LOOK_SELF=1 sets the last commit of this branch against itself and expects no difference: is the check steady?
 if [ -n "${LOOK_SELF:-}" ]; then
