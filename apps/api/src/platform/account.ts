@@ -50,6 +50,7 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
     ...(card.guild ? { guild: { slug: card.guild.slug, name: card.guild.name, role: card.guild.role, ...(card.guild.tag ? { tag: card.guild.tag } : {}) } } : {}),
     details: { graduationYear: row.graduationYear, age: row.age, instagram: row.instagram },
     characterMade: row.characterMade,
+    ...(platform.testSite ? { canStartOver: true as const } : {}),
   };
 }
 

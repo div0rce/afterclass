@@ -1064,6 +1064,34 @@ try {
     const after = await deletion.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).authenticated);
     check('deleting the account signs the player out', after === false);
     await typed.close();
+
+    // ---- Start over, a private test site's key: absent here, and where the server allows it, back to the tour ---
+    const fresh = await browser.newContext({ viewport: SIZES.phone });
+    await signInQuietly(fresh, `ovr${run}`);
+    const over = await fresh.newPage();
+    await go(over, `${WEB}/settings`);
+    await over.getByRole('button', { name: 'Delete account', exact: true }).waitFor();
+    check('no Start over on a site that is not a test site', (await over.getByRole('button', { name: 'Start over' }).count()) === 0);
+    // The setting is the only thing pretended: the account it wipes and the pages after it are real.
+    await over.route('**/api/v1/account', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const answer = await route.fetch();
+      const body = await answer.json();
+      return route.fulfill({ response: answer, json: body.authenticated ? { ...body, canStartOver: true } : body });
+    });
+    await over.evaluate(() => {
+      localStorage.setItem('ac.toured', '1');
+      sessionStorage.setItem('ac_arrived', '1');
+    });
+    await go(over, `${WEB}/settings`);
+    await over.getByRole('button', { name: 'Start over' }).click();
+    await shots(over, 'settings-start-over');
+    await over.getByRole('button', { name: 'Wipe it' }).click();
+    await over.waitForURL((u) => new URL(u).pathname === '/start');
+    await over.locator('.fd-card .fd-word').first().waitFor();
+    check('starting over opens the tour from its first card', (await text(over.locator('.fd-card .fd-word').first())) === 'Hey');
+    check('signed out, with the tour unseen', await over.evaluate(async () => (await (await fetch('/api/v1/account')).json()).authenticated === false && localStorage.getItem('ac.toured') === null));
+    await fresh.close();
   }
 
   const other = await browser.newContext({ viewport: SIZES.phone });
