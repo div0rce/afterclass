@@ -1,6 +1,7 @@
 // @quad/db — the quick match (docs/FEED.md §7.6): the hands players locked and the matches judged
 // from them. A locked hand meets the newest stored hand of another real player of the campus that
 // this player has not met before; the hand and the match are written in one transaction.
+import { Prisma } from '../generated/prisma/client.js';
 import type { Db } from './shared.js';
 
 export interface QuickFound {
@@ -26,12 +27,15 @@ export function quick(db: Db) {
   /**
    * Lock a hand. Null when the player already locked `perDay` hands today. `judge` gives the
    * challenger's outcome against the defender's stored moves. One player's hands are locked one at
-   * a time, so the daily count holds.
+   * a time, so the daily count holds. With `targetPlayId` the hand must meet that stored hand, under
+   * the same rules; when it cannot (it is no longer its player's newest, or this player has met it),
+   * the answer is 'gone' and nothing is stored.
    */
   async function lock(input: {
     tenantId: string; userId: string; day: string; moves: string; perDay: number; now: Date;
     judge: (defenderMoves: string) => string | null;
-  }): Promise<QuickLocked | null> {
+    targetPlayId?: string;
+  }): Promise<QuickLocked | null | 'gone'> {
     const { tenantId, userId, day, moves, now } = input;
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`quick:${userId}`}))`;
@@ -45,6 +49,7 @@ export function quick(db: Db) {
         FROM quick_plays p
         JOIN "User" u ON u.id = p.user_id
         WHERE p.tenant_id = ${tenantId} AND p.user_id <> ${userId}
+          ${input.targetPlayId !== undefined ? Prisma.sql`AND p.id = ${input.targetPlayId}` : Prisma.empty}
           AND NOT EXISTS (SELECT 1 FROM quick_plays q WHERE q.user_id = p.user_id AND (q.at > p.at OR (q.at = p.at AND q.id > p.id)))
           AND NOT u."isSynthetic" AND u.status = 'active' AND u."publicHandle" IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM feed_prefs f WHERE f.user_id = u.id AND f.hidden)
@@ -57,6 +62,7 @@ export function quick(db: Db) {
           (EXISTS (SELECT 1 FROM quick_matches m WHERE m.defender_play_id = p.id OR m.challenger_play_id = p.id)) ASC,
           p.at DESC, p.id DESC
         LIMIT 5`;
+      if (input.targetPlayId !== undefined && !found.some((f) => input.judge(f.moves) !== null)) return 'gone';
       const play = await tx.quickPlay.create({ data: { tenantId, userId, day, moves, at: now }, select: { id: true } });
       for (const other of found) {
         const outcome = input.judge(other.moves);
