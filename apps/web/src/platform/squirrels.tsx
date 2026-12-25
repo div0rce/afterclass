@@ -257,6 +257,11 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
     let held: sq.State | null = null;
     if (still) for (let at = 0; at <= HELD_MS; at += 100) held = demo(at);
     let shownAt = 0;
+    // Nothing moves in a held moment, so it is drawn while it settles (a new lawn, a new size) and then once
+    // a second (a phone can drop a canvas it had in the background), not sixty times.
+    let drawn = 0;
+    let drawnBy: LawnScene | null = null;
+    let drawnSize = '';
     const hud = hudRef.current;
     const write = (el: HTMLElement | null | undefined, text: string, bump = false): void => {
       if (!el || seen.current.get(el) === text) return;
@@ -278,7 +283,13 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
       const state = match && duelNow ? duelNow.frame() : (held ?? demo(now));
       stateRef.current = match ? state : null;
       const at = match && duelNow ? duelNow.at() : 0;
-      sceneRef.current?.frame({
+      const lawn = sceneRef.current;
+      const size = `${canvasRef.current?.clientWidth}x${canvasRef.current?.clientHeight}`;
+      if (match || !held || lawn !== drawnBy || size !== drawnSize) drawn = 0;
+      drawnBy = lawn;
+      drawnSize = size;
+      drawn += 1;
+      if (drawn <= 30 || drawn % 60 === 0) lawn?.frame({
         now,
         state,
         seat: match?.seat ?? 0,
