@@ -7,14 +7,14 @@ The model is a decorating game, not a builder. Nothing in a room takes time to f
 Code:
 - `packages/core/src/room/index.ts`: the rules and the API types. It is pure.
 - `apps/api/src/platform/room.ts`: routes. `apps/api/src/platform/catalog-room.ts`: the pieces. `apps/api/src/platform/iso.ts`: how furniture is drawn.
-- `packages/db/src/platform/rooms.ts`: storage (`rooms`, `room_placements`, `room_stamps`, `room_visits`, `room_loans`).
+- `packages/db/src/platform/rooms.ts`: storage (`rooms`, `room_placements`, `room_stamps`, `room_visits`, `room_loans`, `room_floors`).
 - `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`. `room-outside.tsx`: the building round the room (§2a).
 
 ## 1. A room
 
 A player has one room per term, named by the term (`S27`, shown as "Spring 2027"). The current room is the newest. It is made the first time its owner opens `/room`, with the starter set standing (§4). Rooms of past terms stay stored; showing them is later work (§10).
 
-A room is not a place. It has no building, floor, number or address, and nothing in the product ties it to where a player lives. There is no map of rooms and no list of who is in one now. This is a privacy rule and it does not bend.
+A room is not a place. It has no real building, floor, number or address, and nothing in the product ties it to where a player lives. The building it is drawn in is made up and is the viewer's own (§2a): a friend's room has a floor in your drawing and another in everyone else's, and neither is a fact about them. There is no map of rooms and no list of who is in one now. This is a privacy rule and it does not bend.
 
 ## 2. The drawing
 
@@ -34,6 +34,8 @@ A piece of furniture stands on a footprint of floor tiles, across and deep, whic
 
 What is nearer the front corner is drawn over what is behind it: a piece's layer comes from the front corner of its footprint. A flat piece, such as a rug, is drawn under everything. A piece on the loft is drawn over everything beneath the deck.
 
+**Under the loft.** From this angle the deck covers what stands beneath it: all of a piece against the short wall and half of the next one out. So the deck, its edges and everything on it are one layer (`.rm-loft`) that can go see-through, and while it is, taps pass through it to what is underneath. It goes see-through from the eye key at the side of the board, from a tap on the deck itself, and by itself whenever the piece or the tile in hand is under the deck (`looksUnder`). The tiles of the deck stay lit and can still be chosen while a piece is being carried. Visitors get the same key.
+
 The floor and the wallpaper are patterns laid over the whole surface, one of each at a time, or none. The wallpaper covers both walls.
 
 **The window** shows the campus clock, not the reader's: winter in December to February, spring to May, summer to August, fall after; dawn from 5, day from 7, dusk for two hours from 4 pm in winter, 6 in spring, 7 in summer and 5 in fall, then night (`skyAt`).
@@ -44,9 +46,15 @@ The floor and the wallpaper are patterns laid over the whole surface, one of eac
 
 Around the room is the rest of a dorm building, drawn dark: the room is its top corner with the roof and the two near walls cut away, the roof of the floor runs on behind the walls, and the storeys below go down past the screen. Behind it is the sky for the hour on the campus clock, kept low so the room is the brightest thing on the screen, with stars after dusk. In winter the roof is paler.
 
-The building is made up and is the same for everyone. It is not a real hall, a window is not a place, and which window a friend gets says nothing about where anyone lives (§1).
+The building is made up, and each player has their own. It is not a real hall, a floor is not a place, and which floor a friend gets says nothing about where anyone lives (§1).
 
-In your own room, the windows nearest the room belong to friends: up to 24 friends who have a room that is not shut to everyone, with no block either way. A friend's window is warm when they played today on the campus clock and dim when they have not, and it is a door to their room. A friend who asked not to be named in the feed (`FEED.md`) is never shown as having played. Windows nobody has stay dark; no resident is invented. In someone else's room every window is dark: their friends are theirs to see.
+**A floor for each friend.** Your room is the top corner of your building, and each friend has one floor under it: up to 24 friends (`FLOORS`) who have a room that is not shut to everyone, with no block either way. Floor 1 is the one under yours. A friend is given the highest free floor the first time they are seen there, in the order you became friends, and keeps it for as long as you are friends (`floorPlan`, stored in `room_floors`): nothing that happens later moves a room, not who played today and not who else came or went. A friend whose door is shut for now has no lit floor but still holds it. Friends who end it, either way or by a block, give up their floors in each other's buildings at once, and the next friend to arrive takes the gap. A 25th friend has no floor until one is free.
+
+All the windows of a friend's floor are theirs, with their head in the middle one. They are warm when the friend played today on the campus clock and dim when they have not, and the whole floor is the door to their room. A friend who asked not to be named in the feed (`FEED.md`) is never shown as having played. Floors nobody has stay dark; no resident is invented.
+
+**Visiting.** A friend's room is drawn where it is: on its floor of *your* building, from the same angle. Nothing is moved to make it easy to see. The storeys from that floor up to your own room go see-through instead (`Above`): their walls are left as lines, the friends who live on them as rims of light, and your own room stays at the top as a faint still picture of how it stands. None of it takes a tap, so the friend's room underneath is used as if nothing were over it. The floors below are solid and are still doors. Going from one room to another, the board glides between the two floors, at most two storeys of travel however far apart they are, and not at all with reduced motion.
+
+The building in a visit is the visitor's, never the owner's: it holds the visitor's friends and the visitor's room. A friend's room never says who their friends are. A room that has no floor in your building (a campus door, the room of the week, a look by staff, a 25th friend) is drawn alone in a dark building, as before.
 
 The backdrop is one component (`Outside`) and takes nothing from the room's rules, so it can be replaced whole.
 
@@ -95,7 +103,7 @@ The owner chooses: **Friends** (the default), **Campus** (anyone signed in at th
 
 The plate on the door carries the owner's Instagram username as a link when they gave one and said they are 18 or over (`PROFILES.md` "Details"), to whoever may see their full profile, which a door open to the campus does not widen; a kept room shows none.
 
-A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's window in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms; the one room of the week (§9b) is the only room shown to players who are not its owner's friends, and only by its owner's choice.
+A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's floor in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms; the one room of the week (§9b) is the only room shown to players who are not its owner's friends, and only by its owner's choice.
 
 ## 8. Visits and stamps
 
@@ -108,7 +116,7 @@ A visitor may leave one stamp per room, chosen from six drawings (star, heart, b
 - Not drawn by players: the Workshop does not take room kinds yet, because furniture must be drawn from the room's one angle.
 - No timers, no energy, no builders, no levels, no score, no "most visited" board.
 - No chat and no comments.
-- No live presence: nobody is shown as being in a room. A friend's lit window (§2a) says they played today, not that they are here now.
+- No live presence: nobody is shown as being in a room. A friend's lit floor (§2a) says they played today, not that they are here now.
 
 ## 9a. A campus party
 
@@ -149,23 +157,25 @@ The day's `room` counters (`ANALYTICS.md`): `opened` (a room was made), `placed`
 
 ## 12. The pages
 
-`/room` and `/room/<handle>` follow `DESIGN.md`, and here the room is the whole screen. The page covers the Afterclass bar and tabs (`.rm-game`), the room is the board, and everything else floats over it. The board is dragged to look around and pinched to zoom (the wheel, or the + and - keys, with a mouse); it opens with the whole room in view and cannot be lost off the screen.
+`/room` and `/room/<handle>` follow `DESIGN.md`, and here the room is the whole screen. The page covers the Afterclass bar and tabs (`.rm-game`), the room is the board, and everything else floats over it. The board is dragged to look around and pinched to zoom (the wheel, or the + and - keys, with a mouse); it opens with the whole room in view and cannot be lost off the screen. It can be dragged down to the lowest friend's floor and, in a visit, up to your own room.
 
 Over the board:
 
 - Top: a way out, the owner's name plate with the term, and for the owner their tickets, which open the shop.
 - Bottom: one line that says what to do next, and for the owner four keys. **Pieces** opens the tray, **Paint** the floors and wallpapers, **Door** who can visit and who stopped by, **Grow** the loan.
+- At the side, under the top keys: the eye key that looks under the loft, in a room that has one (§2), and the zoom keys where there is a mouse.
 - A sheet opens over the bottom of the board and the room stays in view above it. The tray is one row that scrolls sideways.
 
 | State | What shows |
 | --- | --- |
-| Loading | A still outline where the room will be |
+| Loading | A still outline where the room will be, on the night sky, so going from room to room does not flash |
 | Signed out | A shut door and a sign-in key that comes back here |
-| Your room | The room in its building, friends' windows lit or dim, your figure, the line, the four keys |
+| Your room | The room at the top of its building, a floor under it for each friend, lit or dim, your figure, the line, the four keys |
 | A tile tapped | The tile is marked and the tray opens; a piece that fits stands there |
 | Carrying a piece | The tiles it fits on are lit; "Never mind" puts it back |
 | A piece tapped | Its card: name, the day it was got and how, Move and Put away |
-| A friend's room | The room, its stamps on the short wall, and six stamp keys until you have left one |
+| A friend's room | The room on its floor of your building, the floors over it and your own room see-through above, its stamps on the short wall, and six stamp keys until you have left one |
+| Looking under the loft | The deck and what stands on it see-through, the eye key lit, and what is underneath taking taps |
 | A shut room | A door, the owner's card and how the room is kept |
 | No such player, or blocked | A shut door, "No such room" and a way on |
 | The request failed | What went wrong in one line, and Try again |
@@ -174,8 +184,8 @@ With reduced motion the board does not ease between views.
 
 ## 13. Tests
 
-- `apps/api/src/platform/room-rules.test.ts`: the grid and footprints, the window's clock, entry, loans, and every catalog piece against the art limits.
+- `apps/api/src/platform/room-rules.test.ts`: the grid and footprints, what stands under the loft, the floors of a building (a friend who stays is never moved), the window's clock, entry, loans, and every catalog piece against the art limits.
 - `apps/api/src/platform/iso.test.ts`: the one angle furniture is drawn from.
-- `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves and their refusals, entry and blocks, visits, stamps, friends' windows, the loan from first earning to paid off.
-- `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn, what is in front, the camera's limits, the windows friends get, the tray and the line.
+- `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves and their refusals, entry and blocks, visits, stamps, friends' floors (kept across days, shut doors, a friend leaving and a block), a visit drawn in the visitor's own building, the loan from first earning to paid off.
+- `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn, what is in front, the camera's limits and reach, the storeys friends get and what goes see-through over a visit, the glide between floors, when the loft is looked under, the tray and the line.
 - `scripts/e2e-platform.mjs` walks the room in a browser; `scripts/e2e-layout.mjs` checks both pages for fit.

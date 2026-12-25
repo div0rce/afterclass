@@ -5,7 +5,7 @@
 //   asked for), and arriving signed in on the Quad host
 //   first run (the phone step only where the server can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
-//   the room (a piece placed, a friend's stamp, a loft on loan, a shut door),
+//   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
@@ -386,6 +386,7 @@ try {
   const room = () => json(playerContext, '/api/v1/room');
   const standing = async () => (await room()).standing?.length ?? 0;
   const dock = (target, name) => target.locator('.rm-dock-key', { hasText: name });
+  const BED = 'Twin XL'; // the starter bed stands against the short wall, where a loft goes
   check('a new room has its starter set standing and one piece to place', (await page.locator('.rm-piece').count()) === 4 && Number(await text(page.locator('.rm-count'))) >= 1);
   const covers = await page.locator('.rm-game').evaluate((el) => {
     const box = el.getBoundingClientRect();
@@ -421,6 +422,14 @@ try {
   check('a profile has a door to the room too', (await (async () => { const look = await staffContext.newPage(); await go(look, `${WEB}/u/${me}`); const n = await look.locator(`a[href="/room/${me}"]`).count(); await look.close(); return n; })()) === 1);
   check('a friend is let in and sees the same room', (await staff.locator('.rm-piece').count()) === 5);
   check('a visitor gets no keys to change it', (await staff.locator('.rm-dock-key').count()) === 0 && (await staff.locator('.rm-tile').count()) === 0);
+  // The room is drawn where it is: on its floor of the visitor's own building, with the floors over it
+  // see-through and out of the way of a tap.
+  check('a friend\'s room is on its floor of the visitor\'s building', (await staff.locator('.rm-view').getAttribute('data-floor')) === '1' && (await staff.locator('.rm-glass .rm-ghost').count()) === 1, String(await staff.locator('.rm-view').getAttribute('data-floor')));
+  check('what is drawn over a visit takes no tap', (await staff.locator('.rm-glass :is(a, button)').count()) === 0 && (await staff.locator('.rm-glass').evaluate((el) => el.inert === true && getComputedStyle(el).pointerEvents === 'none')));
+  const bedSeen = staff.getByRole('button', { name: BED, exact: true });
+  await bedSeen.click(); // a real tap, through the floors above
+  check('and the room under it is used as if nothing were over it', (await bedSeen.getAttribute('aria-pressed')) === 'true' && (await text(staff.locator('.rm-line'))).includes(BED), await text(staff.locator('.rm-line')));
+  await bedSeen.click();
   await staff.getByRole('button', { name: 'Stamp: star' }).click();
   check('the friend leaves one stamp', (await until(async () => (await room()).stamps?.length ?? 0, (n) => n === 1)) === 1);
   await staff.locator('.rm-sticker').waitFor();
@@ -432,8 +441,16 @@ try {
   await go(page, `${WEB}/room`);
   await page.locator('.rm-view').waitFor();
   check('the stamp is on the owner\'s wall', (await page.locator('.rm-sticker').count()) === 1);
-  const pane = page.locator('.rm-out-pane--friend');
-  check('a friend with an open door has a window in the building, and it leads to their room', (await pane.count()) >= 1 && (await pane.first().getAttribute('href'))?.startsWith('/room/') === true, String(await pane.count()));
+  const home = page.locator(`a.rm-out-home[href="/room/${boss}"]:not([aria-hidden])`);
+  check('a friend with an open door has a floor of the building, and it leads to their room', (await home.count()) === 1 && (await home.getAttribute('data-floor')) === '1' && (await home.locator('.rm-out-pane--friend').count()) >= 1, String(await home.count()));
+  await home.click(); // on screen under the room at the size of a phone
+  await page.waitForURL((url) => url.pathname === `/room/${boss}`);
+  await page.locator('.rm-view[data-floor="1"]').waitFor();
+  check('the friend\'s room opens on that floor, with the visitor\'s own room still over it', (await page.locator('.rm-ghost .rm-still').count()) === (await room()).standing.length, String(await page.locator('.rm-ghost .rm-still').count()));
+  await shots(page, 'room-visit-floor');
+  await go(page, `${WEB}/room`);
+  await page.locator('.rm-view').waitFor();
+  check('and at home again the friend is on the same floor', (await home.getAttribute('data-floor')) === '1');
   await dock(page, 'Door').click();
   check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
   await page.getByRole('button', { name: 'Put mine up' }).click();
@@ -450,6 +467,18 @@ try {
   await page.locator('.rm-deck').waitFor();
   await shots(page, 'room-loft');
   await page.getByRole('button', { name: 'Close' }).click();
+  // The bed stands where the deck now is. The eye key turns the loft see-through, and the bed takes a tap.
+  const under = page.getByRole('button', { name: 'See under the loft' });
+  check('a loft is solid until it is looked under', (await under.getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-loft[data-see]').count()) === 0);
+  await under.click();
+  check('the eye key turns the loft see-through', (await under.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-loft[data-see]').count()) === 1);
+  const bed = page.getByRole('button', { name: BED, exact: true });
+  await bed.click(); // a real tap, through the deck
+  check('and what is under it can be picked', (await bed.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-card').count()) === 1);
+  await shots(page, 'room-under-loft');
+  await bed.click();
+  await under.click();
+  check('and solid again on a second tap', (await under.getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-loft[data-see]').count()) === 0);
   await dock(page, 'Door').click();
   await page.getByRole('button', { name: 'Nobody' }).click();
   check('the room can be shut to everyone', (await until(async () => (await room()).own?.entry, (e) => e === 'nobody')) === 'nobody');

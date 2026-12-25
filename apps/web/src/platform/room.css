@@ -51,7 +51,11 @@ html:has(.rm-game) {
 
 .rm-out,
 .rm-out > *,
-.rm-out-face > * {
+.rm-out-face > *,
+.rm-glass,
+.rm-glass > *,
+.rm-glass-face > *,
+.rm-ghost > * {
   position: absolute;
 }
 
@@ -107,28 +111,31 @@ html:has(.rm-game) {
   background: repeating-linear-gradient(#232a5c 0 2px, var(--glass) 2px 4px);
 }
 
-/* A friend's window: dim when they have not played today, warm when they have. */
+/* A friend's floor: every window of it dim when they have not played today, warm when they have. The
+   whole floor is the door to their room. */
+.rm-out-home {
+  display: block;
+  cursor: pointer;
+}
+
+.rm-out-home > * {
+  position: absolute;
+}
+
 .rm-out-pane--friend {
   display: grid;
   place-items: end center;
   background: #2a3070;
-  cursor: pointer;
 }
 
-.rm-out-pane--friend::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-}
-
-.rm-out-pane--friend[data-lit] {
+.rm-out-home[data-lit] > .rm-out-pane--friend {
   background: linear-gradient(#ffe9a8, #ffc857);
   box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #c9892a, 0 0 10px 2px rgb(255 200 87 / 0.35);
 }
 
-.rm-out-pane--friend:focus-visible {
+.rm-out-home:focus-visible {
   outline: 2px solid var(--paper);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 .rm-out-head {
@@ -143,7 +150,8 @@ html:has(.rm-game) {
   overflow: hidden;
 }
 
-.rm-out-pane--friend[data-lit] .rm-out-head {
+.rm-out-home[data-lit] .rm-out-head,
+.rm-glass-pane[data-lit] > .rm-out-head {
   filter: none;
 }
 
@@ -151,6 +159,85 @@ html:has(.rm-game) {
   display: block;
   width: 8px;
   height: 8px;
+}
+
+/* ---- Over a friend's room: the floors above, seen through, and your own room still at the top ------ */
+
+.rm-glass {
+  left: 0;
+  top: 0;
+  z-index: 100;
+  --line: rgb(247 244 234 / 0.42);
+  pointer-events: none;
+}
+
+.rm-glass-roof,
+.rm-glass-face {
+  transform-origin: 0 0;
+}
+
+/* A wall you look through: its edge, and a line at every floor. */
+.rm-glass-face {
+  background:
+    linear-gradient(var(--line) 0 1px, transparent 1px) 0 0 / 100% 48px,
+    rgb(120 140 255 / 0.07);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* The two walls that stand in front of the room: lines only, so the room under them stays itself. */
+.rm-glass-face--near {
+  background: linear-gradient(var(--line) 0 1px, transparent 1px) 0 0 / 100% 48px;
+}
+
+.rm-glass-roof {
+  background: rgb(120 140 255 / 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
+}
+
+.rm-glass-pane {
+  display: grid;
+  place-items: end center;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* A friend's window up there keeps its light as a rim, so it does not cover the room under it. */
+.rm-glass-pane[data-friend] {
+  background: rgb(42 48 112 / 0.22);
+}
+
+.rm-glass-pane[data-lit] {
+  background: rgb(255 200 87 / 0.14);
+  box-shadow: 0 0 0 1px rgb(255 200 87 / 0.6);
+}
+
+.rm-glass-pane > .rm-out-head {
+  opacity: 0.6;
+}
+
+/* Your own room, where it always is. One layer, so its pieces do not show through each other; its
+   walls and floor are fainter still, so the room under it keeps its own colors. */
+.rm-ghost {
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0.3;
+  filter: saturate(0.35) brightness(1.2);
+}
+
+.rm-ghost .rm-wall,
+.rm-ghost .rm-floor {
+  box-shadow: inset 0 0 0 1px var(--paper);
+}
+
+.rm-ghost .rm-wall > .rm-paint,
+.rm-ghost .rm-floor > .rm-paint,
+.rm-ghost .rm-slab {
+  opacity: 0.28;
+}
+
+.rm-ghost .rm-grid {
+  display: none;
 }
 
 /* ---- The board: the room, dragged and pinched ---------------------------------------------------- */
@@ -210,6 +297,11 @@ html:has(.rm-game) {
   will-change: transform;
 }
 
+/* Arriving from another floor of the building: the view travels there, so the building is felt to stand still. */
+.rm-world[data-glide] {
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 .rm-origin {
   position: absolute;
   width: 0;
@@ -219,6 +311,7 @@ html:has(.rm-game) {
 .rm-origin > *,
 .rm-wall > *,
 .rm-floor > *,
+.rm-loft > *,
 .rm-deck > *,
 .rm-cork > * {
   position: absolute;
@@ -278,9 +371,34 @@ html:has(.rm-game) {
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 
+/* The loft: the deck and what stands on it, one layer. Looked through, it is faint and takes no press,
+   so what stands under the deck shows and can be reached. */
+.rm-loft {
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transition: opacity 0.16s;
+}
+
+.rm-loft[data-see] {
+  opacity: 0.26;
+}
+
+.rm-loft[data-see],
+.rm-loft[data-see] .rm-deck,
+.rm-loft[data-see] .rm-piece > .ac-pixels path {
+  pointer-events: none;
+}
+
+.rm-loft[data-see] .rm-tile--lit {
+  pointer-events: auto;
+}
+
 .rm-deck {
   background: repeating-linear-gradient(90deg, #e89a14 0 7px, #a85a2e 7px 8px);
   box-shadow: inset 0 0 0 1px var(--ink);
+  cursor: pointer;
 }
 
 .rm-slab--deck.rm-slab--left {
@@ -344,6 +462,7 @@ html:has(.rm-game) {
 
 /* A piece takes presses only where it is painted, so the one behind it can still be reached. */
 .rm-piece,
+.rm-still,
 .rm-sticker,
 .rm-me {
   display: grid;
@@ -358,7 +477,8 @@ html:has(.rm-game) {
   cursor: pointer;
 }
 
-.rm-piece > .ac-pixels {
+.rm-piece > .ac-pixels,
+.rm-still > .ac-pixels {
   width: 100%;
   height: 100%;
 }
@@ -605,14 +725,25 @@ html:has(.rm-game) {
   background: currentColor;
 }
 
-.rm-zoom {
+/* Down the right edge, under the top keys: one to see under the loft, and the two a mouse zooms with. */
+.rm-side {
   position: absolute;
   right: 12px;
-  top: 50%;
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
   z-index: 4;
   display: grid;
+  justify-items: end;
   gap: 8px;
-  transform: translateY(-50%);
+}
+
+.rm-zoom {
+  display: grid;
+  gap: 8px;
+}
+
+.rm-under[aria-pressed='true'] {
+  background: var(--room);
+  color: var(--room-ink);
 }
 
 @media (hover: none) {
@@ -727,6 +858,11 @@ html:has(.rm-game) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rm-world[data-glide],
+  .rm-loft {
+    transition: none;
+  }
+
   .rm-sheet,
   .rm-tile--lit,
   .rm-cork[data-open],
@@ -1070,6 +1206,16 @@ html:has(.rm-game) {
   gap: 16px;
   padding: 72px 24px 24px;
   text-align: center;
+}
+
+/* A room that is opening: the night the building stands in and the floor's outline, so going from
+   one room to the next is a blink of sky and not of color. */
+.rm-shut[data-state='loading'] {
+  background: linear-gradient(#070914, #141a40 70%);
+}
+
+.rm-shut[data-state='loading'] > .rm-wait {
+  background: #2a3070;
 }
 
 .rm-wait {
