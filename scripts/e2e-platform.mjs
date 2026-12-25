@@ -455,9 +455,9 @@ try {
   await how.waitFor();
   const howCards = await how.locator('.fd-card').count();
   check('it is five cards', howCards === 5, `${howCards}`);
-  const told = await json(playerContext, '/api/v1/streak');
+  const onServer = await json(playerContext, '/api/v1/streak');
   const back = await text(how.locator('.fd-card').nth(howCards - 1).locator('.fd-line'));
-  check("its numbers are the server's", back.includes(`${told.comebackAfterDays} days`) && back.includes(`${told.comebackTickets}`), back);
+  check("its numbers are the server's", back.includes(`${onServer.comebackAfterDays} days`) && back.includes(`${onServer.comebackTickets}`), back);
   const spots = await how.locator('.fd-card').evaluateAll((cards) => cards.map((el) => [el.offsetLeft, el.offsetTop]));
   check('they are read left to right, one beside the other', spots.every(([x, y], i) => y === spots[0][1] && (i === 0 || x > spots[i - 1][0])), JSON.stringify(spots));
   const cardAt = () => how.locator('.ht-row').evaluate((el) => Math.round(el.scrollLeft / el.clientWidth));
