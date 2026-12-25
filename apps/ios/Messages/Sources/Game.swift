@@ -89,9 +89,9 @@ final class Game: ObservableObject {
         stage = duel.isOver ? .over(duel) : .waiting(duel)
     }
 
-    /// The card never reached the text field.
-    func failed() {
-        guard case .ready(let duel) = stage else { return }
+    /// The card never reached the text field. The news can come late, so it counts only for the card still on screen.
+    func failed(_ duel: Duel) {
+        guard stage == .ready(duel) else { return }
         stage = .stuck(duel)
     }
 

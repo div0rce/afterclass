@@ -131,14 +131,29 @@ final class GameTests: XCTestCase {
         let a = Phone("a")
         a.game.pick(.rock)
         let first = a.card
-        a.game.failed()
+        guard case .ready(let duel) = a.game.stage else { return XCTFail("\(a.game.stage)") }
+        a.game.failed(duel)
         guard case .stuck = a.game.stage else { return XCTFail("\(a.game.stage)") }
         a.card = nil
         a.game.retry()
         XCTAssertEqual(a.card, first)
         a.game.sent()
-        a.game.failed()
+        a.game.failed(duel)
         guard case .waiting = a.game.stage else { return XCTFail("a sent card cannot fail any more") }
+    }
+
+    func testALateFailureLeavesTheNextCardAlone() {
+        let a = Phone("a")
+        a.game.pick(.rock)
+        guard case .ready(let old) = a.game.stage else { return XCTFail("\(a.game.stage)") }
+        a.game.start()
+        a.game.pick(.rock)
+        guard case .ready(let new) = a.game.stage else { return XCTFail("\(a.game.stage)") }
+        XCTAssertNotEqual(old, new)
+        a.game.failed(old)
+        XCTAssertEqual(a.game.stage, .ready(new))
+        a.game.failed(new)
+        XCTAssertEqual(a.game.stage, .stuck(new))
     }
 
     func testATornCardOffersANewGame() {

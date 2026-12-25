@@ -53,15 +53,15 @@ final class MessagesViewController: MSMessagesAppViewController {
     }
 
     private func deliver(_ duel: Duel, fresh: Bool) {
-        guard let conversation = activeConversation else { return game.failed() }
+        guard let conversation = activeConversation else { return game.failed(duel) }
         let bubble = fresh ? MSSession() : session ?? MSSession()
         session = bubble
         let me = conversation.localParticipantIdentifier
         let root = Bundle.main.object(forInfoDictionaryKey: "AfterclassRootHost") as? String ?? ""
-        guard let card = Card.message(for: duel, sender: me, session: bubble, root: root) else { return game.failed() }
+        guard let card = Card.message(for: duel, sender: me, session: bubble, root: root) else { return game.failed(duel) }
         conversation.insert(card) { [weak self] error in
             guard error != nil else { return }
-            DispatchQueue.main.async { self?.game.failed() }
+            DispatchQueue.main.async { self?.game.failed(duel) }
         }
         requestPresentationStyle(.compact)
     }
