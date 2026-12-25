@@ -819,6 +819,31 @@ describe('texts about friends and guilds', () => {
     expect(world.sms.sent[0]?.body).toMatch(/^ben and 2 others added you on Afterclass\. https:\/\/afterclass\.localhost\/t\/[0-9a-f]{10} Reply STOP to cancel\.$/);
   });
 
+  it('a sender who deleted their account is never named, even in a text written just after', async () => {
+    await ready('ana', 0, { social: true });
+    const [ben, cat] = [await signIn(world, 'ben'), await signIn(world, 'cat')];
+    settle(3 * HOUR - 20 * MINUTE);
+    expect((await befriendRequest(ben, 'ana')).status).toBe(201);
+    expect((await befriendRequest(cat, 'ana')).status).toBe(201);
+    // ben is gone, but his request was already past the sign-in check and joined the text after the cleanup.
+    await prisma.user.update({ where: { id: ben.userId }, data: { status: 'deleted' } });
+    world.clock.now += 16 * MINUTE;
+    expect(await world.texts.tick()).toMatchObject({ sent: 1 });
+    expect(world.sms.sent[0]?.body).toMatch(/^cat added you on Afterclass\./);
+  });
+
+  it('a text about nobody but a deleted sender is not sent', async () => {
+    const ana = await ready('ana', 0, { social: true });
+    const ben = await signIn(world, 'ben');
+    settle(3 * HOUR - 20 * MINUTE);
+    expect((await befriendRequest(ben, 'ana')).status).toBe(201);
+    await prisma.user.update({ where: { id: ben.userId }, data: { status: 'deleted' } });
+    world.clock.now += 16 * MINUTE;
+    expect(await world.texts.tick()).toMatchObject({ sent: 0 });
+    expect(world.sms.sent).toHaveLength(0);
+    expect(await onlyRow({ userId: ana.userId })).toMatchObject({ status: 'expired', names: [] });
+  });
+
   it('a guild invitation texts the invited friend with the guild name, if they chose social texts', async () => {
     const ana = await ready('ana', 0, { social: true });
     const cat = await ready('cat', 1, { game: true });

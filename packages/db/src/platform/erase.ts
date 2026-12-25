@@ -129,6 +129,14 @@ type Deleter = { deleteMany(args: { where: Record<string, string> }): Promise<{ 
 /** Delete everything that was only theirs (the `delete` entries of the plan), in the plan's order. */
 async function scrub(tx: Tx, userId: string): Promise<void> {
   await tx.moneyEvent.updateMany({ where: { userId }, data: { userId: null } });
+  // A text still waiting to tell someone about them (a friend request, a crew invite) loses the name,
+  // whatever username it was written under, and is not sent if it was about nobody else.
+  await tx.$executeRaw`
+    UPDATE text_messages SET
+      names = ARRAY(SELECT x.n FROM unnest(names, about) WITH ORDINALITY AS x(n, a, i) WHERE x.a IS DISTINCT FROM ${userId}::text ORDER BY x.i),
+      about = array_remove(about, ${userId}::text),
+      status = CASE WHEN cardinality(array_remove(about, ${userId}::text)) = 0 THEN 'expired' ELSE status END
+    WHERE status = 'queued' AND ${userId}::text = ANY(about)`;
   for (const [column, how] of Object.entries(ERASE_PLAN)) {
     if (how !== 'delete') continue;
     const [model, field] = column.split('.') as [string, string];
@@ -180,13 +188,6 @@ export function erasure(db: Db) {
         DELETE FROM notifications
         WHERE user_id <> ${userId}
           AND (data->>'from' = ${userId} OR (data->>'from' IS NULL AND ${row.publicHandle}::text IS NOT NULL AND data->>'handle' = ${row.publicHandle}))`;
-      // A text still waiting to tell someone about them (a friend request, a crew invite) loses the
-      // name, and is not sent if it was about nobody else.
-      if (row.publicHandle) {
-        await tx.$executeRaw`UPDATE text_messages SET names = array_remove(names, ${row.publicHandle}::text),
-            status = CASE WHEN cardinality(array_remove(names, ${row.publicHandle}::text)) = 0 THEN 'expired' ELSE status END
-          WHERE status = 'queued' AND ${row.publicHandle}::text = ANY(names)`;
-      }
       await tx.marketListing.updateMany({ where: { sellerId: userId, status: { in: LISTED } }, data: { status: 'cancelled', closedAt: now } });
       await tx.ambassador.updateMany({ where: { userId }, data: { reason: '' } });
       // How often their invite link was opened is counted under the code; the code goes too.

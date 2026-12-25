@@ -64,7 +64,7 @@ export interface TextRequestRow {
   readonly path: string;
   readonly significance: number;
   readonly expiresAt?: Date;
-  readonly batch?: { readonly key: string; readonly name: string };
+  readonly batch?: { readonly key: string; readonly name: string; readonly id: string };
   readonly now: Date;
 }
 
@@ -437,10 +437,11 @@ export function texts(db: Db) {
       return await db.$transaction(async (tx) => {
         await lockUser(tx, input.userId);
         if (input.batch) {
-          const { key, name } = input.batch;
+          const { key, name, id } = input.batch;
           const joined = await tx.$executeRaw`
             UPDATE text_messages
-            SET names = CASE WHEN ${name}::text = ANY(names) OR cardinality(names) >= 100 THEN names ELSE array_append(names, ${name}::text) END
+            SET names = CASE WHEN ${id}::text = ANY(about) OR cardinality(names) >= 100 THEN names ELSE array_append(names, ${name}::text) END,
+                about = CASE WHEN ${id}::text = ANY(about) OR cardinality(names) >= 100 THEN about ELSE array_append(about, ${id}::text) END
             WHERE status = 'queued' AND id = (
               SELECT id FROM text_messages WHERE user_id = ${input.userId} AND status = 'queued' AND batch_key = ${key} ORDER BY created_at LIMIT 1)`;
           if (joined > 0) return { status: 'queued' as const };
@@ -465,7 +466,7 @@ export function texts(db: Db) {
             createdAt: input.now,
             // Only a text that will be sent keeps its words and gets a link.
             ...(queued
-              ? { body: input.body, path: input.path, linkCode: randomBytes(5).toString('hex'), batchKey: input.batch?.key ?? null, names: input.batch ? [input.batch.name] : [] }
+              ? { body: input.body, path: input.path, linkCode: randomBytes(5).toString('hex'), batchKey: input.batch?.key ?? null, names: input.batch ? [input.batch.name] : [], about: input.batch ? [input.batch.id] : [] }
               : {}),
           },
         });
@@ -494,9 +495,9 @@ export function texts(db: Db) {
       async (tx) => {
         const rows = await tx.$queryRaw<Array<{
           id: string; user_id: string | null; tenant_id: string | null; category: string; kind: string; body: string | null; link_code: string | null;
-          names: string[] | null; attempts: number; phone: string | null; stopped: boolean; enabled: boolean; hinted_at: Date | null;
+          names: string[] | null; about: string[] | null; attempts: number; phone: string | null; stopped: boolean; enabled: boolean; hinted_at: Date | null;
         }>>`
-          SELECT t.id, t.user_id, t.tenant_id, t.category, t.kind, t.body, t.link_code, t.names, t.attempts,
+          SELECT t.id, t.user_id, t.tenant_id, t.category, t.kind, t.body, t.link_code, t.names, t.about, t.attempts,
             CASE WHEN u."phoneVerifiedAt" IS NOT NULL THEN u."phoneE164" END AS phone,
             EXISTS (SELECT 1 FROM text_stops s WHERE s.phone_e164 = u."phoneE164") AS stopped,
             COALESCE(CASE t.category WHEN 'game' THEN p.game WHEN 'event' THEN p.event WHEN 'social' THEN p.social WHEN 'release' THEN p.release END, false) AS enabled,
@@ -510,11 +511,20 @@ export function texts(db: Db) {
           FOR UPDATE OF t SKIP LOCKED`;
         const row = rows[0];
         if (!row) return null;
+        // A name whose account was deleted while the text waited is never sent, even one written after
+        // the deletion by a request that was already under way.
+        const about = row.about ?? [];
+        const gone = about.length === 0 ? [] : (await tx.user.findMany({ where: { id: { in: about }, status: 'deleted' }, select: { id: true } })).map((u) => u.id);
+        const names = (row.names ?? []).filter((_, i) => !gone.includes(about[i] ?? ''));
+        if (gone.length > 0 && names.length === 0) {
+          await tx.textMessage.update({ where: { id: row.id }, data: { status: 'expired', names: [], about: [] } });
+          return { result: { kind: 'suppressed', reason: 'sender_gone' }, userId: row.user_id, failures: 0 };
+        }
         // Held through the send, so a text sent at once waits and then sees this one's cost.
         await lockBudget(tx);
         const result = await handle({
           id: row.id, userId: row.user_id, tenantId: row.tenant_id, category: row.category, kind: row.kind, body: row.body ?? '',
-          linkCode: row.link_code ?? '', names: row.names ?? [], attempts: row.attempts, phone: row.phone, stopped: row.stopped, on: row.enabled,
+          linkCode: row.link_code ?? '', names, attempts: row.attempts, phone: row.phone, stopped: row.stopped, on: row.enabled,
           hintedAt: row.hinted_at, spend: await spendOf(tx, now),
         });
         const where = { id: row.id };

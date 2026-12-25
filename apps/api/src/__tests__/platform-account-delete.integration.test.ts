@@ -45,10 +45,10 @@ describe('DELETE /api/v1/account', () => {
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'ana' })).status).toBe(200);
     await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea' } });
 
-    // Two texts are waiting for Ben: one about Ana alone, one about her and Cy.
+    // Two texts are waiting for Ben: one about Ana alone, one about her and Cy, both under her first username.
     const text = { userId: ben.userId, category: 'social', kind: 'friend_request', status: 'queued', body: 'wants to be friends' };
-    await prisma.textMessage.create({ data: { ...text, id: 'about-her', names: ['bea'] } });
-    await prisma.textMessage.create({ data: { ...text, id: 'about-both', names: ['bea', 'cy'] } });
+    await prisma.textMessage.create({ data: { ...text, id: 'about-her', names: ['ana'], about: [ana.userId] } });
+    await prisma.textMessage.create({ data: { ...text, id: 'about-both', names: ['ana', 'cy'], about: [ana.userId, 'cy-id'] } });
 
     // Another player's notice that names its sender is not taken by a shared name; an old one with no sender is.
     await prisma.notification.create({ data: { userId: ben.userId, type: 'friend.request', data: { from: 'someone-else', handle: 'bea' } } });
