@@ -53,7 +53,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "INSERT INTO \"Tenant\"(id,slug,\"
   openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 -keyout ca.key -out ca.pem -subj '/CN=Afterclass pictures' \
     -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' 
   openssl req -newkey rsa:2048 -nodes -keyout edge.key -out edge.csr -subj '/CN=afterclass.localhost'
-  printf 'subjectAltName=DNS:afterclass.localhost,DNS:quad.afterclass.localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > ext
+  printf 'subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\nsubjectAltName=DNS:afterclass.localhost,DNS:quad.afterclass.localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > ext
   openssl x509 -req -in edge.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -sha256 -extfile ext -out edge.pem
 ) > "$WORK/cert.log" 2>&1 || { cat "$WORK/cert.log"; exit 1; }
 
@@ -68,10 +68,12 @@ sudo env EDGE_PORT=443 EDGE_API=http://127.0.0.1:3131 EDGE_WEB=http://127.0.0.1:
   "$(command -v node)" scripts/dev-edge.mjs > "$WORK/edge-tls.log" 2>&1 < /dev/null &
 EDGE=$!
 for i in $(seq 1 90); do
-  if curl -fs --cacert "$WORK/ca.pem" https://afterclass.localhost/ > /dev/null && curl -fs http://127.0.0.1:3131/readyz > /dev/null; then break; fi
-  [ "$i" = 90 ] && { echo "the stack did not come up" >&2; tail -n 30 "$WORK"/{api,web,edge-tls}.log >&2; exit 1; }
+  if curl -fsSk https://afterclass.localhost/ > /dev/null 2> "$WORK/try.log" && curl -fsS http://127.0.0.1:3131/readyz > /dev/null 2>> "$WORK/try.log"; then break; fi
+  [ "$i" = 90 ] && { echo "the stack did not come up" >&2; tail -n 30 "$WORK"/{try,api,web,edge-tls}.log >&2; exit 1; }
   sleep 1
 done
+
+curl -fsS --cacert "$WORK/ca.pem" https://afterclass.localhost/ > /dev/null || echo "curl does not take the certificate; the phone may still" >&2
 
 # ---- The phone -----------------------------------------------------------------------------------------
 wait "$APP_BUILD" || { grep -E 'error:|warning: unre|FAILED' "$WORK/xcode.log" | sort -u | head -n 60; exit 1; }

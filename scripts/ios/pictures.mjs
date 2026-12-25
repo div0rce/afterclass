@@ -3,8 +3,9 @@
 // one that is still the site's page "web-…", from the app's own list (apps/ios/Afterclass/Screens.swift),
 // so neither is ever taken for the other.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { seed } from '../look/seed.mjs';
@@ -33,7 +34,7 @@ const player = contexts.active;
 // Something bought and worn, so the shop, the locker and its history have a story.
 const { items } = await (await player.request.get(`${WEB}/api/v1/shop`)).json();
 for (const kind of ['frame', 'title', 'banner']) {
-  const item = items.filter((i) => i.kind === kind && i.price !== undefined && !i.owned).sort((a, b) => a.price - b.price)[0];
+  const item = items.filter((i) => i.kind === kind && Number.isInteger(i.price) && !i.owned).sort((a, b) => a.price - b.price)[0];
   if (!item) continue;
   const bought = await player.request.post(`${WEB}/api/v1/shop/${item.id}/buy`, { data: { expectedPrice: item.price }, headers: { 'Idempotency-Key': crypto.randomUUID() } });
   const worn = item.slot && bought.ok() ? await player.request.put(`${WEB}/api/v1/locker/equipped/${item.slot}`, { data: { itemId: item.id } }) : null;
@@ -52,6 +53,14 @@ for (const [i, screen] of shots.entries()) {
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
   console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+}
+// A small copy of each in the log, for a reader who can open the log and not the artifact.
+if (process.env.IOS_PICTURES_IN_LOG) {
+  for (const file of readdirSync(OUT).filter((name) => name.endsWith('.png')).sort()) {
+    const small = path.join(tmpdir(), file.replace('.png', '.jpg'));
+    execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '1400', path.join(OUT, file), '--out', small], { stdio: 'ignore' });
+    console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
+  }
 }
 await browser.close();
 await db.end();

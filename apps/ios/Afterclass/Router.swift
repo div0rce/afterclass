@@ -63,10 +63,9 @@ final class Router: ObservableObject {
         let whole = address.hasPrefix("/") && !address.hasPrefix("//") ? "https://\(site.root)\(address)" : address
         guard let url = URL(string: whole), site.owns(url) else { return }
         if take(url, from: tab) { return }
-        // Nothing of the site is under a front drawn in Swift, so the page goes over it.
-        if drawn(tab) { return trails[tab, default: []].append(Page(path: url.path, query: url.query, web: url)) }
+        // Over whatever Swift is up, so the way back leads to it: a screen on the trail, or the tab's own front.
+        if drawn(tab) || trails[tab]?.isEmpty == false { return trails[tab, default: []].append(Page(path: url.path, query: url.query, web: url)) }
         // A page not drawn in Swift yet: this tab's web page shows it.
-        trails[tab] = []
         browser(tab).open(url)
     }
 
