@@ -127,8 +127,8 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
         }
       }
     }
-    made['/archives/[term]'] = ['s26'];
-    made['/archives/[term]/replay'] = ['s26'];
+    made['/archives/[term]'] = ['S26'];
+    made['/archives/[term]/replay'] = ['S26'];
   });
   // The new player meets the practice round over the board; the active one has done it and sees the board.
   await step('the practice round', async () => {
