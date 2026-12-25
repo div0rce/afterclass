@@ -295,3 +295,71 @@ struct BigCard: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Something on a shelf: in the shop, or in a locker.
+protocol Ware: Identifiable, Hashable {
+    var kind: String { get }
+    var name: String { get }
+    var rarity: String { get }
+    var art: ItemArt { get }
+}
+
+extension Ware {
+    var tint: Color { Color(hex: Art.rarity(rarity).color) }
+    /// "Rare frame".
+    var says: String { "\(Art.rarity(rarity).label) \((Art.kinds[kind] ?? "").lowercased())" }
+}
+
+/// The item's art, lit from behind in its rarity's color.
+struct Stage<Item: Ware>: View {
+    let item: Item
+
+    var body: some View {
+        ItemView(art: item.art, cover: item.kind == "banner")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: item.kind == "banner" ? 8 : 0))
+            .background {
+                GeometryReader { room in
+                    RadialGradient(colors: [item.tint.opacity(0.28), .clear], center: .center, startRadius: 0, endRadius: max(room.size.width, room.size.height) * 0.75)
+                        .padding(-40)
+                }
+            }
+    }
+}
+
+/// An item on a tile; `line` is what stands under its name.
+struct Tile<Item: Ware, Line: View>: View {
+    let item: Item
+    @ViewBuilder let line: Line
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    GeometryReader { room in
+                        let side = room.size.width
+                        Stage(item: item)
+                            .padding(.horizontal, side * (item.kind == "banner" ? 0.1 : item.kind == "title" ? 0.08 : 0.2))
+                            .padding(.vertical, side * (item.kind == "banner" ? 0.27 : item.kind == "title" ? 0.08 : 0.2))
+                    }
+                }
+                .clipped()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Art.rarity(item.rarity).label.uppercased()).font(Look.text(.caption2, .heavy)).foregroundStyle(item.tint)
+                Text(item.name).font(Look.text(.body, .heavy)).foregroundStyle(Look.paper).multilineTextAlignment(.leading)
+                HStack(spacing: 10) { line }.font(Look.text(.subheadline)).frame(minHeight: 24)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 16)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Look.deck)
+        .overlay(alignment: .bottom) { item.tint.frame(height: 5) }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

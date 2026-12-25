@@ -126,6 +126,16 @@ enum When {
         return "Ends in \(hours) \(hours == 1 ? "hour" : "hours")"
     }
 
+    /// "Dec 25".
+    static func day(_ iso: String) -> String {
+        reader.date(from: iso)?.formatted(.dateTime.month(.abbreviated).day()) ?? ""
+    }
+
+    /// "Dec 25, 3:04 PM".
+    static func moment(_ iso: String) -> String {
+        reader.date(from: iso)?.formatted(.dateTime.month(.abbreviated).day().hour().minute()) ?? ""
+    }
+
     static func ago(_ iso: String, now: Date = Date()) -> String {
         guard let then = reader.date(from: iso) else { return "" }
         let past = now.timeIntervalSince(then)

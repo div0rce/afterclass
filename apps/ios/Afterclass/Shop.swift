@@ -3,7 +3,7 @@
 // again before it takes a ticket (docs/ECONOMY.md).
 import SwiftUI
 
-struct ShopItem: Decodable, Identifiable, Hashable {
+struct ShopItem: Decodable, Ware {
     let id: String
     let kind: String
     let name: String
@@ -20,9 +20,6 @@ struct ShopItem: Decodable, Identifiable, Hashable {
     let earnedBy: String?
     let slot: String?
     let shelves: [String]
-
-    var tint: Color { Color(hex: Art.rarity(rarity).color) }
-    var says: String { "\(Art.rarity(rarity).label) \((Art.kinds[kind] ?? "").lowercased())" }
 }
 
 struct Wallet: Decodable {
@@ -158,7 +155,7 @@ struct Shop: View {
     private func grid(_ row: [ShopItem]) -> some View {
         LazyVGrid(columns: Self.pair, spacing: 10) {
             ForEach(row) { item in
-                Button { picked = item } label: { Tile(item: item) }.buttonStyle(.plain)
+                Button { picked = item } label: { Tile(item: item) { Status(item: item) } }.buttonStyle(.plain)
             }
         }
     }
@@ -206,58 +203,6 @@ private extension ShopItem {
     var stock: String? { left.map { $0 == 0 ? "Sold out" : "\($0) left" } }
     var ends: String? { until.flatMap { When.endsIn($0) } }
     var note: String? { stock ?? ends }
-}
-
-/// The item's art, lit from behind in its rarity's color.
-private struct Stage: View {
-    let item: ShopItem
-
-    var body: some View {
-        ItemView(art: item.art, cover: item.kind == "banner")
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: item.kind == "banner" ? 8 : 0))
-            .background {
-                GeometryReader { room in
-                    RadialGradient(colors: [item.tint.opacity(0.28), .clear], center: .center, startRadius: 0, endRadius: max(room.size.width, room.size.height) * 0.75)
-                        .padding(-40)
-                }
-            }
-    }
-}
-
-private struct Tile: View {
-    let item: ShopItem
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    GeometryReader { room in
-                        let side = room.size.width
-                        Stage(item: item)
-                            .padding(.horizontal, side * (item.kind == "banner" ? 0.1 : item.kind == "title" ? 0.08 : 0.2))
-                            .padding(.vertical, side * (item.kind == "banner" ? 0.27 : item.kind == "title" ? 0.08 : 0.2))
-                    }
-                }
-                .clipped()
-            VStack(alignment: .leading, spacing: 3) {
-                Text(Art.rarity(item.rarity).label.uppercased()).font(Look.text(.caption2, .heavy)).foregroundStyle(item.tint)
-                Text(item.name).font(Look.text(.body, .heavy)).foregroundStyle(Look.paper).multilineTextAlignment(.leading)
-                HStack(spacing: 10) { Status(item: item) }.font(Look.text(.subheadline)).frame(minHeight: 24)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 16)
-            Spacer(minLength: 0)
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Look.deck)
-        .overlay(alignment: .bottom) { item.tint.frame(height: 5) }
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
 }
 
 /// A featured item, as wide as the window.

@@ -7,7 +7,7 @@ import { TOP, WAKE } from './native';
 import { SPRITES } from './pixels';
 import { ROOMS, TABS } from './rooms';
 import { REASONS } from './social';
-import { KINDS, KIND_LABEL, RARITY, SHELF_LABEL, SHELVES } from './wardrobe';
+import { HOW, KINDS, KIND_LABEL, LEDGER, NOT_WORN, RARITY, SHELF_LABEL, SHELVES, lineTitle } from './wardrobe';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const shell = (file: string): string => read(`../../../ios/Afterclass/${file}`);
@@ -119,6 +119,19 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     }
   });
 
+  it('a ticket line says what it was, and never its internal key', () => {
+    expect(lineTitle({ kind: 'shop.purchase', memo: 'Neon Frame' })).toBe('Bought Neon Frame');
+    expect(lineTitle({ kind: 'shop.refund', memo: 'Neon Frame' })).toBe('Refund: Neon Frame');
+    expect(lineTitle({ kind: 'creator.sale', memo: 'Neon Frame' })).toBe('Sold Neon Frame');
+    expect(lineTitle({ kind: 'guild.create', memo: 'Night Owls' })).toBe('Started the crew Night Owls');
+    expect(lineTitle({ kind: 'achievement', memo: 'First pixel' })).toBe('Unlocked First pixel');
+    expect(lineTitle({ kind: 'adjustment', memo: 'sorry' })).toBe('Adjustment: sorry');
+    expect(lineTitle({ kind: 'adjustment' })).toBe('Adjustment');
+    expect(lineTitle({ kind: 'phone.verified' })).toBe('Verified your phone');
+    expect(lineTitle({ kind: 'quad.place', memo: 'Placed a pixel' })).toBe('Placed a pixel');
+    expect(lineTitle({ kind: 'quad.place' })).toBe('Tickets');
+  });
+
   it('the icons and room colors in Swift are the site\'s own', async () => {
     const rows = Object.entries(SPRITES).map(([name, art]) => `        "${name}": [${art.map((row) => `"${row}"`).join(', ')}],`);
     const hex = (color: string): string => `0x${(color.length === 4 ? [...color.slice(1)].map((c) => c + c).join('') : color.slice(1)).toUpperCase()}`;
@@ -164,6 +177,21 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
       '',
       '    static let shelves: [Named] = [',
       ...named(SHELVES.map((shelf) => [shelf, SHELF_LABEL[shelf]])),
+      '    ]',
+      '',
+      '    /// How a thing in the locker was come by.',
+      '    static let how: [String: String] = [',
+      ...Object.entries(HOW).map(([key, label]) => `        "${key}": "${label}",`),
+      '    ]',
+      '',
+      '    /// Kinds that are owned but not worn, and what happens with them instead.',
+      '    static let notWorn: [String: String] = [',
+      ...Object.entries(NOT_WORN).map(([key, label]) => `        "${key}": "${label}",`),
+      '    ]',
+      '',
+      '    /// What stands before a ticket line\'s memo.',
+      '    static let ledger: [String: String] = [',
+      ...Object.entries(LEDGER).map(([key, label]) => `        "${key}": "${label}",`),
       '    ]',
       '',
       '    /// What can be wrong with something reported.',

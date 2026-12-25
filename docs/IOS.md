@@ -37,6 +37,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | --- | --- |
 | `/notifications` | `Inbox.swift` |
 | `/shop` | `Shop.swift` |
+| `/locker` | `Locker.swift` |
 
 Staff and shop-owner pages stay web pages.
 

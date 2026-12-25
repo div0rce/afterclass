@@ -10,20 +10,7 @@ import { api, useApi } from '@/platform/api';
 import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { Empty, Gate, Notice, Pills, Room, Section, Tickets } from '@/platform/ui';
-import { BigCard, KIND_LABEL, KINDS, Tile, wearing } from '@/platform/wardrobe';
-
-
-const HOW: Readonly<Record<string, string>> = { purchase: 'Bought', reward: 'Earned', grant: 'A gift', creator: 'Made by you' };
-
-/** Kinds that are owned but not worn here, and what happens with them instead. */
-const NOT_WORN: Readonly<Partial<Record<art.ItemKind, string>>> = {
-  emblem: 'A crew flies an emblem. If you lead one, choose it on the crew page.',
-  collectible: 'Collectibles are for keeping. Pin them to the board in your room.',
-  furniture: 'Furniture goes in your room.',
-  wall: 'Wall pieces hang in your room.',
-  floor: 'Floors are laid in your room.',
-  wallpaper: 'Wallpaper goes up in your room.',
-};
+import { BigCard, HOW, KIND_LABEL, KINDS, NOT_WORN, Tile, lineTitle, wearing } from '@/platform/wardrobe';
 
 const day = (at: string): string => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const moment = (at: string): string => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -41,20 +28,6 @@ function without(card: platform.PlayerCard, banner: art.ItemArt | undefined, slo
     card: { ...rest, ...(frame && slot !== 'frame' ? { frame } : {}), ...(title && slot !== 'title' ? { title } : {}) },
     banner: slot === 'banner' ? undefined : banner,
   };
-}
-
-/** What a ledger line was, in a player's words. */
-function lineTitle(line: platform.LedgerLine): string {
-  const memo = line.memo ?? '';
-  if (line.kind === 'shop.purchase') return `Bought ${memo}`;
-  if (line.kind === 'shop.refund') return `Refund: ${memo}`;
-  if (line.kind === 'creator.sale') return `Sold ${memo}`;
-  if (line.kind === 'guild.create') return `Started the crew ${memo}`;
-  if (line.kind === 'achievement') return `Unlocked ${memo}`;
-  if (line.kind === 'adjustment') return memo ? `Adjustment: ${memo}` : 'Adjustment';
-  if (line.kind === 'phone.verified') return 'Verified your phone';
-  // An entry with no words of its own never shows its internal key.
-  return memo || 'Tickets';
 }
 
 function History(): ReactElement {

@@ -130,6 +130,34 @@ enum Art {
         Named(key: "community", label: "Made by students"),
     ]
 
+    /// How a thing in the locker was come by.
+    static let how: [String: String] = [
+        "purchase": "Bought",
+        "reward": "Earned",
+        "grant": "A gift",
+        "creator": "Made by you",
+    ]
+
+    /// Kinds that are owned but not worn, and what happens with them instead.
+    static let notWorn: [String: String] = [
+        "emblem": "A crew flies an emblem. If you lead one, choose it on the crew page.",
+        "collectible": "Collectibles are for keeping. Pin them to the board in your room.",
+        "furniture": "Furniture goes in your room.",
+        "wall": "Wall pieces hang in your room.",
+        "floor": "Floors are laid in your room.",
+        "wallpaper": "Wallpaper goes up in your room.",
+    ]
+
+    /// What stands before a ticket line's memo.
+    static let ledger: [String: String] = [
+        "shop.purchase": "Bought",
+        "shop.refund": "Refund:",
+        "creator.sale": "Sold",
+        "guild.create": "Started the crew",
+        "achievement": "Unlocked",
+        "adjustment": "Adjustment:",
+    ]
+
     /// What can be wrong with something reported.
     static let reasons: [Named] = [
         Named(key: "name", label: "Their name"),
