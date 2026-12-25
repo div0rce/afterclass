@@ -1,4 +1,4 @@
-// The iPhone app paints Quad's living mural itself (docs/IOS.md §1c), from its own copy of the art and of the
+// The iPhone app paints Quad's living mural itself (docs/IOS.md §1d), from its own copy of the art and of the
 // raids (apps/ios/Afterclass/MuralArt.swift and Mural.swift). The boards below are painted by the site's code;
 // CI paints each one in Swift and compares every pixel (apps/ios/Checks/main.swift). After changing the mural,
 // bring those two files in line and run `npx vitest run src/platform/native-mural.test.ts -u` in apps/web.
