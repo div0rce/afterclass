@@ -1,5 +1,6 @@
-/* apps/web — the shop, and the two things it shares with the locker (wr-*): an item on a tile and a
-   player card drawn large. Colors come from the tokens in platform.css; the only new ones are the
+/* apps/web — what the locker, the workshop and the market share: an item on a tile and a player card
+   drawn large (wr-*), and an item up close with the steps that buy it (sh-*). The shop itself is drawn
+   by shopfront.css. Colors come from the tokens in platform.css; the only new ones are the
    five rarity colors, set per item as --rarity and always paired with the rarity's word. */
 
 /* ---- Item tiles: two to a row on a phone, more as there is room ----------------------------------- */
@@ -44,10 +45,6 @@ button.wr-tile {
 @media (hover: hover) {
   button.wr-tile:hover {
     background: var(--deck-2);
-    transform: translateY(-3px);
-  }
-
-  .sh-feature:hover {
     transform: translateY(-3px);
   }
 }
@@ -202,93 +199,14 @@ button.wr-tile[aria-pressed='true'] {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- The window: featured items, big ------------------------------------------------------------- */
-
-.sh-window {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
-  gap: 12px;
-}
-
-.sh-feature {
-  --rarity: var(--dim);
-
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  min-height: 190px;
-  /* One item in the window stays a card, not a billboard. */
-  max-width: 760px;
-  container-type: inline-size;
-  /* Holds the card's screen-reader-only labels: left to the page, the ones on cards swiped out of
-     view would stretch it sideways. */
-  position: relative;
-  padding: 0;
-  border: 0;
-  border-radius: 22px;
-  background:
-    radial-gradient(90% 120% at 12% 50%, color-mix(in srgb, var(--rarity) 30%, transparent) 0, transparent 62%),
-    var(--deck);
-  color: var(--paper);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rarity) 60%, transparent);
-  transition: transform 90ms ease-out;
-}
-
-.sh-feature:active {
-  transform: translateY(1px);
-}
-
-.sh-feature .wr-art {
-  aspect-ratio: auto;
-  height: 100%;
-  max-height: 260px;
-  padding: 14%;
-  background: none;
-}
-
-.sh-feature-text {
-  display: grid;
-  gap: 6px;
-  align-content: center;
-  min-width: 0;
-  padding: 18px 18px 18px 4px;
-}
-
-.sh-feature-name {
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  /* Sized to the card, so a long word fits its column instead of breaking in the middle. */
-  font-size: clamp(1.2rem, 7.4cqi, 2.2rem);
-  line-height: 1.02;
-  overflow-wrap: break-word;
-}
-
-.sh-feature .wr-line {
-  margin-top: 6px;
-  font-size: 1.05rem;
-}
-
-/* ---- What a tile says under the name -------------------------------------------------------------- */
-
-.sh-owned {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--good);
-}
-
-.sh-free {
-  color: var(--ticket);
-}
+/* ---- What the market says under a price ---------------------------------------------------------- */
 
 .sh-note {
   color: var(--dim);
   font-size: 0.84rem;
 }
 
-/* ---- The preview dialog -------------------------------------------------------------------------- */
+/* ---- An item up close (the market) ---------------------------------------------------------------- */
 
 /* The dialog element is only the backdrop's click target: the panel inside carries the padding. */
 .ac-dialog.sh-dialog {
@@ -337,27 +255,6 @@ button.wr-tile[aria-pressed='true'] {
 .wr-art--frame.sh-dialog-art,
 .wr-art--title.sh-dialog-art {
   padding: 4% 22%;
-}
-
-.sh-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sh-facts:empty {
-  display: none;
-}
-
-.sh-facts li {
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: var(--deck-2);
-  font-size: 0.86rem;
-  font-weight: 700;
 }
 
 .sh-step {
@@ -422,31 +319,6 @@ button.wr-tile[aria-pressed='true'] {
   font-size: 1.1rem;
 }
 
-.sh-earn-head {
-  font-weight: 800;
-}
-
-.sh-earn {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  border-radius: 14px;
-  list-style: none;
-  overflow: hidden;
-}
-
-.sh-earn li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding: 8px 14px;
-  background: var(--night);
-  font-weight: 700;
-}
-
 /* Past the first look the dialog is about the tickets: the big picture steps aside so the
    button stays in reach on a phone. */
 .sh-dialog:not([data-step='look']) .sh-dialog-art {
@@ -457,40 +329,6 @@ button.wr-tile[aria-pressed='true'] {
 .sh-dialog:not([data-step='look']) h2,
 .sh-dialog:not([data-step='look']) .wr-rarity {
   padding-right: 56px;
-}
-
-/* ---- Everything, by kind -------------------------------------------------------------------------- */
-
-.sh-kind {
-  display: grid;
-  gap: 10px;
-}
-
-.sh-kind + .sh-kind {
-  margin-top: 14px;
-}
-
-.sh-kind h3 {
-  color: var(--dim);
-  font-size: 1rem;
-}
-
-/* On a phone the window is one row to swipe: the shelves start one card down, not six. */
-@media (max-width: 619px) {
-  .sh-window {
-    display: flex;
-    margin-inline: calc(-1 * var(--pad));
-    padding-inline: var(--pad);
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: var(--pad);
-    scrollbar-width: none;
-  }
-
-  .sh-feature {
-    flex: 0 0 88%;
-    scroll-snap-align: start;
-  }
 }
 
 /* ---- Wider screens ------------------------------------------------------------------------------- */
@@ -510,8 +348,7 @@ button.wr-tile[aria-pressed='true'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button.wr-tile,
-  .sh-feature {
+  button.wr-tile {
     transition: none;
   }
 }

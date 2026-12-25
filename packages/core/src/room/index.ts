@@ -4,8 +4,8 @@
 //
 // The room is drawn corner-on (2.5D): a floor of tiles 8 across and 5 deep seen as a diamond, and two
 // walls 3 tiles high meeting at the back. A piece on the floor takes the tiles of its footprint,
-// across and deep, and stands on quarters of a tile, facing one of four ways; a piece on the long wall
-// takes its whole rectangle, in tiles of 16 art cells.
+// across and deep, facing one of four ways; a piece on the long wall takes its whole rectangle, in
+// tiles of 16 art cells. Both are put on quarters of a tile.
 import type { ItemArt, ItemKind, PatternArt, PixelArt, PixelView } from '../art/index.js';
 import type { PlayerCard } from '../platform/index.js';
 
@@ -19,10 +19,10 @@ export const NOOK_ROWS = 2;
 /** Pins the corkboard holds. */
 export const BOARD_SLOTS = 6;
 /**
- * Steps to a tile, for a piece on the floor or the loft: it stands on quarters of a tile. A quarter is
- * four art cells, so a step lands on whole cells of the drawing; halves are there, so a piece can be
- * centered between two tiles or under something an odd number of tiles wide; and a piece two tiles
- * long turns about its own middle onto the same steps.
+ * Steps to a tile: a piece stands, or hangs, on quarters of one. A quarter is four art cells, so a step
+ * lands on whole cells of the drawing; halves are there, so a piece can be centered between two tiles
+ * or under something an odd number of tiles wide; and a piece two tiles long turns about its own
+ * middle onto the same steps.
  */
 export const STEPS = 4;
 export const STEP = 1 / STEPS;
@@ -108,8 +108,8 @@ export function surfacesFor(kind: ItemKind): readonly Surface[] {
 }
 
 /**
- * Where a piece is: its surface and the back corner of what it takes there, in tiles. On the floor and
- * the loft `x` and `y` are in quarters of a tile (`STEPS`); on the wall and the corkboard they are whole.
+ * Where a piece is: its surface and the back corner of what it takes there (on the wall, the top left
+ * one), in quarters of a tile (`STEPS`). A slot of the corkboard is a whole number.
  */
 export interface Spot {
   readonly surface: Surface;
@@ -136,13 +136,13 @@ export function pieceAt(item: { readonly kind: ItemKind; readonly art: ItemArt }
   return { kind: item.kind, ...footprint(item.art, turn) };
 }
 
-/** Whether a coordinate is one a piece can stand on there: a quarter of a tile on the floor and the loft, a whole one elsewhere. */
+/** Whether a coordinate is one a piece can be put on there: a quarter of a tile, or a whole slot of the corkboard. */
 export function onGrid(surface: Surface, value: number): boolean {
   if (!Number.isFinite(value)) return false;
-  return Number.isInteger(surface === 'floor' || surface === 'loft' ? value * STEPS : value);
+  return Number.isInteger(surface === 'board' ? value : value * STEPS);
 }
 
-/** The nearest step to a point of the floor, in tiles. */
+/** The nearest step to a point of the floor or the wall, in tiles. */
 export const snap = (value: number): number => Math.round(value * STEPS) / STEPS;
 
 function overlap(a: Rect, b: Rect): boolean {
@@ -204,7 +204,7 @@ export function turnedSpot(standing: Pick<Standing, 'surface' | 'x' | 'y' | 'w' 
  * Null when nothing that near is free.
  */
 export function nearestFit(layout: Layout, others: readonly Standing[], piece: { readonly kind: ItemKind; readonly w: number; readonly h: number }, want: Spot, reach = 1): Spot | null {
-  if (want.surface !== 'floor' && want.surface !== 'loft') return spotProblem(layout, others, piece, want) === null ? want : null;
+  if (want.surface === 'board') return spotProblem(layout, others, piece, want) === null ? want : null;
   const grid = gridOf(want.surface, layout);
   // Inside the room first: a piece dragged past a wall stops at it.
   const home = { x: Math.min(Math.max(0, grid.w - piece.w), Math.max(0, snap(want.x))), y: Math.min(Math.max(0, grid.h - piece.h), Math.max(0, snap(want.y))) };
@@ -424,6 +424,23 @@ export interface RoomItem {
   readonly from?: { readonly name: string; readonly place: string };
 }
 
+/**
+ * Something the shop has that a room can hold and the player does not have yet (GET /api/v1/room/shop):
+ * drawn from all four sides, so it is tried where it would stand before it is bought (§5a).
+ */
+export interface ForSale extends Pick<RoomItem, 'id' | 'kind' | 'name' | 'rarity' | 'art' | 'w' | 'h'> {
+  /** Tickets. 0 is free. The purchase is charged at the shop's own price, which this one is checked against. */
+  readonly price: number;
+  /** A limited item: how many are left to buy. */
+  readonly left?: number;
+  /** A seasonal item: when it leaves the shop. */
+  readonly until?: string;
+}
+
+export interface RoomShopResponse {
+  readonly items: readonly ForSale[];
+}
+
 export interface RoomStamp {
   readonly stamp: StampId;
   /** The campus day it was left. */
@@ -500,8 +517,8 @@ export interface RoomView {
     readonly visitors: ReadonlyArray<{ readonly card: PlayerCard; readonly day: string }>;
     /** Friends whose rooms are open to the owner, each on its floor of the building, highest first. */
     readonly neighbors: readonly RoomNeighbor[];
-    /** Whether the owner has put the room up for room of the week (§9b). */
-    readonly showcase: boolean;
+    /** Whether this room can be picked for room of the week (§9b): every room can, unless its owner is one who is not shown. */
+    readonly weekly: boolean;
     /** This week's room of the week on the owner's campus, when there is one they may see. `mine` when it is theirs. */
     readonly week?: { readonly card: PlayerCard; readonly mine: boolean };
     /** The rooms kept at the end of earlier terms, newest first (§9c). */

@@ -2,10 +2,11 @@
 // and what a loan takes. Pure, so every case is a table.
 import { describe, expect, it } from 'vitest';
 import { art, room } from '@quad/core';
-import { CATALOG } from './catalog.js';
+import type { ShopItemRow } from '@quad/db';
+import { CATALOG, DROPS } from './catalog.js';
 import { ROOM_CATALOG, STARTER } from './catalog-room.js';
 import { DEFAULT_REWARDS, mergeRewards } from './rewards.js';
-import { howOf } from './room.js';
+import { forSale, howOf } from './room.js';
 
 const BARE: room.Layout = { loft: false, nook: false };
 const bed = { kind: 'furniture' as const, w: 2, h: 2 };
@@ -62,14 +63,16 @@ describe('where a piece may stand', () => {
 describe('quarters of a tile', () => {
   const futon = { kind: 'furniture' as const, w: 2, h: 1 };
 
-  it('lets a floor or loft piece stand on any quarter, and holds the wall and the corkboard to whole tiles', () => {
+  it('puts a piece on any quarter of the floor, the loft or the wall, and a pin in a whole slot', () => {
     expect(room.STEPS).toBe(4);
     for (const value of [0, 0.25, 0.5, 0.75, 3, 6.75]) expect(room.onGrid('floor', value), String(value)).toBe(true);
     for (const value of [0.1, 0.3, 1 / 3, 0.125, NaN, Infinity]) expect(room.onGrid('floor', value), String(value)).toBe(false);
-    expect(room.onGrid('loft', 1.5)).toBe(true);
-    expect(room.onGrid('wall', 1.5)).toBe(false);
+    for (const surface of ['loft', 'wall'] as const) {
+      expect(room.onGrid(surface, 1.75), surface).toBe(true);
+      expect(room.onGrid(surface, 1.6), surface).toBe(false);
+    }
     expect(room.onGrid('board', 2.25)).toBe(false);
-    expect(room.onGrid('wall', 3)).toBe(true);
+    expect(room.onGrid('board', 2)).toBe(true);
   });
 
   it('snaps a point to the nearest quarter', () => {
@@ -82,7 +85,21 @@ describe('quarters of a tile', () => {
   it('stands a bed exactly between two tiles, and refuses a spot between two steps', () => {
     expect(room.spotProblem(BARE, [], bed, { surface: 'floor', x: 2.5, y: 1.25 })).toBeNull();
     expect(room.spotProblem(BARE, [], bed, { surface: 'floor', x: 2.3, y: 1 })).toBe('bounds');
-    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 3.5, y: 2 })).toBe('bounds');
+  });
+
+  it('hangs a wall piece on any quarter, clear of the window and the corkboard to the quarter', () => {
+    // The corkboard takes columns 1 and 2, the window 5 and 6, both in the top two rows.
+    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 3, y: 0.25 })).toBeNull();
+    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 3.25, y: 0.25 })).toBe('taken');
+    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 2.75, y: 0.25 })).toBe('taken');
+    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 4.5, y: 2 })).toBeNull(); // under the window
+    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 4.5, y: 1.75 })).toBe('taken'); // a quarter over it
+    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 6.25, y: 2 })).toBe('bounds');
+    expect(room.spotProblem(BARE, [], board, { surface: 'wall', x: 3.3, y: 2 })).toBe('bounds');
+    // Let go over the window, it hangs beside or under it, as near as it fits.
+    const near = room.nearestFit(BARE, [], board, { surface: 'wall', x: 4.5, y: 1.5 }, 8);
+    expect(near).toEqual({ surface: 'wall', x: 4.5, y: 2 });
+    expect(room.nearestFit(BARE, [], { kind: 'collectible', w: 1, h: 1 }, { surface: 'board', x: 2, y: 0 })).toEqual({ surface: 'board', x: 2, y: 0 });
   });
 
   it('counts a quarter of a tile shared with another piece as taken, and a shared edge as free', () => {
@@ -156,9 +173,11 @@ describe('turning a piece', () => {
     // Nothing free within a tile: no spot.
     const wall = [standing('w', 'floor', 0, 0, 8, 5)];
     expect(room.nearestFit(BARE, wall, fern, { surface: 'floor', x: 3, y: 2 })).toBeNull();
-    // On the wall there are no steps to slide by: the spot or nothing.
-    expect(room.nearestFit(BARE, [], board, { surface: 'wall', x: 3, y: 2 })).toEqual({ surface: 'wall', x: 3, y: 2 });
-    expect(room.nearestFit(BARE, [], board, { surface: 'wall', x: 5, y: 1 })).toBeNull();
+    // The wall has the same steps. A slot of the corkboard is that slot or nothing.
+    expect(room.nearestFit(BARE, [], board, { surface: 'wall', x: 3, y: 1 })).toEqual({ surface: 'wall', x: 3, y: 1 });
+    expect(room.nearestFit(BARE, [], board, { surface: 'wall', x: 5, y: 1.5 })).toEqual({ surface: 'wall', x: 5, y: 2 }); // out from over the window
+    const pin = { kind: 'collectible' as const, w: 1, h: 1 };
+    expect(room.nearestFit(BARE, [standing('p', 'board', 2, 0)], pin, { surface: 'board', x: 2, y: 0 })).toBeNull();
   });
 
   it('reaches as far as it is told when a piece is first set down', () => {
@@ -289,6 +308,37 @@ describe('where an item came from', () => {
     expect(howOf('reward', null)).toBe('reward');
     expect(howOf('purchase', null)).toBe('purchase');
     expect(howOf('market', 'listing')).toBe('purchase');
+  });
+});
+
+describe('what the shop has for a room', () => {
+  const row = (id: string, over: Partial<ShopItemRow> = {}): ShopItemRow => {
+    const piece = ROOM_CATALOG.find((i) => i.id === 'fur_twin_xl')!;
+    return { id, kind: piece.kind, name: id, description: null, rarity: 'common', price: 100, gameId: null, source: 'catalog', art: piece.art, status: 'active', featured: false, availableUntil: null, maxSupply: null, sold: 0, createdAt: new Date(0), creatorHandle: null, owned: false, ...over };
+  };
+  const ids = (rows: ShopItemRow[]): string[] => forSale(rows).map((i) => i.id);
+
+  it('leaves out what is owned, sold out, only earned or only from a drop, and what a room cannot hold', () => {
+    const dot: art.PixelArt = { type: 'pixels', palette: ['#ffffff'], rows: ['0'] };
+    const checks: art.PatternArt = { type: 'pattern', pattern: 'checker', colors: ['#111111', '#eeeeee'] };
+    expect(ids([row('desk'), row('mine', { owned: true }), row('gone', { maxSupply: 5, sold: 5 }), row('earned', { price: null }), row(DROPS[0]!)])).toEqual(['desk']);
+    const kinds = ['furniture', 'wall', 'collectible', 'floor', 'wallpaper', 'avatar', 'frame', 'banner', 'name'];
+    expect(ids(kinds.map((kind, n) => row(kind, { kind, price: n, art: kind === 'floor' || kind === 'wallpaper' ? checks : dot })))).toEqual(['furniture', 'wall', 'collectible', 'floor', 'wallpaper']);
+  });
+
+  it('puts what is about to leave first, then the cheapest, and says how many are left or until when', () => {
+    const shelf = forSale([row('dear', { price: 900 }), row('cheap', { price: 40 }), row('free', { price: 0 }), row('few', { price: 500, maxSupply: 10, sold: 7 }), row('season', { price: 300, availableUntil: new Date('2027-02-16T10:00:00.000Z') })]);
+    expect(shelf.map((i) => i.id)).toEqual(['season', 'few', 'free', 'cheap', 'dear']);
+    expect(shelf[0]).toMatchObject({ until: '2027-02-16T10:00:00.000Z', price: 300 });
+    expect(shelf[0]).not.toHaveProperty('left');
+    expect(shelf[1]).toMatchObject({ left: 3 });
+    expect(shelf[3]).not.toHaveProperty('until');
+  });
+
+  it('sends a piece whole, with the tiles it takes, so it can be turned while it is tried', () => {
+    const [bedForSale] = forSale([row('bed')]);
+    expect(bedForSale).toMatchObject({ w: 2, h: 1, kind: 'furniture' });
+    expect((bedForSale!.art as art.PixelArt).turns).toHaveLength(3);
   });
 });
 

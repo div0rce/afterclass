@@ -66,6 +66,13 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** What the page says to the hand (platform/native.ts), written down: a phone with a buzzer and no shell gets each feel in milliseconds. */
+const listen = (page) =>
+  page.evaluate(() => {
+    window.felt = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (ms) => window.felt.push([ms].flat().join('-')) > 0 });
+  });
+const felt = (page) => page.evaluate(() => window.felt.splice(0).join(' '));
 const text = async (locator) => ((await locator.first().textContent()) ?? '').trim();
 async function until(read, want, ms = 8000) {
   const end = Date.now() + ms;
@@ -561,21 +568,91 @@ try {
   const before = (await json(playerContext, '/api/v1/wallet')).balance;
   check('first run paid tickets', before > 0, String(before));
   await go(page, `${WEB}/shop`);
-  const shopText = await page.locator('main').innerText();
-  check('the shop says tickets are not sold on their own', shopText.includes('Tickets are not sold on their own'));
-  check('no price in money and no checkout anywhere in the shop', !/\$\s?\d|USD|checkout|credit card|buy tickets/i.test(shopText));
-  await shots(page, 'shop');
   const shelf = (await json(playerContext, '/api/v1/shop')).items;
   // The icons are put away: a player's face is their character, and nothing sells one.
   check('no icon is for sale', shelf.length > 0 && !shelf.some((i) => i.kind === 'avatar'));
+  // The shop is a screen, not a page: it fills what is left between the bar and the tabs, and only its aisles scroll.
+  await page.locator('.sp-slot').first().waitFor();
+  const store = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    return { still: document.scrollingElement.scrollHeight - innerHeight, gap: box('.ac-tabs').top - box('.sp-floor').bottom, foot: document.querySelectorAll('.ac-foot').length, named: document.querySelector('main h1').textContent };
+  });
+  check('the shop is one screen, down to the tabs', store.still <= 0 && Math.abs(store.gap) <= 1 && store.foot === 0 && store.named === 'Shop', JSON.stringify(store));
+  // Every aisle: reached by its key, alone in view, everything in it whole and named, and no price in money anywhere.
+  const aisles = page.locator('.sp-aisles [role=tab]');
+  const found = [];
+  for (let i = 0; i < (await aisles.count()); i += 1) {
+    await aisles.nth(i).click();
+    const id = await aisles.nth(i).getAttribute('aria-controls');
+    const lands = await until(() => page.evaluate((key) => { const b = document.getElementById(key).getBoundingClientRect(); return Math.abs(b.left) < 1 && !document.getElementById(key).inert; }, id), Boolean);
+    const aisle = await page.evaluate((key) => {
+      const el = document.getElementById(key);
+      const things = [...el.querySelectorAll('button[data-item]')];
+      const wide = things.filter((b) => [...b.children].some((c) => { const r = c.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }));
+      return { ids: things.map((b) => b.dataset.item), nameless: things.filter((b) => !b.getAttribute('aria-label')).length, wide: wide.map((b) => b.dataset.item), money: /\$\s?\d|USD|checkout|credit card|buy tickets/i.test(el.innerText) };
+    }, id);
+    if (!lands || aisle.nameless || aisle.wide.length || aisle.money) check(`the aisle ${id} is whole`, false, JSON.stringify({ lands, ...aisle }));
+    if (id !== 'sp-window') found.push(...aisle.ids);
+  }
+  check('every thing on sale stands in one aisle, whole and named, with no price in money', found.length === shelf.length && new Set(found).size === shelf.length, `${found.length} of ${shelf.length}`);
+  // A key walks to the next aisle, and its light does not fall back to the aisle it is leaving on the way.
+  await aisles.nth(2).click();
+  await until(() => page.evaluate(() => Math.abs(document.querySelector('.sp-aisle:nth-child(3)').getBoundingClientRect().left) < 1), Boolean);
+  await page.evaluate(() => {
+    window.lit = [];
+    new MutationObserver((all) => all.forEach((m) => m.target.getAttribute('aria-selected') === 'true' && window.lit.push(m.target.id))).observe(document.querySelector('.sp-aisles'), { attributes: true, attributeFilter: ['aria-selected'], subtree: true });
+  });
+  await aisles.nth(3).click();
+  await until(() => page.evaluate(() => Math.abs(document.querySelector('.sp-aisle:nth-child(4)').getBoundingClientRect().left) < 1), Boolean);
+  check('a key lights once on the way to its aisle', (await page.evaluate(() => window.lit.length)) === 1, await page.evaluate(() => window.lit.join(' ')));
+  // A swipe does what a key does: the key of the aisle that comes to rest is the lit one, and it ticks.
+  await listen(page);
+  await sleep(300); // the walk before it has ended
+  await page.locator('.sp-floor').evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: 'instant' }));
+  check('a swipe lights the key of the aisle it lands on', (await until(() => page.locator('.sp-aisles [aria-selected=true]').getAttribute('aria-controls'), (v) => v === 'sp-room')) === 'sp-room');
+  const aisleTick = await felt(page);
+  check('and ticks once', aisleTick === '8', aisleTick);
+  await shots(page, 'shop');
+  const dialog = page.locator('.sp-tray[open]');
+  /** Walk to the aisle a thing stands in and tap it. */
+  const reach = async (id) => {
+    const at = await page.locator(`.sp-aisle:not(#sp-window) [data-item="${id}"]`).evaluate((el) => el.closest('.sp-aisle').id);
+    await page.locator(`[aria-controls="${at}"]`).click();
+    await until(() => page.evaluate((key) => Math.abs(document.getElementById(key).getBoundingClientRect().left) < 1, at), Boolean);
+    await page.locator(`#${at} [data-item="${id}"]`).click();
+    await dialog.waitFor();
+  };
   const cheap = shelf.filter((i) => i.price && i.price > 0 && i.price <= before && i.kind === 'frame').sort((a, b) => a.price - b.price)[0];
-  await page.locator('button', { hasText: cheap.name }).last().click();
-  const dialog = page.locator('dialog[open]');
-  await dialog.waitFor();
+  // More than they have: how far off it is and how to earn it, and never a way to buy tickets.
+  const dear = shelf.filter((i) => i.price && i.price > before && i.left !== 0).sort((a, b) => a.price - b.price)[0];
+  await reach(dear.id);
+  await dialog.getByRole('button', { name: 'Buy' }).click();
+  const short = await dialog.innerText();
+  check('a thing they cannot afford says how many tickets are missing, and that tickets are not sold on their own', short.includes(`You need ${(dear.price - before).toLocaleString('en-US')} more`) && short.includes('Tickets are not sold on their own') && !/\$\s?\d|USD/.test(short), short);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  // Pulled down by its handle, the tray goes away; let go early, it comes back up.
+  await reach(cheap.id);
+  await sleep(300);
+  const top = await dialog.locator('.sp-grip').boundingBox();
+  const pull = async (by) => {
+    await page.mouse.move(top.x + 60, top.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(top.x + 60, top.y + 60 + by, { steps: 4 });
+    await page.mouse.up();
+  };
+  await pull(40);
+  await sleep(300);
+  check('a tray let go early stays', Math.abs((await dialog.locator('.sp-grip').boundingBox()).y - top.y) < 1);
+  await pull(160);
+  check('a tray pulled down goes away', await dialog.waitFor({ state: 'hidden', timeout: 3000 }).then(() => true, () => false));
+  await reach(cheap.id);
   await shots(page, 'shop-item');
-  await dialog.getByRole('button', { name: /^Buy for/ }).click();
-  await dialog.getByRole('button', { name: `Confirm, spend ${cheap.price}` }).click();
-  await dialog.getByRole('button', { name: 'Wear it now' }).waitFor();
+  await dialog.getByRole('button', { name: 'Buy' }).dblclick();
+  check('a double tap on Buy spends nothing', (await dialog.getByRole('button', { name: 'Buy' }).isVisible()) && (await json(playerContext, '/api/v1/wallet')).balance === before);
+  await dialog.getByRole('button', { name: 'Buy' }).click();
+  await dialog.getByRole('button', { name: `Spend ${cheap.price}` }).click();
+  await dialog.getByRole('button', { name: 'Wear it' }).waitFor();
   const spent = await until(async () => (await json(playerContext, '/api/v1/wallet/history')).data.find((l) => l.kind === 'shop.purchase'), Boolean);
   check(`buying ${cheap.name} spends ${cheap.price} tickets`, spent?.amount === -cheap.price, JSON.stringify(spent));
   await shots(page, 'shop-bought');
@@ -834,7 +911,9 @@ try {
   const named = (id) => mine.find((i) => i.id === id).name;
   const at = async (id) => (await room()).standing?.find((s) => s.itemId === id);
   const piece = (target, name) => target.getByRole('button', { name, exact: true });
-  const keysOf = async (name) => (await page.locator(`nav.rm-dock[aria-label="${name}"] .rm-dock-key`).allInnerTexts()).map((t) => t.trim()).join(', ');
+  // What each key says under it (a price on one is drawn, not said there).
+  const saidBy = (keys) => keys.evaluateAll((all) => all.map((el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()).join(', '));
+  const keysOf = (name) => saidBy(page.locator(`nav.rm-dock[aria-label="${name}"] .rm-dock-key`));
   const key = (name, label) => page.locator(`nav.rm-dock[aria-label="${name}"] .rm-dock-key`, { hasText: label });
   const camera = () => page.locator('.rm-world').evaluate((el) => el.style.transform);
   // The room fits itself to the window a frame after the window changes size, so a reading taken right
@@ -863,7 +942,7 @@ try {
   await dock(page, 'Pieces').click();
   await page.locator('.rm-strip').waitFor();
   const strip = await page.locator('.rm-strip').evaluate((el) => el.getBoundingClientRect().height / window.innerHeight);
-  check('the pieces are one row, with the room in view over it', strip < 0.2 && (await text(page.locator('.rm-line'))) === 'Pick a piece.', `${Math.round(strip * 100)}% of the screen`);
+  check('the pieces are one row, with the room in view over it', strip < 0.2 && (await page.locator('.rm-tray').evaluate((el) => el.children.length)) > 5, `${Math.round(strip * 100)}% of the screen`);
   await shots(page, 'room-pieces');
   await page.getByRole('button', { name: `Place ${FERN}` }).click();
   const landed = await until(() => at('fur_fern'), Boolean);
@@ -916,6 +995,18 @@ try {
   if ((await piece(page, FERN).getAttribute('aria-pressed')) !== 'true') await piece(page, FERN).click();
   await drag(FERN, -16 * scale, -8 * scale);
   check('a piece locked while a finger is on it can be slid again', (await until(() => at('fur_fern'), (s) => s?.x === 4.5))?.x === 4.5, JSON.stringify(await at('fur_fern')));
+  // The hand hears of it: a tick for each step a piece passes, and a thud when it is locked.
+  await listen(page);
+  await drag(FERN, 16 * scale, 8 * scale);
+  const ticks = await felt(page);
+  check('a piece ticks for every step it is slid past', /^8( 8)+$/.test(ticks), ticks);
+  await until(() => at('fur_fern'), (s) => s?.x === 5.5);
+  await drag(FERN, -16 * scale, -8 * scale);
+  await until(() => at('fur_fern'), (s) => s?.x === 4.5);
+  await felt(page);
+  await key(FERN, 'Lock').click();
+  check('and lands with a thud when it is locked', (await felt(page)) === '24');
+  await piece(page, FERN).click();
   // The answer to Put away is held back: the piece is still on the page, and a slide now must not bring it back.
   await page.route('**/api/v1/room/placements/fur_fern', async (route) => {
     if (route.request().method() === 'DELETE') await sleep(700);
@@ -943,17 +1034,136 @@ try {
   await page.getByRole('button', { name: `Place ${FERN}` }).click();
   check('the next piece lands with its middle on the tile tapped', (await until(() => at('fur_fern'), Boolean))?.y === 4);
   await key(FERN, 'Lock').click();
-  // A wall piece hangs on a hook: Move lights the free ones.
+  // A wall piece slides along its wall the same way: down the lean of it, and up and down.
   await piece(page, BOARD).click();
-  check('a wall piece has Move where furniture has Turn', (await keysOf(BOARD)) === 'Move, Put away, Lock', await keysOf(BOARD));
-  await key(BOARD, 'Move').click();
-  await page.locator('.rm-tile--lit').first().waitFor();
-  check('its free hooks light up', (await text(page.locator('.rm-line'))) === 'Tap a lit spot.');
-  await shots(page, 'room-carrying');
-  await page.locator('.rm-tile--lit').first().click();
-  const hung = await until(() => at('wal_whiteboard'), (s) => s && !(s.x === 3 && s.y === 1));
-  check('and a tap hangs it there', hung?.surface === 'wall' && !(hung.x === 3 && hung.y === 1), JSON.stringify(hung));
+  check('a wall piece has the same keys, less Turn', (await keysOf(BOARD)) === 'Put away, Lock', await keysOf(BOARD));
+  const hungAt = await at('wal_whiteboard');
+  await page.getByRole('button', { name: 'Slide up', exact: true }).click();
+  const up = await until(() => at('wal_whiteboard'), (s) => s?.y === hungAt.y - 0.25);
+  check('a step key moves it a quarter up the wall', up?.x === hungAt.x && up.y === hungAt.y - 0.25, JSON.stringify(up));
+  const wallScale = Number(/scale\(([\d.]+)\)/.exec(await settledCamera())?.[1] ?? 1);
+  await drag(BOARD, 0, 20 * wallScale);
+  const lower = await until(() => at('wal_whiteboard'), (s) => s?.y === up.y + 1.25);
+  check('and it slides under a finger, clear under the window', lower?.surface === 'wall' && lower.x === hungAt.x && lower.y === up.y + 1.25, JSON.stringify(lower));
+  await shots(page, 'room-wall-piece');
   await key(BOARD, 'Lock').click();
+
+  // ---- The shop, from inside the room (docs/ROOM.md §5a): tried where it would stand, then bought --------
+  const purse = async () => (await json(playerContext, '/api/v1/wallet')).balance;
+  const topUp = await staffContext.request.post(`${WEB}/api/v1/staff/tickets`, { data: { handle: me, delta: 500, reason: 'For the room' }, headers: { 'Idempotency-Key': `room-${run}` } });
+  check('staff can pay the player tickets to spend here', topUp.ok(), String(topUp.status()));
+  await go(page, `${WEB}/room`);
+  await page.locator('.rm-view').waitFor();
+  const onShelf = async () => (await json(playerContext, '/api/v1/room/shop')).items;
+  const crate = (await onShelf()).find((i) => i.kind === 'furniture' && i.price > 0 && i.w === 1 && i.h === 1);
+  const had = await purse();
+  await page.locator('.rm-purse').click();
+  const slot = page.getByRole('button', { name: `Try ${crate.name}, ${crate.price} tickets` });
+  await slot.waitFor();
+  check('the ticket purse opens the row at what is for sale', await page.getByRole('button', { name: /^Try / }).first().evaluate((el) => el.getBoundingClientRect().left < window.innerWidth));
+  await shots(page, 'room-shelf');
+  await slot.click();
+  await piece(page, crate.name).waitFor();
+  check('something from the shop stands in the room to be tried, with a price where the lock is', (await keysOf(crate.name)) === 'Turn, Put back, Buy' && (await piece(page, crate.name).getAttribute('aria-pressed')) === 'true', await keysOf(crate.name));
+  await shots(page, 'room-trying');
+  await page.getByRole('button', { name: 'Slide down and left' }).click();
+  await key(crate.name, 'Turn').click();
+  await sleep(400);
+  check('trying it, moving it and turning it cost nothing and tell the server nothing', (await purse()) === had && (await at(crate.id)) === undefined);
+  await key(crate.name, 'Put back').click();
+  check('Put back takes it out of the room and opens the shelf again', (await piece(page, crate.name).count()) === 0 && (await slot.count()) === 1);
+  await slot.click();
+  // Two quick taps in one place: the second lands on Back, so nothing is spent.
+  await key(crate.name, 'Buy').dblclick();
+  await sleep(400);
+  check('a double tap on Buy spends nothing', (await purse()) === had && (await keysOf(crate.name)) === 'Turn, Put back, Buy', await keysOf(crate.name));
+  await key(crate.name, 'Buy').click();
+  check('Buy says what is left after', (await text(page.locator('.rm-line'))).includes(`After, ${(had - crate.price).toLocaleString('en-US')}.`), await text(page.locator('.rm-line')));
+  await shots(page, 'room-buying');
+  await key(crate.name, 'Spend').click();
+  const stood = await until(() => at(crate.id), Boolean);
+  check('bought, it is charged once and stands where it was tried', stood?.surface === 'floor' && (await purse()) === had - crate.price, `${JSON.stringify(stood)} ${await purse()}`);
+  await dock(page, 'Pieces').waitFor();
+  check('buying sets it down, off the shelf, and a tap picks it up like any other', (await piece(page, crate.name).getAttribute('aria-pressed')) === 'false' && !(await onShelf()).some((i) => i.id === crate.id));
+  await piece(page, crate.name).click();
+  check('with the keys of a piece that is theirs', (await keysOf(crate.name)) === 'Turn, Put away, Lock', await keysOf(crate.name));
+  await key(crate.name, 'Put away').click();
+  await until(() => at(crate.id), (s) => s === undefined);
+  // The shop answers, and the answer is lost on the way: the piece is theirs and still in hand.
+  const cash = await purse();
+  const lost = (await onShelf()).filter((i) => i.kind === 'furniture' && i.price > 0 && i.price <= cash).sort((a, b) => a.price - b.price)[0];
+  await page.route('**/api/v1/shop/*/buy', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await dock(page, 'Pieces').click();
+  await page.getByRole('button', { name: `Try ${lost.name}, ${lost.price} ` }).click();
+  await key(lost.name, 'Buy').click();
+  await key(lost.name, 'Spend').click();
+  await key(lost.name, 'Lock').waitFor();
+  check('a piece bought while the connection dropped is charged once and stays in hand where it was tried', (await purse()) === cash - lost.price && (await at(lost.id)) === undefined && (await piece(page, lost.name).count()) === 1, `${cash} ${lost.price} ${await purse()}`);
+  await page.unroute('**/api/v1/shop/*/buy');
+  await key(lost.name, 'Lock').click();
+  check('and Lock sets it down there', (await until(() => at(lost.id), Boolean))?.surface === 'floor' && (await purse()) === cash - lost.price);
+  await piece(page, lost.name).click();
+  await key(lost.name, 'Put away').click();
+  await until(() => at(lost.id), (s) => s === undefined);
+  await page.route('**/api/v1/room/shop', (route) => route.abort());
+  await go(page, `${WEB}/room`);
+  await dock(page, 'Pieces').click();
+  const again = page.getByRole('button', { name: 'Try again' });
+  await again.waitFor();
+  check('a shop that does not answer says so in the row, not that it is empty', (await text(page.locator('.rm-line'))).includes("Can't reach Afterclass") && (await page.getByRole('button', { name: /^Place / }).count()) > 0, await text(page.locator('.rm-line')));
+  check('with the key that asks again in sight', await again.evaluate((el) => el.getBoundingClientRect().right <= document.querySelector('.rm-strip [aria-label="Close"]').getBoundingClientRect().left));
+  await shots(page, 'room-shelf-down');
+  await page.unroute('**/api/v1/room/shop');
+  await again.click();
+  await page.getByRole('button', { name: /^Try .+ ticket/ }).first().waitFor();
+  check('and asking again fills it', (await again.count()) === 0);
+  await page.getByRole('button', { name: 'Close' }).click();
+  // A floor is tried by laying it: the row stays open under it.
+  await dock(page, 'Paint').click();
+  const rug = (await onShelf()).filter((i) => i.kind === 'floor').sort((a, b) => a.price - b.price)[0];
+  const lay = page.getByRole('button', { name: `Try ${rug.name}, ${rug.price} tickets` });
+  await lay.click();
+  check('a floor from the shop is laid to be tried, and named with its price', (await lay.getAttribute('aria-pressed')) === 'true' && (await text(page.locator('.rm-ask-line'))).includes(rug.name) && (await room()).floor === null);
+  await shots(page, 'room-paint');
+  await page.getByRole('button', { name: 'Close' }).click();
+  check('and closing the row takes it up again', (await page.locator('.rm-strip').count()) === 0 && (await room()).floor === null);
+
+  // Sent here by the shop page: what is for sale arrives in hand to be tried, what was just bought arrives
+  // in hand to be placed, and nothing moves in the room until it is locked.
+  const [trial, bought] = (await onShelf()).filter((i) => i.kind === 'furniture' && i.price > 0).sort((a, b) => a.price - b.price);
+  const coins = await purse();
+  await go(page, `${WEB}/shop`);
+  await reach(trial.id);
+  await dialog.getByRole('link', { name: 'Try it in your room' }).click();
+  await piece(page, trial.name).waitFor();
+  check('the shop page sends a piece to the room to be tried', (await keysOf(trial.name)) === 'Turn, Put back, Buy' && (await purse()) === coins && (await at(trial.id)) === undefined, await keysOf(trial.name));
+  await go(page, `${WEB}/shop`);
+  await reach(bought.id);
+  await dialog.getByRole('button', { name: 'Buy' }).click();
+  await dialog.getByRole('button', { name: `Spend ${bought.price}` }).click();
+  await dialog.getByRole('link', { name: 'Put it in your room' }).click();
+  await piece(page, bought.name).waitFor();
+  check('a piece bought on the shop page is in hand in the room, placed by nobody yet', (await keysOf(bought.name)) === 'Turn, Put away, Lock' && (await purse()) === coins - bought.price && (await at(bought.id)) === undefined, await keysOf(bought.name));
+  await key(bought.name, 'Lock').click();
+  check('and Lock sets it down', Boolean(await until(() => at(bought.id), Boolean)));
+  await piece(page, bought.name).click();
+  await key(bought.name, 'Put away').click();
+  await until(() => at(bought.id), (s) => s === undefined);
+
+  // A friend's link, opened by someone who has no account yet.
+  const stranger = await browser.newContext({ viewport: SIZES.phone });
+  const knock = await stranger.newPage();
+  await go(knock, `${WEB}/room/${me}`);
+  await knock.locator('.rm-shut .rm-name').waitFor();
+  check("a room's link says whose room it is to someone signed out", (await text(knock.locator('.rm-name'))) === `@${me}'s room`, await text(knock.locator('.rm-name')));
+  await shots(knock, 'room-knock');
+  await knock.locator('.rm-shut').getByRole('link', { name: 'Sign in' }).click();
+  await knock.waitForURL((url) => url.pathname === '/signin');
+  check('and signing in from its door leads back to it', new URL(knock.url()).searchParams.get('next') === `/room/${me}`, knock.url());
+  await stranger.close();
 
   await go(staff, `${WEB}/friends`);
   await staff.locator(`a[href="/room/${me}"]`).click(); // the door on the friends list
@@ -961,7 +1171,8 @@ try {
   await staff.locator('.rm-view').waitFor();
   check('a profile has a door to the room too', (await (async () => { const look = await staffContext.newPage(); await go(look, `${WEB}/u/${me}`); const n = await look.locator(`a[href="/room/${me}"]`).count(); await look.close(); return n; })()) === 1);
   check('a friend is let in and sees the same room', (await staff.locator('.rm-piece').count()) === 5);
-  check('a visitor gets no keys to change it', (await staff.locator('.rm-dock-key').count()) === 0 && (await staff.locator('.rm-tile').count()) === 0);
+  const visitKeys = () => saidBy(staff.locator('.rm-dock-key'));
+  check('a visitor gets no keys to change it: a stamp to leave, their own room and the way out', (await visitKeys()) === 'Leave, My room, Stamp' && (await staff.locator('.rm-tile, .rm-purse').count()) === 0, await visitKeys());
   // The room is drawn where it is: on its floor of the visitor's own building, with the floors over it
   // see-through and out of the way of a tap.
   check('a friend\'s room is on its floor of the visitor\'s building', (await staff.locator('.rm-view').getAttribute('data-floor')) === '1' && (await staff.locator('.rm-glass .rm-ghost').count()) === 1, String(await staff.locator('.rm-view').getAttribute('data-floor')));
@@ -970,10 +1181,12 @@ try {
   await bedSeen.click(); // a real tap, through the floors above
   check('and the room under it is used as if nothing were over it', (await bedSeen.getAttribute('aria-pressed')) === 'true' && (await text(staff.locator('.rm-line'))).includes(BED), await text(staff.locator('.rm-line')));
   await bedSeen.click();
+  await dock(staff, 'Stamp').click();
+  await shots(staff, 'room-stamping');
   await staff.getByRole('button', { name: 'Stamp: star' }).click();
   check('the friend leaves one stamp', (await until(async () => (await room()).stamps?.length ?? 0, (n) => n === 1)) === 1);
   await staff.locator('.rm-sticker').waitFor();
-  check('and is not asked for another', (await staff.getByRole('button', { name: 'Stamp: heart' }).count()) === 0);
+  check('and is not asked for another', (await staff.getByRole('button', { name: 'Stamp: heart' }).count()) === 0 && (await dock(staff, 'Stamped').isDisabled()));
   await shots(staff, 'room-visit');
   await go(staff, `${WEB}/room`); // the friend moves in, so they have a door of their own
   await staff.locator('.rm-view').waitFor();
@@ -992,12 +1205,14 @@ try {
   await page.locator('.rm-view').waitFor();
   check('and at home again the friend is on the same floor', (await home.getAttribute('data-floor')) === '1');
   await dock(page, 'Door').click();
-  check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
-  await page.getByRole('button', { name: 'Put mine up' }).click();
-  check('the room can be put up for room of the week', (await until(async () => (await room()).own?.showcase, (on) => on === true)) === true);
+  check('the owner sees who stopped by', (await page.locator(`.rm-strip a.rm-chip[href="/room/${boss}"]`).count()) === 1);
+  check('every room is up for room of the week, with no switch', (await page.getByText(/^(If yours is|Yours is the) room of the week/).count()) === 1 && (await page.getByRole('button', { name: /mine/i }).count()) === 0);
   await shots(page, 'room-door');
-  await page.getByRole('button', { name: 'Mine is up for it' }).click();
-  check('and taken down again', (await until(async () => (await room()).own?.showcase, (on) => on === false)) === false);
+  await page.getByRole('button', { name: 'Nobody' }).click();
+  await until(async () => (await room()).own?.entry, (entry) => entry === 'nobody');
+  check('a door shut to everyone keeps the room out of it', (await room()).own?.weekly === false && (await until(() => page.getByText('If yours is room of the week').count(), (n) => n === 0)) === 0);
+  await page.getByRole('button', { name: 'Friends' }).click();
+  check('and opened again it is back in', (await until(async () => (await room()).own?.weekly, (on) => on === true)) === true);
   await page.getByRole('button', { name: 'Close' }).click();
   await dock(page, 'Grow').click();
   await page.getByRole('button', { name: /^Add a loft/ }).click();
@@ -1022,6 +1237,13 @@ try {
   await dock(page, 'Door').click();
   await page.getByRole('button', { name: 'Nobody' }).click();
   check('the room can be shut to everyone', (await until(async () => (await room()).own?.entry, (e) => e === 'nobody')) === 'nobody');
+  await page.getByRole('button', { name: 'Close' }).click();
+  // The way out is where a thumb is: the first key along the bottom.
+  const exitKey = await page.locator('a.rm-leave').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return { left: Math.round(box.left), low: Math.round(window.innerHeight - box.bottom), wide: Math.round(box.width), tall: Math.round(box.height) };
+  });
+  check('Leave is the bottom left key of the room, thumb-sized', exitKey.left <= 24 && exitKey.low <= 48 && exitKey.wide >= 44 && exitKey.tall >= 44, JSON.stringify(exitKey));
   {
     // ---- A whole sign-in with the typed code, as the iPhone app does it ---------------------------------
     const typed = await browser.newContext({ viewport: SIZES.phone });

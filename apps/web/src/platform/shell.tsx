@@ -23,7 +23,7 @@ import { parentOf, wayBack, type Trail } from './ways-back';
 const FOCUSED = ['/signin', '/start', '/character'];
 // The feed is one card to a screen and scrolls inside itself: nothing sits below it, so the page
 // itself has nowhere to scroll to.
-const REEL = ['/feed'];
+const REEL = ['/feed', '/shop'];
 
 type Current = { 'aria-current'?: 'page' | 'true' };
 

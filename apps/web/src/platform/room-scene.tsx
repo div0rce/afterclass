@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { room as rules, type art as Art, type platform } from '@quad/core';
 import { RoomPerson } from './character';
+import { feel } from './native';
 import { Pixels, Sprite, patternStyle } from './pixels';
 import { Above, Outside, STORY } from './room-outside';
 
@@ -19,12 +20,6 @@ const WALL_H = rules.WALL_ROWS * rules.TILE;
 const DECK_Z = 32;
 const SLAB = 6;
 const PAD = 12;
-
-export interface Carry {
-  readonly item: rules.RoomItem;
-  /** Which way it will face when it is set down. Left out, as it is sold. */
-  readonly turn?: rules.Turn;
-}
 
 /** Where a point of the room lands on screen, in art cells from the back corner. */
 export function project(x: number, y: number, z = 0): { readonly x: number; readonly y: number } {
@@ -138,24 +133,6 @@ export function layersOf(layout: rules.Layout, standing: readonly rules.Standing
   }
   backToFront(up).forEach((id, i) => pieces.set(id, 2 + i));
   return { pieces, loft: at.get(LOFT_ID) ?? FIRST_LAYER, posts: POSTS.map((_, i) => at.get(`${POST_ID}${i}`) ?? FIRST_LAYER), me: at.get(ME_ID) ?? FIRST_LAYER };
-}
-
-/** The tiles a carried piece could be set down on, facing `turn`: whole tiles, so a tap lands it squarely. */
-export function openSpots(view: Pick<rules.RoomView, 'layout' | 'standing'>, item: Pick<rules.RoomItem, 'id' | 'kind' | 'art'>, turn: rules.Turn = 0): rules.Spot[] {
-  const others = view.standing.filter((s) => s.itemId !== item.id);
-  const piece = rules.pieceAt(item, turn);
-  const out: rules.Spot[] = [];
-  if (!piece) return out;
-  for (const surface of rules.surfacesFor(item.kind)) {
-    if (surface === 'board') continue; // the corkboard is one target: the server takes the first free slot
-    const grid = rules.gridOf(surface, view.layout);
-    for (let y = 0; y < grid.h; y++) {
-      for (let x = 0; x < grid.w; x++) {
-        if (rules.spotProblem(view.layout, others, piece, { surface, x, y }) === null) out.push({ surface, x, y });
-      }
-    }
-  }
-  return out;
 }
 
 /** The tile the owner's character stands on: a free one at the front, nearest the middle. Null in a packed room. */
@@ -435,13 +412,21 @@ export function floorShift(dx: number, dy: number): { readonly x: number; readon
   return { x: (dx / HALF_W + dy / HALF_H) / 2, y: (dy / HALF_H - dx / HALF_W) / 2 };
 }
 
+/** The same on the long wall, which leans down to the right one cell in two: along it, and down it. */
+export function wallShift(dx: number, dy: number): { readonly x: number; readonly y: number } {
+  return { x: dx / rules.TILE, y: (dy - dx / 2) / rules.TILE };
+}
+
+/** The kind of piece that is slid on a surface: a wall piece hangs, furniture stands. */
+const slides = (piece: Pick<rules.Standing, 'surface' | 'w' | 'h'>): { readonly kind: 'wall' | 'furniture'; readonly w: number; readonly h: number } => ({ kind: piece.surface === 'wall' ? 'wall' : 'furniture', w: piece.w, h: piece.h });
+
 /** Where a piece slid `by` so many tiles is shown: on the nearest step, kept on its surface, and whether it can stand there. */
 export function slideTo(view: Pick<rules.RoomView, 'layout' | 'standing'>, piece: rules.Standing, by: { readonly x: number; readonly y: number }): { readonly x: number; readonly y: number; readonly fits: boolean } {
   const grid = rules.gridOf(piece.surface, view.layout);
   const x = Math.min(Math.max(0, grid.w - piece.w), Math.max(0, rules.snap(piece.x + by.x)));
   const y = Math.min(Math.max(0, grid.h - piece.h), Math.max(0, rules.snap(piece.y + by.y)));
   const others = view.standing.filter((s) => s.itemId !== piece.itemId);
-  return { x, y, fits: rules.spotProblem(view.layout, others, { kind: 'furniture', w: piece.w, h: piece.h }, { surface: piece.surface, x, y }) === null };
+  return { x, y, fits: rules.spotProblem(view.layout, others, slides(piece), { surface: piece.surface, x, y }) === null };
 }
 
 interface Slid {
@@ -452,13 +437,13 @@ interface Slid {
 }
 
 /**
- * The picked piece under a finger: pressed and dragged it slides over the floor a quarter of a tile at
- * a time, and let go it stays on the nearest step where it fits (or goes back when nothing near is
+ * The picked piece under a finger: pressed and dragged it slides over the floor, or along the wall, a
+ * quarter of a tile at a time, and let go it stays on the nearest step where it fits (or goes back when nothing near is
  * free). `scale` is how large the room is drawn. The board under it stays where it is meanwhile.
  */
 function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: number, taps: { readonly [K in 'onMove' | 'onNudge' | 'onTurn']: SceneProps[K] | undefined }): { readonly at: Slid | null; readonly grip: Grip | null } {
   const [slid, setSlid] = useState<Slid | null>(null);
-  const press = useRef<{ pointer: number; x: number; y: number; from: rules.Standing; moved: boolean } | null>(null);
+  const press = useRef<{ pointer: number; x: number; y: number; from: rules.Standing; moved: boolean; /** The step it is over now. */ over: string } | null>(null);
   const wasSlide = useRef(false);
   // Locked, turned, stepped or put away with a finger still on it: that finger has let go of it, or the
   // next press would find the piece held for good.
@@ -472,7 +457,7 @@ function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: num
   );
   if (!mover) return { at: null, grip: null };
   const at = slid && slid.id === mover.itemId ? slid : null;
-  const reach = (e: ReactPointerEvent, from: rules.Standing, start: { x: number; y: number }): ReturnType<typeof slideTo> => slideTo(view, from, floorShift((e.clientX - start.x) / scale, (e.clientY - start.y) / scale));
+  const reach = (e: ReactPointerEvent, from: rules.Standing, start: { x: number; y: number }): ReturnType<typeof slideTo> => slideTo(view, from, (from.surface === 'wall' ? wallShift : floorShift)((e.clientX - start.x) / scale, (e.clientY - start.y) / scale));
   const { onMove, onNudge, onTurn } = taps;
   return {
     at,
@@ -493,7 +478,7 @@ function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: num
             return;
           }
           wasSlide.current = false;
-          press.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, from: mover, moved: false };
+          press.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, from: mover, moved: false, over: `${mover.x} ${mover.y}` };
           e.currentTarget.setPointerCapture(e.pointerId);
         },
         onPointerMove: (e) => {
@@ -504,6 +489,9 @@ function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: num
           p.moved = true;
           wasSlide.current = true;
           const next = reach(e, p.from, p);
+          const over = `${next.x} ${next.y}`;
+          if (over !== p.over) feel('pick'); // a tick for every step it passes
+          p.over = over;
           setSlid((was) => (was && was.id === p.from.itemId && was.x === next.x && was.y === next.y && was.fits === next.fits ? was : { id: p.from.itemId, ...next }));
         },
         onPointerUp: (e) => {
@@ -513,7 +501,7 @@ function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: num
           if (!p.moved) return;
           const last = reach(e, p.from, p);
           const others = view.standing.filter((s) => s.itemId !== p.from.itemId);
-          const drop = rules.nearestFit(view.layout, others, { kind: 'furniture', w: p.from.w, h: p.from.h }, { surface: p.from.surface, x: last.x, y: last.y, turn: p.from.turn });
+          const drop = rules.nearestFit(view.layout, others, slides(p.from), { surface: p.from.surface, x: last.x, y: last.y, turn: p.from.turn });
           setSlid(null);
           if (drop && (drop.x !== p.from.x || drop.y !== p.from.y)) onMove?.(p.from.itemId, drop);
         },
@@ -545,7 +533,7 @@ function Piece({ item, turn = 0 }: { readonly item: Pick<rules.RoomItem, 'art'>;
   return <Pixels art={turn === 0 ? item.art : { ...item.art, ...rules.viewOf(item.art, turn) }} />;
 }
 
-/** The picked piece while its owner can slide it where it stands: it takes a drag and the arrow keys, and its footprint is lit. */
+/** The picked piece while its owner can slide it where it is: it takes a drag and the arrow keys, and its footprint is lit. */
 export interface Grip {
   readonly itemId: string;
   /** False while it is held somewhere it cannot stand. */
@@ -572,10 +560,8 @@ export type Drawn = Pick<rules.RoomView, 'layout' | 'floor' | 'wallpaper' | 'sky
 
 interface ArtProps {
   readonly room: Drawn;
-  /** The piece that is lit: looked at, or being carried. */
+  /** The piece that is lit: looked at, or being placed. */
   readonly picked?: string | null;
-  /** The piece being carried to a new spot, when the owner is moving one. */
-  readonly carry?: Carry | null;
   /** The empty tile the owner tapped, waiting for a piece from the tray. */
   readonly target?: rules.Spot | null;
   /** The picked piece, when its owner can slide it. */
@@ -585,8 +571,7 @@ interface ArtProps {
   /** A picture of a room: its pieces are drawn, never buttons, so the page has one room to press. */
   readonly still?: boolean;
   readonly onPiece?: (itemId: string) => void;
-  readonly onSpot?: (spot: rules.Spot) => void;
-  /** A tap on an empty floor tile with nothing carried. */
+  /** A tap on an empty floor tile. */
   readonly onTile?: (spot: rules.Spot) => void;
   readonly onBoard?: () => void;
   /** A tap on the loft's deck. */
@@ -600,6 +585,8 @@ interface ArtProps {
 
 export type SceneProps = Omit<ArtProps, 'room' | 'see' | 'still' | 'onLoft' | 'grip'> & {
   readonly view: rules.RoomView;
+  /** More keys for the column down the right edge, over the ones the drawing has. */
+  readonly aside?: ReactNode;
   /** The owner let go of the picked piece somewhere new on its surface. */
   readonly onMove?: (itemId: string, spot: rules.Spot) => void;
   /** An arrow key on the picked piece: one step along the room, `dx` toward the front right, `dy` toward the front left. */
@@ -648,13 +635,10 @@ export function looksUnder(room: Pick<Drawn, 'layout' | 'standing'>, picked: str
  * One room, drawn from its back corner: the walls, the floor, the loft and every piece. It is the room
  * being played, or `still`: a picture of a room (the viewer's own, seen through over a friend's).
  */
-function RoomArt({ room, picked = null, carry = null, target = null, grip = null, see = false, still = false, onPiece, onSpot, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk }: ArtProps): ReactElement {
+function RoomArt({ room, picked = null, target = null, grip = null, see = false, still = false, onPiece, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk }: ArtProps): ReactElement {
   const depth = rules.floorRows(room.layout);
   const byId = new Map(room.items.map((i) => [i.id, i]));
   const pins = room.standing.filter((s) => s.surface === 'board');
-  const spots = carry && onSpot ? openSpots(room, carry.item, carry.turn ?? 0) : [];
-  const lit = new Set(spots.map((s) => `${s.surface}:${s.x}:${s.y}`));
-  const toBoard = carry?.item.kind === 'collectible';
   const me = standingTile(room);
   const T = rules.TILE;
   const long = rules.COLS * T;
@@ -669,29 +653,14 @@ function RoomArt({ room, picked = null, carry = null, target = null, grip = null
   const layers = layersOf(room.layout, room.standing, new Set([...drawn].filter(([, at]) => at.flat).map(([id]) => id)), me);
   const held = grip ? (room.standing.find((s) => s.itemId === grip.itemId) ?? null) : null;
 
-  const tiles = (surface: 'floor' | 'loft', cols: number, rows: number): ReactNode[] => {
+  /** The empty tiles of the floor, each one a place to put something. */
+  const tiles = (): ReactNode[] => {
     const out: ReactNode[] = [];
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const open = lit.has(`${surface}:${x}:${y}`);
-        const free = surface === 'floor' && !carry && onTile !== undefined && !taken(x, y);
-        const aimed = target?.surface === surface && target.x === x && target.y === y;
-        if (!open && !free && !aimed) continue;
-        out.push(
-          <button
-            key={`${x}:${y}`}
-            type="button"
-            className={open ? 'rm-tile rm-tile--lit' : 'rm-tile'}
-            style={px(x * T, y * T, T, T)}
-            {...(aimed ? { 'data-aimed': '' } : {})}
-            onClick={(e) => {
-              e.stopPropagation(); // a tile on the deck is not a tap on the deck
-              if (open) onSpot?.({ surface, x, y });
-              else onTile?.({ surface, x, y });
-            }}
-            aria-label={open ? `Put it here: ${surface}, column ${x + 1}, row ${y + 1}` : `Empty tile, column ${x + 1}, row ${y + 1}`}
-          />,
-        );
+    for (let y = 0; y < depth; y++) {
+      for (let x = 0; x < rules.COLS; x++) {
+        const aimed = target?.surface === 'floor' && target.x === x && target.y === y;
+        if (!aimed && (!onTile || taken(x, y))) continue;
+        out.push(<button key={`${x}:${y}`} type="button" className="rm-tile" style={px(x * T, y * T, T, T)} {...(aimed ? { 'data-aimed': '' } : {})} onClick={() => onTile?.({ surface: 'floor', x, y })} aria-label={`Empty tile, column ${x + 1}, row ${y + 1}`} />);
       }
     }
     return out;
@@ -717,10 +686,9 @@ function RoomArt({ room, picked = null, carry = null, target = null, grip = null
           if (gripped?.slid()) return; // the end of a slide is not a tap
           onPiece?.(s.itemId);
         }}
-        disabled={!onPiece || carry !== null}
+        disabled={!onPiece}
         aria-pressed={picked === s.itemId}
         aria-label={item.name}
-        data-moving={carry?.item.id === s.itemId ? '' : undefined}
         {...(gripped ? { ...gripped.handlers, 'data-grip': gripped.held ? 'held' : '', 'data-bad': gripped.fits ? undefined : '', 'aria-keyshortcuts': 'ArrowUp ArrowDown ArrowLeft ArrowRight R' } : {})}
       >
         <Piece item={item} turn={s.turn} />
@@ -735,10 +703,10 @@ function RoomArt({ room, picked = null, carry = null, target = null, grip = null
       return piece(s, item, px(at.left, at.top, at.w, at.h, layers.pieces.get(s.itemId)));
     });
   /**
-   * Under the piece being slid: the quarter steps of the tiles round it, and the floor it would take,
-   * lit where it can stand and marked where it cannot.
+   * Under the piece being slid: the quarter steps of the tiles round it, and the floor (or wall) it
+   * would take, lit where it can go and marked where it cannot.
    */
-  const footing = (surface: 'floor' | 'loft', cols: number, rows: number): ReactNode => {
+  const footing = (surface: 'floor' | 'loft' | 'wall', cols: number, rows: number): ReactNode => {
     if (!grip || !held || held.surface !== surface) return null;
     const x0 = Math.max(0, Math.floor(held.x) - 1);
     const y0 = Math.max(0, Math.floor(held.y) - 1);
@@ -818,22 +786,17 @@ function RoomArt({ room, picked = null, carry = null, target = null, grip = null
             style={corkAt}
             onClick={onBoard}
             disabled={!onBoard}
-            data-open={toBoard ? '' : undefined}
-            aria-label={toBoard ? `Pin ${carry?.item.name ?? 'it'} to the corkboard` : pins.length === 1 ? 'Corkboard, 1 pin' : `Corkboard, ${pins.length} pins`}
+            aria-label={pins.length === 1 ? 'Corkboard, 1 pin' : `Corkboard, ${pins.length} pins`}
           >
             {pinned}
           </button>
         )}
+        {footing('wall', rules.COLS, rules.WALL_ROWS)}
         {room.standing.map((s) => {
           const item = byId.get(s.itemId);
           if (!item || s.surface !== 'wall' || item.art.type !== 'pixels') return null;
           return piece(s, item, px(s.x * T, s.y * T, item.art.rows[0]?.length ?? T, item.art.rows.length, 2));
         })}
-        {spots
-          .filter((s) => s.surface === 'wall')
-          .map((s) => (
-            <button key={`w:${s.x}:${s.y}`} type="button" className="rm-tile rm-tile--lit" style={px(s.x * T, s.y * T, T, T, 8)} onClick={() => onSpot?.(s)} aria-label={`Put it here: wall, column ${s.x + 1}, row ${s.y + 1}`} />
-          ))}
       </div>
 
       {/* The floor: a square of tiles laid flat, and the two edges of its slab. */}
@@ -841,7 +804,7 @@ function RoomArt({ room, picked = null, carry = null, target = null, grip = null
         <Surface art={room.floor} bare={BARE_FLOOR} w={long} h={short} />
         <span className="rm-grid" aria-hidden="true" />
         {footing('floor', rules.COLS, depth)}
-        {still ? null : tiles('floor', rules.COLS, depth)}
+        {still ? null : tiles()}
       </div>
       <span className="rm-slab rm-slab--left" style={{ ...px(0, 0, long, SLAB), transform: plane(1, 0.5, 0, 1, project(0, depth)) }} aria-hidden="true" />
       <span className="rm-slab rm-slab--right" style={{ ...px(0, 0, short, SLAB), transform: plane(-1, 0.5, 0, 1, project(rules.COLS, 0)) }} aria-hidden="true" />
@@ -855,7 +818,6 @@ function RoomArt({ room, picked = null, carry = null, target = null, grip = null
           <div className="rm-loft" style={{ zIndex: layers.loft }} data-see={see ? '' : undefined}>
             <div className="rm-deck" style={{ ...px(0, 0, rules.LOFT.w * T, rules.LOFT.h * T), transform: plane(1, 0.5, -1, 0.5, deckAt) }} onClick={still ? undefined : onLoft}>
               {footing('loft', rules.LOFT.w, rules.LOFT.h)}
-              {still ? null : tiles('loft', rules.LOFT.w, rules.LOFT.h)}
             </div>
             <span className="rm-slab rm-slab--left rm-slab--deck" style={{ ...px(0, 0, rules.LOFT.w * T, 4), transform: plane(1, 0.5, 0, 1, project(rules.LOFT.x, rules.LOFT.y + rules.LOFT.h, DECK_Z)) }} aria-hidden="true" />
             <span className="rm-slab rm-slab--right rm-slab--deck" style={{ ...px(0, 0, rules.LOFT.h * T, 4), transform: plane(-1, 0.5, 0, 1, project(rules.LOFT.x + rules.LOFT.w, rules.LOFT.y, DECK_Z)) }} aria-hidden="true" />
@@ -877,7 +839,7 @@ function RoomArt({ room, picked = null, carry = null, target = null, grip = null
 
 const EMPTY_ROOM: rules.RoomPicture = { layout: { loft: false, nook: false }, floor: null, wallpaper: null, standing: [], items: [] };
 
-export function Scene({ view, picked = null, carry = null, target = null, onMove, onNudge, onTurn, ...taps }: SceneProps): ReactElement {
+export function Scene({ view, picked = null, target = null, aside, onMove, onNudge, onTurn, ...taps }: SceneProps): ReactElement {
   const world = worldOf(view.layout);
   const frame = useRef<HTMLDivElement | null>(null);
   // The building is the viewer's own: at its top in their room, on a floor of it in a friend's.
@@ -887,8 +849,9 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
   const lowest = Math.max(floor, ...neighbors.map((n) => n.floor));
   const board = useBoard(frame, world, { up: floor * STORY, down: (lowest - floor) * STORY }, building || view.mine ? floor : null);
   const [under, setUnder] = useState(false);
-  // The piece its owner has picked can be slid where it stands: furniture on the floor or the loft.
-  const mover = onMove && picked && !carry ? (view.standing.find((s) => s.itemId === picked && (s.surface === 'floor' || s.surface === 'loft')) ?? null) : null;
+  // The piece its owner has picked can be slid where it is: furniture on the floor or the loft, a wall
+  // piece along the wall. A pin stays in its slot of the corkboard.
+  const mover = onMove && picked ? (view.standing.find((s) => s.itemId === picked && s.surface !== 'board') ?? null) : null;
   const slide = useSlide(view, mover, board.camera?.k ?? 1, { onMove, onNudge, onTurn });
   const at = slide.at;
   const room = at ? { ...view, standing: view.standing.map((s) => (s.itemId === at.id ? { ...s, x: at.x, y: at.y } : s)) } : view;
@@ -896,7 +859,7 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
   const depth = world.depth;
 
   return (
-    <div className="rm-view" ref={frame} {...board.handlers} data-carrying={carry ? '' : undefined} data-light={view.sky.light} data-floor={building ? floor : undefined} data-layout="free">
+    <div className="rm-view" ref={frame} {...board.handlers} data-light={view.sky.light} data-floor={building ? floor : undefined} data-layout="free">
       <div
         className="rm-world"
         style={{ width: world.w, height: world.h, visibility: board.camera ? 'visible' : 'hidden', ...(board.camera ? { transform: `translate(${board.camera.x}px, ${board.camera.y}px) scale(${board.camera.k})` } : {}) }}
@@ -907,7 +870,7 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
       >
         <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
           <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} />
-          <RoomArt room={room} picked={picked} carry={carry} target={target} grip={slide.grip} see={see} onLoft={() => setUnder((was) => !was)} {...taps} />
+          <RoomArt room={room} picked={picked} target={target} grip={slide.grip} see={see} onLoft={() => setUnder((was) => !was)} {...taps} />
           {building ? (
             <Above depth={depth} floor={floor} sky={view.sky} neighbors={neighbors}>
               <RoomArt room={{ ...(building.home ?? EMPTY_ROOM), sky: view.sky, owner: building.me }} still />
@@ -916,6 +879,7 @@ export function Scene({ view, picked = null, carry = null, target = null, onMove
         </div>
       </div>
       <div className="rm-side">
+        {aside}
         {view.layout.loft ? (
           <button type="button" className="rm-round rm-round--small rm-under" onClick={() => setUnder((was) => !was)} aria-pressed={see} aria-label="See under the loft">
             <Sprite name="eye" size={16} />

@@ -286,7 +286,8 @@ async function fits(page, name) {
 /**
  * No screen is a dead end (docs/FRONTEND.md "The way back"). On a phone every page either is a place
  * the player is standing on (its tab, or You, is lit) or carries one round key in the top left corner
- * that is a real link to another page. A one-job page (sign-in, first run) has no tabs and keeps the
+ * that is a real link to another page. The room covers the tabs, so its key is the first one of its own
+ * bar, in the bottom left corner. A one-job page (sign-in, first run) has no tabs and keeps the
  * name as its way out. With `press`, the key is pressed too and has to leave the page.
  */
 async function wayBack(page, name, press) {
@@ -299,7 +300,8 @@ async function wayBack(page, name, press) {
     };
     const first = (selector) => [...document.querySelectorAll(selector)].map(seen).find(Boolean) ?? null;
     return {
-      key: first('a.ac-back, a.quad-back, a.rm-round'),
+      key: first('a.ac-back, a.quad-back, a.rm-leave'),
+      low: Boolean(first('a.rm-leave')),
       lit: first('.ac-tabs a[aria-current="page"], .ac-bar a.ac-me[aria-current="page"]'),
       tabs: first('.ac-tabs'),
       name: first('.ac-bar a.ac-bar-mark'),
@@ -311,16 +313,18 @@ async function wayBack(page, name, press) {
     check(`${name} has a way back`, !found.tabs && Boolean(found.name), 'no back key in the bar, no lit tab, and no name to go home by');
     return;
   }
-  const { key } = found;
+  const { key, low } = found;
   const to = key.href ? new URL(key.href, page.url()).pathname : '';
-  check(`${name}: the back key is thumb-sized, in the top left corner`, key.width >= 44 && key.height >= 44 && key.left < 96 && key.top < 140, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
+  const screen = page.viewportSize();
+  const cornered = key.left < 96 && (low ? key.top + key.height > screen.height - 60 : key.top < 140);
+  check(`${name}: the back key is thumb-sized, in the ${low ? 'bottom' : 'top'} left corner`, key.width >= 44 && key.height >= 44 && cornered, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
   check(`${name}: the back key is a link to another page`, to !== '' && to !== found.path, `href ${key.href || '(none)'}`);
   if (!press) return;
   // A new player's practice round opens over the game; it is put away first, as a player would.
   const skip = page.locator('dialog[open] .quad-tutorial__skip');
   if (await skip.count()) await skip.click();
   const from = new URL(page.url());
-  const pressed = await page.locator('a.ac-back:visible, a.quad-back:visible, a.rm-round:visible').first().click({ timeout: 5000 }).then(() => true, () => false);
+  const pressed = await page.locator('a.ac-back:visible, a.quad-back:visible, a.rm-leave:visible').first().click({ timeout: 5000 }).then(() => true, () => false);
   const left = pressed && (await page.waitForURL((url) => url.pathname !== from.pathname || url.origin !== from.origin, { timeout: 8000 }).then(() => true, () => false));
   check(`${name}: pressing the back key leaves the page`, left, pressed ? `still at ${page.url()}` : 'the key could not be pressed: something covers it');
 }

@@ -105,9 +105,11 @@ The streak row is account data, private to its player: never on a profile or a b
   notification, freeze purchases racing on one key and on three keys, a refused purchase charging
   nothing, a daily paid once under concurrent plays and a twice-reported play, expiry at campus
   midnight, and the comeback bonus paid once.
-- `apps/web/src/platform/streak.test.tsx`: the card, strip and freeze counter show the server's numbers
-  and the deadline; the card prints no rule or explanation, marks a freeze about to be spent, and draws
+- `apps/web/src/platform/streak.test.tsx`: the card and strip show the server's numbers and the
+  deadline; the card prints no rule or explanation, marks a freeze about to be spent, and draws
   the dailies as one bar cut where each pays.
+- `apps/web/src/platform/shopfront.test.tsx`: the freeze in the shop shows the server's price and what
+  is held, and is not sold past the most.
 
 ## Document Control
 

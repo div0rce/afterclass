@@ -2526,7 +2526,7 @@ model Room {
   entry           String   @default("friends") // friends | campus | nobody
   floorItemId     String?  @map("floor_item_id")
   wallpaperItemId String?  @map("wallpaper_item_id")
-  // The owner put the room up for room of the week (docs/ROOM.md §9b). Off until they say so.
+  // No longer read. It was the owner's switch for room of the week; every room is up for it now (docs/ROOM.md §9b).
   showcase        Boolean  @default(false)
   // When the owner's own third piece went up: the hit bar's "room setup" is counted from it, once.
   setupAt         DateTime? @map("setup_at")
@@ -2566,7 +2566,7 @@ model RoomSnapshot {
 }
 
 // The room of the week on a campus (docs/ROOM.md §9b): one per campus and week, chosen once among
-// the rooms put up for it. `week` is the Monday that begins it, YYYY-MM-DD.
+// the rooms that may be shown. `week` is the Monday that begins it, YYYY-MM-DD.
 model RoomWeek {
   tenantId  String   @map("tenant_id")
   week      String

@@ -5,7 +5,7 @@ import { platform } from '@quad/core';
 let data: platform.StreakResponse;
 vi.mock('./api', () => ({ api: vi.fn(), useApi: () => ({ data, error: '', status: 200, reload: () => undefined }) }));
 const { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W } = await import('./streak-fire');
-const { FreezeOffer, StreakCard, StreakFlame, watchDayEnd } = await import('./streak');
+const { StreakCard, StreakFlame, watchDayEnd } = await import('./streak');
 
 /** The server's answer with some of it changed, and its own line to match. */
 const say = (s: Omit<platform.StreakResponse, 'standing'>): platform.StreakResponse => ({ ...s, standing: platform.streakStanding(s) });
@@ -127,12 +127,5 @@ describe('the streak card', () => {
     vi.advanceTimersByTime(86_400_000);
     expect(reload).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
-  });
-
-  it('sells a freeze for its price, and not past the most a player can hold', () => {
-    data = BASE;
-    expect(renderToStaticMarkup(<FreezeOffer onBought={() => undefined} />)).toContain('Buy for');
-    data = say({ ...BASE, freezes: 2 });
-    expect(renderToStaticMarkup(<FreezeOffer onBought={() => undefined} />)).toContain('the most');
   });
 });

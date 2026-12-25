@@ -221,6 +221,50 @@ export const FLOWS = [
       await shoot('maker, hair under a hijab');
     },
   },
+  // The shop, aisle by aisle, and its tray (docs/FRONTEND.md §9d-3). Nothing is bought.
+  {
+    path: '/shop',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const keys = page.locator('.sp-aisles [role=tab]');
+      if (!(await keys.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before it had aisles
+      const goTo = async (key) => {
+        const aisle = await key.getAttribute('aria-controls');
+        await key.click();
+        await page.locator(`#${aisle}:not([inert])`).waitFor(); // the aisle at rest is the only one that can be reached
+        await settle(page);
+        return page.locator(`#${aisle} [data-item]`).first();
+      };
+      const tray = page.locator('.sp-tray[open]');
+      const away = async () => {
+        await page.keyboard.press('Escape');
+        await tray.waitFor({ state: 'hidden' });
+      };
+      for (const key of await keys.all()) {
+        const name = ((await key.textContent()) ?? '').trim();
+        const first = await goTo(key);
+        await shoot(name);
+        await first.click();
+        await tray.waitFor();
+        await settle(page);
+        await shoot(`${name}, the first thing up close`);
+        await away();
+      }
+      await goTo(keys.first());
+      await page.locator('[data-item="freezes"]').click();
+      await tray.waitFor();
+      await settle(page);
+      await shoot('the streak freeze');
+      await away();
+      // The two presses, up to the one that would spend.
+      await goTo(page.locator('#sp-key-paint'));
+      await page.locator('#sp-paint .sp-slot').filter({ has: page.locator('[data-tone="price"]') }).first().click();
+      await page.getByRole('button', { name: 'Buy', exact: true }).click();
+      await settle(page);
+      await shoot('asked before it spends');
+      await away();
+    },
+  },
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
   {
     path: '/room',
@@ -228,10 +272,10 @@ export const FLOWS = [
     async walk({ page, settle, shoot }) {
       const dock = (name) => page.locator('.rm-dock-key', { hasText: name });
       await page.locator('.rm-view').waitFor({ timeout: 10000 });
-      for (const sheet of ['Pieces', 'Paint', 'Door', 'Grow']) {
-        await dock(sheet).click();
+      for (const row of ['Pieces', 'Paint', 'Door', 'Grow']) {
+        await dock(row).click();
         await settle(page);
-        await shoot(sheet);
+        await shoot(row);
         await page.getByRole('button', { name: 'Close' }).click();
       }
       await page.getByRole('button', { name: 'Desk Chair', exact: true }).click();
@@ -241,6 +285,19 @@ export const FLOWS = [
       await page.getByRole('button', { name: 'See under the loft' }).click();
       await settle(page);
       await shoot('under the loft');
+      await page.getByRole('button', { name: 'See under the loft' }).click();
+      // Something from the shop, tried and put back: nothing is bought.
+      await dock('Pieces').click();
+      await page.getByRole('button', { name: /^Try / }).first().click();
+      await settle(page);
+      await shoot('trying a piece from the shop');
+      await dock('Put back').click();
+      await page.getByRole('button', { name: 'Close' }).click();
+      await dock('Paint').click();
+      await page.getByRole('button', { name: /^Try / }).first().click();
+      await settle(page);
+      await shoot('trying a floor from the shop');
+      await page.getByRole('button', { name: 'Close' }).click();
     },
   },
   ...VALENTINE,

@@ -1,0 +1,2 @@
+# The shop is one screen of shelves to swipe through, with a tray that rises to buy from, instead of a page of cards that felt like a website (asked for Dec 25). The freeze moved from its own card to the shop's window
+/shop
