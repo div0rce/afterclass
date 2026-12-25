@@ -30,6 +30,8 @@ export function push(db: Db) {
     const { userId, endpoint, p256dh, auth, max, now } = input;
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`push:${userId}`}))`;
+      // A deleted account takes no subscription (a request that began before the deletion ends here).
+      if ((await tx.user.count({ where: { id: userId, status: { not: 'deleted' } } })) === 0) return false;
       const before = await tx.pushSubscription.count({ where: { userId } });
       await tx.pushSubscription.upsert({ where: { endpoint }, create: { userId, endpoint, p256dh, auth, createdAt: now }, update: { userId, p256dh, auth, createdAt: now } });
       const extra = await tx.pushSubscription.findMany({ where: { userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: max, select: { id: true } });

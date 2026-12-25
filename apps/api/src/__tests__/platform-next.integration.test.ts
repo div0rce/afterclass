@@ -2,6 +2,7 @@
 // real placements, sponsor lines and the money gate; every delivery stored with its id; acts attributed
 // within 24 hours; and the timed pass closing everything else with an explicit no-outcome.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LEGACY_DECISIONS } from '../platform/policies.js';
 import type { platform } from '@quad/core';
 import { createPlacementRepository } from '@quad/db';
 import { TENANT_ID, call, makeWorld, outsider, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
@@ -305,9 +306,9 @@ describe('attribution', () => {
     await act(ana, mine);
     // Another campus's decision is not in this campus's counts.
     const olga = await outsider('olga');
-    await platformRepo.decisions.record({ tenantId: 'ten_other', userId: olga, surface: 'home', policy: 'baseline-1', action: 'play_quad', candidates: [], now: new Date(world.clock.now) });
+    await platformRepo.decisions.record({ tenantId: 'ten_other', userId: olga, surface: 'home', policy: 'baseline-1', action: 'play_quad', candidates: [], policyVersions: [LEGACY_DECISIONS.id], now: new Date(world.clock.now) });
     const report = await call<platform.StaffGrowthResponse>(world, dean, 'GET', '/api/v1/staff/growth');
     expect(report.status).toBe(200);
-    expect(report.body.nextCard).toEqual([{ action: 'play_quad', delivered: 2, acted: 1, none: 0, open: 1 }]);
+    expect(report.body.nextCard).toEqual([{ action: 'play_quad', delivered: 2, acted: 1, none: 0, open: 1, policies: [expect.stringMatching(/^next-baseline@[0-9a-f]{12}$/)] }]);
   });
 });

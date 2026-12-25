@@ -3,6 +3,7 @@
 // every territory card with the arm and whether the player had a charge left, and the registered read
 // (EXPERIMENTS.md P-01) per arm on the staff Growth report.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { LEGACY_DECISIONS } from '../platform/policies.js';
 import { platform } from '@quad/core';
 import { TENANT_ID, call, makeWorld, outsider, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
@@ -180,7 +181,7 @@ describe('the holdout (P-01)', () => {
     const expose = (userId: string, arm: string, zeroCharges: boolean, when: Date, tenantId = TENANT_ID) =>
       platformRepo.experiments.expose({ experiment: platform.PULSE_EXPERIMENT, tenantId, userId, arm, zeroCharges, now: when });
     const visit = (userId: string, when: Date, tenantId = TENANT_ID) =>
-      platformRepo.decisions.record({ tenantId, userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], now: when });
+      platformRepo.decisions.record({ tenantId, userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], policyVersions: [LEGACY_DECISIONS.id], now: when });
     const [a, b, c, d, e, s, f] = [await playerIn('pulse'), await playerIn('pulse'), await playerIn('pulse'), await playerIn('holdout'), await playerIn('holdout'), await playerIn('pulse'), await playerIn('pulse')];
     /** A placement by `who` at `when` (the log's own clock moved there). */
     const placeAt = async (who: Player, x: number, y: number, when: Date): Promise<void> => {
@@ -232,7 +233,7 @@ describe('the holdout (P-01)', () => {
       platformRepo.experiments.expose({ experiment: platform.PULSE_EXPERIMENT, tenantId: TENANT_ID, userId: a.userId, arm: 'pulse', zeroCharges: false, now: when });
     await expose(at(0)); // first exposed before the window
     await expose(at(5 * DAY)); // exposed again inside it
-    await platformRepo.decisions.record({ tenantId: TENANT_ID, userId: a.userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], now: at(5 * DAY + 2 * HOUR) });
+    await platformRepo.decisions.record({ tenantId: TENANT_ID, userId: a.userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], policyVersions: [LEGACY_DECISIONS.id], now: at(5 * DAY + 2 * HOUR) });
     const read = (since: Date) =>
       platformRepo.experiments.returns({ experiment: platform.PULSE_EXPERIMENT, since, now: new Date(NOW), tenantId: TENANT_ID, gapMs: 30 * MIN, windowMs: DAY });
     // From before the first exposure: one player, not back within a day of that first exposure.
@@ -249,7 +250,7 @@ describe('the holdout (P-01)', () => {
       platformRepo.experiments.expose({ experiment: platform.PULSE_EXPERIMENT, tenantId: TENANT_ID, userId: a.userId, arm: 'pulse', zeroCharges, now: when });
     await expose(at(0), false); // first seen with charges, before the window
     await expose(at(5 * DAY), true); // first seen with none, inside it
-    await platformRepo.decisions.record({ tenantId: TENANT_ID, userId: a.userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], now: at(5 * DAY + 2 * HOUR) });
+    await platformRepo.decisions.record({ tenantId: TENANT_ID, userId: a.userId, surface: 'home', policy: 'baseline-1', action: 'none', candidates: [], policyVersions: [LEGACY_DECISIONS.id], now: at(5 * DAY + 2 * HOUR) });
     const read = (since: Date) =>
       platformRepo.experiments.returns({ experiment: platform.PULSE_EXPERIMENT, since, now: new Date(NOW), tenantId: TENANT_ID, gapMs: 30 * MIN, windowMs: DAY });
     // Out of the all-players count (first exposed before the window), in the registered no-charge one, and back.

@@ -78,15 +78,14 @@ export default function ModerationPage(): React.ReactElement {
       <p className="quad-board-label">Moderation / Reports &amp; audit</p>
       <div className="quad-panel">
         <AppBar
-          variant="dark"
           tenantLabel={tenant?.title ?? null}
           right={
             <span
               style={{
-                fontSize: 18,
+                fontSize: 14,
                 textTransform: 'uppercase',
                 letterSpacing: '0.04em',
-                color: 'var(--muted-faint)',
+                color: 'var(--muted)',
               }}
             >
               Tenant scoped / every action audited
@@ -106,14 +105,14 @@ export default function ModerationPage(): React.ReactElement {
             }}
           >
             <div>
-              <h1 className="quad-pixel" style={{ fontSize: 18, color: 'var(--ink)', margin: 0 }}>
+              <h1 className="quad-pixel" style={{ fontSize: 16, color: 'var(--text)', margin: 0 }}>
                 Report queue
               </h1>
-              <p style={{ fontSize: 20, color: 'var(--ink-soft)', margin: '9px 0 0' }}>
+              <p style={{ fontSize: 16, color: 'var(--text-soft)', margin: '8px 0 0' }}>
                 Resolve or dismiss open reports. Removal hides a placement; it never destroys history.
               </p>
             </div>
-            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               {/* Admins only on the server; a moderator who follows it is told so there. */}
               <a href="/moderation/quad" className="quad-btn" style={{ flex: 'none' }}>
                 Game controls ▸
@@ -129,13 +128,13 @@ export default function ModerationPage(): React.ReactElement {
               role="status"
               aria-live="polite"
               style={{
-                margin: '0 0 18px',
-                padding: '11px 16px',
-                fontSize: 20,
-                color: 'var(--ink)',
-                background: 'var(--paper)',
-                border: 'var(--border-component) solid var(--ink)',
-                boxShadow: 'var(--shadow-xs)',
+                margin: '0 0 16px',
+                padding: '12px 16px',
+                fontSize: 16,
+                color: 'var(--text)',
+                background: 'var(--surface)',
+                border: 'var(--border-component) solid var(--edge)',
+                boxShadow: 'var(--shadow-key)',
               }}
             >
               {message}
@@ -147,9 +146,9 @@ export default function ModerationPage(): React.ReactElement {
           {hasReports && (
             <div
               className="quad-card"
-              style={{ display: 'inline-flex', flexDirection: 'column', padding: '14px 18px', marginBottom: 20 }}
+              style={{ display: 'inline-flex', flexDirection: 'column', padding: '16px 16px', marginBottom: 20 }}
             >
-              <span className="quad-stat-value" style={{ fontSize: 22, color: 'var(--pumpkin)' }}>
+              <span className="quad-stat-value" style={{ fontSize: 16, color: 'var(--pumpkin)' }}>
                 {reports.data.length}
               </span>
               <span className="quad-stat-label" style={{ marginTop: 8 }}>
@@ -158,41 +157,41 @@ export default function ModerationPage(): React.ReactElement {
             </div>
           )}
 
-          {reports === undefined && <p style={{ fontSize: 20, color: 'var(--muted)' }}>Loading…</p>}
+          {reports === undefined && <p style={{ fontSize: 16, color: 'var(--muted)' }}>Loading…</p>}
           {reports && reports.data.length === 0 && !message && (
-            <p style={{ fontSize: 20, color: 'var(--muted)' }}>No reports.</p>
+            <p style={{ fontSize: 16, color: 'var(--muted)' }}>No reports.</p>
           )}
 
           {hasReports && (
             <ul
-              style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 14 }}
+              style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 16 }}
               aria-label="Reports"
             >
               {reports.data.map((r) => {
                 const isOpen = r.status === 'open';
                 const when = timeAgo(r.createdAt);
                 return (
-                  <li key={r.id} className="quad-card" style={{ padding: '16px 18px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <li key={r.id} className="quad-card" style={{ padding: '16px 16px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       <span
                         className="quad-badge"
-                        style={isOpen ? { background: 'var(--pumpkin)', color: 'var(--ink)' } : undefined}
+                        style={isOpen ? { background: 'var(--pumpkin)', color: 'var(--text)' } : undefined}
                       >
                         {r.status}
                       </span>
-                      <code style={{ fontSize: 20, color: 'var(--ink)' }}>{r.targetRef}</code>
+                      <code style={{ fontSize: 16, color: 'var(--text)' }}>{r.targetRef}</code>
                       {when && (
                         <time
                           dateTime={r.createdAt}
-                          style={{ marginLeft: 'auto', fontSize: 16, color: 'var(--muted)' }}
+                          style={{ marginLeft: 'auto', fontSize: 14, color: 'var(--muted)' }}
                         >
                           {when}
                         </time>
                       )}
                     </div>
-                    <p style={{ fontSize: 20, color: 'var(--ink-strong)', margin: '9px 0 0' }}>{r.reason}</p>
+                    <p style={{ fontSize: 16, color: 'var(--text-soft)', margin: '8px 0 0' }}>{r.reason}</p>
                     {isOpen && (
-                      <div style={{ display: 'flex', gap: 8, marginTop: 13 }}>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                         <button
                           type="button"
                           className="quad-btn quad-btn--primary"
@@ -223,9 +222,9 @@ export default function ModerationPage(): React.ReactElement {
             style={{
               marginTop: 24,
               paddingTop: 16,
-              borderTop: 'var(--border-component) solid var(--hairline)',
-              fontSize: 18,
-              color: 'var(--ink-strong)',
+              borderTop: 'var(--border-component) solid var(--edge)',
+              fontSize: 14,
+              color: 'var(--text-soft)',
               lineHeight: 1.45,
             }}
           >

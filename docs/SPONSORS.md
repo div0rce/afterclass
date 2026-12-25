@@ -8,9 +8,11 @@ Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned li
 
 | Slot | Where | Who can see a sponsor in it |
 | --- | --- | --- |
-| `game` | The weekly game card (the homepage hero), under PLAY NOW | Signed out: placements for every campus. Signed in: those plus their own campus's |
+| `game` | The arcade, right under the week's game (the homepage hero) and outside its card | Signed out: placements for every campus. Signed in: those plus their own campus's |
 | `event` | One event's page, under its crumbs. A placement names the event by its address (`/events/<slug>`) | Signed-in players at that event's campus (events are campus-only) |
 | `feed` | A card in the feed's fixed sponsor slots (§11) | Signed-in players at the placement's campus, or every campus. Never an Afterclass+ member |
+
+A line is drawn as a ticket stub (`sponsor.css`, classes `ac-slot*`): a coloured end that carries the label, a perforation, then the words and one key. It lies flat where there is room and stands upright in a narrow column, and a coupon rides under a second perforation. The label is on the ticket in every form.
 
 The page asks for its line in the browser (`POST /api/v1/slots/{slot}`, `{event}` for an event). The server picks a live placement for that slot and viewer, or the day's house line. Two placements live in the same slot at once share it, one picked at random per view. Nothing about the viewer other than their campus decides which line they get.
 
@@ -71,7 +73,7 @@ A **sponsored card in the feed** is different: it takes a whole screen of the sc
 
 ## 6. Rules every change keeps (ADR-0015)
 
-- **`SPONSOR-INV-1`** Every sponsor line says "Sponsored" and "Presented by &lt;name&gt;" where it appears; every house line says "From Afterclass". Neither is styled as game content (its own dashed strip and tag). Tested by rendering.
+- **`SPONSOR-INV-1`** Every sponsor line says "Sponsored" and "Presented by &lt;name&gt;" where it appears; every house line says "From Afterclass". Neither is styled as game content: the line is a ticket of its own with its label on it, outside the game's card. Tested by rendering.
 - **`SPONSOR-INV-2`** Nothing reaches players without approval by a second staff member, inside its window. Tested.
 - **`SPONSOR-INV-3`** No banned category, at either layer. Tested.
 - **`SPONSOR-INV-4`** Every view and click count is read from `daily_counters` and moves when a view or click happens; none names a person, and a load-test account adds nothing. Tested.
@@ -218,14 +220,14 @@ What is stored: `sponsor_plans` (the shop, monthly or yearly, the status, Stripe
 
 ## 15. A shop's own look
 
-A shop is drawn the same way everywhere it shows: on its sponsored card in the feed (§11), on its own plan page (§14) and on the staff desk. The drawing is one shopfront in the feed's hand (`apps/web/src/platform/shop-art.tsx`), and four things make it that shop's:
+A shop is drawn the same way everywhere it shows: on its sponsored card in the feed (§11), on the stub of its offer under a drop (`DROPS.md`), on its own plan page (§14) and on the staff desk. The drawing is one shopfront in the feed's hand (`apps/web/src/platform/shop-art.tsx`), and four things make it that shop's:
 
 1. **What it sells** (`art_kind`): the food its keeper holds up. One of `SHOP_ART_KINDS` in `@quad/core`: a shopping bag for any shop, pancakes, pizza, a fat sandwich, a burger, tacos, a bagel, coffee, bubble tea, ice cream. A new kind is a drawing added in code.
 2. **Its color** (`art_color`, `#rrggbb`): the awning and the keeper's apron.
 3. **Its name**, on the sign over the awning (on the feed card the name is the backdrop instead).
-4. **Its logo** (`logo_url`), as the roundel on the awning, once the shop has agreed to it. Only a file of ours under `/sponsors/` (§3), added by a PR: nothing is loaded from a shop's site. A shop is never drawn with a logo or photo it has not given us. On the feed card a placement's own image stands in when the shop has no logo.
+4. **Its logo** (`logo_url`), as the roundel on the awning, once the shop has agreed to it. Only a file of ours under `/sponsors/` (§3), added by a PR: nothing is loaded from a shop's site. A shop is never drawn with a logo or photo it has not given us. The partners page's sample shop (§8) wears a made-up mark of ours, `/sponsors/sample-shop.svg`, to show where a logo goes. On the feed card a placement's own image stands in when the shop has no logo.
 
-An admin sets these on the Sponsors desk (`POST /api/v1/staff/sponsors/{id}/look`, on the staff record). Until they do, the shop is a shopping-bag shop in a color picked from `SHOP_COLORS` by its name (`shopLook`), so every shop is drawn finished from the day it is added and two shops rarely look the same. A value that is not a kind we draw, a color, or a file of ours is refused at the route and ignored when read.
+An admin sets these on the Sponsors desk (`POST /api/v1/staff/sponsors/{id}/look`, on the staff record). Until they do, the shop is a shopping-bag shop in a color picked from `SHOP_COLORS` by its name (`shopLook`), so every shop is drawn finished from the day it is added and two shops rarely look the same. The desk's drawing follows the fields as they are edited, the logo included, and shows what was stored once it is saved. A value that is not a kind we draw, a color, or a file of ours is refused at the route and ignored when read.
 
 On the shop's plan page the shop is open while its code is on and has its shutter down while it is off.
 

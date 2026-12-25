@@ -337,6 +337,83 @@ function Sessions(): ReactElement {
   );
 }
 
+/** Delete the account (docs/PRIVACY.md §6). Two steps, and the username typed out: it cannot be undone. */
+function Leave({ player }: { readonly player: Player }): ReactElement {
+  const router = useRouter();
+  const { refresh } = usePlayer();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const handle = player.card.handle;
+  const matches = typed.trim().replace(/^@/, '').toLowerCase() === handle.toLowerCase();
+  async function leave(e: { preventDefault(): void }): Promise<void> {
+    e.preventDefault();
+    if (!matches || busy) return;
+    setBusy(true);
+    setProblem('');
+    const res = await api('DELETE', '/api/v1/account', { confirm: typed });
+    if (res.ok) {
+      await refresh();
+      router.push('/');
+      return;
+    }
+    setBusy(false);
+    setProblem(res.message);
+  }
+  return (
+    <Section title="Delete account">
+      <div className="ac-card">
+        <p>
+          Deletes your email, username, room, friends, daily games and settings, and ends Afterclass+. Pixels you placed and your ticket history stay,
+          with no name on them. <a href="/privacy">What stays and why</a>
+        </p>
+        {open ? (
+          <form className="ac-form" onSubmit={(e) => void leave(e)} noValidate>
+            <label className="ac-field">
+              <span>Type your username, {handle}, to delete it for good</span>
+              <input
+                className="ac-input"
+                type="text"
+                name="confirm"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </label>
+            {problem ? <Notice tone="bad">{problem}</Notice> : null}
+            <div className="ac-actions">
+              <button type="submit" className="ac-btn ac-btn--bad" disabled={!matches || busy}>
+                {busy ? 'Deleting…' : 'Delete my account'}
+              </button>
+              <button
+                type="button"
+                className="ac-btn ac-btn--quiet"
+                disabled={busy}
+                onClick={() => {
+                  setOpen(false);
+                  setTyped('');
+                  setProblem('');
+                }}
+              >
+                Keep it
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="ac-actions">
+            <button type="button" className="ac-btn ac-btn--quiet" onClick={() => setOpen(true)}>
+              Delete account
+            </button>
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 export default function SettingsPage(): ReactElement {
   const { player } = usePlayer();
   return (
@@ -355,6 +432,7 @@ export default function SettingsPage(): ReactElement {
               <AppSettings />
               <Texts />
               <Sessions />
+              <Leave player={player} />
             </div>
           </div>
         ) : null}

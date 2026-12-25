@@ -34,8 +34,7 @@ import {
   isRecord,
 } from '@/lib/api-response';
 import { apiBase, apiPath, websocketApiBase } from '@/lib/api-base';
-import { fetchSession, signOut, type SessionInfo } from '@/auth/auth-client';
-import { SessionBadgeView } from '@/auth/session-badge';
+import { fetchSession, type SessionInfo } from '@/auth/auth-client';
 import { AppBar } from '@/components/ui/app-bar';
 import { PixelLogo } from '@/components/ui/pixel-logo';
 import { mainNav } from '@/components/main-nav';
@@ -47,6 +46,7 @@ import { shouldOffer, tutorialSeen } from '@/tutorial/tutorial';
 import { armedRect, banner as eventBanner, isPlacementGame, jumpTarget, isPowerupResponse, placedMessage, refillProgress, refusalMessage, shieldAt, turn } from './game';
 import { Battery, EventBanner, HowItWorks, PowerupSlots } from './game-hud';
 import { QUAD_TUTORIAL_VERSION, QuadTutorial } from './quad-tutorial';
+import { accountChanged, GameBack, GameMeView, useAccount } from '@/components/game-bar';
 import { SessionShare } from './session-share';
 import { play, setSoundOn, soundOn, subscribeSound, unlock } from './sound';
 import { useGame } from './use-game';
@@ -67,9 +67,11 @@ type Layout = 'roomy' | 'rail' | 'stacked';
 // The strips of floating controls a fitted board rests clear of when it can (game.css puts them
 // there): the HUD row over a stacked board, the zoom buttons under it or down a rail's edge. At a
 // desk nothing floats over the stage: the rail carries it all.
-const HUD_STRIP = 52;
-const ZOOM_STRIP = 54;
-const BANNER_STRIP = 38; // the event banner's line over the board, while there is one (game.css)
+const HUD_STRIP = 60;
+const ZOOM_STRIP = 64;
+const BANNER_STRIP = 40; // the event banner's line over the board, while there is one (game.css)
+// The table left showing around a fitted board, so its frame and the shadow it throws stay in sight.
+const TABLE = 12;
 const PADS: Record<Layout, Pads> = {
   roomy: { top: 0, right: 0, bottom: 0 },
   rail: { top: 0, right: ZOOM_STRIP, bottom: 0 },
@@ -414,7 +416,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   const boardFit = useMemo<BoardFit | null>(() => {
     if (!dims || stageSize.width <= 0 || stageSize.height <= 0) return null;
     const pads = hasBanner ? { ...PADS[layout], top: PADS[layout].top + BANNER_STRIP } : PADS[layout];
-    const rawCell = fitCell(stageSize.width, stageSize.height, dims.width, dims.height, pads);
+    const rawCell = fitCell(stageSize.width - 2 * TABLE, stageSize.height - 2 * TABLE, dims.width, dims.height, pads);
     // Whole-pixel cells are crisper, but flooring 1.5 → 1 would shrink a phone's board by a third.
     const cell = rawCell >= 3 ? Math.floor(rawCell) : rawCell;
     const width = dims.width * cell;
@@ -1109,6 +1111,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
         setArmed(null);
         setStatus(placedMessage(body.cells?.length ?? 1, result));
         play(result && result.earned.length > 0 ? 'earn' : 'place');
+        accountChanged(); // a placement pays tickets: the count in the corner asks the server again
         // Let go of the cell so the new pixel shows unobstructed and a stray press can't spend the
         // next charge on the same spot; the color stays in hand for the next one.
         const landed = act === 'burst' && g && dims ? armedRect(g, 'burst', selected, dims.width, dims.height) : null;
@@ -1141,13 +1144,6 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
     setSelected(null);
     setStatus('');
     canvasRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const onSignOut = useCallback(() => {
-    // Reload whatever the outcome (re-reads the session) and never leak an unhandled rejection.
-    void signOut()
-      .catch(() => undefined)
-      .finally(() => window.location.reload());
   }, []);
 
   const palette = dims ? getPaletteByKey(dims.palette) : null;
@@ -1260,10 +1256,11 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
       ? keyboardQuickLook.label
       : '';
   const latest = placementFeed[0];
-  const badge = session ? <SessionBadgeView session={session} onSignOut={onSignOut} /> : null;
   const nav = mainNav('canvas');
+  // One account read for both places the player shows: the bar at a desk, the HUD on a phone.
+  const account = useAccount();
   const live = (
-    <span className="quad-hud quad-hud--live">
+    <span className="quad-live">
       {/* Steady while connected; only loading blinks, so a dot caught mid-blink never reads as a dropped line. */}
       <span className={loadState === 'loading' ? 'quad-dot quad-blink' : 'quad-dot'} style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
       <span>{loadState === 'ready' ? 'LIVE' : loadState === 'error' ? 'OFFLINE' : 'LOADING'}</span>
@@ -1350,21 +1347,27 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
 
   return (
     <div className="quad-game">
-      <AppBar tenantLabel={tenantLabel} nav={nav} right={badge} />
+      <AppBar tenantLabel={tenantLabel} nav={nav} right={<GameMeView account={account} />} />
       <h1 className="quad-sr-only">Live canvas</h1>
       <div className="quad-game-body">
         <div className="quad-game-hud">
           <div>
-            <button type="button" className="quad-hud quad-hud--menu" popoverTarget="quad-game-menu" aria-label="Quad menu">
-              <PixelLogo size={6} />
-              <span className="quad-wordmark">Quad</span>
-              <span aria-hidden className="quad-hud__caret">
-                ▾
+            <GameBack />
+            {/* The plate: the game's name over its live line. Pressing it opens the game's menu. */}
+            <button type="button" className="quad-plate" popoverTarget="quad-game-menu" aria-label="Quad menu">
+              <span className="quad-plate__name">
+                <PixelLogo size={6} />
+                <span className="quad-wordmark">Quad</span>
+                <span aria-hidden className="quad-plate__caret">
+                  ▾
+                </span>
               </span>
+              {live}
             </button>
-            {live}
           </div>
-          <div className="quad-game-hud__me">{badge}</div>
+          <div>
+            <GameMeView account={account} />
+          </div>
         </div>
         <nav id="quad-game-menu" popover="auto" className="quad-game-menu" aria-label="Quad">
           {nav.map((item) =>
@@ -1423,6 +1426,8 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
 
             {boardFit && dims && (
               <div aria-hidden className={glide ? 'quad-canvas-marks quad-glide' : 'quad-canvas-marks'}>
+                {/* The board's frame and the shadow it throws on the table. */}
+                <div className="quad-frame" style={rectBox({ x: 0, y: 0, w: dims.width, h: dims.height })} />
                 <canvas ref={gridRef} className="quad-canvas-grid" />
                 {zone && <div className="quad-zone" style={rectBox(zone)} />}
                 {jumpRect && <div className="quad-jump" style={rectBox(jumpRect)} />}
@@ -1714,7 +1719,16 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
         </header>
         {g && <HowItWorks game={g} />}
       </dialog>
-      {tutorialOpen && <QuadTutorial paletteKey={dims?.palette ?? 'default'} report={signedIn} onClose={() => setTutorialOpen(false)} />}
+      {tutorialOpen && (
+        <QuadTutorial
+          paletteKey={dims?.palette ?? 'default'}
+          report={signedIn}
+          onClose={() => {
+            setTutorialOpen(false);
+            if (signedIn) accountChanged(); // finishing it pays once: show the new count
+          }}
+        />
+      )}
     </div>
   );
 }

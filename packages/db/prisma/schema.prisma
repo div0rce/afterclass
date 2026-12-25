@@ -38,6 +38,8 @@ model Tenant {
   exclusions        LeaderboardExclusion[]
   quadRules         QuadRules?
   rpsTournaments    RpsTournament[]
+  suggestions       ModerationSuggestion[]
+  reportViews       ReportView[]
   dailyPrompts      DailyPrompt[]
   dailyDays         DailyDay[]
   dailyRuns         DailyRun[]
@@ -50,6 +52,7 @@ model Tenant {
   feedCounts FeedCount[]
   quickPlays   QuickPlay[]
   sittings     Sitting[]
+  moneyEvents  MoneyEvent[]
   rooms        Room[]
   quickMatches QuickMatch[]
   campusBrackets     CampusBracket[]
@@ -112,6 +115,11 @@ model User {
   // An Instagram handle the player chose to show (lowercase, no @). Null: none, the default. Only an
   // account that said it is 18 or older can hold one, and only signed-in players are ever sent it.
   instagramHandle       String?
+  // When the player deleted the account (docs/PRIVACY.md §6). Set with status `deleted`: the row stays
+  // with nothing that says who it was, because pixels, the ticket history and results point at it.
+  deletedAt             DateTime?
+  // The Afterclass+ Checkout Session opened last, so deleting the account can close it unpaid.
+  plusCheckoutIds       String[]  @default([])
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -138,6 +146,7 @@ model User {
   feedMutes         FeedMute[]
   quickPlays        QuickPlay[]
   sittings          Sitting[]
+  moneyEvents       MoneyEvent[]
   rooms             Room[]
   roomStamps        RoomStamp[]
   roomFloors        RoomFloor[]          @relation("roomFloorOwner")
@@ -639,6 +648,7 @@ model Sponsor {
   invoices   SponsorInvoice[]
   drops      Drop[]
   plan       SponsorPlan?
+  moneyEvents MoneyEvent[]
 
   @@map("sponsors")
 }
@@ -795,6 +805,10 @@ model Decision {
   createdAt  DateTime  @map("created_at")
   outcome    String? // acted | none
   outcomeAt  DateTime? @map("outcome_at")
+  // The policy versions that produced it (docs/SENTINEL.md §2). A trigger refuses an insert with none, or
+  // with an id that is not in policy_versions. The default is the legacy version decisions stored before
+  // M18 carry (and an app rolled back past M18 keeps writing).
+  policyVersions String[] @default(["next-baseline@3bda3a1f2cfd"]) @map("policy_versions")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -802,6 +816,64 @@ model Decision {
   @@index([createdAt])
   @@index([tenantId, policy])
   @@map("decisions")
+}
+
+// One version of a moderation or decision policy (docs/SENTINEL.md §2, ADR-0034): the name rules, the
+// pre-screen's prompt and model, the what-next baseline, the offers policy, Quad Pulse and Sentinel's
+// triage. `id` is `<name>@<first 12 hex of hash>`, `hash` the SHA-256 of its canonical content. Written
+// the first time a server runs with that content; the database refuses UPDATE, DELETE and TRUNCATE.
+model PolicyVersion {
+  id            String   @id
+  name          String
+  hash          String
+  content       Json
+  effectiveFrom DateTime @map("effective_from")
+
+  suggestions ModerationSuggestion[]
+
+  @@unique([name, hash])
+  @@map("policy_versions")
+}
+
+// One moderation suggestion with its policy version and evidence pointers (docs/SENTINEL.md §3): an
+// automatic pre-screen flag or refusal, or Sentinel's triage of an open report. Ids, never player text.
+// The database refuses UPDATE and DELETE: a changed suggestion is a new row.
+model ModerationSuggestion {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  source        String // ucompute | sentinel
+  verdict       String // ucompute: flag | refuse; sentinel: flag | clear
+  // What a report would be filed against (player, guild or item, and its id). Null for a refused name,
+  // which was never saved.
+  subjectType   String?  @map("subject_type")
+  subjectId     String?  @map("subject_id")
+  reportId      String?  @map("report_id")
+  policyVersion String   @map("policy_version")
+  evidence      Json
+  // Sentinel only: S-01's arm, whether staff see the verdict. Null for the pre-screen.
+  shown         Boolean?
+  createdAt     DateTime @map("created_at")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  version PolicyVersion @relation(fields: [policyVersion], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, reportId, createdAt])
+  @@index([tenantId, subjectType, subjectId, createdAt])
+  @@map("moderation_suggestions")
+}
+
+// Which staff member saw which open report on the desk, first time only (docs/SENTINEL.md §5). An admin
+// never gives a second look to a report they saw while it was open.
+model ReportView {
+  reportId  String   @map("report_id")
+  userId    String   @map("user_id")
+  tenantId  String   @map("tenant_id")
+  createdAt DateTime @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([reportId, userId])
+  @@map("report_views")
 }
 
 // One exposure to a randomized holdout (docs/EXPERIMENTS.md): the player reached the point where the
@@ -2630,4 +2702,34 @@ model Sitting {
   @@index([userId, startedAt])
   @@index([startedAt])
   @@map("sittings")
+}
+
+// The money ledger (ADR-0033): one row per payment received or taken back, posted by the timed pass
+// from the records the Stripe webhook keeps. Never written on a request. The person can go (the
+// account is deleted) and the payment stays.
+model MoneyEvent {
+  id             String   @id
+  source         String // plus | store | shop_invoice | shop_plan
+  kind           String // paid | reversed
+  ref            String // the source record, and its period for a subscription
+  amountCents    Int      @map("amount_cents") // signed: a reversal is negative
+  currency       String
+  at             DateTime
+  tenantId       String?  @map("tenant_id")
+  userId         String?  @map("user_id")
+  sponsorId      String?  @map("sponsor_id")
+  // The offer this payer was last shown on the homepage card in the 24 hours before, if any.
+  decisionAction String?  @map("decision_action")
+  decisionPolicy String?  @map("decision_policy")
+  postedAt       DateTime @map("posted_at")
+
+  tenant  Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sponsor Sponsor? @relation(fields: [sponsorId], references: [id], onDelete: SetNull)
+
+  @@unique([source, kind, ref])
+  @@index([at])
+  @@index([tenantId, at])
+  @@index([userId])
+  @@map("money_events")
 }

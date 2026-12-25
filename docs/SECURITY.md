@@ -248,6 +248,8 @@ One route is left out by name: load-test sign-in (`POST /api/v1/auth/synthetic`)
 
 Tests: `apps/api/src/rate-limit/write-budget.test.ts` (a write with no budget is limited, reads are not, a route's own budget is not stacked, the limit runs before the route's other checks).
 
+**A name before any write.** An account still under the name it was created with can make no write but the ones that set it up, sign it out or delete it: one hook refuses the rest with 409 before any route's handler runs, so a route added later is covered too (`apps/api/src/platform/name-first.ts`, `API.md` §12a "A name first"). The pages send such an account back to first run, but that is routing; this is the check. Tests: `apps/api/src/__tests__/platform-name-first.integration.test.ts`.
+
 ### 15b. The page Content-Security-Policy
 
 Every page the web app serves carries a policy with a nonce made for that response (`apps/web/src/security/csp.ts`, set in `apps/web/src/proxy.ts`):

@@ -20,8 +20,8 @@ const REPORT: platform.StaffGrowthResponse = {
   ],
   revenue: { cents: { usd: 998 }, subscriptions: 2, unpriced: 0 },
   nextCard: [
-    { action: 'none', delivered: 20, acted: 0, none: 18, open: 2 },
-    { action: 'play_quad', delivered: 10, acted: 3, none: 6, open: 1 },
+    { action: 'none', delivered: 20, acted: 0, none: 18, open: 2, policies: ['next-baseline@5a8148025ea4'] },
+    { action: 'play_quad', delivered: 10, acted: 3, none: 6, open: 1, policies: ['next-baseline@3bda3a1f2cfd', 'next-baseline@5a8148025ea4'] },
   ],
   pulse: [
     { arm: 'holdout', players: 40, returned: 12, zeroPlayers: 31, zeroReturned: 8 },

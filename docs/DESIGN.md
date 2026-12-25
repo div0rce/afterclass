@@ -45,3 +45,15 @@ Each page ships with all of these, checked in a browser at 375 px and 1280 px wi
 ## 6. Before a page is called done
 
 Look at a screenshot and answer: Is the first thing you see a picture or a number? Could this screen belong to any other product? Is there a label or sentence nobody would miss? Are there more than four type sizes? Is any gap not a multiple of 4? If any answer is wrong, fix it before review.
+
+## 7. A game with its own look
+
+A game may keep a design language of its own. Quad is pixels and stays pixels. It still has to read as a room of Afterclass, so every game keeps some things and takes others:
+
+1. **It keeps its subject and its face.** Quad keeps the board, crisp one-pixel art, square swatches, its campus color (`--qa`) and its pixel typeface for its own name, its numbers and its keys.
+2. **It takes the room.** The table is the night color, trays and sheets are decks, shadows are hard and fall down and to the right, main buttons are chunky keys that press down, and every sentence is set in the Afterclass text face. A game has no second background theme and no second text face.
+3. **It takes the frame.** The top left key is always the way back to the arcade. The top right is always the player: tickets in the ticket yellow, linked to the shop, then the player's avatar, linked to You. Signed out, the same place holds one Sign in key. A game's own menu hangs from its name plate, beside the way back.
+4. **Its pictures stand on the table.** A board, a finished picture or a replay is framed with the pit shadow, never laid flat on a flat page.
+5. **Its colors are named by role and share the platform's values.** Quad's tokens (`--field`, `--surface`, `--edge`, `--pit`, `--text`, `--muted`, `--ticket`) hold the same values as the night, deck, line, paper, dim and ticket of `.ac-root`. A game spends one color of its own.
+
+Quad's tokens and parts are speced in [`specs/ui/DesignSystem.md`](../specs/ui/DesignSystem.md); the game screen's layout is in [FRONTEND.md](FRONTEND.md) §9a.

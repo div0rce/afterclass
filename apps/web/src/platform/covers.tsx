@@ -1,6 +1,7 @@
 // apps/web — cover art for each Afterclass game, drawn in code as 3:4 posters (inline SVG, no image
 // files). A cover owns its whole look: field color, artwork and title lettering. Parts that react to
-// hover carry an `ac-*` class that platform.css animates.
+// hover carry an `ac-*` class that platform.css animates. A game can also bring a stage: the wide
+// scene the arcade stands behind its card in the week it is on top.
 import type { ReactElement, ReactNode } from 'react';
 
 const INK = '#0b0d1c';
@@ -10,6 +11,19 @@ function Poster({ field, children }: { readonly field: string; readonly children
   return (
     <svg className="ac-art" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
       <rect width="300" height="400" fill={field} />
+      {children}
+    </svg>
+  );
+}
+
+/**
+ * A game's stage: a 2:1 scene that always shows whole, in the room above the game's card. Its ground is
+ * drawn far past its own edges, so a stage of any shape is filled edge to edge and nothing is cut.
+ */
+function Scene({ ground, children }: { readonly ground: string; readonly children: ReactNode }) {
+  return (
+    <svg className="ac-stage" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <rect x="-3000" y="-3000" width="6600" height="6300" fill={ground} />
       {children}
     </svg>
   );
@@ -166,6 +180,29 @@ function RpsCover() {
   );
 }
 
+/** RPS on stage: the three throws as three cards held up side by side. */
+function RpsStage() {
+  const cards = [
+    { letter: 'R', field: '#2743ff', ink: PAPER, hand: <Rock />, x: 112, y: 160, turn: -6 },
+    { letter: 'P', field: PAPER, ink: '#2743ff', hand: <Paper />, x: 300, y: 148, turn: 0 },
+    { letter: 'S', field: '#0a1247', ink: '#ffd400', hand: <Scissors />, x: 488, y: 160, turn: 6 },
+  ];
+  return (
+    <Scene ground="#ffd400">
+      {cards.map((c) => (
+        <g key={c.letter} transform={`translate(${c.x} ${c.y}) rotate(${c.turn})`}>
+          <rect x="-72" y="-112" width="160" height="240" rx="16" fill={INK} />
+          <rect x="-80" y="-120" width="160" height="240" rx="16" fill={c.field} stroke={INK} strokeWidth="6" />
+          <text className="ac-art-display" x="-64" y="-44" fontSize="76" fill={c.ink}>
+            {c.letter}
+          </text>
+          <g transform="translate(14 46) scale(1.2)">{c.hand}</g>
+        </g>
+      ))}
+    </Scene>
+  );
+}
+
 // ---- THE BRACKET: eight tiles on each side fold inward, round by round, to one crowned tile.
 
 const GOLD = '#ffd635';
@@ -210,6 +247,35 @@ function BracketCover() {
   );
 }
 
+/** One side of the stage's bracket: four tiles fold to two lines, then to one, toward the middle. */
+function StageSide({ flip }: { readonly flip?: boolean }) {
+  const fills = ['#ff4d8f', '#2743ff', '#0fa697', '#ff7a1a'];
+  return (
+    <g transform={flip ? 'translate(600 0) scale(-1 1)' : undefined}>
+      <path d="M100 58H132V118H100M100 202H132V262H100M132 88H176V232H132M176 160H232" fill="none" stroke={INK} strokeWidth="7" strokeLinejoin="round" />
+      {[38, 98, 182, 242].map((y, i) => (
+        <g key={y}>
+          <rect x="22" y={y + 6} width="84" height="40" rx="8" fill={INK} />
+          <rect x="16" y={y} width="84" height="40" rx="8" fill={fills[flip ? 3 - i : i]} stroke={INK} strokeWidth="6" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The bracket on stage: a paper sheet, both sides folding in to the one left standing. */
+function BracketStage() {
+  return (
+    <Scene ground={PAPER}>
+      <StageSide />
+      <StageSide flip />
+      <rect x="250" y="136" width="112" height="84" rx="10" fill={INK} />
+      <rect x="244" y="130" width="112" height="84" rx="10" fill="#cc0033" stroke={INK} strokeWidth="7" />
+      <path d="M258 122V70L282 94L300 58L318 94L342 70V122Z" fill={GOLD} stroke={INK} strokeWidth="7" strokeLinejoin="round" />
+    </Scene>
+  );
+}
+
 // ---- THE HUNT: a street grid, a dotted walk across it, and a tag stuck where it ends.
 
 function HuntCover() {
@@ -234,6 +300,23 @@ function HuntCover() {
         <rect x="24" y="360" width="24" height="24" rx="5" />
       </g>
     </Poster>
+  );
+}
+
+/** The Hunt on stage: campus streets at night, the walk so far, and the tag at the end of it. */
+function HuntStage() {
+  const streets = [...[-1140, -960, -780, -600, -420, -240, -60, 120, 300, 480, 660, 840, 1020, 1200, 1380, 1560, 1740].map((x) => `M${x} -3000V3300`), ...[-660, -540, -420, -300, -180, -60, 60, 180, 300, 420, 540, 660, 780, 900].map((y) => `M-3000 ${y}H3600`)].join('');
+  return (
+    <Scene ground="#0a1247">
+      <path d={streets} fill="none" stroke="#1a2a78" strokeWidth="26" />
+      <path d="M96 240H120V180H300V60H452" fill="none" stroke={PAPER} strokeWidth="8" strokeDasharray="2 20" strokeLinecap="round" />
+      <rect x="72" y="222" width="36" height="36" rx="8" fill={PAPER} stroke={INK} strokeWidth="6" />
+      <ellipse cx="486" cy="78" rx="44" ry="11" fill="#000" fillOpacity="0.3" />
+      <g transform="translate(480 70) scale(1.5) translate(-240 -188)">
+        <path d="M232 188C204 150 206 112 238 112C270 112 272 150 244 188Z" fill="#ff4d8f" stroke={INK} strokeWidth="5" strokeLinejoin="round" transform="translate(-4 0)" />
+        <circle cx="234" cy="140" r="11" fill={PAPER} stroke={INK} strokeWidth="5" />
+      </g>
+    </Scene>
   );
 }
 
@@ -420,14 +503,16 @@ interface Cover {
   readonly Art: () => ReactElement;
   /** Custom title lettering for the featured panel; the plain name is used without one. */
   readonly Wordmark?: () => ReactElement;
+  /** The wide scene behind the game's card in the week it is on top; its cover stands in without one. */
+  readonly Stage?: () => ReactElement;
 }
 
 /** Cover art for each game id in the registry (`games.ts`). */
 export const COVERS: Readonly<Record<string, Cover>> = {
   quad: { color: '#cc0033', Art: QuadCover, Wordmark: QuadWordmark },
-  rps: { color: '#2743ff', Art: RpsCover },
-  bracket: { color: GOLD, ink: INK, Art: BracketCover },
-  hunt: { color: '#0fa697', Art: HuntCover },
+  rps: { color: '#2743ff', Art: RpsCover, Stage: RpsStage },
+  bracket: { color: GOLD, ink: INK, Art: BracketCover, Stage: BracketStage },
+  hunt: { color: '#0fa697', Art: HuntCover, Stage: HuntStage },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */

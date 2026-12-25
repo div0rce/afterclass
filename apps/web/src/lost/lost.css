@@ -64,7 +64,7 @@
 
 .lost-quad .lost-art {
   width: min(80vw, 368px);
-  border: var(--border-structural) solid var(--ink);
+  border: var(--border-structural) solid var(--edge);
   box-shadow: var(--shadow-board);
   background: var(--surface);
 }
