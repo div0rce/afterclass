@@ -101,6 +101,10 @@ async function still(page) {
         for (const [pattern, to] of rules) text = text.replace(pattern, to);
         if (text !== node.nodeValue) node.nodeValue = text;
       }
+      // A <time> is a clock or a date by its own word, however its pieces are nested.
+      for (const el of document.body.querySelectorAll('time')) {
+        if (/\d/.test(el.textContent) && !el.closest('[data-look="live"]')) el.textContent = el.textContent.replace(/\d+/g, '00');
+      }
       // A framework writes "5h 18m 21s" as several pieces of text in one element: read them as the one line they are.
       for (const el of document.body.querySelectorAll('*')) {
         if (el.childNodes.length < 2 || el.childElementCount > 0 || !/\d/.test(el.textContent) || el.closest('script, style, [data-look="live"]')) continue;
