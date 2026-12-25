@@ -4,6 +4,7 @@
 // Every change to a pair of players runs under an advisory lock on that pair, so two requests
 // crossing in flight can never leave both "A asked B" and "B asked A" behind.
 import type { Conn, Db, Tx } from './shared.js';
+import { NAMELESS } from './shared.js';
 import { notify } from './progress.js';
 
 /** Most friends one player can have, and most requests they can have waiting. */
@@ -194,6 +195,8 @@ export function social(db: Db) {
       where: {
         id: { not: userId },
         handleKey: { not: null },
+        // Nobody is found under a name they did not pick.
+        NOT: NAMELESS,
         memberships: { some: { tenantId, status: 'active' } },
         OR: [{ handleKey: { startsWith: q.toLowerCase() } }, { displayName: { startsWith: q, mode: 'insensitive' } }],
         // A block hides each player from the other everywhere, including here.

@@ -2,7 +2,7 @@
 // settings. Every read names the campus. A reader never gets an event about a load-test account, a
 // player who asked to be hidden, an account that is not active, or anyone they have a block with.
 import { Prisma } from '../generated/prisma/client.js';
-import type { Db } from './shared.js';
+import { namelessRow, type Db } from './shared.js';
 
 export interface FeedEventRow {
   readonly id: string;
@@ -33,9 +33,10 @@ export interface NewFeedEvent {
  */
 const nameable = (column: string): Prisma.Sql => Prisma.sql`(${counted(column)} AND NOT ${minor(column)})`;
 
-/** A person an event may count: a real, active account with a handle that has not asked to be hidden. Under 18 or not. */
+/** A person an event may count: a real, active account with a name its player picked that has not asked to be hidden. Under 18 or not. */
 const counted = (column: string): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM "User" u WHERE u.id = ${Prisma.raw(column)} AND NOT u."isSynthetic" AND u.status = 'active' AND u."publicHandle" IS NOT NULL
+    AND NOT ${namelessRow('u')}
     AND NOT EXISTS (SELECT 1 FROM feed_prefs p WHERE p.user_id = u.id AND p.hidden))`;
 
 /** A person who said they are under 18. */
