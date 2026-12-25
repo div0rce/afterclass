@@ -241,34 +241,57 @@ export function rooms(db: Db) {
     db.roomVisit.findMany({ where: { roomId }, orderBy: [{ lastAt: 'desc' }, { visitorUserId: 'asc' }], take: limit, select: { visitorUserId: true, lastAt: true } });
 
   /**
-   * The friends whose doors are open to `userId`: accepted friends, no block either way, who have a
-   * room that is not shut to everyone. `lit` is whether they played on `day`, and is never true for
-   * a player who asked not to be named in the feed. Those who played come first.
+   * The friends who live in `userId`'s building (docs/ROOM.md §2a), each on their floor, highest first:
+   * accepted friends, no block either way, who have a room that is not shut to everyone. A friend is
+   * given a floor the first time they are seen here and keeps it while the two are friends
+   * (`rules.floorPlan`); one whose door is shut for now keeps theirs and is left out. `lit` is whether
+   * they played on `day`, and is never true for a player who asked not to be named in the feed.
    */
-  async function neighbors(input: { tenantId: string; userId: string; day: string; limit: number }): Promise<{ userId: string; lit: boolean }[]> {
+  async function neighbors(input: { tenantId: string; userId: string; day: string; floors?: number }): Promise<{ userId: string; floor: number; lit: boolean }[]> {
     const { tenantId, userId } = input;
-    const pairs = await db.friendship.findMany({
-      where: { tenantId, status: 'accepted', OR: [{ requesterUserId: userId }, { addresseeUserId: userId }] },
-      select: { requesterUserId: true, addresseeUserId: true },
-    });
-    const friends = [...new Set(pairs.map((r) => (r.requesterUserId === userId ? r.addresseeUserId : r.requesterUserId)))];
-    if (friends.length === 0) return [];
-    const [blocks, homes, played, quiet] = await Promise.all([
-      db.block.findMany({ where: { OR: [{ blockerUserId: userId, blockedUserId: { in: friends } }, { blockedUserId: userId, blockerUserId: { in: friends } }] }, select: { blockerUserId: true, blockedUserId: true } }),
-      db.room.findMany({ where: { userId: { in: friends }, tenantId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { userId: true, entry: true } }),
-      db.streak.findMany({ where: { userId: { in: friends }, lastDay: new Date(`${input.day}T00:00:00.000Z`) }, select: { userId: true } }),
-      db.feedPref.findMany({ where: { userId: { in: friends }, hidden: true }, select: { userId: true } }),
+    const floors = input.floors ?? rules.FLOORS;
+    const read = async (conn: Conn) => {
+      const pairs = await conn.friendship.findMany({
+        where: { tenantId, status: 'accepted', OR: [{ requesterUserId: userId }, { addresseeUserId: userId }] },
+        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], // the order they became friends: the first to arrive takes the higher floor
+        select: { requesterUserId: true, addresseeUserId: true },
+      });
+      const friends = [...new Set(pairs.map((r) => (r.requesterUserId === userId ? r.addresseeUserId : r.requesterUserId)))];
+      const [held, blocks, homes] = await Promise.all([
+        conn.roomFloor.findMany({ where: { userId }, orderBy: [{ floor: 'asc' }, { createdAt: 'asc' }, { friendUserId: 'asc' }], select: { friendUserId: true, floor: true } }),
+        conn.block.findMany({ where: { OR: [{ blockerUserId: userId, blockedUserId: { in: friends } }, { blockedUserId: userId, blockerUserId: { in: friends } }] }, select: { blockerUserId: true, blockedUserId: true } }),
+        conn.room.findMany({ where: { userId: { in: friends }, tenantId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { userId: true, entry: true } }),
+      ]);
+      const blocked = new Set(blocks.flatMap((b) => [b.blockerUserId, b.blockedUserId]));
+      const entry = new Map<string, string>();
+      for (const home of homes) if (!entry.has(home.userId)) entry.set(home.userId, home.entry); // the newest room is the one they live in
+      const open = (id: string): boolean => !blocked.has(id) && entry.has(id) && entry.get(id) !== 'nobody';
+      const plan = rules.floorPlan(new Map(held.map((h) => [h.friendUserId, h.floor])), new Set(friends), friends.filter(open), floors);
+      return { plan, open };
+    };
+
+    let { plan, open } = await read(db);
+    if (plan.gone.length > 0 || plan.given.size > 0) {
+      // Someone moved in or out. Taken in turn with the room's other writes, and read again inside the
+      // turn, so two opens at once give a newcomer one floor.
+      ({ plan, open } = await db.$transaction(async (tx) => {
+        await lock(tx, userId);
+        const now = await read(tx);
+        if (now.plan.gone.length > 0) await tx.roomFloor.deleteMany({ where: { userId, friendUserId: { in: now.plan.gone } } });
+        if (now.plan.given.size > 0) await tx.roomFloor.createMany({ data: [...now.plan.given].map(([friendUserId, floor]) => ({ userId, friendUserId, floor })) });
+        return now;
+      }));
+    }
+    const shown = [...plan.floors].filter(([id]) => open(id));
+    if (shown.length === 0) return [];
+    const ids = shown.map(([id]) => id);
+    const [played, quiet] = await Promise.all([
+      db.streak.findMany({ where: { userId: { in: ids }, lastDay: new Date(`${input.day}T00:00:00.000Z`) }, select: { userId: true } }),
+      db.feedPref.findMany({ where: { userId: { in: ids }, hidden: true }, select: { userId: true } }),
     ]);
-    const blocked = new Set(blocks.flatMap((b) => [b.blockerUserId, b.blockedUserId]));
     const lit = new Set(played.map((p) => p.userId));
     for (const q of quiet) lit.delete(q.userId);
-    const entry = new Map<string, string>();
-    for (const home of homes) if (!entry.has(home.userId)) entry.set(home.userId, home.entry); // the newest room is the one they live in
-    return friends
-      .filter((id) => !blocked.has(id) && entry.has(id) && entry.get(id) !== 'nobody')
-      .map((id) => ({ userId: id, lit: lit.has(id) }))
-      .sort((a, b) => Number(b.lit) - Number(a.lit) || (a.userId < b.userId ? -1 : 1))
-      .slice(0, input.limit);
+    return shown.map(([id, floor]) => ({ userId: id, floor, lit: lit.has(id) })).sort((a, b) => a.floor - b.floor);
   }
 
   /** Leave a stamp: one per visitor and room, for good. False when they had already left one. */

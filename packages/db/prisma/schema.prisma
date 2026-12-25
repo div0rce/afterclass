@@ -140,6 +140,8 @@ model User {
   sittings          Sitting[]
   rooms             Room[]
   roomStamps        RoomStamp[]
+  roomFloors        RoomFloor[]          @relation("roomFloorOwner")
+  roomFloorsIn      RoomFloor[]          @relation("roomFloorFriend")
   roomKeptStamps    RoomSnapshotStamp[]
   roomVisits        RoomVisit[]
   roomLoans         RoomLoan[]
@@ -2483,6 +2485,25 @@ model RoomSnapshotStamp {
   @@id([snapshotId, visitorUserId])
   @@index([visitorUserId])
   @@map("room_snapshot_stamps")
+}
+
+// The floor a friend's room has in a player's building (docs/ROOM.md §2a): `floor` 1 is the one under
+// the player's own room. Given once and kept while the two are friends, so a friend's room is found
+// where it was. The building is made up: a floor says nothing of where anyone lives. Deleted with
+// either account.
+model RoomFloor {
+  userId       String   @map("user_id") // whose building
+  friendUserId String   @map("friend_user_id") // whose room is on the floor
+  floor        Int
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user   User @relation("roomFloorOwner", fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("roomFloorFriend", fields: [friendUserId], references: [id], onDelete: Cascade)
+
+  @@id([userId, friendUserId])
+  @@unique([userId, floor])
+  @@index([friendUserId])
+  @@map("room_floors")
 }
 
 // Who has been in a room: one row per visitor and room, with the first and the latest time. Only the
