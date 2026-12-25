@@ -99,6 +99,8 @@ async function room(at) {
   await page.getByRole('button', { name: /^(Next|Done)$/ }).waitFor();
   await settle(page);
   await shoot('a card, answered');
+  await key(page, 'Back').click();
+  await looked('playing without joining', 'Day 3.');
   await forget(at);
   await pool(at, firstDay, survey);
   await page.getByText('You are in. Matches come out').waitFor();

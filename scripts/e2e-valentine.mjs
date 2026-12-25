@@ -123,6 +123,7 @@ export async function walkValentine(t) {
     await says(ana.page, 'Day 1.');
     const own = await json(ana.context, '/api/v1/valentine');
     check("valentine: a finished game inks that day's band and signs nobody up", cards === own.rounds[2].cards.length && (await ana.page.locator('.vl-heart [data-day="3"][data-done]').count()) === 1 && own.entry === null);
+    check('valentine: a player who only played can already take their answers back', (await key(ana.page, 'Leave').count()) === 1);
 
     await key(ana.page, 'Get matched').click();
     for (const pick of ['Woman', 'Men', 'Open to either', 'Instagram']) {
@@ -136,6 +137,21 @@ export async function walkValentine(t) {
     check('valentine: a contact that cannot be one is refused in words, and nothing is stored', (await text(ana.page.locator('.vl-note'))).length > 10 && (await json(ana.context, '/api/v1/valentine')).entry === null);
     check('valentine: the screen that joins says who sees the contact', (await line(ana.page)) === 'Only your match sees it.');
     await look(ana.page, 'contact');
+    // Someone else signs in from another tab of the same browser: what Ana typed is not theirs to see or send.
+    const hers = await ana.context.cookies();
+    await signInQuietly(ana.context, `vde${run}`);
+    await ana.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await says(ana.page, 'Day 3.');
+    await key(ana.page, 'Get matched').click();
+    check('valentine: a form one player left half done is not up for the next to sign in', (await ana.page.locator('.vl-stage [aria-pressed="true"], .vl-stage [aria-checked="true"], .vl-stage input:checked').count()) === 0 && (await key(ana.page, 'Next').isDisabled()) && (await ana.page.locator('.vl-heart').count()) === 0);
+    await ana.context.clearCookies();
+    await ana.context.addCookies(hers);
+    await go(ana.page, `${WEB}/valentine`);
+    await key(ana.page, 'Get matched').click();
+    for (const pick of ['Woman', 'Men', 'Open to either', 'Instagram']) {
+      await key(ana.page, pick).click();
+      await key(ana.page, 'Next').click();
+    }
     await ana.page.locator('#vl-contact').fill(`@ana.${run}`);
     await key(ana.page, 'Join').click();
     await ana.page.locator('.vl-bar', { hasText: 'Short survey' }).waitFor();

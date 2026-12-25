@@ -3,7 +3,7 @@ import { valentine } from '@quad/core';
 
 import { outcomesOf } from './valentine.js';
 
-const { ANCHORS, BOTH_MAX, CARD_SIZES, ENGINE_VERSION, FLOOR, GAME_DAYS, ROUNDS, SPLIT_MIN, bothLines, cardOf, cleanContact, compare, eligible, isOption, mayAnswer, missingAnchors, pairUp, expired, phaseOf, readEntry, ready, roundOn, roundsBegun, roundsDone, seasonFrom, seasonOn, seasonYear, splitOf } = valentine;
+const { ANCHORS, BOTH_MAX, CARD_SIZES, ENGINE_VERSION, FLOOR, GAME_DAYS, ROUNDS, SPLIT_MIN, bothLines, cardOf, cleanContact, compare, eligible, givenOf, isOption, mayAnswer, missingAnchors, pairUp, expired, phaseOf, readEntry, readHad, ready, roundOn, roundsBegun, roundsDone, seasonFrom, seasonOn, seasonYear, splitOf, turnsAt } = valentine;
 type Entrant = valentine.Entrant;
 type Gender = valentine.Gender;
 type Goal = valentine.Goal;
@@ -586,6 +586,24 @@ describe('which cards a day takes', () => {
       expect(mayAnswer(c.id, GAME_DAYS + 1), c.id).toBe(false);
     }
     expect(mayAnswer('no-such-card', 5)).toBe(false);
+  });
+});
+
+describe('what a page and the server tell each other', () => {
+  it('names the moment the campus day turns, whatever the clocks do that night', () => {
+    expect(turnsAt('2027-02-13', NY)).toBe('2027-02-14T05:00:00.000Z');
+    // The clocks move on this one: the next day starts on summer time.
+    expect(turnsAt('2027-03-14', NY)).toBe('2027-03-15T04:00:00.000Z');
+    expect(turnsAt('2026-12-31', 'America/Los_Angeles')).toBe('2027-01-01T08:00:00.000Z');
+  });
+
+  it('counts what a player has given, and reads that count back without trusting it', () => {
+    const entry = { gender: 'woman', into: ['man'], goal: 'open', contact: { kind: 'instagram', value: 'night.owl' } } as const;
+    expect(givenOf({}, null)).toBe(0);
+    expect(givenOf({ a: 0, b: 1 }, null)).toBe(2);
+    expect(givenOf({ a: 0 }, entry)).toBe(2);
+    expect(readHad(3)).toBe(3);
+    for (const junk of [undefined, null, '3', -1, 1.5, Number.NaN, {}]) expect(readHad(junk)).toBe(0);
   });
 });
 

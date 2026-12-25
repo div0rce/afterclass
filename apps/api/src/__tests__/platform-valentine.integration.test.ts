@@ -103,7 +103,7 @@ describe('the release switch', () => {
     const ana = await adult('ana');
     const seen = await get(ana);
     expect(seen.status).toBe(200);
-    expect(seen.body).toEqual({ phase: 'soon', round: 0, standing: 'player', season: { id: SEASON, firstDay: '2027-01-31', lastDay: '2027-02-13', revealAt: '2027-02-14T15:00:00.000Z', endsDay: '2027-02-28' } });
+    expect(seen.body).toEqual({ phase: 'soon', round: 0, standing: 'player', turnsAt: '2026-12-21T05:00:00.000Z', season: { id: SEASON, firstDay: '2027-01-31', lastDay: '2027-02-13', revealAt: '2027-02-14T15:00:00.000Z', endsDay: '2027-02-28' } });
     expect((await answer(ana, rules.ANCHORS[0]!.id, 0)).status).toBe(409);
     expect((await join(ana, entry('woman', ['man']))).status).toBe(409);
     expect(await rowsOf()).toEqual([0, 0, 0, 0]);
@@ -126,7 +126,7 @@ describe('who may play', () => {
     for (const [who, standing] of [[null, 'visitor'], [unsaid, 'age'], [minor, 'minor']] as const) {
       const seen = await get(who);
       expect(seen.status).toBe(200);
-      expect(Object.keys(seen.body).sort()).toEqual(['phase', 'round', 'season', 'standing']);
+      expect(Object.keys(seen.body).sort()).toEqual(['phase', 'round', 'season', 'standing', 'turnsAt']);
       expect(seen.body).toMatchObject({ phase: 'open', round: 1, standing });
     }
     expect((await answer(null, rules.ANCHORS[0]!.id, 0)).status).toBe(401);
@@ -151,7 +151,7 @@ describe('who may play', () => {
     expect(ids(seen.survey ?? [])).toEqual(ids(rules.ANCHORS));
     expect((await answer(ana, rules.ANCHORS[0]!.id, 1)).status).toBe(200);
     await call(world, ana, 'PATCH', '/api/v1/account', { adult: false });
-    expect(Object.keys((await get(ana)).body).sort()).toEqual(['phase', 'round', 'season', 'standing']);
+    expect(Object.keys((await get(ana)).body).sort()).toEqual(['phase', 'round', 'season', 'standing', 'turnsAt']);
     expect((await answer(ana, rules.ANCHORS[1]!.id, 1)).status).toBe(403);
   });
 });
@@ -273,6 +273,8 @@ describe('joining', () => {
     world.clock.now = NIGHT_BEFORE;
     const seen = (await get(ana)).body;
     expect(seen).toMatchObject({ phase: 'matching', round: 0, entry: null });
+    // The days are over: what an open page waits for now is the reveal.
+    expect(seen.turnsAt).toBeUndefined();
     expect(seen.rounds).toBeUndefined();
     expect(seen.match).toBeUndefined();
     const late = await join(ana, entry('woman', ['man']));
@@ -281,6 +283,64 @@ describe('joining', () => {
     expect((await answer(ana, rules.ANCHORS[0]!.id, 0)).status).toBe(409);
     await sweep();
     expect(await prisma.valentineRun.count()).toBe(0);
+  });
+});
+
+describe('leaving while the games are open', () => {
+  /** An answer or a join as a page sends it: with how much it knew the player had given. */
+  const answerFrom = (p: Player, card: string, had: number) => call<rules.AnswerResponse>(world, p, 'POST', '/api/v1/valentine/answer', { card, option: 0, had });
+  const nothingOf = async (p: Player): Promise<number[]> => Promise.all([prisma.valentineEntry.count({ where: { userId: p.userId } }), prisma.valentineAnswer.count({ where: { userId: p.userId } })]);
+
+  it('takes back the answers of a player who only played', async () => {
+    const ana = await adult('ana');
+    expect((await answer(ana, rules.ANCHORS[0]!.id, 0)).status).toBe(200);
+    expect((await leave(ana)).status).toBe(204);
+    expect(await nothingOf(ana)).toEqual([0, 0]);
+    expect((await get(ana)).body).toMatchObject({ answers: {}, entry: null });
+  });
+
+  it('stores nothing more from a page that loaded before the player left, and takes them back when they start again', async () => {
+    const ana = await adult('ana');
+    await survey(ana);
+    expect((await join(ana, entry('woman', ['man']))).status).toBe(200);
+    const had = rules.givenOf((await get(ana)).body.answers ?? {}, (await get(ana)).body.entry ?? null);
+    expect(had).toBe(rules.ANCHORS.length + 1);
+    // Still there: a page that knows as much, or less, goes on as before.
+    expect((await answerFrom(ana, rules.ROUNDS[0]!.cards[1]!.id, had)).status).toBe(200);
+    expect((await answerFrom(ana, rules.ROUNDS[0]!.cards[2]!.id, 3)).status).toBe(200);
+
+    // Left in another tab: the first tab still has everything on it.
+    expect((await leave(ana)).status).toBe(204);
+    const late = await answerFrom(ana, rules.ROUNDS[0]!.cards[3]!.id, had);
+    expect(late.status).toBe(409);
+    expect(late.raw).toContain('"left"');
+    expect(late.raw).toContain('You left Valentine after this page loaded');
+    const back = await join(ana, { ...entry('woman', ['man']), had });
+    expect(back.status).toBe(409);
+    expect(back.raw).toContain('"left"');
+    expect(await nothingOf(ana)).toEqual([0, 0]);
+
+    // A page that knows they left is a player starting again.
+    expect((await answerFrom(ana, rules.ANCHORS[0]!.id, 0)).status).toBe(200);
+    expect((await join(ana, { ...entry('woman', ['man']), had: 1 })).status).toBe(200);
+    expect(await nothingOf(ana)).toEqual([1, 1]);
+  });
+
+  it('keeps nothing of an answer or a join that was on its way when the player left', async () => {
+    const ana = await adult('ana');
+    const at = new Date(day(1));
+    for (let i = 0; i < 12; i += 1) {
+      const given = { tenantId: TENANT_ID, userId: ana.userId, season: SEASON, counted: true, now: at };
+      expect(await platformRepo.valentine.answer({ ...given, cardId: rules.ANCHORS[0]!.id, option: 0, had: 0 })).toBe('stored');
+      // All three at once: whichever the database takes first, leaving is the last word.
+      const [left] = await Promise.all([
+        platformRepo.valentine.leave(TENANT_ID, ana.userId, SEASON),
+        platformRepo.valentine.answer({ ...given, cardId: rules.ANCHORS[1]!.id, option: 0, had: 1 }),
+        platformRepo.valentine.join({ ...given, entry: rules.readEntry(entry('woman', ['man'])) as rules.Entry, had: 1 }),
+      ]);
+      expect(left).toBe(true);
+      expect(await nothingOf(ana), `round ${i}`).toEqual([0, 0]);
+    }
   });
 });
 
@@ -331,7 +391,7 @@ describe('the pairing', () => {
     await sweep();
     expect(await prisma.valentineResult.findMany({ orderBy: { userId: 'asc' } })).toEqual(before);
     expect(await prisma.valentineRun.count()).toBe(1);
-    expect(await platformRepo.valentine.join({ tenantId: TENANT_ID, userId: cat.userId, season: SEASON, entry: rules.readEntry(entry('woman', ['woman'])) as rules.Entry, counted: true, now: new Date(REVEAL) })).toBe('closed');
+    expect(await platformRepo.valentine.join({ tenantId: TENANT_ID, userId: cat.userId, season: SEASON, entry: rules.readEntry(entry('woman', ['woman'])) as rules.Entry, counted: true, had: 0, now: new Date(REVEAL) })).toBe('closed');
   });
 
   it('takes the better pair first when a third player fits both', async () => {

@@ -301,6 +301,8 @@ export interface ValentineStatus {
   readonly today: string;
   readonly season: valentine.Season;
   readonly phase: valentine.Phase;
+  /** The moment the next campus day begins. */
+  readonly turnsAt: string;
 }
 
 /**
@@ -310,5 +312,5 @@ export interface ValentineStatus {
 export function valentineStatus(now: number, env: Env = process.env, zone: string = CAMPUS_TZ): ValentineStatus {
   const today = platform.localDay(new Date(now), zone);
   const season = valentine.seasonOn(today, zone, seasonPins(valentine.VALENTINE_GAME, env));
-  return { enabled: seasonalGameEnabled(valentine.VALENTINE_GAME, env), today, season, phase: valentine.phaseOf(season, today, now) };
+  return { enabled: seasonalGameEnabled(valentine.VALENTINE_GAME, env), today, season, phase: valentine.phaseOf(season, today, now), turnsAt: valentine.turnsAt(today, zone) };
 }

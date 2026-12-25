@@ -468,6 +468,8 @@ export interface ValentineView {
   /** Today's round, 1 to 14 while the games are open, otherwise 0. */
   readonly round: number;
   readonly standing: Standing;
+  /** When the campus's next day begins, while a new day can change the room (`soon` and `open`): an open page asks again then. */
+  readonly turnsAt?: string;
   /** A player only, from here down. The rounds that have opened, each with its cards. */
   readonly rounds?: readonly Round[];
   /** The short survey: every anchor. */
@@ -479,6 +481,19 @@ export interface ValentineView {
   /** Once matches are out: theirs. Absent while the pairing has not run yet. */
   readonly match?: MatchView;
 }
+
+/** The moment the campus day after `today` begins. */
+export const turnsAt = (today: string, zone: string): string => dayStarts(addDays(today, 1), zone).toISOString();
+
+/** How much a player has given a season: each card answered, and what they joined with. */
+export const givenOf = (answers: Answers, entry: Entry | null): number => Object.keys(answers).length + (entry ? 1 : 0);
+
+/**
+ * `had`, sent with every answer and join: `givenOf` as the page knew it. The server holding less means
+ * the player left after that page loaded, and nothing more is stored from it. Anything unreadable is
+ * nothing known.
+ */
+export const readHad = (raw: unknown): number => (typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : 0);
 
 /** POST /api/v1/valentine/answer. */
 export interface AnswerResponse {

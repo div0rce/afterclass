@@ -2,7 +2,9 @@
 // campus's season and what it gave each player.
 //
 // Joining, leaving, the pairing and the purge all take the campus season's lock first, so nobody
-// joins a pool that is being paired, and a player who left is never paired afterwards.
+// joins a pool that is being paired, and a player who left is never paired afterwards. An answer takes
+// only its own player's lock, which leaving takes too: an answer or a join still on its way when its
+// player left stores nothing (`had`).
 //
 // Nothing here is read by any other repository: no feed, board, profile or report query touches
 // these tables.
@@ -55,13 +57,16 @@ export interface ValentineOutcome {
 export interface ValentineRepository {
   /** A player's own answers of a season, by card. */
   answers(userId: string, season: number): Promise<Record<string, number>>;
-  /** Store an answer once. `answered` when the card already has one: the first stands. */
-  answer(input: { tenantId: string; userId: string; season: number; cardId: string; option: number; counted: boolean; now: Date }): Promise<'stored' | 'answered'>;
+  /**
+   * Store an answer once. `answered` when the card already has one: the first stands. `left` when the
+   * player holds less than the `had` their page knew of: they left since, and nothing is stored.
+   */
+  answer(input: { tenantId: string; userId: string; season: number; cardId: string; option: number; counted: boolean; had: number; now: Date }): Promise<'stored' | 'answered' | 'left'>;
   /** How many counted players of a campus picked each of a card's `size` options. */
   counts(tenantId: string, season: number, cardId: string, size: number): Promise<number[]>;
   entry(userId: string, season: number): Promise<ValentineEntryRow | null>;
-  /** Join, or change what was joined with. `closed` once the campus's pairing has run. */
-  join(input: { tenantId: string; userId: string; season: number; entry: rules.Entry; counted: boolean; now: Date }): Promise<ValentineEntryRow | 'closed'>;
+  /** Join, or change what was joined with. `closed` once the campus's pairing has run; `left` as for an answer. */
+  join(input: { tenantId: string; userId: string; season: number; entry: rules.Entry; counted: boolean; had: number; now: Date }): Promise<ValentineEntryRow | 'closed' | 'left'>;
   /** Leave: the entry, every answer and any result go, and a partner's result keeps no partner. False when there was nothing. */
   leave(tenantId: string, userId: string, season: number): Promise<boolean>;
   run(tenantId: string, season: number): Promise<ValentineRunRow | null>;
@@ -95,6 +100,8 @@ export interface ValentineRepository {
 }
 
 const lock = (tx: Conn, tenantId: string, season: number): Promise<unknown> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`valentine:${tenantId}:${season}`}))`;
+/** One player's own lock in a season, always taken after the campus's when both are. */
+const lockPlayer = (tx: Conn, userId: string, season: number): Promise<unknown> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`valentine-player:${userId}:${season}`}))`;
 
 const ENTRY = { userId: true, tenantId: true, season: true, gender: true, into: true, goal: true, contactKind: true, contactValue: true } as const;
 
@@ -116,12 +123,24 @@ export function valentine(db: Db): ValentineRepository {
     return Object.fromEntries(rows.map((r) => [r.cardId, r.option]));
   }
 
-  async function answer(input: { tenantId: string; userId: string; season: number; cardId: string; option: number; counted: boolean; now: Date }): Promise<'stored' | 'answered'> {
-    const made = await db.valentineAnswer.createMany({
-      data: [{ tenantId: input.tenantId, userId: input.userId, season: input.season, cardId: input.cardId, option: input.option, counted: input.counted, at: input.now }],
-      skipDuplicates: true,
+  /** Whether a player holds less than their page knew of. Read under their lock, so a leave is either done or still to come. */
+  async function leftSince(tx: Conn, userId: string, season: number, had: number): Promise<boolean> {
+    if (had === 0) return false;
+    const [given, joined] = await Promise.all([tx.valentineAnswer.count({ where: { userId, season } }), tx.valentineEntry.count({ where: { userId, season } })]);
+    return given + joined < had;
+  }
+
+  async function answer(input: { tenantId: string; userId: string; season: number; cardId: string; option: number; counted: boolean; had: number; now: Date }): Promise<'stored' | 'answered' | 'left'> {
+    const { userId, season } = input;
+    return db.$transaction(async (tx) => {
+      await lockPlayer(tx, userId, season);
+      if (await leftSince(tx, userId, season, input.had)) return 'left';
+      const made = await tx.valentineAnswer.createMany({
+        data: [{ tenantId: input.tenantId, userId, season, cardId: input.cardId, option: input.option, counted: input.counted, at: input.now }],
+        skipDuplicates: true,
+      });
+      return made.count === 1 ? 'stored' : 'answered';
     });
-    return made.count === 1 ? 'stored' : 'answered';
   }
 
   async function counts(tenantId: string, season: number, cardId: string, size: number): Promise<number[]> {
@@ -136,12 +155,14 @@ export function valentine(db: Db): ValentineRepository {
     return row ? toEntry(row) : null;
   }
 
-  async function join(input: { tenantId: string; userId: string; season: number; entry: rules.Entry; counted: boolean; now: Date }): Promise<ValentineEntryRow | 'closed'> {
+  async function join(input: { tenantId: string; userId: string; season: number; entry: rules.Entry; counted: boolean; had: number; now: Date }): Promise<ValentineEntryRow | 'closed' | 'left'> {
     const { tenantId, userId, season, now } = input;
     const data = { gender: input.entry.gender, into: [...input.entry.into], goal: input.entry.goal, contactKind: input.entry.contact.kind, contactValue: input.entry.contact.value, updatedAt: now };
     return db.$transaction(async (tx) => {
       await lock(tx, tenantId, season);
       if (await tx.valentineRun.findUnique({ where: { tenantId_season: { tenantId, season } }, select: { id: true } })) return 'closed';
+      await lockPlayer(tx, userId, season);
+      if (await leftSince(tx, userId, season, input.had)) return 'left';
       const row = await tx.valentineEntry.upsert({
         where: { userId_season: { userId, season } },
         create: { ...data, tenantId, userId, season, counted: input.counted, joinedAt: now },
@@ -155,6 +176,7 @@ export function valentine(db: Db): ValentineRepository {
   async function leave(tenantId: string, userId: string, season: number): Promise<boolean> {
     return db.$transaction(async (tx) => {
       await lock(tx, tenantId, season);
+      await lockPlayer(tx, userId, season);
       const [entries, given] = await Promise.all([tx.valentineEntry.deleteMany({ where: { userId, season } }), tx.valentineAnswer.deleteMany({ where: { userId, season } })]);
       const results = await tx.valentineResult.deleteMany({ where: { userId, season } });
       await tx.valentineResult.updateMany({ where: { partnerUserId: userId, season }, data: { partnerUserId: null } });

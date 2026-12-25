@@ -27,7 +27,7 @@ import type { Platform } from './platform.js';
 import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
 import { campusZone } from './streaks.js';
 
-type Refusal = 'off' | 'age' | 'closed';
+type Refusal = 'off' | 'age' | 'closed' | 'left';
 
 /**
  * The pairing of a pool, as one stored line for each player in it. Only players who answered the
@@ -88,7 +88,7 @@ export function createValentine(platform: Platform) {
     const phase = status.phase as Exclude<rules.Phase, 'away'>;
     const round = rules.roundOn(season, status.today);
     const standing = await standingOf(account);
-    const base = { phase, season, round, standing };
+    const base = { phase, season, round, standing, ...(phase === 'soon' || phase === 'open' ? { turnsAt: status.turnsAt } : {}) };
     if (!account || standing !== 'player' || phase === 'soon') return base;
     const [answers, entry] = await Promise.all([repo.valentine.answers(account.userId, season.id), repo.valentine.entry(account.userId, season.id)]);
     const mine = { ...base, survey: rules.ANCHORS, answers, entry: entry ? { gender: entry.gender, into: entry.into, goal: entry.goal, contact: entry.contact } : null };
@@ -107,7 +107,7 @@ export function createValentine(platform: Platform) {
   }
 
   /** Store one answer. The first answer to a card stands: sending another changes nothing. */
-  async function answer(account: domain.Account, input: { card: unknown; option: unknown }): Promise<rules.AnswerResponse | Refusal | 'invalid' | 'early'> {
+  async function answer(account: domain.Account, input: { card: unknown; option: unknown; had: unknown }): Promise<rules.AnswerResponse | Refusal | 'invalid' | 'early'> {
     const now = platform.now();
     const status = await playing(account, now);
     if (typeof status === 'string') return status;
@@ -116,7 +116,7 @@ export function createValentine(platform: Platform) {
     if (!rules.mayAnswer(card, rules.roundOn(status.season, status.today))) return 'early';
     const season = status.season.id;
     const counted = !(await repo.accounts.isSynthetic(account.userId));
-    await repo.valentine.answer({ tenantId: account.tenantId, userId: account.userId, season, cardId: card, option, counted, now });
+    if ((await repo.valentine.answer({ tenantId: account.tenantId, userId: account.userId, season, cardId: card, option, counted, had: rules.readHad(input.had), now })) === 'left') return 'left';
     const [answers, counts] = await Promise.all([
       repo.valentine.answers(account.userId, season),
       repo.valentine.counts(account.tenantId, season, card, rules.CARD_SIZES.get(card) ?? 0),
@@ -134,8 +134,8 @@ export function createValentine(platform: Platform) {
     // The page says the contact goes to their match and to nobody else, and sends that the player saw it.
     if (input['shown'] !== true) return { invalid: 'Joining hands your contact to your match. Confirm that you saw that.' };
     const counted = !(await repo.accounts.isSynthetic(account.userId));
-    const joined = await repo.valentine.join({ tenantId: account.tenantId, userId: account.userId, season: status.season.id, entry, counted, now });
-    if (joined === 'closed') return 'closed';
+    const joined = await repo.valentine.join({ tenantId: account.tenantId, userId: account.userId, season: status.season.id, entry, counted, had: rules.readHad(input['had']), now });
+    if (joined === 'closed' || joined === 'left') return joined;
     return (await view(account.tenantId, account)) ?? 'off';
   }
 
@@ -194,6 +194,7 @@ export function makeValentineRoutes(platform: Platform, game: Valentine): Fastif
     off: [404, 'NOT_FOUND', "Valentine isn't open."],
     age: [403, 'FORBIDDEN', 'Valentine is for players 18 and over.'],
     closed: [409, 'CONFLICT', 'The games are over for this year.'],
+    left: [409, 'CONFLICT', 'You left Valentine after this page loaded, so that was not saved.'],
   };
 
   return async (app) => {
@@ -208,7 +209,7 @@ export function makeValentineRoutes(platform: Platform, game: Valentine): Fastif
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const input = body(request);
-      const stored = await game.answer(account, { card: input['card'], option: input['option'] });
+      const stored = await game.answer(account, { card: input['card'], option: input['option'], had: input['had'] });
       if (stored === 'invalid') return fail(reply, request, 422, 'VALIDATION_ERROR', 'An answer names a card and one of its options.');
       if (stored === 'early') return fail(reply, request, 409, 'CONFLICT', "That game isn't open yet.", { reason: 'early' });
       if (typeof stored === 'string') return fail(reply, request, REFUSED[stored][0], REFUSED[stored][1], REFUSED[stored][2], { reason: stored });

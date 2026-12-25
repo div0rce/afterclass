@@ -69,13 +69,15 @@ const RETRY_MS = 20_000;
 const TIMER_MAX_MS = 2_000_000_000;
 
 /**
- * When an open page should ask the server again, in milliseconds from `now`; null for never. At the
- * moment matches come out, and then every few seconds until the player's campus has been paired.
+ * When an open page should ask the server again, in milliseconds from `now`; null for never. At campus
+ * midnight while the days bring games, at the moment matches come out, and then every few seconds
+ * until the player's campus has been paired.
  */
-export function refreshIn(view: Pick<View, 'phase' | 'season' | 'standing' | 'match'> | null, now: number): number | null {
+export function refreshIn(view: Pick<View, 'phase' | 'season' | 'standing' | 'match' | 'turnsAt'> | null, now: number): number | null {
   if (!view) return null;
-  if (view.phase === 'matching') {
-    const until = Date.parse(view.season.revealAt) - now;
+  const next = view.phase === 'matching' ? view.season.revealAt : view.turnsAt;
+  if (next !== undefined) {
+    const until = Date.parse(next) - now;
     if (Number.isNaN(until) || until > TIMER_MAX_MS) return null;
     return until > 0 ? until + 1000 : RETRY_MS;
   }
@@ -383,11 +385,13 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
   const done = valentine.roundsDone(answers);
   const begun = valentine.roundsBegun(answers);
   const missing = valentine.missingAnchors(answers);
+  /** Whether the server holds anything of theirs: a player who only played may take it back too. */
+  const given = valentine.givenOf(answers, entry) > 0;
 
   const leave = (): void =>
     confirm.ask({
       title: 'Leave Valentine?',
-      body: 'Your answers and the contact you gave are deleted. A match stops seeing you.',
+      body: entry ? 'Your answers and the contact you gave are deleted. A match stops seeing you.' : 'Your answers are deleted.',
       action: 'Leave',
       tone: 'bad',
       run: on.leave,
@@ -474,11 +478,13 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
             ) : null}
           </div>
           <p className="vl-small">{!entry ? 'Playing does not sign you up. If you join, your answers pick your match.' : missing.length > 0 ? `${missing.length} left to be in the pool.` : `You are in. Matches come out ${dateLabel(season.revealAt)}.`}</p>
-          {entry ? (
+          {given ? (
             <div className="vl-keys">
-              <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => on.go({ at: 'join' })}>
-                Change
-              </button>
+              {entry ? (
+                <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => on.go({ at: 'join' })}>
+                  Change
+                </button>
+              ) : null}
               {leaveKey}
             </div>
           ) : null}
@@ -494,7 +500,7 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
     return (
       <>
         <Stage done={done} begun={begun} line={inPool ? `Matches come out ${when}.` : 'The games are over.'} small={note || (inPool ? 'You are in.' : entry ? 'You joined without finishing the survey, so you are not in the pool.' : `Matches come out ${when} for players who joined.`)}>
-          {entry ? <div className="vl-keys">{leaveKey}</div> : null}
+          {given ? <div className="vl-keys">{leaveKey}</div> : null}
         </Stage>
         {confirm.dialog}
       </>
@@ -554,19 +560,29 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
       ? ['Your match is no longer here.', 'Nothing of yours is shown to them.']
       : match.state === 'none'
         ? ['No match this year.', NO_MATCH[match.reason]]
-        : ['You were not in the pool.', entry ? 'You joined without finishing the survey.' : 'You played without joining.'];
+        : ['You were not in the pool.', entry ? 'You joined without finishing the survey.' : given ? 'You played without joining.' : 'You did not join.'];
   return (
     <>
       <Stage done={done} begun={begun} other="none" line={line} small={note || small}>
-        {entry ? <div className="vl-keys">{leaveKey}</div> : null}
+        {given ? <div className="vl-keys">{leaveKey}</div> : null}
       </Stage>
       {confirm.dialog}
     </>
   );
 }
 
-/** The room with its data: asks the server who is looking, and sends each press back to it. */
+/**
+ * The room for whoever is signed in. A tab can change hands (someone else signs in from another one),
+ * so the room is keyed by its reader: a half-filled form, a card on the stage and a reply still on its
+ * way all go with the player they belonged to.
+ */
 export function ValentinePlay({ tagline }: { readonly tagline: string }): ReactElement {
+  const { player } = usePlayer();
+  return <Room key={player ? `${player.card.handle}|${player.joinedAt}` : ''} tagline={tagline} />;
+}
+
+/** One reader's room with its data: asks the server who is looking, and sends each press back to it. */
+function Room({ tagline }: { readonly tagline: string }): ReactElement {
   const { player, refresh } = usePlayer();
   const [view, setView] = useState<View | null>(null);
   const [state, setState] = useState<RoomProps['state']>('loading');
@@ -577,21 +593,20 @@ export function ValentinePlay({ tagline }: { readonly tagline: string }): ReactE
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [held, setHeld] = useState<Held | null>(null);
-  /** Whose room is on screen, so one player's answers are never left up for the next. */
-  const shown = useRef<string | null>(null);
-  const reader = player ? `${player.card.handle}|${player.joinedAt}` : '';
+  /** Whether the server has answered yet, so a later reload that fails leaves the room up. */
+  const shown = useRef(false);
 
   useEffect(() => {
     if (player === undefined) return undefined;
     let active = true;
     void api<View>('GET', '/api/v1/valentine').then((res) => {
       if (!active) return;
-      // A background reload that fails keeps what is on screen for the same reader; the next one tries again.
-      if (!res.ok && res.status !== 404 && shown.current === reader) {
+      // A background reload that fails keeps what is on screen; the next one tries again.
+      if (!res.ok && res.status !== 404 && shown.current) {
         setAsOf(Date.now());
         return;
       }
-      shown.current = res.ok ? reader : null;
+      shown.current = res.ok;
       setView(res.ok ? res.data : null);
       setState(res.ok ? 'ready' : res.status === 404 ? 'closed' : 'error');
       setError(res.ok || res.status === 404 ? '' : res.message);
@@ -600,9 +615,9 @@ export function ValentinePlay({ tagline }: { readonly tagline: string }): ReactE
     return () => {
       active = false;
     };
-  }, [player, reader, turn]);
+  }, [player, turn]);
 
-  // A page left open moves on when matches come out, and once the player's campus has been paired.
+  // A page left open moves on when the day turns, when matches come out, and once the campus has been paired.
   useEffect(() => {
     const wait = refreshIn(view, Date.now());
     if (wait === null) return undefined;
@@ -611,6 +626,8 @@ export function ValentinePlay({ tagline }: { readonly tagline: string }): ReactE
   }, [view, asOf]);
 
   const reload = (): void => setTurn((t) => t + 1);
+  /** What this page knows the player has given. The server holding less means they left since, and saves nothing more from here. */
+  const had = valentine.givenOf(view?.answers ?? {}, view?.entry ?? null);
   const go = (next: Screen): void => {
     setHeld(null);
     setNote('');
@@ -635,7 +652,7 @@ export function ValentinePlay({ tagline }: { readonly tagline: string }): ReactE
     reload,
     next: (last) => (last ? go({ at: 'home' }) : setHeld(null)),
     pick: (card, option) =>
-      void send<valentine.AnswerResponse>('POST', '/api/v1/valentine/answer', { card: card.id, option }).then((res) => {
+      void send<valentine.AnswerResponse>('POST', '/api/v1/valentine/answer', { card: card.id, option, had }).then((res) => {
         // Refused: the day may have turned or the games closed, so show what the server has.
         if (typeof res === 'boolean') return res ? undefined : reload();
         setHeld({ card: card.id, split: res.split });
@@ -643,11 +660,13 @@ export function ValentinePlay({ tagline }: { readonly tagline: string }): ReactE
         return undefined;
       }),
     join: (entry) =>
-      void send<View>('POST', '/api/v1/valentine/join', entry).then((res) => {
-        if (typeof res === 'boolean') return;
+      void send<View>('POST', '/api/v1/valentine/join', { ...entry, had }).then((res) => {
+        // Refused: the form stays up with the reason, over whatever the server has now.
+        if (typeof res === 'boolean') return res ? undefined : reload();
         setView(res);
         // Straight into the short survey when it is what stands between them and the pool.
         setScreen(valentine.ready(res.answers ?? {}) ? { at: 'home' } : { at: 'survey' });
+        return undefined;
       }),
     leave: () =>
       void send('POST', '/api/v1/valentine/leave').then((left) => {

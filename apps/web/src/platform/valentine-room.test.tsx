@@ -1,8 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { valentine } from '@quad/core';
 import { ValentineHeart } from './valentine-art';
-import { JOIN_STEPS, JoinStep, NO_MATCH, ValentineScreen, cardsLeft, dateLabel, dayLabel, draftOf, entryOf, momentLabel, nextRound, reach, refreshIn, stepDone, type JoinDraft, type RoomProps } from './valentine-room';
+import { JOIN_STEPS, JoinStep, NO_MATCH, ValentinePlay, ValentineScreen, cardsLeft, dateLabel, dayLabel, draftOf, entryOf, momentLabel, nextRound, reach, refreshIn, stepDone, type JoinDraft, type RoomProps } from './valentine-room';
+
+/** Who the page is told is signed in. */
+const reader = vi.hoisted(() => ({ player: null as unknown }));
+vi.mock('./player', () => ({ usePlayer: () => ({ player: reader.player, refresh: () => Promise.resolve() }) }));
 
 type View = valentine.ValentineView;
 
@@ -69,8 +73,30 @@ describe("Valentine's room: the small rules", () => {
     expect(refreshIn({ ...waiting, phase: 'revealed' }, reveal + 5)).toBe(20_000);
     expect(refreshIn({ ...waiting, phase: 'revealed', match: { state: 'out' } }, reveal + 5)).toBeNull();
     expect(refreshIn({ ...waiting, phase: 'revealed', standing: 'visitor' }, reveal + 5)).toBeNull();
-    expect(refreshIn({ ...waiting, phase: 'open' }, reveal - 5)).toBeNull();
-    expect(refreshIn({ ...waiting, phase: 'soon' }, reveal - 5)).toBeNull();
+  });
+
+  it('asks the server again at campus midnight while the days bring games, so an open page never sits on yesterday', () => {
+    const turnsAt = '2027-02-14T05:00:00.000Z';
+    const midnight = Date.parse(turnsAt);
+    for (const phase of ['soon', 'open'] as const) {
+      const lastDay = { phase, season, standing: 'player', match: undefined, turnsAt } as const;
+      expect(refreshIn(lastDay, midnight - 3_600_000), phase).toBe(3_601_000);
+      expect(refreshIn(lastDay, midnight + 5), phase).toBe(20_000);
+      expect(refreshIn({ ...lastDay, turnsAt: undefined }, midnight - 5), phase).toBeNull();
+    }
+  });
+
+  it('is a new room for each reader, so nothing one player typed is ever up for the next', () => {
+    const roomOf = (player: unknown) => {
+      reader.player = player;
+      return ValentinePlay({ tagline: TAGLINE }).key;
+    };
+    const ana = roomOf({ card: { handle: 'ana' }, joinedAt: '2026-12-01T00:00:00Z' });
+    const ben = roomOf({ card: { handle: 'ben' }, joinedAt: '2026-12-02T00:00:00Z' });
+    const nobody = roomOf(null);
+    expect(new Set([ana, ben, nobody]).size).toBe(3);
+    // The same reader, read again, keeps their room and whatever is half done in it.
+    expect(roomOf({ card: { handle: 'ana' }, joinedAt: '2026-12-01T00:00:00Z' })).toBe(ana);
   });
 
   it('says why there is no match in three different sentences, none of them a promise', () => {
@@ -183,7 +209,7 @@ describe("Valentine's room: the days of the game", () => {
     expect(line(html)).toBe('Day 3. Finish the text.');
     expect(keys(html)).toEqual(['Play', 'Get matched']);
     expect(html).toContain('<p class="vl-small">Playing does not sign you up. If you join, your answers pick your match.</p>');
-    // Nobody who has not joined is offered a way to leave or change what they never gave.
+    // Nobody who has given nothing is offered a way to leave or change it.
     expect(html).not.toMatch(/Leave|Change/);
     // The heart has a band for each day and none is inked yet.
     expect(count(html, 'data-day=')).toBe(valentine.GAME_DAYS);
@@ -194,6 +220,8 @@ describe("Valentine's room: the days of the game", () => {
     const html = draw(open({ answers: played(3) }));
     expect(line(html)).toBe('Day 1. First week.');
     expect(html).toContain('<p class="vl-small">Still open.</p>');
+    // A player who only plays has given their answers, and can take them back without joining.
+    expect(keys(html)).toEqual(['Play', 'Get matched', 'Leave']);
     expect(count(html, 'data-done=""')).toBe(1);
     expect(html).toMatch(/data-day="3" data-done=""/);
   });
@@ -202,7 +230,7 @@ describe("Valentine's room: the days of the game", () => {
     const done = draw(open({ answers: played(1, 2, 3) }));
     expect(line(done)).toBe('Done for today.');
     expect(done).toContain('The next game opens at midnight.');
-    expect(keys(done)).toEqual(['Get matched']);
+    expect(keys(done)).toEqual(['Get matched', 'Leave']);
     const all = valentine.ROUNDS.map((r) => r.day);
     const last = draw(open({ round: 14, answers: played(...all) }));
     expect(line(last)).toBe('Done for today.');
@@ -410,6 +438,8 @@ describe("Valentine's room: the fourteenth", () => {
     expect(line(never)).toBe('The games are over.');
     expect(never).toMatch(/Matches come out February 1[45] at \d{1,2}:00 [AP]M for players who joined\./);
     expect(keys(never)).toEqual([]);
+    const alone = draw(open({ phase: 'matching', answers: played(3), round: 0 }));
+    expect(keys(alone)).toEqual(['Leave']);
     // Nothing more can be answered or joined.
     for (const html of [waiting, unfinished, never]) expect(html).not.toMatch(/>Play<|Get matched|Finish the survey|vl-card/);
   });
@@ -489,7 +519,10 @@ describe("Valentine's room: the fourteenth", () => {
     const played3 = draw(open({ phase: 'revealed', round: 0, answers: played(3), match: { state: 'out' } }));
     expect(line(played3)).toBe('You were not in the pool.');
     expect(played3).toContain('You played without joining.');
-    expect(keys(played3)).toEqual([]);
+    expect(keys(played3)).toEqual(['Leave']);
+    const neither = draw(open({ phase: 'revealed', round: 0, match: { state: 'out' } }));
+    expect(neither).toContain('You did not join.');
+    expect(keys(neither)).toEqual([]);
     const joined = draw(open({ phase: 'revealed', round: 0, entry, answers: played(3), match: { state: 'out' } }));
     expect(joined).toContain('You joined without finishing the survey.');
     expect(keys(joined)).toEqual(['Leave']);
