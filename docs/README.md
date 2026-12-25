@@ -41,6 +41,7 @@ The games and the player-facing systems around them.
 - [WRAPPED.md](WRAPPED.md): Semester Wrapped (a term as cards: one number, one picture, each its own share image)
 - [FEED.md](FEED.md): Feed (what the campus did since you last looked)
 - [MOMENTS.md](MOMENTS.md): Playable Moments (what a finished game leaves for the next player: the contract every game shares, the hook, who is shown what)
+- [CHARACTER.md](CHARACTER.md): Characters (the person every player styles: the picks, the art, the maker, the icons put away)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, the pairing engine, and what the room is held to)

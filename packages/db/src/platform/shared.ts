@@ -81,16 +81,14 @@ export function placeholderHandle(): string {
 
 /**
  * A SQL condition true when the "User" row under `alias` still carries the name it was created
- * with (`platform.PLACEHOLDER_HANDLE`, the same pattern). Nobody picked that name, so no list, board
- * or card shows it (docs/API.md "A name first"). `alias` is written in code, never input.
+ * with (`platform.PLACEHOLDER_HANDLE`, the same pattern). Nobody picked that name, so no list, board,
+ * card or search shows it (docs/API.md "A name first"). It is the name alone that decides: an account
+ * that finished first run under that name is hidden too, and a picked name that only starts like one
+ * is not. A Prisma filter has no patterns, so a query that hides these rows is written in SQL with
+ * this, or checks each row's name with `platform.isPlaceholderHandle`. `alias` is written in code,
+ * never input.
  */
 export const namelessRow = (alias: string): Prisma.Sql => Prisma.sql`${Prisma.raw(alias)}."handleKey" ~ '^user_[0-9a-f]{6,10}$'`;
-
-/**
- * The same for a Prisma filter, which has no patterns: a name that starts like the placeholder on an
- * account that has not finished first run. Use as `NOT: NAMELESS`.
- */
-export const NAMELESS = { handleKey: { startsWith: 'user_' }, onboardedAt: null } as const satisfies Prisma.UserWhereInput;
 
 /** Start of the current UTC day: the boundary for daily reward caps. */
 export function utcDayStart(now: Date): Date {

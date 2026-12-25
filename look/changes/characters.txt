@@ -1,0 +1,2 @@
+# Characters (mous, Dec 24): every player's face, in the top bar of every page, is now the character they style instead of an icon or a mark; the owner stands in the room as that person; the shop and closet no longer show icons; first run's look step and /character are the maker.
+*

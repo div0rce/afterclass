@@ -3,13 +3,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moments, type feed } from '@quad/core';
+import { tileOf } from './character';
 import { MIX_ROOM, momentUsable } from './feed-mix';
 import { leaveFor, metOf, momentHref, momentRoom, plateOf, throwsOf, useMoment } from './feed-moment';
 import { Stored } from './feed-stored';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
-const ana = { handle: 'ana', accent: null, avatar: null, frame: null } as unknown as moments.MomentCard['owner'];
+const LOOK = '15002105000010id00100d000011ad0b110b003';
+const ana = { handle: 'ana', look: LOOK, accent: null, avatar: null, frame: null } as unknown as moments.MomentCard['owner'];
 const card = (over: Partial<moments.MomentCard>): moments.MomentCard => ({
   moment: 'm1', game: 'daily', type: 'beat', owner: ana, facts: { score: 1240 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: {}, ...over,
 });
@@ -66,6 +68,12 @@ describe('a moment card before it is played', () => {
       expect(Number(at?.[1])).toBeLessThan(200);
       expect(moments.wordsOf(c.game, c.type)?.poster.length).toBeLessThanOrEqual(5);
     }
+  });
+
+  it('draws the player as the character they made, and their Quad ground in its color', () => {
+    const other = { ...ana, look: LOOK.replace(/^15/, '25') };
+    expect(html(DAILY)).not.toBe(html({ ...DAILY, owner: other }));
+    expect(count(html(QUAD), `fill="${tileOf(LOOK)}"`)).toBeGreaterThanOrEqual(9);
   });
 
   it('loads no picture and says nothing about who the player is', () => {

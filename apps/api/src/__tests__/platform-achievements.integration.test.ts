@@ -72,7 +72,7 @@ describe('unlocking', () => {
   });
 
   it('pays a first purchase through the same ledger as the purchase, and a repeat of it nothing', async () => {
-    await platformRepo.economy.syncCatalog([{ id: 'hat', kind: 'avatar', name: 'Hat', rarity: 'common', price: 100, art: { type: 'pixels', palette: ['#ffd635'], rows: ['0'] } }]);
+    await platformRepo.economy.syncCatalog([{ id: 'hat', kind: 'banner', name: 'Hat', rarity: 'common', price: 100, art: { type: 'pixels', palette: ['#ffd635'], rows: ['0'] } }]);
     await give(ana, 100);
     const buy = () => call<contracts.BuyItemResponse>(world, ana, 'POST', '/api/v1/shop/hat/buy', undefined, { 'idempotency-key': 'one-hat' });
     expect((await buy()).body).toEqual({ itemId: 'hat', price: 100, balance: 0 });

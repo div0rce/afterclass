@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { platform } from '@quad/core';
 import { AppBar } from './ui/app-bar';
-import { accountChanged, GameBack, GameMeView, newestAnswer, onAccountMoments } from './game-bar';
+import { accountChanged, fetchAccount, GameBack, GameMeView, newestAnswer, onAccountMoments } from './game-bar';
 import { mainNav } from './main-nav';
 import { PLATFORM_PATHS } from '@/platform/routes';
 
@@ -14,6 +14,8 @@ const player = {
   card: { handle: 'mira7' },
   tickets: 1240,
 } as unknown as platform.AccountResponse;
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('GameBack', () => {
   it('is a link to the arcade with a name a screen reader can say', () => {
@@ -62,6 +64,47 @@ describe('the account on a game screen', () => {
     accountChanged(page);
     page.dispatchEvent(new Event('focus'));
     expect(asked).toBe(3);
+  });
+});
+
+describe('an account that quit first run halfway, on a page that asks only for the account', () => {
+  const opened = (pathname: string, answer: unknown, status = 200): string[] => {
+    const went: string[] = [];
+    vi.stubGlobal('window', { location: { pathname, search: '', replace: (to: string) => went.push(to) } });
+    vi.stubGlobal('fetch', async () => Response.json(answer, { status }));
+    return went;
+  };
+
+  it('is taken back to it from the archive, a term and its replay, to return there', async () => {
+    for (const page of ['/archives', '/archives/F26', '/archives/F26/replay']) {
+      const went = opened(page, { ...player, onboarded: false });
+      await fetchAccount();
+      expect(went).toEqual([`/start?next=${encodeURIComponent(page)}`]);
+    }
+  });
+
+  it('is taken back when it finished under a name nobody picked', async () => {
+    const went = opened('/archives', { ...player, onboarded: true, card: { handle: 'user_0123456789' } });
+    await fetchAccount();
+    expect(went).toEqual(['/start?next=%2Farchives']);
+  });
+
+  it('may still read the rules', async () => {
+    const went = opened('/policy', { ...player, onboarded: false });
+    await expect(fetchAccount()).resolves.toMatchObject({ authenticated: true });
+    expect(went).toEqual([]);
+  });
+
+  it('is nobody else: a finished account, a visitor and a server that did not answer stay', async () => {
+    const finished = opened('/archives', { ...player, onboarded: true });
+    await expect(fetchAccount()).resolves.toMatchObject({ card: { handle: 'mira7' } });
+    expect(finished).toEqual([]);
+    const visitor = opened('/archives', { authenticated: false });
+    await expect(fetchAccount()).resolves.toEqual({ authenticated: false });
+    expect(visitor).toEqual([]);
+    const down = opened('/archives', { error: { message: 'down' } }, 503);
+    await expect(fetchAccount()).resolves.toBeNull();
+    expect(down).toEqual([]);
   });
 });
 

@@ -2,18 +2,21 @@
 
 // A player's profile: who they are in every game. What others see is the owner's choice (Settings,
 // Privacy). An email address, a phone number or a ticket balance is never on anyone's profile; the
-// owner's own view adds the private things from their account.
-import type { CSSProperties, ReactElement } from 'react';
+// owner's own view adds the figures only they are sent, each under a lock, and the tray where they
+// pick the page's color and cut (profile-look.tsx; keeping one is Afterclass+'s, the server decides).
+import { useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import type { platform } from '@quad/core';
 import { currentGame } from '@quad/config';
 import { useApi } from '@/platform/api';
 import { COVERS } from '@/platform/covers';
-import { Avatar, Pixels, Sprite, identicon, patternStyle } from '@/platform/pixels';
-import { usePlayer, type Player } from '@/platform/player';
+import { Face, tileOf } from '@/platform/character';
+import { Avatar, Pixels, Sprite, patternStyle } from '@/platform/pixels';
+import { usePlayer } from '@/platform/player';
+import { LookTray, lookAccent } from '@/platform/profile-look';
 import { FriendButton, Menu, MenuItem, Toast, dayLabel, inkOn, seg, useAct, useConfirm, useReport } from '@/platform/social';
-import { Empty, Gate, Section, Tickets } from '@/platform/ui';
+import { Empty, Gate, Section } from '@/platform/ui';
 
 const GUILD_ROLE = { owner: 'Owner', officer: 'Officer', member: 'Member' } as const;
 
@@ -22,10 +25,10 @@ function monthOf(day: string): string {
   return new Date(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** A profile's own color: its banner's when it flies one, otherwise the color of its mark. */
+/** A profile's own color: its banner's when it flies one, otherwise the color its character stands on. */
 function accentOf(profile: platform.PlayerProfile): string {
   const fromBanner = profile.banner?.type === 'pattern' ? profile.banner.colors[0] : undefined;
-  return fromBanner ?? identicon(profile.card.handle).palette[0] ?? '#f7f4ea';
+  return fromBanner ?? tileOf(profile.card.look);
 }
 
 function Banner({ profile, accent }: { readonly profile: platform.PlayerProfile; readonly accent: string }): ReactElement {
@@ -38,10 +41,10 @@ function Banner({ profile, accent }: { readonly profile: platform.PlayerProfile;
     );
   }
   if (banner?.type === 'pattern') return <div className="ac-crest-banner" style={patternStyle(banner)} />;
-  // No banner yet: the player's own color with their mark writ large, so the page still belongs to them.
+  // No banner yet: the player's own color with their face writ large, so the page still belongs to them.
   return (
-    <div className="ac-crest-banner ac-crest-banner--mark" style={{ background: accent, color: inkOn(accent) }}>
-      <Pixels art={{ ...identicon(profile.card.handle), palette: ['currentColor'] }} />
+    <div className="ac-crest-banner ac-crest-banner--face" style={{ background: accent, color: inkOn(accent) }}>
+      <Face look={profile.card.look} />
     </div>
   );
 }
@@ -93,76 +96,82 @@ function Game({ game, mine }: { readonly game: platform.ProfileGame; readonly mi
   );
 }
 
-/** What they have unlocked: the two totals and the newest few by name. */
-function Trophies({ held, own }: { readonly held: NonNullable<platform.PlayerProfile['achievements']>; readonly own: boolean }): ReactElement {
+const count = (n: number): string => n.toLocaleString('en-US');
+
+/** One figure and its name. A locked one is sent to its owner only, and a reader of the screen is told so. */
+function Figure({ name, href, locked = false, children }: { readonly name: string; readonly href?: string | undefined; readonly locked?: boolean; readonly children: ReactNode }): ReactElement {
   return (
-    <Section
-      title="Achievements"
-      action={
-        own ? (
-          <Link className="ac-dim ac-small" href="/achievements">
-            See all
+    <div className="pf-num" data-private={locked ? 'true' : undefined}>
+      <dt>
+        {locked ? (
+          <>
+            <Sprite name="lock" size={12} />
+            <span className="ac-sr">Only you see this. </span>
+          </>
+        ) : null}
+        {href ? (
+          <Link className="pf-num-way" href={href}>
+            {name}
           </Link>
-        ) : null
-      }
-    >
-      <div className="ac-card ac-played" style={{ '--game': 'var(--room)' } as CSSProperties}>
-        <dl className="ac-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-          <div>
-            <dt>Unlocked</dt>
-            <dd>
-              {held.unlocked} <small>of {held.total}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>Points</dt>
-            <dd>{held.points.toLocaleString('en-US')}</dd>
-          </div>
-        </dl>
-        {held.recent.length > 0 ? (
-          <ul className="ac-facts">
-            {held.recent.map((a) => (
-              <li key={a.id}>
-                <Sprite name="star" size={14} /> {a.name}
-              </li>
-            ))}
-          </ul>
         ) : (
-          <p className="ac-dim ac-small">{own ? 'Nothing unlocked yet. Your first pixel is the easy one.' : 'Nothing unlocked yet.'}</p>
+          name
         )}
-      </div>
-    </Section>
+      </dt>
+      <dd>{children}</dd>
+    </div>
   );
 }
 
-/** The part of your own profile nobody else sees. */
-function Private({ player }: { readonly player: Player }): ReactElement {
+/**
+ * What a player has, as figures: friends, badges and points for every reader the profile is open to,
+ * and for the owner alone their prestige and their RPS calls. No sentence explains a number.
+ */
+function Numbers({ profile, own }: { readonly profile: platform.PlayerProfile; readonly own: boolean }): ReactElement | null {
+  const held = profile.achievements;
+  const prestige = profile.prestige && 'spent' in profile.prestige ? profile.prestige : null;
+  const calls = own ? profile.predictions : undefined;
+  if (profile.friends === undefined && !held && !prestige && !calls) return null;
   return (
-    <Section title="Only you see this">
-      <div className="ac-tiles">
-        <Link className="ac-card ac-tile" href="/shop" style={{ '--room': '#ffd635' } as CSSProperties}>
-          <span className="ac-tile-big">
-            <Tickets amount={player.tickets} />
-          </span>
-          <span className="ac-tile-name">Shop</span>
-          <span className="ac-dim ac-small ac-wide">Spend your tickets</span>
-        </Link>
-        <Link className="ac-card ac-tile" href="/locker" style={{ '--room': '#51e9f4' } as CSSProperties}>
-          <span className="ac-tile-big">
-            <Sprite name="chest" size={24} />
-          </span>
-          <span className="ac-tile-name">Locker</span>
-          <span className="ac-dim ac-small ac-wide">What you own and wear</span>
-        </Link>
-        <Link className="ac-card ac-tile" href="/invite" style={{ '--room': '#b6f03c' } as CSSProperties}>
-          <span className="ac-tile-big">
-            <Sprite name="mail" size={24} />
-          </span>
-          <span className="ac-tile-name">Invites</span>
-          <span className="ac-dim ac-small ac-wide">Your link and what it earned</span>
-        </Link>
-      </div>
-    </Section>
+    <dl className="pf-nums">
+      {profile.friends !== undefined ? (
+        <Figure name={profile.friends === 1 ? 'Friend' : 'Friends'} href={own ? '/friends' : undefined}>
+          {count(profile.friends)}
+        </Figure>
+      ) : null}
+      {held ? (
+        <>
+          <Figure name="Badges" href={own ? '/achievements' : undefined}>
+            {held.unlocked} <small>of {held.total}</small>
+          </Figure>
+          <Figure name="Points">{count(held.points)}</Figure>
+        </>
+      ) : null}
+      {prestige ? (
+        <Figure name={prestige.next ? `To ${prestige.next.name}` : 'Tickets spent'} locked>
+          {count(prestige.spent)}
+          {prestige.next ? <small> of {count(prestige.next.spent)}</small> : null}
+        </Figure>
+      ) : null}
+      {calls ? (
+        <Figure name="RPS calls" locked>
+          {calls.correct} <small>of {calls.settled}</small>
+        </Figure>
+      ) : null}
+    </dl>
+  );
+}
+
+/** The newest badges, by name. */
+function Badges({ held }: { readonly held: NonNullable<platform.PlayerProfile['achievements']> }): ReactElement | null {
+  if (held.recent.length === 0) return null;
+  return (
+    <ul className="pf-badges" aria-label="Newest badges">
+      {held.recent.map((a) => (
+        <li key={a.id}>
+          <Sprite name="star" size={14} /> {a.name}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -180,6 +189,8 @@ export default function ProfilePage(): ReactElement {
   const { report, dialog: reporting } = useReport();
   const profile = loaded.data;
   const game = currentGame();
+  // A look being tried on in the tray (own page only): it paints the page until it is saved or dropped.
+  const [trying, setTrying] = useState<platform.ProfileLook | null>(null);
 
   if (player && loaded.status === 404) {
     return (
@@ -200,7 +211,9 @@ export default function ProfilePage(): ReactElement {
     );
   }
 
-  const accent = profile ? accentOf(profile) : '#f7f4ea';
+  const ownColor = profile ? accentOf(profile) : '#f7f4ea';
+  const look = (own ? trying : null) ?? profile?.look;
+  const accent = lookAccent(look, ownColor);
   const card = profile?.card;
   const name = card ? (card.displayName ?? `@${card.handle}`) : `@${handle}`;
 
@@ -210,10 +223,17 @@ export default function ProfilePage(): ReactElement {
       <Gate loading={player === undefined || (player !== null && profile === undefined)} signedOut={player === null} error={loaded.error}>
         {player && profile && card ? (
           <>
-            <header className="ac-crest">
+            <header className="ac-crest pf-crest" {...(look?.card ? { 'data-card': look.card } : {})}>
               <Banner profile={profile} accent={accent} />
               <div className="ac-crest-body">
-                <Avatar card={card} size={96} />
+                {profile.relation === 'self' ? (
+                  <Link className="pf-me" href="/character" aria-label="Style your character">
+                    <Avatar card={card} size={96} />
+                    <Sprite name="pencil" size={16} className="pf-pen" />
+                  </Link>
+                ) : (
+                  <Avatar card={card} size={96} />
+                )}
                 <div className="ac-crest-id">
                   <h1>
                     {name}
@@ -238,21 +258,18 @@ export default function ProfilePage(): ReactElement {
                       </span>
                     ) : null}
                   </p>
-                  {profile.prestige && 'spent' in profile.prestige ? (
-                    <p className="ac-small ac-dim ac-prestige-line">
-                      Prestige: {profile.prestige.spent.toLocaleString('en-US')} tickets spent.
-                      {profile.prestige.next ? ` ${profile.prestige.next.name} at ${profile.prestige.next.spent.toLocaleString('en-US')}.` : ' The top rank.'} Only you see the amount.
-                    </p>
-                  ) : null}
                 </div>
                 <div className="ac-crest-actions">
                   {profile.relation === 'self' ? (
                     <>
-                      <Link className="ac-btn" href="/locker">
-                        Change your look
+                      <button type="button" className="ac-btn" aria-expanded={trying !== null} onClick={() => setTrying(trying === null ? (profile.look ?? {}) : null)}>
+                        Style
+                      </button>
+                      <Link className="ac-btn ac-btn--quiet" href="/locker">
+                        Locker
                       </Link>
-                      <Link className="ac-btn ac-btn--quiet" href="/settings">
-                        Edit profile
+                      <Link className="ac-btn ac-btn--quiet" href="/settings" aria-label="Edit profile">
+                        <Sprite name="pencil" size={16} />
                       </Link>
                     </>
                   ) : (
@@ -333,9 +350,6 @@ export default function ProfilePage(): ReactElement {
                         </a>
                       </li>
                     ) : null}
-                    {profile.friends !== undefined ? (
-                      <li>{own ? <Link href="/friends">{friendCount(profile.friends)}</Link> : friendCount(profile.friends)}</li>
-                    ) : null}
                     {profile.guild ? (
                       <li>
                         <Link href={`/guilds/${seg(profile.guild.slug)}`}>
@@ -348,23 +362,28 @@ export default function ProfilePage(): ReactElement {
               )}
             </header>
 
+            {own && trying !== null ? (
+              <LookTray
+                look={trying}
+                own={ownColor}
+                plus={profile.plus === true}
+                onTry={setTrying}
+                onSaved={() => {
+                  setTrying(null);
+                  void loaded.reload();
+                }}
+                onClose={() => setTrying(null)}
+              />
+            ) : null}
+
             {profile.limited ? (
               <Empty icon="lock" title="The rest is private">
                 @{card.handle} chose who sees their games and stats.
               </Empty>
             ) : (
               <>
-                {own ? <Private player={player} /> : null}
-                {own && profile.predictions ? (
-                  <Section title="RPS calls">
-                    <p>
-                      {profile.predictions.points} {profile.predictions.points === 1 ? 'point' : 'points'}: {profile.predictions.correct} right of {profile.predictions.settled} called
-                      {profile.predictions.settled ? ` (${Math.round((100 * profile.predictions.correct) / profile.predictions.settled)}%)` : ''}.
-                    </p>
-                    <p className="ac-dim ac-small">Only you see this. Points count right calls and have no other use.</p>
-                  </Section>
-                ) : null}
-                {profile.achievements ? <Trophies held={profile.achievements} own={own} /> : null}
+                <Numbers profile={profile} own={own} />
+                {profile.achievements ? <Badges held={profile.achievements} /> : null}
                 <Section title="Games">
                   {profile.games && profile.games.length > 0 ? (
                     <div className="ac-stack">
@@ -402,6 +421,3 @@ export default function ProfilePage(): ReactElement {
   );
 }
 
-function friendCount(n: number): string {
-  return `${n.toLocaleString('en-US')} ${n === 1 ? 'friend' : 'friends'}`;
-}

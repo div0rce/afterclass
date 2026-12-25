@@ -86,8 +86,9 @@ An `added` or `shared` card about a day older than yesterday carries that date a
 1. **A player who turned on "Hide me from the feed".** The switch is in Settings. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
 2. **Anyone the reader has a block with**, in either direction. Nobody else's feed changes.
 3. **A player who said they are under 18** (first run or Settings, `PROFILES.md` §5a). They are counted, not named: boards rank them by handle and staff totals include them, and on the feed they are in a card's count ("@ben and 1 more finished the daily five") and never among its names. A card that could name only them is not made, and a knockout, which names both players, is not made when either is under 18. Their stored quick-match hand is not served to another player.
-4. **Load-test accounts**, accounts that are not active, and accounts without a handle.
-5. **A deleted account.** Its events are deleted with it.
+4. **An account still under the name it was created with** (`user_` and hex digits, `API.md` §12a "A name first"). Nobody picked that name, so no card says it; the player is named from the moment they pick one.
+5. **Load-test accounts**, accounts that are not active, and accounts without a handle.
+6. **A deleted account.** Its events are deleted with it.
 
 A drop is shown **an hour after the claim**, by the drop's name and item, never its place. A card says someone found it; it never says where anyone is now. For the catch-up window a drop counts from the hour it could be shown, so one claimed just before a reader caught up still reaches them.
 

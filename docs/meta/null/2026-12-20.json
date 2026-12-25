@@ -515,6 +515,33 @@
       }
     },
     {
+      "id": "characters",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner asked for it on Dec 24: a player styles a small person who stands in their dorm room and whose face stands for them everywhere, in place of the icons. It is free and nothing about it is sold. The art and the rules are one pure module, a character is one short string on the account, and there is one write. The icons are kept, out of sight, until the owner decides what they become.",
+      "evidence": [
+        {
+          "file": "docs/CHARACTER.md",
+          "has": "nothing about it is sold"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-character.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/character-rules.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/maker.test.tsx"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "character"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "streaks",
       "kind": "feature",
       "decision": "test",
