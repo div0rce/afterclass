@@ -1,0 +1,2 @@
+# The streak's fire is redrawn: shaded, with a face, and bigger the longer the streak. It is in the top bar, so on every page.
+*
