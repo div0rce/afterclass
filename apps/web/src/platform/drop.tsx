@@ -15,6 +15,7 @@ import type { drops, platform } from '@quad/core';
 import { api, useApi } from './api';
 import { ItemArt } from './pixels';
 import { usePlayer } from './player';
+import { ShopScene } from './shop-art';
 import { Gate, Notice, SignInLink, roomStyle } from './ui';
 
 const when = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -84,7 +85,7 @@ export function SetRow({ set }: { readonly set: drops.SeasonSet }): ReactElement
   );
 }
 
-function Offer({ coupon }: { readonly coupon: NonNullable<drops.DropView['coupon']> }): ReactElement {
+export function Offer({ coupon }: { readonly coupon: NonNullable<drops.DropView['coupon']> }): ReactElement {
   const [code, setCode] = useState<platform.PlayerCoupon | null>(null);
   const [note, setNote] = useState('');
   const take = async (): Promise<void> => {
@@ -95,10 +96,14 @@ function Offer({ coupon }: { readonly coupon: NonNullable<drops.DropView['coupon
   return (
     <aside className="drop-offer" aria-label={`Sponsored: an offer from ${coupon.sponsor}`}>
       <div className="drop-offer-stub">
-        <span className="ac-slot-tag">Sponsored</span>
-        <p className="drop-offer-by">
-          Presented by <strong>{coupon.sponsor}</strong>
-        </p>
+        {/* The shop as it is drawn everywhere else: its food, its color, its logo once it has one. */}
+        <ShopScene className="drop-offer-shop" look={coupon.look} name={coupon.sponsor} fit="xMidYMin slice" height={376} />
+        <div className="drop-offer-who">
+          <span className="ac-slot-tag">Sponsored</span>
+          <p className="drop-offer-by">
+            Presented by <strong>{coupon.sponsor}</strong>
+          </p>
+        </div>
       </div>
       <div className="drop-offer-body">
         <p className="drop-offer-deal">{coupon.offer}</p>

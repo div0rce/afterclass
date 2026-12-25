@@ -62,7 +62,7 @@ export function makeDropsRoutes(platform: Platform, roll: Roll = (oneIn) => rand
     if (!drop.placementId || !(await moneyOpen(platform, 'sponsors'))) return null;
     const row = await repo.sponsors.getPlacement(drop.placementId);
     if (!row || !row.coupon || (row.tenantId !== null && row.tenantId !== drop.tenantId) || contracts.placementState(row, now) !== 'live') return null;
-    return { placementId: row.id, offer: row.coupon, sponsor: row.sponsor.name };
+    return { placementId: row.id, offer: row.coupon, sponsor: row.sponsor.name, look: contracts.shopLook(row.sponsor.name, row.sponsor) };
   }
 
   /** A season as one viewer's set: each spot's item, whether they hold it, and the bonus. Null when an item is gone. */
