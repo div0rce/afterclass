@@ -724,11 +724,11 @@ try {
   await shots(page, 'room-piece-picked');
   // Pressed and dragged, it slides by quarters of a tile and the room under it stays where it is.
   // A tile toward the front right is 16 art cells across and 8 down.
-  const still = await settledCamera();
-  const scale = Number(/scale\(([\d.]+)\)/.exec(still)?.[1] ?? 1);
+  const parked = await settledCamera();
+  const scale = Number(/scale\(([\d.]+)\)/.exec(parked)?.[1] ?? 1);
   await drag(FERN, 16 * scale, 8 * scale);
   const slid = await until(() => at('fur_fern'), (s) => s?.x === 4.5);
-  check('a picked piece slides under a finger, and the room does not move', slid?.x === 4.5 && slid.y === 2 && (await camera()) === still, `${JSON.stringify(slid)} ${await camera()}`);
+  check('a picked piece slides under a finger, and the room does not move', slid?.x === 4.5 && slid.y === 2 && (await camera()) === parked, `${JSON.stringify(slid)} ${await camera()}`);
   check('and stays picked', (await piece(page, FERN).getAttribute('aria-pressed')) === 'true');
   await page.getByRole('button', { name: 'Slide down and left' }).click();
   check('a step key moves it a quarter of a tile', (await until(() => at('fur_fern'), (s) => s?.y === 2.25))?.y === 2.25);
@@ -740,7 +740,7 @@ try {
   await drag(FERN, 40, 24);
   await sleep(300);
   const after = await at('fur_fern');
-  check('a locked piece stays put under a drag, and the room moves instead', after.x === 4.5 && after.y === 2.25 && (await camera()) !== still && (await piece(page, FERN).getAttribute('aria-pressed')) === 'false', `${JSON.stringify(after)} ${await camera()}`);
+  check('a locked piece stays put under a drag, and the room moves instead', after.x === 4.5 && after.y === 2.25 && (await camera()) !== parked && (await piece(page, FERN).getAttribute('aria-pressed')) === 'false', `${JSON.stringify(after)} ${await camera()}`);
   await piece(page, FERN).click();
   check('a tap picks it up again', (await piece(page, FERN).getAttribute('aria-pressed')) === 'true' && (await keysOf(FERN)) === 'Turn, Put away, Lock');
   await page.getByRole('button', { name: 'Empty tile, column 1, row 5' }).click();
