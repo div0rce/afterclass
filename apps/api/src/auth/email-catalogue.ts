@@ -13,7 +13,7 @@ export interface CatalogueEmail {
   readonly name: string;
   readonly subject: string;
   readonly html: string;
-  /** Pictures that travel inside the mail: an `<img src="cid:<contentId>">` draws one. `content` is base64. */
+  /** Pictures that travel inside the mail: a picture whose address is `cid:<contentId>` draws one. `content` is base64. */
   readonly attachments?: readonly { readonly contentId: string; readonly content: string }[];
 }
 
