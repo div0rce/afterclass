@@ -151,6 +151,20 @@ export function starter(seed: string): string {
   return encode({ ...picks, tile: (h >>> 8) % TILES.length, topColor: (picks.topColor + ((h >>> 16) % 3)) % CLOTH.length });
 }
 
+/**
+ * The character a name gets, for a player who has not made one (docs/CHARACTER.md §1). The same for the same
+ * name, whatever its capitals. Each letter moves on by at least one starting person and by less than a full
+ * turn, so a name one letter longer is always somebody else: first run's person changes with every key.
+ */
+export function called(name: string): string {
+  const text = name.toLowerCase();
+  let at = 0;
+  for (let i = 1; i <= text.length; i++) at = (at + 1 + (hash(text.slice(0, i)) % (STARTERS.length - 1))) % STARTERS.length;
+  const h = hash(text);
+  const picks = parse(STARTERS[at]!)!;
+  return encode({ ...picks, tile: (h >>> 8) % TILES.length, topColor: (picks.topColor + ((h >>> 16) % 3)) % CLOTH.length });
+}
+
 /** A character picked by chance. `roll` returns a number from 0 up to, not including, 1. */
 export function shuffle(roll: () => number): string {
   const pick = (n: number): number => Math.min(n - 1, Math.floor(roll() * n));

@@ -235,6 +235,16 @@ export function daily(db: Db) {
     });
   }
 
+  /**
+   * Whether `day` has a game: its prompts are picked, or the bank can still fill it. Reads only, so a
+   * page that just wants to know never picks a day's prompts or waits for the one that does.
+   */
+  async function hasGame(tenantId: string, day: string): Promise<boolean> {
+    if ((await db.dailyDay.count({ where: { tenantId, day: asDate(day) } })) > 0) return true;
+    const left = await bank(tenantId);
+    return left.fact >= FACTS_PER_DAY && left.opinion >= OPINIONS_PER_DAY;
+  }
+
   const counts = (tenantId: string, day: string): Promise<DailyCounts> => countDay(db, tenantId, day);
 
   // ---- A run ---------------------------------------------------------------------------------------
@@ -522,7 +532,7 @@ export function daily(db: Db) {
     });
   }
 
-  return { createPrompts, reuse, listPrompts, statusCounts, prompt, setStatus, bank, openDay, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, standing, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
+  return { createPrompts, reuse, listPrompts, statusCounts, prompt, setStatus, bank, openDay, hasGame, counts, run, advance, answer, finish, claim, unsettled, settle, unpaid, paid, scores, standing, lastSettled, settledDays, votes, myVotes, vote, reviews, review };
 }
 
 class StartRace extends Error {}

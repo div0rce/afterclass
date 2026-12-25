@@ -10,6 +10,7 @@ import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { countdownParts } from './countdown';
+import { How } from './howto';
 import { Sprite, runs } from './pixels';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
@@ -162,7 +163,8 @@ export function StreakCard(): ReactElement | null {
           {s.best.toLocaleString('en-US')}
         </span>
         <Ice s={s} />
-        {/* How id="streak" goes here: the "?" key that opens the streak tutorial (howto.tsx). */}
+        {/* How a streak, a freeze and the dailies work: opens once by itself, then from this key. */}
+        <How id="streak" data={s} />
       </div>
       {s.comebackDue ? (
         <Notice tone="good">
@@ -269,10 +271,12 @@ export function FreezeOffer({ onBought }: { readonly onBought: () => void }): Re
         <Sprite name="snow" size={44} />
       </span>
       <div className="sk-offer-text">
-        <h3>Streak freeze</h3>
-        <p className="ac-dim ac-small">
-          Covers one missed day, used automatically on your next play. Hold up to {s.maxFreezes}. A long streak earns them too. Tickets only, never money.
-        </p>
+        <h3>
+          Streak freeze
+          {/* When one is spent, how many can be held and how a streak earns them: the streak's own cards, only when asked for here. */}
+          <How id="streak" data={s} unasked={false} />
+        </h3>
+        <p className="ac-dim ac-small">Covers one missed day.</p>
         <Freezes held={s.freezes} max={s.maxFreezes} />
       </div>
       <div className="sk-offer-buy">

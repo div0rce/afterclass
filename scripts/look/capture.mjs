@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
+import { howTosSeen } from '../how-tos.mjs';
 import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
 import { gmailDark } from './gmail-dark.mjs';
@@ -136,12 +137,15 @@ async function shoot(page, name, facts, missingPictures) {
   const file = `${name}.png`;
   mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true });
   const height = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
+  // Under a modal dialog the screen is the picture. A picture of the whole page stretches the window to the
+  // page's length first, and a reel inside the dialog is then turned back to its first card.
+  const modal = await page.evaluate(() => document.querySelector('dialog:modal') !== null).catch(() => false);
   const options = {
     animations: 'disabled',
     caret: 'hide',
     mask: [page.locator('[data-look="live"]')],
     maskColor: '#ff00ff',
-    ...(height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
+    ...(modal ? {} : height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
   };
   const take = async () => {
     await still(page);
@@ -176,6 +180,8 @@ function cheeredAlready() {
 /** A page, opened fresh at one size by one person. Errors the page throws are the page's, and are kept. */
 async function visit(browser, state, device, deviceName, url, name, act) {
   const context = await browser.newContext({ ...device, reducedMotion: 'reduce', storageState: state.storage, ...(state.agent ? { userAgent: state.agent } : {}) });
+  // A how-to opens over its page once by itself (docs/FRONTEND.md §9b-2). The page is what is photographed; each how-to has a flow of its own (flows.mjs).
+  await howTosSeen(context);
   // The iPhone app's web view has no web push, so nothing about notifications in a browser belongs on its screens.
   if (state.agent === APP_AGENT) await context.addInitScript(() => ['PushManager', 'Notification'].forEach((name) => delete globalThis[name]));
   await context.addInitScript(cheeredAlready);

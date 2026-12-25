@@ -8,6 +8,15 @@ import { CLOTH, EYE, FRAMES, HAIR, INK, LIPS, METAL, PAINT, SKIN, TILES, light, 
 
 /** `big` is the picture an icon is cut from; `room` is drawn on the dorm room's own pixels. */
 export type Size = 'big' | 'room';
+/**
+ * What the big picture's person is doing. `sit` is on something low, facing us: its top edge goes at row
+ * `SEAT` and the soles are at row 53, whatever the person's height. `play` and `laugh` sit too, with a game
+ * pad in both hands, and with one arm up and one on the belly. `cheer` stands. Someone in a wheelchair stays
+ * in it, in every pose.
+ */
+export type Pose = 'stand' | 'sit' | 'play' | 'laugh' | 'cheer';
+/** The row of the big picture where the top edge of what a sitting person sits on goes. */
+export const SEAT = 46;
 export interface Picture {
   readonly w: number;
   readonly h: number;
@@ -38,6 +47,8 @@ interface Layer {
 }
 
 const WHEELCHAIR = 1;
+/** Tops that reach over the knees of someone sitting: a tunic and a dress. */
+const LONG_TOPS = new Set([9, 11]);
 /** The eyes that are only a line: Happy and Line. */
 const CLOSED = new Set([5, 6]);
 /** Stands for ink in a thin line on the face, until the colors are filled in. */
@@ -49,9 +60,11 @@ const R = ROLES;
 const FACE = new Set<string>([R.face, R.blush, R.freckle, R.mole, R.scar, R.birthmark, R.patch, R.shade, R.stubble, R.beard]);
 
 /** The parts of a character, in the order they are painted. */
-function stack(p: Picks, size: Size): { layers: Layer[]; height: number } {
+function stack(p: Picks, size: Size, pose: Pose): { layers: Layer[]; height: number } {
   const hat = HATS[p.hat]!;
-  const seated = p.move === WHEELCHAIR;
+  const chair = p.move === WHEELCHAIR;
+  const couch = !chair && (pose === 'sit' || pose === 'play' || pose === 'laugh');
+  const seated = chair || couch;
   const height = seated ? 1 : p.height;
   const [big, small, bigUp, smallUp] = HEIGHTS[height]!;
   const [legs, up] = size === 'big' ? [big, bigUp] : [small, smallUp];
@@ -61,13 +74,23 @@ function stack(p: Picks, size: Size): { layers: Layer[]; height: number } {
   const layers: Layer[] = [];
   const add = (key: string, more: Omit<Layer, 'key'> = {}): void => void layers.push({ key, ...more });
 
-  if (seated) add('chair.back');
+  const cane = p.move === 2 || p.move === 3;
+  // What each arm does, left and right. A cane stays in its hand unless both are needed.
+  const [left, right] = { stand: ['', ''], sit: ['', ''], play: ['hold', 'hold'], laugh: ['belly', cane ? 'down' : 'up'], cheer: ['up', cane ? 'down' : 'up'] }[pose];
+
+  if (chair) add('chair.back');
   add(`hair.${p.hair}.behind`, { hair: true });
-  add(seated ? 'legs.seat' : `legs.${p.bottom}.${p.build}.${height}`, { dy: -up });
+  if (!couch) add(chair ? 'legs.seat' : `legs.${p.bottom}.${p.build}.${height}`, { dy: -up });
   if (!seated && (p.move === 4 || p.move === 5)) add(`limb.${p.move - 4}.${height}`, { dy: -up });
-  add(`shoes.${p.shoes}`, { dy: legs - up });
-  add(`arms.${SLEEVES[p.top]}.${p.build}`, { dy: -up });
+  if (!couch) add(`shoes.${p.shoes}`, { dy: legs - up });
+  if (!left) add(`arms.${SLEEVES[p.top]}.${p.build}`, { dy: -up });
   add(`top.${p.top}.${p.build}`, { dy: -up });
+  if (couch) {
+    // The knees are nearer to us than the body is.
+    add(`lap.${p.bottom}.${LONG_TOPS.has(p.top) ? 1 : 0}`);
+    if (p.move === 4 || p.move === 5) add(`limb.${p.move - 4}.1`);
+    add(`shoes.${p.shoes}`);
+  }
   add(`neck.${p.neck}`, { dy: -up });
   add(`hair.${p.hair}.drape`, { hair: true });
   add(`hat.${p.hat}.cloth`, { dy: -up });
@@ -97,8 +120,12 @@ function stack(p: Picks, size: Size): { layers: Layer[]; height: number } {
     add(`aid.${p.aid}`, { feature: true });
   }
   add(`piercing.${p.piercing}`, { feature: true });
-  if (seated) add('chair.front');
-  if (p.move === 2 || p.move === 3) add(`cane.${p.move - 2}.${p.build}.${height}`, { dy: -up });
+  if (chair) add('chair.front');
+  // Arms that do something are in front of everything: the body, and long hair.
+  if (pose === 'play') add('pad', { dy: -up });
+  if (left) add(`arm.${left}.0.${SLEEVES[p.top]}.${p.build}`, { dy: -up });
+  if (right) add(`arm.${right}.1.${SLEEVES[p.top]}.${p.build}`, { dy: -up });
+  if (cane) add(`cane.${p.move - 2}.${p.build}.${height}`, { dy: -up });
   return { layers, height };
 }
 
@@ -162,11 +189,11 @@ function colors(p: Picks, size: Size): Record<string, string> {
 /** The color the room's light leaves on the side away from it. */
 const shaded = (c: string): string => mix(c, '#1a1040', 0.24);
 
-function paint(p: Picks, size: Size, forced?: number): Picture {
+function paint(p: Picks, size: Size, pose: Pose = 'stand', forced?: number): Picture {
   const frame = FRAME[size];
   const keys = size === 'big' ? BIG : ROOM;
   const hat = HATS[p.hat]!;
-  const { layers, height } = stack(forced === undefined ? p : { ...p, height: forced }, size);
+  const { layers, height } = stack(forced === undefined ? p : { ...p, height: forced }, size, pose);
   const top = frame.top[forced ?? height]!;
   const cut = typeof hat.hair === 'number' ? (size === 'big' ? hat.hair : Math.floor(hat.hair / 2)) : null;
   const roles: string[] = new Array<string>(frame.w * frame.h).fill('');
@@ -253,14 +280,14 @@ export function covered(picks: Picks): { readonly hair: boolean; readonly ears: 
   return { hair: hat.hair === 'hide', ears: !hat.ears };
 }
 
-/** The whole person, nothing behind them. */
-export function figure(picks: Picks, size: Size): Picture {
-  return paint(picks, size);
+/** The whole person, nothing behind them. Only the big picture has poses. */
+export function figure(picks: Picks, size: Size, pose: Pose = 'stand'): Picture {
+  return paint(picks, size, size === 'big' ? pose : 'stand');
 }
 
 /** The icon: the head and shoulders, cut from the big picture. The same face whatever the person's height. */
 export function icon(picks: Picks): Picture {
-  const whole = paint(picks, 'big', 1);
+  const whole = paint(picks, 'big', 'stand', 1);
   const from = (FRAME.big.top[1] - 4) * whole.w;
   return { w: whole.w, h: ICON, cells: whole.cells.slice(from, from + ICON * whole.w) };
 }

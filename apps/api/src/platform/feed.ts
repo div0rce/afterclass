@@ -136,7 +136,8 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
 
   async function today(tenantId: string, userId: string | null, now: Date): Promise<rules.TodayCard> {
     const day = contracts.localDay(now, campusZone(tenantId));
-    const open = dailyOpen(tenantId);
+    // A day the prompt bank could not fill has no game: the card never says five are up when they are not.
+    const open = dailyOpen(tenantId) && (await repo.daily.hasGame(tenantId, day));
     if (userId === null) return { id: 'today', kind: 'today', daily: open ? 'open' : 'off', streak: 0, result: null };
     const [mine, streak] = await Promise.all([open ? game.resultOn(tenantId, userId, day) : null, repo.streaks.get(userId)]);
     return {

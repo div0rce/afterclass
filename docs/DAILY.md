@@ -12,7 +12,7 @@ Code:
 
 ## 1. A day
 
-1. The first request of a campus day picks the day's prompts: four approved fact prompts and one approved opinion prompt that have never run, oldest approval first, the opinion last. If the bank cannot fill a day, the day is closed and nothing is made up.
+1. The first request of a campus day picks the day's prompts: four approved fact prompts and one approved opinion prompt that have never run, oldest approval first, the opinion last. If the bank cannot fill a day, the day is closed and nothing is made up. The feed's first card and the arcade's band know it too: neither offers a game that is not there.
 2. `start` sends prompt 1 and starts its clock. The clock is the server's. The page shows a picture of it.
 3. An answer is taken until 10 seconds after the prompt was sent, plus 2 seconds for the network. A later answer counts as no answer. The 10 is a setting: `"seconds"` on the game's entry in `AFTERCLASS_GAMES_FILE` (`{ "daily": { "enabled": true, "seconds": 15 } }`), a whole number from 5 to 60, read when the API starts. Anything else is 10. The page takes the number from the API, so the two cannot disagree.
 4. The next prompt is sent only by answering the last one. If a prompt times out with no answer, the next is held until the player asks for it, so nobody loses a prompt while the tab is in the background.
@@ -116,6 +116,7 @@ Every prompt, day, game and count names its campus, and every read does too. A s
 The page follows [DESIGN.md](DESIGN.md). Each state is one stage in the room's green:
 
 - **Start.** The name, the crowd (everyone saying the same thing, and one who is not) and one Start key.
+- **No game today** (or not open on this campus). The same crowd asleep, the one who always has something to say asleep with them, "No game today. Back tomorrow." and a key to the arcade. Yesterday's answers and standings stay under it.
 - **Playing.** The game is the whole screen while it runs: the stage fills the space between the bar and the tab bar, and yesterday's answers and standings wait until the game is over. The clock is the stage: the seconds left as a giant number, the field draining from the top, the whole stage red for the last three tenths of the clock (three seconds of ten). A box per prompt shows where the player is. The prompt sits directly over the answer box, so both stay in view above a phone's keyboard. The answer box is the player's speech bubble: its tail points at the player, drawn among the waiting campus at the foot of the stage (`AskScene` in `daily-art.tsx`, cut at one scale so the player stands at the same place on every screen). An opinion prompt carries a stamp.
 - **Done.** The score as a giant number and a tile per prompt on a tray, over the crowd, on a counter that holds the day's line (the place so far once five have finished, else the players so far), the Share key and what the game paid. A tile's color is the answer's tier (`daily.tier`), the same steps as the shared squares. Under the stage, one row per prompt: the tile, the answer and, once the day settles, how many said it.
 

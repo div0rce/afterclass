@@ -226,6 +226,11 @@
   color: var(--ticket);
 }
 
+/* On a filled key the ticket is the key's ink: ticket yellow on a yellow key is no ticket at all. */
+.ac-btn:not(.ac-btn--quiet) .ac-tix .ac-sprite {
+  color: inherit;
+}
+
 .ac-bar-tix {
   display: inline-flex;
   align-items: center;
@@ -463,6 +468,17 @@
   text-wrap: balance;
 }
 
+/* The room's "?" key, in the corner a thumb and an eye both find; the words keep clear of it. */
+.ac-marquee-how {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.ac-marquee-text--how {
+  padding-right: 36px;
+}
+
 .ac-marquee-aside {
   display: flex;
   flex-wrap: wrap;
@@ -692,6 +708,46 @@ textarea.ac-input {
   height: 24px;
   margin: 0;
   accent-color: var(--room);
+}
+
+/* On or off, at once: a switch, not a box on a form. */
+.ac-check input[role='switch'] {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--deck-2);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 140ms, border-color 140ms;
+}
+
+.ac-check input[role='switch']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform 140ms ease-out, background-color 140ms;
+}
+
+.ac-check input[role='switch']:checked {
+  border-color: var(--room);
+  background: var(--room);
+}
+
+.ac-check input[role='switch']:checked::before {
+  background: var(--room-ink);
+  transform: translateX(20px);
+}
+
+.ac-check input[role='switch']:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .ac-check span {

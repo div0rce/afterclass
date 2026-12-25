@@ -7,6 +7,7 @@
 // the link; voting takes an account.
 import './bracket.css';
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { vote } from '@quad/core';
 import { api } from './api';
@@ -329,6 +330,11 @@ export function BracketRoom(): ReactElement {
             ) : null}
             {voting && player && current && !heldMatchup ? <p className="bk-line">Pick one.</p> : null}
             {voting && !player ? <SignInLink className="bk-key" /> : null}
+            {missing || !view || view.state === 'none' || view.state === 'soon' ? (
+              <Link className="bk-key" href="/arcade">
+                Open the arcade
+              </Link>
+            ) : null}
             {view?.state === 'done' ? (
               <button type="button" className="bk-key" onClick={() => void share()}>
                 Share

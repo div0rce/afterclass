@@ -5,24 +5,14 @@
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { HOW_TOS } from '../how-tos.mjs';
 import { LOOK, PEOPLE } from './seed.mjs';
 
-/** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
-async function tour({ page, settle, shoot }, cards) {
-  await page.locator('.st-tour .fd-card').first().waitFor({ timeout: 10000 });
-  const words = await page.locator('.fd-card .fd-word').allTextContents();
-  if (words.length !== cards) throw new Error(`the tour has ${words.length} cards and ${cards} were expected: ${words.join(' > ')}`);
-  for (const [n, word] of words.entries()) {
-    await page.locator('.fd').evaluate((el, at) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[at].offsetTop }), n);
-    // The scene starts when the card has arrived, a moment after the scroll.
-    await page.locator('.fd-card').nth(n).and(page.locator('[data-on]')).waitFor({ timeout: 5000 });
-    await settle(page);
-    await shoot(`tour, ${word.trim()}`);
-  }
-}
+/** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
+const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
 
-/** The step first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
-const step = (page, name) => page.locator('.st-head h1, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
+/** Whether first run is the one flow it is now; a commit from before that had a tour here, and is left alone. */
+const oneFlow = (page) => page.locator('.st-panel').waitFor({ timeout: 10000 }).then(() => true, () => false);
 
 // ---- Playable moments (docs/MOMENTS.md) --------------------------------------------------------------
 // Which card a player is dealt is a draw, so the reel is answered here with one of each: what is
@@ -45,8 +35,28 @@ const CAUGHT_UP = [
   { id: 'tried:look', kind: 'tried', game: 'daily', type: 'beat', owner: PAL, facts: { score: 980 }, play: {}, outcome: 'beat' },
 ];
 export const FLOWS = [
-  // A visitor's tour ends on the way in.
-  { path: '/start', as: 'out', walk: (at) => tour(at, 8) },
+  // A visitor: a pixel, the email and the code.
+  {
+    path: '/start',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      if (!(await oneFlow(page))) return;
+      await step(page, 'One pixel is yours.');
+      await settle(page);
+      await shoot('a pixel');
+      await page.getByRole('button', { name: 'Gold' }).click();
+      await step(page, 'Your seat is open.');
+      await settle(page);
+      await shoot('the email');
+      await page.getByLabel('University email').fill(`look${page.viewportSize().width}@rutgers.edu`);
+      await page.getByRole('button', { name: 'Email me a code' }).click();
+      await step(page, 'Check your email.');
+      await settle(page);
+      await shoot('the code');
+      await page.getByLabel('Six-digit code from the email').fill('123');
+      await shoot('the code, half typed');
+    },
+  },
   {
     path: '/feed',
     as: 'active',
@@ -89,25 +99,25 @@ export const FLOWS = [
       }
     },
   },
-  // A new account: the tour, setup, quitting halfway and coming back to the same step, and the seat at the end.
+  // A new account: setup, quitting halfway and coming back to the same step, and the seat at the end.
   {
     path: '/start',
     as: 'unnamed',
-    async walk(at) {
-      const { page, settle, shoot } = at;
-      await tour(at, 7);
-      await page.getByRole('button', { name: 'Pick your name' }).click();
-      await page.locator('.st-progress').waitFor({ timeout: 10000 });
+    async walk({ page, settle, shoot }) {
+      if (!(await oneFlow(page))) return;
+      await step(page, 'Pick your name');
       await settle(page);
       await shoot('name, empty');
       await page.locator('#st-handle').fill('W'.repeat(24));
-      await page.locator('#st-name-hint').filter({ hasText: /free|taken/ }).waitFor({ timeout: 8000 });
+      await page.locator('#st-name-hint').filter({ hasText: /yours|Taken/ }).waitFor({ timeout: 8000 });
+      await settle(page);
       await shoot('name, 24 characters');
       await page.locator('#st-handle').fill('lookactive');
-      await page.locator('#st-name-hint').filter({ hasText: 'taken' }).waitFor({ timeout: 8000 });
+      await page.locator('#st-name-hint').filter({ hasText: 'Taken' }).waitFor({ timeout: 8000 });
+      await settle(page);
       await shoot('name, taken');
       await page.locator('#st-handle').fill(`lookwalk${page.viewportSize().width}`);
-      await page.locator('#st-name-hint').filter({ hasText: 'is free' }).waitFor({ timeout: 8000 });
+      await page.locator('#st-name-hint').filter({ hasText: 'yours' }).waitFor({ timeout: 8000 });
       await page.getByRole('button', { name: 'Continue' }).click();
 
       await step(page, 'Pick your class');
@@ -122,23 +132,57 @@ export const FLOWS = [
       await page.locator('.st-year').last().click();
       await page.locator('.st-age-key').last().click();
       await shoot('Pick your class, answered');
-      await page.locator('.st-class-go').click();
+      await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
 
-      await step(page, /Make it you|Pick a look/); // "Pick a look" in a commit from before there were characters
+      await step(page, 'Make it you');
       await settle(page);
       await shoot('Make it you');
-      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      await page.locator('.ch-maker').getByRole('button', { name: 'Skip' }).click();
 
       // This stack sends no texts, so there is no phone step (the platform suite walks it).
-      await step(page, 'Bring friends?');
+      await step(page, 'Say what nobody else says.');
       await settle(page);
-      await shoot('Bring friends?');
+      await shoot('the daily, tried');
+      await page.getByRole('button', { name: 'Pepperoni' }).click();
+      await shoot('the daily, the answer everybody gave');
+      await page.getByRole('button', { name: 'Pineapple' }).click();
+      await shoot('the daily, an answer of your own');
+
+      await step(page, 'This room is yours.');
+      await settle(page);
+      await shoot('the room, empty');
+      await page.getByRole('button', { name: 'Desk' }).click();
+      await page.getByRole('button', { name: 'Fern' }).click();
+      await shoot('the room, two pieces in');
       await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
-      await page.locator('.st-tour-end').waitFor({ timeout: 10000 });
+
+      await step(page, "You're in");
       await settle(page);
       await shoot('the last screen');
     },
   },
+  // Each how-to: the picture cards behind the "?" key of its page.
+  ...HOW_TOS.map(({ title, page: path }) => ({
+    path,
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const key = page.getByRole('button', { name: title });
+      if ((await key.count()) === 0) return; // a commit from before there was a how-to
+      await key.click({ timeout: 8000 });
+      const cards = page.locator('dialog.ht[open] .fd-card');
+      await cards.first().waitFor({ timeout: 8000 });
+      for (let i = 0; i < (await cards.count()); i += 1) {
+        if (i > 0) await cards.nth(i - 1).locator('.fd-key').click();
+        await page.waitForTimeout(600);
+        await settle(page);
+        const word = await cards.nth(i).locator('.fd-word').textContent();
+        // One card to a screen: the one named has to fill the row it is in.
+        const off = await cards.nth(i).evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left));
+        if (Math.abs(off) > 2) throw new Error(`the card "${word}" is not the one on the screen (${off}px off)`);
+        await shoot(`${title[0].toLowerCase()}${title.slice(1)}, ${word}`);
+      }
+    },
+  })),
   {
     // The Style tray on your own profile, and each cut of the card tried on (docs/PROFILES.md §5b).
     path: `/u/${PEOPLE.active}`,

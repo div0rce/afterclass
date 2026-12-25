@@ -40,8 +40,7 @@ campus-day state (§6) instead of reading `game_days`. Both are written by the s
 
 The You card carries no sentences: the count, the freezes as blocks of ice stacked beside it, and
 today's dailies. The spending rule is taught once in the streak tutorial, which opens by itself the
-first time and again from the card's "?" key (it arrives with the tutorials; until then the shop is
-where the rule is read), and it is printed in the shop beside the price, which the ice on the card opens. A freeze the next play will spend blinks on the card (and is filled, still, under
+first time there is a streak to keep and again from the card's "?" key (`FRONTEND.md` §9b-2), and it is printed in the shop beside the price, which the ice on the card opens. A freeze the next play will spend blinks on the card (and is filled, still, under
 reduced motion), and its label says how many will be used, so a freeze never goes unannounced. When freezes are spent or earned the player gets a notification saying how many and
 what is left (`streak.freeze`, `streak.earned`). A freeze protects a streak count and nothing else: it
 changes no rule of play, score or reward.
@@ -85,7 +84,10 @@ says "Welcome back" with the amount before the play that earns it, and only when
   deadlock, and plays reported at once cannot both extend the streak or both pay a task.
 - **Reads:** `GET /api/v1/streak` answers the view for the caller's own account: the count as it stands
   (0 once broken), freezes, whether today is played, the freezes a play today would spend, whether a
-  comeback is due, today's dailies, the end of the day, and the rules.
+  comeback is due, today's dailies, the end of the day, and the rules. Every number a rule names is
+  also sent bare (`maxFreezes`, `freezePrice`, `freezeEvery`, `comebackTickets`, `comebackAfterDays`,
+  `comebackCooldownDays`), so a picture can be drawn from the same table the sentences are written from:
+  the streak how-to is (`FRONTEND.md` §9b-2).
 - **A play reported twice:** its points count twice toward the day's progress, as they do in
   `game_days`. No ticket is paid twice: every payment is keyed.
 
@@ -104,6 +106,9 @@ The streak row is account data, private to its player: never on a profile or a b
   notification, freeze purchases racing on one key and on three keys, a refused purchase charging
   nothing, a daily paid once under concurrent plays and a twice-reported play, expiry at campus
   midnight, and the comeback bonus paid once.
+- `apps/web/src/platform/howto.test.tsx`: the how-to is five cards, one for each rule; every number on
+  them is the server's and changes with it; it says a freeze is spent by itself; it opens unasked once,
+  only when there is a streak to keep or a freeze to spend, and never where the browser cannot remember.
 - `apps/web/src/platform/streak.test.tsx`: the card, strip and freeze counter show the server's numbers
   and the deadline; the card prints no rule or explanation, marks a freeze about to be spent, and draws
   the dailies as one bar cut where each pays.

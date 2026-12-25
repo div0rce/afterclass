@@ -92,6 +92,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The "?" key (howto.css) stands at the end of the best's line: a full 44px to the thumb, laid over
+   the space around it, so the card is no taller for it. */
+.sk-head > button {
+  grid-area: best;
+  justify-self: end;
+  margin: -12px -8px -12px 0;
+  color: var(--dim);
+}
+
 /* The ice: every place a freeze can sit. Held is solid, empty is a dashed hole, and one the next
    play will spend blinks, because it goes without asking. */
 .sk-ice {
@@ -301,6 +310,13 @@
   display: grid;
   gap: 6px;
   min-width: 0;
+}
+
+.sk-offer-text h3 {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-block: -8px;
 }
 
 .sk-offer-buy {

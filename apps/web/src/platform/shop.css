@@ -365,10 +365,6 @@ button.wr-tile[aria-pressed='true'] {
   gap: 10px;
 }
 
-.sh-step .ac-btn .ac-tix .ac-sprite {
-  color: inherit;
-}
-
 .sh-done {
   display: flex;
   align-items: center;
