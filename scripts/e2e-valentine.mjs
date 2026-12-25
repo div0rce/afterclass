@@ -140,7 +140,7 @@ export async function walkValentine(t) {
     // Someone else signs in from another tab of the same browser: what Ana typed is not theirs to see or send.
     const hers = await ana.context.cookies();
     await signInQuietly(ana.context, `vde${run}`);
-    await ana.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await ana.page.evaluate(() => globalThis.dispatchEvent(new Event('focus')));
     await says(ana.page, 'Day 3.');
     await key(ana.page, 'Get matched').click();
     check('valentine: a form one player left half done is not up for the next to sign in', (await ana.page.locator('.vl-stage [aria-pressed="true"], .vl-stage [aria-checked="true"], .vl-stage input:checked').count()) === 0 && (await key(ana.page, 'Next').isDisabled()) && (await ana.page.locator('.vl-heart').count()) === 0);
