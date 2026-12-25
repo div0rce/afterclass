@@ -1609,6 +1609,30 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "money-ledger",
+      "kind": "feature",
+      "decision": "build",
+      "because": "Money arrives four ways and each record keeps only its latest state, so there was no list of payments over time and no way to say what an offer earned. One event per payment, posted from the records by the timed pass (one statement every five minutes, idempotent), tied to the offer its payer was shown in the 24 hours before. It is what a choice will be scored against in dollars.",
+      "evidence": [
+        {
+          "file": "docs/adr/0033-the-money-ledger.md",
+          "has": "Events are posted from the records"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-money.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/money-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeMoneyRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

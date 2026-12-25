@@ -135,3 +135,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0030-the-public-feed.md](adr/0030-the-public-feed.md): ADR-0030: The Campus Feed Is Public, and `NG-SOCIAL-GRAPH` Is Removed
 - [0031-the-weekly-schedule.md](adr/0031-the-weekly-schedule.md): ADR-0031: A Weekly Runs Monday to Friday, and a Game Can Come Back
 - [0032-sittings.md](adr/0032-sittings.md): ADR-0032: Sittings: What a Signed-in Visit Reached, Did and Ended On
+- [0033-the-money-ledger.md](adr/0033-the-money-ledger.md): ADR-0033: The Money Ledger: One Event per Payment, Tied to the Offer It Followed
