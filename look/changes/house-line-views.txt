@@ -1,0 +1,2 @@
+# Nothing a person sees changed: the count of views beside each house line goes up while other players browse, so the look check now covers it (data-look="live").
+/admin/sponsors

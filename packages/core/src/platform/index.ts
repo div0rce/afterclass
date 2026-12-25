@@ -14,7 +14,8 @@ import type { SentinelView } from './sentinel.js';
 export interface PlayerCard {
   readonly handle: string;
   readonly displayName?: string;
-  readonly avatar?: ItemArt;
+  /** Their character: a look string (docs/CHARACTER.md §2). Every player has one, made or given. */
+  readonly look: string;
   readonly frame?: ItemArt;
   readonly title?: string;
   readonly guildTag?: string;
@@ -52,7 +53,14 @@ export type AccountResponse =
       readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: string };
       /** Graduation year, age answer and Instagram handle: the player's own, sent to nobody else. */
       readonly details: AccountDetails;
+      /** False until they make their own character; until then `card.look` is a starting one. */
+      readonly characterMade: boolean;
     };
+
+/** PUT /api/v1/account/character: save the character a player made. Answers with the same. */
+export interface SaveCharacter {
+  readonly look: string;
+}
 
 export interface UpdateAccountCommand {
   /** One of `graduationYears(now)`. */
@@ -794,8 +802,6 @@ export interface InvitesResponse {
 export interface OnboardingResponse {
   /** Tickets for finishing first run (paid once). */
   readonly reward: number;
-  /** Free avatars a new player may start with. Empty when the catalog has none. */
-  readonly starters: ReadonlyArray<{ readonly id: string; readonly name: string; readonly art: ItemArt }>;
   /** The graduation years on offer, soonest first. */
   readonly years: readonly number[];
 }

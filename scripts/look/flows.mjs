@@ -12,12 +12,36 @@
 import { PEOPLE } from './seed.mjs';
 import { VALENTINE } from './valentine.mjs';
 
+/** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
+async function tour({ page, settle, shoot }, cards) {
+  await page.locator('.st-tour .fd-card').first().waitFor({ timeout: 10000 });
+  const words = await page.locator('.fd-card .fd-word').allTextContents();
+  if (words.length !== cards) throw new Error(`the tour has ${words.length} cards and ${cards} were expected: ${words.join(' > ')}`);
+  for (const [n, word] of words.entries()) {
+    await page.locator('.fd').evaluate((el, at) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[at].offsetTop }), n);
+    // The scene starts when the card has arrived, a moment after the scroll.
+    await page.locator('.fd-card').nth(n).and(page.locator('[data-on]')).waitFor({ timeout: 5000 });
+    await settle(page);
+    await shoot(`tour, ${word.trim()}`);
+  }
+}
+
+/** The step first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
+const step = (page, name) => page.locator('.st-head h1, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
+
 export const FLOWS = [
+  // A visitor's tour ends on the way in.
+  { path: '/start', as: 'out', walk: (at) => tour(at, 8) },
+  // A new account: the tour, setup, quitting halfway and coming back to the same step, and the seat at the end.
   {
     path: '/start',
     as: 'unnamed',
-    async walk({ page, settle, shoot }) {
+    async walk(at) {
+      const { page, settle, shoot } = at;
+      await tour(at, 7);
+      await page.getByRole('button', { name: 'Pick your name' }).click();
       await page.locator('.st-progress').waitFor({ timeout: 10000 });
+      await settle(page);
       await shoot('name, empty');
       await page.locator('#st-handle').fill('W'.repeat(24));
       await page.locator('#st-name-hint').filter({ hasText: /free|taken/ }).waitFor({ timeout: 8000 });
@@ -25,31 +49,37 @@ export const FLOWS = [
       await page.locator('#st-handle').fill('lookactive');
       await page.locator('#st-name-hint').filter({ hasText: 'taken' }).waitFor({ timeout: 8000 });
       await shoot('name, taken');
-      const own = `lookwalk${page.viewportSize().width}`;
-      await page.locator('#st-handle').fill(own);
+      await page.locator('#st-handle').fill(`lookwalk${page.viewportSize().width}`);
       await page.locator('#st-name-hint').filter({ hasText: 'is free' }).waitFor({ timeout: 8000 });
       await page.getByRole('button', { name: 'Continue' }).click();
-      const seen = ['Pick your name'];
-      for (let i = 0; i < 8; i += 1) {
-        const heading = await page
-          .locator('.st-head h1')
-          .filter({ hasNotText: new RegExp(`^(${seen.join('|').replace(/[?.*+()[\]]/g, '\\$&')})$`) })
-          .first()
-          .textContent({ timeout: 8000 })
-          .catch(() => null);
-        if (!heading) break;
-        seen.push(heading.trim());
-        await settle(page);
-        await shoot(heading.trim());
-        // The phone step needs a texted code and the last step leaves first run; the platform suite walks both.
-        if (heading.trim() === 'Verify your phone' || heading.trim() === 'Bring friends?') break;
-        if (heading.trim() === 'Pick your class') {
-          await page.locator('.st-year').last().click();
-          await page.locator('.st-age-key').last().click();
-          await shoot(`${heading.trim()}, answered`);
-        }
-        await page.locator('.st-step').getByRole('button', { name: /Skip|Got it|Continue/ }).first().click();
-      }
+
+      await step(page, 'Pick your class');
+      await settle(page);
+      await shoot('Pick your class');
+      // Quitting here and opening another page has to lead back here, not to the start and not past it.
+      await page.goto(new URL('/arcade', page.url()).href);
+      await step(page, 'Pick your class');
+      await settle(page);
+      await shoot('Pick your class, after quitting and coming back');
+      await page.locator('.st-later').click();
+      await page.locator('.st-year').last().click();
+      await page.locator('.st-age-key').last().click();
+      await shoot('Pick your class, answered');
+      await page.locator('.st-class-go').click();
+
+      await step(page, /Make it you|Pick a look/); // "Pick a look" in a commit from before there were characters
+      await settle(page);
+      await shoot('Make it you');
+      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
+
+      // This stack sends no texts, so there is no phone step (the platform suite walks it).
+      await step(page, 'Bring friends?');
+      await settle(page);
+      await shoot('Bring friends?');
+      await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
+      await page.locator('.st-tour-end').waitFor({ timeout: 10000 });
+      await settle(page);
+      await shoot('the last screen');
     },
   },
   {
@@ -67,6 +97,47 @@ export const FLOWS = [
         await settle(page);
         await shoot(cut);
       }
+    },
+  },
+  {
+    // The character maker, tab by tab (docs/CHARACTER.md §4).
+    path: '/character',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const tabs = page.locator('.ch-tab');
+      if (!(await tabs.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a maker
+      for (const tab of await tabs.all()) {
+        await tab.click();
+        await settle(page);
+        await shoot(`maker, ${((await tab.textContent()) ?? '').trim().toLowerCase()}`);
+      }
+      await page.getByRole('tab', { name: 'Headwear' }).click();
+      await page.locator('.ch-option', { hasText: /^Hijab$/ }).click();
+      await page.getByRole('tab', { name: 'Hair' }).click();
+      await settle(page);
+      await shoot('maker, hair under a hijab');
+    },
+  },
+  // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
+  {
+    path: '/room',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const dock = (name) => page.locator('.rm-dock-key', { hasText: name });
+      await page.locator('.rm-view').waitFor({ timeout: 10000 });
+      for (const sheet of ['Pieces', 'Paint', 'Door', 'Grow']) {
+        await dock(sheet).click();
+        await settle(page);
+        await shoot(sheet);
+        await page.getByRole('button', { name: 'Close' }).click();
+      }
+      await page.getByRole('button', { name: 'Desk Chair', exact: true }).click();
+      await settle(page);
+      await shoot('a piece picked');
+      await page.getByRole('button', { name: 'Desk Chair', exact: true }).click();
+      await page.getByRole('button', { name: 'See under the loft' }).click();
+      await settle(page);
+      await shoot('under the loft');
     },
   },
   ...VALENTINE,

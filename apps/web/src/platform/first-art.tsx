@@ -8,7 +8,7 @@
 // start.css holds the motion and leaves it out for anyone who asked for less.
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import type { platform } from '@quad/core';
-import { Board, bubble, colorOf, crowd, dorm, eyes, H, INK, PAPER, patch, STAMP_MARK, throwMark, tiles, type Mood } from './feed-art';
+import { Board, bubble, crowd, dorm, eyes, H, INK, PAPER, player, STAMP_MARK, throwMark, tiles, type Mood } from './feed-art';
 
 const PINK = '#ff4d8f';
 const YELLOW = '#ffd635';
@@ -302,20 +302,17 @@ function ticket(x: number, y: number, tilt: number): ReactElement {
 }
 
 /**
- * The end of first run: the new player, in their own color with their own mark on their chest, in
+ * The end of first run: the new player, as the character they have just made, in
  * the seat that was open, and the tickets first run pays coming down. `paid` is false when nothing
  * was paid, so no ticket is drawn that was not given.
  */
-export function SeatedScene({ who, paid }: { readonly who: Pick<platform.PlayerCard, 'handle' | 'avatar'>; readonly paid: boolean }): ReactElement {
-  const fill = colorOf(who);
-  // The two beside them never wear the player's own color.
-  const [left = PINK, right = CYAN] = [PINK, CYAN, '#a98bff', '#7cf29a'].filter((c) => c.toLowerCase() !== fill.toLowerCase());
+export function SeatedScene({ who, paid }: { readonly who: Pick<platform.PlayerCard, 'handle' | 'look'>; readonly paid: boolean }): ReactElement {
   return (
     <Board>
       {crowd(228, 28)}
-      {figure(left, 78, 334, 52, 'glad', 1)}
-      {figure(right, 322, 334, 52, 'glad', -1)}
-      {enter('rise', 1, figure(fill, 200, 304, 66, 'glad', 0, 'fd-a-bob', patch(who, 0, 66 * 0.95, 66 * 1.05)))}
+      {figure(PINK, 78, 334, 52, 'glad', 1)}
+      {figure(CYAN, 322, 334, 52, 'glad', -1)}
+      {enter('rise', 1, player(who, 200, 304, 66, 'glad', 'fd-a-bob'))}
       {paid
         ? [
             [112, 150, -14],

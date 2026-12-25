@@ -6,7 +6,7 @@
 // username and nothing else: it is never tied to a real building, and there is no list of who is where.
 // The building a room is drawn in is made up, and is the viewer's own: their friends, a floor each.
 import type { FastifyPluginAsync } from 'fastify';
-import { platform as contracts, room as rules, type art } from '@quad/core';
+import { art, platform as contracts, room as rules } from '@quad/core';
 import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding } from '@quad/db';
 import { ROOM_CATALOG, STARTER } from './catalog-room.js';
 import type { Platform } from './platform.js';
@@ -21,7 +21,25 @@ const STAMPS_SHOWN = 120;
 /** A room set up within this many days of joining counts toward the hit bar (LAUNCH: "in their first week"). */
 const SETUP_DAYS = 7;
 const VISITORS_SHOWN = 50;
+/** The pieces standing, as the page gets them: where each is, which way it faces, and the tiles it takes facing that way. */
+const asStanding = (rows: readonly RoomStanding[]): rules.Standing[] =>
+  rows.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, turn: r.turn, ...rules.footprint(r.art as art.ItemArt, r.turn) }));
+
+/**
+ * A piece as it goes to whoever cannot turn it (a visitor, a kept picture): the one side it shows.
+ * A bed drawn from four sides is four drawings; only its owner's own room needs the other three.
+ */
+const still = (h: RoomHolding, turn: rules.Turn): rules.RoomItem => ({
+  id: h.id,
+  kind: h.kind as art.ItemKind,
+  name: h.name,
+  rarity: h.rarity,
+  art: art.oneSide(h.art as art.ItemArt, turn),
+  ...rules.footprint(h.art as art.ItemArt),
+});
+
 /** How an inventory row came to its owner, in the room's words. */
+
 export function howOf(source: string, refId: string | null): rules.How {
   if (refId === 'room:starter') return 'starter';
   if (refId?.startsWith('drop:')) return 'drop';
@@ -55,8 +73,9 @@ function keeper(platform: Platform) {
       layout: layoutOf(loans),
       floor: pattern(room.floorItemId, 'floor'),
       wallpaper: pattern(room.wallpaperItemId, 'wallpaper'),
-      standing: standing.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) })),
-      items: standing.map((h) => ({ id: h.id, kind: h.kind as art.ItemKind, name: h.name, rarity: h.rarity, art: h.art as art.ItemArt, ...rules.footprint(h.art as art.ItemArt) })),
+      standing: asStanding(standing),
+      // A picture is not decorated: each piece is kept as the one side it shows.
+      items: standing.map((h) => still(h, h.turn)),
     };
     return {
       picture: kept,
@@ -135,9 +154,10 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   }
 
   /** The pieces as the page gets them. Only the owner is told when and how each was got (ROOM §3): a drop's day and place say where they were. */
-  async function items(tenantId: string, held: readonly RoomHolding[], withHistory: boolean): Promise<rules.RoomItem[]> {
+  async function items(tenantId: string, held: readonly RoomHolding[], withHistory: boolean, facing: ReadonlyMap<string, rules.Turn> = new Map()): Promise<rules.RoomItem[]> {
     if (!withHistory) {
-      return held.map((h) => ({ id: h.id, kind: h.kind as art.ItemKind, name: h.name, rarity: h.rarity, art: h.art as art.ItemArt, ...rules.footprint(h.art as art.ItemArt) }));
+      // A visitor turns nothing: each piece comes as the one side it shows.
+      return held.map((h) => still(h, facing.get(h.id) ?? 0));
     }
     const zone = campusZone(tenantId);
     const dropIds = held.flatMap((h) => (h.refId?.startsWith('drop:') ? [h.refId.slice(5)] : []));
@@ -152,9 +172,6 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       };
     });
   }
-
-  const asStanding = (rows: readonly RoomStanding[]): rules.Standing[] =>
-    rows.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) }));
 
   /** The room as `viewer` sees it. The owner also gets their side of it. */
   async function view(room: RoomRow, viewer: { userId: string; tenantId: string }, party?: NonNullable<rules.RoomView['own']>['party'], lookOnly = false): Promise<rules.RoomView | null> {
@@ -218,7 +235,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       floor: pattern(room.floorItemId, 'floor'),
       wallpaper: pattern(room.wallpaperItemId, 'wallpaper'),
       standing: asStanding(standing),
-      items: await items(room.tenantId, held, mine),
+      items: await items(room.tenantId, held, mine, new Map(standing.map((s) => [s.id, s.turn]))),
       stamps: shownStamps,
       // A staff look into a room they were not let into carries no `myStamp`: they cannot stamp, so they are not asked to.
       ...(mine || lookOnly ? {} : { myStamp: rules.isStamp(myStamp) ? myStamp : null }),
@@ -347,12 +364,13 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const room = await mine(account);
       if (!room) return fail(reply, request, 404, 'NOT_FOUND', noRoom);
       const input = body(request);
-      const { surface, x, y } = input;
+      const { surface, x, y, turn } = input;
       const auto = input['auto'] === true;
-      if (!auto && (typeof surface !== 'string' || !(rules.SURFACES as readonly string[]).includes(surface) || !Number.isInteger(x) || !Number.isInteger(y))) {
-        return fail(reply, request, 422, 'VALIDATION_ERROR', `A spot is a surface (${rules.SURFACES.join(', ')}) and whole numbers x and y.`);
+      const there = typeof surface === 'string' && (rules.SURFACES as readonly string[]).includes(surface) ? (surface as rules.Surface) : null;
+      if (!auto && (!there || typeof x !== 'number' || typeof y !== 'number' || !rules.onGrid(there, x) || !rules.onGrid(there, y) || (turn !== undefined && !rules.isTurn(turn)))) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', `A spot is a surface (${rules.SURFACES.join(', ')}), x and y in tiles (quarters of one on the floor and the loft) and, for furniture, a turn from 0 to 3.`);
       }
-      const spot = auto ? 'auto' : { surface: surface as rules.Surface, x: x as number, y: y as number };
+      const spot = auto || !there ? 'auto' : { surface: there, x: x as number, y: y as number, ...(rules.isTurn(turn) ? { turn } : {}) };
       const done = await repo.rooms.place({ roomId: room.id, userId: account.userId, itemId: param(request, 'itemId'), spot });
       switch (done.kind) {
         case 'ok':
@@ -455,7 +473,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
         sky: { season: rules.skyAt(contracts.dayStarts(row.day, campusZone(account.tenantId)), campusZone(account.tenantId)).season, light: 'dusk' },
         floor: kept.floor,
         wallpaper: kept.wallpaper,
-        standing: kept.standing.filter((p) => live.has(p.itemId)),
+        // A room kept before pieces could turn says nothing of which way they faced: as they were sold.
+        standing: kept.standing.filter((p) => live.has(p.itemId)).map((p) => ({ ...p, turn: rules.isTurn(p.turn) ? p.turn : 0 })),
         items: kept.items.filter((i) => live.has(i.id)),
         // Someone who has left, or a block made since, is off the wall.
         stamps: wall.flatMap((s) => {

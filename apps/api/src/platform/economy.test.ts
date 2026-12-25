@@ -9,11 +9,11 @@ import { DEFAULT_REWARDS, mergeRewards } from './rewards.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-12-02T12:00:00.000Z');
-const plain = { kind: 'avatar', featured: false, createdAt: new Date(NOW.getTime() - 30 * DAY), maxSupply: null, availableUntil: null, source: 'catalog', gameId: null };
+const plain = { kind: 'banner', featured: false, createdAt: new Date(NOW.getTime() - 30 * DAY), maxSupply: null, availableUntil: null, source: 'catalog', gameId: null };
 
 describe('shelvesOf', () => {
   it('puts each kind on its own shelf', () => {
-    for (const kind of ['avatar', 'frame', 'banner', 'title']) expect(shelvesOf({ ...plain, kind }, NOW)).toEqual(['profile']);
+    for (const kind of ['frame', 'banner', 'title']) expect(shelvesOf({ ...plain, kind }, NOW)).toEqual(['profile']);
     expect(shelvesOf({ ...plain, kind: 'emblem' }, NOW)).toEqual(['guild']);
     expect(shelvesOf({ ...plain, kind: 'collectible' }, NOW)).toEqual(['collectibles']);
     expect(shelvesOf({ ...plain, kind: 'reticle', gameId: 'quad' }, NOW)).toEqual(['game']);

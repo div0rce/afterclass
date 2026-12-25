@@ -230,6 +230,7 @@ export function erasure(db: Db) {
           instagramHandle: null,
           profileColor: null,
           profileCard: null,
+          look: null,
           plusCheckoutIds: [],
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },

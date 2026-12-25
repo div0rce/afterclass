@@ -21,9 +21,9 @@ import { grantFor } from './store.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long an item counts as new on the shelves. */
 const NEW_FOR_MS = 14 * DAY_MS;
-const PROFILE_KINDS: readonly string[] = ['avatar', 'frame', 'banner', 'title'];
-/** Every slot something can be worn in: the four on a player card, and one per game cosmetic. */
-const SLOTS = new Set(Object.values(art.SLOT_FOR_KIND).filter((slot): slot is string => slot !== null));
+const PROFILE_KINDS: readonly string[] = ['frame', 'banner', 'title'];
+/** Every slot something can be worn in: the three on a player card, and one per game cosmetic. */
+const SLOTS = new Set(art.ITEM_KINDS.filter((kind) => !art.isShelved(kind)).map((kind) => art.SLOT_FOR_KIND[kind]).filter((slot): slot is string => slot !== null));
 /** The most one staff adjustment may move. A larger correction takes several, each with its reason. */
 const MAX_ADJUSTMENT = 100_000;
 
@@ -82,7 +82,7 @@ function toShopItem(row: ShopItemRow, now: Date, signedIn: boolean, how: string 
     ...(row.description ? { description: row.description } : {}),
     rarity: row.rarity,
     price: row.price,
-    art: row.art as art.ItemArt,
+    art: art.oneSide(row.art as art.ItemArt),
     ...(row.gameId ? { gameId: row.gameId } : {}),
     ...(row.source === 'community' && row.creatorHandle ? { creator: row.creatorHandle } : {}),
     ...(signedIn ? { owned: row.owned } : {}),
@@ -137,8 +137,8 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
     const items = Object.fromEntries(art.ITEM_KINDS.map((kind) => [kind, [] as contracts.LockerItem[]])) as Record<art.ItemKind, contracts.LockerItem[]>;
     const equipped: Record<string, string> = {};
     for (const row of rows) {
-      // An item taken down by moderation is out of sight everywhere, its owner's locker included.
-      if (row.status === 'removed' || !art.ITEM_KINDS.includes(row.kind as art.ItemKind)) continue;
+      // An item taken down by moderation is out of sight everywhere, its owner's locker included. So is a kind that is put away.
+      if (row.status === 'removed' || !art.ITEM_KINDS.includes(row.kind as art.ItemKind) || art.isShelved(row.kind)) continue;
       const kind = row.kind as art.ItemKind;
       items[kind].push({
         id: row.id,
@@ -146,7 +146,7 @@ export function makeEconomyRoutes(platform: Platform): FastifyPluginAsync {
         name: row.name,
         ...(row.description ? { description: row.description } : {}),
         rarity: row.rarity,
-        art: row.art as art.ItemArt,
+        art: art.oneSide(row.art as art.ItemArt),
         ...(row.gameId ? { gameId: row.gameId } : {}),
         source: row.acquiredBy,
         at: row.acquiredAt.toISOString(),

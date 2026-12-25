@@ -2,7 +2,7 @@
 // After every scenario the books are audited: each wallet equals the sum of its ledger, line by
 // line, and no response carried an email address.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { art } from '@quad/core';
+import { art, character } from '@quad/core';
 import type { platform } from '@quad/core';
 import type { CatalogItem } from '@quad/db';
 import { CATALOG, DROPS } from '../platform/catalog.js';
@@ -45,11 +45,14 @@ function noonTomorrow(): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12);
 }
 
+/** A card with nothing on it: the handle and the character the player was given. */
+const bare = (who: Player, handle: string) => ({ handle, look: character.starter(who.userId) });
+
 /** What the test shop sells. The real catalog is code and changes; these scenarios need fixed prices. */
 function shelf(): CatalogItem[] {
   return [
-    { id: 'hat', kind: 'avatar', name: 'Hat', rarity: 'common', price: 100, art: PIXELS },
-    { id: 'cap', kind: 'avatar', name: 'Cap', rarity: 'common', price: 90, art: { ...PIXELS, palette: ['#51e9f4'] } },
+    { id: 'hat', kind: 'banner', name: 'Hat', rarity: 'common', price: 100, art: PIXELS },
+    { id: 'cap', kind: 'banner', name: 'Cap', rarity: 'common', price: 90, art: { ...PIXELS, palette: ['#51e9f4'] } },
     { id: 'ring', kind: 'frame', name: 'Ring', rarity: 'rare', price: 150, featured: true, art: GLOW },
     { id: 'sky', kind: 'banner', name: 'Sky', rarity: 'common', price: 120, art: WAVES },
     { id: 'owl', kind: 'title', name: 'Night owl', rarity: 'common', price: 80, art: { type: 'title', text: 'Night owl' } },
@@ -131,7 +134,7 @@ const wear = (player: Player | null, slot: string, itemId?: unknown) =>
 const takeOff = (player: Player | null, slot: string) => req<platform.LockerResponse>(player, 'DELETE', `/api/v1/locker/equipped/${slot}`);
 const account = (player: Player, host?: string) => req<Signed>(player, 'GET', '/api/v1/account', undefined, host ? { host } : {});
 const communityItem = (id: string, tenantId: string, creatorUserId: string, status = 'active') =>
-  prisma.item.create({ data: { id, kind: 'avatar', name: `Made by hand (${id})`, price: 200, source: 'community', status, tenantId, creatorUserId, art: PIXELS } });
+  prisma.item.create({ data: { id, kind: 'banner', name: `Made by hand (${id})`, price: 200, source: 'community', status, tenantId, creatorUserId, art: PIXELS } });
 
 describe('earning by playing', () => {
   it('pays for a placement once, with a bonus for the first of the day', async () => {
@@ -232,7 +235,7 @@ describe('buying', () => {
     expect((await buy(ana, 'hat', null)).status).toBe(422);
     expect((await buy(null, 'hat')).status).toBe(401);
     expect(await balance(ana)).toBe(500);
-    expect((await locker(ana)).items.avatar).toEqual([]);
+    expect((await locker(ana)).items.banner).toEqual([]);
   });
 
   it('charges the price on the shelf and hands over the item', async () => {
@@ -240,7 +243,7 @@ describe('buying', () => {
     const bought = await buy(ana, 'hat');
     expect(bought.status).toBe(201);
     expect(bought.body).toEqual({ itemId: 'hat', price: 100, balance: 400 });
-    expect((await locker(ana)).items.avatar).toMatchObject([{ id: 'hat', kind: 'avatar', name: 'Hat', source: 'purchase' }]);
+    expect((await locker(ana)).items.banner).toMatchObject([{ id: 'hat', kind: 'banner', name: 'Hat', source: 'purchase' }]);
     expect((await history(ana)).body.data[0]).toMatchObject({ kind: 'shop.purchase', amount: -100, balance: 400, memo: 'Hat' });
   });
 
@@ -264,7 +267,7 @@ describe('buying', () => {
     const later = await buy(ana, 'hat', 'c');
     expect([later.status, reason(later)]).toEqual([409, 'owned']);
     expect(await balance(ana)).toBe(400);
-    expect((await locker(ana)).items.avatar).toHaveLength(1);
+    expect((await locker(ana)).items.banner).toHaveLength(1);
   });
 
   it('lets 20 purchases at once succeed only as far as the balance goes', async () => {
@@ -320,7 +323,7 @@ describe('buying', () => {
     expect(short.status).toBe(409);
     expect(short.body.error).toMatchObject({ code: 'CONFLICT', details: { reason: 'insufficient', balance: 30, price: 100 } });
     expect(await balance(ana)).toBe(30);
-    expect((await locker(ana)).items.avatar).toEqual([]);
+    expect((await locker(ana)).items.banner).toEqual([]);
   });
 
   it("refuses what is not for sale: earned-only, closed, taken down, retired, unpublished, another university's, unknown", async () => {
@@ -428,11 +431,11 @@ describe('the locker', () => {
     const mine = await locker(ana);
     expect(Object.keys(mine.items).sort()).toEqual([...art.ITEM_KINDS].sort());
     expect(mine.items.title.map((i) => i.id)).toEqual(['gift', 'owl']);
-    expect(mine.items.avatar).toMatchObject([{ id: 'hat', name: 'Hat', rarity: 'common', art: PIXELS, source: 'purchase', slot: 'avatar' }]);
+    expect(mine.items.banner).toMatchObject([{ id: 'hat', name: 'Hat', rarity: 'common', art: PIXELS, source: 'purchase', slot: 'banner' }]);
     expect(mine.items.frame).toMatchObject([{ id: 'frm_ringleader', source: 'reward' }]);
-    expect(Number.isNaN(Date.parse(mine.items.avatar[0]?.at ?? ''))).toBe(false);
+    expect(Number.isNaN(Date.parse(mine.items.banner[0]?.at ?? ''))).toBe(false);
     expect(mine.equipped).toEqual({});
-    expect(mine.card).toEqual({ handle: 'ana' });
+    expect(mine.card).toEqual(bare(ana, 'ana'));
     expect((await req(null, 'GET', '/api/v1/locker')).status).toBe(401);
     expect(Object.values((await locker(ben)).items).flat()).toEqual([]);
   });
@@ -442,31 +445,32 @@ describe('the locker', () => {
     await give(ben, 1000);
     for (const id of ['hat', 'ring', 'bolt']) await buy(ana, id);
     await buy(ben, 'owl');
-    expect((await wear(null, 'avatar', 'hat')).status).toBe(401);
+    expect((await wear(null, 'banner', 'hat')).status).toBe(401);
     expect((await wear(ana, 'title', 'owl')).status).toBe(404); // it is ben's
-    expect((await wear(ana, 'avatar', 'no-such-item')).status).toBe(404);
-    expect((await wear(ana, 'avatar', 'ring')).status).toBe(422); // a frame is not an avatar
+    expect((await wear(ana, 'banner', 'no-such-item')).status).toBe(404);
+    expect((await wear(ana, 'banner', 'ring')).status).toBe(422); // a frame is not a banner
     expect((await wear(ana, 'frame', 'bolt')).status).toBe(422); // an emblem is flown by a guild, not worn
     expect((await wear(ana, 'hands', 'hat')).status).toBe(404);
-    expect((await wear(ana, 'avatar')).status).toBe(422);
-    expect((await wear(ana, 'avatar', 7)).status).toBe(422);
+    expect((await wear(ana, 'banner')).status).toBe(422);
+    expect((await wear(ana, 'banner', 7)).status).toBe(422);
     expect((await locker(ana)).equipped).toEqual({});
 
-    const worn = await wear(ana, 'avatar', 'hat');
+    const worn = await wear(ana, 'banner', 'hat');
     expect(worn.status).toBe(200);
-    expect(worn.body.equipped).toEqual({ avatar: 'hat' });
-    expect(worn.body.card).toEqual({ handle: 'ana', avatar: PIXELS });
-    expect(worn.body.items.avatar[0]).toMatchObject({ id: 'hat', equipped: 'avatar' });
+    expect(worn.body.equipped).toEqual({ banner: 'hat' });
+    expect(worn.body.banner).toEqual(PIXELS);
+    expect(worn.body.card).toEqual(bare(ana, 'ana'));
+    expect(worn.body.items.banner[0]).toMatchObject({ id: 'hat', equipped: 'banner' });
   });
 
   it('shows what is worn on the account card and on the profile, on every host', async () => {
     await give(ana, 1000);
-    const outfit = [['avatar', 'hat'], ['frame', 'ring'], ['banner', 'sky'], ['title', 'owl'], ['quad.reticle', 'aim']] as const;
+    const outfit = [['frame', 'ring'], ['banner', 'sky'], ['title', 'owl'], ['quad.reticle', 'aim']] as const;
     for (const [slot, itemId] of outfit) {
       expect((await buy(ana, itemId)).status).toBe(201);
       expect((await wear(ana, slot, itemId)).status).toBe(200);
     }
-    const card = { handle: 'ana', avatar: PIXELS, frame: GLOW, title: 'Night owl' };
+    const card = { ...bare(ana, 'ana'), frame: GLOW, title: 'Night owl' };
     expect((await account(ana)).body.card).toEqual(card);
     const seen = await req<platform.PlayerProfile>(ben, 'GET', '/api/v1/players/ana');
     expect(seen.body.card).toEqual(card);
@@ -482,43 +486,43 @@ describe('the locker', () => {
     await give(ana, 1000);
     await buy(ana, 'hat');
     await buy(ana, 'cap');
-    await wear(ana, 'avatar', 'hat');
-    expect((await wear(ana, 'avatar', 'cap')).body.equipped).toEqual({ avatar: 'cap' });
-    const bare = await takeOff(ana, 'avatar');
-    expect(bare.status).toBe(200);
-    expect(bare.body.equipped).toEqual({});
-    expect(bare.body.card).toEqual({ handle: 'ana' });
-    expect((await account(ana)).body.card).toEqual({ handle: 'ana' });
-    expect((await takeOff(ana, 'avatar')).status).toBe(200); // nothing on is not an error
+    await wear(ana, 'banner', 'hat');
+    expect((await wear(ana, 'banner', 'cap')).body.equipped).toEqual({ banner: 'cap' });
+    const off = await takeOff(ana, 'banner');
+    expect(off.status).toBe(200);
+    expect(off.body.equipped).toEqual({});
+    expect(off.body.card).toEqual(bare(ana, 'ana'));
+    expect((await account(ana)).body.card).toEqual(bare(ana, 'ana'));
+    expect((await takeOff(ana, 'banner')).status).toBe(200); // nothing on is not an error
     expect((await takeOff(ana, 'hands')).status).toBe(404);
-    expect((await takeOff(null, 'avatar')).status).toBe(401);
-    expect((await locker(ana)).items.avatar).toHaveLength(2); // taking off is not giving up
+    expect((await takeOff(null, 'banner')).status).toBe(401);
+    expect((await locker(ana)).items.banner).toHaveLength(2); // taking off is not giving up
   });
 
   it('stops showing an item that moderation took down', async () => {
     await give(ana, 1000);
     await buy(ana, 'hat');
-    await wear(ana, 'avatar', 'hat');
+    await wear(ana, 'banner', 'hat');
     await prisma.item.update({ where: { id: 'hat' }, data: { status: 'removed' } });
-    expect((await account(ana)).body.card).toEqual({ handle: 'ana' });
-    expect((await req<platform.PlayerProfile>(ben, 'GET', '/api/v1/players/ana')).body.card).toEqual({ handle: 'ana' });
+    expect((await account(ana)).body.card).toEqual(bare(ana, 'ana'));
+    expect((await req<platform.PlayerProfile>(ben, 'GET', '/api/v1/players/ana')).body.card).toEqual(bare(ana, 'ana'));
     const mine = await locker(ana);
-    expect(mine.items.avatar).toEqual([]);
+    expect(mine.items.banner).toEqual([]);
     expect(mine.equipped).toEqual({});
-    expect((await wear(ana, 'avatar', 'hat')).status).toBe(404);
+    expect((await wear(ana, 'banner', 'hat')).status).toBe(404);
   });
 
   it('keeps what is owned and worn across sessions and restarts', async () => {
     await give(ana, 1000);
     await buy(ana, 'hat');
-    await wear(ana, 'avatar', 'hat');
+    await wear(ana, 'banner', 'hat');
     const at = world.clock.now;
     await world.app.close();
     world = await makeWorld({ sessionTtlSeconds: WEEK_SECONDS });
     world.clock.now = at;
     const back = await signIn(world, 'ana', { email: ana.email });
     expect(back.userId).toBe(ana.userId);
-    expect((await locker(back)).equipped).toEqual({ avatar: 'hat' });
+    expect((await locker(back)).equipped).toEqual({ banner: 'hat' });
     expect(await balance(back)).toBe(900);
   });
 });
@@ -606,7 +610,7 @@ describe('staff', () => {
       expect((await ledgerOf(who, 'ana')).status).toBe(status);
     }
     expect(await balance(ana)).toBe(400);
-    expect((await locker(ana)).items.avatar).toHaveLength(1);
+    expect((await locker(ana)).items.banner).toHaveLength(1);
   });
 
   it('adjusts a balance either way, on the record, and never below zero', async () => {
@@ -660,7 +664,7 @@ describe('staff', () => {
   it('refunds a purchase once: the item comes off and goes back, the tickets return', async () => {
     await give(ana, 500);
     await buy(ana, 'hat', 'first-buy');
-    await wear(ana, 'avatar', 'hat');
+    await wear(ana, 'banner', 'hat');
     const input = { handle: 'ana', itemId: 'hat', reason: 'Bought by mistake' };
     const both = await Promise.all([refund(dean, input), refund(dean, input)]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 404]);
@@ -669,9 +673,9 @@ describe('staff', () => {
     expect(await balance(ana)).toBe(500);
 
     const mine = await locker(ana);
-    expect(mine.items.avatar).toEqual([]);
+    expect(mine.items.banner).toEqual([]);
     expect(mine.equipped).toEqual({});
-    expect(mine.card).toEqual({ handle: 'ana' });
+    expect(mine.card).toEqual(bare(ana, 'ana'));
     expect((await history(ana)).body.data[0]).toMatchObject({ kind: 'shop.refund', amount: 100, balance: 500, memo: 'Hat: Bought by mistake' });
     // Support sees which item a purchase line bought, so a refund can name it.
     expect((await ledgerOf(dean, 'ana')).body.data.slice(0, 2)).toMatchObject([{ kind: 'shop.refund', by: 'dean' }, { kind: 'shop.purchase', itemId: 'hat' }]);
@@ -679,7 +683,7 @@ describe('staff', () => {
     // The old purchase is spent: its key cannot bring the item back for nothing.
     const replay = await buy(ana, 'hat', 'first-buy');
     expect([replay.status, reason(replay)]).toEqual([409, 'refunded']);
-    expect((await locker(ana)).items.avatar).toEqual([]);
+    expect((await locker(ana)).items.banner).toEqual([]);
     // Buying again is a new purchase: charged again, and refundable again.
     expect((await buy(ana, 'hat', 'second-buy')).body).toEqual({ itemId: 'hat', price: 100, balance: 400 });
     expect((await refund(dean, { ...input, reason: 'Again' })).body).toMatchObject({ refunded: 100, balance: 500 });
@@ -728,13 +732,13 @@ describe('the catalog', () => {
     await platformRepo.economy.syncCatalog(shelf().filter((i) => i.id !== 'hat'));
     expect((await shop(ana)).map((i) => i.id)).not.toContain('hat');
     expect((await buy(ben, 'hat')).status).toBe(410);
-    expect((await wear(ana, 'avatar', 'hat')).status).toBe(200);
+    expect((await wear(ana, 'banner', 'hat')).status).toBe(200);
 
     await platformRepo.economy.syncCatalog(CATALOG);
     await platformRepo.economy.syncCatalog(CATALOG);
-    const onSale = CATALOG.filter((i) => !DROPS.includes(i.id) && (!i.availableFrom || Date.parse(i.availableFrom) <= world.clock.now) && (!i.availableUntil || Date.parse(i.availableUntil) > world.clock.now));
+    const onSale = CATALOG.filter((i) => !art.isShelved(i.kind) && !DROPS.includes(i.id) && (!i.availableFrom || Date.parse(i.availableFrom) <= world.clock.now) && (!i.availableUntil || Date.parse(i.availableUntil) > world.clock.now));
     expect((await shop(null)).map((i) => i.id).sort()).toEqual(onSale.map((i) => i.id).sort());
-    expect((await locker(ana)).equipped).toEqual({ avatar: 'hat' });
+    expect((await locker(ana)).equipped).toEqual({ banner: 'hat' });
   });
 });
 
