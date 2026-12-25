@@ -42,7 +42,7 @@ A pick (`blackout_sides`: which part of campus, and when) and the final result (
 
 ## The page
 
-`/blackout` (docs/DESIGN.md): the screen is one hall at night. Swipe, or press a campus on the counter, for the next. The counter under it holds the four campuses with tonight's players, one line and one key. Lit windows come on one by one when the page opens; with reduced motion they are simply on. An open page asks for the count again every minute, and at midnight.
+`/blackout` (docs/DESIGN.md): the screen is one hall at night. Swipe, or press a campus on the counter, for the next. The counter under it holds the four campuses with tonight's players, one line and one key. Lit windows come on one by one when the page opens; with reduced motion they are simply on. An open page asks for the count again every minute, at midnight, and after the last night until the result is kept.
 
 States: not on here, soon (signed in, picked, signed out), on (window lit, full house, not lit yet, side not picked, signed out), over (won, tied, nobody came), loading, error.
 

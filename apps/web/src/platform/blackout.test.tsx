@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { blackout as rules, type feed } from '@quad/core';
 import { TENANTS } from '@quad/config';
-import { SIDE_COLORS, hallLine, hallShown, refreshIn, shareText, shareUrl, sideColor, standing } from './blackout';
+import { SIDE_COLORS, answerFor, hallLine, hallShown, refreshIn, settleAnswer, shareText, shareUrl, sideColor, standing } from './blackout';
 import { Stored, blackoutLine, blackoutSub } from './feed-stored';
 
 const HALLS = [['busch', 'Busch', 105], ['livi', 'Livingston', 37], ['cac', 'College Ave', 68], ['cook', 'Cook/Douglass', 72]] as const;
@@ -64,11 +64,28 @@ describe('an open page', () => {
     expect(refreshIn({ state: 'on', at }, midnight - 5000)).toBe(6000);
     expect(refreshIn({ state: 'on', at }, midnight + 5000)).toBe(60_000);
   });
-  it('waits for the first night, and stops once it is over', () => {
+  it('waits for the first night, and stops once the result is kept', () => {
     expect(refreshIn({ state: 'soon', at }, midnight - 3_600_000)).toBe(3_601_000);
     expect(refreshIn({ state: 'soon', at }, midnight - 40 * 86_400_000)).toBeNull();
+    expect(refreshIn({ state: 'over', at }, midnight - 600_000)).toBe(601_000); // the last plays are still being written
     expect(refreshIn({ state: 'over' }, midnight)).toBeNull();
     expect(refreshIn(null, midnight)).toBeNull();
+  });
+});
+
+describe('what is on screen', () => {
+  const answer = { reader: 'ana|', view: view({ mine: mine() }), error: '' };
+  it("is never the last player's window while the next one's is on its way", () => {
+    expect(answerFor(answer, 'ana|')).toBe(answer);
+    expect(answerFor(answer, 'ben|')).toBeNull();
+    expect(answerFor(answer, '|rutgers')).toBeNull();
+    expect(answerFor(null, 'ana|')).toBeNull();
+  });
+  it('stays through a reload that fails, for the same reader only', () => {
+    const failed = { view: null, error: 'Try again.' };
+    expect(settleAnswer(answer, { reader: 'ana|', ...failed })).toBe(answer);
+    expect(settleAnswer(answer, { reader: 'ben|', ...failed })).toEqual({ reader: 'ben|', ...failed });
+    expect(settleAnswer(answer, { reader: 'ana|', view: null, error: '' }).view).toBeNull(); // turned off: it goes
   });
 });
 

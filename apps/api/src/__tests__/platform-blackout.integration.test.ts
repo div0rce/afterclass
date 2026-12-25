@@ -186,7 +186,7 @@ describe('the end', () => {
     for (const p of cook) await play(p, 3);
     await play(busch[0]!, 3);
     world.clock.now = Date.parse('2027-01-23T05:05:00.000Z'); // five minutes past midnight: counted, not kept yet
-    expect(await see(null, '?campus=rutgers')).toMatchObject({ state: 'over', night: 4, winners: ['cook'] });
+    expect(await see(null, '?campus=rutgers')).toMatchObject({ state: 'over', night: 4, winners: ['cook'], at: '2027-01-23T05:10:00.000Z' }); // an open page asks again then
     expect(await platformRepo.blackout.result(TENANT_ID, DAYS[0])).toBeNull();
     world.clock.now = Date.parse('2027-01-23T05:10:00.000Z');
     const done = await see(null, '?campus=rutgers');

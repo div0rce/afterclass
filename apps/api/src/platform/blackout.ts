@@ -63,6 +63,9 @@ export function createBlackout(platform: Platform) {
       }
     }
 
+    // When this answer stops being the last word: the next midnight, or the moment the result is kept.
+    const at = phase.state === 'soon' ? core.dayStarts(setup.firstDay, clock) : phase.state === 'on' ? endsAt : settledAt ? null : new Date(endsAt.getTime() + SETTLE_AFTER_MS);
+
     let mine: rules.Mine | undefined;
     if (userId) {
       const me = await repo.blackout.player(input, userId);
@@ -72,7 +75,7 @@ export function createBlackout(platform: Platform) {
     }
     const view: rules.BlackoutView = {
       state: phase.state, campus: setup.campus, day: phase.day, night: phase.night, nights: rules.NIGHTS,
-      ...(phase.state === 'over' ? {} : { at: (phase.state === 'soon' ? core.dayStarts(setup.firstDay, clock) : endsAt).toISOString() }),
+      ...(at ? { at: at.toISOString() } : {}),
       sides: setup.zones.map((z) => ({ zone: z.zone, name: z.name, players: players[z.zone] ?? 0, halls: rules.fill(z.halls, players[z.zone] ?? 0) })),
       winners,
       ...(mine ? { mine } : {}),

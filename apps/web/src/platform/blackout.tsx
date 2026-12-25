@@ -27,9 +27,10 @@ const POLL_MS = 60_000;
 /** A browser timer holds about 24 days; a longer wait is left to the next visit. */
 const TIMER_MAX_MS = 2_000_000_000;
 
-/** When an open page should ask again, in milliseconds from `now`; null for never. */
+/** When an open page should ask again, in milliseconds from `now`; null for never. Once it is over the server gives a time only
+ *  until the result is kept for good, so a page left open still learns of a play written late. */
 export function refreshIn(view: Pick<View, 'state' | 'at'> | null, now: number): number | null {
-  if (!view?.at || view.state === 'over') return null;
+  if (!view?.at) return null;
   const until = Date.parse(view.at) - now;
   if (Number.isNaN(until) || until > TIMER_MAX_MS) return null;
   // A second past midnight, so the server's clock has passed it too.
@@ -74,14 +75,25 @@ export function shareText(view: View): string {
   return mine ? `Light up ${mine.name}.` : 'Light a window.';
 }
 
+/** What the server last said, and to whom. */
+export interface Answer {
+  readonly reader: string;
+  readonly view: View | null;
+  readonly error: string;
+}
+
+/** The answer on screen after a new one. A background reload that fails keeps what this reader already sees. */
+export const settleAnswer = (had: Answer | null, next: Answer): Answer => (next.error && had?.view && had.reader === next.reader ? had : next);
+
+/** The answer this reader may see: one player's window is never left up for the next while theirs is on its way. */
+export const answerFor = (got: Answer | null, reader: string): Answer | null => (got?.reader === reader ? got : null);
+
 export function BlackoutRoom(): ReactElement {
   const { player } = usePlayer();
   const linked = campusOf(useSearchParams().toString());
   // A visitor looks at the campus the link names; an account sees its own.
   const campus = player ? null : linked;
-  const [view, setView] = useState<View | null>(null);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
+  const [got, setGot] = useState<Answer | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [asOf, setAsOf] = useState(0);
@@ -89,9 +101,9 @@ export function BlackoutRoom(): ReactElement {
   /** The side on screen. Null until the reader moves: then it is theirs, the winner's, or the first. */
   const [at, setAt] = useState<number | null>(null);
   const strip = useRef<HTMLDivElement>(null);
-  /** Whose event is on screen, so one player's window is never left up for the next. */
-  const shown = useRef<string | null>(null);
   const reader = `${player ? `${player.card.handle}|${player.joinedAt}` : ''}|${campus ?? ''}`;
+  const answer = answerFor(got, reader);
+  const view = answer?.view ?? null;
 
   useEffect(() => {
     if (player === undefined || (!player && !campus)) return undefined;
@@ -99,12 +111,8 @@ export function BlackoutRoom(): ReactElement {
     void api<View>('GET', `/api/v1/blackout${campus ? `?campus=${encodeURIComponent(campus)}` : ''}`).then((res) => {
       if (!active) return;
       setAsOf(Date.now());
-      // A background reload that fails keeps what is on screen, and the timer tries again.
-      if (!res.ok && res.status !== 404 && shown.current === reader) return;
-      shown.current = res.ok ? reader : null;
-      setError(res.ok || res.status === 404 ? '' : res.message);
-      setView(res.ok ? res.data : null);
-      setReady(true);
+      const next: Answer = { reader, view: res.ok ? res.data : null, error: res.ok || res.status === 404 ? '' : res.message };
+      setGot((had) => settleAnswer(had, next));
     });
     return () => {
       active = false;
@@ -149,7 +157,7 @@ export function BlackoutRoom(): ReactElement {
     const res = await api<View>('POST', '/api/v1/blackout/side', { zone });
     setBusy(false);
     if (res.ok && res.data) {
-      setView(res.data);
+      setGot({ reader, view: res.data, error: '' });
       setAsOf(Date.now());
       return;
     }
@@ -183,7 +191,7 @@ export function BlackoutRoom(): ReactElement {
   return (
     <div className="ac-room bo" style={roomStyle('blackout')}>
       <title>Blackout · Afterclass</title>
-      <Gate loading={player === undefined || (!signedOutNoCampus && !ready)} error={error} signedOut={signedOutNoCampus}>
+      <Gate loading={player === undefined || (!signedOutNoCampus && !answer)} error={answer?.error ?? ''} signedOut={signedOutNoCampus}>
         <section className="bo-stage" data-state={view?.state ?? 'none'}>
           <header className="bo-top">
             <h1 className="bo-name">Blackout</h1>

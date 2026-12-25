@@ -63,7 +63,7 @@ export interface BlackoutView {
   /** 1 to `nights`. */
   readonly night: number;
   readonly nights: number;
-  /** When the next night starts, or the event does. Absent once it is over. */
+  /** When the next night starts, or the event does. Once it is over: when the result is kept for good, and absent after that. */
   readonly at?: string;
   readonly sides: readonly Side[];
   /** The brightest side or sides, once it is over. Empty when nobody showed up on the last night. */
