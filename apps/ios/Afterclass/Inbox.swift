@@ -116,6 +116,16 @@ enum When {
         return made
     }()
 
+    /// "Ends in 2 days", from the closing time the server sent.
+    static func endsIn(_ iso: String, now: Date = Date()) -> String? {
+        guard let then = reader.date(from: iso) else { return nil }
+        let left = then.timeIntervalSince(now)
+        let days = Int(left / 86_400)
+        if days >= 1 { return "Ends in \(days) \(days == 1 ? "day" : "days")" }
+        let hours = max(1, Int((left / 3_600).rounded(.up)))
+        return "Ends in \(hours) \(hours == 1 ? "hour" : "hours")"
+    }
+
     static func ago(_ iso: String, now: Date = Date()) -> String {
         guard let then = reader.date(from: iso) else { return "" }
         let past = now.timeIntervalSince(then)

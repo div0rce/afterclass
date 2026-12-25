@@ -253,6 +253,16 @@ export function useConfirm(): { readonly ask: (question: Question) => void; read
   return { ask: setQuestion, dialog };
 }
 
+/** What can be wrong, in the order it is offered. */
+export const REASONS: ReadonlyArray<readonly [platform.ReportReason, string]> = [
+  ['name', 'Their name'],
+  ['abuse', 'Harassment or hate'],
+  ['impersonation', 'Pretending to be someone else'],
+  ['spam', 'Spam'],
+  ['copyright', "Uses someone else's work"],
+  ['other', 'Something else'],
+];
+
 /** Report a player or a guild to the moderators. */
 export function useReport(): { readonly report: (targetType: platform.ReportTarget, target: string, label: string) => void; readonly dialog: ReactElement } {
   const [target, setTarget] = useState<{ type: platform.ReportTarget; id: string; label: string } | null>(null);
@@ -270,15 +280,8 @@ export function useReport(): { readonly report: (targetType: platform.ReportTarg
     const res = await api('POST', '/api/v1/reports/content', command);
     setState(res.ok ? 'sent' : res.message);
   }
-  const reasons: ReadonlyArray<readonly [platform.ReportReason, string]> = [
-    // A shop item has a name too, but its drawing is what gets reported; only people and guilds offer it.
-    ...(target?.type === 'item' ? [] : [['name', 'Their name'] as const]),
-    ['abuse', 'Harassment or hate'],
-    ['impersonation', 'Pretending to be someone else'],
-    ['spam', 'Spam'],
-    ['copyright', "Uses someone else's work"],
-    ['other', 'Something else'],
-  ];
+  // A shop item has a name too, but its drawing is what gets reported; only people and guilds offer it.
+  const reasons = target?.type === 'item' ? REASONS.filter(([value]) => value !== 'name') : REASONS;
   const dialog = (
     <dialog
       ref={ref}

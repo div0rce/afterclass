@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SPRITES } from './pixels';
 import { ROOMS, TABS } from './rooms';
+import { REASONS } from './social';
+import { KINDS, KIND_LABEL, RARITY, SHELF_LABEL, SHELVES } from './wardrobe';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const shell = (file: string): string => read(`../../../ios/Afterclass/${file}`);
@@ -113,9 +115,10 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     const rows = Object.entries(SPRITES).map(([name, art]) => `        "${name}": [${art.map((row) => `"${row}"`).join(', ')}],`);
     const hex = (color: string): string => `0x${(color.length === 4 ? [...color.slice(1)].map((c) => c + c).join('') : color.slice(1)).toUpperCase()}`;
     const rooms = Object.entries(ROOMS).map(([key, room]) => `        "${key}": Room(label: "${room.label}", icon: "${room.icon}", color: ${hex(room.color)}, ink: ${hex(room.ink)}),`);
+    const named = (list: ReadonlyArray<readonly [string, string]>): string[] => list.map(([key, label]) => `        Named(key: "${key}", label: "${label}"),`);
     const art = [
-      '// Written from the site\'s own pixel icons and rooms by apps/web/src/platform/native-shell.test.ts. Do not',
-      '// edit: change pixels.tsx or rooms.ts, then run that test with `-u`.',
+      '// Written from the site\'s own icons, rooms and words by apps/web/src/platform/native-shell.test.ts. Do not',
+      '// edit: change them there (pixels.tsx, rooms.ts, wardrobe.tsx, social.tsx), then run that test with `-u`.',
       '',
       'enum Art {',
       '    struct Room {',
@@ -133,6 +136,40 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
       '    static let rooms: [String: Room] = [',
       ...rooms,
       '    ]',
+      '',
+      '    /// A key the server speaks and the word a player reads.',
+      '    struct Named: Identifiable {',
+      '        let key: String',
+      '        let label: String',
+      '        var id: String { key }',
+      '    }',
+      '',
+      '    /// One item\'s kind.',
+      '    static let kinds: [String: String] = [',
+      ...Object.entries(KIND_LABEL).map(([key, label]) => `        "${key}": "${label}",`),
+      '    ]',
+      '',
+      '    /// The kinds in the order shelves show them.',
+      '    static let kindOrder: [Named] = [',
+      ...named(KINDS.map((kind) => [kind.value, kind.label])),
+      '    ]',
+      '',
+      '    static let shelves: [Named] = [',
+      ...named(SHELVES.map((shelf) => [shelf, SHELF_LABEL[shelf]])),
+      '    ]',
+      '',
+      '    /// What can be wrong with something reported.',
+      '    static let reasons: [Named] = [',
+      ...named(REASONS),
+      '    ]',
+      '',
+      '    /// A rarity\'s word and color. One this copy of the app has not heard of reads as common.',
+      '    static func rarity(_ key: String) -> (label: String, color: UInt32) {',
+      '        switch key {',
+      ...Object.entries(RARITY).filter(([key]) => key !== 'common').map(([key, rarity]) => `        case "${key}": ("${rarity.label}", ${hex(rarity.color)})`),
+      `        default: ("${RARITY['common']?.label ?? ''}", ${hex(RARITY['common']?.color ?? '#000000')})`,
+      '        }',
+      '    }',
       '}',
       '',
     ].join('\n');

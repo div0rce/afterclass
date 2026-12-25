@@ -1,5 +1,6 @@
 // The shell's rules about where a tap goes and which cookie goes with a request, run without a phone (docs/IOS.md §4):
-//   swiftc apps/ios/Afterclass/{Site,MainTab,Jar}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks
+//   swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks
+// Run it from the root of the repository: it reads the character art and the site's pictures from there.
 import Foundation
 
 var failed = 0
@@ -57,6 +58,46 @@ check("a cookie of one path stays with it", !sent(cookie("ac_verify", "live.exam
 check("and is sent there", sent(cookie("ac_verify", "live.example", path: "/api/v1/auth/verify"), to: at("https://live.example/api/v1/auth/verify/code")))
 check("an ended cookie is not sent", Jar.cookies([cookie("ac_session", ".live.example", ends: Date(timeIntervalSinceNow: 60))], for: account, now: Date(timeIntervalSinceNow: 120)).isEmpty)
 check("nothing to send is no header", Jar.header([], for: account) == nil)
+
+// A player's character comes out as the site draws it, cell for cell (docs/IOS.md §1b).
+struct Pictures: Decodable {
+    struct Person: Decodable {
+        let look: String
+        let icon, big, room: UInt32
+    }
+    let pictures: [Person]
+}
+func read<T: Decodable>(_ path: String) -> T {
+    do { return try JSONDecoder().decode(T.self, from: Data(contentsOf: URL(fileURLWithPath: path))) } catch {
+        print("FAIL  \(path) can't be read: \(error)")
+        exit(1)
+    }
+}
+/// FNV-1a over a picture's size and cells, as native-character.test.ts works it out.
+func sum(_ picture: Picture) -> UInt32 {
+    var h: UInt32 = 0x811C9DC5
+    func take(_ byte: UInt32) { h = (h ^ byte) &* 0x01000193 }
+    take(UInt32(picture.w))
+    take(UInt32(picture.h))
+    for cell in picture.cells {
+        let n = cell ?? 0
+        for byte in [cell == nil ? 0 : 1, n >> 16, n >> 8 & 0xFF, n & 0xFF] { take(byte) }
+    }
+    return h
+}
+let art: CharacterArt = read("apps/ios/Afterclass/Character.json")
+let site: Pictures = read("apps/ios/Checks/characters.json")
+let off = site.pictures.filter { person in
+    guard let who = Figure(look: person.look, art: art) else { return true }
+    return sum(who.picture(.icon)) != person.icon || sum(who.picture(.big)) != person.big || sum(who.picture(.room)) != person.room
+}
+check("\(site.pictures.count) characters come out as the site draws them", site.pictures.count > 1000 && off.isEmpty)
+for person in off.prefix(5) { print("      \(person.look)") }
+let someone = site.pictures[0].look
+check("a look of another length is not one", Figure(look: someone + "0", art: art) == nil)
+check("nor one with a pick there is no art for", Figure(look: "1" + String(repeating: "Z", count: someone.count - 1), art: art) == nil)
+check("nor another version's", Figure(look: "2" + someone.dropFirst(), art: art) == nil)
+check("the stand-in for an unknown look is a character", Figure(look: art.fallback, art: art) != nil)
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

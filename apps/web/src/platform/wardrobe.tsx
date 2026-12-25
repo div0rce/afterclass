@@ -34,8 +34,24 @@ export const KINDS: ReadonlyArray<{ readonly value: art.ItemKind; readonly label
   { value: 'wallpaper', label: 'Wallpaper' },
 ];
 
+export type Shelf = platform.ShopShelf | 'all';
+
+export const SHELF_LABEL: Readonly<Record<Shelf, string>> = {
+  all: 'Everything',
+  featured: 'Featured',
+  new: 'New',
+  limited: 'Limited',
+  community: 'Made by students',
+  game: 'Game skins',
+  profile: 'Profile',
+  guild: 'Crew',
+  collectibles: 'Collectibles',
+};
+/** Shelves in the order they are offered. Featured items have the window to themselves. */
+export const SHELVES: readonly Shelf[] = ['all', 'new', 'limited', 'profile', 'game', 'guild', 'collectibles', 'community'];
+
 /** Rarity is said in a word and echoed in a color, never color alone. Unknown words read as common. */
-const RARITY: Readonly<Record<string, { readonly label: string; readonly color: string }>> = {
+export const RARITY: Readonly<Record<string, { readonly label: string; readonly color: string }>> = {
   common: { label: 'Common', color: '#a3a8c8' },
   uncommon: { label: 'Uncommon', color: '#3ddc84' },
   rare: { label: 'Rare', color: '#51e9f4' },

@@ -36,16 +36,21 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | Drawn in Swift | File |
 | --- | --- |
 | `/notifications` | `Inbox.swift` |
+| `/shop` | `Shop.swift` |
 
 Staff and shop-owner pages stay web pages.
 
 To add a screen:
 
-1. Its own file in `apps/ios/Afterclass/` with one view inside `Screen(title:reload:)`, which gives it the night, the heading, the way back at the bottom left and the pull to reload. The folder is synchronized, so the project file does not change.
+1. Its own file in `apps/ios/Afterclass/` with one view inside `Screen(title:reload:)`, or `Screen(reload:) { Marquee(room:) }` for a room with a color of its own. It gives the night, the heading, the way back at the bottom left and the pull to reload. The folder is synchronized, so the project file does not change.
 2. Read with `API.shared.get`, change with `API.shared.send`. Decode only the fields it draws. Words that depend on what happened come from the server (`inboxLine` in `@quad/core` is the pattern), so the two apps never disagree.
-3. Colors, type and icons from `Look.swift` and `Art.swift`. `Art.swift` is written from `pixels.tsx` and `rooms.ts`: after changing either, `npx vitest run src/platform/native-shell.test.ts -u` in `apps/web`.
+3. Colors, type and icons from `Look.swift` and `Art.swift`; keys, prices, notices and strips of choices from `Kit.swift`; a player's face or anything worn from `Face.swift` and `Item.swift` (`Avatar(card:)`, `ItemView(art:)`). `Art.swift` is written from `pixels.tsx`, `rooms.ts`, `wardrobe.tsx` and `social.tsx`: after changing one, `npx vitest run src/platform/native-shell.test.ts -u` in `apps/web`.
 4. Every state: on the way, empty, refused, signed out.
 5. Its path in `Drawn.paths` and one case in `Screens`, both in `Screens.swift`, and a row above. Open other pages with `router.open("/path")`, never by address.
+
+## 1b. A player's character
+
+The app draws characters itself, so a list of faces needs no pictures from the server. The art, the colors and the order of the picks are `Character.json`; how the parts go together is `Figure.swift`, a port of `packages/core/src/character/draw.ts`. The two are held together by about a thousand finished pictures: `native-character.test.ts` writes `Character.json` and `apps/ios/Checks/characters.json` from the site's own code, and the checks (§4) draw each person in Swift and compare every cell. After changing a character's art, `npx vitest run src/platform/native-character.test.ts -u` in `apps/web`; after changing how it is put together, `Figure.swift` too. A look newer than the installed app is drawn as a starting character.
 
 ## 2. Building it
 
@@ -70,8 +75,8 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
 The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.

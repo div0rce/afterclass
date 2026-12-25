@@ -3,3 +3,5 @@
 export * from './look.js';
 export * from './draw.js';
 export { CLOTH, EYE, FRAMES, HAIR, INK, LIPS, METAL, PAINT, SKIN, TILES } from './palette.js';
+// The drawing itself, for the iPhone app: its copy is written from these (docs/IOS.md §1b).
+export { BIG, HATS, HEIGHTS, ROLES, ROOM, SLEEVES, SPRITES } from './parts.js';

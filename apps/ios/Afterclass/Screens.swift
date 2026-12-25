@@ -5,7 +5,7 @@ import SwiftUI
 
 enum Drawn {
     /// Exact paths on the platform root.
-    static let paths: [String] = ["/notifications"]
+    static let paths: [String] = ["/notifications", "/shop"]
 
     static func has(_ path: String) -> Bool { paths.contains(path) }
 }
@@ -16,6 +16,7 @@ struct Screens: View {
     var body: some View {
         switch page.path {
         case "/notifications": Inbox()
+        case "/shop": Shop()
         default: EmptyView()
         }
     }
@@ -23,24 +24,21 @@ struct Screens: View {
 
 /// What every Swift screen stands on: the night to the edges of the glass, the heading, the content, and
 /// the way back under the thumb. `reload` is the pull on the list.
-struct Screen<Content: View>: View {
-    let title: String
+struct Screen<Head: View, Content: View>: View {
     let reload: () async -> Void
+    /// Runs from edge to edge, above the content.
+    @ViewBuilder let head: Head
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(title)
-                    .font(Look.display(32))
-                    .foregroundStyle(Look.paper)
-                    .accessibilityAddTraits(.isHeader)
-                content
+                head
+                VStack(alignment: .leading, spacing: 28) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
             // The last row clears the way back.
             .padding(.bottom, 84)
         }
@@ -60,6 +58,26 @@ struct Screen<Content: View>: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
+    }
+}
+
+/// The plain heading, for a screen without a room color of its own.
+struct Heading: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(Look.display(32))
+            .foregroundStyle(Look.paper)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+    }
+}
+
+extension Screen where Head == Heading {
+    init(title: String, reload: @escaping () async -> Void, @ViewBuilder content: () -> Content) {
+        self.init(reload: reload, head: { Heading(title: title) }, content: content)
     }
 }
 

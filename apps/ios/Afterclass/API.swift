@@ -9,14 +9,32 @@ struct Refusal: Error, Equatable {
     /// 0: the server was not reached.
     let status: Int
     let message: String
+    /// What a screen may act on, when the server said more (docs/API.md): why, and the amounts it is about.
+    var details = Details()
+
+    struct Details: Decodable, Equatable {
+        var reason: String?
+        var price: Int?
+        var balance: Int?
+
+        init() {}
+        private enum Part: CodingKey { case reason, price, balance }
+        /// Read one by one: a detail of another shape is left out, and the message still arrives.
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: Part.self)
+            reason = try? box.decode(String.self, forKey: .reason)
+            price = try? box.decode(Int.self, forKey: .price)
+            balance = try? box.decode(Int.self, forKey: .balance)
+        }
+    }
 
     static let unreached = Refusal(status: 0, message: "Can't reach Afterclass. Check your connection.")
     static let unread = Refusal(status: 0, message: "Something went wrong. Try again.")
 
     /// The site's own words for a refusal that came without any (apps/web/src/platform/api.ts).
-    static func said(_ status: Int, _ message: String?) -> Refusal {
+    static func said(_ status: Int, _ message: String?, _ details: Details? = nil) -> Refusal {
         let fallback = [401: "Sign in to do that.", 403: "You can't do that.", 404: "We couldn't find that.", 429: "Too many tries. Give it a moment."]
-        return Refusal(status: status, message: message ?? fallback[status] ?? unread.message)
+        return Refusal(status: status, message: message ?? fallback[status] ?? unread.message, details: details ?? Details())
     }
 }
 
@@ -79,7 +97,8 @@ final class API {
         }
         await keep(response, from: url)
         guard (200 ..< 300).contains(response.statusCode) else {
-            throw Refusal.said(response.statusCode, try? JSONDecoder().decode(Failure.self, from: data).error.message)
+            let failure = try? JSONDecoder().decode(Failure.self, from: data)
+            throw Refusal.said(response.statusCode, failure?.error.message, failure?.error.details)
         }
         if let nothing = Nothing() as? Answer { return nothing }
         do {
@@ -98,7 +117,10 @@ final class API {
     }
 
     private struct Failure: Decodable {
-        struct Said: Decodable { let message: String? }
+        struct Said: Decodable {
+            let message: String?
+            let details: Refusal.Details?
+        }
         let error: Said
     }
 }

@@ -5,10 +5,6 @@ import WebKit
 
 /// GET /api/v1/account, the parts a Swift screen shows. A screen that needs more adds the field here.
 struct Account: Decodable, Equatable {
-    struct Card: Decodable, Equatable {
-        let handle: String
-        let displayName: String?
-    }
     let authenticated: Bool
     let card: Card?
     let tickets: Int?

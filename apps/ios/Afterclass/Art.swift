@@ -1,5 +1,5 @@
-// Written from the site's own pixel icons and rooms by apps/web/src/platform/native-shell.test.ts. Do not
-// edit: change pixels.tsx or rooms.ts, then run that test with `-u`.
+// Written from the site's own icons, rooms and words by apps/web/src/platform/native-shell.test.ts. Do not
+// edit: change them there (pixels.tsx, rooms.ts, wardrobe.tsx, social.tsx), then run that test with `-u`.
 
 enum Art {
     struct Room {
@@ -82,4 +82,72 @@ enum Art {
         "admin": Room(label: "Staff desk", icon: "shield", color: 0xF7F4EA, ink: 0x0B0D1C),
         "account": Room(label: "Sign in", icon: "person", color: 0xFFD635, ink: 0x0B0D1C),
     ]
+
+    /// A key the server speaks and the word a player reads.
+    struct Named: Identifiable {
+        let key: String
+        let label: String
+        var id: String { key }
+    }
+
+    /// One item's kind.
+    static let kinds: [String: String] = [
+        "avatar": "Avatar",
+        "frame": "Frame",
+        "banner": "Banner",
+        "title": "Title",
+        "collectible": "Collectible",
+        "emblem": "Crew emblem",
+        "reticle": "Quad reticle",
+        "furniture": "Furniture",
+        "wall": "Wall piece",
+        "floor": "Floor",
+        "wallpaper": "Wallpaper",
+    ]
+
+    /// The kinds in the order shelves show them.
+    static let kindOrder: [Named] = [
+        Named(key: "frame", label: "Frames"),
+        Named(key: "banner", label: "Banners"),
+        Named(key: "title", label: "Titles"),
+        Named(key: "reticle", label: "Reticles"),
+        Named(key: "emblem", label: "Emblems"),
+        Named(key: "collectible", label: "Collectibles"),
+        Named(key: "furniture", label: "Furniture"),
+        Named(key: "wall", label: "Wall pieces"),
+        Named(key: "floor", label: "Floors"),
+        Named(key: "wallpaper", label: "Wallpaper"),
+    ]
+
+    static let shelves: [Named] = [
+        Named(key: "all", label: "Everything"),
+        Named(key: "new", label: "New"),
+        Named(key: "limited", label: "Limited"),
+        Named(key: "profile", label: "Profile"),
+        Named(key: "game", label: "Game skins"),
+        Named(key: "guild", label: "Crew"),
+        Named(key: "collectibles", label: "Collectibles"),
+        Named(key: "community", label: "Made by students"),
+    ]
+
+    /// What can be wrong with something reported.
+    static let reasons: [Named] = [
+        Named(key: "name", label: "Their name"),
+        Named(key: "abuse", label: "Harassment or hate"),
+        Named(key: "impersonation", label: "Pretending to be someone else"),
+        Named(key: "spam", label: "Spam"),
+        Named(key: "copyright", label: "Uses someone else's work"),
+        Named(key: "other", label: "Something else"),
+    ]
+
+    /// A rarity's word and color. One this copy of the app has not heard of reads as common.
+    static func rarity(_ key: String) -> (label: String, color: UInt32) {
+        switch key {
+        case "uncommon": ("Uncommon", 0x3DDC84)
+        case "rare": ("Rare", 0x51E9F4)
+        case "epic": ("Epic", 0xC77DFF)
+        case "legendary": ("Legendary", 0xFFD635)
+        default: ("Common", 0xA3A8C8)
+        }
+    }
 }
