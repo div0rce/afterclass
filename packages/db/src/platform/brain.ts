@@ -44,7 +44,8 @@ export function brain(db: Db) {
    * Per move and situation, the closed player-days at a campus (null: every campus). A day counts once
    * the day after it has ended, so "came back" is never read early, and only when there was more than
    * one eligible option: a card nothing else could have replaced says nothing about choosing it. A
-   * payment belongs to the last matching offer in the 24 hours before it, and one taken back is not counted.
+   * payment belongs to the last matching offer in the 24 hours before it, and one taken back is not counted. Payments
+   * are counted in player-days too: several after one card are one paid day, worth all their cents.
    */
   async function learned(input: { tenantId: string | null; now: Date; days: number }): Promise<BrainLearnedRow> {
     const today = startOfDay(input.now);
@@ -70,7 +71,7 @@ export function brain(db: Db) {
         FROM shown GROUP BY situation, action, user_id, day
       ),
       paid AS (
-        SELECT offer.situation, offer.action, count(*)::int AS payments, sum(m.amount_cents)::int AS cents
+        SELECT offer.situation, offer.action, count(DISTINCT (m.user_id, offer.day))::int AS payments, sum(m.amount_cents)::int AS cents
         FROM money_events m
         -- The last matching card of all, and only then whether it is one learned from: a payment after
         -- yesterday's card must not be credited to the card of the day before.
@@ -138,8 +139,10 @@ export function brain(db: Db) {
    * where it had a choice. The two halves are read over thoughts of one mode, so a watching week (where
    * the halves were treated alike) is never mixed with a live one. From a player's first such thought on,
    * a visit is any day here, on any page: a half that sends players straight to a game has not lost them.
+   * Visits are counted from `visitsSince`, which must be inside the 30 days a sitting is kept: beyond them
+   * only homepage visits would be left, and a half would be judged by which page its players open.
    */
-  async function read(input: { tenantId: string | null; since: Date; live: boolean }): Promise<{ differs: Array<{ shown: string; brain: string; decisions: number }>; arms: BrainArmRow[] }> {
+  async function read(input: { tenantId: string | null; since: Date; visitsSince: Date; live: boolean }): Promise<{ differs: Array<{ shown: string; brain: string; decisions: number }>; arms: BrainArmRow[] }> {
     const [differs, arms] = await Promise.all([
       db.$queryRaw<Array<{ shown: string; brain: string; decisions: number }>>`
         SELECT d.action AS shown, d.thought->>'action' AS brain, count(*)::int AS decisions
@@ -158,9 +161,9 @@ export function brain(db: Db) {
         SELECT arm, count(*)::int AS players,
           sum((SELECT count(*) FROM (
             SELECT d.created_at::date FROM decisions d
-            WHERE d.user_id = mine.user_id AND d.created_at >= mine.first_at AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
+            WHERE d.user_id = mine.user_id AND d.created_at >= greatest(mine.first_at, ${input.visitsSince}) AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
             UNION SELECT s.started_at::date FROM sittings s
-            WHERE s.user_id = mine.user_id AND s.started_at >= mine.first_at AND (${input.tenantId}::text IS NULL OR s.tenant_id = ${input.tenantId})
+            WHERE s.user_id = mine.user_id AND s.started_at >= greatest(mine.first_at, ${input.visitsSince}) AND (${input.tenantId}::text IS NULL OR s.tenant_id = ${input.tenantId})
           ) x))::int AS "visitDays",
           coalesce(sum((SELECT sum(m.amount_cents) FROM money_events m
             WHERE m.user_id = mine.user_id AND m.currency = 'usd' AND m.at >= mine.first_at AND (${input.tenantId}::text IS NULL OR m.tenant_id = ${input.tenantId}))), 0)::int AS cents

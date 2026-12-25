@@ -251,6 +251,18 @@ describe('what it learns', () => {
     expect(await learn()).toEqual(before);
   });
 
+  it('counts two things bought after one card as one paid day worth both, so neither is lost to the score', async () => {
+    const ana = await player();
+    await shown(ana, 'store_offer', at(-5 * DAY));
+    await payment(ana, at(-5 * DAY + HOUR), { action: 'store_offer', cents: 299 });
+    await payment(ana, at(-5 * DAY + 2 * HOUR), { action: 'store_offer', cents: 499 });
+    const l = await learn();
+    expect(l.counts[0]).toMatchObject({ days: 1, payments: 1, cents: 798 });
+    // A rate times a price must give back the money: the price is a paid day's, not a single buy's.
+    const g = platform.BRAIN_GUESS;
+    expect(platform.oddsOf('store_offer', 'quiet', l).price).toBeCloseTo((g.cents.store_offer * g.payments + 798) / (g.payments + 1), 6);
+  });
+
   it("never credits a payment after yesterday's card to the same card of the day before", async () => {
     const ana = await player();
     await shown(ana, 'plus_offer', at(-2 * DAY + 8 * HOUR)); // 23:00 two days ago
@@ -271,7 +283,7 @@ describe('what it learns', () => {
     await payment(ana, at(-5 * DAY + HOUR), { action: null });
     const read = async (tenantId: string | null) => ({
       visitCents: (await platformRepo.brain.learned({ tenantId, now: at(0), days: 28 })).visitCents,
-      arms: (await platformRepo.brain.read({ tenantId, since: at(-28 * DAY), live: false })).arms.map((a) => a.cents),
+      arms: (await platformRepo.brain.read({ tenantId, since: at(-28 * DAY), visitsSince: at(-28 * DAY), live: false })).arms.map((a) => a.cents),
     });
     expect(await read(TENANT_ID)).toEqual({ visitCents: 499, arms: [499] });
     expect(await read(elsewhere)).toEqual({ visitCents: 0, arms: [0] });
@@ -413,8 +425,24 @@ describe('the staff read', () => {
     await sitting(ana, at(-5 * DAY + HOUR)); // the same day: one visit
     await sitting(ana, at(-4 * DAY));
     await sitting(ana, at(-2 * DAY));
-    const { arms } = await platformRepo.brain.read({ tenantId: TENANT_ID, since: at(-28 * DAY), live: true });
+    const { arms } = await platformRepo.brain.read({ tenantId: TENANT_ID, since: at(-28 * DAY), visitsSince: at(-28 * DAY), live: true });
     expect(arms).toEqual([{ arm: 'brain', players: 1, visitDays: 3, cents: 0 }]);
+  });
+
+  it('counts visits only as far back as visits are kept, however long the window, and money over all of it', async () => {
+    expect(platform.BRAIN_LEARN_DAYS).toBeLessThan(platform.SITTING_KEEP_DAYS);
+    const boss = await signIn(world, 'boss');
+    await promote(boss, 'admin');
+    const ana = await player();
+    await shown(ana, 'plus_offer', at(-45 * DAY), { thought: thinking('plus_offer') }); // the game visits of these weeks are gone
+    await shown(ana, 'plus_offer', at(-40 * DAY), { thought: thinking('plus_offer') });
+    await payment(ana, at(-40 * DAY + HOUR));
+    await shown(ana, 'plus_offer', at(-3 * DAY), { thought: thinking('plus_offer') });
+    await sitting(ana, at(-2 * DAY));
+    const { body: long } = await report(boss, '?days=56');
+    expect(long).toMatchObject({ visitsSince: '2027-03-18T00:00:00.000Z', arms: [{ players: 1, visitDays: 2, cents: 499 }] });
+    const { body: short } = await report(boss, '?days=7');
+    expect(short.visitsSince).toBe(short.since);
   });
 
   it('is for admins, at their own campus whatever they ask for', async () => {

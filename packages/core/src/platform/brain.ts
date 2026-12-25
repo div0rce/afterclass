@@ -80,7 +80,10 @@ export interface BrainCount {
   readonly followed: number;
   /** Player-days whose player was back the next day. */
   readonly back: number;
-  /** Payments (not taken back) whose payer was last shown this offer in the day before, and their cents. */
+  /**
+   * Player-days this offer was paid on (the payer was last shown it in the day before, and the payment was
+   * not taken back), and every cent of it. Two things bought after one card are one paid day worth both.
+   */
   readonly payments: number;
   readonly cents: number;
 }
@@ -261,6 +264,7 @@ export interface StoredThought extends BrainThought {
 export interface BrainArmRead {
   readonly arm: BrainArm;
   readonly players: number;
+  /** Days here on any page, from their first thought on and never before `visitsSince`. */
   readonly visitDays: number;
   /** Cents these players paid, less what was taken back, from their first thought in the window on. */
   readonly cents: number;
@@ -269,6 +273,8 @@ export interface BrainArmRead {
 /** GET /api/v1/staff/brain. Totals only; no player is named. */
 export interface StaffBrainResponse {
   readonly since: string;
+  /** Where `arms.visitDays` starts: visits are kept 30 days, so a longer window counts its last 28 only. */
+  readonly visitsSince: string;
   readonly days: number;
   readonly campus: string | null;
   readonly policy: string;

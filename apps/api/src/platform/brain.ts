@@ -73,17 +73,20 @@ export function makeBrainRoutes(platform: Platform): FastifyPluginAsync {
       // An admin sees their own campus whatever they ask for; only the operator sees others.
       const tenantId = account.role === 'operator' ? (q['campus'] ? q['campus'] : null) : account.tenantId;
       const since = new Date(now.getTime() - days * DAY_MS);
+      // Whole days, and inside the 30 a visit is kept (SITTING_KEEP_DAYS).
+      const visitsFrom = Math.floor(now.getTime() / DAY_MS) * DAY_MS - contracts.BRAIN_LEARN_DAYS * DAY_MS;
+      const visitsSince = new Date(Math.max(since.getTime(), visitsFrom));
       const liveFrom = liveFromDay(platform.rewards.brain.liveFrom);
       const live = liveFrom !== null && campusDay(now, account.tenantId) >= liveFrom;
       const [learned, read] = await Promise.all([
         platform.repo.brain.learned({ tenantId, now, days: contracts.BRAIN_LEARN_DAYS }),
-        platform.repo.brain.read({ tenantId, since, live }),
+        platform.repo.brain.read({ tenantId, since, visitsSince, live }),
       ]);
       const same = read.differs.filter((d) => d.shown === d.brain);
       const count = (rows: ReadonlyArray<{ decisions: number }>): number => rows.reduce((n, r) => n + r.decisions, 0);
       noStore(reply);
       return reply.send({
-        since: since.toISOString(), days, campus: tenantId, policy: contracts.BRAIN_POLICY, mode: live ? 'live' : 'watching', liveFrom,
+        since: since.toISOString(), visitsSince: visitsSince.toISOString(), days, campus: tenantId, policy: contracts.BRAIN_POLICY, mode: live ? 'live' : 'watching', liveFrom,
         thoughts: count(read.differs), agreed: count(same), differs: read.differs.filter((d) => d.shown !== d.brain), learned, arms: read.arms,
       } satisfies contracts.StaffBrainResponse);
     });
