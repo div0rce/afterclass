@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
@@ -24,6 +26,10 @@ describe('the partners page', () => {
 
   it('is a picture of the deal: a shop, three steps, and one way to reach us', () => {
     expect(html).toContain('data-kind="sandwich"');
+    // The sample shop wears a made-up logo of ours, from a file that is in the repository.
+    const logo = /<image href="(\/sponsors\/[^"]+)"/.exec(html)?.[1] ?? '';
+    expect(platform.isCreativePath(logo)).toBe(true);
+    expect(existsSync(fileURLToPath(new URL(`../../public${logo}`, import.meta.url)))).toBe(true);
     expect(html).toContain('Put your shop in the game');
     for (const says of ['Students scan your sticker', 'Your shop is in their game', 'They show your code']) expect(html).toContain(says);
     expect(html).toContain('href="mailto:hello@afterclass.lol?subject=My%20shop%20in%20Afterclass"');
