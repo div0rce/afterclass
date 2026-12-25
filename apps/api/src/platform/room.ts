@@ -13,7 +13,7 @@ import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding, type ShopI
 import { DROPS } from './catalog.js';
 import { ROOM_CATALOG, STARTER } from './catalog-room.js';
 import type { Platform } from './platform.js';
-import { body, fail, isStaff, noStore, param, requireAccount, toCard } from './http.js';
+import { body, fail, isStaff, noStore, packed, param, requireAccount, toCard } from './http.js';
 import { campusPlace, campusZone } from './streaks.js';
 
 /** The counter the room adds to (docs/ANALYTICS.md §13.1): per campus day. What happened, never who. */
@@ -360,6 +360,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   const noRoom = 'Pick a username first.';
 
   return async (app) => {
+    app.addHook('onSend', packed);
+
     app.get('/api/v1/room', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;

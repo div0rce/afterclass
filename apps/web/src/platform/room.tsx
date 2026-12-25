@@ -727,6 +727,7 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
           view={view}
           picked={inHand}
           target={strip === 'pieces' ? target : null}
+          lit={view.mine && (inHand !== null || trial !== null || strip === 'paint')}
           stampInk={STAMP_INK}
           pickedStamp={stampOf}
           onPiece={(id) => {

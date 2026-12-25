@@ -119,7 +119,7 @@ export function snug(rows: readonly string[]): readonly string[] {
   return tall.length === 0 ? rows : tall.map((row) => row.slice(left, right));
 }
 
-/** Pixels to a cell of a piece for the room, on a shelf: one size for all of them, so a bed is bigger than a plant. */
+/** Pixels to a cell of the room, for a piece on a shelf: one size for all of them, so a bed is bigger than a plant. A drawing finer than the room has that many of its own cells in one. */
 export const PIECE_CELL = 2;
 
 /** A thing as it stands: a sprite at whole pixels, a frame round the player's own face, the rest in a box of its kind. */
@@ -127,7 +127,7 @@ export function Good({ item, card, box, most }: { readonly item: Pick<platform.S
   if (item.kind === 'frame' && card) return <Avatar card={wearing(card, undefined, item).card} size={Math.round(Math.min(box.w, box.h) * 0.68)} />;
   if (item.art.type === 'pixels') {
     const rows = snug(item.art.rows);
-    const cell = cellSize(item.art.rows, item.kind === 'banner' ? { w: box.w * 1.5, h: box.h } : box, most);
+    const cell = cellSize(item.art.rows, item.kind === 'banner' ? { w: box.w * 1.5, h: box.h } : box, most === undefined ? undefined : most / (item.art.fine ?? 1));
     return (
       <span className="sp-good" style={{ width: (rows[0]?.length ?? 0) * cell, height: rows.length * cell }}>
         <Pixels art={{ ...item.art, rows }} />

@@ -347,6 +347,8 @@ describe('what the shop has for a room', () => {
 });
 
 describe('the room shelf', () => {
+  /** What gives light, by name: a new lamp is added here, and nothing else should start to glow. */
+  const LAMPS = ['fur_cabinet', 'fur_crt', 'fur_dorm_desk', 'fur_floor_lamp', 'fur_party_cake', 'fur_snack_cart', 'wal_open_sign', 'wal_party_lights', 'wal_string_lights'];
   const pieces = ROOM_CATALOG.filter((i) => i.kind === 'furniture' || i.kind === 'wall');
 
   it('is on the shelves with the rest of the catalog, thirty pieces or more', () => {
@@ -361,30 +363,44 @@ describe('the room shelf', () => {
       const [across, deep] = drawn.foot!;
       expect(drawn.turns!.map((t) => t.foot), item.id).toEqual([[deep, across], [across, deep], [deep, across]]);
       for (const turn of room.TURNS) {
-        const view = room.viewOf(drawn, turn);
+        const size = room.sizeOf(drawn, turn);
         const { w, h } = room.footprint(drawn, turn);
-        expect(view.rows[0]!.length, `${item.id} turn ${turn}`).toBe((w + h) * 16);
-        expect(view.rows.length, `${item.id} turn ${turn}`).toBeLessThanOrEqual(64);
+        expect(size.w, `${item.id} turn ${turn}`).toBe((w + h) * 16);
+        expect(size.h, `${item.id} turn ${turn}`).toBeLessThanOrEqual(64);
+        // A room's light falls on all of it: every side brings the shadow it throws.
+        expect(room.viewOf(drawn, turn).shadow, `${item.id} turn ${turn}`).toBeDefined();
         expect(art.validateArt('furniture', art.oneSide(drawn, turn)), `${item.id} turn ${turn}`).not.toBeNull();
       }
     }
     for (const item of pieces.filter((i) => i.kind === 'wall')) expect(room.canTurn(item.art), item.id).toBe(false);
   });
 
+  it('draws all of it at one fineness, so any two pieces sit together', () => {
+    for (const item of pieces) expect((item.art as art.PixelArt).fine, item.id).toBe(art.FINE);
+  });
+
+  it('puts a lamp in what gives light, on every side of it, and in nothing else', () => {
+    const lit = pieces.filter((i) => (i.art as art.PixelArt).light).map((i) => i.id).sort();
+    expect(lit).toEqual(LAMPS);
+    for (const item of pieces.filter((i) => i.kind === 'furniture' && lit.includes(i.id))) {
+      for (const turn of room.TURNS) expect(room.viewOf(item.art as art.PixelArt, turn).light, `${item.id} turn ${turn}`).toBeDefined();
+    }
+  });
+
   it('draws furniture corner-on over the tiles it names, and wall pieces on whole tiles', () => {
     for (const item of pieces) {
       const drawn = item.art as art.PixelArt;
       expect(art.validateArt(item.kind as art.ItemKind, drawn), item.id).not.toBeNull();
-      const wide = drawn.rows[0]!.length;
+      const { w: wide, h: tall } = room.sizeOf(drawn);
       if (item.kind === 'furniture') {
         const [across, deep] = drawn.foot!;
         expect(wide, item.id).toBe((across + deep) * 16);
-        expect(drawn.rows.length, item.id).toBeGreaterThanOrEqual((across + deep) * 8);
-        expect(drawn.rows.length, item.id).toBeLessThanOrEqual(64);
+        expect(tall, item.id).toBeGreaterThanOrEqual((across + deep) * 8);
+        expect(tall, item.id).toBeLessThanOrEqual(64);
         expect(room.footprint(drawn), item.id).toEqual({ w: across, h: deep });
       } else {
         expect([16, 32], item.id).toContain(wide);
-        expect([16, 24, 32], item.id).toContain(drawn.rows.length);
+        expect([16, 24, 32], item.id).toContain(tall);
       }
     }
   });
@@ -393,7 +409,7 @@ describe('the room shelf', () => {
     for (const item of pieces) {
       const drawn = item.art as art.PixelArt;
       const rows = drawn.rows;
-      const edge = item.kind === 'furniture' ? rows.slice(-(drawn.foot![0] + drawn.foot![1]) * 4).join('') : rows.slice(0, 3).join('');
+      const edge = item.kind === 'furniture' ? rows.slice(-(drawn.foot![0] + drawn.foot![1]) * 4 * art.FINE).join('') : rows.slice(0, 3 * art.FINE).join('');
       expect(/[^.]/.test(edge), item.id).toBe(true);
     }
   });

@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { art, platform } from '@quad/core';
-import { AISLES, Store, aisleOf, cellSize, closing, leaving, rankOf, shelved, snug, spoken, stock, tagOf } from './shopfront';
+import { AISLES, Good, PIECE_CELL, Store, aisleOf, cellSize, closing, leaving, rankOf, shelved, snug, spoken, stock, tagOf } from './shopfront';
 import { BuyKeys, Picture, Short, placeOf, settled } from './shop-tray';
 import { KIND_LABEL } from './wardrobe';
 
@@ -81,6 +81,14 @@ describe('a drawing on a shelf', () => {
     expect(cellSize(rows(16, 16), { w: 112, h: 100 }, 2)).toBe(2);
     expect(cellSize(rows(90, 60), { w: 112, h: 100 })).toBe(1);
     expect(cellSize(rows(200, 60), { w: 112, h: 100 })).toBe(0.5);
+  });
+
+  it('is as big drawn fine as it was drawn coarse: finer cells, not a bigger piece', () => {
+    const wide = (drawing: art.PixelArt): string | undefined => /width:(\d+)px/.exec(renderToStaticMarkup(<Good item={{ kind: 'furniture', art: drawing }} card={null} box={{ w: 112, h: 100 }} most={PIECE_CELL} />))?.[1];
+    const coarse: art.PixelArt = { type: 'pixels', palette: ['#ffd635'], rows: Array.from({ length: 16 }, () => '0'.repeat(32)) };
+    const fine: art.PixelArt = { type: 'pixels', fine: 2, palette: ['#ffd635'], rows: Array.from({ length: 32 }, () => '0'.repeat(64)) };
+    expect(wide(coarse)).toBe('64');
+    expect(wide(fine)).toBe('64');
   });
 
   it('touches the board: the empty rows and columns round it are left out', () => {

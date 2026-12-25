@@ -66,21 +66,15 @@ export function Whole({ look, over, crop, className }: { readonly look: string; 
   return <Picture of={drawn('big', look, over)} crop={crop} className={className} />;
 }
 
-/** How far down the room picture the soles are, in cells: where the floor shadow is centered. */
-const SOLES = 26;
-/** The shadow at a person's feet: rows of [down from the soles, half width]. */
-const SHADOW = [[-2, 3], [-1, 5], [0, 7], [1, 5], [2, 3]] as const;
-
 /**
- * The person on the dorm room's own pixels, one cell to one of the room's, with the shadow they stand on
- * (docs/ROOM.md §2). Give it a box 20 by 28 with row 26 on the middle of a tile. The room lights the scene
- * as a whole, so nothing here changes with the hour.
+ * The person on the dorm room's own pixels, one cell to one of the room's (docs/ROOM.md §2). Give it a
+ * box 20 by 28 with row 26, their soles, on the middle of a tile. The room draws their shadow with every
+ * other one and lights the scene as a whole, so nothing here is shaded or changes with the hour.
  */
 export function RoomPerson({ look }: { readonly look: string }): ReactElement {
   const of = drawn('room', look);
   return (
     <svg className="ac-pixels ch-room" viewBox="0 0 20 28" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-      <path d={SHADOW.map(([dy, half]) => `M${10 - half} ${SOLES + dy}h${half * 2}v1h-${half * 2}z`).join('')} fill={character.INK} opacity="0.3" />
       <Cells of={of} />
     </svg>
   );

@@ -17,7 +17,7 @@ const toItem = (row: MarketItemRow): contracts.MarketItemView => ({
   id: row.id,
   kind: row.kind as art.ItemKind,
   name: row.name,
-  art: art.oneSide(row.art as art.ItemArt),
+  art: art.onShelf(row.art as art.ItemArt),
   ...(row.creatorHandle ? { creator: row.creatorHandle } : {}),
 });
 

@@ -269,12 +269,29 @@ html:has(.rm-game) {
   overflow: visible;
 }
 
-.rm-wall > .rm-paint {
-  box-shadow: inset 0 -5px 0 rgb(11 13 28 / 0.55);
+.rm-wall--side > .rm-paint {
+  filter: brightness(0.86);
 }
 
-.rm-wall--side > .rm-paint {
-  filter: brightness(0.8);
+/* The skirting board, in the window frame's white: a lit edge, a face, a shade, and the line of the floor. */
+.rm-skirt {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background: linear-gradient(#0b0d1c 0 0.5px, #fff 0.5px 1px, #f7f4ea 1px 3px, #d8d4e6 3px 4px, #a6a5c8 4px 4.5px, #0b0d1c 4.5px);
+  pointer-events: none;
+}
+
+/* The corner the walls meet in is a little darker, in two steps. */
+.rm-skirt::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 8px;
+  height: 48px;
+  background: linear-gradient(90deg, rgb(11 13 28 / 0.26) 0 3px, rgb(11 13 28 / 0.12) 3px);
 }
 
 .rm-floor {
@@ -284,9 +301,37 @@ html:has(.rm-game) {
 .rm-grid {
   inset: 0;
   background:
-    linear-gradient(90deg, rgb(11 13 28 / 0.16) 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(rgb(11 13 28 / 0.16) 1px, transparent 1px) 0 0 / 16px 16px;
+    linear-gradient(90deg, rgb(11 13 28 / 0.24) 0 2px, rgb(11 13 28 / 0.12) 2px 4px, transparent 4px),
+    linear-gradient(rgb(11 13 28 / 0.24) 0 2px, rgb(11 13 28 / 0.12) 2px 4px, transparent 4px),
+    linear-gradient(90deg, rgb(11 13 28 / 0.1) 0.5px, transparent 0.5px) 0 0 / 16px 16px,
+    linear-gradient(rgb(11 13 28 / 0.1) 0.5px, transparent 0.5px) 0 0 / 16px 16px;
   pointer-events: none;
+}
+
+/* Light and shade (docs/ROOM.md 2c): shadows are solid ink in one layer that is seen through, the
+   window's light is on the floor, and the hour lies over everything. None of them takes a press. */
+.rm-shades,
+.rm-beam,
+.rm-hour {
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.rm-shades {
+  fill: var(--ink);
+  opacity: 0.3;
+}
+
+.rm-hour {
+  z-index: 90;
+  mix-blend-mode: multiply;
+  transition: opacity 0.2s;
+}
+
+.rm-hour[data-off] {
+  opacity: 0;
 }
 
 .rm-slab {
@@ -324,21 +369,23 @@ html:has(.rm-game) {
 }
 
 .rm-deck {
-  background: repeating-linear-gradient(90deg, #e89a14 0 7px, #a85a2e 7px 8px);
+  background:
+    linear-gradient(#efb877 0.5px, transparent 0.5px) 0 0.5px / 100% 8px,
+    linear-gradient(#7c4425 0.5px, #d1925a 0.5px) 0 0 / 100% 8px;
   box-shadow: inset 0 0 0 1px var(--ink);
   cursor: pointer;
 }
 
 .rm-slab--deck.rm-slab--left {
-  background: #a85a2e;
+  background: #ab6737;
 }
 
 .rm-slab--deck.rm-slab--right {
-  background: #6b3a1e;
+  background: #7c4425;
 }
 
 .rm-post {
-  background: #6b3a1e;
+  background: linear-gradient(90deg, #d1925a 0 1px, #ab6737 1px 1.5px, #7c4425 1.5px);
   box-shadow: inset 0 0 0 0.5px var(--ink);
 }
 
@@ -347,6 +394,15 @@ html:has(.rm-game) {
 }
 
 .rm-window {
+  display: grid;
+  width: 100%;
+  height: 100%;
+}
+
+.rm-window > .ac-pixels,
+.rm-cork > .ac-pixels {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
@@ -366,10 +422,7 @@ html:has(.rm-game) {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background:
-    radial-gradient(#8f4a24 18%, transparent 20%) 0 0 / 4px 4px,
-    #c98a4b;
-  box-shadow: inset 0 0 0 2px #6b3a1e;
+  background: none;
   cursor: pointer;
 }
 
@@ -487,11 +540,6 @@ html:has(.rm-game) {
 
 .rm-me {
   pointer-events: none;
-}
-
-/* The shadow at their feet reaches a cell past the box. */
-.rm-me > svg {
-  overflow: visible;
 }
 
 /* A tile: nothing to see until it is pressed, or waiting for a piece from the row. */

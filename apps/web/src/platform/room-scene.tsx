@@ -5,11 +5,13 @@
 // screen and is dragged and pinched like a game board. A friend's room is drawn on its own floor of
 // the viewer's building, with the floors over it seen through (room-outside.tsx). Nothing here decides
 // anything: where a piece may go is `rules.spotProblem`, the same check the server makes.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { room as rules, type art as Art, type platform } from '@quad/core';
 import { RoomPerson } from './character';
 import { feel } from './native';
 import { Pixels, Sprite, patternStyle } from './pixels';
+import { corkArt, windowArt } from './room-fixed';
+import { Beam, Hour, Shades, WallShades, type Cast } from './room-light';
 import { Above, Outside, STORY, storeysBelow } from './room-outside';
 import { PLAIN_HALL } from './world/plain';
 import { boundsOf } from './world/draw';
@@ -41,7 +43,7 @@ export function worldOf(layout: rules.Layout): { readonly w: number; readonly h:
  * A flat one (a rug) lies under everything else on its surface; the rest are layered by `layersOf`.
  */
 export function drawnAt(standing: rules.Standing, item: Pick<rules.RoomItem, 'art'>): { readonly left: number; readonly top: number; readonly w: number; readonly h: number; readonly flat: boolean } {
-  const rows = item.art.type === 'pixels' ? rules.viewOf(item.art, standing.turn).rows.length : HALF_H * 2;
+  const rows = item.art.type === 'pixels' ? rules.sizeOf(item.art, standing.turn).h : HALF_H * 2;
   const wide = (standing.w + standing.h) * HALF_W;
   const tall = rows - (standing.w + standing.h) * HALF_H;
   const lofted = standing.surface === 'loft';
@@ -102,6 +104,8 @@ export const POSTS: ReadonlyArray<{ readonly x: number; readonly y: number }> = 
   { x: rules.LOFT.x + rules.LOFT.w, y: rules.LOFT.y + rules.LOFT.h },
 ];
 /** Flat pieces lie on the floor under everything that stands; the first standing layer is over them. */
+/** How far right of the deck its shadow falls on the floor, in cells: the light is the furniture's (iso.ts, NOON). */
+const DECK_SHADE = 17;
 const FLAT_LAYER = 9;
 const FIRST_LAYER = 10;
 const LOFT_ID = ' loft';
@@ -151,47 +155,30 @@ export function standingTile(view: Pick<rules.RoomView, 'layout' | 'standing'>):
 
 // ---- The window --------------------------------------------------------------------------------------
 
-const SKY: Readonly<Record<rules.Light, readonly [string, string]>> = {
-  dawn: ['#ffb35c', '#ff9cc0'],
-  day: ['#7fd3ff', '#c2fbff'],
-  dusk: ['#ff7a1a', '#8a45d6'],
-  night: ['#0b0d1c', '#1e2456'],
-};
-/** The same hours under cloud. */
-const GRAY: Readonly<Record<rules.Light, readonly [string, string]>> = {
-  dawn: ['#8088a0', '#b5b5c0'],
-  day: ['#9ba7b6', '#c0cad3'],
-  dusk: ['#565a78', '#a4908e'],
-  night: ['#0b0e22', '#232b4e'],
-};
-const TREE: Readonly<Record<rules.Season, string | null>> = { winter: null, spring: '#ff9cc0', summer: '#3ddc84', fall: '#ff7a1a' };
+/** What falls past the window, in cells of its drawing. */
+const FALLS = {
+  snow: { d: 'M9 13h2v2h-2zM17 34h1v1h-1zM24 17h1v1h-1zM12 41h1v1h-1zM26 38h2v2h-2zM38 13h1v1h-1zM44 34h2v2h-2zM52 18h2v2h-2zM55 40h1v1h-1zM37 40h1v1h-1zM48 9h1v1h-1zM20 8h1v1h-1z', fill: '#fff' },
+  rain: { d: 'M9 8h1v5h-1zM15 20h1v5h-1zM22 9h1v5h-1zM26 32h1v5h-1zM11 36h1v5h-1zM19 41h1v4h-1zM37 12h1v5h-1zM43 34h1v5h-1zM49 8h1v5h-1zM54 18h1v5h-1zM56 38h1v5h-1zM39 40h1v5h-1z', fill: '#cfe2ff' },
+  leaves: { d: 'M26 36h2v1h-2zM12 39h1v2h-1zM36 38h2v1h-2zM28 42h1v1h-1z', fill: '#ffa23f' },
+} as const;
 
-/** What is outside: the sky for the hour, a tree for the season, and the weather that goes with it. */
+/** What is outside: the sky for the hour, a tree for the season, and the campus's own weather. */
 export function WindowView({ sky }: { readonly sky: rules.Sky }): ReactElement {
-  const gray = sky.weather !== undefined && sky.weather !== 'clear';
-  const snowing = sky.weather === 'snow';
-  const [high, low] = gray ? GRAY[sky.light] : SKY[sky.light];
-  const dark = sky.light === 'night';
-  const leaf = TREE[sky.season];
+  const { season, light, weather, white } = sky;
+  const moon = sky.moon !== undefined;
+  const art = useMemo(() => windowArt({ season, light, weather, white, moon }), [season, light, weather, white, moon]);
+  const gray = weather !== undefined && weather !== 'clear';
+  // With no report of the weather, a winter is a white one.
+  const falls = weather === 'snow' || (weather === undefined && season === 'winter') ? FALLS.snow : weather === 'rain' ? FALLS.rain : season === 'fall' && !gray ? FALLS.leaves : null;
   return (
-    <svg className="rm-window" viewBox="0 0 32 32" shapeRendering="crispEdges" role="img" aria-label={`Outside: ${sky.season}, ${sky.light}${gray ? `, ${sky.weather}` : ''}`}>
-      <rect x="2" y="2" width="28" height="13" fill={high} />
-      <rect x="2" y="15" width="28" height="13" fill={low} />
-      {dark && !gray ? <path d="M6 5h1v1h-1zM12 8h1v1h-1zM22 4h1v1h-1zM26 10h1v1h-1zM17 6h1v1h-1z" fill="#f7f4ea" /> : null}
-      {gray ? null : dark ? (sky.moon || sky.weather === undefined ? <path d="M21 7h4v4h-4z" fill="#fff3a6" /> : null) : <path d="M20 9h5v5h-5z" fill={sky.light === 'day' ? '#ffd635' : '#fff3a6'} />}
-      {/* The quad outside: ground, and one tree that keeps the season. */}
-      <rect x="2" y="23" width="28" height="5" fill={sky.white ? '#f7f4ea' : sky.season === 'winter' ? '#9db38a' : dark ? '#1f8f4f' : '#3ddc84'} />
-      <path d="M8 16h2v8h-2z" fill="#6b3a1e" />
-      {leaf ? <path d="M5 11h8v6h-8zM7 9h4v2h-4z" fill={leaf} /> : <path d="M6 14h2v1h-2zM10 13h3v1h-3zM7 11h1v3h-1zM10 10h1v4h-1z" fill="#6b3a1e" />}
-      {snowing ? <path className="rm-fall" d="M4 6h1v1h-1zM14 9h1v1h-1zM23 15h1v1h-1zM17 12h1v1h-1zM27 5h1v1h-1zM11 3h1v1h-1zM20 20h1v1h-1z" fill="#fff" /> : null}
-      {sky.weather === 'rain' ? <path className="rm-fall" d="M5 5h1v3h-1zM13 8h1v3h-1zM24 4h1v3h-1zM19 13h1v3h-1zM27 15h1v3h-1zM9 17h1v3h-1zM21 20h1v2h-1z" fill="#cfe2ff" /> : null}
-      {sky.season === 'fall' && !gray ? <path className="rm-fall" d="M15 14h1v1h-1zM18 19h1v1h-1zM13 21h1v1h-1z" fill="#ffd635" /> : null}
-      {/* The frame and its bars, and the sill it sits on. */}
-      <path d="M0 0h32v32h-32zM2 2v26h28v-26z" fill="#f7f4ea" fillRule="evenodd" />
-      <path d="M15 2h2v26h-2zM2 14h28v2h-28z" fill="#f7f4ea" />
-      <rect x="0" y="28" width="32" height="4" fill="#cfcbe0" />
-      <path d="M0 0h32v1h-32zM0 0h1v32h-1zM31 0h1v32h-1zM0 31h32v1h-32z" fill="#0b0d1c" />
-    </svg>
+    <span className="rm-window" role="img" aria-label={`Outside: ${season}, ${light}${gray ? `, ${weather}` : ''}`}>
+      <Pixels art={art} />
+      {falls ? (
+        <svg className="ac-pixels" viewBox="0 0 64 64" shapeRendering="crispEdges" aria-hidden="true">
+          <path className="rm-fall" d={falls.d} fill={falls.fill} />
+        </svg>
+      ) : null}
+    </span>
   );
 }
 
@@ -626,6 +613,8 @@ interface ArtProps {
   readonly see?: boolean;
   /** A picture of a room: its pieces are drawn, never buttons, so the page has one room to press. */
   readonly still?: boolean;
+  /** The light is on: the hour is off the room, so what is being placed, or tried from the shop, shows its own colors. */
+  readonly lit?: boolean;
   readonly onPiece?: (itemId: string) => void;
   /** A tap on an empty floor tile. */
   readonly onTile?: (spot: rules.Spot) => void;
@@ -661,8 +650,18 @@ export function stampWall<T>(stamps: readonly T[], loft: boolean): { readonly sh
   return { shown: stamps.slice(0, places - 1), more: stamps.length - (places - 1) };
 }
 
-const BARE_WALL: CSSProperties = { background: '#2a3070' };
-const BARE_FLOOR: CSSProperties = { background: 'repeating-linear-gradient(90deg, #a85a2e 0 26px, #8f4a24 26px 28px)' };
+const BARE_WALL: CSSProperties = { background: '#33408c' };
+/** Boards along the long wall, the joints of one row half way along the next. */
+const BARE_FLOOR: CSSProperties = {
+  background: [
+    // A joint is one board high: a quarter turn of ink with its corner a pixel along and a board down.
+    'conic-gradient(from 270deg at 1px 14px, #7c4425 90deg, transparent 0) 0 0 / 84px 28px',
+    'conic-gradient(from 270deg at 1px 14px, #7c4425 90deg, transparent 0) 42px 14px / 84px 28px',
+    'linear-gradient(#efb877 1px, transparent 1px) 0 1px / 100% 14px',
+    'linear-gradient(#7c4425 1px, transparent 1px) 0 0 / 100% 14px',
+    'linear-gradient(#c07f4a 0 14px, #b57341 14px 28px) 0 0 / 100% 28px',
+  ].join(', '),
+};
 /** The item patterns are sized for a banner; a floor or a wall shows them at the room's scale. */
 const PATTERN_SCALE = 8 / 14;
 
@@ -670,10 +669,12 @@ function Surface({ art, bare, w, h }: { readonly art: Art.PatternArt | null; rea
   return <span className="rm-paint" style={{ ...(art ? patternStyle(art) : bare), width: w / PATTERN_SCALE, height: h / PATTERN_SCALE, transform: `scale(${PATTERN_SCALE})` }} aria-hidden="true" />;
 }
 
-/** The owner's character, standing on their own shadow. */
+/** The owner's character. Their shadow lies in the floor's one layer of shadows, with the furniture's. */
 function Character({ card }: { readonly card: platform.PlayerCard }): ReactElement {
   return <RoomPerson look={card.look} />;
 }
+
+const CORK = corkArt();
 
 const px = (left: number, top: number, w: number, h: number, z?: number): CSSProperties => ({ left, top, width: w, height: h, ...(z !== undefined ? { zIndex: z } : {}) });
 /** A flat sheet laid on a plane of the room: which way each of its edges runs on screen, and where its corner lands. */
@@ -691,7 +692,8 @@ export function looksUnder(room: Pick<Drawn, 'layout' | 'standing'>, picked: str
  * One room, drawn from its back corner: the walls, the floor, the loft and every piece. It is the room
  * being played, or `still`: a picture of a room (the viewer's own, seen through over a friend's).
  */
-function RoomArt({ room, picked = null, target = null, grip = null, see = false, still = false, onPiece, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk }: ArtProps): ReactElement {
+function RoomArt({ room, picked = null, target = null, grip = null, see = false, still = false, lit = false, onPiece, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk }: ArtProps): ReactElement {
+  const id = useId();
   const depth = rules.floorRows(room.layout);
   const byId = new Map(room.items.map((i) => [i.id, i]));
   const pins = room.standing.filter((s) => s.surface === 'board');
@@ -794,11 +796,46 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
     ) : null;
   });
 
+  // What the pieces do to the room round them (docs/ROOM.md §2c): their shadows on the floor and the deck, and
+  // their lamps. A room that is only a picture over another has none of it: it would darken the one under it.
+  const casts = (surface: 'floor' | 'loft'): Cast[] =>
+    room.standing.flatMap((s) => {
+      const item = byId.get(s.itemId);
+      const at = drawn.get(s.itemId);
+      if (s.surface !== surface || !at || item?.art.type !== 'pixels') return [];
+      return [{ id: s.itemId, left: at.left, top: at.top, art: rules.viewOf(item.art, s.turn), fine: item.art.fine ?? 1 }];
+    });
+  // A lamp on the wall: a point of the wall lands on the page half as far down as it is along.
+  const hung = room.standing.flatMap((s): Cast[] => {
+    const item = byId.get(s.itemId);
+    if (s.surface !== 'wall' || item?.art.type !== 'pixels' || !item.art.light) return [];
+    const fine = item.art.fine ?? 1;
+    const along = s.x * T + item.art.light.at[0] / fine;
+    return [{ id: s.itemId, left: s.x * T, top: s.y * T - WALL_H + along / 2, art: item.art, fine }];
+  });
+  const onWall = room.standing.flatMap((s) => {
+    const art = s.surface === 'wall' ? byId.get(s.itemId)?.art : undefined;
+    return art?.type === 'pixels' ? [{ id: s.itemId, x: s.x * T, y: s.y * T, rows: art.rows, fine: art.fine ?? 1 }] : [];
+  });
+  const boxOf = ({ x, y, w, h }: typeof rules.BOARD | typeof rules.WINDOW): readonly [number, number, number, number] => [x * T, y * T, w * T, h * T];
+  const corner = (x: number, y: number, z = 0): readonly [number, number] => {
+    const at = project(x, y, z);
+    return [at.x, at.y];
+  };
+  const ground = [corner(0, 0), corner(rules.COLS, 0), corner(rules.COLS, depth), corner(0, depth)];
+  const whole = [corner(0, 0, WALL_H), corner(rules.COLS, 0, WALL_H), corner(rules.COLS, 0), corner(rules.COLS, depth), corner(0, depth), corner(0, depth, WALL_H)];
+  const deckEdge = (z: number, slip = 0): readonly (readonly [number, number])[] => {
+    const { x, y, w, h } = rules.LOFT;
+    return [corner(x, y, z), corner(x + w, y, z), corner(x + w, y + h, z), corner(x, y + h, z)].map(([i, j]) => [i + slip, j]);
+  };
+  const shadowMe = me && stand ? [[stand.x - 7, stand.y + HALF_H], [stand.x + 3, stand.y + HALF_H - 4], [stand.x + 12, stand.y + HALF_H], [stand.x + 3, stand.y + HALF_H + 4]] as const : null;
+
   return (
     <>
       {/* The two walls, leaning back from the corner. The long one takes the pieces; friends stamp the short one. */}
       <div className="rm-wall rm-wall--side" style={{ ...px(0, 0, short, WALL_H), transform: plane(-1, 0.5, 0, 1, { x: 0, y: -WALL_H }) }}>
         <Surface art={room.wallpaper} bare={BARE_WALL} w={short} h={WALL_H} />
+        {still ? null : <span className="rm-skirt" aria-hidden="true" />}
         {shownStamps.map((s, i) => (
           <button
             key={s.by.handle}
@@ -828,11 +865,14 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
       </div>
       <div className="rm-wall" style={{ ...px(0, 0, long, WALL_H), transform: plane(1, 0.5, 0, 1, { x: 0, y: -WALL_H }) }}>
         <Surface art={room.wallpaper} bare={BARE_WALL} w={long} h={WALL_H} />
+        {still ? null : <span className="rm-skirt" aria-hidden="true" />}
+        {still ? null : <WallShades hung={onWall} built={[boxOf(rules.WINDOW), boxOf(rules.BOARD)]} />}
         <div className="rm-fixed" style={px(rules.WINDOW.x * T, rules.WINDOW.y * T, rules.WINDOW.w * T, rules.WINDOW.h * T)}>
           <WindowView sky={room.sky} />
         </div>
         {still ? (
           <span className="rm-cork" style={corkAt}>
+            <Pixels art={CORK} />
             {pinned}
           </span>
         ) : (
@@ -844,6 +884,7 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
             disabled={!onBoard}
             aria-label={pins.length === 1 ? 'Corkboard, 1 pin' : `Corkboard, ${pins.length} pins`}
           >
+            <Pixels art={CORK} />
             {pinned}
           </button>
         )}
@@ -851,7 +892,8 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
         {room.standing.map((s) => {
           const item = byId.get(s.itemId);
           if (!item || s.surface !== 'wall' || item.art.type !== 'pixels') return null;
-          return piece(s, item, px(s.x * T, s.y * T, item.art.rows[0]?.length ?? T, item.art.rows.length, 2));
+          const { w, h } = rules.sizeOf(item.art);
+          return piece(s, item, px(s.x * T, s.y * T, w, h, 2));
         })}
       </div>
 
@@ -859,11 +901,14 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
       <div className="rm-floor" style={{ ...px(0, 0, long, short), transform: plane(1, 0.5, -1, 0.5, { x: 0, y: 0 }) }}>
         <Surface art={room.floor} bare={BARE_FLOOR} w={long} h={short} />
         <span className="rm-grid" aria-hidden="true" />
+        {still ? null : <Beam sky={room.sky} rows={depth} />}
         {footing('floor', rules.COLS, depth)}
         {still ? null : tiles()}
       </div>
       <span className="rm-slab rm-slab--left" style={{ ...px(0, 0, long, SLAB), transform: plane(1, 0.5, 0, 1, project(0, depth)) }} aria-hidden="true" />
       <span className="rm-slab rm-slab--right" style={{ ...px(0, 0, short, SLAB), transform: plane(-1, 0.5, 0, 1, project(rules.COLS, 0)) }} aria-hidden="true" />
+
+      {still ? null : <Shades name={`${id}floor`} casts={casts('floor')} edge={ground} z={FLAT_LAYER} also={[...(shadowMe ? [shadowMe] : []), ...(room.layout.loft ? [deckEdge(0, DECK_SHADE)] : [])]} />}
 
       {room.layout.loft ? (
         <>
@@ -877,6 +922,7 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
             </div>
             <span className="rm-slab rm-slab--left rm-slab--deck" style={{ ...px(0, 0, rules.LOFT.w * T, 4), transform: plane(1, 0.5, 0, 1, project(rules.LOFT.x, rules.LOFT.y + rules.LOFT.h, DECK_Z)) }} aria-hidden="true" />
             <span className="rm-slab rm-slab--right rm-slab--deck" style={{ ...px(0, 0, rules.LOFT.h * T, 4), transform: plane(-1, 0.5, 0, 1, project(rules.LOFT.x + rules.LOFT.w, rules.LOFT.y, DECK_Z)) }} aria-hidden="true" />
+            {still ? null : <Shades name={`${id}deck`} casts={casts('loft')} edge={deckEdge(DECK_Z)} z={1} />}
             {standing('loft')}
           </div>
         </>
@@ -889,6 +935,8 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
           <Character card={room.owner} />
         </span>
       ) : null}
+
+      {still ? null : <Hour name={`${id}hour`} light={room.sky.light} edge={whole} lamps={[...casts('floor'), ...casts('loft'), ...hung]} off={lit} />}
     </>
   );
 }

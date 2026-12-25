@@ -88,8 +88,15 @@ export function canTurn(art: ItemArt): boolean {
 }
 
 /** A piece's drawing facing `turn`: the one it is sold with, or one of its other three sides. A piece that cannot turn has one. */
-export function viewOf(art: PixelArt, turn: Turn = 0): Pick<PixelView, 'palette' | 'rows'> {
+export function viewOf(art: PixelArt, turn: Turn = 0): Pick<PixelView, 'palette' | 'rows' | 'shadow' | 'light'> {
   return (turn !== 0 && art.turns?.[turn - 1]) || art;
+}
+
+/** How big a drawing is in the room, in cells of the room: a finer one packs more of its own into each. */
+export function sizeOf(art: PixelArt, turn: Turn = 0): { readonly w: number; readonly h: number } {
+  const { rows } = viewOf(art, turn);
+  const fine = art.fine ?? 1;
+  return { w: (rows[0]?.length ?? 1) / fine, h: rows.length / fine };
 }
 
 /**
@@ -99,7 +106,8 @@ export function viewOf(art: PixelArt, turn: Turn = 0): Pick<PixelView, 'palette'
 export function footprint(art: ItemArt, turn: Turn = 0): { readonly w: number; readonly h: number } {
   if (art.type !== 'pixels') return { w: 1, h: 1 };
   if (art.foot) return turn % 2 === 1 && canTurn(art) ? { w: art.foot[1], h: art.foot[0] } : { w: art.foot[0], h: art.foot[1] };
-  return { w: Math.max(1, Math.ceil((art.rows[0]?.length ?? 1) / TILE)), h: Math.max(1, Math.ceil(art.rows.length / TILE)) };
+  const { w, h } = sizeOf(art);
+  return { w: Math.max(1, Math.ceil(w / TILE)), h: Math.max(1, Math.ceil(h / TILE)) };
 }
 
 export function surfacesFor(kind: ItemKind): readonly Surface[] {

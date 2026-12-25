@@ -302,7 +302,7 @@ function Shelved({ shelf, on }: { readonly shelf: Shelf; readonly on?: string | 
   return shelf.items.map((item) => (
     <li key={item.id}>
       <button type="button" className="rm-slot" data-kind={item.kind} aria-label={`Try ${item.name}, ${forTickets(item.price)}`} {...(on !== undefined ? { 'aria-pressed': on === item.id } : {})} onClick={() => shelf.onTry(item)}>
-        <ItemArt art={art.oneSide(item.art)} />
+        <ItemArt art={art.onShelf(item.art)} />
         <Price price={item.price} short={item.price > shelf.tickets} />
       </button>
     </li>
@@ -361,7 +361,7 @@ export function PiecesStrip({
       {tray.map((item) => (
         <li key={item.id}>
           <button type="button" className="rm-slot" aria-label={`Place ${item.name}`} disabled={busy} onClick={() => onChoose(item)}>
-            <ItemArt art={art.oneSide(item.art)} />
+            <ItemArt art={art.onShelf(item.art)} />
           </button>
         </li>
       ))}
@@ -541,7 +541,7 @@ export function PinsStrip({ pins, mine, onOpen, onClose }: { readonly pins: read
       {pins.map((pin) => (
         <li key={pin.id}>
           <button type="button" className="rm-slot" onClick={() => onOpen(pin.id)} aria-label={pin.name}>
-            <ItemArt art={art.oneSide(pin.art)} />
+            <ItemArt art={art.onShelf(pin.art)} />
           </button>
         </li>
       ))}

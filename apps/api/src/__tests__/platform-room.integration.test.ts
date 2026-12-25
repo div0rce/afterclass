@@ -1,6 +1,7 @@
 // The room through the real app and database (docs/ROOM.md): the starter set on first open, placing
 // and moving on the grid, who may come in, stamps and the who-visited list, a loan paid from play,
 // and that a room never crosses a block or a campus.
+import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { art, room, type feed } from '@quad/core';
 import { ROOM_CATALOG, STARTER } from '../platform/catalog-room.js';
@@ -446,6 +447,7 @@ describe('placing', () => {
     const shown = seen.items.find((i) => i.id === 'fur_twin_xl')!.art;
     expect(shown).toEqual(art.oneSide(whole, 1));
     expect(shown).not.toHaveProperty('turns');
+    expect(shown).toHaveProperty('shadow'); // his room is lit too
     // Ben's own room drawn over the one he is visiting is a picture: one side of each piece too.
     await mine(ben);
     const over = ((await visit(ben, 'ana')).body as room.RoomView).building?.home;
@@ -455,9 +457,19 @@ describe('placing', () => {
     const shop = await call<{ items: { id: string; art: art.ItemArt }[] }>(world, ana, 'GET', '/api/v1/shop');
     const sold = shop.body.items.filter((i) => i.id.startsWith('fur_'));
     expect(sold.length).toBeGreaterThan(5);
-    for (const piece of sold) expect(piece.art, piece.id).not.toHaveProperty('turns');
+    // On a shelf it is a drawing and nothing else: no other side, no shadow for a floor, no lamp for a room.
+    for (const piece of sold) for (const extra of ['turns', 'shadow', 'light']) expect(piece.art, piece.id).not.toHaveProperty(extra);
     const locker = await call<{ items: { furniture: { id: string; art: art.ItemArt }[] } }>(world, ana, 'GET', '/api/v1/locker');
-    expect(locker.body.items.furniture.find((i) => i.id === 'fur_twin_xl')?.art).toEqual(art.oneSide(whole));
+    expect(locker.body.items.furniture.find((i) => i.id === 'fur_twin_xl')?.art).toEqual(art.onShelf(whole));
+  });
+
+  it('sends a room gzipped to a browser, which takes that, and says the same thing', async () => {
+    const plain = (await mine(ana)).body;
+    const res = await world.app.inject({ method: 'GET', url: '/api/v1/room', headers: { host: 'afterclass.localhost', cookie: ana.cookie, 'accept-encoding': 'gzip, deflate, br' } });
+    expect(res.headers['content-encoding']).toBe('gzip');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(JSON.parse(gunzipSync(res.rawPayload).toString('utf8'))).toEqual(plain);
+    expect(res.rawPayload.length).toBeLessThan(JSON.stringify(plain).length / 4);
   });
 
   it('refuses a taken tile, a spot off the grid, the wrong surface, the window, and the loft before there is one', async () => {

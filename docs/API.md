@@ -489,7 +489,7 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 
 ### 12.3e Afterclass: the room
 
-A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`ROOM.md`).
+A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`ROOM.md`). A drawing here may be `fine: 2` (two of its cells to one of the room) and bring a `shadow` and a `light` (`ROOM` §2c, §3). Answers over 8 KB are gzipped for a caller that takes it.
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |

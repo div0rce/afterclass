@@ -6,9 +6,9 @@ The model is a decorating game, not a builder. Nothing in a room takes time to f
 
 Code:
 - `packages/core/src/room/index.ts`: the rules and the API types. It is pure.
-- `apps/api/src/platform/room.ts`: routes. `apps/api/src/platform/catalog-room.ts`: the pieces. `apps/api/src/platform/iso.ts`: how furniture is drawn.
+- `apps/api/src/platform/room.ts`: routes. `apps/api/src/platform/catalog-room.ts`: the pieces, as the shop has them. `iso.ts`: how furniture is drawn; `room-furniture.ts` and `room-walls.ts`: every drawing.
 - `packages/db/src/platform/rooms.ts`: storage (`rooms`, `room_placements`, `room_stamps`, `room_visits`, `room_loans`, `room_floors`).
-- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room-keys.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`, the drawing, and the keys along the bottom. `room-outside.tsx`: the building round the room (§2a). `room-hall.tsx`: picking where you live.
+- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room-keys.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`, the drawing, and the keys along the bottom. `room-outside.tsx`: the building round the room (§2a). `room-hall.tsx`: picking where you live. `room-light.tsx`: shadows, the window's light, the hour and lamps (§2c). `room-fixed.ts`: the window and the corkboard.
 - `packages/core/src/hall/index.ts`: what a hall is, as data. `packages/config/src/halls/`: every hall of a campus. `apps/web/src/platform/world/`: the drawing of a hall, its block and the sky (§2b).
 - `packages/core/src/room/sky.ts`: the sun, moon and light. `apps/api/src/platform/weather.ts`: the weather.
 
@@ -22,7 +22,7 @@ A room is not a place. It has no real floor, number or address. A player may say
 
 The room is drawn corner-on, in 2.5D: you look at it from the front corner, the way you would look at a cube from one of its edges. The floor is a diamond, and two walls meet at the back. There is one angle and it does not turn.
 
-A tile is 16 art cells a side. On the floor it is drawn as a diamond 32 cells wide and 16 high. A tile `x` across and `y` deep, `z` cells up, is drawn at `((x - y) * 16, (x + y) * 8 - z)` from the back corner (`project` in `room-scene.tsx`).
+A tile is 16 cells a side. On the floor it is drawn as a diamond 32 cells wide and 16 high. A tile `x` across and `y` deep, `z` cells up, is drawn at `((x - y) * 16, (x + y) * 8 - z)` from the back corner (`project` in `room-scene.tsx`). What stands and hangs in the room is drawn twice as fine as that, two cells of a drawing to one of the room each way (`fine`), so furniture has the detail a small thing needs beside a person; `sizeOf` gives a drawing's size in cells of the room.
 
 | Part | Size | What goes there |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ The floor and the wallpaper are patterns laid over the whole surface, one of eac
 
 **The window** shows the sky over the campus, the same one that is outside the room (§2b): its season, its light, its weather.
 
-**The owner** stands in the room as the character they made (`CHARACTER.md`), on a free tile at the front, drawn in the room's own pixels with their own small shadow.
+**The owner** stands in the room as the character they made (`CHARACTER.md`), on a free tile at the front, drawn in the room's own pixels, with a shadow like everything else.
 
 ## 2a. Outside the room
 
@@ -82,13 +82,26 @@ To add a hall: write it in the campus's file from the parts in `build.ts`, with 
 
 **Who sees it.** The owner. And a friend who visits, once the owner has said they are 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one.
 
+## 2c. The light
+
+Everything in the room is lit alike, and that is what makes any twenty pieces one room: **the light comes from the upper left**. A top is bright, a face to the left is lit, a face to the right is in shade, and what stands between something and the light throws a shadow on it. Whatever is added to the room is drawn to the same light, the owner's figure included.
+
+- **Shadows** are ink at one strength (30%) with a hard edge, never a blur, and fall to the right. A piece brings the one it throws on the floor in its drawing (`shadow`, one for each way it faces). The room lays all of a surface's shadows as one layer (`Shades`), so the floor is as dark where two cross as where one lies, and cuts them off where the floor or the deck ends. The loft shades the floor under it, the owner's figure has a shadow, and what hangs on the wall throws its own shape a cell and a half down and to the right.
+- **The window** lays its light on the floor in four panes (`Beam`), in the color of the hour: pale gold by day, orange at dusk, moonlight at night. Under cloud, or on a night with no moon up, there is none.
+- **The hour** is one color the whole room and everyone in it is multiplied by (`Hour`, `HOUR`): none by day, rose at dawn, deeper at dusk, violet at night. Dark stays dark and nothing goes milky. It covers the room only, never the bar or the world outside, which is already drawn in the colors of the hour.
+- **Lamps.** A drawing can hold a lamp (`light`: where, how far it reaches, its color): the floor lamp, the string lights, a screen that is on. After dark the hour gives way round it in three hard rings, back to the true colors and a little of the lamp's own. A room with lamps is worth visiting at night.
+- **Decorating, the light is on.** While the owner has a piece in hand, is trying something from the shop or has the row of Paint open, the hour is off their room, so a color is chosen as it is. A visitor always sees the hour.
+- A room that is only a picture over another (your own above a friend's, §2a) brings no light: it would darken the one under it.
+
 ## 3. The pieces
 
-Four kinds of item belong to the room: `furniture`, `wall`, `floor` and `wallpaper`. They are items like any other (`ECONOMY.md`): bought in the shop for tickets, held in the locker, shown with real prices. The shelf is 20 pieces of furniture, 9 wall pieces, 4 floors and 4 wallpapers, all drawn as data in `catalog-room.ts`.
+Four kinds of item belong to the room: `furniture`, `wall`, `floor` and `wallpaper`. They are items like any other (`ECONOMY.md`): bought in the shop for tickets, held in the locker, shown with real prices. The shelf is 20 pieces of furniture, 10 wall pieces, 4 floors and 4 wallpapers, with ten more for the party (§9a), listed in `catalog-room.ts`.
 
-Furniture is drawn by one function. A piece is written as a few boxes on its tiles, and `iso` (`apps/api/src/platform/iso.ts`) paints what shows of them: the top, the left face and the right face, each in its own shade, with an ink line round the whole. It does so four times, turning the boxes a quarter each time, so a turned desk shows its real back, with the light still from the top left, and no side is another one flipped. The result is ordinary pixel art, at most 64 by 64 cells and 16 colors a side, `(across + deep) * 16` cells wide, with the other three sides in `turns`. `validateArt` refuses furniture that names no footprint, is not as wide as its footprint, or carries sides that do not stand on the same tiles turned with it. Wall pieces are drawn flat, on whole tiles, and the page leans them onto the wall.
+Furniture is drawn by one function. A piece is written as solids on its tiles, in sixteenths of a tile: boxes, with their edges rounded if they should be, cans, which may narrow or lie down, and balls. `iso` (`apps/api/src/platform/iso.ts`) looks at them from the room's angle, a ray to a cell, and paints what shows in one of five shades of its color: an edge that catches the light, a top, a lit side, a shaded side, a crease. A face can be painted a point at a time (`paint`: planks, a seam, a screen), and an ink line goes round the whole. It does so four times, the eye and the light going round the piece a quarter at a time, so a turned desk shows its real back, still lit from the upper left, and no side is another one flipped. Wall pieces are drawn flat, on whole tiles, in the same shades (`room-walls.ts`), and the page leans them onto the wall.
 
-All four sides are sent to one reader: the owner, for their own room, the only place a piece can be turned, whether it is theirs or only being tried there (§5a). A visitor, the shop, the locker, the market and a kept room get the one side that shows (`oneSide`).
+The result is ordinary pixel art: furniture is `(across + deep) * 16` cells of the room wide and at most 64 high, two of its own cells to each, in at most 36 colors a side (`FINE_PALETTE`, as many as one letter or digit can name; past that the rarest gives way to the one most like it), with the other three sides in `turns`. `validateArt` refuses furniture that names no footprint, is not as wide as its footprint, or carries sides that do not stand on the same tiles turned with it, and a shadow or a lamp out of bounds. Only `furniture` and `wall` may be finer than the room or bring a shadow or a lamp, and players cannot draw either (§9). A drawing kept or stored before there were fine ones is still drawn at a cell to a cell.
+
+All four sides are sent to one reader: the owner, for their own room, the only place a piece can be turned, whether it is theirs or only being tried there (§5a). A visitor and a kept room get the one side that shows (`oneSide`); the shop, the locker and the market get the side it is sold with and nothing of what it does to a room (`onShelf`). A furnished room is some 300 KB of rows of cells, so the room's answers go out gzipped, about a tenth of that (`packed` in `http.ts`). On the page a drawing becomes one path to a color, worked out once however often it is drawn (`paths` in `pixels.tsx`).
 
 Room pieces are not worn and have no slot. A piece that is listed on the market is put away first, and cannot be placed while listed.
 
@@ -246,10 +259,12 @@ With reduced motion the board does not ease between views.
 
 ## 13. Tests
 
-- `apps/api/src/platform/room-rules.test.ts`: the grid, its quarter steps and footprints, turns (what a piece takes facing each way, turning about its middle, sliding to where it fits), what stands under the loft, the floors of a building (a friend who stays is never moved), the window's clock, entry, loans, what the shop has for a room, and every catalog piece against the art limits, furniture from all four sides.
-- `apps/api/src/platform/iso.test.ts`: the angle furniture is drawn from, its four sides, and what a drawing that says it turns has to carry.
+- `apps/api/src/platform/room-rules.test.ts`: the grid, its quarter steps and footprints, turns (what a piece takes facing each way, turning about its middle, sliding to where it fits), what stands under the loft, the floors of a building (a friend who stays is never moved), the window's clock, entry, loans, what the shop has for a room, and every catalog piece against the art limits, furniture from all four sides, all at one fineness, each with its shadow, and lamps only in what gives light.
+- `apps/api/src/platform/iso.test.ts`: the angle furniture is drawn from, its five shades and where each falls, round solids, painted faces, its four sides (each what the piece built a quarter round would be), the shadow and the lamp on every side, the limit on colors, and what a fine drawing, one that turns, one with a shadow and one with a lamp have to be.
+- `apps/api/src/platform/http.test.ts`: a big answer packed for whoever takes gzip, and as it is for whoever does not.
 - `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves by quarters and turns and their refusals, who is sent every side of a piece, entry and blocks, visits, stamps, who is shown a hall and who is not, friends' floors (kept across days, shut doors, a friend leaving and a block, and an ending that waits its turn while a building gives a floor), the feed's room card for a friend past the last floor, a visit drawn in the visitor's own building, the shop inside the room (what is on it, bought once at the price shown, then placed), the loan from first earning to paid off.
 - `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn facing each way, what is in front, where a chosen piece lands, a slide under a finger on the floor and the wall, a move shown before the server answers, something from the shop being tried, what the room opens with when the shop page sent it, the camera's limits and reach, the storeys friends get and what goes see-through over a visit, the glide between floors, when the loft is looked under, the tray and the line.
+- `apps/web/src/platform/room-light.test.tsx`: a drawing's paths, shadows as one layer cut off at the floor's edge, the window's panes on the floor, the hour and the rings of a lamp, the light on while decorating and none from the room above a visit, the window and corkboard for every season and hour, and the owner's shadow under their soles.
 - `apps/web/src/platform/room-door.test.tsx`: what a room's door says to someone who is not signed in.
 - `apps/web/src/platform/room-keys.test.tsx`: where every key of the bar sits (Leave first, none beside a piece in hand, Spend never where Buy was) and what each row holds.
 - `apps/api/src/platform/sky-rules.test.ts`: sunrise, sunset and the moon against published times, and the weather from a report, a silent station and an old report.

@@ -49,7 +49,7 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - A part names a role, not a color: `skin`, `hair`, `top`. The palette fills the roles in when a person is drawn, with a darker shade of each worked out from it.
 - **A nose and a mouth never touch**, with any glasses, whichever two are picked and wherever the mouth is moved: there is always a row of skin between them. When the mouth goes up, the nose, its rings and a mustache go up with it. A lip ring, a mole by the lip and dimples go where the mouth goes. A mouth that is only a line is drawn light on a dark beard, so it can be seen.
 - The ink is one cell wide and one color, `#0b0d1c`, the room's.
-- A face is the top 40 rows of the big picture. In a room the person stands on the middle of the tile, lit from the upper left, with their own small shadow.
+- A face is the top 40 rows of the big picture. In a room the person stands on the middle of the tile, lit from the upper left; the room draws their shadow (`ROOM.md` §2c).
 - To change a drawing: edit `parts.mjs`, run `node scripts/build-character-art.mjs`, commit both. A unit test fails when the built file is not what the drawings make.
 - To add an option: put it at the end of its list, in the drawing and in the test's copy of the lists.
 
