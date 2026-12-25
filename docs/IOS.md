@@ -38,6 +38,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/notifications` | `Inbox.swift` |
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
+| `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
 
 Staff and shop-owner pages stay web pages.
 
@@ -49,7 +50,7 @@ To add a screen:
 4. Every state: on the way, empty, refused, signed out.
 5. Its path in `Drawn.paths` and one case in `Screens`, both in `Screens.swift`, and a row above. Open other pages with `router.open("/path")`, never by address.
 
-**A tab's front page in Swift** is a view in `Fronts` and a rule in `Front.face`, both in `Screens.swift`: `.swift` when it shows, `.web` while the site's page should (the feed for a visitor or an account still in first run), `.wait` until the session is read. On such a tab a page not drawn in Swift yet opens over the front, with the way back. `router.open` also takes a whole address on one of our hosts, for a game. The front goes back to its top when `router.tops[tab]` changes and asks the server again when `router.wakes[tab]` does.
+**A tab's front page in Swift** is a view in `Fronts` and a rule in `Front.face`, both in `Screens.swift`: `.swift` when it shows, `.web` while the site's page should (the feed for a visitor or an account still in first run), `.wait` until the session is read. A page not drawn in Swift yet opens over whatever Swift is up, with the way back to it. `router.open` also takes a whole address on one of our hosts, for a game. The front goes back to its top when `router.tops[tab]` changes and asks the server again when `router.wakes[tab]` does.
 
 ## 1b. A player's character
 
@@ -90,8 +91,8 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, a character's picture comes from `Figure.swift` alone (§1b), and the site's drawings are painted by `Sketch.swift` (§1c). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Sketch}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak,Sketch,Reel}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
 **Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 
-The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
+The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.

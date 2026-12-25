@@ -174,6 +174,16 @@ export function viewStreak(s: StreakState, today: string, rules: StreakRules): S
   };
 }
 
+/** One line on where the streak stands, said plainly. */
+export function streakStanding(s: Pick<StreakView, 'current' | 'best' | 'playedToday' | 'freezesNeeded'>): string {
+  if (s.playedToday) return `Today counts. Come back tomorrow to make it ${s.current + 1}.`;
+  if (s.freezesNeeded > 0) {
+    return `You missed ${s.freezesNeeded === 1 ? 'a day' : `${s.freezesNeeded} days`}. Play today and ${s.freezesNeeded === 1 ? 'a freeze covers it' : `${s.freezesNeeded} freezes cover them`}.`;
+  }
+  if (s.current > 0) return `Play any game before campus midnight to make it ${s.current + 1}.`;
+  return s.best > 0 ? `Your streak ended. Play today to start a new one.` : 'Play any game today to start a streak.';
+}
+
 /** The rule that spends a freeze without asking: shown next to the freezes, never folded away. */
 export const FREEZE_RULE =
   'A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.';
@@ -218,6 +228,8 @@ export interface StreakResponse {
   readonly rules: readonly string[];
   /** The automatic-freeze rule on its own, for the line beside the freezes. */
   readonly freezeRule: string;
+  /** Where the streak stands, in one line: what a screen reader hears on the card, on the site and in the app. */
+  readonly standing: string;
 }
 
 /** POST /api/v1/streak/freezes (Idempotency-Key). */

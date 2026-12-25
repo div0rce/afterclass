@@ -53,6 +53,8 @@ jobs:
           psql -h 127.0.0.1 -d postgres -c "CREATE ROLE quad LOGIN SUPERUSER PASSWORD 'quad'"
 
       - name: Photograph the app
+        env:
+          IOS_PICTURES_IN_LOG: "1"
         run: bash scripts/ios/pictures.sh ios-pictures
 
       - name: Keep the pictures
