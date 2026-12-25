@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { covers, readChange, standing } from './compare.mjs';
+import { covers, goneRow, readChange, standing, unused } from './compare.mjs';
 
 test('a change file gives its reasons and the pages it names', () => {
   const change = readChange('# The arcade goes back to the old look (mous, Dec 24)\n/\n/arcade\n\n  /room/*  \n');
@@ -70,4 +70,16 @@ test('a page this checkout removed keeps the values its own checkout gave it, an
   assert.deepEqual(parts['/u/[handle]'], PARTS['/u/[handle]']);
   assert.deepEqual(addresses(['/gone/[id]'], 'sam', parts, { '/gone/[id]': ['two', 'one'] }), ['/gone/one', '/gone/two']);
   assert.equal(partsFor(undefined), PARTS);
+});
+
+test('a change file that names a removed screen has done its job', () => {
+  const [removal, stale] = [{ file: 'removal.txt' }, { file: 'stale.txt' }];
+  assert.equal(goneRow('out/old@phone', {}, removal, null).kind, 'gone, meant');
+  assert.equal(goneRow('out/old@phone', {}, undefined, null).kind, 'gone');
+  assert.deepEqual(unused([removal, stale], [goneRow('out/old@phone', {}, removal, null)]), [stale]);
+});
+
+test('a screen that will not open fails, whether or not it opened before', () => {
+  assert.equal(standing({ steady: true }, { failed: 'timeout', steady: true }), 'shut');
+  assert.equal(standing({ failed: 'timeout', steady: true }, { failed: 'timeout', steady: true }), 'shut');
 });

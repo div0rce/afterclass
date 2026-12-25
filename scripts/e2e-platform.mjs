@@ -12,6 +12,7 @@
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
+//   the arcade's covers and stage moving by themselves on a phone, and staying still for less motion
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
@@ -348,6 +349,75 @@ try {
     await walk.close();
   }
 
+  // ---- The arcade moves: by itself on a phone, under the pointer with a mouse, never for less motion ------
+  // The page's clock is stepped by hand, so twenty seconds of turns take about one. A piece counts as moved
+  // when a part of its drawing is animating while it has its turn, not only the cover it is on.
+  const moved = async (options) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 2600 }, ...options });
+    const arcade = await context.newPage();
+    await arcade.clock.install();
+    await arcade.goto(`${WEB}/`);
+    await arcade.locator('.ac-shelf .ac-game').first().waitFor();
+    await arcade.waitForLoadState('networkidle');
+    const names = await arcade.evaluate(() => ({
+      hero: document.querySelector('.ac-hero[data-art="stage"] h2')?.textContent,
+      covers: [...document.querySelectorAll('.ac-shelf .ac-game h3')].map((h) => h.textContent),
+    }));
+    const seen = new Set();
+    for (let i = 0; i < 44; i += 1) {
+      await arcade.clock.runFor(500);
+      const now = await arcade.evaluate(() =>
+        [...document.querySelectorAll('[data-play]')]
+          .filter((el) => el.getAnimations({ subtree: true }).some((a) => !a.effect.target.classList.contains('ac-cover')))
+          .map((el) => el.querySelector('h2, h3').textContent),
+      );
+      now.forEach((n) => seen.add(n));
+    }
+    await context.close();
+    return { ...names, seen };
+  };
+  const [touch, mouse, still] = await Promise.all([
+    moved({ isMobile: true, hasTouch: true }),
+    moved({}),
+    moved({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' }),
+  ]);
+  const wanted = [touch.hero, ...touch.covers].filter(Boolean);
+  const missing = wanted.filter((n) => !touch.seen.has(n));
+  check('on a phone every cover and the stage move by themselves, in turn', wanted.length > 4 && missing.length === 0, missing.length > 0 ? `never moved: ${missing.join(', ')}` : '');
+  check('with a mouse only the stage moves by itself', [...mouse.seen].join() === (mouse.hero ?? ''), [...mouse.seen].join(', '));
+  check('nothing in the arcade moves for a player who asked for less motion', still.seen.size === 0, [...still.seen].join(', '));
+  // A tablet lifted off its trackpad with the page open: from then on its covers take turns too. The stage is
+  // scrolled away, so until then nothing on screen has a turn to take.
+  {
+    const context = await browser.newContext({ viewport: { width: 768, height: 700 } });
+    const tablet = await context.newPage();
+    await tablet.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      const noHover = Object.assign(new EventTarget(), { matches: false });
+      window.matchMedia = (query) => (query === '(hover: none)' ? noHover : real(query));
+      window.liftOff = () => {
+        noHover.matches = true;
+        noHover.dispatchEvent(new Event('change'));
+      };
+    });
+    await tablet.clock.install();
+    await tablet.goto(`${WEB}/`);
+    await tablet.locator('.ac-shelf .ac-game').last().scrollIntoViewIfNeeded();
+    await tablet.waitForLoadState('networkidle');
+    const played = async () => {
+      for (let i = 0; i < 16; i += 1) {
+        await tablet.clock.runFor(500);
+        if ((await tablet.locator('.ac-shelf [data-play]').count()) > 0) return true;
+      }
+      return false;
+    };
+    const before = await played();
+    await tablet.evaluate(() => window.liftOff());
+    const after = await played();
+    check('covers start taking turns when a tablet comes off its trackpad', !before && after, `with it ${before}, without it ${after}`);
+    await context.close();
+  }
+
   // ---- One account across games: the Quad host already knows them --------------------------------------
   await go(page, `${GAME}/canvas`);
   const there = await page.evaluate(async () => (await fetch('/api/v1/account')).json());
@@ -370,6 +440,44 @@ try {
   check('the profile shows the player', profile.includes(`@${me}`) || profile.includes(me));
   check('the profile shows no email and no phone', !profile.includes('@rutgers.edu') && !/555|\(201\)|\d{3}[\s.-]\d{4}/.test(profile));
   await shots(page, 'profile');
+
+  // ---- The look of the page: anyone tries one, a subscriber keeps it, the server decides -----------------
+  const crest = page.locator('.pf-crest');
+  const paint = () => page.evaluate(() => getComputedStyle(document.querySelector('.pf-num')).getPropertyValue('--room').trim());
+  const plain = await paint();
+  await page.getByRole('button', { name: 'Style' }).click();
+  await page.getByRole('radio', { name: 'Ember' }).click();
+  await page.getByRole('radio', { name: 'Marquee' }).click();
+  check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === '#ff7a1a' && plain !== '#ff7a1a', `${plain} then ${await paint()}`);
+  check('without Afterclass+ the tray leads there and has no Save', (await page.locator('.pf-tray a[href="/plus"]').count()) === 1 && (await page.getByRole('button', { name: 'Save' }).count()) === 0);
+  const small = await page.locator('.pf-tray button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
+  check('every color and cut is a thumb wide and tall', small === 0, `${small} too small`);
+  await page.keyboard.press('ArrowLeft');
+  check('the arrow keys move the pick', (await crest.getAttribute('data-card')) === 'photo');
+  await shots(page, 'profile-style');
+  const refused = await page.evaluate(async () => (await fetch('/api/v1/account', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"look":{"color":"ember"}}' })).status);
+  check('the server refuses a look without Afterclass+', refused === 403, String(refused));
+  await sql("INSERT INTO plus_subscriptions(id, user_id, customer_id, status, current_period_start, current_period_end) SELECT $1, id, $2, 'active', now() - interval '1 day', now() + interval '20 days' FROM \"User\" WHERE \"publicHandle\" = $3", [`sub_look_${run}`, `cus_look_${run}`, me]);
+  for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
+    await go(page, `${WEB}/u/${me}`);
+    await page.getByRole('button', { name: 'Style' }).click();
+    await page.getByRole('radio', { name: 'Ember' }).click();
+    await page.getByRole('radio', { name: cut }).click();
+    // A slow save: the choices rest until it lands, so no pick is made and lost.
+    await page.route('**/api/v1/account', async (route) => { await sleep(300); await route.continue(); }, { times: 1 });
+    await page.getByRole('button', { name: 'Save' }).click();
+    if (cut === 'Ticket stub') check('the choices rest while a save is on its way', await page.getByRole('radio', { name: 'Grape' }).isDisabled());
+    await page.locator('.pf-tray').waitFor({ state: 'detached' });
+    await go(page, `${WEB}/u/${me}`);
+    const kept = { Marquee: 'marquee', 'Ticket stub': 'ticket', 'Photo corners': 'photo' }[cut];
+    check(`a subscriber's ${cut.toLowerCase()} is still there after a reload`, (await crest.getAttribute('data-card')) === kept && (await paint()) === '#ff7a1a');
+    const face = await page.evaluate(() => { const b = document.querySelector('.pf-crest .ac-avatar').getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + 8); return Boolean(top?.closest('.ac-avatar')); });
+    check(`the ${cut.toLowerCase()} leaves the face in front`, face);
+    await shots(page, `profile-${kept}`);
+  }
+  await sql('DELETE FROM plus_subscriptions WHERE id = $1', [`sub_look_${run}`]);
+  await go(page, `${WEB}/u/${me}`);
+  check('the look comes off when the subscription ends', (await crest.getAttribute('data-card')) === null && (await paint()) === plain);
 
   // ---- The staff account ----------------------------------------------------------------------------------
   const boss = `st${run}`;
@@ -880,6 +988,25 @@ try {
     check('the result is still there after a reload', (await text(guest.locator('.daily-total strong'))) === String(state.result.score));
     await unfurls(guestContext, `${WEB}/daily?campus=rutgers`);
     await guestContext.close();
+
+    // The arcade's key for today's game answers for whoever is signed in now. Somebody else signing in from
+    // another tab is stood in for here by changing what the server says about the player and their game.
+    const shared = await playerContext.newPage();
+    let someoneElse = false;
+    await shared.route('**/api/v1/account', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (someoneElse) body.card.handle = `other_${run}`;
+      await route.fulfill({ response, json: body });
+    });
+    await shared.route('**/api/v1/daily', (route) => route.fulfill({ json: { status: someoneElse ? 'ready' : 'done', closesAt: new Date(Date.now() + 36e5).toISOString() } }));
+    await go(shared, `${WEB}/arcade`);
+    const dailyKey = () => text(shared.locator('.ac-daily-play, .ac-daily-note'));
+    check("the arcade's key for a finished daily says Results", (await until(dailyKey, (t) => t === 'Results')) === 'Results', await dailyKey());
+    someoneElse = true;
+    await shared.evaluate(() => window.dispatchEvent(new Event('focus')));
+    check('and says Play again when somebody else signs in from another tab', (await until(dailyKey, (t) => t === 'Play', 4000)) === 'Play', await dailyKey());
+    await shared.close();
   }
 
   // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
