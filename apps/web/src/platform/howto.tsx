@@ -11,88 +11,15 @@
 import './feed.css';
 import './start.css';
 import './howto.css';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from 'react';
-import type { platform } from '@quad/core';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useApi } from './api';
 import { useReel } from './feed';
 import { Card } from './feed-card';
 import { feel } from './feed-juice';
-import { BackScene, DailiesScene, FreezeScene, HeldScene, StreakScene } from './howto-art';
+import { TOPICS, type HowCard, type HowData, type HowId, type Topic } from './howto-topics';
 import { useStage } from './tour';
 
-/** One card of a how-to: the word on its poster, one line, and at most one line of small print. */
-export interface HowCard {
-  readonly id: string;
-  readonly word: string;
-  readonly line: string;
-  readonly sub?: string;
-  readonly scene: ReactNode;
-  readonly light: CSSProperties;
-}
-
-interface Topic<T> {
-  /** What the "?" key is called, and the how-to itself. */
-  readonly title: string;
-  /** Raised when the how-to says something new: every player is then shown it once more. */
-  readonly version: number;
-  /** Where its numbers come from. */
-  readonly path: string;
-  /** Has its subject started to matter to this player? Until then it waits behind its key. */
-  readonly due: (data: T) => boolean;
-  readonly cards: (data: T) => readonly HowCard[];
-}
-
-const count = (n: number): string => n.toLocaleString('en-US');
-const days = (n: number): string => (n === 1 ? 'a day' : `${count(n)} days`);
-const every = (n: number): string => (n === 1 ? 'every day' : `every ${count(n)} days`);
-const room = (color: string, ink = '#0b0d1c'): CSSProperties => ({ '--room': color, '--room-ink': ink }) as CSSProperties;
-
-/** The streak, its freezes and the dailies (docs/RETENTION.md): the five rules, one card each. */
-export function streakCards(s: platform.StreakResponse): readonly HowCard[] {
-  return [
-    { id: 'streak', word: 'Streak', line: 'One play a day keeps it lit.', sub: 'Any game, before campus midnight.', scene: <StreakScene />, light: room('#ffb38f') },
-    {
-      id: 'freeze',
-      word: 'Freeze',
-      line: 'Miss a day and a freeze covers it, by itself.',
-      sub: 'Miss more than you hold and it starts over.',
-      scene: <FreezeScene />,
-      light: room('#51e9f4'),
-    },
-    {
-      id: 'held',
-      word: `×${count(s.maxFreezes)}`,
-      line: `Hold up to ${count(s.maxFreezes)}. Earn one ${every(s.freezeEvery)} of streak.`,
-      sub: `Or ${count(s.freezePrice)} tickets in the shop. Never money.`,
-      scene: <HeldScene max={s.maxFreezes} />,
-      light: room('#a98bff'),
-    },
-    {
-      id: 'dailies',
-      word: 'Dailies',
-      line: 'Small goals, new at campus midnight.',
-      sub: 'Each pays once, by itself.',
-      scene: <DailiesScene count={s.dailies.length} />,
-      light: room('#7cf29a'),
-    },
-    {
-      id: 'back',
-      word: 'Back',
-      line: `Away ${days(s.comebackAfterDays)} or more? First play back pays ${count(s.comebackTickets)}.`,
-      sub: `Once per time away, at most ${every(s.comebackCooldownDays)}.`,
-      scene: <BackScene tickets={s.comebackTickets} />,
-      light: room('#ffd635'),
-    },
-  ];
-}
-
-const TOPICS = {
-  // A streak that has not started explains itself ("play today to start one"); the how-to is for the
-  // player who now has something to keep, or something a freeze could be spent on.
-  streak: { title: 'How streaks work', version: 1, path: '/api/v1/streak', due: (s) => s.current > 0 || s.freezes > 0, cards: streakCards } satisfies Topic<platform.StreakResponse>,
-} as const;
-
-export type HowId = keyof typeof TOPICS;
+export type { HowId } from './howto-topics';
 
 /** Nothing tells a page that its own storage changed; it is read again each time the page draws. */
 const never = (): (() => void) => () => undefined;
@@ -186,19 +113,19 @@ export function HowSheet({ title, cards, onClose }: { readonly title: string; re
   );
 }
 
-export interface HowProps {
-  readonly id: HowId;
+export interface HowProps<K extends HowId> {
+  readonly id: K;
   /** The topic's numbers, when the page that holds the key has already loaded them. */
-  readonly data?: platform.StreakResponse | null;
+  readonly data?: HowData[K] | null;
 }
 
 /**
  * The "?" key of a how-to, and the how-to behind it. Put it beside the thing it explains. It opens
  * unasked the first time its subject matters to the player, and on every press of the key.
  */
-export function How({ id, data: given }: HowProps): ReactElement {
-  const topic = TOPICS[id];
-  const loaded = useApi<platform.StreakResponse>(given === undefined ? topic.path : null);
+export function How<K extends HowId>({ id, data: given }: HowProps<K>): ReactElement {
+  const topic: Topic<HowData[K]> = TOPICS[id];
+  const loaded = useApi<HowData[K]>(given === undefined ? topic.path : null);
   const data = given === undefined ? loaded.data : given;
   // What the browser remembers is read as the page draws, never while the server renders it (where
   // every how-to counts as seen, so nothing opens before the reader's own browser has had its say).

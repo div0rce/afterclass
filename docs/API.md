@@ -254,7 +254,7 @@ The pages send such an account back to first run (`FRONTEND.md` §9b); this rule
 | DELETE | `/api/v1/friends/{username}` | — | — | 404 |
 | POST | `/api/v1/friends/{username}/invite` | `{gameId}` | 201, or 200 `{status:'already'}` (one per friend, per game, per day) | 403, 404 |
 | PUT, DELETE | `/api/v1/blocks/{username}` | — | — | 404 |
-| GET | `/api/v1/guilds?q=` | optional search | `GuildsResponse` (list, your guild, your invitations, founding cost) | — |
+| GET | `/api/v1/guilds?q=` | optional search | `GuildsResponse` (list, your guild, your invitations, founding cost, how a week is scored) | — |
 | POST | `/api/v1/guilds` | `CreateGuildCommand` | 201 `{slug}` | 409 (name or tag taken, already in a guild, not enough tickets), 422 (including an emblem color the guild's level has not unlocked) |
 | GET | `/api/v1/guilds/{slug}` | — | `GuildDetail` (requests, invitations and the log only for those allowed to see them). `progression`: `{ xp, level, nextLevelXp, streak, challenge: { target, members, met }, weeks: [{ weekStart, score, rank, challengeMet }] (last 12 closed weeks, newest first), podiums }`; `trophies` holds `{ kind: 'event', event, title, rank, at }` and `{ kind: 'week', rank, at }` (a top-three closed week, `at` its Monday). See `LEADERBOARDS.md` §13 | 404 |
 | PATCH | `/api/v1/guilds/{slug}` | `UpdateGuildCommand` | — | 403, 409, 422 (including an emblem color above the guild's level) |

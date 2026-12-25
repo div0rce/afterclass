@@ -32,6 +32,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
+import { HOW_TOS, howTosSeen } from './how-tos.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -134,6 +135,9 @@ await db.connect();
 try {
   const playerContext = await browser.newContext({ viewport: SIZES.phone });
   const staffContext = await browser.newContext({ viewport: SIZES.phone });
+  // The player meets the streak's and the crew's how-to when each is due; the rest wait behind their keys.
+  await howTosSeen(playerContext, { except: ['streak', 'crew'] });
+  await howTosSeen(staffContext);
   const page = await playerContext.newPage();
   const staff = await staffContext.newPage();
   const errors = [];
@@ -529,6 +533,46 @@ try {
   await staff.getByRole('button', { name: 'Accept invitation' }).click();
   const members = async () => { const d = await json(staffContext, `/api/v1/guilds/${guildUrl.split('/').pop()}`); return (d.guild ?? d).members; };
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
+
+  // ---- The rules of the rooms are picture cards behind a "?" key (docs/FRONTEND.md §9b-2) ----------------
+  await go(page, `${WEB}/guilds`);
+  await how.waitFor({ timeout: 8000 });
+  check('with a crew to belong to, how crews work opens by itself', (await how.getAttribute('aria-label')) === 'How crews work');
+  await page.keyboard.press('Escape');
+  await until(() => how.count(), (n) => n === 0);
+  const rules = {
+    invite: async () => { const { lifetime, game } = await json(playerContext, '/api/v1/invites'); return [lifetime.perFriend, lifetime.welcome, ...(game ? [game.goal, game.reward.tickets] : [])]; },
+    crew: async () => { const { scoring, createCost } = await json(playerContext, '/api/v1/guilds'); return [scoring.top, scoring.memberCap, createCost]; },
+    market: async () => [`${(await json(playerContext, '/api/v1/market')).rules.feeBps / 100}%`],
+  };
+  // On the smallest phone we fit: every card says its line, its small print and its key without a scroll.
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const { id, title, page: path } of HOW_TOS.filter((h) => h.id in rules)) {
+    await go(page, `${WEB}${path}`);
+    const ask = page.getByRole('button', { name: title });
+    await ask.click();
+    await how.waitFor();
+    const cards = how.locator('.fd-card');
+    const total = await cards.count();
+    const lines = [];
+    const cut = [];
+    for (let i = 0; i < total; i += 1) {
+      const card = cards.nth(i);
+      await until(() => card.locator('.fd-key').evaluate((el) => Math.round(el.getBoundingClientRect().bottom)), (y) => y > 0 && y <= 568);
+      lines.push(await text(card.locator('.fd-line')), await text(card.locator('.fd-word')));
+      for (const part of ['.fd-line', '.ht-sub', '.fd-key']) {
+        const box = (await card.locator(part).count()) ? await card.locator(part).boundingBox() : null;
+        if (part === '.fd-line' && (await card.locator('.fd-word').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })) > 1) cut.push(`${i + 1} the word breaks`);
+        if (box && (box.x < 0 || box.y < 0 || box.x + box.width > 320 || box.y + box.height > 568)) cut.push(`${i + 1} ${part}`);
+      }
+      await card.locator('.fd-key').click();
+    }
+    const told = lines.join(' ');
+    const missing = (await rules[id]()).filter((n) => !told.includes(typeof n === 'number' ? n.toLocaleString('en-US') : n));
+    check(`${title}: ${total} cards, the server's numbers, all of it on a small phone`, total >= 4 && missing.length === 0 && cut.length === 0, [...missing.map((n) => `no ${n}`), ...cut].join(', '));
+    check(`${title}: the last key closes it, back on the "?"`, (await until(() => how.count(), (n) => n === 0)) === 0 && (await ask.evaluate((el) => el === document.activeElement)));
+  }
+  await page.setViewportSize(SIZES.phone);
 
   // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
   // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab

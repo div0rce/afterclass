@@ -26,6 +26,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
 
@@ -227,6 +228,7 @@ async function fromLog(from, pattern) {
 /** A signed-in browser. With `named`, first run is already behind them. */
 async function signIn(browser, handle, named) {
   const context = await browser.newContext({ viewport: SIZES.phone });
+  await howTosSeen(context);
   const from = readFileSync(API_LOG, 'utf8').length;
   const asked = await context.request.post(`${WEB}/api/v1/auth/verify/request`, { data: { email: `${handle}@rutgers.edu` } });
   if (asked.status() !== 202) throw new Error(`sign-in request: ${asked.status()} ${await asked.text()}`);

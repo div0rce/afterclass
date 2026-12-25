@@ -216,7 +216,7 @@ export function DormScene(): ReactElement {
 }
 
 /** A crew's mark, worn on the chest and flown on the banner. */
-function emblem(size: number): ReactElement {
+export function emblem(size: number): ReactElement {
   return (
     <g>
       <rect x={-size / 2} y={-size / 2} width={size} height={size} rx={size * 0.22} fill={INK} />

@@ -5,6 +5,8 @@
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { HOW_TOS } from '../how-tos.mjs';
+
 export const FLOWS = [
   {
     path: '/start',
@@ -45,20 +47,20 @@ export const FLOWS = [
       }
     },
   },
-  {
-    // How streaks work: the picture cards behind the "?" key on the streak card.
-    path: '/you',
+  // Each how-to: the picture cards behind the "?" key of its page.
+  ...HOW_TOS.map(({ title, page: path }) => ({
+    path,
     as: 'active',
     async walk({ page, settle, shoot }) {
-      await page.getByRole('button', { name: 'How streaks work' }).click({ timeout: 8000 });
+      await page.getByRole('button', { name: title }).click({ timeout: 8000 });
       const cards = page.locator('dialog.ht[open] .fd-card');
       await cards.first().waitFor({ timeout: 8000 });
       for (let i = 0; i < (await cards.count()); i += 1) {
         if (i > 0) await cards.nth(i - 1).locator('.fd-key').click();
         await page.waitForTimeout(600);
         await settle(page);
-        await shoot(`how streaks work, ${await cards.nth(i).locator('.fd-word').textContent()}`);
+        await shoot(`${title[0].toLowerCase()}${title.slice(1)}, ${await cards.nth(i).locator('.fd-word').textContent()}`);
       }
     },
-  },
+  })),
 ];

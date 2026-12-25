@@ -311,7 +311,7 @@ An account that finished first run before a name was asked for comes back for wh
 
 ---
 
-### 9b-2. How-tos (`src/platform/howto.tsx`, `howto-art.tsx`, `howto.css`)
+### 9b-2. How-tos (`src/platform/howto.tsx`, `howto-topics.tsx`, `howto-art.tsx`, `howto.css`)
 
 A rule a player has to know is not printed on the page it belongs to. It is a **how-to**: a few picture cards, in the tour's hand (§9b), shown at the moment the rule starts to matter and never more than one press away after that.
 
@@ -324,6 +324,11 @@ A rule a player has to know is not printed on the page it belongs to. It is a **
 | How-to | Opens unasked when | Cards | Numbers from |
 | --- | --- | --- | --- |
 | `streak` | the player has a streak to keep or a freeze that could be spent | Streak (one play a day, before campus midnight), Freeze (spent by itself on a missed day; miss more days than freezes held and the streak starts over), ×N (how many can be held, earned every N days of streak or bought with tickets, never money), Dailies (new at campus midnight, each pays once by itself), Back (the comeback bonus, its wait and its spacing) | `GET /api/v1/streak` (`RETENTION.md` §6) |
+| `invite` | a friend has followed the player's link | Link (a friend counts once they play), Seats (how many friends this season and what they pay, new to Afterclass or not; left out when no game runs invites), Both (what a new player pays each side), Yours (contacts are never seen, nothing is locked behind sharing) | `GET /api/v1/invites` (`INVITES.md`) |
+| `crew` | the player is in a crew | Crew (one, in every game), Week (how many members count and the most each can add), Found (what "Let crews find me" matches on), Start (what a new crew costs) | `GET /api/v1/guilds` (`scoring`, `createCost`) |
+| `market` | there is something to buy or to sell | Trade (what is sold, and that the Workshop is where to make one), the fee (its percentage is the poster word, and the slice torn off the ticket is its true share), Listed (not worn while listed, taken down any time), Cash (tickets are never cashed out and not sold on their own) | `GET /api/v1/market` (`WORKSHOP.md` §8) |
+
+The cards are written in `howto-topics.tsx`, one function a topic. A room's key sits in the corner of its marquee (`Room`'s `how`). The rooms above print none of what their cards say: what stays on the page is what is true right now (seats filled, today's listings against the caps, when a new account can trade) and the one line of consent beside "Let crews find me". The browser scripts mark every how-to seen from one list (`scripts/how-tos.mjs`), and `howto.test.tsx` fails when a topic is missing from it, from this table or from every page.
 
 The streak how-to carries all five of the server's streak rules (`streakRules`), one card each. The freeze spending rule is said on its second card, in a picture and a line, because a freeze is spent without asking.
 

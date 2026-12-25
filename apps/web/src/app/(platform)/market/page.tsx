@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode, type Re
 import Link from 'next/link';
 import { platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
+import { How } from '@/platform/howto';
 import { ItemArt, Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { timeAgo } from '@/platform/social';
@@ -341,7 +342,8 @@ export default function MarketPage(): ReactElement {
   return (
     <Room
       room="market"
-      lede={`Trade Workshop items drawn at your school, for tickets. The house keeps ${data ? pct(data.rules.feeBps) : 'a share'} of each sale. Tickets are not sold on their own and cannot be cashed out.`}
+      lede="Items drawn at your school, for tickets."
+      how={player && market.status !== 404 ? <How id="market" data={data ?? null} /> : null}
       aside={
         player ? (
           <div className="sh-purse">
@@ -385,7 +387,7 @@ export default function MarketPage(): ReactElement {
             <Section title="Sell yours">
               {data.sellable.length === 0 ? (
                 <Empty icon="pencil" title="Nothing to sell" action={<Link className="ac-btn ac-btn--small" href="/workshop">Open the Workshop</Link>}>
-                  Workshop items you own can be listed here. First-party shop items and prizes stay yours.
+                  Draw something in the Workshop and list it here.
                 </Empty>
               ) : (
                 <ul className="wr-grid">
@@ -399,7 +401,7 @@ export default function MarketPage(): ReactElement {
                 </ul>
               )}
               <p className="ac-hint">
-                Today: {data.today.listed} of {data.rules.listsPerDay} listings, {data.today.bought} of {data.rules.buysPerDay} buys. Prices from {n(data.rules.minPrice)} to {n(data.rules.maxPrice)} tickets.
+                Today: {data.today.listed} of {data.rules.listsPerDay} listings, {data.today.bought} of {data.rules.buysPerDay} buys.
               </p>
             </Section>
             {data.listings.length > 0 ? (

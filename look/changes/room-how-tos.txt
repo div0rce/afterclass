@@ -1,0 +1,5 @@
+# The rules of invites, crews and the market are picture cards behind a "?" key in the room's marquee, not paragraphs on the page; "Let crews find me" is a switch.
+/invite
+/guilds
+/market
+/settings
