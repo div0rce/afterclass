@@ -1,126 +1,363 @@
-/* apps/web — the homepage "what next" card (ADR-0021). One quiet line above the games: paper on the
-   night page, the same ink edge as the hero card, a single button. Nothing is drawn for NO_ACTION. */
+/* apps/web — the homepage "what next" card (ADR-0021), drawn as a band like the daily game's: the
+   player's own character at the near end, what they say in a bubble, one key at the far end. The field
+   is Quad's own red, squared like its board; an offer brings its room's color (next-card.tsx sets
+   --note). Nothing is drawn for NO_ACTION. */
 
 .ac-whatnext {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
+  --note: #cc0033;
+  --note-line: color-mix(in srgb, var(--ink) 16%, var(--note));
+  /* A cell of the character's drawing is two pixels, so they stand 80 tall, cut off by the band's edge. */
+  --note-you: 80px;
+  container: whatnext / inline-size;
+  display: grid;
+  grid-template-rows: 1fr;
   max-width: var(--w);
   margin: 0 auto clamp(16px, 2.4vw, 28px);
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 6px 6px 0 var(--deck-2);
 }
 
-.ac-whatnext :focus-visible {
-  outline-color: var(--ink);
+/* A squared board, its lines meeting the band's own corner. */
+.ac-whatnext-in {
+  min-height: 0;
+  border-radius: clamp(18px, 2.4vw, 32px);
+  background:
+    repeating-linear-gradient(to right, var(--note-line) 0 1px, #0000 1px 12px),
+    repeating-linear-gradient(to bottom, var(--note-line) 0 1px, #0000 1px 12px),
+    var(--note);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.ac-whatnext--offer .ac-whatnext-in {
+  background: var(--note);
+}
+
+.ac-whatnext-band {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 88px;
+  padding-right: 14px;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The whole band is the link, so its focus ring is drawn inside the edge that cuts it off. */
+a.ac-whatnext-band:focus-visible {
+  outline-color: var(--paper);
+  outline-offset: -6px;
+}
+
+/* ---- The player's character, running down behind the band's lower edge ----------------------------- */
+
+.ac-whatnext-you {
+  position: relative;
+  align-self: end;
+  /* The drawing keeps a margin of its own on both sides of the head, so its box can be narrower. */
+  width: calc(var(--note-you) * 0.8);
+  height: var(--note-you);
+}
+
+.ac-whatnext-face {
+  position: absolute;
+  bottom: 0;
+  /* Two cells of that margin go past the edge: only the widest hair reaches into them. */
+  left: calc(var(--note-you) * -0.05);
+  width: var(--note-you);
+  height: var(--note-you);
+}
+
+.ac-whatnext-glad,
+a.ac-whatnext-band:active .ac-whatnext-face:not(.ac-whatnext-glad) {
+  visibility: hidden;
+}
+
+a.ac-whatnext-band:active .ac-whatnext-glad {
+  visibility: visible;
+}
+
+/* ---- What they say: a bubble in ink with a hard shadow, its tail toward their face ------------------ */
+
+.ac-whatnext-say {
+  --tail: 11px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  max-width: 100%;
+  margin: 12px 0 14px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.ac-whatnext-say::before,
+.ac-whatnext-say::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: var(--tail);
+  height: 18px;
+  background: var(--ink);
+  clip-path: polygon(100% 0, 0 60%, 100% 100%);
+  transform: translateY(-50%);
+}
+
+.ac-whatnext-say::after {
+  right: calc(100% - 4px);
+  height: 10px;
+  background: #fff;
 }
 
 .ac-whatnext-text {
-  /* The button follows the sentence instead of sitting across an empty bar on a wide screen. */
-  flex: 0 1 auto;
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.3;
-  text-wrap: pretty;
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
 }
+
+.ac-whatnext-text strong {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An offer (ADR-0023): who it is for, under the counter the character stands behind. */
+.ac-whatnext-note {
+  margin: 0;
+  padding: 8px 14px 10px;
+  border-top: 3px solid var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.ac-whatnext-say .ac-sprite {
+  flex: none;
+}
+
+/* Today's pixel: an empty square of the board, and the pixel that keeps not being there. */
+.ac-whatnext-hole {
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 3px dashed var(--ink);
+}
+
+.ac-whatnext-pixel {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: -3px;
+  box-sizing: border-box;
+  border: 3px solid var(--ink);
+  background: var(--ticket, #ffd635);
+  opacity: 0;
+}
+
+/* Squares of yours in other players' colors. */
+.ac-whatnext-patch {
+  flex: none;
+  width: 27px;
+  height: 27px;
+  outline: 3px solid var(--ink);
+  outline-offset: 0;
+  margin: 3px;
+}
+
+/* ---- The key --------------------------------------------------------------------------------------- */
 
 .ac-whatnext-go {
-  flex: none;
-  padding: 0.5em 1.1em 0.55em;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  font-weight: 800;
-  text-decoration: none;
+  margin-bottom: 6px;
+  padding: 0.62em 1em 0.7em;
+  border-radius: 14px;
+  background: #fff;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  line-height: 1;
+  text-transform: uppercase;
   white-space: nowrap;
+  box-shadow: 0 6px 0 var(--ink);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
 }
 
-.ac-whatnext-go:hover {
-  background: var(--deck-2);
+.ac-whatnext-band:hover .ac-whatnext-go {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--ink);
 }
 
-@media (min-width: 900px) {
-  .ac-whatnext {
-    gap: 12px 24px;
-    padding: 16px 20px;
+.ac-whatnext-band:active .ac-whatnext-go {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+/* Pressed, the pixel lands and stays. */
+a.ac-whatnext-band:active .ac-whatnext-pixel {
+  opacity: 1;
+  animation: none;
+}
+
+/* Wider than a phone: the line is read from further away. */
+@container whatnext (min-width: 440px) {
+  .ac-whatnext-say {
+    padding-inline: 16px;
   }
 
   .ac-whatnext-text {
-    font-size: 1.15rem;
+    font-size: 1.3rem;
+  }
+
+  .ac-whatnext-go {
+    padding-inline: 1.2em;
   }
 }
 
-/* An offer (ADR-0023): the same quiet line and button, with who it is for in small type under it. */
-.ac-whatnext-note {
-  display: block;
-  margin-top: 4px;
-  font-size: 0.8rem;
-  opacity: 0.72;
+@container whatnext (min-width: 400px) {
+  /* There is room beside the character for an offer's small line, so the band stays one band tall. */
+  .ac-whatnext--offer .ac-whatnext-in {
+    position: relative;
+  }
+
+  .ac-whatnext--offer .ac-whatnext-say {
+    margin: 8px 0 28px;
+  }
+
+  .ac-whatnext--offer .ac-whatnext-go {
+    margin-bottom: 26px;
+  }
+
+  .ac-whatnext-note {
+    position: absolute;
+    bottom: 8px;
+    left: calc(var(--note-you) * 0.8 + 12px);
+    padding: 0;
+    border: 0;
+    line-height: 1.2;
+    /* The band under it is the link. */
+    pointer-events: none;
+  }
 }
 
-/* A sponsor line is its own labelled ticket (sponsor.css): it is the card, with no paper around it. */
-.ac-whatnext--slot {
-  display: block;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
+/* Between a phone and that, the name needs the room its picture takes to stay on one line. */
+@container whatnext (min-width: 400px) and (max-width: 439.98px) {
+  .ac-whatnext--offer .ac-sprite {
+    display: none;
+  }
 }
 
-.ac-whatnext--slot .ac-slot {
-  margin-top: 0;
+/* A phone: an offer's name is one long word, so its bubble gives it all the room it has. */
+@container whatnext (max-width: 399.98px) {
+  .ac-whatnext--offer .ac-whatnext-say {
+    gap: 7px;
+    padding-inline: 9px 10px;
+  }
 }
 
-/* Quad Pulse (ADR-0022): the territory card lists where your cells changed, each row a link that opens the
-   canvas on that region. Rows are whole tap targets; the why is one quiet line under the place. */
-.ac-whatnext--pulse {
-  display: block;
-  /* The places stand side by side where the card itself is wide enough, wherever a page puts it. */
-  container: whatnext / inline-size;
+/* A small phone: the name needs the room its picture takes. */
+@container whatnext (max-width: 350px) {
+  .ac-whatnext-say {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .ac-whatnext--offer .ac-sprite {
+    display: none;
+  }
+}
+
+/* The smallest: the character steps back too. */
+@container whatnext (max-width: 330px) {
+  .ac-whatnext-band {
+    --note-you: 60px;
+    column-gap: 10px;
+    padding-right: 10px;
+  }
+
+  .ac-whatnext-go {
+    padding-inline: 0.8em;
+    font-size: 0.875rem;
+  }
+}
+
+/* ---- Quad Pulse (ADR-0022): under the line, where your cells changed: each place a key that opens the
+   canvas on it, with as many squares taken in its picture as were taken there ------------------------- */
+
+.ac-whatnext-places {
+  padding: 12px 12px 14px;
+  border-top: 3px solid var(--ink);
+  color: #fff;
 }
 
 .ac-pulse {
   display: grid;
-  gap: 8px;
-  margin: 12px 0 0;
+  gap: 12px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .ac-pulse-go {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
   box-sizing: border-box;
   /* Side by side, the places are all as tall as the one with the most to say. */
   height: 100%;
-  min-height: 48px;
+  min-height: 56px;
   padding: 8px 12px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
+  border-radius: 12px;
+  background: #fff;
   color: var(--ink);
   text-decoration: none;
+  box-shadow: 0 4px 0 var(--ink);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
 }
 
 .ac-pulse-go:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.ac-pulse-go:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.ac-pulse-go:focus-visible {
+  outline-color: var(--paper);
+  outline-offset: 2px;
+}
+
+.ac-pulse-go .ac-whatnext-patch {
+  grid-row: 1 / span 2;
 }
 
 .ac-pulse-where {
+  align-self: end;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
 .ac-pulse-why {
   grid-row: 2;
+  grid-column: 2;
+  align-self: start;
   text-wrap: balance;
   font-size: 0.8125rem;
-  opacity: 0.75;
   font-variant-numeric: tabular-nums;
 }
 
@@ -130,33 +367,119 @@
 
 .ac-pulse-jump {
   grid-row: 1 / span 2;
-  grid-column: 2;
-  padding: 0.4em 0.8em 0.45em;
-  font-size: 0.9375rem;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  font-weight: 800;
+  grid-column: 3;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  text-transform: uppercase;
 }
 
 .ac-pulse-note {
-  margin: 10px 0 0;
+  margin: 14px 4px 0;
   font-size: 0.8125rem;
-  opacity: 0.7;
+  text-wrap: pretty;
 }
 
+/* Across a whole page: the line, and its places beside it in one row. */
 @container whatnext (min-width: 820px) {
+  .ac-whatnext--pulse .ac-whatnext-in {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ac-whatnext-places {
+    border-top: 0;
+    border-left: 3px solid var(--ink);
+  }
+
   .ac-pulse {
     grid-template-columns: repeat(3, 1fr);
   }
 }
 
-@media (min-width: 900px) {
+/* Three abreast on a small laptop: a place keeps its name on one line and its key, and gives up its picture. */
+@container whatnext (min-width: 820px) and (max-width: 1099.98px) {
+  .ac-pulse-go {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ac-pulse-go .ac-whatnext-patch {
+    display: none;
+  }
+
   .ac-pulse-why {
-    font-size: 0.875rem;
+    grid-column: 1;
   }
 
   .ac-pulse-jump {
-    font-size: 1rem;
+    grid-column: 2;
+  }
+}
+
+/* ---- A sponsor line is its own labelled ticket (sponsor.css): it is the card, with no band around it */
+
+.ac-whatnext--slot {
+  display: block;
+}
+
+.ac-whatnext--slot .ac-slot {
+  margin-top: 0;
+}
+
+/* ---- Motion ---------------------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* It comes after the page does: the games make room for it, then the character looks over the edge. */
+  .ac-whatnext[data-arriving] {
+    animation: ac-whatnext-open 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .ac-whatnext[data-arriving] .ac-whatnext-you {
+    animation: ac-whatnext-up 320ms 160ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  }
+
+  .ac-whatnext[data-arriving] .ac-whatnext-say {
+    transform-origin: 0 50%;
+    animation: ac-whatnext-said 220ms 380ms cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards;
+  }
+
+  .ac-whatnext-pixel {
+    animation: ac-whatnext-blink 3.2s 900ms infinite;
+  }
+}
+
+@keyframes ac-whatnext-open {
+  from {
+    grid-template-rows: 0fr;
+    margin-bottom: 0;
+  }
+}
+
+@keyframes ac-whatnext-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes ac-whatnext-said {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* It drops in, sits for a moment, and is gone again: it takes a player to make it stay. */
+@keyframes ac-whatnext-blink {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  8%,
+  42% {
+    opacity: 1;
+    transform: none;
+  }
+  50%,
+  100% {
+    opacity: 0;
+    transform: none;
   }
 }

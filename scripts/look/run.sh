@@ -52,8 +52,9 @@ start() {
   local api=$((port)) web=$((port + 1)) edge=$((port + 2))
   export DATABASE_URL="$PG/look_$name" REDIS_URL="$REDIS/$rdb"
   export QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_HOST=afterclass.localhost QUAD_COOKIE_INSECURE=1
-  export API_PROXY_ORIGIN="http://127.0.0.1:$api" AFTERCLASS_GAMES_FILE="$ROOT/scripts/e2e-games.json" PUSH_DEV_LOG=1
+  export API_PROXY_ORIGIN="http://127.0.0.1:$api" AFTERCLASS_GAMES_FILE="$WORK/$name/games.json" PUSH_DEV_LOG=1
   mkdir -p "$WORK/$name"
+  cp "$ROOT/scripts/e2e-games.json" "$AFTERCLASS_GAMES_FILE" # a copy per side: a flow changes it to see another game on top
   echo "look: building $name ($(git -C "$dir" rev-parse --short HEAD))"
   (cd "$dir" && pnpm install --frozen-lockfile --prefer-offline >"$WORK/$name/build.log" 2>&1 && pnpm exec turbo run build --filter=api --filter=web >>"$WORK/$name/build.log" 2>&1) || { tail -n 40 "$WORK/$name/build.log"; exit 1; }
   psql "$PG/postgres" -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS look_$name WITH (FORCE)" -c "CREATE DATABASE look_$name"
@@ -80,7 +81,7 @@ shoot() {
   local name="$1" dir="$2" port="$3"
   rm -rf "$WORK/$name/screens"
   DATABASE_URL="$PG/look_$name" E2E_URL="http://afterclass.localhost:$((port + 2))" E2E_API_LOG="$WORK/$name/api.log" \
-    LOOK_OUT="$WORK/$name/screens" LOOK_APP="$dir/apps/web/src/app" LOOK_MAIL="$dir/apps/api/dist" node "$ROOT/scripts/look/capture.mjs" | sed "s/^/$name /"
+    AFTERCLASS_GAMES_FILE="$WORK/$name/games.json" LOOK_OUT="$WORK/$name/screens" LOOK_APP="$dir/apps/web/src/app" LOOK_MAIL="$dir/apps/api/dist" node "$ROOT/scripts/look/capture.mjs" | sed "s/^/$name /"
 }
 
 start base "$WORK/base" 3111 11

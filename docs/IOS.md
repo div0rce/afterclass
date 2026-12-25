@@ -66,6 +66,10 @@ The arcade's covers and stages, the Daily band and every scene of the feed are d
 - **Moves** are listed in `drawing.ts` as `feed.css` and `platform.css` have them; the test reads both sheets and fails when they part.
 - **Held together at both ends**: the test compares every drawing with the site's own picture of it, and the app's check in CI paints all of them with `Sketch.swift` and compares a 12 by 12 grid of colors.
 
+## 1d. Quad's living mural
+
+The board on the arcade's stage paints itself on the phone, as it does on the site: a port of `campus-art.ts` (`MuralArt.swift`) and `campus-territories.ts` (`Mural.swift`), shown by `MuralStage`. Painted from the same lots, the two give the same board, so `native-mural.test.ts` writes the site's boards to `apps/ios/Checks/mural.json` and the checks (§4) paint each one in Swift, up to a minute of raids in, and compare every pixel. After changing the mural, bring both Swift files in line and run `npx vitest run src/platform/native-mural.test.ts -u` in `apps/web`. It paints only while it is on screen, and a player who asked for less motion gets one finished board.
+
 ## 2. Building it
 
 1. Copy `apps/ios/Config/Local.example.xcconfig` to `Local.xcconfig` (ignored by git) and set `DEVELOPMENT_TEAM`. A free personal team also needs its own `AFTERCLASS_BUNDLE_ID`.
@@ -89,9 +93,9 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, a character's picture comes from `Figure.swift` alone (§1b), and the site's drawings are painted by `Sketch.swift` (§1c). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`; a character's picture comes from `Figure.swift` alone (§1b), the streak card's sums from `Streak.swift` and `Fire.swift`, the site's drawings from `Sketch.swift` (§1c) and the mural from `MuralArt.swift` and `Mural.swift` (§1d). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak,Sketch,Reel}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,MuralArt,Mural,Fire,Streak,Sketch,Reel}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
 **Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 

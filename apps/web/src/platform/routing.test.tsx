@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getGame } from '@quad/config';
 import { isPlatformHost } from './host';
 import { COVERS } from './covers';
-import { announced, lineup, loadGames, loadWeeks, type GameDefinition, type WeekSlot } from './games';
+import { announced, laterCount, lineup, loadGames, loadWeeks, type GameDefinition, type WeekSlot } from './games';
 
 vi.mock('next/font/google', () => ({
   Dela_Gothic_One: () => ({ variable: 'font-display' }),
@@ -11,7 +11,7 @@ vi.mock('next/font/google', () => ({
   League_Gothic: () => ({ variable: 'font-poster' }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/' }));
-const { Landing, laterCount } = await import('./landing');
+const { Landing } = await import('./landing');
 const { dailyAskAgainIn, dailyKeyLabel } = await import('./landing-client');
 const { Shell } = await import('./shell');
 

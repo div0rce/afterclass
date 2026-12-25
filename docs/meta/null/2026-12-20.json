@@ -1428,6 +1428,7 @@
           "arcade"
         ],
         "modules": [
+          "makeArcadeRoutes",
           "makeFeedRoutes",
           "makeFeedNoteRoutes",
           "makeTimelapseRoutes"

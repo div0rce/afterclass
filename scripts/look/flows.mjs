@@ -5,6 +5,7 @@
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { withGames } from '../e2e-games-file.mjs';
 import { LOOK, PEOPLE } from './seed.mjs';
 
 /** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
@@ -137,6 +138,51 @@ export const FLOWS = [
       await page.locator('.st-tour-end').waitFor({ timeout: 10000 });
       await settle(page);
       await shoot('the last screen');
+    },
+  },
+  {
+    // The arcade with each other game on its stage: before launch Quad is on top, so no address shows them.
+    path: '/',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const off = { enabled: false };
+      const on = { enabled: true };
+      for (const [name, games] of [
+        ['Rock Paper Scissors', { quad: off, rps: on, bracket: off }],
+        ['The Bracket', { quad: off, rps: off, bracket: on }],
+      ]) {
+        const changed = await withGames(games, async () => {
+          await page.reload();
+          await settle(page);
+          await shoot(`${name} on top`);
+        });
+        if (!changed) throw new Error('AFTERCLASS_GAMES_FILE does not name a copy of the games file');
+      }
+    },
+  },
+  {
+    // Each "what next" card a player can get (ADR-0021). Which one is the server's choice, and a fresh
+    // database has nothing painted over and nothing on sale, so the flow answers for it.
+    path: '/arcade',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      let card = null;
+      await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'look', card }) }));
+      const place = (x, y, cells, painters) => ({ x, y, w: 16, h: 16, cells, painters, latestAt: Date.now() - 30_000 });
+      for (const [name, next] of [
+        ['nothing to say', null],
+        ['no pixel today', { kind: 'play_quad' }],
+        ['pixels painted over', { kind: 'territory', cells: 1200 }],
+        ['Quad Pulse', { kind: 'territory', cells: 14, pulse: { regions: [place(104, 56, 8, 3), place(32, 192, 4, 2), place(224, 8, 1, 1)], more: 1 } }],
+        ['the Afterclass+ offer', { kind: 'plus_offer' }],
+        ['the store offer', { kind: 'store_offer' }],
+      ]) {
+        card = next;
+        await page.reload();
+        if (card) await page.locator('.ac-whatnext').waitFor({ timeout: 10000 });
+        await settle(page);
+        await shoot(name);
+      }
     },
   },
   {

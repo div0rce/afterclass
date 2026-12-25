@@ -1,6 +1,6 @@
 // The shell's rules about where a tap goes and which cookie goes with a request, run without a phone (docs/IOS.md §4):
-//   swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak,Sketch,Reel}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks
-// Run it from the root of the repository: it reads the character art and the site's pictures from there.
+//   swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,MuralArt,Mural,Fire,Streak,Sketch,Reel}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks
+// Run it from the root of the repository: it reads the character art, the site's pictures and its boards from there.
 import CoreGraphics
 import Foundation
 
@@ -146,6 +146,47 @@ check("a cover fills its frame and is cut evenly", wide.a == 1 && wide.tx == 0 &
 let band = sketches["daily.band"]!.laid(on: CGSize(width: 260, height: 214))
 check("the daily band is held by its right end", band.a == 1 && band.tx == -260)
 
+
+// Quad's mural comes out as the site paints it, pixel for pixel, raids and all (docs/IOS.md §1d).
+struct Boards: Decodable {
+    struct Art: Decodable {
+        let name: String
+        let print: UInt32
+    }
+    struct Board: Decodable {
+        let seed: UInt32
+        let ms, raids: Int?
+        let print: UInt32
+    }
+    let width, height: Int
+    let arts: [Art]
+    let flags, finished, moving: [Board]
+}
+/// FNV-1a over rows of pixels, lowest byte first, as native-mural.test.ts works it out.
+func sum(_ rows: [[UInt32]]) -> UInt32 {
+    var h: UInt32 = 0x811C9DC5
+    for row in rows {
+        for n in row { for shift: UInt32 in [0, 8, 16, 24] { h = (h ^ (n >> shift & 0xFF)) &* 0x01000193 } }
+    }
+    return h
+}
+let boards: Boards = read("apps/ios/Checks/mural.json")
+check("the mural is as large as the site's", boards.width == Mural.width && boards.height == Mural.height)
+check("it has the site's art, in the site's order", boards.arts.map(\.name) == MuralArt.all.map(\.name))
+let seeds = boards.flags.map(\.seed)
+let unlike = zip(boards.arts, MuralArt.all).filter { art, work in
+    let pads = seeds.map { work.make(Mural.seeded($0)) }
+    return sum(pads.flatMap { [[UInt32($0.w), UInt32($0.h)], $0.px] }) != art.print
+}
+check("each of its \(boards.arts.count) drawings is the site's", boards.arts.count > 60 && unlike.isEmpty)
+for (art, _) in unlike { print("      \(art.name)") }
+check("the flags under them too", boards.flags.allSatisfy { sum([MuralArt.flag(64, 41, Mural.seeded($0.seed))]) == $0.print })
+check("a finished board is the site's", boards.finished.allSatisfy { sum([Mural(Mural.seeded($0.seed), settled: true).pixels]) == $0.print })
+for board in boards.moving {
+    let mural = Mural(Mural.seeded(board.seed)), ms = board.ms ?? 0
+    for _ in 0 ..< ms / 100 { mural.step(100) }
+    check("board \(board.seed) after \(ms / 1000) s, \(board.raids ?? 0) raids in", mural.raids == board.raids && sum([mural.pixels]) == board.print)
+}
 // The streak card comes out as the site works it out: the fire, the ice, the bar and the clock (docs/IOS.md §1a).
 struct Card: Decodable {
     struct Case: Decodable {
@@ -181,6 +222,7 @@ check("the clock counts whole minutes", Streak.left(until: noon.addingTimeInterv
 check("and stops at nothing", Streak.left(until: noon, now: noon.addingTimeInterval(90)) == Streak.Left(hours: 0, minutes: 0))
 check("the clock reads as on the site", Streak.Left(hours: 4, minutes: 5).short == "4h 05m")
 check("the end of the day is read as the server sends it", card.cases[0].answer.ends != nil)
+
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

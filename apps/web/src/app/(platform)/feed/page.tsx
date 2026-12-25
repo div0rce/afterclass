@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import { FeedRoom } from '@/platform/feed';
-import { lineup, loadGames } from '@/platform/games';
+import { endOf, lineup, loadGames } from '@/platform/games';
 import { schemeFor, siteOrigins } from '@/platform/routes';
 
 const title = 'Feed';
@@ -30,7 +30,7 @@ export default async function FeedPage() {
   const quad = games.games.find((g) => g.id === 'quad' && g.playable);
   // This week's game is a card of its own, only while it can be played.
   const on = games.featured?.playable ? games.featured : null;
-  const week = on ? { id: on.id, name: on.name, tagline: on.tagline, url: on.url, endsAt: on.status === 'live' && on.run ? on.run.endsAt : on.endsAt } : null;
+  const week = on ? { id: on.id, name: on.name, tagline: on.tagline, url: on.url, endsAt: endOf(on) } : null;
   return (
     <Suspense fallback={<p className="ac-loading" role="status">Loading…</p>}>
       <FeedRoom quadUrl={quad?.url ?? null} week={week} />
