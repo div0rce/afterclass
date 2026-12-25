@@ -1,4 +1,4 @@
-// @quad/db — Sentinel's storage (docs/SENTINEL.md, ADR-0029): immutable policy versions, moderation
+// @quad/db — Sentinel's storage (docs/SENTINEL.md, ADR-0034): immutable policy versions, moderation
 // suggestions with their version and evidence pointers, admins' blind second looks, and S-01's read.
 // policy_versions and moderation_suggestions refuse UPDATE, DELETE and TRUNCATE.
 import type { Prisma } from '../generated/prisma/client.js';

@@ -1,5 +1,5 @@
 // apps/api — sign-in endpoints (the magic-link front-door), per the API.md catalog:
-// POST /auth/verify/request, POST /auth/verify/confirm, POST /auth/signout, POST /auth/signout-all.
+// POST /auth/verify/request, POST /auth/verify/confirm, POST /auth/verify/code, POST /auth/signout, POST /auth/signout-all.
 //
 // One sign-in covers the platform and every game (ADR-0011). A request may arrive on the platform
 // root (the university is then read from the email's domain) or on a university's own game host (the
@@ -9,10 +9,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { platform as contracts, type dto } from '@quad/core';
 import { isPlatformHost, isProductionHost, resolveTenantByEmailDomain, safeReturnUrl } from '@quad/config';
-import type { AuthService } from '../auth/auth-service.js';
+import type { AuthService, ConfirmedSignIn } from '../auth/auth-service.js';
 import { MailUnavailableError } from '../auth/mail.js';
 import type { SessionStore } from '../auth/session-store.js';
-import { clearReferralCookie, clearSessionCookies, clearSourceCookie, presentedSession, REFERRAL_COOKIE, setSessionCookie, SOURCE_COOKIE } from '../auth/cookies.js';
+import { clearReferralCookie, clearSessionCookies, clearSourceCookie, clearVerifyCookie, presentedSession, REFERRAL_COOKIE, setSessionCookie, setVerifyCookie, SOURCE_COOKIE, VERIFY_COOKIE } from '../auth/cookies.js';
 
 /** A preHandler hook (e.g. the rate limiter). */
 type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -27,6 +27,8 @@ export interface AuthRouteOptions {
   readonly isOnboarded?: (userId: string) => Promise<boolean>;
   /** The operator's secret for load-test sign-ins (SYNTHETIC_SIGNIN_SECRET). Unset: the endpoint answers 404. */
   readonly syntheticSecret?: string;
+  /** Runs when an account signs out of every device, before its sessions go (push leaves with them). */
+  readonly onSignOutEverywhere?: (userId: string) => Promise<void>;
 }
 
 /** A load-test account's name: short, lowercase, and nothing an address could be built from. */
@@ -45,6 +47,9 @@ function err(reply: FastifyReply, request: FastifyRequest, status: number, code:
   const body: dto.ErrorResponse = { error: { code, message, requestId: request.id } };
   return reply.status(status).send(body);
 }
+
+/** The iPhone app names itself at the end of its user agent (docs/IOS.md). It only picks the mail's wording. */
+const fromApp = (request: FastifyRequest): boolean => /\bAfterclassApp\//.test(request.headers['user-agent'] ?? '');
 
 export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opts: AuthRouteOptions): FastifyPluginAsync {
   // Throttle the unauthenticated verify endpoints (keyed by IP) — anti-spam on the email-sending
@@ -74,7 +79,7 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
         result = await service.requestVerification(
           body.email,
           { id: tenant.id, domains: tenant.domains },
-          { ...(next ? { next } : {}), ...(ref ? { ref } : {}), ...(src ? { src } : {}) },
+          { ...(next ? { next } : {}), ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(fromApp(request) ? { codeOnly: true } : {}) },
         );
       } catch (error) {
         // No provider means no email: say so rather than answering "sent" for a link nobody gets.
@@ -87,19 +92,14 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       if (!result.ok && result.reason === 'DOMAIN_NOT_ALLOWED') {
         return err(reply, request, 403, 'FORBIDDEN', 'This email domain is not eligible for this tenant.');
       }
+      // Only this browser may type the mailed code: the handle never reaches a script or the mail.
+      if (result.ok) setVerifyCookie(reply, result.handle, { secure: opts.cookieSecure, maxAgeSeconds: service.verificationTtlSeconds });
       return reply.status(202).send({ status: 'sent' });
     });
 
-    app.post('/api/v1/auth/verify/confirm', verifyOpts, async (request, reply) => {
-      if (!request.tenant && !isPlatformHost(request.headers.host)) {
-        return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
-      }
-      const body = (request.body ?? {}) as { token?: unknown };
-      if (typeof body.token !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'token is required.');
-      // On a university's own host, confirmation stays bound to it: a token for another one is rejected.
-      const signedIn = await service.confirmSignIn(body.token, request.tenant?.id);
-      if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Invalid, expired, or already-used token.');
+    const signedInReply = async (request: FastifyRequest, reply: FastifyReply, signedIn: ConfirmedSignIn): Promise<FastifyReply> => {
       setSessionCookie(reply, request, signedIn.sessionId, cookie);
+      clearVerifyCookie(reply);
       clearReferralCookie(reply, request); // attribution is recorded; the cookie has done its job
       clearSourceCookie(reply, request);
       const onboarded = opts.isOnboarded ? await opts.isOnboarded(signedIn.userId) : true;
@@ -112,6 +112,32 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
       };
       void reply.header('Cache-Control', 'no-store');
       return reply.status(200).send(response);
+    };
+
+    // The mailed code, typed in the browser that asked for it. Five tries per request, then the code
+    // is gone and only a new mail helps; the per-IP budget above applies as well.
+    app.post('/api/v1/auth/verify/code', verifyOpts, async (request, reply) => {
+      if (!request.tenant && !isPlatformHost(request.headers.host)) {
+        return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      }
+      const body = (request.body ?? {}) as { code?: unknown };
+      if (typeof body.code !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'code is required.');
+      const handle = request.cookies?.[VERIFY_COOKIE];
+      const signedIn = typeof handle === 'string' ? await service.confirmSignInByCode(handle, body.code.replace(/\s/g, ''), request.tenant?.id) : null;
+      if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Wrong, expired, or already-used code.');
+      return signedInReply(request, reply, signedIn);
+    });
+
+    app.post('/api/v1/auth/verify/confirm', verifyOpts, async (request, reply) => {
+      if (!request.tenant && !isPlatformHost(request.headers.host)) {
+        return err(reply, request, 404, 'NOT_FOUND', 'No tenant for this host.');
+      }
+      const body = (request.body ?? {}) as { token?: unknown };
+      if (typeof body.token !== 'string') return err(reply, request, 422, 'VALIDATION_ERROR', 'token is required.');
+      // On a university's own host, confirmation stays bound to it: a token for another one is rejected.
+      const signedIn = await service.confirmSignIn(body.token, request.tenant?.id);
+      if (signedIn === null) return err(reply, request, 409, 'CONFLICT', 'Invalid, expired, or already-used token.');
+      return signedInReply(request, reply, signedIn);
     });
 
     // Load-test sign-in (docs/TESTING.md "Synthetic accounts"). Refused on every production host
@@ -149,6 +175,8 @@ export function makeAuthRoutes(service: AuthService, sessions: SessionStore, opt
     // Sign out everywhere: every session of this account, on every device.
     app.post('/api/v1/auth/signout-all', async (request, reply) => {
       if (!request.account) return err(reply, request, 401, 'UNAUTHENTICATED', 'Not signed in.');
+      // Signing out never waits on, or fails with, anything else that leaves with the sessions.
+      await opts.onSignOutEverywhere?.(request.account.userId).catch((cause: unknown) => request.log.warn({ err: cause }, 'cleanup on sign out everywhere failed'));
       await sessions.revokeAllForUser(request.account.userId);
       clearSessionCookies(reply, request);
       return reply.status(200).send({ status: 'signed-out' });

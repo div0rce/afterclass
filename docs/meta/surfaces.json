@@ -213,6 +213,41 @@
           "has": "repo.texts.request("
         }
       ]
+    },
+    "push_sent": {
+      "stored": "daily_counters metric app, key push_sent: one per player a push reached, per campus day (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/api/src/platform/push/service.ts",
+          "has": "count(input.day, input.tenantId, 'push_sent')"
+        }
+      ]
+    },
+    "push_switch": {
+      "stored": "daily_counters metric app, keys push_on and push_off (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/app-install.ts",
+          "has": "api<push.PushState>('POST', '/api/v1/push'"
+        },
+        {
+          "file": "apps/api/src/platform/push/service.ts",
+          "has": "count(account.day, account.tenantId, 'push_on')"
+        }
+      ]
+    },
+    "app_installed": {
+      "stored": "daily_counters metric app, key installed (ANALYTICS.md §13.1)",
+      "emit": [
+        {
+          "file": "apps/web/src/platform/app.tsx",
+          "has": "api('POST', '/api/v1/app/installed')"
+        },
+        {
+          "file": "apps/api/src/platform/push/routes.ts",
+          "has": "'installed')"
+        }
+      ]
     }
   },
   "surfaces": [
@@ -228,6 +263,96 @@
         "decision_outcome"
       ],
       "note": "Platform homepage. Signed in, it is also where the what-next card decides (ADR-0021)."
+    },
+    {
+      "id": "drop",
+      "kind": "page",
+      "route": "/d/[code]",
+      "file": "apps/web/src/app/(platform)/d/[code]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The page a drop's printed code, tag or rotating code opens: the item, the real claim count, one claim per account, the rare colour with its odds, the season's set, and a sponsor's labelled offer (docs/DROPS.md)."
+    },
+    {
+      "id": "drops",
+      "kind": "page",
+      "route": "/drops",
+      "file": "apps/web/src/app/(platform)/drops/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus's season of drops: each spot's item, found or still to find, and the bonus for the set (docs/DROPS.md §9)."
+    },
+    {
+      "id": "hunt",
+      "kind": "page",
+      "route": "/hunt",
+      "file": "apps/web/src/app/(platform)/hunt/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The Hunt, a weekly game: one week of tags to find, crews by finds, and the stored Friday result (docs/DROPS.md §11)."
+    },
+    {
+      "id": "wrapped",
+      "kind": "page",
+      "route": "/wrapped",
+      "file": "apps/web/src/app/(platform)/wrapped/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Semester Wrapped: the signed-in player's own term, one stored number to a card, each card a picture they can share (docs/WRAPPED.md). A share is counted under the share surface wrapped."
+    },
+    {
+      "id": "daily",
+      "kind": "page",
+      "route": "/daily",
+      "file": "apps/web/src/app/(platform)/daily/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The daily game: today's five prompts, the result, yesterday's answer counts and boards (docs/DAILY.md). Shut until the game is released."
+    },
+    {
+      "id": "arcade",
+      "kind": "page",
+      "route": "/arcade",
+      "file": "apps/web/src/app/(platform)/arcade/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The arcade at its own address, for a signed-in player whose / is the feed: the same lineup the front door shows a visitor."
+    },
+    {
+      "id": "feed",
+      "kind": "page",
+      "route": "/feed",
+      "file": "apps/web/src/app/(platform)/feed/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus feed: what happened since the reader last looked, by handle, from stored events, running on into the mix with no stop (docs/FEED.md)."
+    },
+    {
+      "id": "room",
+      "kind": "page",
+      "route": "/room",
+      "file": "apps/web/src/app/(platform)/room/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
+    },
+    {
+      "id": "room.visit",
+      "kind": "page",
+      "route": "/room/[handle]",
+      "file": "apps/web/src/app/(platform)/room/[handle]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Another player's room, when its owner lets you in: the room, its stamps and one stamp of your own; a shut door otherwise (docs/ROOM.md §7, §8)."
     },
     {
       "id": "rps",
@@ -316,6 +441,52 @@
       "kind": "page",
       "route": "/admin/sponsors",
       "file": "apps/web/src/app/(platform)/admin/sponsors/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "bracket",
+      "kind": "page",
+      "route": "/bracket",
+      "file": "apps/web/src/app/(platform)/bracket/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "The campus bracket: today's matchups to vote on, the field as a tree, the winner (docs/BRACKET.md). Shut until the game is released."
+    },
+    {
+      "id": "desk.bracket",
+      "kind": "page",
+      "route": "/admin/bracket",
+      "file": "apps/web/src/app/(platform)/admin/bracket/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.daily",
+      "kind": "page",
+      "route": "/admin/daily",
+      "file": "apps/web/src/app/(platform)/admin/daily/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.drops",
+      "kind": "page",
+      "route": "/admin/drops",
+      "file": "apps/web/src/app/(platform)/admin/drops/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.bar",
+      "kind": "page",
+      "route": "/admin/bar",
+      "file": "apps/web/src/app/(platform)/admin/bar/page.tsx",
       "events": [
         "page_view"
       ]
@@ -448,6 +619,15 @@
       "kind": "page",
       "route": "/partners/media-kit",
       "file": "apps/web/src/app/(platform)/partners/media-kit/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "partners.plan",
+      "kind": "page",
+      "route": "/partners/plan/[token]",
+      "file": "apps/web/src/app/(platform)/partners/plan/[token]/page.tsx",
       "events": [
         "page_view"
       ]
@@ -786,7 +966,7 @@
       "evidence": [
         {
           "file": "apps/api/src/auth/auth-service.ts",
-          "has": "this.#deps.mail.sendVerificationLink(email, token)"
+          "has": "this.#deps.mail.sendVerificationLink(email, token, code, options.codeOnly === true)"
         }
       ]
     },
@@ -880,6 +1060,32 @@
           "has": "await channel.send({ to: text.phone, body })"
         }
       ]
+    },
+    {
+      "id": "push.settled",
+      "kind": "notification",
+      "events": [
+        "push_sent"
+      ],
+      "evidence": [
+        {
+          "file": "apps/api/src/platform/daily.ts",
+          "has": "kind: 'daily.settled'"
+        }
+      ],
+      "note": "The one push: a player's daily score settled, with the score and where it placed. One a day at most (docs/NOTIFICATIONS.md §14)."
+    },
+    {
+      "id": "panel.app",
+      "kind": "panel",
+      "component": "AppSettings",
+      "file": "apps/web/src/platform/app.tsx",
+      "events": [
+        "card_view",
+        "push_switch",
+        "app_installed"
+      ],
+      "note": "The App section of Settings: the push switch (off in one tap) and how to add Afterclass to a Home Screen. The same switch is offered once on a finished daily game (PushAsk)."
     }
   ],
   "exempt": [

@@ -240,7 +240,35 @@ A phone number is `DC3`, exactly like an email address.
 - **Encryption at rest**: for `DC3`/sensitive data (managed datastore).
 - **Secure cookies**: httpOnly + Secure + SameSite, host-only per tenant.
 
+### 15a. A budget on every write
+
+Every route that changes something is rate limited. Most name a budget of their own (sign-in, placing, reports, the shop, the staff desk). A write that names none gets the shared one when it is registered: **120 a minute**, counted per account, or per address when signed out, across all such routes together (`apps/api/src/app.ts`, bucket `write`). Over it the answer is `429 RATE_LIMITED` with `Retry-After`. The check is attached by a route hook, so a route added later cannot go without one.
+
+One route is left out by name: load-test sign-in (`POST /api/v1/auth/synthetic`), which is refused on every production host and needs the operator's secret (`TESTING.md`). Reads carry no shared budget: on a campus network hundreds of players share one address, so a per-address ceiling on reads would lock out a dorm.
+
+Tests: `apps/api/src/rate-limit/write-budget.test.ts` (a write with no budget is limited, reads are not, a route's own budget is not stacked, the limit runs before the route's other checks).
+
+### 15b. The page Content-Security-Policy
+
+Every page the web app serves carries a policy with a nonce made for that response (`apps/web/src/security/csp.ts`, set in `apps/web/src/proxy.ts`):
+
+- **Scripts** run only with the nonce (`script-src 'self' 'nonce-…' 'strict-dynamic'`). Markup that reaches a page (a name, a guild description) cannot run script: an inline handler or an injected `<script>` tag has no nonce. No `unsafe-inline`, and `unsafe-eval` only in the development build.
+- **Connections** go to the page's own origin, its socket, and the configured API origin (`NEXT_PUBLIC_API_BASE`) if there is one. A host we do not serve is never written into the policy.
+- **Workers** are our own file only (`worker-src 'self'`): the one service worker, `/sw.js`, which shows a push and caches nothing (`NOTIFICATIONS.md` §14).
+- **Images and fonts** are our own (`'self'`, plus `data:` and `blob:` for the canvas and exports). No frames, plugins, rebased pages or forms posted elsewhere.
+- **Styles** allow inline, because React writes style attributes (a campus color, a cover's color) and a nonce cannot cover an attribute.
+
+Static files and the API do not pass through the proxy: the API answers `default-src 'none'` on everything (`apps/api/src/plugins/security-headers.ts`), and `next.config.ts` keeps `frame-ancestors 'none'` on every web path.
+
+Anything a proxy in front of the site adds to a page (Cloudflare's email obfuscation, Rocket Loader, the analytics beacon) has no nonce and will not run. Keep those off for the zone, or the email address on Terms and Privacy shows as protected text.
+
+Tests: `apps/web/src/security/csp.test.ts`; the browser suites fail on any script error, which a blocked script of our own would be.
+
 ---
+
+### 15c. Addresses the server is asked to call
+
+One route stores an address the server later posts to: a push subscription's endpoint (`POST /api/v1/push`, `NOTIFICATIONS.md` §14). It is accepted only if it is `https`, has no port or sign-in part, and its host is a push service a browser uses (`endpointProblem` in `@quad/core`: Google's FCM, Apple, Mozilla, Windows). The same check runs again before each send, and a redirect is an error, so a stored row cannot point the server at an inside address. The message is encrypted for the one browser; the signing key (`PUSH_VAPID_PRIVATE_KEY`) is a secret like any other (§17) and is never sent to a page. What a push opens is a path on our own site, checked in the worker.
 
 ## 16. Logging & Telemetry Rules
 

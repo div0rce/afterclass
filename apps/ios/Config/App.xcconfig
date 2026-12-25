@@ -1,0 +1,15 @@
+// Where the app points and who signs it. Nothing here is a secret.
+// A machine's own values (a signing team, a private test host) go in Config/Local.xcconfig,
+// which is ignored by git: copy Local.example.xcconfig and fill it in.
+
+// The platform root the app opens. Game hosts are one name below it (quad.<root>).
+AFTERCLASS_ROOT_HOST = afterclass.lol
+
+// Other hosts a page may pass through inside the app (a sign-in wall in front of a private
+// test site). Space separated, each matches itself and every name below it. Empty in a release.
+AFTERCLASS_GATE_HOSTS =
+
+AFTERCLASS_BUNDLE_ID = lol.afterclass.app
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

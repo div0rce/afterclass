@@ -93,7 +93,20 @@
   }
 
   .ac-bar-mark {
-    font-size: clamp(0.9rem, 3.9vw, 1.3rem);
+    font-size: clamp(0.7rem, 3.2vw, 1.3rem);
+  }
+
+  /* Signed in, four things share the row with the name: they close up so the whole name still shows. */
+  .ac-bar {
+    column-gap: 8px;
+  }
+
+  .ac-bar-end {
+    gap: 5px;
+  }
+
+  .ac-bar-tix {
+    padding: 0 10px;
   }
 }
 
@@ -192,6 +205,11 @@
   background: none;
 }
 
+/* A visitor has no avatar yet: the same button, as a plain mark. */
+.ac-me--open {
+  background: var(--deck);
+}
+
 /* Lit while you are on /you or a room it opens, like the bell on /notifications. */
 .ac-me[aria-current] {
   box-shadow: 0 0 0 2px var(--paper);
@@ -270,9 +288,19 @@
   text-decoration: none;
 }
 
-.ac-tabs a[aria-current] {
+/* Lit is where the player is, or the tab they just tapped while its screen is on the way. */
+.ac-tabs a[data-lit] {
   background: var(--room);
   color: var(--room-ink);
+}
+
+.ac-tabs a {
+  transition: transform 90ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ac-tabs a:active {
+  transform: scale(0.94);
 }
 
 /* ---- A room -------------------------------------------------------------------------------------- */
@@ -541,6 +569,16 @@ textarea.ac-input {
   resize: vertical;
 }
 
+/* The mailed sign-in code: six digits you can read across a table. */
+.ac-input--code {
+  font-family: var(--font-mono), var(--font-mono-fallback);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .ac-input::placeholder {
   color: #6f76a8;
 }
@@ -735,6 +773,13 @@ textarea.ac-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Beside a tag the name is the part that shortens; the tag stays whole. */
+.ac-player-name > :not(.ac-tag) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ac-player-sub {

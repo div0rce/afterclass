@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { LEGACY_DECISIONS, LEGACY_REPORTS, POLICY_NAMES, canonical, currentPolicies, versionOf } from './policies.js';
 import { UCompute } from '../services/ucompute.js';
 
-const MIGRATION = readFileSync(new URL('../../../../packages/db/prisma/migrations/20261230090000_sentinel/migration.sql', import.meta.url), 'utf8');
+const MIGRATION = readFileSync(new URL('../../../../packages/db/prisma/migrations/20270202090000_sentinel/migration.sql', import.meta.url), 'utf8');
 const sidecar = (chatModel: string, timeoutMs?: number) => new UCompute({ url: 'http://127.0.0.1:8192', chatModel, ...(timeoutMs ? { timeoutMs } : {}) });
 
 describe('a policy version', () => {

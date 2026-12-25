@@ -15,7 +15,8 @@ export interface MailMessage {
 }
 
 export interface MailTransport {
-  sendVerificationLink(email: string, token: string): Promise<void>;
+  /** `code` is the six digits the asking browser may type instead of opening the link. */
+  sendVerificationLink(email: string, token: string, code?: string, codeOnly?: boolean): Promise<void>;
   /** Any mail that is not a sign-in link (a school request to confirm, a launch notice). */
   send(message: MailMessage): Promise<void>;
 }
@@ -70,24 +71,43 @@ export class ResendMailTransport implements MailTransport {
     this.#log = options.log ?? (() => undefined);
   }
 
-  async sendVerificationLink(email: string, token: string): Promise<void> {
+  async sendVerificationLink(email: string, token: string, code?: string, codeOnly?: boolean): Promise<void> {
     const link = verificationUrl(this.#baseUrl, token);
-    const subject = 'Sign in to Afterclass';
+    const reason = "You got this because someone asked to sign in with this address. If it wasn't you, ignore it.";
+    // Asked from the iPhone app: the code alone. A link would open the browser, not the app.
+    const appOnly = codeOnly === true && code !== undefined;
+    const subject = appOnly ? `${code} is your Afterclass code` : 'Sign in to Afterclass';
+    const content = appOnly
+      ? {
+          preheader: 'Type it in Afterclass. It works once and expires soon.',
+          heading: 'Your sign-in code',
+          lead: ['Type this code in Afterclass.'],
+          code: { value: code },
+          after: ['It works once and expires soon.'],
+        }
+      : code
+        ? {
+            preheader: `Your code is ${code}. It works once and expires soon.`,
+            heading: 'Sign in to Afterclass',
+            lead: ['Type this code where you asked to sign in.'],
+            code: { value: code },
+            button: { label: 'Or sign in with this link', href: link },
+            after: ['It signs you in to every Afterclass game. The code and the link expire soon and work once.'],
+            fallback: true,
+          }
+        : {
+            preheader: 'Your sign-in link. It works once and expires soon.',
+            heading: 'Sign in to Afterclass',
+            lead: ['Use this link to sign in to Afterclass.'],
+            button: { label: 'Sign in to Afterclass', href: link },
+            after: ['It signs you in to every Afterclass game. This link expires soon and can only be used once.'],
+            fallback: true,
+          };
     const { data, error } = await this.#client.emails.send({
       from: this.#from,
       to: email,
       subject,
-      ...renderEmail({
-        siteUrl: this.#baseUrl.origin,
-        subject,
-        preheader: 'Your sign-in link. It works once and expires soon.',
-        heading: 'Sign in to Afterclass',
-        lead: ['Use this link to sign in to Afterclass.'],
-        button: { label: 'Sign in to Afterclass', href: link },
-        after: ['It signs you in to every Afterclass game. This link expires soon and can only be used once.'],
-        fallback: true,
-        reason: "You got this because someone asked to sign in with this address. If it wasn't you, ignore it.",
-      }),
+      ...renderEmail({ siteUrl: this.#baseUrl.origin, subject, reason, ...content }),
       tags: [{ name: 'category', value: 'auth_verification' }],
     });
 
@@ -116,8 +136,8 @@ export class LogMailTransport implements MailTransport {
     this.#log = log;
   }
 
-  sendVerificationLink(email: string, token: string): Promise<void> {
-    this.#log(`verification link issued for ${maskEmail(email)} (token ${token})`);
+  sendVerificationLink(email: string, token: string, code?: string, codeOnly?: boolean): Promise<void> {
+    this.#log(`verification link issued for ${maskEmail(email)} (token ${token})${code ? ` code ${code}` : ''}${codeOnly ? ' (code only)' : ''}`);
     return Promise.resolve();
   }
 
@@ -147,14 +167,62 @@ export class NullMailTransport implements MailTransport {
     this.#log = log;
   }
 
-  sendVerificationLink(email: string, token: string): Promise<void> {
+  sendVerificationLink(email: string, token: string, code?: string): Promise<void> {
     void token;
+    void code;
     this.#log(`verification link requested for ${maskEmail(email)} (no mail provider configured; not delivered)`);
     return Promise.reject(new MailUnavailableError());
   }
 
   send(message: MailMessage): Promise<void> {
     this.#log(`email "${message.subject}" requested for ${maskEmail(message.to)} (no mail provider configured; not delivered)`);
+    return Promise.resolve();
+  }
+}
+
+/** The addresses a deployment may write to, from a comma-separated setting. */
+export function parseOnlyTo(raw: string | undefined): ReadonlySet<string> {
+  return new Set((raw ?? '').split(',').map((a) => a.trim().toLowerCase()).filter((a) => a.includes('@')));
+}
+
+/**
+ * What AFTERCLASS_MAIL_ONLY_TO asks for. Unset or blank: null, no limit. Anything else limits mail
+ * to the addresses it names, so a setting that names none (a typo, a missing @) sends to nobody.
+ */
+export function onlyToSetting(raw: string | undefined): ReadonlySet<string> | null {
+  return raw === undefined || raw.trim() === '' ? null : parseOnlyTo(raw);
+}
+
+/**
+ * A deployment that may write to a few addresses only (a private test site: AFTERCLASS_MAIL_ONLY_TO).
+ * Mail for anyone else never reaches the provider. A sign-in link for another address fails the way
+ * a missing provider does, so the page says no link was sent; any other mail is dropped and logged
+ * with the recipient masked.
+ */
+export class OnlyToMailTransport implements MailTransport {
+  readonly #inner: MailTransport;
+  readonly #allowed: ReadonlySet<string>;
+  readonly #log: (message: string) => void;
+
+  constructor(inner: MailTransport, allowed: ReadonlySet<string>, log: (message: string) => void = () => undefined) {
+    this.#inner = inner;
+    this.#allowed = allowed;
+    this.#log = log;
+  }
+
+  #allows(address: string): boolean {
+    return this.#allowed.has(address.trim().toLowerCase());
+  }
+
+  sendVerificationLink(email: string, token: string, code?: string, codeOnly?: boolean): Promise<void> {
+    if (this.#allows(email)) return this.#inner.sendVerificationLink(email, token, code, codeOnly);
+    this.#log(`verification link for ${maskEmail(email)} not sent: this site only writes to the addresses in AFTERCLASS_MAIL_ONLY_TO`);
+    return Promise.reject(new MailUnavailableError());
+  }
+
+  send(message: MailMessage): Promise<void> {
+    if (this.#allows(message.to)) return this.#inner.send(message);
+    this.#log(`email "${message.subject}" for ${maskEmail(message.to)} not sent: this site only writes to the addresses in AFTERCLASS_MAIL_ONLY_TO`);
     return Promise.resolve();
   }
 }

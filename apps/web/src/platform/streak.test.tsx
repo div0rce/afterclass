@@ -53,16 +53,16 @@ describe('the streak card', () => {
   it('puts the count in the bar flame, filled only once there is a streak', () => {
     data = BASE;
     const lit = renderToStaticMarkup(<StreakFlame />);
-    expect(lit).toContain('st-top st-top--lit');
+    expect(lit).toContain('sk-top sk-top--lit');
     expect(lit).toContain('>7</span>');
     expect(lit).toContain('aria-label="7 day streak, play today to keep it"');
     data = { ...BASE, current: 0, playedToday: true };
     const out = renderToStaticMarkup(<StreakFlame />);
-    expect(out).toContain('class="st-top"');
+    expect(out).toContain('class="sk-top"');
     expect(out).toContain('aria-label="0 day streak"');
     // The outline draws fewer cells than the filled flame.
     expect((out.match(/M/g) ?? []).length).toBeGreaterThan(0);
-    expect(out).not.toEqual(lit.replace('st-top st-top--lit', 'st-top'));
+    expect(out).not.toEqual(lit.replace('sk-top sk-top--lit', 'sk-top'));
   });
 
   it('reloads the bar flame when the campus day ends, and when a tab hidden past midnight returns', () => {

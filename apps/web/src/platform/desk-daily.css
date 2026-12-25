@@ -1,0 +1,202 @@
+/* The staff Daily room. The bank is the picture: a strip of days, filled as far as the prompts reach. */
+
+.dy-bank {
+  --dy-full: #7cf29a;
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 20px;
+  background: #0b0d1c;
+  color: #f7f4ea;
+}
+
+.dy-bank p {
+  margin: 0;
+}
+
+.dy-bank-days {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.dy-bank-days strong {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 4rem;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--dy-full);
+}
+
+.dy-bank-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(20px, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dy-bank-strip li {
+  aspect-ratio: 1;
+  border: 2px solid rgb(247 244 234 / 0.28);
+  border-radius: 4px;
+}
+
+.dy-bank-strip li[data-full] {
+  border-color: var(--dy-full);
+  background: var(--dy-full);
+}
+
+/* The launch bar: the box the strip has to reach. */
+.dy-bank-strip li[data-goal] {
+  border-color: #ffd635;
+  border-style: dashed;
+}
+
+.dy-bank-strip li[data-goal][data-full] {
+  border-style: solid;
+}
+
+.dy-bank-note {
+  opacity: 0.8;
+}
+
+.dy-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.dy-tabs [aria-pressed='true'] {
+  background: #f7f4ea;
+  color: #0b0d1c;
+}
+
+.dy-list {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dy-prompt,
+.dy-review {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border-left: 8px solid #7cf29a;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.06);
+}
+
+.dy-prompt[data-kind='opinion'] {
+  border-left-color: #c59bff;
+}
+
+.dy-review {
+  border-left-color: #ffd635;
+}
+
+.dy-prompt p,
+.dy-review p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dy-kind {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.dy-text,
+.dy-typed strong {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.dy-typed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.dy-listed,
+.dy-ran,
+.dy-for,
+.dy-typed span {
+  opacity: 0.8;
+}
+
+.dy-listed[data-short] {
+  opacity: 1;
+  color: #ffd635;
+}
+
+.dy-alias .ac-input {
+  min-height: 40px;
+  padding-block: 4px;
+}
+
+.dy-answers {
+  min-height: 12rem;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  resize: vertical;
+}
+
+/* ---- The proven bank's file, and the last days in counts ------------------------------------------- */
+
+.dy-file {
+  display: grid;
+  gap: 12px;
+  margin-block: 4px 16px;
+}
+
+.dy-file-pick {
+  cursor: pointer;
+}
+
+.dy-file-pick:focus-within {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+.dy-days-wrap {
+  overflow-x: auto;
+}
+
+.dy-days {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.dy-days th,
+.dy-days td {
+  padding: 8px 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dy-days th:first-child {
+  text-align: left;
+}
+
+.dy-days thead th {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.dy-days tbody tr {
+  border-top: 2px solid color-mix(in srgb, currentColor 14%, transparent);
+}

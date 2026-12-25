@@ -278,6 +278,9 @@ export default function ProfilePage(): ReactElement {
                       ) : (
                         <FriendButton handle={card.handle} relation={profile.relation} act={act} busy={busy} />
                       )}
+                      <Link className="ac-btn ac-btn--quiet" href={`/room/${seg(card.handle)}`}>
+                        <Sprite name="bed" size={14} /> Room
+                      </Link>
                       <Menu label={`@${card.handle}`}>
                         {profile.relation === 'friend' ? (
                           <MenuItem
@@ -323,6 +326,13 @@ export default function ProfilePage(): ReactElement {
                   <ul className="ac-facts">
                     {profile.university ? <li>{profile.university}</li> : null}
                     {profile.joinedAt ? <li>Here since {monthOf(profile.joinedAt)}</li> : null}
+                    {profile.instagram ? (
+                      <li>
+                        <a href={`https://www.instagram.com/${profile.instagram}/`} target="_blank" rel="noopener noreferrer nofollow">
+                          Instagram @{profile.instagram}
+                        </a>
+                      </li>
+                    ) : null}
                     {profile.friends !== undefined ? (
                       <li>{own ? <Link href="/friends">{friendCount(profile.friends)}</Link> : friendCount(profile.friends)}</li>
                     ) : null}
@@ -369,7 +379,7 @@ export default function ProfilePage(): ReactElement {
                       {...(own
                         ? {
                             action: (
-                              <Link className="ac-btn" href="/">
+                              <Link className="ac-btn" href="/arcade">
                                 Pick a game
                               </Link>
                             ),

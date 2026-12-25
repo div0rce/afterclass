@@ -42,3 +42,15 @@ Thumbs.db
 .claude/
 .vercel
 .env*
+
+# A local Redis started from the repo root writes its snapshot here.
+dump.rdb
+
+# iOS app (apps/ios): a machine's own signing team and test host, and Xcode's outputs
+apps/ios/Config/Local.xcconfig
+apps/ios/build/
+apps/ios/DerivedData/
+xcuserdata/
+*.rdb
+*.aof
+appendonlydir/

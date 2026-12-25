@@ -10,6 +10,7 @@ export const SURFACE_VIEW_METRIC = 'surface_view';
 export const PAGE_SURFACES = [
   { id: 'home', route: '/' },
   { id: 'achievements', route: '/achievements' },
+  { id: 'arcade', route: '/arcade' },
   { id: 'desk', route: '/admin' },
   { id: 'desk.section', route: '/admin/[section]' },
   { id: 'desk.events', route: '/admin/events' },
@@ -17,6 +18,10 @@ export const PAGE_SURFACES = [
   { id: 'desk.money', route: '/admin/money' },
   { id: 'desk.schools', route: '/admin/schools' },
   { id: 'desk.sponsors', route: '/admin/sponsors' },
+  { id: 'desk.drops', route: '/admin/drops' },
+  { id: 'desk.bracket', route: '/admin/bracket' },
+  { id: 'desk.daily', route: '/admin/daily' },
+  { id: 'desk.bar', route: '/admin/bar' },
   { id: 'ambassadors', route: '/ambassadors' },
   { id: 'ambassadors.certificate', route: '/ambassadors/certificate/[term]' },
   { id: 'events', route: '/events' },
@@ -30,9 +35,18 @@ export const PAGE_SURFACES = [
   { id: 'notifications', route: '/notifications' },
   { id: 'partners', route: '/partners' },
   { id: 'partners.media-kit', route: '/partners/media-kit' },
+  { id: 'partners.plan', route: '/partners/plan/[token]' },
   { id: 'plus', route: '/plus' },
   { id: 'privacy', route: '/privacy' },
+  { id: 'drop', route: '/d/[code]' },
+  { id: 'drops', route: '/drops' },
+  { id: 'hunt', route: '/hunt' },
+  { id: 'daily', route: '/daily' },
+  { id: 'feed', route: '/feed' },
+  { id: 'room', route: '/room' },
+  { id: 'room.visit', route: '/room/[handle]' },
   { id: 'rps', route: '/rps' },
+  { id: 'bracket', route: '/bracket' },
   { id: 'rps.tournament', route: '/rps/[id]' },
   { id: 'schools', route: '/schools' },
   { id: 'school', route: '/schools/[slug]' },
@@ -49,6 +63,7 @@ export const PAGE_SURFACES = [
   { id: 'profile', route: '/u/[handle]' },
   { id: 'unsubscribe', route: '/unsubscribe' },
   { id: 'workshop', route: '/workshop' },
+  { id: 'wrapped', route: '/wrapped' },
   { id: 'you', route: '/you' },
   { id: 'archives', route: '/archives' },
   { id: 'archive', route: '/archives/[term]' },
@@ -61,10 +76,10 @@ export const PAGE_SURFACES = [
 
 /**
  * Cards, panels and game screens that count their own showing, apart from the page they sit on: the
- * streak card (You), the rivalry card (homepage), the phone and texts panel (settings, first run) and
- * the Quad practice round, counted once per opening.
+ * streak card (You), the rivalry card (homepage), the phone and texts panel (settings, first run), the App
+ * panel (settings: the push switch and how to install) and the Quad practice round, counted once per opening.
  */
-export const CARD_SURFACES = ['card.streak', 'card.rivalry', 'panel.texts', 'screen.tutorial'] as const;
+export const CARD_SURFACES = ['card.streak', 'card.rivalry', 'panel.texts', 'panel.app', 'screen.tutorial'] as const;
 
 export type ViewSurface = (typeof PAGE_SURFACES)[number]['id'] | (typeof CARD_SURFACES)[number];
 

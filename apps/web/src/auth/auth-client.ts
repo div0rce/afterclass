@@ -3,6 +3,7 @@
 // carries automatically.
 import { isSessionResponse } from '@/lib/api-response';
 import { apiPath } from '@/lib/api-base';
+import { leaveHere } from '@/platform/app-install';
 
 /** Loose shape check — the server is the authority on which universities may join. */
 export function isLikelyEmail(value: string): boolean {
@@ -18,7 +19,7 @@ export function retainSignInToken(captured: string | null | undefined, search: s
 export function requestMessage(status: number): string {
   switch (status) {
     case 202:
-      return 'Check your email for a sign-in link.';
+      return 'Check your email for your sign-in code.';
     case 422:
       return 'Enter a valid email address.';
     case 403:
@@ -26,15 +27,49 @@ export function requestMessage(status: number): string {
     case 429:
       return 'Too many tries. Wait a minute, then ask again.';
     case 503:
-      return "Sign-in email isn't working right now, so no link was sent. Try again later.";
+      return "Sign-in email isn't working right now, so no code was sent. Try again later.";
     case 0:
       return "Can't reach Afterclass. Check your connection and try again.";
     default:
-      return "We couldn't send the link. Try again.";
+      return "We couldn't send the code. Try again.";
   }
 }
 
 /** What to tell the player when a sign-in link did not work. */
+/**
+ * That this tab asked for a sign-in mail, and when. Kept for the tab only (sessionStorage), with no
+ * address in it, so a reload (or the iPhone app coming back from Mail) still shows the code field.
+ */
+export const PENDING_KEY = 'signin:pending';
+/** As long as the code can still work (the API's VERIFICATION_TTL_SECONDS). */
+export const PENDING_MS = 15 * 60 * 1000;
+
+export function pendingSince(raw: string | null, now: number): boolean {
+  const at = Number(raw);
+  return raw !== null && Number.isFinite(at) && at <= now && now - at < PENDING_MS;
+}
+
+/** What the player typed, as the six digits it should be, or null. Spaces and dashes are how a phone shows a code. */
+export function cleanCode(raw: string): string | null {
+  const digits = raw.replace(/[\s-]/g, '');
+  return /^\d{6}$/.test(digits) ? digits : null;
+}
+
+export function codeMessage(status: number): string {
+  switch (status) {
+    case 409:
+      return "That code didn't work. Check the newest email, or send a new one.";
+    case 422:
+      return 'Type the six digits from the email.';
+    case 429:
+      return 'Too many tries. Wait a minute, then try again.';
+    case 0:
+      return "Can't reach Afterclass. Check your connection and try again.";
+    default:
+      return "We couldn't sign you in. Send a new code.";
+  }
+}
+
 export function confirmMessage(status: number): string {
   switch (status) {
     case 409:
@@ -79,5 +114,7 @@ export async function fetchSession(): Promise<SessionInfo> {
 }
 
 export async function signOut(): Promise<void> {
+  // Push leaves this browser with the session (docs/NOTIFICATIONS.md §14).
+  await leaveHere();
   await fetch(apiPath('/api/v1/auth/signout'), { method: 'POST', credentials: 'include' });
 }

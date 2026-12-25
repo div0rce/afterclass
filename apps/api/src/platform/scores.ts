@@ -14,6 +14,7 @@ import type { platform as contracts } from '@quad/core';
 import { currentGame, getGame, getTenantBySlug } from '@quad/config';
 import type { ScoreRow } from '@quad/db';
 import type { Platform } from './platform.js';
+import { campusZone } from './streaks.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 import { ACHIEVEMENT_POINTS } from './achievements.js';
 import { nextCursor, readCursor } from './economy.js';
@@ -50,7 +51,7 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
   return {
     id, name, unit, kind: 'players', gameId: () => gameId, periods: ['week', 'season', 'all'], scopes: PLAYER_SCOPES, public: isPublic,
     scores: async (platform, tenantId, period) => {
-      if (period === 'week') return platform.repo.scores.game(tenantId, gameId, { since: weekStart(platform.now()) });
+      if (period === 'week') return platform.repo.scores.game(tenantId, gameId, { since: weekStart(platform.now(), campusZone(tenantId)), campus: true });
       if (period === 'all') return platform.repo.scores.game(tenantId, gameId, null);
       const instanceId = await season(platform, tenantId);
       return instanceId ? platform.repo.scores.game(tenantId, gameId, { instanceId }) : [];
@@ -77,10 +78,10 @@ export const BOARDS: readonly Board[] = [
   },
   {
     // Each guild's best scorers this week in the current game, each capped, so headcount cannot win.
-    id: 'guilds', name: 'Guilds', unit: 'points', kind: 'guilds', gameId: () => currentGame().id, periods: ['week'], scopes: ['university'], public: false,
+    id: 'guilds', name: 'Crews', unit: 'points', kind: 'guilds', gameId: () => currentGame().id, periods: ['week'], scopes: ['university'], public: false,
     scores: async (platform, tenantId) => {
       const { scoreTop, scoreMemberCap } = platform.rewards.guild;
-      const scores = await platform.repo.guilds.scores(tenantId, currentGame().id, weekStart(platform.now()), scoreTop, scoreMemberCap);
+      const scores = await platform.repo.guilds.scores(tenantId, currentGame().id, weekStart(platform.now(), campusZone(tenantId)), scoreTop, scoreMemberCap, { campus: true });
       return [...scores].map(([id, s]) => ({ id, score: s.score }));
     },
   },
@@ -154,7 +155,7 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
         pool = all.filter((r) => ids.has(r.id));
       } else if (account && scope === 'guild') {
         const mine = await repo.guilds.membership(tenantId, account.userId);
-        if (!mine) return fail(reply, request, 404, 'NOT_FOUND', 'You are not in a guild.');
+        if (!mine) return fail(reply, request, 404, 'NOT_FOUND', 'You are not in a crew.');
         const ids = new Set((await repo.guilds.roster(mine.guildId)).map((m) => m.userId));
         pool = all.filter((r) => ids.has(r.id));
       }

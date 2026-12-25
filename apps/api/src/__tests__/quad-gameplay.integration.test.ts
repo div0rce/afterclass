@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { gameplay, platform as contracts } from '@quad/core';
 import type { dto } from '@quad/core';
 import type { RateCounter } from '../services/rate-counter.js';
-import { GAME_HOST, TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { ZONES, GAME_HOST, TENANT_ID, call, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 import { InMemoryRateCounter, type RateCounter } from '../services/rate-counter.js';
 
 useGameHost();
@@ -378,7 +378,7 @@ describe('the battery under the load-based cooldown', () => {
     const nextMinute = new Date((await quad.game.now()).getTime() + MINUTE);
     expect(await quad.game.activity(canvasId, nextMinute)).toEqual({ last10: 3, last60: 3 });
     expect(await quad.game.participation(canvasId, new Date(0), nextMinute)).toEqual({ placements: 3, players: 1 });
-    expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
+    expect(await platformRepo.scores.recountQuad(ZONES)).toEqual({ days: 0, seasons: 0 });
 
     await prisma.canvas.update({ where: { id: canvasId }, data: { status: 'archived' } });
     expect((await quad.getArchiveStats(TENANT_ID, 'F26'))?.totalPlacements).toBe(3);
@@ -461,7 +461,7 @@ describe('power-ups', () => {
       expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, kind: 'quad.place' } })).toBe(3);
       // Scores too: three plays, and a recount from the event log (eleven events) finds nothing to correct.
       expect(await prisma.gameDay.findMany({ where: { userId: ana.userId }, select: { score: true } })).toEqual([{ score: 3 }]);
-      expect(await platformRepo.scores.recountQuad()).toEqual({ days: 0, seasons: 0 });
+      expect(await platformRepo.scores.recountQuad(ZONES)).toEqual({ days: 0, seasons: 0 });
     });
 
     it('replays from the event log to exactly what was broadcast live and what the canvas shows', async () => {

@@ -186,6 +186,8 @@
   gap: 6px;
   /* Two lines held open, so nothing below jumps as the message changes. */
   min-height: 2.6em;
+  /* A 24-letter name with no spaces still breaks inside the screen. */
+  overflow-wrap: anywhere;
 }
 
 .st-hint .ac-sprite {
@@ -501,5 +503,149 @@
 
   .st-card-text strong {
     font-size: 2rem;
+  }
+}
+
+/* ---- Pick your class --------------------------------------------------------------------------------- */
+
+/* Pennants on a string: the string is the row's top border, and each pennant hangs from it. */
+.st-years {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 4px solid var(--line);
+}
+
+.st-year {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.st-pennant {
+  display: block;
+  width: 100%;
+  max-width: 96px;
+  height: auto;
+  overflow: visible;
+  transition: transform 0.12s ease-out;
+}
+
+.st-pennant-shade {
+  fill: var(--ink);
+}
+
+.st-pennant-felt {
+  fill: var(--deck-2);
+  stroke: var(--line);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.st-pennant-band {
+  fill: var(--line);
+}
+
+.st-pennant text {
+  fill: var(--dim);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+/* The picked class is the one lit in the room's color, and it swings forward. */
+.st-year:has(input:checked) .st-pennant {
+  transform: translateY(4px) rotate(-3deg);
+}
+
+.st-year:has(input:checked) .st-pennant-felt {
+  fill: var(--room);
+  stroke: var(--paper);
+}
+
+.st-year:has(input:checked) .st-pennant-band {
+  fill: var(--paper);
+}
+
+.st-year:has(input:checked) .st-pennant text {
+  fill: var(--room-ink);
+}
+
+.st-year:has(input:focus-visible) .st-pennant {
+  outline: 3px solid var(--paper);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.st-later {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.st-later:hover,
+.st-later:focus-visible {
+  color: var(--paper);
+}
+
+.st-age {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.st-age legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 800;
+}
+
+.st-age-key {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  padding: 8px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--deck);
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+}
+
+.st-age-key:has(input:checked) {
+  border-color: var(--room);
+  background: var(--deck-2);
+  box-shadow: inset 0 0 0 2px var(--room);
+}
+
+.st-age-key:has(input:focus-visible) {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+.st-class-go {
+  min-height: 56px;
+  font-size: 1.1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-pennant {
+    transition: none;
   }
 }

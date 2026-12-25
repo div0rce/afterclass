@@ -1,8 +1,17 @@
 // @quad/db — the Afterclass platform repository: everything shared by every game.
 // Game-specific storage (Quad's canvas, event log and projection) stays in `repositories/`.
+import type { daily as dailyRules, room as roomRules } from '@quad/core';
 import type { Db } from './shared.js';
 import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
+import { daily } from './daily.js';
+import { drops } from './drops.js';
+import { feed } from './feed.js';
+import { quick } from './quick.js';
+import { sittings } from './sittings.js';
+import { money } from './money.js';
+import { rooms } from './rooms.js';
+import { bracket } from './bracket.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -16,6 +25,7 @@ import { moneyGates } from './money-gates.js';
 import { pairing } from './pairing.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
+import { push } from './push.js';
 import { releases } from './releases.js';
 import { rivals } from './rivals.js';
 import { rps } from './rps.js';
@@ -29,12 +39,22 @@ import { streaks } from './streaks.js';
 import { texts } from './texts.js';
 import { tutorials } from './tutorials.js';
 import { workshop } from './workshop.js';
+import { wrapped } from './wrapped.js';
 
 export function createPlatformRepository(db: Db) {
   return {
     accounts: accounts(db),
     ambassadors: ambassadors(db),
     catalogue: catalogue(db),
+    daily: daily(db),
+    drops: drops(db),
+    feed: feed(db),
+    quick: quick(db),
+    sittings: sittings(db),
+    money: money(db),
+    wrapped: wrapped(db),
+    rooms: rooms(db),
+    bracket: bracket(db),
     decisions: decisions(db),
     economy: economy(db),
     experiments: experiments(db),
@@ -47,6 +67,7 @@ export function createPlatformRepository(db: Db) {
     pairing: pairing(db),
     plus: plus(db),
     progress: progress(db),
+    push: push(db),
     releases: releases(db),
     rivals: rivals(db),
     rps: rps(db),
@@ -68,8 +89,12 @@ export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
 export type { CampusWeek, PaintedOver, RivalRecipient } from './rivals.js';
 export type { ReleaseRecipient } from './releases.js';
+export type { PushDue, PushTarget } from './push.js';
 export type { RpsChanges, RpsEntryRow, RpsMatchRow, RpsRepository, RpsTournamentRow } from './rps.js';
 export type { CatalogItem, DailyCap, InventoryRow, ItemRow, LedgerCursor, LedgerInput, LedgerResult, LedgerRow, PurchaseResult, RefundResult, ShopItemRow } from './economy.js';
+/** How a day's stored plays are scored: @quad/core `daily.settleDay`, passed to `daily.settle`. */
+export type DailyScorer = typeof dailyRules.settleDay;
+export type { DailyBankRow, DailyCounts, DailyDayRow, DailyPlayRow, DailyPromptFull, DailyRepository, DailyRunRow, RunOwner, SettledRun } from './daily.js';
 export type { ChangedCellRow, DecisionCount, NewDecision } from './decisions.js';
 export type { ArmReturn, NewExposure, OfferArmRow, PrescreenArmRow } from './experiments.js';
 export type { EventAccessCodeRow, EventDefinition, EventEntryRow, EventMatchRow, EventRow, EventSession } from './events.js';
@@ -82,12 +107,12 @@ export type { DuoRow, PlaySignals } from './pairing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';
 export type { CheckoutState, PurchaseGrant, PurchaseRow, ReserveResult, SeasonTrackTier, SettleResult } from './catalogue.js';
-export type { PlusCounts, PlusPerks, PlusSubscriptionRow } from './plus.js';
+export type { PlusCounts, PlusPerks, PlusReminder, PlusSubscriptionRow, StoredSubscription } from './plus.js';
 export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
-export type { CouponRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthRow, SponsorRow } from './sponsors.js';
+export type { CouponRow, InvoiceAtStripe, InvoiceRow, PlanAtStripe, PlanRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthRow, SponsorRow, SponsorShowRow } from './sponsors.js';
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
@@ -99,3 +124,14 @@ export type {
   DueText, SendResult, TextCategoryKey, TextConsentSource, TextFacts, TextKindStats, TextOutcome, TextRequestRow, TextSpend, TextState,
   TextSwitches, TextVerdict, VerificationCheck, VerificationStart,
 } from './texts.js';
+export type { CrewFinds, DropRow, DropsRepository, NewDrop, NewSeason, SeasonRow } from './drops.js';
+export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
+export type { QuickLocked, QuickRepository } from './quick.js';
+export type { NewSitting, SittingsRepository } from './sittings.js';
+export type { MoneyRepository } from './money.js';
+export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
+export { layoutOf } from './rooms.js';
+/** Where a piece ended up, as the room's rule names a spot. */
+export type RoomSpot = roomRules.Spot;
+export type { RoomHolding, RoomLoanRow, RoomRow, RoomStanding, RoomsRepository, StarterSet } from './rooms.js';
+export type { BracketRepository, BracketTallies, CampusBracketResult, CampusBracketRow } from './bracket.js';

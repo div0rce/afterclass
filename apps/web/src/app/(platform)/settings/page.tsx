@@ -3,8 +3,9 @@
 // Settings: your name, who can see you, what we may send you, and where you are signed in.
 import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
-import { platform } from '@quad/core';
-import { api } from '@/platform/api';
+import { type feed, platform } from '@quad/core';
+import { api, useApi } from '@/platform/api';
+import { AppSettings } from '@/platform/app';
 import { usePlayer, type Player } from '@/platform/player';
 import { Texts } from '@/platform/texts';
 import { Gate, Notice, Room, Section } from '@/platform/ui';
@@ -105,7 +106,7 @@ function Privacy({ player }: { readonly player: Player }): ReactElement {
         value={privacy.profileVisibility}
         onChange={(profileVisibility) => void save({ privacy: { profileVisibility } })}
         options={[
-          { value: 'public', label: 'Everyone at your university', detail: 'Your stats, achievements and guild are visible.' },
+          { value: 'public', label: 'Everyone at your university', detail: 'Your stats, achievements and crew are visible.' },
           { value: 'friends', label: 'Friends only', detail: 'Everyone else sees just your name and avatar.' },
           { value: 'private', label: 'Only you', detail: 'Even friends see just your name and avatar.' },
         ]}
@@ -196,6 +197,115 @@ function Messages({ player }: { readonly player: Player }): ReactElement {
   );
 }
 
+/** The feed's own switches (docs/FEED.md §4, §7.2): who is named, what the mix learns from, and a clean start. */
+/**
+ * Graduation year, the age answer and the Instagram handle (docs/PROFILES.md "Details"). The handle
+ * field is there only for an account that says 18 or older; the server decides the same again.
+ */
+function About({ player }: { readonly player: Player }): ReactElement {
+  const { saved, busy, save } = useSave();
+  const { details } = player;
+  const offer = useApi<platform.OnboardingResponse>('/api/v1/account/onboarding');
+  const [instagram, setInstagram] = useState(details.instagram ?? '');
+  // A year picked in an earlier term stays in the list after the list has moved on.
+  const years = [...new Set([...(details.graduationYear ? [details.graduationYear] : []), ...(offer.data?.years ?? [])])].sort();
+  const adult = details.age === 'adult';
+  return (
+    <Section title="About you">
+      <div className="ac-card ac-form">
+        <label className="ac-field">
+          <span>Graduation year</span>
+          <select className="ac-input" value={details.graduationYear ?? ''} disabled={busy} onChange={(e) => void save({ graduationYear: Number(e.target.value) })}>
+            {details.graduationYear ? null : <option value="">Pick a year</option>}
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Choice
+          legend="Are you 18 or older?"
+          name="adult"
+          value={details.age ?? ''}
+          onChange={(age) => {
+            if (age === 'minor') setInstagram('');
+            void save({ adult: age === 'adult' });
+          }}
+          options={[
+            { value: 'adult', label: '18 or older', detail: 'You can add an Instagram handle below.' },
+            { value: 'minor', label: 'Under 18', detail: 'You are still counted and ranked. No feed card names you.' },
+          ]}
+        />
+        {adult ? (
+          <form
+            className="ac-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save({ instagram: instagram.trim() || null }, instagram.trim() ? 'Your Instagram is on your profile.' : 'Your Instagram is off your profile.');
+            }}
+          >
+            <label className="ac-field">
+              <span>Instagram (optional)</span>
+              <input className="ac-input" value={instagram} onChange={(e) => setInstagram(e.target.value)} maxLength={31} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@yourhandle" />
+              <span className="ac-hint">Off unless you add one. Only signed-in students see it, on your profile.</span>
+            </label>
+            <div className="ac-actions">
+              <button type="submit" className="ac-btn" disabled={busy || instagram.trim().replace(/^@/, '').toLowerCase() === (details.instagram ?? '')}>
+                {busy ? 'Saving…' : instagram.trim() ? 'Save Instagram' : 'Remove Instagram'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+        {saved ? <Notice tone={saved.tone}>{saved.text}</Notice> : null}
+      </div>
+    </Section>
+  );
+}
+
+function Feed(): ReactElement | null {
+  const loaded = useApi<feed.FeedPrefs>('/api/v1/feed/me');
+  const [prefs, setPrefs] = useState<feed.FeedPrefs | null>(null);
+  const [note, setNote] = useState<Saved>(null);
+  const now = prefs ?? loaded.data ?? null;
+  if (!now) return null;
+  const set = async (patch: Partial<feed.FeedPrefs>, done: string): Promise<void> => {
+    const res = await api<feed.FeedPrefs>('PUT', '/api/v1/feed/me', patch);
+    if (res.ok && res.data) setPrefs(res.data);
+    setNote(res.ok ? { tone: 'good', text: done } : { tone: 'bad', text: res.message });
+  };
+  const reset = async (): Promise<void> => {
+    const res = await api('POST', '/api/v1/feed/reset', {});
+    setNote(res.ok ? { tone: 'good', text: 'Your feed is reset.' } : { tone: 'bad', text: res.message });
+  };
+  return (
+    <Section title="Feed">
+      <div className="ac-card">
+        <label className="ac-check">
+          <input type="checkbox" checked={now.hidden} onChange={(e) => void set({ hidden: e.target.checked }, e.target.checked ? 'No feed card names you now.' : 'Feed cards can name you again.')} />
+          <span>
+            Hide me from the feed
+            <small>You are still counted and ranked on boards. No card on anyone&apos;s feed names you.</small>
+          </span>
+        </label>
+        <label className="ac-check">
+          <input type="checkbox" checked={now.tailor} onChange={(e) => void set({ tailor: e.target.checked }, e.target.checked ? 'Your feed learns from what you play.' : 'Your feed uses the campus only.')} />
+          <span>
+            Tailor my feed to what I play
+            <small>Off, the cards after the catch-up follow what the whole campus plays, not you.</small>
+          </span>
+        </label>
+        {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
+        <div className="ac-actions">
+          <button type="button" className="ac-btn ac-btn--quiet" onClick={() => void reset()}>
+            Reset my feed
+          </button>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 function Sessions(): ReactElement {
   const router = useRouter();
   const { refresh } = usePlayer();
@@ -236,10 +346,13 @@ export default function SettingsPage(): ReactElement {
           <div className="ac-cols ac-cols--even">
             <div className="ac-stack">
               <Profile player={player} />
+              <About player={player} />
               <Privacy player={player} />
+              <Feed />
             </div>
             <div className="ac-stack">
               <Messages player={player} />
+              <AppSettings />
               <Texts />
               <Sessions />
             </div>

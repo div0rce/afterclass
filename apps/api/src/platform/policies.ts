@@ -1,4 +1,4 @@
-// apps/api — policy versions (docs/SENTINEL.md §2, ADR-0029). Every M11 decision and every moderation
+// apps/api — policy versions (docs/SENTINEL.md §2, ADR-0034). Every M11 decision and every moderation
 // suggestion names the exact rules that produced it, as an immutable, content-hashed record.
 //
 // The model is a minimal port of Sentinel's provenance (github.com/div0rce/sentinel, MIT): its rule-set
@@ -68,7 +68,7 @@ export const LEGACY_DECISIONS = versionOf('next-baseline', {
 export const LEGACY_REPORTS = versionOf('sentinel', {
   legacy: true,
   suggestion: null,
-  source: 'Decided on the staff desk by staff alone, without a Sentinel suggestion (before ADR-0029)',
+  source: 'Decided on the staff desk by staff alone, without a Sentinel suggestion (before ADR-0034)',
 });
 
 /** Every policy this server runs, as versions. The pre-screen only when UCompute is on: its model is part of it. */

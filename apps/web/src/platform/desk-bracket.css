@@ -1,0 +1,66 @@
+/* apps/web — the staff Bracket room (db-*): each bracket as its tree beside its facts. */
+
+.db-list {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.db-bracket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+}
+
+.db-tree {
+  padding: 8px;
+  border-radius: 12px;
+  background: #ffd635;
+}
+
+.db-tree svg {
+  width: 100%;
+  height: auto;
+}
+
+.db-facts {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: start;
+}
+
+.db-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.db-when {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.db-when strong {
+  color: var(--paper);
+}
+
+.db-field {
+  min-height: 240px;
+  font-family: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+@media (min-width: 720px) {
+  .db-bracket {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}

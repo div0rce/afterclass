@@ -31,7 +31,7 @@ const rankLine = (rank: number, was: number): string =>
 const text = (data: Data, key: string, otherwise = ''): string => (typeof data[key] === 'string' || typeof data[key] === 'number' ? String(data[key]) : otherwise);
 const who = (data: Data): string => (data['handle'] ? `@${text(data, 'handle')}` : 'Someone');
 const tickets = (data: Data): string => (Number(data['tickets']) > 0 ? ` (+${Number(data['tickets']).toLocaleString('en-US')} tickets)` : '');
-const guildOf = (data: Data): string => text(data, 'guild', 'a guild');
+const guildOf = (data: Data): string => text(data, 'guild', 'a crew');
 const guildPage = (data: Data): string => (data['slug'] ? `/guilds/${seg(text(data, 'slug'))}` : '/guilds');
 
 const eventOf = (data: Data): string => text(data, 'title', 'An event');
@@ -49,7 +49,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'game.invite': (d) => ({
     room: 'games',
     text: `${who(d)} invited you to play ${text(d, 'game', 'a game')}`,
-    href: d['code'] && d['gameId'] ? `/r/${seg(text(d, 'code'))}/${seg(text(d, 'gameId'))}` : '/',
+    href: d['code'] && d['gameId'] ? `/r/${seg(text(d, 'code'))}/${seg(text(d, 'gameId'))}` : '/arcade',
     action: 'Play',
   }),
   'guild.request': (d) => ({ room: 'guilds', text: `${who(d)} asked to join ${guildOf(d)}`, href: guildPage(d), action: 'Review' }),
@@ -70,6 +70,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
   'ambassador.removed': (d) => ({ room: 'ambassadors', text: `Your ambassadorship for ${termName(d)} was ended by staff`, href: '/ambassadors' }),
   'ambassador.signup': (d) => ({ room: 'ambassadors', icon: 'crown', text: `A student you brought played${d['item'] ? `. You earned ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/ambassadors' }),
   'plus.grant': (d) => ({ room: 'plus', icon: 'plus', text: `Your Afterclass+ month is paid${d['item'] ? `. You got ${text(d, 'item')}` : ''}${tickets(d)}`, href: '/plus' }),
+  'plus.payment_failed': () => ({ room: 'plus', icon: 'plus', text: 'Your Afterclass+ payment did not go through. Update your card to keep it', href: '/plus' }),
   // The store (docs/PAYMENTS.md §11): what a payment bought, and what a refund or dispute took back.
   'catalogue.paid': (d) => ({
     room: 'store',
@@ -113,7 +114,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
     return { room: 'scores', icon: 'trophy', text: parts.join('. ') || 'Your Quad standing changed', href: Number(d['passed']) > 0 ? '/scores?board=quad.placed&period=week' : '/canvas', action: 'Play' };
   },
   // Release alert (docs/NOTIFICATIONS.md §13): one per new game, to players who asked.
-  'release.out': (d) => ({ room: 'games', text: `${text(d, 'name', 'A new game')} is out. ${text(d, 'tagline')}`.trim(), href: '/', action: 'Play' }),
+  'release.out': (d) => ({ room: 'games', text: `${text(d, 'name', 'A new game')} is out. ${text(d, 'tagline')}`.trim(), href: '/arcade', action: 'Play' }),
   'streak.comeback': (d) => ({ room: 'you', icon: 'flame', text: `Welcome back${tickets(d)}`, href: '/you' }),
   achievement: (d) => ({
     room: 'achievements',
@@ -123,7 +124,7 @@ const LINES: Readonly<Record<string, (data: Data) => Line>> = {
 };
 
 function lineOf(entry: platform.NotificationEntry): Line {
-  return LINES[entry.type]?.(entry.data) ?? { room: 'notifications', text: 'Something new on Afterclass', href: '/' };
+  return LINES[entry.type]?.(entry.data) ?? { room: 'notifications', text: 'Something new on Afterclass', href: '/arcade' };
 }
 
 export default function NotificationsPage(): ReactElement {
@@ -140,7 +141,7 @@ export default function NotificationsPage(): ReactElement {
   const items = inbox.data?.items ?? [];
 
   return (
-    <Room room="notifications" lede={unread > 0 ? `${unread} new since you last looked.` : 'Friends, guilds and rewards, as they happen.'}>
+    <Room room="notifications" lede={unread > 0 ? `${unread} new since you last looked.` : 'Friends, crews and rewards, as they happen.'}>
       <Gate loading={player === undefined || (player !== null && inbox.data === undefined)} signedOut={player === null} error={inbox.error}>
         {items.length === 0 ? (
           <Empty
@@ -152,7 +153,7 @@ export default function NotificationsPage(): ReactElement {
               </Link>
             }
           >
-            Friend requests, guild invitations and rewards show up here.
+            Friend requests, crew invitations and rewards show up here.
           </Empty>
         ) : (
           <ul className="ac-rows">

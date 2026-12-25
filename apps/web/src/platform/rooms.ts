@@ -14,14 +14,21 @@ export interface RoomDef {
 const INK = '#0b0d1c';
 
 export const ROOMS = {
-  games: { href: '/', label: 'Games', icon: 'pad', color: '#f7f4ea', ink: INK },
+  games: { href: '/arcade', label: 'Arcade', icon: 'pad', color: '#f7f4ea', ink: INK },
   shop: { href: '/shop', label: 'Shop', icon: 'ticket', color: '#ffd635', ink: INK },
   locker: { href: '/locker', label: 'Locker', icon: 'chest', color: '#51e9f4', ink: INK },
   scores: { href: '/scores', label: 'Scores', icon: 'trophy', color: '#2743ff', ink: '#fff' },
   friends: { href: '/friends', label: 'Friends', icon: 'heart', color: '#ff4d8f', ink: INK },
-  guilds: { href: '/guilds', label: 'Guilds', icon: 'banner', color: '#0fa697', ink: INK },
+  guilds: { href: '/guilds', label: 'Crews', icon: 'banner', color: '#0fa697', ink: INK },
   events: { href: '/events', label: 'Events', icon: 'flag', color: '#ff7a1a', ink: INK },
+  drop: { href: '/d', label: 'Drop', icon: 'flag', color: '#ff9d4d', ink: INK },
+  hunt: { href: '/hunt', label: 'The Hunt', icon: 'flag', color: '#19c2a0', ink: INK },
+  daily: { href: '/daily', label: 'Daily', icon: 'clock', color: '#7cf29a', ink: INK },
+  room: { href: '/room', label: 'Room', icon: 'bed', color: '#ff8f6b', ink: INK },
+  feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
+  wrapped: { href: '/wrapped', label: 'Wrapped', icon: 'star', color: '#ffd635', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
+  bracket: { href: '/bracket', label: 'Bracket', icon: 'bracket', color: '#ffd635', ink: INK },
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
   ambassadors: { href: '/ambassadors', label: 'Ambassadors', icon: 'crown', color: '#3ddc84', ink: INK },
@@ -42,14 +49,18 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
-/** Rooms reached from the You hub. On a phone the You tab stays lit in them. */
-export const TAB_YOU: readonly RoomKey[] = ['locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy'];
-/** On wide screens Guilds, Events and the bell light themselves, so the avatar leaves them alone. */
-export const AVATAR_YOU: readonly RoomKey[] = TAB_YOU.filter((k) => k !== 'guilds' && k !== 'events' && k !== 'notifications');
+/** The tabs under a player's thumb, left to right. A page change moves the way its tab sits. */
+export const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
+
+/** Rooms reached from the You hub: every room the tab bar does not hold. */
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'wrapped'];
+/** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
+export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 
 /** The room a path belongs to, for lighting the right tab. */
 export function roomOfPath(pathname: string): RoomKey | null {
+  // A visitor's front door is the arcade; a signed-in player is sent on to the feed before it draws.
   if (pathname === '/') return 'games';
-  const hit = (Object.keys(ROOMS) as RoomKey[]).find((k) => k !== 'games' && (pathname === ROOMS[k].href || pathname.startsWith(`${ROOMS[k].href}/`)));
+  const hit = (Object.keys(ROOMS) as RoomKey[]).find((k) => (pathname === ROOMS[k].href || pathname.startsWith(`${ROOMS[k].href}/`)));
   return hit ?? null;
 }

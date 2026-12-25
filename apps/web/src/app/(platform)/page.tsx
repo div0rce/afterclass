@@ -1,23 +1,17 @@
-// The root route. On the Afterclass platform host it is the platform homepage; on every game /
-// university tenant host it is the canvas, for players and visitors alike (visitors sign in from it);
-// an unknown host gets a 404.
+// The root route. On the Afterclass platform host a signed-in player is sent to the feed, which is
+// where Afterclass opens (docs/FRONTEND.md), and a visitor gets the arcade as the front door; on every
+// game / university tenant host it is the canvas, for players and visitors alike (visitors sign in
+// from it); an unknown host gets a 404.
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { resolveCurrentTenant } from '@/lib/tenant';
 import { isPlatformHost } from '@/platform/host';
-import { lineup, loadGames } from '@/platform/games';
-import { Landing } from '@/platform/landing';
+import { Arcade } from '@/platform/arcade';
 import { INVITED } from '@/og/invited';
-import { schemeFor, siteOrigins } from '@/platform/routes';
 
 // The schedule is read per request, so a config change never needs a rebuild.
 export const dynamic = 'force-dynamic';
-
-/** Request time, read once per render (kept out of the component body for render purity). */
-function requestTime(): number {
-  return Date.now();
-}
 
 async function onPlatform(): Promise<boolean> {
   return isPlatformHost((await headers()).get('host'));
@@ -34,6 +28,9 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   return {};
 }
 
+/** The sign-in cookie the API sets (apps/api/src/auth/cookies.ts). Its being there is all this page reads. */
+const SESSION_COOKIE = 'ac_session';
+
 /** The campaign tags an invite or campaign link landed with, kept through the redirect to the game. */
 const TAGS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
 
@@ -47,10 +44,9 @@ export default async function RootPage({ searchParams }: Props) {
     // Arrival on /canvas reads these, so a game invite's open is counted (docs/ANALYTICS.md §13).
     redirect(kept.size ? `/canvas?${kept}` : '/canvas');
   }
-  const now = requestTime();
-  const head = await headers();
-  // Game links follow the address this page was reached on (scheme and port included).
-  const host = head.get('host') ?? '';
-  const site = siteOrigins(host, schemeFor(host, head.get('x-forwarded-proto')));
-  return <Landing lineup={lineup(loadGames(process.env, site.game, site.platform), now)} now={now} />;
+  const params = await searchParams;
+  // The cookie is only a hint that somebody is signed in: the feed asks the API who they are. An
+  // invite link keeps its landing, so the invited visitor sees what they were invited to.
+  if (params['invited'] !== '1' && (await cookies()).has(SESSION_COOKIE)) redirect('/feed');
+  return <Arcade />;
 }

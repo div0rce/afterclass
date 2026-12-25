@@ -1,5 +1,6 @@
 // apps/api — runtime composition shared by the normal listener (src/index.ts) and the Vercel
 // server export (src/app.ts). This is the only place production dependencies are assembled.
+import { createECDH } from 'node:crypto';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { Redis } from 'ioredis';
 import { cooldown } from '@quad/core';
@@ -7,7 +8,7 @@ import { placementBatchConfig } from '@quad/config';
 import { createPlacementRepository, createPlatformRepository, createPrismaClient, type PlatformRepository } from '@quad/db';
 import { InMemoryRealtimeBus, RedisRealtimeBus, type RealtimeBus } from '@quad/realtime';
 import { AuthService } from './auth/auth-service.js';
-import { LogMailTransport, NullMailTransport, ResendMailTransport, type MailTransport } from './auth/mail.js';
+import { LogMailTransport, NullMailTransport, OnlyToMailTransport, onlyToSetting, ResendMailTransport, type MailTransport } from './auth/mail.js';
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
@@ -17,6 +18,7 @@ import { loadRewards } from './platform/rewards.js';
 import { DEFAULT_TEXTS_CONFIG, loadTextsConfig } from './platform/texts/rules.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
 import { LogTextTransport, TelnyxTransport, type TextTransport } from './platform/texts/transport.js';
+import { createLogPushTransport, createVapidTransport, type PushTransport } from './platform/push/transport.js';
 import { StripeRest } from './platform/stripe.js';
 import type { Payments } from './platform/platform.js';
 import { RedisRateLimiter } from './rate-limit/rate-limiter.js';
@@ -159,7 +161,18 @@ export function loadPayments(env: Record<string, string | undefined>): { payment
   const mode = secretKey.startsWith('sk_live_') || secretKey.startsWith('rk_live_') ? 'live' : 'test';
   const prices = cataloguePrices(env['STRIPE_CATALOGUE_PRICES']);
   const store = Object.keys(prices).length > 0 ? ` Store prices: ${Object.keys(prices).sort().join(', ')}.` : ' The store sells nothing (STRIPE_CATALOGUE_PRICES is not set).';
-  return { payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret, prices }, note: `Afterclass+ is on (Stripe ${mode} mode).${store}` };
+  // Sponsor invoices open only once the owner has written down how sales tax is handled on them.
+  const tax = env['STRIPE_SPONSOR_INVOICE_TAX']?.trim();
+  const sponsorTax = tax === 'none' || tax === 'stripe' ? tax : undefined;
+  const billing = sponsorTax ? ` Sponsor invoices are on (tax: ${sponsorTax}).` : ' Sponsor invoices are off (STRIPE_SPONSOR_INVOICE_TAX is not "none" or "stripe").';
+  const shopMonth = env['STRIPE_PRICE_SHOP_MONTHLY']?.trim();
+  const shopYear = env['STRIPE_PRICE_SHOP_YEARLY']?.trim();
+  const shopPrices = { ...(shopMonth ? { month: shopMonth } : {}), ...(shopYear ? { year: shopYear } : {}) };
+  const plans = shopMonth || shopYear ? ` Shop plans: ${[shopMonth ? 'monthly' : '', shopYear ? 'yearly' : ''].filter(Boolean).join(' and ')}.` : ' Shop plans are not sold (STRIPE_PRICE_SHOP_MONTHLY and STRIPE_PRICE_SHOP_YEARLY are not set).';
+  return {
+    payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret, prices, ...(sponsorTax ? { sponsorTax } : {}), ...(shopMonth || shopYear ? { shopPrices } : {}) },
+    note: `Afterclass+ is on (Stripe ${mode} mode).${store}${billing}${plans}`,
+  };
 }
 
 /**
@@ -191,8 +204,11 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   let platformRepo: PlatformRepository | undefined;
   let platformMail: MailTransport | undefined;
   let mailWarning: string | undefined;
+  let mailNote = '';
   let texts: Texts | undefined;
   let textsNote = '';
+  let pushTransport: PushTransport | undefined;
+  let pushNote = '';
   // Until the app exists there is no logger; afterwards warnings go through it.
   let textsWarn: (message: string, err?: unknown) => void = (message) => void process.stderr.write(`[texts] ${message}\n`);
   const readinessChecks: ReadinessCheck[] = [];
@@ -285,7 +301,11 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       ...(SIGN_IN_BASE_URL ? { webBaseUrl: SIGN_IN_BASE_URL } : {}),
       log: logAuth,
     });
-    const mail = mailSelection.mail;
+    // A private test site names the only addresses it may write to; everyone else gets nothing.
+    // A setting that is there but names no address closes mail; it never opens it to everyone.
+    const onlyTo = onlyToSetting(process.env['AFTERCLASS_MAIL_ONLY_TO']);
+    const mail = onlyTo ? new OnlyToMailTransport(mailSelection.mail, onlyTo, logAuth) : mailSelection.mail;
+    if (onlyTo) mailNote = onlyTo.size > 0 ? `mail goes to ${onlyTo.size} named address${onlyTo.size === 1 ? '' : 'es'} only (AFTERCLASS_MAIL_ONLY_TO).` : 'AFTERCLASS_MAIL_ONLY_TO names no address, so no mail is sent.';
     platformMail = mail;
     mailWarning = !mailSelection.delivers && !logToken ? mailSelection.warning : undefined;
     platformRepo = createPlatformRepository(prisma);
@@ -315,6 +335,24 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
       now: () => new Date(),
       warn: (message, err) => textsWarn(message, err),
     });
+    // Push. Wired only when this server's key pair and a contact are set (`node scripts/push-keys.mjs`
+    // makes a pair); otherwise push is "not available": nothing is asked, stored or sent.
+    const pushPublic = process.env['PUSH_VAPID_PUBLIC_KEY']?.trim();
+    const pushPrivate = process.env['PUSH_VAPID_PRIVATE_KEY']?.trim();
+    const support = process.env['AFTERCLASS_SUPPORT_EMAIL']?.trim();
+    const pushContact = process.env['PUSH_CONTACT']?.trim() || (support ? `mailto:${support}` : '');
+    if (pushPublic && pushPrivate) {
+      pushTransport = createVapidTransport({ publicKey: pushPublic, privateKey: pushPrivate, subject: pushContact }) ?? undefined;
+      pushNote = pushTransport ? 'push is on (keys configured).' : 'push is off: PUSH_VAPID_PUBLIC_KEY and PUSH_VAPID_PRIVATE_KEY must be one key pair, and PUSH_CONTACT a mailto: or https: address.';
+    } else if (!isProd && process.env['PUSH_DEV_LOG'] === '1') {
+      // A key pair for this run only, so a browser can subscribe; what would be sent is printed.
+      const pair = createECDH('prime256v1');
+      pair.generateKeys();
+      pushTransport = createLogPushTransport(pair.getPublicKey().toString('base64url'), (m) => void process.stdout.write(`[push] ${m}\n`));
+      pushNote = 'push is printed to this log, not sent (PUSH_DEV_LOG=1).';
+    } else {
+      pushNote = 'push is off: PUSH_VAPID_PUBLIC_KEY and PUSH_VAPID_PRIVATE_KEY are not both set.';
+    }
     authService = new AuthService({
       verifications,
       mail,
@@ -340,6 +378,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
             repo: platformRepo,
             rewards: loadRewards(process.env, (m) => void process.stderr.write(`[platform] ${m}\n`)),
             ...(texts ? { texts } : {}),
+            ...(pushTransport ? { pushTransport } : {}),
             ...(platformMail ? { mail: platformMail } : {}),
             ...(SIGN_IN_BASE_URL ? { siteUrl: SIGN_IN_BASE_URL } : {}),
             ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
@@ -386,7 +425,9 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
     );
   }
   textsWarn = (message, err) => app.log.warn({ err }, message);
+  if (mailNote) app.log.info(mailNote);
   if (textsNote) app.log.info(textsNote);
+  if (pushNote) app.log.info(pushNote);
   if (platformRepo) app.log.info(payments.note);
   if (platformRepo) app.log.info(sidecar.note);
 

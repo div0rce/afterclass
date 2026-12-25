@@ -24,7 +24,7 @@ const SHELF_LABEL: Readonly<Record<Shelf, string>> = {
   community: 'Made by students',
   game: 'Game skins',
   profile: 'Profile',
-  guild: 'Guild',
+  guild: 'Crew',
   collectibles: 'Collectibles',
 };
 /** Shelves in the order they are offered. Featured items have the window to themselves. */
@@ -246,7 +246,7 @@ function Preview({
             </p>
           </>
         ) : null}
-        <Link className="ac-btn ac-btn--wide" href="/">
+        <Link className="ac-btn ac-btn--wide" href="/arcade">
           Find a game
         </Link>
         <button type="button" className="ac-btn ac-btn--quiet ac-btn--wide" onClick={() => setStep('look')}>
@@ -337,7 +337,7 @@ function Preview({
           {item.gameId === 'quad' ? <li>For Quad</li> : null}
           {item.left !== undefined ? <li>{item.left === 0 ? 'Sold out' : `${item.left} left`}</li> : null}
           {item.until ? <li>{endsIn(item.until, now)}</li> : null}
-          {item.kind === 'emblem' ? <li>Flown by a guild you lead</li> : null}
+          {item.kind === 'emblem' ? <li>Flown by a crew you lead</li> : null}
           {item.kind === 'collectible' ? <li>For keeping, not wearing</li> : null}
         </ul>
         {tried ? <BigCard card={tried.card} banner={tried.banner} caption={worn ? 'You, wearing it' : 'How you would look'} /> : null}

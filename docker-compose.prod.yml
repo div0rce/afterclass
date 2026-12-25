@@ -93,6 +93,10 @@ services:
       TEXTS_MONTHLY_BUDGET_CENTS: ${TEXTS_MONTHLY_BUDGET_CENTS:-4000}
       TEXTS_VERIFY_DAILY_CAP: ${TEXTS_VERIFY_DAILY_CAP:-200}
       TEXTS_HOLDOUT_PERCENT: ${TEXTS_HOLDOUT_PERCENT:-10}
+      # Push to the installed app (docs/NOTIFICATIONS.md §14). Without the pair push is not offered.
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+      PUSH_CONTACT: ${PUSH_CONTACT:-}
       # The release schedule, the same as the web app's: release alerts (docs/NOTIFICATIONS.md §13) and the
       # Growth report's return across weeks (docs/ANALYTICS.md §13.6) read it.
       AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}
@@ -119,6 +123,9 @@ services:
       dockerfile: apps/web/Dockerfile
     environment:
       PORT: "3000"
+      # Pictures the web server draws from the API (the share images, a Wrapped card) ask it here, on the
+      # Compose network, with the visitor's host as the Host header (apps/web/src/lib/server-api.ts).
+      QUAD_API_UPSTREAM: api:3000
       QUAD_TENANT_HOSTS: ${QUAD_TENANT_HOSTS:-}
       AFTERCLASS_PLATFORM_HOST: ${AFTERCLASS_PLATFORM_HOST:-}
       AFTERCLASS_WEEK1_AT: ${AFTERCLASS_WEEK1_AT:-}

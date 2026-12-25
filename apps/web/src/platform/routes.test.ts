@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { gameOfHost, parseInvite, routePage, schemeFor, siteOrigins } from './routes';
+import { PLATFORM_PATHS, chalkLanding, gameOfHost, parseInvite, routePage, schemeFor, siteOrigins } from './routes';
+import { listTenants } from '@quad/config';
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };
 const route = (host: string, path: string, search = '', proto = 'https') => routePage(host, path, search, proto, env);
@@ -79,7 +80,9 @@ describe('routePage on a game host', () => {
 
   it('leads from a game out to the arcade', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
-    expect(to('quad.afterclass.lol', '/afterclass')).toBe('https://afterclass.lol/');
+    expect(to('quad.afterclass.lol', '/afterclass')).toBe('https://afterclass.lol/arcade');
+    // The arcade is a platform page, so a game host sends it home like the rest.
+    expect(to('quad.afterclass.lol', '/arcade')).toBe('https://afterclass.lol/arcade');
     expect(to('rutgers.localhost', '/afterclass')).toBe('https://rutgers.localhost/');
   });
 
@@ -144,5 +147,30 @@ describe('parseInvite', () => {
     expect(parseInvite('/r/AB12CD34EF/quad/extra')).toBeNull();
     expect(parseInvite('/r/..%2F..%2Fevil')).toBeNull();
     expect(parseInvite('/shop')).toBeNull();
+  });
+});
+
+describe('a chalk address', () => {
+  const land = (host: string, path: string) => chalkLanding(host, path, 'https', env);
+
+  it('opens today’s game at its campus, tagged with the zone', () => {
+    expect(land('afterclass.lol', '/busch')).toEqual({
+      to: 'https://afterclass.lol/daily?campus=rutgers&utm_source=chalk&utm_medium=street&utm_campaign=busch',
+      tags: { source: 'chalk', medium: 'street', campaign: 'busch' },
+    });
+    for (const zone of ['livi', 'cac', 'cook']) expect(land('afterclass.lol', `/${zone}`)?.tags.campaign).toBe(zone);
+  });
+
+  it('exists only on the platform host, and only for the exact word', () => {
+    expect(land('quad.afterclass.lol', '/busch')).toBeNull();
+    expect(land('evil.example', '/busch')).toBeNull();
+    expect(chalkLanding(null, '/busch', 'https', env)).toBeNull();
+    for (const path of ['/Busch', '/busch/now', '/chalk', '/feed']) expect(land('afterclass.lol', path), path).toBeNull();
+  });
+
+  it('never takes a page’s address', () => {
+    const zones = listTenants().flatMap((t) => t.launch?.chalk ?? []).map((z) => `/${z.path}`);
+    expect(zones.length).toBeGreaterThan(0);
+    for (const zone of zones) expect(PLATFORM_PATHS as readonly string[]).not.toContain(zone);
   });
 });

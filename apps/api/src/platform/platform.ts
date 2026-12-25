@@ -5,6 +5,7 @@ import type { MailTransport } from '../auth/mail.js';
 import type { RewardsConfig } from './rewards.js';
 import type { StripeClient } from './stripe.js';
 import type { Texts } from './texts/service.js';
+import type { Push } from './push/service.js';
 import type { UCompute } from '../services/ucompute.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -21,6 +22,16 @@ export interface Payments {
    * `starter`, `season` and `drop:<item id>`. A product with no price here is not on sale.
    */
   readonly prices?: Readonly<Record<string, string>>;
+  /**
+   * How sales tax is handled on a shop's invoice, `STRIPE_SPONSOR_INVOICE_TAX` (`none` or `stripe`).
+   * It has no default: unset, no shop can be invoiced (docs/SPONSORS.md §12.4).
+   */
+  readonly sponsorTax?: 'none' | 'stripe';
+  /**
+   * The recurring prices of a shop's plan (docs/SPONSORS.md §14), `STRIPE_PRICE_SHOP_MONTHLY` and
+   * `STRIPE_PRICE_SHOP_YEARLY`. The amount is Stripe's: nothing here holds a number. Unset, that plan is not sold.
+   */
+  readonly shopPrices?: { readonly month?: string; readonly year?: string };
 }
 
 export interface Platform {
@@ -39,6 +50,8 @@ export interface Platform {
   readonly limit: (bucket: string, limit: number, windowSec: number, by?: 'ip' | ((request: FastifyRequest) => string | null)) => PreHandler;
   /** Text messages: the one way any game asks for a text (`texts.request`). */
   readonly texts: Texts;
+  /** Push to an installed Afterclass: the one way anything sends a push (`push.notify`). */
+  readonly push: Push;
   /** Mail that is not a sign-in link. */
   readonly mail: MailTransport;
   /** Origin of the platform site, for links in mail: "https://afterclass.example". */

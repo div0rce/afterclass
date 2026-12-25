@@ -1,4 +1,4 @@
-// @quad/core — Sentinel, the staff triage helper (ADR-0029, docs/SENTINEL.md). Pure: no I/O, clock or randomness.
+// @quad/core — Sentinel, the staff triage helper (ADR-0034, docs/SENTINEL.md). Pure: no I/O, clock or randomness.
 //
 // For each open report on the staff desk Sentinel reads the evidence that already exists (the name rules on
 // the thing's current name, the automatic pre-screen's verdict, the other reports about the same thing) and

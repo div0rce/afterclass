@@ -75,6 +75,7 @@ No passwords, a magic-link/code verification gated by the tenant's domain allowl
 2. **Domain allowlist check**, the email domain must match the **resolved tenant's configured domains** in `@quad/config` (e.g., `rutgers.edu`, `scarletmail.rutgers.edu` for tenant #1). Non-matching → rejected (`AUTH-INV-4`).
 3. **Send verification email**, a single-use, time-limited token/link is emailed via the email provider (`B6`). If no provider is configured (production with `RESEND_API_KEY` unset), the request answers `503` instead of `202`, so the page never claims a link was sent when none was.
 4. **Confirm token**, user clicks/enters the token (`POST /api/v1/auth/verify/confirm`); the server validates it (single-use, unexpired).
+   The mail leads with a **six-digit code** and, for a sign-in asked from a browser, carries the link below it. A sign-in asked from the iPhone app (its user agent ends `AfterclassApp/<version>`) gets the code alone, with the code in the subject and no link: a link would open the browser, not the app. The user agent only picks the mail's wording; it grants nothing. The code spends the same token (`POST /api/v1/auth/verify/code`), for a player whose mail opens somewhere the sign-in was not asked from: the iPhone app ([`IOS.md`](IOS.md)), another browser, another device. The code works **only in the browser that asked**: the request sets `ac_verify`, an HttpOnly, host-only cookie scoped to `/api/v1/auth/verify` that holds a random 128-bit handle, and a code is looked up by that handle, never by the address. So knowing someone's address, or even reading their code, signs nobody in. A code gets **five tries** (`CODE_ATTEMPTS`); the fifth wrong one deletes it and only a new mail helps. The store keeps the code hashed with its handle. The link and the code share one token, so using either ends both.
 5. **Create/update user**, upsert the user account (`DC3` email + `DC2` handle).
 6. **Create membership**, bind the user to the tenant with role `participant`, marked verified.
 7. **Establish session**, issue a session (`§9`); the user is now a verified participant.
@@ -292,6 +293,7 @@ The following are **audit-logged** (`DC4`, append-only, atomic with effect, `BE-
 
 - **Verification request** rate-limited per email/IP/tenant; **confirm attempts** throttled.
 - **Tokens** are single-use and time-limited; reuse/expiry rejected.
+- **The typed code** (§6 step 4) is six digits behind a 128-bit handle only the asking browser holds, with five tries per request; spending a try, checking the code and deleting it are one Redis script, so tries sent at once cannot share one and a right code cannot lose a race; the per-IP budget on the verify endpoints applies on top. A guesser without the handle has nothing to guess against; one with it has five chances in a million.
 - **Session/connection** limits per identity/IP feed abuse detection (`SECURITY.md`, `P-ABUSE-*`).
 - Auth endpoints return `429 RATE_LIMITED` on breach (`API.md` §8).
 

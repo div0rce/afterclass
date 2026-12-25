@@ -38,13 +38,13 @@ export default function TermsPage(): React.ReactElement {
             the shop&apos;s catalog and the game lineup.
           </li>
           <li>
-            <strong>Playing and joining in</strong> (profiles, friends, guilds, events, invites, the shop, the
+            <strong>Playing and joining in</strong> (profiles, friends, crews, events, invites, the shop, the
             Workshop and reports) requires signing in with a university email address you control, at a school on
             our list. Today that is Rutgers only: <code>@rutgers.edu</code> or <code>@scarletmail.rutgers.edu</code>,
             exactly (not other subdomains). Asking for your school (&quot;Add your school&quot;) doesn&apos;t let you
             sign in; a school is added by us.
           </li>
-          <li>Profiles, friends, guilds and events are seen only by signed-in players at your own school.</li>
+          <li>Profiles, friends, crews and events are seen only by signed-in players at your own school.</li>
           <li>
             You must be at least 13 years old. If you&apos;re under 18, you need a parent&apos;s or guardian&apos;s
             permission. We don&apos;t check your age; by signing in, you confirm this. Afterclass+, the paid
@@ -73,7 +73,7 @@ export default function TermsPage(): React.ReactElement {
         <h2>4. Rules</h2>
         <p>
           These rules apply to everything you make or write on Afterclass: pixels, handles, display names, bios,
-          guild names, tags and descriptions, Workshop drawings, names and descriptions, and report notes. Follow
+          crew names, tags and descriptions, Workshop drawings, names and descriptions, and report notes. Follow
           the <a href="/policy">content policy</a>. In short, don&apos;t post or build:
         </p>
         <ul>
@@ -132,7 +132,7 @@ export default function TermsPage(): React.ReactElement {
             <strong>Tickets</strong> are points you earn, for example by playing, setting up your account, finishing
             a game&apos;s tutorial, inviting friends or being invited, unlocking achievements, winning events and
             selling Workshop items, and on the season&apos;s free track (<a href="#store">§6b</a>). You spend them in the
-            shop, on the market (<a href="#market">§7a</a>) and to found a guild.
+            shop, on the market (<a href="#market">§7a</a>) and to found a crew.
           </li>
           <li>
             <strong>Tickets have no cash value.</strong> You can&apos;t buy them on their own, sell them, give them to
@@ -203,7 +203,8 @@ export default function TermsPage(): React.ReactElement {
             you.
           </li>
           <li>
-            <strong>Failed payments.</strong> If a renewal payment fails, Stripe tries again over the following days.
+            <strong>Failed payments.</strong> If a renewal payment fails, Stripe tries again over the following days and
+            we email you so you can update your card. You keep Afterclass+ for 7 days while it retries. After that
             Afterclass+ is paused until a payment goes through, and ends if none does. Nothing extra is charged for a
             retry.
           </li>
@@ -338,19 +339,19 @@ export default function TermsPage(): React.ReactElement {
           <li>The original creator earns nothing from a resale today.</li>
         </ul>
 
-        <h2>8. Friends, guilds, events, invites and scoreboards</h2>
+        <h2>8. Friends, crews, events, invites and scoreboards</h2>
         <ul>
           <li>
             <strong>Friends and blocks:</strong> up to 500 friends and 50 friend requests waiting at once. Blocking a
-            player ends any friendship, request or guild invite between you and hides each of you from the other.
+            player ends any friendship, request or crew invite between you and hides each of you from the other.
           </li>
           <li>
-            <strong>Guilds:</strong> you can be in one guild at your school, shared across games. Founding one costs
-            tickets. Owners and officers manage members. Staff may suspend, restore or disband a guild.
+            <strong>Crews:</strong> you can be in one crew at your school, shared across games. Founding one costs
+            tickets. Owners and officers manage members. Staff may suspend, restore or disband a crew.
           </li>
           <li>
             <strong>Events:</strong> staff run them, free to enter. Staff report bracket results and may record a
-            forfeit or disqualify an entry. Prizes are tickets or items, never money. A guild&apos;s roster for an
+            forfeit or disqualify an entry. Prizes are tickets or items, never money. A crew&apos;s roster for an
             event is fixed when registration closes.
           </li>
           <li>
@@ -397,7 +398,7 @@ export default function TermsPage(): React.ReactElement {
           <li>approve, reject, take down or hide Workshop items, and refund buyers;</li>
           <li>hold, release or take down market listings;</li>
           <li>grant or remove tickets;</li>
-          <li>suspend, restore or disband guilds, and forfeit or disqualify event entries;</li>
+          <li>suspend, restore or disband crews, and forfeit or disqualify event entries;</li>
           <li>turn off Quad&apos;s arcade rules, or freeze a canvas in an emergency. A frozen canvas can&apos;t be reopened.</li>
         </ul>
         <p>

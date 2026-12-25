@@ -318,6 +318,7 @@ export function GrowthDesk(): ReactElement {
                     ['Links shared from the invite room', count(data.invites.shares.invite ?? 0)],
                     ['Links shared during sign-up', count(data.invites.shares.start ?? 0)],
                     ['Links shared after playing', count(data.invites.shares.session ?? 0)],
+                    ['Semester Wrapped cards shared', count(data.invites.shares.wrapped ?? 0)],
                   ]}
                 />
               </Section>

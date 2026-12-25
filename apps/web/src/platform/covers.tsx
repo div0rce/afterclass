@@ -166,6 +166,98 @@ function RpsCover() {
   );
 }
 
+// ---- THE BRACKET: eight tiles on each side fold inward, round by round, to one crowned tile.
+
+const GOLD = '#ffd635';
+/** One side's lines: four pairs joining, then two, then one, drawn toward the middle. */
+function BracketSide({ flip }: { readonly flip?: boolean }) {
+  const tiles = [150, 178, 214, 242, 278, 306, 342, 370];
+  const fills = ['#ff4d8f', PAPER, '#2743ff', PAPER, '#0fa697', PAPER, '#ff7a1a', PAPER];
+  return (
+    <g transform={flip ? 'translate(300 0) scale(-1 1)' : undefined}>
+      <path
+        d="M46 161H62V189H46M46 225H62V253H46M46 289H62V317H46M46 353H62V381H46M62 175H84V239H62M62 303H84V367H62M84 207H108V335H84M108 271H124"
+        fill="none"
+        stroke={INK}
+        strokeWidth="5"
+        strokeLinejoin="round"
+      />
+      {tiles.map((y, i) => (
+        <rect key={y} x="14" y={y} width="32" height="22" rx="4" fill={fills[i]} stroke={INK} strokeWidth="4" />
+      ))}
+    </g>
+  );
+}
+
+function BracketCover() {
+  return (
+    <Poster field={GOLD}>
+      <text className="ac-art-display" x="22" y="48" fontSize="22" fill={INK}>
+        THE
+      </text>
+      <text className="ac-art-display" x="21" y="104" fontSize="52" fill={INK} textLength="258" lengthAdjust="spacingAndGlyphs">
+        BRACKET
+      </text>
+      <BracketSide />
+      <BracketSide flip />
+      {/* The one left standing, on its plinth, with the shadow every cover throws down and right. */}
+      <rect x="126" y="252" width="56" height="46" rx="6" fill={INK} />
+      <g className="ac-k-winner">
+        <rect x="120" y="246" width="56" height="46" rx="6" fill="#cc0033" stroke={INK} strokeWidth="5" />
+        <path d="M128 240V214L140 226L148 208L156 226L168 214V240Z" fill={PAPER} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+      </g>
+    </Poster>
+  );
+}
+
+// ---- THE HUNT: a street grid, a dotted walk across it, and a tag stuck where it ends.
+
+function HuntCover() {
+  return (
+    <Poster field="#0fa697">
+      <g stroke="#0b7d72" strokeWidth="18">
+        <path d="M-10 170H310M-10 262H310M-10 354H310M70 120V410M184 120V410M262 120V410" fill="none" />
+      </g>
+      <text className="ac-art-display" x="22" y="48" fontSize="22" fill={PAPER}>
+        THE
+      </text>
+      <text className="ac-art-display" x="21" y="104" fontSize="58" fill={PAPER} textLength="200" lengthAdjust="spacingAndGlyphs">
+        HUNT
+      </text>
+      <path d="M36 372H70V262H184V170H232" fill="none" stroke={PAPER} strokeWidth="6" strokeDasharray="2 14" strokeLinecap="round" />
+      <ellipse cx="244" cy="196" rx="30" ry="8" fill="#000" fillOpacity="0.2" />
+      <g className="ac-t-tag">
+        <path d="M232 188C204 150 206 112 238 112C270 112 272 150 244 188Z" fill="#ff4d8f" stroke={INK} strokeWidth="5" strokeLinejoin="round" transform="translate(-4 0)" />
+        <circle cx="234" cy="140" r="11" fill={PAPER} stroke={INK} strokeWidth="5" />
+      </g>
+      <g fill={PAPER} stroke={INK} strokeWidth="4">
+        <rect x="24" y="360" width="24" height="24" rx="5" />
+      </g>
+    </Poster>
+  );
+}
+
+// ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
+
+function EncoreCover() {
+  const cards = [
+    { fill: '#cc0033', turn: -14 },
+    { fill: '#2743ff', turn: 0 },
+    { fill: GOLD, turn: 14 },
+  ];
+  return (
+    <Poster field="#1b2052">
+      {cards.map((c) => (
+        <rect key={c.fill} x="96" y="120" width="108" height="150" rx="10" fill={c.fill} stroke={INK} strokeWidth="6" transform={`rotate(${c.turn} 150 330)`} />
+      ))}
+      <path d="M92 330A58 58 0 1 1 150 388" fill="none" stroke={PAPER} strokeWidth="14" strokeLinecap="round" />
+      <path d="M150 362L122 388L150 414Z" fill={PAPER} transform="translate(8 -2)" />
+    </Poster>
+  );
+}
+
+// The four below are games for later: drawn, not built. The arcade shows them on its "Later" shelf.
+
 // ---- SIX DEGREES: you, then five people further and further away, each overlapping the last.
 
 const CHAIN = [
@@ -334,8 +426,24 @@ interface Cover {
 export const COVERS: Readonly<Record<string, Cover>> = {
   quad: { color: '#cc0033', Art: QuadCover, Wordmark: QuadWordmark },
   rps: { color: '#2743ff', Art: RpsCover },
-  sixdegrees: { color: '#ff4d8f', Art: SixDegreesCover },
-  outbreak: { color: LIME, ink: INK, Art: OutbreakCover },
-  hitman: { color: '#0fa697', Art: HitmanCover },
-  button: { color: '#ffcc00', ink: INK, Art: ButtonCover },
+  bracket: { color: GOLD, ink: INK, Art: BracketCover },
+  hunt: { color: '#0fa697', Art: HuntCover },
 };
+
+/** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */
+export interface LaterGame extends Cover {
+  readonly id: string;
+  readonly name: string;
+  readonly tagline: string;
+}
+
+/** Games that are drawn and not built. The arcade lists them under "Later", promising no day. */
+export const LATER: readonly LaterGame[] = [
+  { id: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', color: '#ff4d8f', Art: SixDegreesCover },
+  { id: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", color: LIME, ink: INK, Art: OutbreakCover },
+  { id: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', color: RED, Art: HitmanCover },
+  { id: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", color: '#ffcc00', ink: INK, Art: ButtonCover },
+];
+
+/** The cover of a week whose returning game has not been named yet. */
+export const ENCORE: Cover = { color: '#1b2052', Art: EncoreCover };

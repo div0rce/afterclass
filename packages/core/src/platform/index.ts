@@ -50,9 +50,17 @@ export type AccountResponse =
       readonly unread: number;
       readonly referralCode: string;
       readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: string };
+      /** Graduation year, age answer and Instagram handle: the player's own, sent to nobody else. */
+      readonly details: AccountDetails;
     };
 
 export interface UpdateAccountCommand {
+  /** One of `graduationYears(now)`. */
+  readonly graduationYear?: number;
+  /** true: "I am 18 or older". false: "I am under 18", which also removes an Instagram handle. */
+  readonly adult?: boolean;
+  /** An Instagram handle to show, or null for none. Refused unless the account said 18 or older. */
+  readonly instagram?: string | null;
   readonly handle?: string;
   readonly displayName?: string;
   readonly bio?: string;
@@ -115,7 +123,7 @@ export type TextSwitches = Readonly<Record<TextCategory, boolean>>;
 export const TEXT_CATEGORY_INFO: Readonly<Record<TextCategory, { readonly label: string; readonly about: string }>> = {
   game: { label: 'Game reminders', about: 'When your Quad battery is full or a reward unlocks. At most one a day.' },
   event: { label: 'Major events', about: 'When a big event is about to start. At most one a day.' },
-  social: { label: 'Friends and guilds', about: 'When someone adds you or invites you to a guild while you are away. At most one a day.' },
+  social: { label: 'Friends and crews', about: 'When someone adds you or invites you to a crew while you are away. At most one a day.' },
   release: { label: 'Weekly release', about: 'When the new game of the week opens. About one a week. This one is promotional.' },
 };
 
@@ -124,10 +132,10 @@ export const TEXT_CATEGORY_INFO: Readonly<Record<TextCategory, { readonly label:
  * change the number whenever a word changes. The screen also links /terms and /privacy.
  */
 export const TEXT_DISCLOSURE = {
-  version: 1,
+  version: 2,
   text:
     'Afterclass Texts. Turning a switch on means you agree to get automated text messages from Afterclass at the number you verified, ' +
-    'only for the kinds you turn on: game reminders, major event announcements, friend and guild invitations, and weekly release ' +
+    'only for the kinds you turn on: game reminders, major event announcements, friend and crew invitations, and weekly release ' +
     'announcements (promotional). Texts are optional and never needed to play. Message frequency varies. Msg & data rates may apply. ' +
     'Reply STOP to cancel, HELP for help.',
 } as const;
@@ -284,6 +292,11 @@ export interface PlayerProfile {
   };
   /** RPS prediction accuracy (docs/RPS.md §7). On your own profile only; points have no value (ADR-0027). */
   readonly predictions?: PredictionRecord;
+  /**
+   * Their Instagram handle, without the @ (docs/PROFILES.md "Details"). Only when they chose to
+   * show one and said they are 18 or older. Every reader of a profile is a signed-in campus account.
+   */
+  readonly instagram?: string;
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------
@@ -779,6 +792,8 @@ export interface OnboardingResponse {
   readonly reward: number;
   /** Free avatars a new player may start with. Empty when the catalog has none. */
   readonly starters: ReadonlyArray<{ readonly id: string; readonly name: string; readonly art: ItemArt }>;
+  /** The graduation years on offer, soonest first. */
+  readonly years: readonly number[];
 }
 
 /** POST /api/v1/account/onboarding/complete */
@@ -1241,9 +1256,14 @@ export interface StaffActivityResponse {
   readonly nextCursor: string | null;
 }
 
+export * from './details.js';
+import type { AccountDetails } from './details.js';
+export * from './bar.js';
 export * from './growth.js';
 export * from './growth-report.js';
 export * from './surfaces.js';
+export * from './sittings.js';
+export * from './money.js';
 export * from './activity.js';
 export * from './live.js';
 export * from './liveops.js';

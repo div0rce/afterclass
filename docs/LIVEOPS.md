@@ -70,9 +70,9 @@ The rules are data (`LIVEOPS_RULES`), and the staff room reads the same rules:
   summer-session students are on campus. The rival pushes and the weekly campus email
   (`NOTIFICATIONS.md` §12) call it: a campus-day on a break is marked done unsent, and a campus on a
   break gets no weekly email while other campuses still do.
-- **No releases on a break.** The weekly release schedule (`@quad/config/games`) skips every slot that
-  falls on a quiet phase of the launch campus; the lineup waits for the next weekly slot after the
-  break (ADR-0018). Release alerts (`NOTIFICATIONS.md` §13) also ask `promoPushesAllowed`, for a date an
+- **No releases on a break.** The weekly release schedule (`@quad/config/games`) skips every Monday that
+  falls on a quiet phase of the launch campus; the lineup waits for the first Monday after the
+  break (ADR-0018, ADR-0031). Release alerts (`NOTIFICATIONS.md` §13) also ask `promoPushesAllowed`, for a date an
   operator pinned inside a break.
 - **No schedule before launch.** Until `AFTERCLASS_WEEK1_AT` is set to a real time, the lineup has no
   dates at all and nothing is released or announced (ADR-0018 §2.7). Quad stays playable as early access.
@@ -89,6 +89,10 @@ term, whether promotional pushes are held, and the next study break; then the wh
 stretches (from, to, phase) with what LiveOps does on each, the current one marked. It reads
 `@quad/config` directly, the same data and rules the API uses, so it cannot disagree with what players
 see. Code: `apps/web/src/platform/desk-liveops.tsx`.
+
+The same room holds **feed notes** (`FEED.md` §3a): an admin writes one line for every player on their
+campus, with an optional page to open and how long it shows, and can take it down. Every staff role
+sees the list; only an admin writes. Code: `apps/web/src/platform/desk-notes.tsx`.
 
 ## 5. Tests
 

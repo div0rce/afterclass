@@ -7,7 +7,8 @@
 // Links inside the app can therefore stay relative ("/shop", "/canvas"): the proxy fixes the host.
 // A university host that is NOT a subdomain of the platform root shares no cookie with it, so it
 // keeps every page to itself and nothing is redirected away.
-import { GAMES, isPlatformHost, normalizeHost, platformHosts, platformRootFor, resolveTenantByHost } from '@quad/config';
+import { platform } from '@quad/core';
+import { GAMES, chalkZone, isPlatformHost, normalizeHost, platformHosts, platformRootFor, resolveTenantByHost } from '@quad/config';
 
 type Env = Record<string, string | undefined>;
 
@@ -15,7 +16,7 @@ type Env = Record<string, string | undefined>;
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
   '/events', '/invite', '/ambassadors', '/plus', '/store', '/workshop', '/market', '/settings', '/admin', '/notifications', '/schools', '/you',
-  '/terms', '/privacy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps',
+  '/terms', '/privacy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps', '/bracket', '/daily', '/d', '/drops', '/hunt', '/feed', '/arcade', '/room', '/wrapped',
 ] as const;
 // '/games' and '/avalanche' have no page since Avalanche (/games/avalanche) was removed. They stay here
 // so an old link gets the platform's 404 instead of a redirect to the homepage.
@@ -105,7 +106,7 @@ export function routePage(rawHost: string | null, pathname: string, search: stri
 
   // "All games": a game's way out to the arcade. A university host that stands alone has no arcade
   // to go to, so it lands on its own front door.
-  if (pathname === '/afterclass') return { kind: 'redirect', to: `${platformRootFor(rawHost, env) ? site.platform : `${proto}://${rawHost}`}/` };
+  if (pathname === '/afterclass') return { kind: 'redirect', to: platformRootFor(rawHost, env) ? `${site.platform}/arcade` : `${proto}://${rawHost}/` };
 
   let path = pathname;
   for (const [from, to] of MOVED) {
@@ -123,6 +124,25 @@ export function routePage(rawHost: string | null, pathname: string, search: stri
   }
   if (path !== pathname) return { kind: 'redirect', to: `${proto}://${rawHost}${path}${search}` };
   return NEXT;
+}
+
+/**
+ * A chalk address (docs/LAUNCH_PLAN.md "Chalk addresses"): one word on the platform host, written on
+ * the ground in one part of a campus. It opens today's game at that campus, never a sign-up form,
+ * and carries the zone as campaign tags so the staff page can say which spot brought players.
+ * Null for any other path or host.
+ */
+export function chalkLanding(rawHost: string | null, pathname: string, proto: string, env: Env = process.env): { readonly to: string; readonly tags: platform.CampaignTags } | null {
+  if (!rawHost || !isPlatformHost(rawHost, env)) return null;
+  const found = chalkZone(pathname);
+  if (!found) return null;
+  const tags = { source: platform.CHALK_SOURCE, medium: platform.CHALK_MEDIUM, campaign: found.zone.path };
+  const to = new URL(`${siteOrigins(rawHost, proto, env).platform}/daily`);
+  to.searchParams.set('campus', found.tenant.slug);
+  to.searchParams.set('utm_source', tags.source);
+  to.searchParams.set('utm_medium', tags.medium);
+  to.searchParams.set('utm_campaign', tags.campaign);
+  return { to: to.toString(), tags };
 }
 
 /** An invite link: /r/CODE (the platform) or /r/CODE/<game> (a game). */

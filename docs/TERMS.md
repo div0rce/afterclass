@@ -134,7 +134,8 @@ no single pixel does.
   charged by mistake (twice, after cancelling, or for a month Afterclass+ didn't work), email
   **hello@afterclass.lol** within 30 days and we refund it through Stripe. Nothing here limits refund rights
   the law gives you.
-- **Failed payments.** If a renewal payment fails, Stripe tries again over the following days. Afterclass+
+- **Failed payments.** If a renewal payment fails, Stripe tries again over the following days and we email
+  you so you can update your card. You keep Afterclass+ for 7 days while it retries. After that Afterclass+
   is paused until a payment goes through, and ends if none does. Nothing extra is charged for a retry.
 - **If it ends on our side.** If we stop offering Afterclass+, or close Afterclass, we cancel every
   subscription so nothing renews and refund the unused part of the current month. If we ban your account
@@ -236,8 +237,9 @@ no single pixel does.
 - **Scoreboards:** every game ranks its players. Quad's pixels-placed and still-standing boards are public;
   other boards are seen by signed-in players at your school. There is no opt-out from rankings, even with a
   private profile. Staff may remove a player from a board, with a reason.
-- **Sponsored lines:** the weekly game card and some event pages show one line labelled "Sponsored"
-  ("Presented by …") while a sponsor has paid for it, or otherwise one labelled "From Afterclass". A
+- **Sponsored lines and cards:** the weekly game card and some event pages show one line labelled "Sponsored"
+  ("Presented by …") while a sponsor has paid for it, or otherwise one labelled "From Afterclass". The feed
+  shows a card labelled "Sponsored" in set places, at most one card in eight, and none to Afterclass+ members. A
   sponsor gets no data about you, and a sponsorship changes nothing in any game, event, prize or ranking.
   We never accept alcohol, gambling, crypto or paid loot box sponsors. A sponsor's site is theirs, not
   ours: its own terms apply there. A line may carry a sponsor's offer: you can claim one code for it,

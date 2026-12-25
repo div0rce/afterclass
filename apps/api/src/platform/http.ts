@@ -1,6 +1,6 @@
 // apps/api — small helpers shared by every platform route.
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { art, domain, dto, platform as contracts } from '@quad/core';
+import { platform as contracts, type art, type domain, type dto } from '@quad/core';
 import type { CardRow } from '@quad/db';
 
 export function fail(
@@ -87,10 +87,21 @@ export function toCard(row: CardRow): contracts.PlayerCard {
   };
 }
 
-/** Monday 00:00 UTC of the week `now` falls in: where weekly boards and challenges start over. */
-export function weekStart(now: Date): Date {
-  const day = (now.getUTCDay() + 6) % 7; // Monday = 0
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - day));
+/**
+ * The Monday of the week `now` falls in on a campus clock (`zone`, an IANA name), as that calendar
+ * day's 00:00 UTC: the day weekly boards and challenges start over, and the first campus day they
+ * count (docs/LEADERBOARDS.md "Windows"). It names a day, not an instant: `campusMidnight` gives the instant.
+ */
+export function weekStart(now: Date, zone = 'UTC'): Date {
+  const today = new Date(`${contracts.localDay(now, zone)}T00:00:00Z`);
+  const day = (today.getUTCDay() + 6) % 7; // Monday = 0
+  return new Date(today.getTime() - day * 86_400_000);
+}
+
+/** The instant a campus day begins: `day` is that day's 00:00 UTC, as `weekStart` returns it. */
+export function campusMidnight(day: Date, zone: string): Date {
+  // Noon UTC of the day before is inside that day on every clock within 12 hours of UTC.
+  return contracts.nextMidnight(new Date(day.getTime() - 12 * 3_600_000), zone);
 }
 
 /** Cards for a list of player ids, in the same order, skipping any that no longer resolve. */

@@ -19,6 +19,7 @@
     "test:e2e": "node scripts/e2e-canvas.mjs",
     "test:e2e:quad": "node scripts/e2e-quad-gameplay.mjs",
     "test:e2e:platform": "node scripts/e2e-platform.mjs",
+    "test:e2e:layout": "node scripts/e2e-layout.mjs",
     "test:e2e:install": "playwright install chromium",
     "test:visual": "node scripts/visual-frontend-gate.mjs",
     "build": "turbo run build",
@@ -45,7 +46,8 @@
   "pnpm": {
     "overrides": {
       "tinypool": "^2.1.2",
-      "effect": "^3.22.1"
+      "effect": "^3.22.1",
+      "mysql2": "^3.25.0"
     }
   }
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { afterSignIn, isLikelyEmail, requestMessage, confirmMessage, fetchSession, retainSignInToken } from './auth-client';
+import { afterSignIn, isLikelyEmail, requestMessage, confirmMessage, fetchSession, retainSignInToken, cleanCode, codeMessage, PENDING_MS, pendingSince } from './auth-client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -23,12 +23,12 @@ describe('retainSignInToken', () => {
 });
 
 describe('sign-in messages', () => {
-  it('says what happened for each answer to a link request', () => {
+  it('says what happened for each answer to a sign-in request', () => {
     expect(requestMessage(202)).toMatch(/check your email/i);
     expect(requestMessage(422)).toMatch(/valid email/i);
     expect(requestMessage(403)).toMatch(/university email/i);
     expect(requestMessage(429)).toMatch(/too many/i);
-    expect(requestMessage(503)).toMatch(/no link was sent/i);
+    expect(requestMessage(503)).toMatch(/no code was sent/i);
     expect(requestMessage(0)).toMatch(/connection/i);
     expect(requestMessage(500)).toMatch(/couldn't send/i);
   });
@@ -57,5 +57,34 @@ describe('fetchSession', () => {
   it('fails closed on a malformed successful session response', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ authenticated: 'yes', user: null }));
     await expect(fetchSession()).resolves.toEqual({ authenticated: false });
+  });
+});
+
+describe('the typed sign-in code', () => {
+  it('takes six digits, with the spaces or dash a phone shows them with', () => {
+    expect(cleanCode('048213')).toBe('048213');
+    expect(cleanCode(' 048 213 ')).toBe('048213');
+    expect(cleanCode('048-213')).toBe('048213');
+  });
+
+  it('refuses anything else before it is sent', () => {
+    for (const raw of ['', '04821', '0482134', 'o48213', '048.213']) expect(cleanCode(raw)).toBeNull();
+  });
+
+  it('has a line for every answer, and never blames the player for an outage', () => {
+    expect(codeMessage(409)).toContain("didn't work");
+    expect(codeMessage(422)).toContain('six digits');
+    expect(codeMessage(429)).toContain('Wait a minute');
+    expect(codeMessage(0)).toContain("Can't reach Afterclass");
+    expect(codeMessage(500)).toContain("couldn't sign you in");
+  });
+
+  it('remembers a mail on its way for as long as the code can work, and no longer', () => {
+    const now = 1_800_000_000_000;
+    expect(pendingSince(String(now - 1000), now)).toBe(true);
+    expect(pendingSince(String(now - PENDING_MS), now)).toBe(false);
+    expect(pendingSince(String(now + 60_000), now)).toBe(false);
+    expect(pendingSince(null, now)).toBe(false);
+    expect(pendingSince('soon', now)).toBe(false);
   });
 });

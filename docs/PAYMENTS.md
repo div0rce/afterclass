@@ -83,7 +83,7 @@ free becomes paid-only for anyone.
 ## 5. The webhook
 
 `POST /api/v1/plus/webhook`, in a plugin of its own so its body arrives as the exact bytes Stripe signed
-(up to 1 MiB; the rest of the API caps bodies at 16 KiB).
+(up to 1 MiB; the rest of the API caps bodies at 16 KiB, except the staff route that takes daily prompt drafts, also 1 MiB).
 
 1. **Signature.** `Stripe-Signature` is `t=<unix seconds>,v1=<hex>[,v1=…][,v0=…]`. The expected
    signature is HMAC-SHA256 of `"<t>.<raw body>"` keyed by `STRIPE_WEBHOOK_SECRET`; any `v1` entry
@@ -91,7 +91,9 @@ free becomes paid-only for anyone.
    either way. Anything else is 400 and nothing is stored.
 2. **Which events.** `checkout.session.*`, `customer.subscription.*`, `invoice.*`, `charge.refunded` and
    `charge.dispute.created` are handled; any other type is acknowledged and ignored. A Checkout Session in
-   `payment` mode, a refund and a dispute go to the store (§11); the rest is Afterclass+.
+   `payment` mode, a refund and a dispute go to the store (§11). An `invoice.*` event whose invoice carries
+   `metadata.sponsor_invoice_id` is a shop's invoice (§13): it is read fresh from Stripe and stored under the
+   same lock-then-dedupe rule, and it never touches a subscription. The rest is Afterclass+.
 3. **Idempotent per event id, one subscription at a time.** Each event is handled in one database
    transaction that first takes a lock on its subscription id (`pg_advisory_xact_lock`), then skips an
    event id already in `stripe_events`, reads the subscription from Stripe, stores it and pays any grant,
@@ -121,8 +123,9 @@ free becomes paid-only for anyone.
 ## 6. Entitlement and cancelling
 
 `isPlus(user)` (`apps/api/src/platform/plus.ts`, `repo.plus.isPlus`) is true when any of the player's
-subscriptions has status `active` or `trialing` **and** its current period ends after now. `past_due`,
-`unpaid`, `canceled`, `incomplete` and `paused` are not entitled. A cancelled subscription stays entitled
+subscriptions has status `active` or `trialing` **and** its current period ends after now, or is in the
+grace after a failed renewal (§6a). `unpaid`, `canceled`, `incomplete` and `paused` are not entitled, and
+neither is `past_due` once its grace has ended. A cancelled subscription stays entitled
 to the end of the month paid for, because Stripe keeps it `active` with `cancel_at_period_end` until then.
 
 **A ban ends the billing** (TERMS.md §6). A banned player can no longer sign in to reach the portal, so
@@ -135,6 +138,35 @@ tries again; if Stripe says it already ended, its current view is stored instead
 `/plus` page. `POST /api/v1/plus/portal` creates a Stripe Customer Portal session for the player's own
 customer and the browser goes there: cancel is two clicks, with no call, chat or email. The portal also
 changes the card and lists receipts. Buyers can also manage the subscription from Link.
+
+## 6a. A failed renewal: grace and reminders
+
+A renewal that fails is usually an expired or replaced card, not a player leaving. Stripe keeps the
+subscription `past_due` while it retries the card (§8 step 6). Meanwhile:
+
+- **Grace.** The first time the webhook stores a subscription as `past_due`, it dates the failure
+  (`past_due_since`). For **7 days** from then (`PLUS_GRACE_MS`, `@quad/core`) the player is still
+  entitled: the badge, the frame and no ads. No tickets are paid: the monthly grant still waits for a
+  paid invoice (§5.6). When Stripe's retry succeeds the status returns to `active`, the date is cleared
+  and the grant is paid. When the grace ends with no payment the player is no longer entitled, and the
+  subscription follows whatever Stripe does next.
+- **Told once in the app.** The same write files a `plus.payment_failed` notification, and `/plus` shows
+  the date the grace ends with the Manage subscription button under it (`me.paymentFailed`).
+- **Three emails.** The timed pass (`runPlusReminders`, every minute with the ban sweep) sends one when
+  the renewal fails, one on day 3 and one on day 6. Each says how many days of Afterclass+ are left,
+  counted from the failure, and has one button to `/plus`. A step is claimed in the database
+  (`reminders_sent`) before it is sent, so two servers or a repeated pass send it once. A pass that was
+  down for days sends only the latest step due, and nothing once the grace has ended. A send that fails
+  is logged and not retried. Load-test and banned accounts get none. Only subscriptions with a step due
+  now are read, so renewals waiting for day 3 or day 6 never crowd a new failure out of a pass.
+- **A billing notice, not marketing.** The emails are about the reader's own subscription, so they
+  carry no unsubscribe link; they stop when the card is fixed or the subscription is cancelled, and
+  both are on the page the button opens (ADR-0015 rule 3). Cancelled includes a cancellation set for
+  the end of the period (`cancel_at_period_end`): no email is selected or claimed after it.
+- **A second failure starts again.** Any status other than `past_due` clears the date and the count.
+
+Staff counts (§7) and MRR (`ANALYTICS.md` §13.7) are unchanged: a `past_due` subscription is counted
+as payment failing, not as subscribed, whether or not its grace is running.
 
 ## 7. Counts on the staff desk
 
@@ -167,6 +199,14 @@ Do it first in a **sandbox** (test mode), with test keys, then repeat in live mo
 4. **API key.** A secret key, or better a restricted key with write access to Checkout Sessions and
    Customer Portal sessions and read access to Subscriptions and Prices, into `STRIPE_SECRET_KEY`.
 5. Restart the API. Its log says `Afterclass+ is on (Stripe test mode).` (or `live mode`).
+6. **Failed payments** (Billing > Revenue recovery > Retries): leave **Smart Retries** on (Stripe's
+   default for new accounts is 8 tries within 2 weeks), and set what happens when every retry fails to
+   **cancel the subscription**, so a card that never works does not stay `past_due` for good. Under
+   Billing > Subscriptions and emails, leave **Send emails when card payments fail** **off**: Afterclass
+   sends its own three (§6a), and both on would mail the player twice.
+7. **Public details** (Settings > Business > Public details): the statement descriptor reads
+   `AFTERCLASS.LOL`, and the support email is `hello@afterclass.lol`. A charge a player does not
+   recognise becomes a dispute, and Stripe reviews an account above 0.75% disputes.
 
 **Test mode end to end:** with sandbox keys, subscribe on `/plus` with Stripe's test card
 `4242 4242 4242 4242`, any future date and any CVC; the page shows the subscription within seconds and
@@ -181,6 +221,9 @@ period's close. `stripe trigger` and the Dashboard's *Send test event* also reac
 | `STRIPE_SECRET_KEY` | unset | Secret. `sk_test_…`/`rk_test_…` in a sandbox, `sk_live_…`/`rk_live_…` live. API only; the web app never sees it |
 | `STRIPE_WEBHOOK_SECRET` | unset | Secret. The webhook endpoint's signing secret |
 | `STRIPE_PRICE_PLUS_MONTHLY` | unset | The monthly Price id. The amount shown comes from Stripe, never from config |
+| `STRIPE_SPONSOR_INVOICE_TAX` | unset | `none` or `stripe`: how sales tax is handled on what a shop pays, by invoice (§13) or by plan (§14). It has no default; unset, no shop can be invoiced or sold a plan |
+| `STRIPE_PRICE_SHOP_MONTHLY` | unset | The Stripe Price of a shop's monthly plan (§14): recurring, every month. The amount is whatever the Price says. Unset, the monthly plan is not sold |
+| `STRIPE_PRICE_SHOP_YEARLY` | unset | The Stripe Price of a shop's yearly plan (§14): recurring, every year. Unset, the yearly plan is not sold |
 | `STRIPE_CATALOGUE_PRICES` | unset | The store's one-time Price ids, as JSON: `{"starter":"price_…","season":"price_…","drop:bnr_first_edition":"price_…"}`. A product with no entry is not on sale; anything that is not a `price_` id is ignored (§11) |
 
 The first three must be set, or Afterclass+ and the store are off: the page says subscriptions are not open and the checkout,
@@ -196,12 +239,17 @@ portal and webhook routes answer 503. Ticket and frame amounts are in the reward
   and with an unreadable price; the price follows Stripe; the 18+ refusal stores nothing; the attestation
   is stored with its time; signature refusals store nothing; replays of an event id and other events about
   the same period pay once; renewals pay again; a renewal whose invoice is still a draft pays nothing until
-  it is paid; a failed renewal pays nothing, is not entitled and refuses a second checkout; two events for one
+  it is paid; a failed renewal pays nothing and refuses a second checkout; it keeps Afterclass+ for seven days
+  and then loses it, files one notification, and sends its three emails once each on their days (the latest
+  one only after downtime, none after the grace, none once it recovers or is cancelled, none to a load-test
+  account, one from concurrent passes); two events for one
   subscription cannot leave the older read on top; a subscriber sees their own renewal price; a ban
   cancels the subscription and is retried through an outage; cancel
   keeps it to the period end; a late older event cannot revive a cancelled one; a Stripe outage is retried;
   load-test accounts cannot subscribe, are never paid and are never counted; the profile badge; the portal;
   staff counts.
+- `apps/api/src/platform/plus-reminders.test.ts`: which reminder is due at each moment, and the email
+  itself (days left counted from the failure, one button, no pressure wording, no list headers).
 - `apps/api/src/platform/store.test.ts`: season tier math, the prestige ladder, the season's dates and
   claim week, what each purchase grants, the exact one-time Checkout parameters, reading a session, which
   events go to the store, and `STRIPE_CATALOGUE_PRICES`.
@@ -339,6 +387,37 @@ readable are still needed, so a gate never opens what Stripe setup keeps closed.
 - **On deploy:** the migration records both as approved with evidence `pre-gate launch` and reason
   `live before M6`, so nothing changes. An admin can revoke either from the staff desk (Money gates) and
   reopen it with an active-user count or an experiment grade, approved by a second admin.
+
+## 13. Invoicing a shop
+
+A sponsor placement can be billed by invoice (`SPONSORS.md` §12). It is the one thing here that is not a Checkout sale: Afterclass is the seller, Stripe Invoicing sends the invoice by email and collects it on its hosted page, and nothing is charged automatically.
+
+- **Calls.** `POST /v1/customers` (the shop's name and billing email, kept at Stripe only), `POST /v1/invoices` (`collection_method=send_invoice`, `days_until_due`, `auto_advance=false`, the refund terms as `footer`, `metadata[sponsor_invoice_id]`, `automatic_tax[enabled]` from `STRIPE_SPONSOR_INVOICE_TAX`), `POST /v1/invoiceitems` (one line), `POST /v1/invoices/{id}/finalize`, `POST /v1/invoices/{id}/send`; `POST …/void` or `DELETE` to call one off. Each write carries an `Idempotency-Key` made from our invoice id and the step.
+- **Paid.** Only the webhook marks an invoice paid, after reading it from Stripe (§5). A placement billed by invoice serves nothing before that.
+- **Setup the owner does.** The API key needs write access to Customers, Invoices and Invoice Items. The webhook endpoint (§8 step 3) also sends `invoice.voided` and `invoice.marked_uncollectible` (`invoice.paid` is already on it). Decide sales tax and set `STRIPE_SPONSOR_INVOICE_TAX`; `stripe` needs Stripe Tax turned on. Invoice branding (name, logo, support address) is Settings > Business > Branding.
+- **Not MRR.** A shop's payment is gross revenue only (`ANALYTICS.md` §14).
+
+## 14. A shop's plan
+
+A shop keeps its discount code in the game by a plan, paid by the month or the year (`SPONSORS.md` §14). It is a Stripe subscription with Afterclass as the seller, started on Stripe Checkout. It is not Managed Payments (§2), which covers sales to players.
+
+- **The price is a setting.** `STRIPE_PRICE_SHOP_MONTHLY` and `STRIPE_PRICE_SHOP_YEARLY` name two recurring Prices. No amount is written in the code: `GET /api/v1/partners/plans` reads each Price from Stripe (kept ten minutes) and a Price that is missing, one-time or at the wrong interval is not sold. Changing what new shops pay is making a new Price and changing the setting; a running plan keeps the Price it started on.
+- **Calls.** `POST /v1/checkout/sessions` (`mode=subscription`, the shop's customer, one line, `metadata[sponsor_plan_id]` on the session and on `subscription_data`, `automatic_tax[enabled]` from `STRIPE_SPONSOR_INVOICE_TAX`), `GET /v1/subscriptions/{id}` with `latest_invoice` expanded, `POST /v1/subscriptions/{id}` (`pause_collection[behavior]=void` with `resumes_at`, or cleared; `cancel_at_period_end`), `DELETE /v1/subscriptions/{id}` (the operator ending one now, or a shop cancelling after a failed renewal), `POST /v1/billing_portal/sessions`.
+- **Paid.** Only the webhook (§5) and our own calls' answers store a plan, always as Stripe has it. Events about a subscription or invoice that carries `sponsor_plan_id`, or whose subscription is already a plan's, go to the plan and never to Afterclass+. The code is on to the end of the last period whose invoice Stripe says is paid, plus three days while a failed renewal is being retried. Returning from Checkout marks nothing.
+- **Setup the owner does.** Make the two Prices and set the two settings. The API key also needs write access to Checkout Sessions, Subscriptions and Customer portal sessions. The webhook endpoint already sends `customer.subscription.created`, `.updated`, `.deleted`, `invoice.paid` and `invoice.payment_failed` for Afterclass+; a plan uses the same ones. The customer portal must let a customer update a payment method and see invoices; cancelling and pausing are done on the shop's own page, so the portal need not offer them. For a yearly plan, turn on Stripe's renewal reminder email (Settings, Billing, Subscriptions and emails).
+- **Not MRR.** A shop's payment is gross revenue only (`ANALYTICS.md` §14), as an invoice's is.
+
+## 15. The money ledger (ADR-0033)
+
+Every payment received or taken back is one row in `money_events`, so there is one list of money over time and each payment can be tied to the offer its payer was shown.
+
+- **Posted from the records, by the timed pass.** Every five minutes one statement posts what the four record tables say was paid and has no event yet. The webhook (§5) is unchanged and nothing is written on a request. `(source, kind, ref)` is unique, so running it again posts nothing.
+- **Sources.** `plus`: each period of an `active` subscription; a renewal once it began two hours ago (it is `active` for about an hour before Stripe takes the payment; one that fails is `past_due` by then), a first period at once. `store`: a purchase with `paid_at`, and a negative `reversed` event once it has `revoked_at`. `shop_invoice`: an invoice with status `paid`. `shop_plan`: each period of an `active` plan whose `live_until` equals its `period_end`.
+- **Amounts** are what the record holds: cents as charged, in the currency charged, before Stripe's fees and tax. Currencies are never added together.
+- **The offer it followed.** A player's payment carries the homepage offer (`plus_offer` or `store_offer`, ADR-0021) they were last shown in the 24 hours before, and the policy that chose it. A refund carries its payment's offer, copied from the payment's event. This is a window, not proof of cause.
+- **Left out.** Load-test accounts. A paid period whose subscription stopped being `active` before it was posted (ADR-0033 §3). Partial refunds and Afterclass+ refunds, which no record holds. Stripe's reports are the books; this is for scoring choices.
+- **Read.** `GET /api/v1/staff/money` (admin): totals by source and currency, and `audit`: how many payments on record have no event (`missing`, above zero only until the next pass) and how many store or invoice events no longer match a record (`extra`, which should be zero), for the same campus as the totals.
+- **Tests.** `platform-money.integration.test.ts` (posting once, refunds, settling, load-test accounts, the offer window, campus scope, the ledger adding up to the records) and `money-rules.test.ts`.
 
 ## Document control
 

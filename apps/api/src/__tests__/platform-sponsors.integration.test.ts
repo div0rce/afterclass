@@ -123,6 +123,28 @@ describe('the pipeline', () => {
   });
 });
 
+describe('a shop\'s look', () => {
+  it('an admin sets what a shop sells, its color and its logo; a sponsor nobody set gets a default from its name', async () => {
+    const id = await sponsor(dean);
+    const look = (p: Player | null, payload: Record<string, unknown>) => call<{ look: platform.ShopLook }>(world, p, 'POST', `/api/v1/staff/sponsors/${id}/look`, payload);
+    const seen = async () => (await call<platform.StaffSponsorsResponse>(world, dean, 'GET', '/api/v1/staff/sponsors')).body.sponsors.find((s) => s.id === id);
+    expect(await seen()).toMatchObject({ lookSet: false, look: { kind: 'shop', logo: null } });
+    expect((await look(ana, { kind: 'pancakes' })).status).toBe(403);
+    expect((await look(null, { kind: 'pancakes' })).status).toBe(401);
+    expect((await look(dean, { kind: 'casino' })).status).toBe(422);
+    expect((await look(dean, { color: 'red' })).status).toBe(422);
+    // A logo is a file of ours: nothing is ever loaded from a shop's own server.
+    expect((await look(dean, { logo: 'https://griddle.example.com/logo.png' })).status).toBe(422);
+    expect(await seen()).toMatchObject({ lookSet: false });
+    const set = await look(dean, { kind: 'pancakes', color: '#E5484D', logo: '/sponsors/griddle.png' });
+    expect(set.status, set.raw).toBe(200);
+    expect(set.body.look).toEqual({ kind: 'pancakes', color: '#e5484d', logo: '/sponsors/griddle.png' });
+    expect(await seen()).toMatchObject({ lookSet: true, look: { kind: 'pancakes', color: '#e5484d', logo: '/sponsors/griddle.png' } });
+    expect(await prisma.staffAction.count({ where: { action: 'sponsor.look', targetId: id } })).toBe(1);
+    expect((await call(world, dean, 'POST', '/api/v1/staff/sponsors/nope/look', { kind: 'pizza' })).status).toBe(404);
+  });
+});
+
 describe('banned categories', () => {
   it('refuses alcohol, gambling, crypto and loot boxes, and a banned business under an allowed category', async () => {
     for (const category of ['alcohol', 'gambling', 'crypto', 'loot_boxes']) {

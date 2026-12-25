@@ -8,7 +8,8 @@ import { platform as contracts, type domain, type dto } from '@quad/core';
 import { currentGame, rejectName } from '@quad/config';
 import type { GuildAllow, GuildResult, GuildRow } from '@quad/db';
 import type { Platform } from './platform.js';
-import { body, cardsOf, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
+import { campusZone } from './streaks.js';
+import { body, cardsOf, campusMidnight, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildInvite } from './texts/messages.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
 import { fileFlag, prescreen, type Checked } from './prescreen.js';
@@ -25,8 +26,8 @@ const WEEK_MS = 7 * DAY_MS;
 const CLOSE_GRACE_MS = 10 * 60_000;
 /** How far back a missed close is made up, and a correction recounts, from the stored plays. */
 const BACKFILL_WEEKS = 8;
-/** Start of the newest week that is closed at `now`. */
-export const lastClosedWeek = (now: Date): Date => new Date(weekStart(new Date(now.getTime() - CLOSE_GRACE_MS)).getTime() - WEEK_MS);
+/** Start of the newest week that is closed at `now` on a campus clock (UTC when none is given). */
+export const lastClosedWeek = (now: Date, zone = 'UTC'): Date => new Date(weekStart(new Date(now.getTime() - CLOSE_GRACE_MS), zone).getTime() - WEEK_MS);
 /** Weeks known closed by this app (stored, or nobody scored), so its pass asks for each once. */
 const closedBy = new WeakMap<Platform, Set<string>>();
 
@@ -42,11 +43,13 @@ const closedBy = new WeakMap<Platform, Set<string>>();
 export async function closeGuildWeeks(platform: Platform): Promise<void> {
   const { repo, rewards } = platform;
   const { scoreTop: top, scoreMemberCap: cap, challengeMembers } = rewards.guild;
-  const last = lastClosedWeek(platform.now()).getTime();
   const gameId = currentGame().id;
   const closed = closedBy.get(platform) ?? new Set<string>();
   closedBy.set(platform, closed);
   for (const tenantId of await repo.guilds.weekTenants()) {
+    // A week ends at Monday 00:00 on the campus clock, so each campus closes its own.
+    const zone = campusZone(tenantId);
+    const last = lastClosedWeek(platform.now(), zone).getTime();
     const oldest = new Date(last - (BACKFILL_WEEKS - 1) * WEEK_MS);
     const stored = await repo.guilds.storedWeeks(tenantId, oldest);
     const newest = [...stored.keys()].sort().at(-1);
@@ -59,7 +62,7 @@ export async function closeGuildWeeks(platform: Platform): Promise<void> {
       if (!recount && (at < from || closed.has(key))) continue;
       try {
         // Members who joined after the week ended do not count for it.
-        const week = await repo.guilds.scores(tenantId, gameId, start, top, cap, { until: new Date(at + WEEK_MS - DAY_MS), joinedBy: new Date(at + WEEK_MS) });
+        const week = await repo.guilds.scores(tenantId, gameId, start, top, cap, { until: new Date(at + WEEK_MS - DAY_MS), joinedBy: campusMidnight(new Date(at + WEEK_MS), zone), campus: true });
         // As the guild board ranks them: a suspended guild is out of it. A recount keeps the guilds it stored.
         const kept = new Set(recount?.guildIds);
         const rosters = new Map((await repo.guilds.byIds([...week.keys()])).filter((g) => g.status === 'active' || kept.has(g.id)).map((g) => [g.id, g.members]));
@@ -74,7 +77,7 @@ export async function closeGuildWeeks(platform: Platform): Promise<void> {
         else await repo.guilds.saveWeek(rows);
         closed.add(key);
       } catch (err) {
-        platform.warn('closing a guild week failed', err);
+        platform.warn('closing a crew week failed', err);
         break; // the next pass retries from here, so no week after it is stored first
       }
     }
@@ -86,13 +89,14 @@ function progressionOf(
   stored: ReadonlyArray<{ weekStart: Date; score: number; rank: number; challengeMet: boolean }>,
   now: Date,
   live: { target: number; members: number },
+  zone: string,
 ): contracts.GuildProgression {
   const weeks = stored.map((w) => ({ weekStart: w.weekStart.toISOString(), score: w.score, rank: w.rank, challengeMet: w.challengeMet }));
   const xp = weeks.reduce((sum, w) => sum + w.score, 0);
   const level = guildLevel(xp);
   return {
     xp, level, nextLevelXp: guildLevelXp(level + 1),
-    streak: guildStreak(weeks, lastClosedWeek(now)),
+    streak: guildStreak(weeks, lastClosedWeek(now, zone)),
     challenge: { ...live, met: live.members >= live.target },
     weeks: weeks.slice(0, 12),
     podiums: weeks.filter((w) => w.rank <= 3).length,
@@ -132,19 +136,19 @@ function slugOf(name: string): string {
 }
 
 const REFUSALS: Record<Exclude<GuildResult, 'ok'>, readonly [number, dto.ErrorCode, string]> = {
-  not_found: [404, 'NOT_FOUND', 'No such guild.'],
-  forbidden: [403, 'FORBIDDEN', 'Your role in this guild does not allow that.'],
-  in_guild: [409, 'CONFLICT', 'A player can be in one guild at a time.'],
-  full: [409, 'CONFLICT', 'This guild is full.'],
-  closed: [409, 'CONFLICT', 'This guild is not open to walk into.'],
+  not_found: [404, 'NOT_FOUND', 'No such crew.'],
+  forbidden: [403, 'FORBIDDEN', 'Your role in this crew does not allow that.'],
+  in_guild: [409, 'CONFLICT', 'A player can be in one crew at a time.'],
+  full: [409, 'CONFLICT', 'This crew is full.'],
+  closed: [409, 'CONFLICT', 'This crew is not open to walk into.'],
   already: [409, 'CONFLICT', 'That is already done.'],
   too_many: [409, 'CONFLICT', 'Too many are waiting. Clear some first.'],
-  owner_must_transfer: [409, 'CONFLICT', 'Hand the guild to another member before you leave.'],
-  not_member: [404, 'NOT_FOUND', 'That player is not in this guild.'],
-  name_taken: [409, 'CONFLICT', 'That guild name is taken.'],
+  owner_must_transfer: [409, 'CONFLICT', 'Hand the crew to another member before you leave.'],
+  not_member: [404, 'NOT_FOUND', 'That player is not in this crew.'],
+  name_taken: [409, 'CONFLICT', 'That crew name is taken.'],
   tag_taken: [409, 'CONFLICT', 'That tag is taken.'],
   // The same answer for "not friends" and "blocked": nobody learns which.
-  not_friends: [403, 'FORBIDDEN', 'You can invite friends, or players looking for a guild.'],
+  not_friends: [403, 'FORBIDDEN', 'You can invite friends, or players looking for a crew.'],
 };
 
 /** Guilds as lists show them: name, tag, emblem (with shop art resolved), size and this week's score. */
@@ -205,7 +209,8 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
 
   /** This week's guild scores for the current game. ponytail: recomputed per request; cache per week-minute when a campus has thousands of guilds. */
   function scoresOf(tenantId: string, since: Date | null) {
-    return repo.guilds.scores(tenantId, currentGame().id, since, rewards.guild.scoreTop, rewards.guild.scoreMemberCap);
+    // Guild boards count days on the campus clock; over all time the two tallies hold the same points.
+    return repo.guilds.scores(tenantId, currentGame().id, since, rewards.guild.scoreTop, rewards.guild.scoreMemberCap, { campus: true });
   }
 
   const summaries = (rows: readonly GuildRow[], scores: ReadonlyMap<string, { score: number }>) => guildSummaries(platform, rows, scores);
@@ -224,8 +229,8 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
     let screen: Checked = { verdict: 'allow' };
     if (input['name'] !== undefined || creating) {
       const name = cleanText(input['name'], 32)?.replace(/\s+/g, ' ') ?? '';
-      if (!NAME.test(name)) return { error: 'Guild names are 3-32 letters, numbers and spaces.' };
-      if (rejectName(name) || RESERVED_SLUGS.has(slugOf(name)) || slugOf(name).length < 3) return { error: 'That guild name is not allowed.' };
+      if (!NAME.test(name)) return { error: 'Crew names are 3-32 letters, numbers and spaces.' };
+      if (rejectName(name) || RESERVED_SLUGS.has(slugOf(name)) || slugOf(name).length < 3) return { error: 'That crew name is not allowed.' };
       // Only a new name is screened: re-saving the same one must not reopen a flag staff already closed.
       if (name.toLowerCase() !== currentName?.toLowerCase()) {
         screen = await prescreen(platform, 'guild_name', name, owner);
@@ -245,7 +250,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       patch['description'] = description;
     }
     if (input['visibility'] !== undefined) {
-      if (typeof input['visibility'] !== 'string' || !VISIBILITY.includes(input['visibility'])) return { error: 'Unknown guild privacy setting.' };
+      if (typeof input['visibility'] !== 'string' || !VISIBILITY.includes(input['visibility'])) return { error: 'Unknown crew privacy setting.' };
       patch['visibility'] = input['visibility'];
     }
     if (input['emblem'] !== undefined || creating) {
@@ -254,7 +259,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       if (emblem.fg === emblem.bg) return { error: 'Pick two different emblem colors.' };
       // Unlocked colors are earned by the guild's level, checked here and not only on the page.
       const needs = Math.max(guildColorLevel(emblem.fg), guildColorLevel(emblem.bg));
-      if (needs > level) return { error: `That color unlocks at guild level ${needs}.` };
+      if (needs > level) return { error: `That color unlocks at crew level ${needs}.` };
       // A shop emblem can be flown only by a guild whose owner holds it.
       if (emblem.itemId && (await repo.economy.ownedKind(owner.userId, emblem.itemId)) !== 'emblem') return { error: 'You do not own that emblem.' };
       patch['emblem'] = emblem;
@@ -272,7 +277,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         repo.guilds.discover(account.tenantId, q, 50),
         repo.guilds.membership(account.tenantId, account.userId),
         repo.guilds.waitingFor(account.userId),
-        scoresOf(account.tenantId, weekStart(platform.now())),
+        scoresOf(account.tenantId, weekStart(platform.now(), campusZone(account.tenantId))),
       ]);
       const invites = waiting.filter((w) => w.kind === 'invite');
       const extra = await repo.guilds.byIds([...(mine ? [mine.guildId] : []), ...invites.map((w) => w.guildId)]);
@@ -305,7 +310,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         tenantId: account.tenantId, userId: account.userId, name, slug: slugOf(name), tag, description: description ?? null,
         visibility: visibility ?? 'public', emblem, cost: rewards.guild.createCost,
       });
-      if (result.kind === 'insufficient') return fail(reply, request, 409, 'CONFLICT', `Founding a guild costs ${rewards.guild.createCost} tickets.`);
+      if (result.kind === 'insufficient') return fail(reply, request, 409, 'CONFLICT', `Founding a crew costs ${rewards.guild.createCost} tickets.`);
       if (result.kind !== 'ok') return answer(reply, request, result.kind);
       await flagGuild(account, result.slug, checked.screen);
       await checkAchievements(platform, account.tenantId, account.userId);
@@ -320,9 +325,9 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       const role = g && mine?.guildId === g.id ? (mine.role as contracts.GuildRole) : undefined;
       // A suspended guild is out of sight for everyone but its own members and staff.
       if (!g || g.status === 'disbanded' || (g.status === 'suspended' && !role && !isStaff(account))) {
-        return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
+        return fail(reply, request, 404, 'NOT_FOUND', 'No such crew.');
       }
-      const since = weekStart(platform.now());
+      const since = weekStart(platform.now(), campusZone(account.tenantId));
       const permissions = permissionsOf(g.permissions);
       const canApprove = guildCan(role, permissions, 'approve');
       const canInvite = guildCan(role, permissions, 'invite');
@@ -344,7 +349,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         summaries([g], week),
       ]);
       const summary = byId.get(g.id);
-      if (!summary) return fail(reply, request, 404, 'NOT_FOUND', 'No such guild.');
+      if (!summary) return fail(reply, request, 404, 'NOT_FOUND', 'No such crew.');
       const order = { owner: 0, officer: 1, member: 2 } as Record<string, number>;
       const ranked = [...week.entries()].filter(([, s]) => s.score > 0).sort((a, b) => b[1].score - a[1].score);
       const score = week.get(g.id)?.score ?? 0;
@@ -380,7 +385,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         progression: progressionOf(stored, platform.now(), {
           target: guildChallengeTarget(rewards.guild.challengeMembers, g.members, rewards.guild.scoreTop),
           members: week.get(g.id)?.active ?? 0,
-        }),
+        }, campusZone(account.tenantId)),
         viewer: {
           ...(role ? { role } : {}),
           ...(pending === 'invite' || pending === 'request' ? { pending } : {}),
@@ -430,7 +435,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const result = await repo.guilds.leave({ tenantId: account.tenantId, userId: account.userId, now: platform.now() });
-      if (result === 'not_member') return fail(reply, request, 404, 'NOT_FOUND', 'You are not in a guild.');
+      if (result === 'not_member') return fail(reply, request, 404, 'NOT_FOUND', 'You are not in a crew.');
       if (result === 'ok') await checkAchievements(platform, account.tenantId, account.userId);
       return answer(reply, request, result);
     });
@@ -535,7 +540,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const role = body(request)['role'];
-      if (role !== 'officer' && role !== 'member') return fail(reply, request, 422, 'VALIDATION_ERROR', 'A role is "officer" or "member". To change the owner, transfer the guild.');
+      if (role !== 'officer' && role !== 'member') return fail(reply, request, 422, 'VALIDATION_ERROR', 'A role is "officer" or "member". To change the owner, transfer the crew.');
       const target = await player(request, reply, account, param(request, 'handle'));
       if (!target) return reply;
       return answer(reply, request, await repo.guilds.setRole({ tenantId: account.tenantId, actorId: account.userId, slug: param(request, 'slug'), targetId: target.userId, role }));

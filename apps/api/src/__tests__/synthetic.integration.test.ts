@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { platform as contracts } from '@quad/core';
 import { runLoad, refuseTarget } from '../../../../scripts/load/socket-load.mjs';
-import { GAME_HOST, TENANT_ID, call, makeWorld, place, platformRepo, prisma, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { ZONES, GAME_HOST, TENANT_ID, call, makeWorld, place, platformRepo, prisma, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -108,7 +108,7 @@ describe('a load-test account\'s plays', () => {
     expect(await prisma.userAchievement.count({ where: { userId: bot.userId } })).toBe(0);
 
     // A recount from the event log does not add its plays back.
-    await platformRepo.scores.recountQuad();
+    await platformRepo.scores.recountQuad(ZONES);
     expect(await prisma.gameDay.count({ where: { userId: bot.userId } })).toBe(0);
 
     // Even tallies written straight to the tables stay off the boards: the day tally (week boards,

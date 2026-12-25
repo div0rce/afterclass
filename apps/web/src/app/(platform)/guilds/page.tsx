@@ -30,12 +30,12 @@ function Looking(): ReactElement {
     if (res.ok) loaded.reload();
   }
   return (
-    <Section title="Looking for a guild">
+    <Section title="Looking for a crew">
       <label className="ac-check">
         <input type="checkbox" role="switch" checked={data?.on ?? false} disabled={!data || state.busy} onChange={(event) => void flip(event.target.checked)} aria-describedby="looking-about" />
         <span>
-          Let guilds find me
-          <small id="looking-about">Guilds at your school with an open seat see your card and can invite you. We match on the days you played and the games you play, nothing else. Turn it off any time.</small>
+          Let crews find me
+          <small id="looking-about">Crews at your school with an open seat see your card and can invite you. We match on the days you played and the games you play, nothing else. Turn it off any time.</small>
         </span>
       </label>
       {state.error || loaded.error ? <Notice tone="bad">{state.error || loaded.error}</Notice> : null}
@@ -50,7 +50,7 @@ function Looking(): ReactElement {
             <p className="ac-hint">{overlapHint(data.lookbackDays)}</p>
           </>
         ) : (
-          <p className="ac-hint">No guild here has an open seat right now. You stay on the list, and guilds that open up can still find you.</p>
+          <p className="ac-hint">No crew here has an open seat right now. You stay on the list, and crews that open up can still find you.</p>
         )
       ) : null}
     </Section>
@@ -89,7 +89,7 @@ function Found({ player, cost, onClose }: { readonly player: Player; readonly co
           void found();
         }}
       >
-        <h2>Start a guild</h2>
+        <h2>Start a crew</h2>
         <GuildFields draft={draft} onChange={setDraft} full />
         {state.error ? <Notice tone="bad">{state.error}</Notice> : null}
         <p className="ac-cost">
@@ -109,7 +109,7 @@ function Found({ player, cost, onClose }: { readonly player: Player; readonly co
         </p>
         <div className="ac-actions">
           <button type="submit" className="ac-btn" disabled={state.busy || short > 0}>
-            {state.busy ? 'Starting…' : 'Start the guild'}
+            {state.busy ? 'Starting…' : 'Start the crew'}
           </button>
           <button type="button" className="ac-btn ac-btn--quiet" onClick={() => ref.current?.close()}>
             Cancel
@@ -148,11 +148,11 @@ export default function GuildsPage(): ReactElement {
   return (
     <Room
       room="guilds"
-      lede="Pick your people. One guild, in every game."
+      lede="Pick your people. One crew, in every game."
       aside={
         player && data && !mine ? (
           <button type="button" className="ac-btn" onClick={() => setFounding(true)}>
-            Start a guild
+            Start a crew
           </button>
         ) : null
       }
@@ -161,7 +161,7 @@ export default function GuildsPage(): ReactElement {
         {player && data ? (
           <>
             {mine ? (
-              <Section title="Your guild">
+              <Section title="Your crew">
                 <Link className="ac-mine" href={`/guilds/${seg(mine.slug)}`} style={{ '--banner': guildBanner(mine.emblem).background, background: mine.emblem.bg, color: inkOn(mine.emblem.bg) } as CSSProperties}>
                   <GuildEmblem emblem={mine.emblem} size={72} />
                   <span className="ac-mine-text">
@@ -190,7 +190,7 @@ export default function GuildsPage(): ReactElement {
                         <GuildEmblem emblem={guild.emblem} size={44} />
                         <span className="ac-player-text">
                           <span className="ac-player-name">
-                            {guild.name}
+                            <span>{guild.name}</span>
                             {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
                           </span>
                           <span className="ac-player-sub">
@@ -200,7 +200,7 @@ export default function GuildsPage(): ReactElement {
                       </Link>
                       <span className="ac-row-end">
                         {mine ? (
-                          <span className="ac-dim ac-small">Leave your guild to join</span>
+                          <span className="ac-dim ac-small">Leave your crew to join</span>
                         ) : (
                           <button type="button" className="ac-btn ac-btn--small" disabled={busy !== null} onClick={() => void accept(guild)}>
                             Join
@@ -223,10 +223,10 @@ export default function GuildsPage(): ReactElement {
 
             {mine ? null : <Looking />}
 
-            <Section title={mine ? 'Every guild' : 'Find a guild'}>
+            <Section title={mine ? 'Every crew' : 'Find a crew'}>
               <label className="ac-find">
-                <span className="ac-sr">Search guilds by name or tag</span>
-                <input className="ac-input" type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Search guilds by name or tag" maxLength={32} enterKeyHint="search" />
+                <span className="ac-sr">Search crews by name or tag</span>
+                <input className="ac-input" type="search" value={text} onChange={(event) => setText(event.target.value)} placeholder="Search crews by name or tag" maxLength={32} enterKeyHint="search" />
               </label>
               {listed === undefined ? (
                 <p className="ac-hint" role="status">
@@ -242,12 +242,12 @@ export default function GuildsPage(): ReactElement {
                 </div>
               ) : q ? (
                 <p className="ac-hint" role="status">
-                  No guild matches “{q}”.
+                  No crew matches “{q}”.
                 </p>
               ) : (
                 <Empty
                   icon="banner"
-                  title="No guilds yet"
+                  title="No crews yet"
                   {...(mine
                     ? {}
                     : {
@@ -261,7 +261,7 @@ export default function GuildsPage(): ReactElement {
                   Somebody has to go first.
                 </Empty>
               )}
-              <p className="ac-hint">A guild’s week is its best scorers’ points, each one capped, so the biggest guild does not win by size.</p>
+              <p className="ac-hint">A crew’s week is its best scorers’ points, each one capped, so the biggest crew does not win by size.</p>
             </Section>
           </>
         ) : null}

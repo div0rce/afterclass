@@ -17,6 +17,7 @@ import { Toast, seg, timeAgo, useAct, type Said } from './social';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, Tickets, roomStyle } from './ui';
 import { KIND_LABEL } from './wardrobe';
 import { GrowthDesk } from './desk-growth';
+import { SittingsDesk } from './desk-sittings';
 import { LiveOpsDesk } from './desk-liveops';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -169,9 +170,9 @@ export function useAsk(): { readonly ask: (question: Ask) => void; readonly dial
 const DID: Readonly<Record<string, string>> = {
   'report.resolve': 'Handled',
   'report.dismiss': 'Dismissed',
-  'guild.suspend': 'Suspended guild',
-  'guild.restore': 'Restored guild',
-  'guild.disband': 'Disbanded guild',
+  'guild.suspend': 'Suspended crew',
+  'guild.restore': 'Restored crew',
+  'guild.disband': 'Disbanded crew',
   'workshop.approve': 'Approved',
   'workshop.reject': 'Rejected',
   'workshop.remove': 'Took down',
@@ -274,8 +275,8 @@ interface Door {
 }
 
 const DOORS: readonly Door[] = [
-  { key: 'reports', href: '/admin/reports', label: 'Reports', what: 'Players, guilds and shop items someone flagged.', icon: 'eye', room: 'friends' },
-  { key: 'guilds', href: '/admin/guilds', label: 'Guilds', what: 'Look up any guild to suspend, restore or disband it.', icon: 'banner', room: 'guilds' },
+  { key: 'reports', href: '/admin/reports', label: 'Reports', what: 'Players, crews and shop items someone flagged.', icon: 'eye', room: 'friends' },
+  { key: 'guilds', href: '/admin/guilds', label: 'Crews', what: 'Look up any crew to suspend, restore or disband it.', icon: 'banner', room: 'guilds' },
   { key: 'workshop', href: '/admin/workshop', label: 'Workshop', what: 'Drawings waiting to go on sale, and what is on the shelf.', icon: 'pencil', room: 'workshop' },
   { key: 'events', href: '/admin/events', label: 'Events', what: 'Set one up, run it, make its results final.', icon: 'flag', room: 'events' },
   { key: 'tickets', href: '/admin/tickets', label: 'Tickets', what: "A player's ledger. Grant, take back, refund.", icon: 'ticket', room: 'shop', admin: true },
@@ -283,7 +284,12 @@ const DOORS: readonly Door[] = [
   { key: 'schools', href: '/admin/schools', label: 'Schools', what: 'Campuses students asked for.', icon: 'shield', room: 'schools' },
   { key: 'ambassadors', href: '/admin/ambassadors', label: 'Ambassadors', what: 'Applications to be a campus ambassador, and who is one.', icon: 'crown', room: 'ambassadors', admin: true },
   { key: 'sponsors', href: '/admin/sponsors', label: 'Sponsors', what: 'Presented-by lines: write one, approve another admin’s, see the counts.', icon: 'star', room: 'shop', admin: true },
+  { key: 'daily', href: '/admin/daily', label: 'Daily', what: 'The prompt bank and the answers nobody listed.', icon: 'pencil', room: 'daily' },
+  { key: 'bracket', href: '/admin/bracket', label: 'Bracket', what: 'The field players vote down to one. Write it, put it on.', icon: 'bracket', room: 'bracket' },
+  { key: 'drops', href: '/admin/drops', label: 'Drops', what: 'Codes on stickers: make one, print it, see who claimed.', icon: 'flag', room: 'drop' },
+  { key: 'bar', href: '/admin/bar', label: 'Hit bar', what: 'Eleven numbers against the levels set before launch.', icon: 'trophy', room: 'scores', admin: true },
   { key: 'growth', href: '/admin/growth', label: 'Growth', what: 'Who signs up, plays and comes back. Counts with ranges.', icon: 'star', room: 'scores', admin: true },
+  { key: 'visits', href: '/admin/visits', label: 'Visits', what: 'How long a visit runs, where it goes and where it ends.', icon: 'clock', room: 'scores', admin: true },
   { key: 'liveops', href: '/admin/liveops', label: 'LiveOps', what: 'The term calendar and what happens on each date.', icon: 'clock', room: 'events' },
   { key: 'money', href: '/admin/money', label: 'Money gates', what: 'What may sell. One admin records evidence, another approves.', icon: 'lock', room: 'plus', admin: true },
   { key: 'plus', href: '/admin/plus', label: 'Afterclass+', what: 'Subscribers at your school, counted from Stripe’s records.', icon: 'plus', room: 'plus', admin: true },
@@ -401,7 +407,7 @@ function guildAsk(name: string, step: GuildStep, run: (reason: string) => unknow
       step === 'suspend'
         ? 'It disappears from lists and its page until it is restored. Members stay.'
         : step === 'disband'
-          ? 'Every member is released and the guild is gone for good.'
+          ? 'Every member is released and the crew is gone for good.'
           : 'It goes back on the lists as it was.',
     action: step === 'suspend' ? 'Suspend' : step === 'restore' ? 'Restore' : 'Disband',
     ...(step === 'restore' ? {} : { tone: 'bad' as const }),
@@ -431,7 +437,7 @@ function GuildsDesk(): ReactElement {
         }}
       >
         <label className="ac-field">
-          <span>Guild address</span>
+          <span>Crew address</span>
           <input className="ac-input" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="night-owls" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={120} required />
         </label>
         <button type="submit" className="ac-btn">
@@ -439,8 +445,8 @@ function GuildsDesk(): ReactElement {
         </button>
       </form>
       {slug === null ? (
-        <Empty icon="banner" title="Which guild?">
-          Type the part of its address after /guilds/. Suspended guilds show here too, so they can be restored.
+        <Empty icon="banner" title="Which crew?">
+          Type the part of its address after /guilds/. Suspended crews show here too, so they can be restored.
         </Empty>
       ) : (
         <Gate loading={g === undefined} error={guild.error}>
@@ -451,7 +457,7 @@ function GuildsDesk(): ReactElement {
                   {g.name} {g.tag ? <span className="ac-tag">{g.tag}</span> : null}
                 </strong>
                 <span className="ac-dim ac-small">
-                  Guild · {g.status} · {count(g.members)} members
+                  Crew · {g.status} · {count(g.members)} members
                 </span>
                 {g.description ? <span>{g.description}</span> : null}
               </span>
@@ -470,7 +476,7 @@ function GuildsDesk(): ReactElement {
                   Disband
                 </button>
                 <Link className="ac-btn ac-btn--small ac-btn--quiet" href={`/guilds/${seg(g.slug)}`}>
-                  Open guild
+                  Open crew
                 </Link>
               </div>
             </div>
@@ -506,7 +512,7 @@ function ReportThing({ report }: { readonly report: platform.StaffReport }): Rea
           <strong>
             {guild.name} {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
           </strong>
-          <span className="ac-dim ac-small">Guild{guild.status ? ` · ${guild.status}` : ''}</span>
+          <span className="ac-dim ac-small">Crew{guild.status ? ` · ${guild.status}` : ''}</span>
           {guild.description ? <span>{guild.description}</span> : null}
         </span>
       ) : card ? (
@@ -659,7 +665,7 @@ function OpenReports({ admin }: { readonly admin: boolean }): ReactElement {
     <Gate loading={reports.data === undefined} error={reports.error}>
       {list.length === 0 ? (
         <Empty icon="check" title="Nothing waiting">
-          When a player flags someone, a guild or a shop item, it lands here with the thing itself shown.
+          When a player flags someone, a crew or a shop item, it lands here with the thing itself shown.
         </Empty>
       ) : (
         <ul className="ad-stack">
@@ -712,7 +718,7 @@ function OpenReports({ admin }: { readonly admin: boolean }): ReactElement {
                   ) : null}
                   {guild ? (
                     <Link className="ac-btn ac-btn--small ac-btn--quiet" href={`/guilds/${seg(report.target)}`}>
-                      Open guild
+                      Open crew
                     </Link>
                   ) : null}
                   {card ? (
@@ -1436,12 +1442,13 @@ const platformTerm = (label: string): string => platform.termByLabel(label)?.nam
 
 const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly lede: string; readonly icon: SpriteName; readonly adminOnly?: boolean; readonly body: () => ReactElement }>> = {
   reports: { title: 'Reports', lede: 'What players flagged, with the thing itself in front of you.', icon: 'eye', body: Reports },
-  guilds: { title: 'Guilds', lede: 'Any guild by its address, reported or not. Each step needs a reason.', icon: 'banner', body: GuildsDesk },
+  guilds: { title: 'Crews', lede: 'Any crew by its address, reported or not. Each step needs a reason.', icon: 'banner', body: GuildsDesk },
   workshop: { title: 'Workshop review', lede: 'Look at every drawing before it is sold. You cannot review your own.', icon: 'pencil', body: WorkshopQueue },
   tickets: { title: 'Tickets', lede: 'Every ticket a player earned or spent. Each change needs a reason.', icon: 'ticket', adminOnly: true, body: TicketsDesk },
   scores: { title: 'Scores', lede: 'Take a player off a board, or put them back. Their plays are never deleted.', icon: 'trophy', body: ScoresDesk },
   ambassadors: { title: 'Ambassadors', lede: 'Approve or decline applications. Every number is counted from invite records.', icon: 'crown', adminOnly: true, body: AmbassadorsDesk },
   growth: { title: 'Growth', lede: 'Sign-ups, first plays and returns, by week, source and invite.', icon: 'star', adminOnly: true, body: GrowthDesk },
+  visits: { title: 'Visits', lede: 'How long a visit runs, where it goes and where it ends.', icon: 'clock', adminOnly: true, body: SittingsDesk },
   liveops: { title: 'LiveOps', lede: 'Finals study breaks, quiet breaks and term dates, from the campus calendar.', icon: 'clock', body: LiveOpsDesk },
   plus: { title: 'Afterclass+', lede: 'How many players subscribe, cancel or have a failing payment.', icon: 'plus', adminOnly: true, body: PlusDesk },
   texts: { title: 'Texts', lede: 'What was sent, what it cost and whether it seemed to help.', icon: 'mail', adminOnly: true, body: TextsDesk },

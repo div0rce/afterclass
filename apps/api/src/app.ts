@@ -31,7 +31,7 @@ import { makeAdminRoutes } from './routes/admin.js';
 import { makeReportRoutes } from './routes/reports.js';
 import { makeArchiveRoutes } from './routes/archives.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limit/rate-limiter.js';
-import { makeRateLimit } from './rate-limit/prehandler.js';
+import { isRateLimit, makeRateLimit } from './rate-limit/prehandler.js';
 import { toRole } from './auth/roles.js';
 import type { PlacementDeps } from './services/placement.js';
 import type { SessionStore } from './auth/session-store.js';
@@ -50,6 +50,7 @@ import { makePairingRoutes, runPairingSweep } from './platform/pairing.js';
 import { makeStaffRoutes } from './platform/staff.js';
 import { makeSidecarRoutes } from './platform/sidecar.js';
 import { makeGrowthRoutes } from './platform/growth.js';
+import { makeBarRoutes } from './platform/bar.js';
 import { makeSchoolRoutes } from './platform/schools.js';
 import { makeProfileRoutes } from './platform/profile.js';
 import { makeAchievementRoutes } from './platform/achievements.js';
@@ -58,11 +59,24 @@ import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
+import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
+import { makeDropsRoutes } from './platform/drops.js';
+import { makeRoomRoutes, sweepRooms } from './platform/room.js';
+import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
+import { createMoneyPass, makeMoneyRoutes } from './platform/money.js';
+import { makeFeedRoutes } from './platform/feed.js';
+import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
+import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
+import { makeFeedSponsorRoutes, sweepSponsorShows } from './platform/feed-sponsor.js';
+import { makeQuickRoutes, sweepQuick } from './platform/quick.js';
+import { makeWrappedRoutes } from './platform/wrapped.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
+import { makeSponsorPlanRoutes } from './platform/sponsor-plans.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { makeStoreRoutes } from './platform/store.js';
@@ -74,6 +88,9 @@ import { makeNextRoutes, sweepDecisions } from './platform/next.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
+import { makePushRoutes } from './platform/push/routes.js';
+import { createPush } from './platform/push/service.js';
+import type { PushTransport } from './platform/push/transport.js';
 
 export interface BuildAppOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -117,6 +134,8 @@ export interface BuildAppOptions {
     readonly hashSecret?: string;
     /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
     readonly texts?: Texts;
+    /** Push to an installed app. Left out, push is "not available": nothing is asked, stored or sent. */
+    readonly pushTransport?: PushTransport;
     /** Afterclass+ through Stripe. Left out, subscriptions are "not open": every money route answers 503. */
     readonly payments?: Payments;
     /** The local UCompute sidecar. Left out, names are checked by the rules alone (docs/UCOMPUTE.md). */
@@ -128,6 +147,8 @@ export interface BuildAppOptions {
   readonly placementRateLimit?: { readonly limit: number; readonly windowSec: number };
   /** Verify-endpoint budget per IP (anti-spam on magic-link request / anti-brute-force on confirm). */
   readonly authRateLimit?: { readonly limit: number; readonly windowSec: number };
+  /** Budget of every write that names none of its own (default `DEFAULT_WRITE_BUDGET`). */
+  readonly writeRateLimit?: { readonly limit: number; readonly windowSec: number };
   /** Report-filing budget per member (anti-spam). */
   readonly reportRateLimit?: { readonly limit: number; readonly windowSec: number };
   /**
@@ -145,6 +166,18 @@ export interface BuildAppOptions {
   readonly readinessChecks?: readonly ReadinessCheck[];
 }
 
+
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** The budget of a write that names none of its own: per account, or per address when signed out. */
+export const DEFAULT_WRITE_BUDGET = { limit: 120, windowSec: 60 } as const;
+
+/**
+ * Writes that run with no budget at all. Load-test sign-in: one runner signs in hundreds of accounts
+ * from one address, it is refused on every production host, and its 32+ character secret keeps
+ * everyone else out (routes/auth.ts).
+ */
+export const UNBUDGETED_WRITES: ReadonlySet<string> = new Set(['/api/v1/auth/synthetic']);
 
 /** How long a sign-in lasts unless configured otherwise. Absolute: it is not extended by use. */
 export const DEFAULT_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -192,6 +225,18 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
 
   const metrics = opts.metrics ?? new MetricsRegistry();
 
+  // No write goes without a budget. A route that changes something and names no budget of its own gets
+  // the shared one here, when it is registered, so a new route cannot forget (docs/SECURITY.md §15a).
+  const writeBudget = opts.writeRateLimit ?? DEFAULT_WRITE_BUDGET;
+  const writeRateLimit = makeRateLimit(limiter, { ...writeBudget, bucket: 'write' });
+  app.addHook('onRoute', (route) => {
+    const methods = Array.isArray(route.method) ? route.method : [route.method];
+    if (methods.every((method) => READ_METHODS.has(method))) return;
+    const own = route.preHandler === undefined ? [] : Array.isArray(route.preHandler) ? route.preHandler : [route.preHandler];
+    if (own.some(isRateLimit) || UNBUDGETED_WRITES.has(route.url)) return;
+    route.preHandler = [writeRateLimit, ...own];
+  });
+
   // @fastify/websocket installs a preClose hook. Register it before any child plugins so Fastify
   // does not propagate that same hook into every existing child context and close one WSS repeatedly.
   if (opts.placement) {
@@ -212,6 +257,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await app.register(makeHealthRoutes(opts.readinessChecks ?? []));
 
   let platform: Platform | undefined;
+  let sittings: Sittings | undefined;
   // Quad's game service is built after the platform routes; the platform reads charges through it once it exists.
   let quadGame: Game | undefined;
   if (opts.platform && opts.placement && opts.auth) {
@@ -226,6 +272,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       warn,
       limit: (bucket, limit, windowSec, by) => makeRateLimit(limiter, { bucket, limit, windowSec, ...(by ? { by } : {}) }),
       texts,
+      push: createPush({ repo: opts.platform.repo, now, warn, ...(opts.platform.pushTransport ? { transport: opts.platform.pushTransport } : {}) }),
       mail: opts.platform.mail ?? new NullMailTransport(),
       siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
@@ -239,6 +286,15 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.addHook('onRequest', async (request) => {
       if (request.account) texts.seen(request.account.userId);
     });
+    // Sittings (ADR-0032): read off each finished request, after the answer has gone, held in memory.
+    const held = createSittings({ repo: opts.platform.repo, now, warn });
+    sittings = held;
+    app.addHook('onResponse', async (request, reply) => {
+      if (!request.account) return;
+      const signal = sittingSignalOf(request, reply);
+      if (signal) held.signal(request.account, signal);
+    });
+    app.addHook('onClose', () => held.drain());
   }
 
   if (opts.auth?.service) {
@@ -250,6 +306,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
         rateLimit: authRateLimit,
         // A short secret is no secret: the endpoint stays off rather than guessable.
         ...(opts.auth.syntheticSecret && opts.auth.syntheticSecret.length >= 32 ? { syntheticSecret: opts.auth.syntheticSecret } : {}),
+        // No session anywhere means no push anywhere: a phone left signed out shows nobody's score.
+        ...(platform ? { onSignOutEverywhere: (userId: string) => platform.push.signedOut(userId) } : {}),
         ...(accounts ? { isOnboarded: async (userId: string) => (await accounts.get(userId))?.onboarded ?? false } : {}),
       }),
     );
@@ -260,6 +318,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeInviteRoutes(platform));
     await app.register(makeAmbassadorRoutes(platform));
     await app.register(makeSponsorRoutes(platform));
+    await app.register(makeSponsorPlanRoutes(platform));
     await app.register(makeOnboardingRoutes(platform));
     await app.register(makeAccountRoutes(platform));
     await app.register(makeSocialRoutes(platform));
@@ -269,6 +328,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeMoneyGateRoutes(platform));
     await app.register(makeSidecarRoutes(platform));
     await app.register(makeGrowthRoutes(platform, { cookieSecure }));
+    await app.register(makeBarRoutes(platform));
     await app.register(makeSchoolRoutes(platform));
     await app.register(makeProfileRoutes(platform));
     await app.register(makeAchievementRoutes(platform));
@@ -280,16 +340,42 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const rpsGame = createRps(platform);
     app.decorate('runRps', rpsGame.sweep);
     await app.register(makeRpsRoutes(platform, rpsGame));
+    // The daily game (docs/DAILY.md): behind its game registry entry; the listener settles ended days each minute.
+    const dailyGame = createDaily(platform);
+    app.decorate('runDaily', dailyGame.sweep);
+    await app.register(makeDailyRoutes(platform, dailyGame));
+    // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
+    const campusBracket = createCampusBracket(platform);
+    app.decorate('runBracket', campusBracket.sweep);
+    await app.register(makeCampusBracketRoutes(platform, campusBracket));
+    await app.register(makeDropsRoutes(platform));
+    await app.register(makeRoomRoutes(platform));
+    if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
+    await app.register(makeMoneyRoutes(platform));
+    await app.register(makeFeedRoutes(platform, dailyGame));
+    await app.register(makeFeedMixRoutes(platform));
+    await app.register(makeFeedNoteRoutes(platform));
+    await app.register(makeTimelapseRoutes(platform));
+    await app.register(makeFeedSponsorRoutes(platform));
+    await app.register(makeQuickRoutes(platform));
+    await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
     // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing
     // homepage-card decisions past their 24-hour window (ADR-0021).
     const events = platform;
+    const postMoney = createMoneyPass(events);
     app.decorate('runEvents', async () => {
       await runEvents(events);
       await closeGuildWeeks(events);
       await purgeCoupons(events);
       await sweepDecisions(events);
+      await sweepFeed(events);
+      await sweepSponsorShows(events);
+      await sweepQuick(events);
+      await sweepRooms(events);
+      await sittings?.sweep();
+      await postMoney();
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
@@ -304,6 +390,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeMarketRoutes(platform));
     await app.register(makeTextRoutes(platform));
+    await app.register(makePushRoutes(platform));
     await app.register(makeTextWebhookRoutes(platform));
     await app.register(makePlusRoutes(platform));
     await app.register(makePlusWebhookRoutes(platform));

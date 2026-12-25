@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { proxy } from './proxy';
+import { config, proxy } from './proxy';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -38,5 +38,32 @@ describe('the proxy and growth measurement', () => {
     expect(saved?.httpOnly).toBe(true);
     expect(open('https://afterclass.lol/?utm_source=tiktok', 'ac_src=instagram/social').cookies.get('ac_src')).toBeUndefined();
     expect(open('https://afterclass.lol/').cookies.get('ac_src')).toBeUndefined();
+  });
+
+  it('sends a chalk address to today’s game and keeps its zone as the first-touch tags', () => {
+    const res = open('https://afterclass.lol/livi');
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe('https://afterclass.lol/daily?campus=rutgers&utm_source=chalk&utm_medium=street&utm_campaign=livi');
+    expect(res.cookies.get('ac_src')?.value).toBe('chalk/street/livi');
+    // An earlier tagged link stays the first touch.
+    expect(open('https://afterclass.lol/livi', 'ac_src=instagram/social').cookies.get('ac_src')).toBeUndefined();
+    // On a game host the word is not a chalk address.
+    expect(open('https://quad.afterclass.lol/livi').headers.get('location') ?? '').not.toContain('utm_source=chalk');
+  });
+});
+
+describe('the proxy and static files', () => {
+  const runs = (path: string): boolean => new RegExp(`^${config.matcher[0] ?? ''}$`).test(path);
+
+  it("leaves a shop's logo and image alone, so the file itself is served", () => {
+    expect(runs('/sponsors/sample-shop.svg')).toBe(false);
+    expect(runs('/sponsors/name.png')).toBe(false);
+    expect(runs('/mail/logo.png')).toBe(false);
+  });
+
+  it('still runs on pages', () => {
+    expect(runs('/partners')).toBe(true);
+    expect(runs('/partners/plan/abc')).toBe(true);
+    expect(runs('/feed')).toBe(true);
   });
 });

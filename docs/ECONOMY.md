@@ -58,7 +58,9 @@ override and restart the API. A file that cannot be read falls back to the defau
 | Lifetime invite milestones | `referral.milestone` | 100, 300, 1,000, 2,500 at 1, 3, 10, 25 friends | `referral.milestones` |
 | A game's invite goal, once per season | `referral.game` | 150 | `referral.gameTickets` |
 | A prize in a free event | `event.prize` | set per finishing place on each event by an admin, up to 100,000 a player | — (`EVENTS.md` §6) |
-| A daily task reached, once per task per campus day | `streak.daily` | 15 to 60 by task; three drawn a day from a pool of six | `retention.dailies`, `retention.dailiesPerDay` |
+| A daily task reached, once per task per campus day | `streak.daily` | 5 to 20 by task; three drawn a day from a pool of six, 50 a day at most (140 before the spring retune, so the daily game is the day's main earner) | `retention.dailies`, `retention.dailiesPerDay` |
+| Finishing the daily game, once per campus day | `daily.play` | 30 | `daily.play` (`DAILY.md` §4) |
+| The daily game's score, when the day settles | `daily.score` | up to 20, in proportion to the score out of 500 | `daily.scoreMax` |
 | First play 7 or more campus days after the last one, once per absence, at most every 30 days | `streak.comeback` | 150 | `retention.comeback`, `retention.comebackAfterDays`, `retention.comebackCooldownDays` |
 | A paid month of Afterclass+, once per billing period (bought, not earned: it can never open a random reward, ADR-0013 §2 item 8) | `plus.grant` | 500 | `plus.tickets` (`PAYMENTS.md` §5) |
 | A season tier on the free track, claimed once (earned) | `season.free` | set per tier | `season.free` (`PAYMENTS.md` §11) |
@@ -132,6 +134,7 @@ what it refers to (`refType`, `refId`) and a short memo shown in the player's hi
 | Staff adjustment | `adjust:<staff member>:<Idempotency-Key header>` | A double-clicked grant lands once. |
 | Founding a guild | `guild:create:<guild>` | One charge per guild. |
 | Daily task | `daily:<campus day>:<goal>` | One payment per task per campus day, however often the plays that reach it are reported or race. |
+| Daily game | `dailygame:play:<campus day>`, `dailygame:score:<campus day>` | One payment for playing and one for the score per player per campus day, however often the finish or the settle is repeated. |
 | Comeback bonus | `comeback:<last day played before the absence>` | One bonus per absence. The streak row also records the day it was paid, which enforces the 30-day spacing. |
 | Streak freeze | `freeze:<Idempotency-Key header>` | A retried purchase charges once and answers with the first balance. |
 | Afterclass+ month | `plus:grant:<Stripe subscription id>:<period start, ISO>` | One grant per paid billing period, however many Stripe events mention it or retry. |

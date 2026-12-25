@@ -37,6 +37,13 @@ The games and the player-facing systems around them.
 - [ECONOMY.md](ECONOMY.md): The Ticket Economy
 - [EVENTS.md](EVENTS.md): Events
 - [RPS.md](RPS.md): RPS (brackets, spectating, free predictions)
+- [DROPS.md](DROPS.md): Drops (a code on a sticker, a signed NFC tap or a rotating code; one claim per account, a dated item; seasons, the rare colour and The Hunt)
+- [WRAPPED.md](WRAPPED.md): Semester Wrapped (a term as cards: one number, one picture, each its own share image)
+- [FEED.md](FEED.md): Feed (what the campus did since you last looked)
+- [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
+- [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
+- [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
+- [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
 - [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue
@@ -53,6 +60,7 @@ Architecture, contracts and engineering process.
 - [PLATFORM.md](PLATFORM.md): the platform interface for games
 - [BACKEND.md](BACKEND.md): Backend Architecture (`apps/api`)
 - [FRONTEND.md](FRONTEND.md): Frontend Architecture (`apps/web`)
+- [IOS.md](IOS.md): The iPhone app (`apps/ios`)
 - [API.md](API.md): REST API Contract
 - [WEBSOCKETS.md](WEBSOCKETS.md): WebSocket Protocol & Realtime Contract
 - [DATABASE.md](DATABASE.md): Database & Persistence Architecture
@@ -61,6 +69,7 @@ Architecture, contracts and engineering process.
 - [MULTI_TENANCY.md](MULTI_TENANCY.md): Multi-Tenancy: Model, Routing & Isolation
 - [AUTHENTICATION.md](AUTHENTICATION.md): Authentication, Membership, Sessions & Roles
 - [ANALYTICS.md](ANALYTICS.md): Analytics
+- [HIT_BAR.md](HIT_BAR.md): The Hit Bar
 - [UCOMPUTE.md](UCOMPUTE.md): UCompute sidecar
 - [SENTINEL.md](SENTINEL.md): Sentinel: staff triage on versioned policies
 - [TECH_BASELINE.md](TECH_BASELINE.md): Technology Baseline
@@ -123,4 +132,9 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0026-first-shadow.md](adr/0026-first-shadow.md): ADR-0026: FIRST in Shadow on Quad Activity, Offline, with No Sidecar Link Yet
 - [0027-rps-prediction-points.md](adr/0027-rps-prediction-points.md): ADR-0027: RPS Prediction Points Have No Value
 - [0028-where-the-ranking-runs.md](adr/0028-where-the-ranking-runs.md): ADR-0028: Where the Ranking Runs: in the API Process, not the UCompute Sidecar or a Batch Job
-- [0029-sentinel-staff-triage.md](adr/0029-sentinel-staff-triage.md): ADR-0029: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone
+- [0029-the-daily-game.md](adr/0029-the-daily-game.md): ADR-0029: The Daily Game Counts as One Play, Keeps Its Own Scores, and Lets Guests Try It
+- [0030-the-public-feed.md](adr/0030-the-public-feed.md): ADR-0030: The Campus Feed Is Public, and `NG-SOCIAL-GRAPH` Is Removed
+- [0031-the-weekly-schedule.md](adr/0031-the-weekly-schedule.md): ADR-0031: A Weekly Runs Monday to Friday, and a Game Can Come Back
+- [0032-sittings.md](adr/0032-sittings.md): ADR-0032: Sittings: What a Signed-in Visit Reached, Did and Ended On
+- [0033-the-money-ledger.md](adr/0033-the-money-ledger.md): ADR-0033: The Money Ledger: One Event per Payment, Tied to the Offer It Followed
+- [0034-sentinel-staff-triage.md](adr/0034-sentinel-staff-triage.md): ADR-0034: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone

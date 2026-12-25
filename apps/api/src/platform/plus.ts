@@ -8,7 +8,12 @@ import { platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
 import { StripeError, subscriptionIdOf, verifySignature, type StripeClient, type StripePrice, type StripeSubscription } from './stripe.js';
 import { body, fail, noStore, requireAccount, requireStaff } from './http.js';
+import type { PlusReminder } from '@quad/db';
 import { handleStoreEvent, isStoreEvent, runStoreSweep } from './store.js';
+import { handleSponsorInvoiceEvent, isSponsorInvoiceEvent } from './sponsors.js';
+import { handlePlanEvent } from './sponsor-plans.js';
+import type { MailMessage } from '../auth/mail.js';
+import { renderEmail } from '../auth/email-layout.js';
 import { moneyOpen } from './money-gates.js';
 
 const NOT_OPEN = 'Afterclass+ is not open yet. Nothing was charged.';
@@ -80,6 +85,10 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
           billing: !!billing,
           // Their own renewal price, which a new price for new subscribers does not change.
           ...(latest?.amountCents != null && latest.currency ? { price: { amountCents: latest.amountCents, currency: latest.currency } } : {}),
+          // The grace after a failed renewal (docs/PAYMENTS.md §6a): the date it ends is theirs to see.
+          ...(latest?.status === 'past_due' && latest.pastDueSince
+            ? { paymentFailed: { since: latest.pastDueSince.toISOString(), graceEnds: contracts.plusGraceEnds(latest.pastDueSince).toISOString() } }
+            : {}),
           canManage: !!latest && !!payments,
           ...(attested ? { adultAttestedAt: attested.toISOString() } : {}),
         },
@@ -186,6 +195,16 @@ export function makePlusWebhookRoutes(platform: Platform): FastifyPluginAsync {
       const object = isRecord(event) && isRecord(event['data']) && isRecord(event['data']['object']) ? event['data']['object'] : null;
       if (!id || !type || !object) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Not an event.');
       if (!HANDLED(type)) return reply.send({ received: true });
+      // A shop's invoice (docs/SPONSORS.md §12): paid here is the only thing that lets its placements serve.
+      if (isSponsorInvoiceEvent(type, object)) {
+        try {
+          await handleSponsorInvoiceEvent(platform, { id, type, object }, now);
+        } catch (err) {
+          if (err instanceof StripeError) return fail(reply, request, 503, 'INTERNAL', 'Stripe did not answer; retry.');
+          throw err;
+        }
+        return reply.send({ received: true });
+      }
       // The store's one-time purchases, refunds and disputes (docs/PAYMENTS.md §11): same lock-and-record rules.
       if (isStoreEvent(type, object)) {
         try {
@@ -195,6 +214,13 @@ export function makePlusWebhookRoutes(platform: Platform): FastifyPluginAsync {
           throw err;
         }
         return reply.send({ received: true });
+      }
+      // A shop's plan (docs/SPONSORS.md §14): its subscription is not a player's, and is stored apart.
+      try {
+        if (await handlePlanEvent(platform, { id, type, object }, now)) return reply.send({ received: true });
+      } catch (err) {
+        if (err instanceof StripeError) return fail(reply, request, 503, 'INTERNAL', 'Stripe did not answer; retry.');
+        throw err;
       }
       const subId = subscriptionIdOf({ type, object });
       if (!subId) {
@@ -242,8 +268,62 @@ export async function runPlusSweep(platform: Platform): Promise<void> {
       platform.warn(`plus: could not cancel a banned player's subscription; will retry`, err);
     }
   }
+  await runPlusReminders(platform);
   // Store purchases whose checkout hold ended (docs/PAYMENTS.md §11).
   await runStoreSweep(platform);
+}
+
+const DAY_MS = 24 * 3600_000;
+
+/**
+ * One failed-payment email (docs/PAYMENTS.md §6a). A billing notice about the reader's own
+ * subscription, so it carries no unsubscribe: it stops when the card is fixed or the subscription is
+ * cancelled, and both are one tap from its button. Every number in it is counted from the failure.
+ */
+export function reminderEmail(siteUrl: string, reminder: Pick<PlusReminder, 'email' | 'failedAt' | 'step'>, now: Date): MailMessage {
+  const daysLeft = Math.max(1, Math.ceil((contracts.plusGraceEnds(reminder.failedAt).getTime() - now.getTime()) / DAY_MS));
+  const left = daysLeft === 1 ? '1 more day' : `${daysLeft} more days`;
+  const last = reminder.step >= contracts.PLUS_REMINDER_MS.length - 1;
+  const subject = last ? 'Your Afterclass+ stops soon: your card still needs updating' : reminder.step === 0 ? 'Your Afterclass+ payment did not go through' : 'Your Afterclass+ payment still has not gone through';
+  const lead = [
+    reminder.step === 0
+      ? 'Your card was declined when Afterclass+ renewed. This usually means the card expired or the bank replaced it.'
+      : 'We still could not charge your card for Afterclass+.',
+    `You keep Afterclass+ for ${left} while Stripe tries the card again. After that it stops until a payment goes through.`,
+    'Update your card on the Afterclass+ page. It takes a minute, and you can cancel from the same place.',
+  ];
+  return {
+    to: reminder.email,
+    subject,
+    ...renderEmail({
+      siteUrl,
+      subject,
+      preheader: `You keep Afterclass+ for ${left}. Update your card to stay subscribed.`,
+      heading: last ? 'Last reminder about your card' : 'Your payment did not go through',
+      lead,
+      button: { label: 'Update your card', href: new URL('/plus', siteUrl).toString() },
+      after: ['Nothing extra is charged for a retry. If you meant to stop, cancel on the same page and no more emails come.'],
+      reason: 'You got this because you subscribe to Afterclass+ and its renewal payment failed.',
+    }),
+  };
+}
+
+/**
+ * The failed-payment emails: one when a renewal fails, one on day 3, one the day before the grace
+ * ends. Each is claimed in the database before it is sent, so two servers or a repeated pass send it
+ * once, and a send that fails is logged and not retried (the next step still goes out on its day).
+ */
+export async function runPlusReminders(platform: Platform): Promise<void> {
+  const { repo } = platform;
+  const now = platform.now();
+  for (const reminder of await repo.plus.remindersDue(now)) {
+    if (!(await repo.plus.claimReminder(reminder))) continue;
+    try {
+      await platform.mail.send(reminderEmail(platform.siteUrl, reminder, now));
+    } catch (err) {
+      platform.warn('plus: a failed-payment email could not be sent', new Error(err instanceof Error ? err.message.replace(/\S+@\S+/g, '[address]') : 'mail error'));
+    }
+  }
 }
 
 /**

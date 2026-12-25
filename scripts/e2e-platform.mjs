@@ -1,13 +1,21 @@
 // Afterclass — the platform site in a real browser (docs/PLATFORM.md, docs/TESTING.md). Two signed-in
 // people, a player on a phone and a staff admin, against a running API and web app:
 //
-//   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
+//   sign-in by emailed link on the platform root (and by the code in the same mail, typed where it was
+//   asked for), and arriving signed in on the Quad host
 //   first run (the phone step only where the server can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
+//   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
+//   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
-//   and that a shared link to the homepage, an invite, a school or Quad unfurls into a PNG card
+//   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
+//   the daily game is on for the run), counted as a game begun from a share
+//   the web app manifest, its icons and the service worker; push offered after a first result, on in one
+//   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
+//   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
+//   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
 // scripts/e2e-quad-gameplay.mjs, reachable on the platform root and the Quad subdomain of it
@@ -133,9 +141,22 @@ try {
   await shots(page, 'signin');
   await page.getByLabel('University email').fill(email);
   const from = logLength();
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+  await page.getByRole('button', { name: 'Email me a code' }).click();
   await page.getByRole('heading', { name: 'Check your email' }).waitFor();
   check('asking for a link says where it went', (await text(page.locator('.ac-card'))).includes(email));
+  // The mail also carries a code, typed in the browser that asked. A wrong one says so and signs nobody in.
+  const mailed = await fromLog(from, /\) code (\d{6})/g);
+  await page.getByLabel('Six-digit code from the email').fill(mailed === '000000' ? '000001' : '000000');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  check('a wrong code says so', (await until(() => text(page.locator('.ac-card')), (t) => t.includes("didn't work"))).includes("That code didn't work."));
+  await shots(page, 'signin-code');
+  {
+    // A second browser that learned the code cannot use it: it never asked.
+    const thief = await browser.newContext({ viewport: SIZES.phone });
+    const stolen = await thief.request.post(`${WEB}/api/v1/auth/verify/code`, { data: { code: mailed } });
+    check('the code is no use to a browser that did not ask', stolen.status() === 409, String(stolen.status()));
+    await thief.close();
+  }
   const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
   await go(page, `${WEB}/signin/confirm?token=${encodeURIComponent(token)}`);
   await page.waitForURL(/\/start/);
@@ -145,7 +166,7 @@ try {
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  const steps = 3 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
+  const steps = 4 + (offer.starters?.length > 0 ? 1 : 0) + (phoneStep ? 1 : 0);
   await page.locator('.st-progress').waitFor();
   check(`first run has ${steps} steps (texts ${prefs.available ? 'available' : 'not configured'})`, (await text(page.locator('.st-progress span'))) === `Step 1 of ${steps}`, await text(page.locator('.st-progress span')));
   await page.locator('#st-handle').fill(me);
@@ -166,6 +187,15 @@ try {
       await page.getByRole('button', { name: 'Verify number' }).click();
       check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
+    } else if (heading === 'Pick your class') {
+      await shots(page, 'start-class');
+      await page.locator('.st-class-go').click();
+      check('the class step asks for both answers before it moves on', (await until(() => text(page.locator('.st-step .ac-notice')), (t) => t !== '')).includes('Pick the year'));
+      await page.locator('.st-year').first().click();
+      await page.locator('.st-age-key').first().click();
+      await page.locator('.st-class-go').click();
+      const details = await until(async () => (await json(playerContext, '/api/v1/account')).details, (d) => d?.graduationYear !== null);
+      check('the class year and the age answer are saved', offer.years.includes(details.graduationYear) && details.age === 'adult', JSON.stringify(details));
     } else if (heading === 'Pick a look') {
       await shots(page, 'start-look');
       await page.locator('.st-step').getByRole('button', { name: 'Skip' }).click();
@@ -182,26 +212,27 @@ try {
   const account = await json(playerContext, '/api/v1/account');
   check('finishing first run marks the account set up', account.onboarded === true, JSON.stringify(account).slice(0, 120));
 
-  // ---- Every room in reach: the You tab opens one page with all of them, no menus -------------------------
+  // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
   await go(page, `${WEB}/shop`);
-  await page.locator('.ac-tabs a[href="/you"]').click();
+  check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
+  await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
   const hub = await page.locator('main a').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
   const rooms = ['/locker', '/achievements', '/invite', '/workshop', '/guilds', '/events', '/schools', '/settings', `/u/${me}`];
-  check('the You tab opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
+  check('the You button opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
   check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
-  check('the You tab is lit on the hub', (await page.locator('.ac-tabs a[href="/you"]').getAttribute('aria-current')) === 'page');
+  check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
-  // ---- One bar everywhere: leaving Games keeps the same bar, so it never flashes --------------------------
+  // ---- One bar everywhere: leaving the arcade keeps the same bar, so it never flashes ----------------------
   await go(page, `${WEB}/`);
   await page.evaluate(() => {
     document.querySelector('.ac-tabs').dataset.kept = 'yes';
   });
-  await page.locator('.ac-tabs a[href="/shop"]').click();
-  await page.waitForURL((url) => url.pathname === '/shop');
-  check('Games to Shop keeps the same bar (no flash)', (await page.locator('.ac-tabs').getAttribute('data-kept')) === 'yes');
+  await page.locator('.ac-tabs a[href="/feed"]').click();
+  await page.waitForURL((url) => url.pathname === '/feed');
+  check('Arcade to Feed keeps the same bar (no flash)', (await page.locator('.ac-tabs').getAttribute('data-kept')) === 'yes');
 
   // ---- One account across games: the Quad host already knows them --------------------------------------
   await go(page, `${GAME}/canvas`);
@@ -268,12 +299,12 @@ try {
 
   // ---- Guilds: start one, invite a friend, its Progress -------------------------------------------------
   await go(page, `${WEB}/guilds`);
-  await page.getByRole('button', { name: 'Start a guild' }).first().click();
+  await page.getByRole('button', { name: 'Start a crew' }).first().click();
   const sheet = page.locator('dialog[open]');
   await sheet.getByLabel('Name').fill(`Night ${run}`);
   await sheet.getByLabel('Tag').fill(run.slice(-5).toUpperCase());
   await shots(page, 'guild-new');
-  await sheet.getByRole('button', { name: 'Start the guild' }).click();
+  await sheet.getByRole('button', { name: 'Start the crew' }).click();
   await page.waitForURL(/\/guilds\/[^/]+$/);
   const guildUrl = page.url();
   check('a guild starts and opens its page', true, guildUrl);
@@ -287,7 +318,7 @@ try {
   check('Progress shows the weekly challenge and the streak', progressText.includes('challenge') && /Streak/.test(progressText));
   await shots(page, 'guild');
   await page.locator('.ac-crest-actions .ac-more').click();
-  await page.getByRole('button', { name: 'Edit guild' }).click();
+  await page.getByRole('button', { name: 'Edit crew' }).click();
   await page.getByRole('button', { name: 'Design the emblem' }).click();
   const locked = await page.locator('dialog[open] .ac-pick--locked .ac-pick-lock').allInnerTexts();
   check('locked emblem colors show the level that unlocks them', locked.length > 0 && locked.every((l) => /^L\d+$/.test(l.trim())), locked.join(' '));
@@ -298,6 +329,194 @@ try {
   await staff.getByRole('button', { name: 'Accept invitation' }).click();
   const members = async () => { const d = await json(staffContext, `/api/v1/guilds/${guildUrl.split('/').pop()}`); return (d.guild ?? d).members; };
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
+
+  // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
+  // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
+  // lights on the tap, a bus crosses pointed the way the Room tab sits, and it is gone inside a second.
+  await page.locator('.ac-tabs a[href="/arcade"]').click();
+  await page.waitForURL((url) => url.pathname === '/arcade');
+  check('the tab a player is on is the lit one', (await page.locator('.ac-tabs a[data-lit]').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/arcade');
+  const rideAt = Date.now();
+  await page.locator('.ac-tabs a[href="/room"]').click();
+  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.textContent ?? null }));
+  check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
+  check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'right' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
+  await page.waitForURL((url) => url.pathname === '/room');
+  await page.locator('.rm-view').waitFor();
+  await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+  const rode = Date.now() - rideAt;
+  check('the ride is over and the room is on screen inside a second and a half', (await page.locator('.mo-ride').count()) === 0 && rode < 1500, `${rode}ms`);
+  // Leaving goes back to the screen the room was opened from, by the same bus the other way.
+  await page.locator('a[aria-label="Leave the room"]').first().click();
+  const wayOut = await page.evaluate(() => document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null);
+  await page.waitForURL((url) => url.pathname !== '/room');
+  check('leaving the room goes back to the screen it was opened from', new URL(page.url()).pathname === '/arcade', page.url());
+  check('the way out is the bus the other way', wayOut === 'left', String(wayOut));
+  await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+  // A second visit draws what the first one showed: the room never opens on its empty floor again.
+  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.waitForURL((url) => url.pathname === '/room');
+  const second = await page.evaluate(() => ({ waiting: document.querySelectorAll('.rm-shut[data-state="loading"]').length, drawn: document.querySelectorAll('.rm-view').length }));
+  check('a second visit to the room draws at once, with no empty floor', second.waiting === 0 && second.drawn === 1, JSON.stringify(second));
+  // A room slow to answer stays behind the night: the bus never leaves an empty floor on screen.
+  {
+    const slow = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    const rider = await slow.newPage();
+    await go(rider, `${WEB}/arcade`);
+    await rider.route('**/api/v1/room', async (route) => {
+      await sleep(1500);
+      await route.continue();
+    });
+    await rider.locator('.ac-tabs a[href="/room"]').click();
+    await rider.waitForURL((url) => url.pathname === '/room');
+    await sleep(900);
+    const held = await rider.evaluate(() => ({ phase: document.querySelector('.mo-ride')?.getAttribute('data-phase') ?? null, drawn: document.querySelectorAll('.rm-view').length }));
+    check('the bus waits for a room that is slow to answer', held.phase === 'in' && held.drawn === 0, JSON.stringify(held));
+    await rider.locator('.mo-ride').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+    check('and leaves once the room is there', (await rider.locator('.mo-ride').count()) === 0 && (await rider.locator('.rm-view').count()) === 1);
+    await slow.close();
+  }
+  // Asked for less motion, a player gets no ride and still gets there.
+  {
+    const still = await browser.newContext({ viewport: SIZES.phone, reducedMotion: 'reduce', storageState: await playerContext.storageState() });
+    const calm = await still.newPage();
+    await go(calm, `${WEB}/arcade`);
+    await calm.locator('.ac-tabs a[href="/room"]').click();
+    const rides = await calm.evaluate(() => document.querySelectorAll('.mo-ride').length);
+    await calm.waitForURL((url) => url.pathname === '/room');
+    check('with reduced motion there is no ride', rides === 0 && (await calm.locator('.mo-ride').count()) === 0);
+    await still.close();
+  }
+  await page.locator('.rm-view').waitFor();
+  const room = () => json(playerContext, '/api/v1/room');
+  const standing = async () => (await room()).standing?.length ?? 0;
+  const dock = (target, name) => target.locator('.rm-dock-key', { hasText: name });
+  const BED = 'Twin XL'; // the starter bed stands against the short wall, where a loft goes
+  check('a new room has its starter set standing and one piece to place', (await page.locator('.rm-piece').count()) === 4 && Number(await text(page.locator('.rm-count'))) >= 1);
+  const covers = await page.locator('.rm-game').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const under = document.elementFromPoint(window.innerWidth / 2, window.innerHeight - 4);
+    return { fills: box.left <= 0 && box.top <= 0 && box.right >= window.innerWidth && box.bottom >= window.innerHeight, own: el.contains(under) };
+  });
+  check('the room is the whole screen, over the bar and the tabs', covers.fills && covers.own, JSON.stringify(covers));
+  await shots(page, 'room');
+  // From the tray: the piece is carried, the tiles it fits on light up, a tap sets it down.
+  await dock(page, 'Pieces').click();
+  await page.locator('.rm-tray .rm-slot').first().click();
+  await page.locator('.rm-tile--lit').first().waitFor();
+  await shots(page, 'room-carrying');
+  await page.getByRole('button', { name: 'Put it here: floor, column 4, row 3' }).click();
+  check('a piece from the tray is set down where it was tapped', (await until(standing, (n) => n === 5)) === 5);
+  const set = (await room()).standing.find((s) => s.surface === 'floor' && s.x === 3 && s.y === 2);
+  check('on the tile that was tapped', Boolean(set), JSON.stringify((await room()).standing));
+  // A tap on a piece says where it came from, and puts it away.
+  await page.locator('.rm-card').waitFor();
+  check('a piece says the day it was got and how', /\d{4} · Came with the room/.test(await text(page.locator('.rm-card'))), await text(page.locator('.rm-card')));
+  await page.getByRole('button', { name: 'Put away' }).click();
+  check('a piece is put away without being lost', (await until(standing, (n) => n === 4)) === 4);
+  // From a tile: tap where it should go, then pick it.
+  await page.getByRole('button', { name: 'Empty tile, column 7, row 4' }).click();
+  await page.locator('.rm-tile[data-aimed]').waitFor();
+  await page.locator('.rm-tray .rm-slot').first().click();
+  check('a tile tapped first takes the piece picked for it', (await until(async () => (await room()).standing?.some((s) => s.surface === 'floor' && s.x === 6 && s.y === 3), Boolean)) === true);
+
+  await go(staff, `${WEB}/friends`);
+  await staff.locator(`a[href="/room/${me}"]`).click(); // the door on the friends list
+  await staff.waitForURL((url) => url.pathname === `/room/${me}`);
+  await staff.locator('.rm-view').waitFor();
+  check('a profile has a door to the room too', (await (async () => { const look = await staffContext.newPage(); await go(look, `${WEB}/u/${me}`); const n = await look.locator(`a[href="/room/${me}"]`).count(); await look.close(); return n; })()) === 1);
+  check('a friend is let in and sees the same room', (await staff.locator('.rm-piece').count()) === 5);
+  check('a visitor gets no keys to change it', (await staff.locator('.rm-dock-key').count()) === 0 && (await staff.locator('.rm-tile').count()) === 0);
+  // The room is drawn where it is: on its floor of the visitor's own building, with the floors over it
+  // see-through and out of the way of a tap.
+  check('a friend\'s room is on its floor of the visitor\'s building', (await staff.locator('.rm-view').getAttribute('data-floor')) === '1' && (await staff.locator('.rm-glass .rm-ghost').count()) === 1, String(await staff.locator('.rm-view').getAttribute('data-floor')));
+  check('what is drawn over a visit takes no tap', (await staff.locator('.rm-glass :is(a, button)').count()) === 0 && (await staff.locator('.rm-glass').evaluate((el) => el.inert === true && getComputedStyle(el).pointerEvents === 'none')));
+  const bedSeen = staff.getByRole('button', { name: BED, exact: true });
+  await bedSeen.click(); // a real tap, through the floors above
+  check('and the room under it is used as if nothing were over it', (await bedSeen.getAttribute('aria-pressed')) === 'true' && (await text(staff.locator('.rm-line'))).includes(BED), await text(staff.locator('.rm-line')));
+  await bedSeen.click();
+  await staff.getByRole('button', { name: 'Stamp: star' }).click();
+  check('the friend leaves one stamp', (await until(async () => (await room()).stamps?.length ?? 0, (n) => n === 1)) === 1);
+  await staff.locator('.rm-sticker').waitFor();
+  check('and is not asked for another', (await staff.getByRole('button', { name: 'Stamp: heart' }).count()) === 0);
+  await shots(staff, 'room-visit');
+  await go(staff, `${WEB}/room`); // the friend moves in, so they have a door of their own
+  await staff.locator('.rm-view').waitFor();
+
+  await go(page, `${WEB}/room`);
+  await page.locator('.rm-view').waitFor();
+  check('the stamp is on the owner\'s wall', (await page.locator('.rm-sticker').count()) === 1);
+  const home = page.locator(`a.rm-out-home[href="/room/${boss}"]:not([aria-hidden])`);
+  check('a friend with an open door has a floor of the building, and it leads to their room', (await home.count()) === 1 && (await home.getAttribute('data-floor')) === '1' && (await home.locator('.rm-out-pane--friend').count()) >= 1, String(await home.count()));
+  await home.click(); // on screen under the room at the size of a phone
+  await page.waitForURL((url) => url.pathname === `/room/${boss}`);
+  await page.locator('.rm-view[data-floor="1"]').waitFor();
+  check('the friend\'s room opens on that floor, with the visitor\'s own room still over it', (await page.locator('.rm-ghost .rm-still').count()) === (await room()).standing.length, String(await page.locator('.rm-ghost .rm-still').count()));
+  await shots(page, 'room-visit-floor');
+  await go(page, `${WEB}/room`);
+  await page.locator('.rm-view').waitFor();
+  check('and at home again the friend is on the same floor', (await home.getAttribute('data-floor')) === '1');
+  await dock(page, 'Door').click();
+  check('the owner sees who stopped by', (await text(page.locator('.rm-visitors'))).includes(`@${boss}`));
+  await page.getByRole('button', { name: 'Put mine up' }).click();
+  check('the room can be put up for room of the week', (await until(async () => (await room()).own?.showcase, (on) => on === true)) === true);
+  await shots(page, 'room-door');
+  await page.getByRole('button', { name: 'Mine is up for it' }).click();
+  check('and taken down again', (await until(async () => (await room()).own?.showcase, (on) => on === false)) === false);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await dock(page, 'Grow').click();
+  await page.getByRole('button', { name: /^Add a loft/ }).click();
+  const grown = await until(room, (r) => r.layout?.loft === true);
+  check('a loft is added at once, on a loan with nothing paid', grown.layout?.loft === true && grown.own?.loan?.paid === 0 && grown.own?.loan?.amount > 0, JSON.stringify(grown.own?.loan));
+  await page.locator('.rm-loan').waitFor();
+  await page.locator('.rm-deck').waitFor();
+  await shots(page, 'room-loft');
+  await page.getByRole('button', { name: 'Close' }).click();
+  // The bed stands where the deck now is. The eye key turns the loft see-through, and the bed takes a tap.
+  const under = page.getByRole('button', { name: 'See under the loft' });
+  check('a loft is solid until it is looked under', (await under.getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-loft[data-see]').count()) === 0);
+  await under.click();
+  check('the eye key turns the loft see-through', (await under.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-loft[data-see]').count()) === 1);
+  const bed = page.getByRole('button', { name: BED, exact: true });
+  await bed.click(); // a real tap, through the deck
+  check('and what is under it can be picked', (await bed.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-card').count()) === 1);
+  await shots(page, 'room-under-loft');
+  await bed.click();
+  await under.click();
+  check('and solid again on a second tap', (await under.getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-loft[data-see]').count()) === 0);
+  await dock(page, 'Door').click();
+  await page.getByRole('button', { name: 'Nobody' }).click();
+  check('the room can be shut to everyone', (await until(async () => (await room()).own?.entry, (e) => e === 'nobody')) === 'nobody');
+  {
+    // ---- A whole sign-in with the typed code, as the iPhone app does it ---------------------------------
+    const typed = await browser.newContext({ viewport: SIZES.phone });
+    const typedPage = await typed.newPage();
+    typedPage.setDefaultTimeout(10000);
+    await go(typedPage, `${WEB}/signin`);
+    await typedPage.getByLabel('University email').fill(`cd${run}@rutgers.edu`);
+    const asked = logLength();
+    await typedPage.getByRole('button', { name: 'Email me a code' }).click();
+    await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
+    const digits = await fromLog(asked, /\) code (\d{6})/g);
+    // A reload (the app coming back from Mail) keeps the code field, without the address.
+    await typedPage.reload();
+    await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
+    check('a reload keeps the code field and forgets the address', !(await text(typedPage.locator('.ac-card'))).includes(`cd${run}@rutgers.edu`));
+    await typedPage.getByLabel('Six-digit code from the email').fill(`${digits.slice(0, 3)} ${digits.slice(3)}`);
+    await typedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await typedPage.waitForURL(/\/start/);
+    check('the typed code signs a new account in', new URL(typedPage.url()).pathname === '/start', typedPage.url());
+    await typed.close();
+  }
+
+  const other = await browser.newContext({ viewport: SIZES.phone });
+  await signInQuietly(other, `rm${run}`);
+  const door = await other.newPage();
+  await go(door, `${WEB}/room/${me}`);
+  await door.locator('.rm-door').waitFor();
+  check('a shut room shows a door and nothing of the room', (await door.locator('.rm-view').count()) === 0);
+  await shots(door, 'room-shut');
+  await other.close();
 
   // ---- Scores and achievements --------------------------------------------------------------------------
   await go(page, `${WEB}/scores`);
@@ -367,7 +586,7 @@ try {
   // ---- The staff desk and its rooms ------------------------------------------------------------------------
   await go(staff, `${WEB}/admin`);
   const doors = await staff.locator('.ad-door').allInnerTexts();
-  check('the desk has its rooms, Guilds and the Quad rules door among them', doors.some((d) => d.includes('Guilds')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
+  check('the desk has its rooms, Crews and the Quad rules door among them', doors.some((d) => d.includes('Crews')) && doors.some((d) => d.includes('Quad rules')), doors.length + ' doors');
   await shots(staff, 'desk');
   for (const room of ['reports', 'guilds', 'events', 'tickets', 'scores', 'schools', 'texts', 'activity']) {
     await go(staff, `${WEB}/admin/${room}`);
@@ -409,8 +628,260 @@ try {
   await go(page, schoolUrl);
   check('and the page shows what the server counted', (await until(tally, (t) => t === String(counted + 1))) === String(counted + 1));
 
+  // ---- The daily game: a visitor plays a whole game before signing in -----------------------------------
+  const dailyOpen = (await playerContext.request.get(`${WEB}/api/v1/daily?campus=rutgers`)).status() !== 404;
+  if (!dailyOpen) {
+    check('the daily game is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"daily":{"enabled":true}} on the API and the web app');
+  } else {
+    // A day's worth of approved prompts (four facts and an opinion), each with one listed answer, so
+    // today has a game whatever ran before.
+    for (let i = 1; i <= 5; i += 1) {
+      await sql("INSERT INTO daily_prompts(id, tenant_id, kind, text, status, approved_at) VALUES ($1, $2, $3, $4, 'approved', now() - make_interval(mins => $5))", [`e2e${run}p${i}`, TENANT, i === 5 ? 'opinion' : 'fact', `Browser check prompt ${i}: say "alpha".`, 10 - i]);
+      await sql('INSERT INTO daily_answers(id, prompt_id, label, aliases) VALUES ($1, $2, $3, $4)', [`e2e${run}a${i}`, `e2e${run}p${i}`, 'Alpha', ['alpha']]);
+    }
+    const guestContext = await browser.newContext({ viewport: SIZES.phone });
+    const guest = await guestContext.newPage();
+    guest.on('pageerror', (err) => errors.push(String(err)));
+    guest.setDefaultTimeout(10000);
+    // The visitor arrives by the link a shared result carries.
+    const fromShare = async () => Number((await sql("SELECT coalesce(sum(n), 0)::int AS n FROM daily_counters WHERE metric = 'daily_source' AND key = 'daily/share' AND tenant_id = $1", [TENANT]))[0].n);
+    const sharedBefore = await fromShare();
+    await go(guest, `${WEB}/daily?campus=rutgers&utm_source=daily&utm_medium=share`);
+    await guest.getByRole('button', { name: 'Start' }).waitFor();
+    check('the campaign tags are taken off the address once the arrival is counted', (await until(() => guest.url(), (u) => !u.includes('utm_'))).endsWith('/daily?campus=rutgers'), guest.url());
+    check('the daily game opens on its artwork, with one main heading', (await guest.locator('.daily-scene').count()) === 1 && (await guest.locator('h1').count()) === 1);
+    await shots(guest, 'daily-start');
+    await guest.getByRole('button', { name: 'Start' }).click();
+    await guest.getByLabel('Prompt 1 of 5').waitFor();
+    check('a game begun from a shared result is counted as one, once', (await until(fromShare, (n) => n === sharedBefore + 1)) === sharedBefore + 1);
+    for (let i = 1; i <= 5; i += 1) {
+      await guest.getByLabel(`Prompt ${i} of 5`).waitFor();
+      if (i === 1) await shots(guest, 'daily-prompt');
+      await guest.getByLabel('Your answer').fill(i === 5 ? 'something nobody listed' : 'alpha');
+      await guest.keyboard.press('Enter');
+    }
+    await guest.locator('.daily-total').waitFor();
+    const state = await json(guestContext, `/api/v1/daily?campus=rutgers&guest=${await guest.evaluate(() => window.localStorage.getItem('daily:guest:rutgers'))}`);
+    check('a guest finishes a game and sees the score the server holds', state.status === 'done' && (await text(guest.locator('.daily-total strong'))) === String(state.result.score), `${state.status} ${state.result?.score}`);
+    check('the result has a tile per prompt, and the unlisted answer scores nothing', (await guest.locator('.daily-tiles li').count()) === 5 && (await text(guest.locator('.daily-tiles li').nth(4))) === '0');
+    await shots(guest, 'daily-done');
+    await guest.reload();
+    await guest.locator('.daily-total').waitFor();
+    check('the result is still there after a reload', (await text(guest.locator('.daily-total strong'))) === String(state.result.score));
+    await unfurls(guestContext, `${WEB}/daily?campus=rutgers`);
+    await guestContext.close();
+  }
+
+  // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
+  const manifestRes = await playerContext.request.get(`${WEB}/manifest.webmanifest`);
+  const manifest = manifestRes.status() === 200 ? await manifestRes.json() : {};
+  check('the site has a web app manifest that opens full screen from the Home Screen', manifest.display === 'standalone' && manifest.scope === '/' && manifest.start_url?.startsWith('/'), `${manifestRes.status()} ${manifest.display}`);
+  const icons = await Promise.all((manifest.icons ?? []).map(async (icon) => ({ icon, res: await playerContext.request.get(`${WEB}${icon.src}`) })));
+  check('every manifest icon answers a PNG, one of them maskable', icons.length >= 3 && icons.every(({ res }) => res.status() === 200 && res.headers()['content-type'] === 'image/png') && icons.some(({ icon }) => icon.purpose === 'maskable'), icons.map(({ icon, res }) => `${icon.src} ${res.status()}`).join(', '));
+  check('the homepage links the manifest', /<link rel="manifest" href="\/manifest\.webmanifest"/.test(await (await playerContext.request.get(`${WEB}/`)).text()));
+  const worker = await playerContext.request.get(`${WEB}/sw.js`);
+  check('the service worker is served as a script', worker.status() === 200 && /javascript/.test(worker.headers()['content-type'] ?? ''), `${worker.status()} ${worker.headers()['content-type']}`);
+
+  // ---- Push (docs/NOTIFICATIONS.md §14): asked only after a first result, on in one tap, off in one tap ----
+  const pushBefore = await json(playerContext, '/api/v1/push');
+  if (!pushBefore.available || !dailyOpen) {
+    check('push and the daily game are on for this run', !process.env.E2E_REQUIRE_PUSH, 'set PUSH_DEV_LOG=1 on the API, and turn the daily game on');
+  } else {
+    const device = { endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${run}`, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } };
+    check('a player with no result yet is not asked, and the server refuses a subscription', pushBefore.earned === false && pushBefore.on === false && (await playerContext.request.post(`${WEB}/api/v1/push`, { data: device })).status() === 409);
+    await playerContext.request.post(`${WEB}/api/v1/daily/start`, { data: {} });
+    for (let i = 1; i <= 5; i += 1) await playerContext.request.post(`${WEB}/api/v1/daily/answer`, { data: { position: i, text: 'alpha' } });
+    // A headless browser refuses notifications and has no push service to subscribe with, so the
+    // browser's answer and the subscription are stood in for. Everything else is real: the worker's
+    // registration under the page's policy, the request and what the server keeps.
+    const result = await playerContext.newPage();
+    result.on('pageerror', (err) => errors.push(String(err)));
+    result.setDefaultTimeout(10000);
+    await result.addInitScript((made) => {
+      if (!window.PushManager || !window.Notification) return;
+      let permission = 'default';
+      Object.defineProperty(window.Notification, 'permission', { get: () => permission });
+      window.Notification.requestPermission = async () => (permission = 'granted');
+      // Kept across page loads the way a browser keeps a subscription.
+      const KEPT = 'e2e-push-kept';
+      const subscription = { endpoint: made.endpoint, toJSON: () => made, unsubscribe: async () => (window.sessionStorage.removeItem(KEPT), true) };
+      window.PushManager.prototype.subscribe = async () => (window.sessionStorage.setItem(KEPT, '1'), subscription);
+      window.PushManager.prototype.getSubscription = async () => (window.sessionStorage.getItem(KEPT) ? subscription : null);
+    }, device);
+    await go(result, `${WEB}/daily`);
+    const ask = result.locator('.pw-ask--key');
+    await ask.waitFor();
+    check('a finished game offers push with one key and one line that says what it sends', (await result.locator('.pw-ask').count()) === 1 && (await text(ask)).startsWith('Tell me when my score settles.'), await text(ask));
+    await shots(result, 'daily-push-ask');
+    await ask.click();
+    await result.locator('.pw-ask--on').waitFor();
+    const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
+    check('one tap turns it on: the server keeps this browser, and the worker is registered', kept.length === 1 && kept[0].endpoint === device.endpoint && (await result.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL ?? '')).endsWith('/sw.js'), JSON.stringify(kept));
+    await go(result, `${WEB}/settings`);
+    const pushSwitch = result.getByLabel(/Tell me when my daily score settles/);
+    await pushSwitch.waitFor();
+    check('Settings shows the switch on', await pushSwitch.isChecked());
+    await pushSwitch.click();
+    await result.getByText('Off on every device.').waitFor();
+    check('one tap in Settings turns it off everywhere', (await sql('SELECT 1 FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email])).length === 0 && !(await pushSwitch.isChecked()));
+    await shots(result, 'settings-push');
+    await result.close();
+  }
+
+  // ---- Drops: staff make a code and its sticker, a player scans it and claims once ---------------------------
+  await go(staff, `${WEB}/admin/drops`);
+  await staff.getByLabel('Name on the sticker').fill(`Browser drop ${run}`);
+  await staff.getByLabel('Where it is').fill('The table by the door');
+  const given = (await json(staffContext, '/api/v1/staff/drops')).items[0];
+  await staff.getByLabel(/Item it gives/).selectOption(given.id);
+  await staff.getByRole('button', { name: 'Make the code' }).click();
+  const sticker = staff.locator('.dd-drop', { hasText: `Browser drop ${run}` });
+  await sticker.waitFor();
+  const dropMade = (await json(staffContext, '/api/v1/staff/drops')).drops.find((d) => d.name === `Browser drop ${run}`);
+  check('a new drop shows as a sticker with a QR code and its code in letters', (await sticker.locator('svg.ac-qr').count()) === 1 && (await text(sticker.locator('.dd-sticker-letters span'))).replace(/\s/g, '').toLowerCase() === dropMade.code, dropMade.code);
+  await shots(staff, 'desk-drops');
+  // A scan opens a new tab, which is when a visit is counted and its tags come off the address.
+  const scan = await playerContext.newPage();
+  scan.on('pageerror', (err) => errors.push(String(err)));
+  scan.setDefaultTimeout(10000);
+  await go(scan, `${WEB}/d/${dropMade.code}?utm_source=qr&utm_medium=sticker&utm_campaign=${dropMade.code}`);
+  await scan.getByRole('button', { name: 'Claim' }).waitFor();
+  check('the scan page is the item, with one main heading and no tags left in the address', (await scan.locator('.drop-item').count()) === 1 && (await scan.locator('h1').count()) === 1 && !(await until(async () => scan.url(), (u) => !u.includes('utm_'))).includes('utm_'), scan.url());
+  await shots(scan, 'drop-live');
+  await scan.getByRole('button', { name: 'Claim' }).click();
+  await scan.locator('.drop-yours').waitFor();
+  const dropMine = await json(playerContext, `/api/v1/drops/${dropMade.code}`);
+  check('claiming once gives the item, and the page shows the count the server holds', dropMine.mine !== null && dropMine.claimed === 1 && (await text(scan.locator('.drop-stamp span'))) === '1 claimed', JSON.stringify({ mine: dropMine.mine, claimed: dropMine.claimed }));
+  check('a second claim changes nothing', (await playerContext.request.post(`${WEB}/api/v1/drops/${dropMade.code}/claim`, { data: {} })).status() === 200 && (await json(playerContext, `/api/v1/drops/${dropMade.code}`)).claimed === 1);
+  await shots(scan, 'drop-mine');
+  await go(scan, `${WEB}/d/n0tadr0p0000`);
+  await scan.getByRole('heading', { name: 'Not a drop' }).waitFor();
+  check('a code that is not a drop says so and leads on', (await scan.getByRole('link', { name: "See what's on" }).count()) === 1);
+
+  // ---- A tag, a set and The Hunt (docs/DROPS.md §8 to §11) -------------------------------------------------
+  // No tag exists here, so each tap is signed as the tag would sign it, with the key a local API runs on.
+  const { signTap, tagKeys } = await import('../apps/api/dist/platform/drop-tags.js');
+  const TAG_SECRET = process.env.AFTERCLASS_HASH_SECRET ?? 'afterclass-local-development-only';
+  let taps = Math.floor(Date.now() / 1000);
+  const tapLink = (code) => {
+    const tap = signTap(tagKeys(TAG_SECRET, code), { uid: '04a1b2c3d4e5f6', counter: (taps += 1) % 0xffffff });
+    return `${WEB}/d/${code}?e=${tap.e}&c=${tap.c}`;
+  };
+  // This week, Monday 00:00 to Friday 23:00 on the campus clock, whatever day the suite runs.
+  const zoneOffset = Date.now() - new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })).getTime();
+  const monday = new Date(Date.now() - zoneOffset);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  const week = { startsAt: new Date(monday.getTime() + zoneOffset).toISOString(), endsAt: new Date(monday.getTime() + zoneOffset + (4 * 24 + 23) * 3600_000).toISOString() };
+  const weekend = Date.now() >= Date.parse(week.endsAt);
+  if (weekend) {
+    console.log('skip The Hunt: it is the weekend on the campus clock, and a hunt cannot be opened for a week that is over');
+  } else {
+    const staffPost = async (path, data) => {
+      const res = await staffContext.request.post(`${WEB}${path}`, { data });
+      return { status: res.status(), body: await res.json().catch(() => ({})) };
+    };
+    const before = await json(staffContext, '/api/v1/staff/drops');
+    const pins = before.items.filter((i) => /^col_s27_(cup|slice)$/.test(i.id)).map((i) => i.id).sort();
+    const open = before.seasons.find((s) => s.hunt && s.state === 'live');
+    const hunt = open ?? (await staffPost('/api/v1/staff/drop-seasons', { name: `Hunt ${run}`, bonusItemId: 'col_s27_sign', hunt: true, ...week })).body;
+    check('an admin opens a hunt for this week', Boolean(hunt.id) && pins.length === 2, JSON.stringify({ hunt, pins }));
+    const spots = [];
+    for (const itemId of pins) {
+      const made = await staffPost('/api/v1/staff/drops', { name: `Spot ${itemId.slice(8)} ${run}`, place: `Counter ${itemId.slice(8)}`, itemId, rareItemId: `${itemId}_gold`, rareOneIn: 20, kind: 'tag', seasonId: hunt.id, ...week });
+      if (made.status === 201) spots.push(made.body);
+    }
+    // A hunt that an earlier run already finished takes no new spot; then there is nothing here to play.
+    if (spots.length < 2) {
+      console.log('skip The Hunt play: this database already holds a finished set for this week');
+    } else {
+      const [first, second] = spots;
+      await go(scan, `${WEB}/d/${first.code}`);
+      check('a tag drop opened without a tap asks for one and offers no claim', (await text(scan.locator('.drop-status'))) === 'To claim it, tap the tag.' && (await scan.getByRole('button', { name: 'Claim' }).count()) === 0);
+      const link = tapLink(first.code);
+      await go(scan, link);
+      await scan.getByRole('button', { name: 'Claim' }).waitFor();
+      check('a tap lands on the same claim page, with the proof gone from the address', /\?h=[\w-]{32}$/.test(scan.url()) && (await scan.locator('h1').count()) === 1, scan.url());
+      check('the rare colour is shown with the odds the server rolls', (await text(scan.locator('.drop-rare'))) === '1 in 20 claims gets this colour.');
+      check('the set is shown as its items: none found yet, the bonus last', (await scan.locator('.drop-set-spot[data-found="false"]').count()) >= 3 && (await scan.locator('.drop-set-bonus').count()) === 1);
+      await shots(scan, 'drop-tap');
+      await scan.getByRole('button', { name: 'Claim' }).click();
+      await scan.locator('.drop-yours').waitFor();
+      check('claiming after a tap gives the item and lights it in the set', (await scan.locator('.drop-set-spot[data-found="true"]').count()) === 1);
+      // The same link, sent to a friend.
+      const friend = await staffContext.newPage();
+      await go(friend, link);
+      check('a forwarded tap link is refused', (await text(friend.locator('.drop .ac-notice'))).includes('already used') && (await friend.getByRole('button', { name: 'Claim' }).count()) === 0, await text(friend.locator('.drop-status')));
+      await friend.close();
+      await go(scan, `${WEB}/hunt`);
+      await scan.locator('.hunt-street').waitFor();
+      const set = (await json(playerContext, '/api/v1/hunt')).season;
+      check('The Hunt shows every spot as a plinth with its place, and what is found', (await scan.locator('.hunt-spot[data-bonus="false"]').count()) === set.spots.length && (await scan.locator('.hunt-spot[data-found="true"]').count()) === set.spots.filter((s) => s.found).length && (await scan.locator('h1').count()) === 1, JSON.stringify(set.spots.map((s) => s.found)));
+      check('its stamp is the count of the player\'s own finds', (await text(scan.locator('.hunt-stamp span'))) === `${set.spots.filter((s) => s.found).length} of ${set.spots.length}`);
+      await shots(scan, 'hunt');
+      if (set.spots.length === 2) {
+        await go(scan, tapLink(second.code));
+        await scan.getByRole('button', { name: 'Claim' }).click();
+        await scan.locator('.drop-yours').waitFor();
+        check('the last spot pays the set', (await text(scan.locator('.drop-status'))) === 'That was the last one. The set is in your locker.' && (await scan.locator('.drop-set-bonus[data-found="true"]').count()) === 1);
+        await shots(scan, 'drop-set');
+      }
+    }
+    await unfurls(await browser.newContext(), `${WEB}/hunt`);
+  }
+  await scan.close();
+
+  // ---- The campus bracket: staff write a field and put it on, a player votes and sees the split -------------
+  const bracketOpen = (await playerContext.request.get(`${WEB}/api/v1/bracket?campus=rutgers`)).status() !== 404;
+  if (!bracketOpen) {
+    check('the bracket is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"bracket":{"enabled":true}} on the API and the web app');
+  } else {
+    await go(staff, `${WEB}/admin/bracket`);
+    await staff.getByLabel('Name', { exact: true }).fill(`Browser bracket ${run}`);
+    await staff.getByLabel(/^The field/).fill('The bus loop\nThe dining hall\nThe library steps\nThe quad');
+    await staff.getByRole('button', { name: 'Save the draft' }).click();
+    const draft = staff.locator('.db-bracket', { hasText: `Browser bracket ${run}` });
+    await draft.waitFor();
+    check('a new field is a draft, drawn as its tree', (await text(draft.locator('.ad-state'))) === 'Draft' && (await draft.locator('.db-tree svg rect').count()) === 4);
+    await shots(staff, 'desk-bracket');
+    await draft.getByRole('button', { name: 'Put it on' }).click();
+    await staff.locator('dialog[open]').getByRole('button', { name: 'Put it on' }).click();
+    await until(async () => text(draft.locator('.ad-state')), (state) => state === 'On');
+    const soon = await json(playerContext, '/api/v1/bracket');
+    check('a bracket that is on and has not started says when it opens', soon.state === 'soon' && soon.title === `Browser bracket ${run}`, JSON.stringify({ state: soon.state }));
+    await go(page, `${WEB}/bracket`);
+    check('before its first day the page is the field as a tree, with one main heading', (await page.locator('.bk-tree svg').count()) === 1 && (await page.locator('h1').count()) === 1 && (await page.locator('button.bk-slab').count()) === 0);
+    await shots(page, 'bracket-soon');
+    // Its first day is next Monday; move it to the campus's today so a round is open. The campus clock's
+    // offset is read from what the server said (when the first day starts).
+    // ponytail: within an hour of the campus's midnight in a week the clocks change, this picks the wrong day.
+    const offset = Date.parse(soon.at) - Date.parse(`${soon.startDay}T00:00:00Z`);
+    await sql('UPDATE campus_brackets SET start_day = $1 WHERE id = $2', [new Date(Date.now() - offset).toISOString().slice(0, 10), soon.id]);
+    await go(page, `${WEB}/bracket`);
+    await page.locator('button.bk-slab').first().waitFor();
+    check('on its day the page is one matchup: two slabs to press and no split yet', (await page.locator('.bk-stage button.bk-slab').count()) === 2 && (await page.locator('.bk-stage .bk-share').count()) === 0 && (await page.locator('h1').count()) === 1);
+    await shots(page, 'bracket-vote');
+    await page.locator('.bk-stage button.bk-slab').first().click();
+    await page.locator('.bk-stage .bk-yours').waitFor();
+    const voted = (await json(playerContext, '/api/v1/bracket')).matchups.find((m) => m.pick);
+    check('a vote shows the split the server holds, and cannot be cast again', voted?.votesA + voted?.votesB === 1 && (await text(page.locator('.bk-stage .bk-share'))) === '100%' && (await page.locator('.bk-stage button.bk-slab').count()) === 0, JSON.stringify(voted));
+    check('a second vote on the same matchup is refused', (await playerContext.request.post(`${WEB}/api/v1/bracket/vote`, { data: { id: soon.id, round: voted.round, slot: voted.slot, entry: voted.b } })).status() === 409);
+    await shots(page, 'bracket-voted');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.locator('.bk-stage button.bk-slab').nth(1).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('.bk-tree svg').waitFor();
+    check('with every vote of the day in, the stage is the tree again and says when the next round is', (await text(page.locator('.bk-line'))).startsWith('Your votes are in.'));
+    await shots(page, 'bracket-all-voted');
+    await unfurls(playerContext, `${WEB}/bracket?campus=rutgers`);
+    // Leave no bracket on: a later run starts its own.
+    await sql('DELETE FROM campus_brackets WHERE id = $1', [soon.id]);
+  }
+
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
-  for (const url of [`${WEB}/`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
+  // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.
+  await unfurls(await browser.newContext(), `${WEB}/`);
+  for (const url of [`${WEB}/`, `${WEB}/feed`, `${WEB}/?invited=1`, `${WEB}/invite`, `${WEB}/schools`, `${WEB}/schools/princeton`, `${GAME}/canvas`]) await unfurls(playerContext, url);
 
   check('no script error on either page', errors.length === 0, errors.join(' | '));
 } catch (err) {

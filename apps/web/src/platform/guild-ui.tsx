@@ -57,7 +57,7 @@ function Swatches({ legend, value, other, level, onChange }: { readonly legend: 
           const locked = needs > level && value !== color;
           const name = COLOR_NAMES[color] ?? color;
           return (
-            <label key={color} className={locked ? 'ac-pick ac-pick--locked' : 'ac-pick'} title={locked ? `${name}: unlocks at guild level ${needs}` : name}>
+            <label key={color} className={locked ? 'ac-pick ac-pick--locked' : 'ac-pick'} title={locked ? `${name}: unlocks at crew level ${needs}` : name}>
               {/* The two colors must differ, or the emblem would vanish into its banner. */}
               <input type="radio" name={legend} checked={value === color} disabled={other === color || locked} onChange={() => onChange(color)} />
               {/* The level is on the swatch itself: a title tooltip never shows on a phone. */}
@@ -68,7 +68,7 @@ function Swatches({ legend, value, other, level, onChange }: { readonly legend: 
                   </small>
                 ) : null}
               </span>
-              <span className="ac-sr">{locked ? `${name}, unlocks at guild level ${needs}` : name}</span>
+              <span className="ac-sr">{locked ? `${name}, unlocks at crew level ${needs}` : name}</span>
             </label>
           );
         })}
@@ -122,7 +122,7 @@ export function EmblemPicker({
       </fieldset>
       <Swatches legend="Emblem color" value={value.fg} other={value.bg} level={level} onChange={(fg) => onChange({ ...value, fg })} />
       <Swatches legend="Banner color" value={value.bg} other={value.fg} level={level} onChange={(bg) => onChange({ ...value, bg })} />
-      {level < 5 ? <p className="ac-hint">Locked colors show the guild level that unlocks them (L3, L5). They change how it looks, nothing else.</p> : null}
+      {level < 5 ? <p className="ac-hint">Locked colors show the crew level that unlocks them (L3, L5). They change how it looks, nothing else.</p> : null}
       <fieldset className="ac-picker">
         <legend className="ac-legend">Banner pattern</legend>
         <div className="ac-swatches">
@@ -234,7 +234,7 @@ export function GuildRow({ guild, note }: { readonly guild: platform.GuildSummar
       <GuildEmblem emblem={guild.emblem} size={48} />
       <span className="ac-player-text">
         <span className="ac-player-name">
-          {guild.name}
+          <span>{guild.name}</span>
           {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
         </span>
         <span className="ac-player-sub">
@@ -289,7 +289,7 @@ export function GuildProgress({ progression: p }: { readonly progression: platfo
         </div>
       </dl>
       <p className="ac-hint">
-        The challenge: {p.challenge.target} {p.challenge.target === 1 ? 'member scores' : 'members score'} this week. Each closed week adds its score to the guild’s xp. Levels unlock emblem colors and change nothing else.
+        The challenge: {p.challenge.target} {p.challenge.target === 1 ? 'member scores' : 'members score'} this week. Each closed week adds its score to the crew’s xp. Levels unlock emblem colors and change nothing else.
       </p>
       {p.weeks.length > 0 ? (
         <details className="ac-fold">
@@ -325,7 +325,7 @@ export function logLine(entry: platform.GuildLogEntry): string {
   const target = entry.target ? `@${entry.target}` : 'a player';
   switch (entry.type) {
     case 'created':
-      return `${actor} started the guild`;
+      return `${actor} started the crew`;
     case 'joined':
       return entry.actor && entry.target && entry.actor !== entry.target ? `${target} joined on ${actor}’s invitation` : `${target} joined`;
     case 'approved':
@@ -341,17 +341,17 @@ export function logLine(entry: platform.GuildLogEntry): string {
     case 'demoted':
       return `${actor} made ${target} a member again`;
     case 'transferred':
-      return `${actor} handed the guild to ${target}`;
+      return `${actor} handed the crew to ${target}`;
     case 'edited':
-      return `${actor} changed the guild`;
+      return `${actor} changed the crew`;
     case 'suspended':
-      return 'A moderator suspended the guild';
+      return 'A moderator suspended the crew';
     case 'restored':
-      return 'A moderator restored the guild';
+      return 'A moderator restored the crew';
     case 'member_carried_over':
-      return `${target} came over from Quad’s guilds`;
+      return `${target} came over from Quad’s crews`;
     case 'membership_kept_as_history':
-      return `${target} was in this guild on Quad and moved on to another`;
+      return `${target} was in this crew on Quad and moved on to another`;
     default:
       return entry.type;
   }

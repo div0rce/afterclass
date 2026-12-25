@@ -1,4 +1,4 @@
-// Sentinel against a real Postgres and the real app (docs/SENTINEL.md, ADR-0029): every decision and every
+// Sentinel against a real Postgres and the real app (docs/SENTINEL.md, ADR-0034): every decision and every
 // moderation suggestion the staff desk returns resolves to a stored policy version; the database refuses one
 // without; pre-screen verdicts are stored with their version and ids, never the name; S-01's arm, the staff
 // decision and the second look are recorded, and the read counts them.

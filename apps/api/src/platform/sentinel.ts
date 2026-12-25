@@ -1,4 +1,4 @@
-// apps/api — Sentinel on the staff desk (docs/SENTINEL.md §4, ADR-0029). For each report the desk lists,
+// apps/api — Sentinel on the staff desk (docs/SENTINEL.md §4, ADR-0034). For each report the desk lists,
 // Sentinel gathers the evidence that already exists, triages it with the pure policy in @quad/core, and
 // stores the suggestion with its policy version and evidence pointers before the desk shows it. A report in
 // S-01's held-back arm, and every closed report, shows the version only. Sentinel never decides: staff close

@@ -1,7 +1,7 @@
 // Guild progression: each closed week of the guild board is stored once, from real plays, and a
 // guild's experience, level, streak, weekly podiums and emblem unlocks are read from those rows.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { TENANT_ID, call, give, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { ZONES, TENANT_ID, call, give, makeWorld, outsider, platformRepo, prisma, promote, quad, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -37,7 +37,11 @@ async function found(owner: Player, name: string, tag: string, emblem?: unknown)
   await give(owner, 100);
   return (await call(world, owner, 'POST', '/api/v1/guilds', { name, tag, ...(emblem ? { emblem } : {}) })).status;
 }
-const play = (userId: string, day: Date, score: number, tenantId = TENANT_ID) => prisma.gameDay.create({ data: { userId, gameId: 'quad', day, tenantId, score } });
+// Both day tallies, as a play writes them; guild boards read the campus one.
+const play = async (userId: string, day: Date, score: number, tenantId = TENANT_ID): Promise<void> => {
+  const data = { userId, gameId: 'quad', day, tenantId, score };
+  await prisma.$transaction([prisma.gameDay.create({ data }), prisma.campusDay.create({ data })]);
+};
 const guildId = async (slug: string) => (await prisma.guild.findFirstOrThrow({ where: { slug }, select: { id: true } })).id;
 const stored = () => prisma.guildWeek.findMany({ orderBy: [{ weekStart: 'asc' }, { rank: 'asc' }], select: { guildId: true, weekStart: true, score: true, activeMembers: true, rank: true, challengeMet: true, tenantId: true } });
 
@@ -143,7 +147,7 @@ describe('closing a week', () => {
     await world.app.runEvents?.();
     expect((await stored()).map((r) => r.score)).toEqual([50]);
     // Dan's tally has no placement behind it: the recount removes it, and the week with it.
-    await platformRepo.scores.recountQuad();
+    await platformRepo.scores.recountQuad(ZONES);
     await world.app.runEvents?.();
     expect(await prisma.guildWeek.count()).toBe(0);
   });

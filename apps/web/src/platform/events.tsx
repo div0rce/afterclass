@@ -93,7 +93,7 @@ export function EventCard({ event, now, href }: { readonly event: Summary; reado
       <span className="ev-card-body">
         <span className="ev-kicker">
           {event.state === 'live' ? <span className="ev-live">Live</span> : null}
-          {event.game?.name ?? 'Afterclass'} · {event.entryKind === 'guild' ? 'Guilds' : 'Solo'}
+          {event.game?.name ?? 'Afterclass'} · {event.entryKind === 'guild' ? 'Crews' : 'Solo'}
           {event.inviteOnly ? ' · Invite only' : ''}
         </span>
         <strong className="ev-card-title">{event.title}</strong>
@@ -239,7 +239,7 @@ function rulesOf(event: Detail): string[] {
   const lines = ['Free to enter. Nothing to pay and no cash to win: prizes are tickets and things to wear.'];
   lines.push(
     event.entryKind === 'guild'
-      ? 'Guilds enter as one team. An owner or an officer puts the guild in, and can take it out again until entries close.'
+      ? 'Crews enter as one team. An owner or an officer puts the crew in, and can take it out again until entries close.'
       : 'One entry each. You can withdraw until entries close.',
   );
   if (event.format === 'leaderboard') {
@@ -248,7 +248,7 @@ function rulesOf(event: Detail): string[] {
       lines.push(`Your score is your ${unit} in ${game} ${days}. Days are counted in UTC.`);
     }
     if (event.guildScoring) {
-      lines.push(`A guild's score adds up its ${event.guildScoring.top} best members, each counted up to ${event.guildScoring.memberCap.toLocaleString('en-US')} ${unit}.`);
+      lines.push(`A crew's score adds up its ${event.guildScoring.top} best members, each counted up to ${event.guildScoring.memberCap.toLocaleString('en-US')} ${unit}.`);
     }
     lines.push('Most at the end wins. A tie shares the place, and everyone on it wins that place.');
   } else {
@@ -259,17 +259,17 @@ function rulesOf(event: Detail): string[] {
   if (event.eligibility.minAccountAgeDays) lines.push(`Your account must be at least ${event.eligibility.minAccountAgeDays} ${event.eligibility.minAccountAgeDays === 1 ? 'day' : 'days'} old.`);
   if (event.eligibility.mustHavePlayed) lines.push(`You must have played ${game} before you enter.`);
   if (event.inviteOnly) lines.push('Invite only: enter with the access code staff gave you. Each code lets in as many as staff set, until it expires.');
-  if (event.capacity) lines.push(`Room for ${event.capacity.toLocaleString('en-US')} ${event.entryKind === 'guild' ? 'guilds' : 'players'}. First come, first in.`);
+  if (event.capacity) lines.push(`Room for ${event.capacity.toLocaleString('en-US')} ${event.entryKind === 'guild' ? 'crews' : 'players'}. First come, first in.`);
   return lines;
 }
 
 function refusalOf(event: Detail): ReactNode {
-  const guild = event.viewer.guild?.name ?? 'your guild';
+  const guild = event.viewer.guild?.name ?? 'your crew';
   switch (event.viewer.refusal) {
     case 'no_guild':
       return (
         <>
-          This one is for guilds. <Link href="/guilds">Join or found one</Link> to get in.
+          This one is for crews. <Link href="/guilds">Join or found one</Link> to get in.
         </>
       );
     case 'not_officer':
@@ -279,7 +279,7 @@ function refusalOf(event: Detail): ReactNode {
     case 'not_played':
       return (
         <>
-          Play {event.game?.name ?? 'the game'} once, then come back. <Link href="/">Find it here</Link>.
+          Play {event.game?.name ?? 'the game'} once, then come back. <Link href="/arcade">Find it here</Link>.
         </>
       );
     case 'full':
@@ -301,9 +301,9 @@ function Who({ entrant }: { readonly entrant: Entrant }): ReactElement {
       </span>
       <span className="ac-player-text">
         <span className="ac-player-name">
-          {entrant.guild.name}
+          <span>{entrant.guild.name}</span>
           {entrant.guild.tag ? (
-            <span className="ac-tag" title="Guild tag">
+            <span className="ac-tag" title="Crew tag">
               {entrant.guild.tag}
             </span>
           ) : null}
@@ -430,7 +430,7 @@ function Stage({ event, reload, staff }: { readonly event: Detail; readonly relo
   const confirm = useConfirm();
   const at = `/api/v1/events/${seg(event.slug)}/enter`;
   const { viewer } = event;
-  const team = event.entryKind === 'guild' ? (viewer.guild?.name ?? 'your guild') : null;
+  const team = event.entryKind === 'guild' ? (viewer.guild?.name ?? 'your crew') : null;
   const refusal = refusalOf(event);
   const needsCode = viewer.refusal?.startsWith('code_') === true;
   const [code, setCode] = useState('');

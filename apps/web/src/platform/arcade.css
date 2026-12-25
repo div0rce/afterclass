@@ -1,0 +1,87 @@
+/* apps/web — the arcade's own layout (docs/FRONTEND.md §9b): today's game and this week's game on top,
+   the weeks ahead beside or under them, the games already played below. The pieces themselves (the
+   daily tile, the hero, a cover) are platform.css's; this sheet only places them. Prefix: ar-. */
+
+.ar-top {
+  display: grid;
+  gap: 12px;
+}
+
+/* Inside the top pair the tile and the hero sit 12px apart, not a section apart. */
+.ar-top .ac-daily {
+  margin: 0 auto;
+  width: 100%;
+}
+
+.ar-h {
+  max-width: var(--w);
+  margin: 40px auto 16px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.1rem, 1.7vw, 1.45rem);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.ar-main .ac-shelf,
+.ar-shelf {
+  margin-top: 0;
+}
+
+.ar-early {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+/* A phone shows both of the top pair before any scrolling: the hero gives up height to the tile. */
+@media (max-width: 620px) {
+  .ar-top .ac-hero {
+    min-height: clamp(400px, 100svh - 336px, 480px);
+  }
+
+  /* A cover stands whole above the card, a fixed size, so the card never swallows it. */
+  .ar-top .ac-hero-art .ac-art {
+    top: 16px;
+    height: 176px;
+  }
+}
+
+/* A laptop: this week's game on the left at full height, today's game and the weeks ahead beside it. */
+@media (min-width: 1100px) {
+  .ar-main {
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'hero today'
+      'hero next';
+  }
+
+  .ar-top {
+    display: contents;
+  }
+
+  .ar-top .ac-daily {
+    grid-area: today;
+  }
+
+  .ar-top .ac-hero {
+    grid-area: hero;
+  }
+
+  .ar-next {
+    grid-area: next;
+  }
+
+  .ar-next .ar-h {
+    margin-top: 0;
+  }
+
+  .ar-main .ar-weeks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ar-later .ar-shelf,
+  .ar-past .ar-shelf {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin: 0 auto;
+  }
+}

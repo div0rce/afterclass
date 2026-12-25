@@ -201,7 +201,7 @@ describe('joining', () => {
     expect((await post(ben, 'night-owls/join')).status).toBe(404);
     const again = await post(ana, 'night-owls/invites', { handle: 'ben' });
     expect(again.status).toBe(403);
-    expect((again.body as { error: { message: string } }).error.message).toBe('You can invite friends, or players looking for a guild.');
+    expect((again.body as { error: { message: string } }).error.message).toBe('You can invite friends, or players looking for a crew.');
   });
 
   it('a request waiting when the owner blocks its sender cannot be approved', async () => {
@@ -351,7 +351,7 @@ describe('guild score', () => {
     const dan = await signIn(world, 'dan');
     await found(dan, 'Day Larks', 'LARK');
     const today = new Date(world.clock.now);
-    const day = (userId: string, score: number) => prisma.gameDay.create({ data: { userId, gameId: 'quad', day: today, tenantId: TENANT_ID, score } });
+    const day = (userId: string, score: number) => prisma.campusDay.create({ data: { userId, gameId: 'quad', day: today, tenantId: TENANT_ID, score } });
     // Owls: 500 (capped to 100), 60 and 40 -> best two = 160. Larks: one player with 90.
     await Promise.all([day(ana.userId, 500), day(ben.userId, 60), day(cat.userId, 40), day(dan.userId, 90)]);
 

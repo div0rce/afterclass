@@ -128,6 +128,10 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 
 > **Plays and cells.** A Burst writes one `PixelPlaced` row per painted cell; every row after the command's first carries `burst_of`, written in the same insert (and copied from `payload.g.burstOf` by an insert trigger, so a build that predates the column, such as one brought back by `release.sh rollback`, still marks its rows). A count of plays (profiles, achievements, guild credit, archive totals, scores and their recount, participation, the director's activity, the cooldown's load) filters `burst_of IS NULL`, so one Burst is one play (`GAMEPLAY.md` §4). Rows written before the column existed were backfilled from `payload.g.burstOf` by migration `20261213090000_pixel_events_burst_of`, the one time the append-only guard was set aside, inside that migration's transaction and for that statement only.
 
+> **Sittings.** `sittings` holds one row per finished signed-in visit (ADR-0032): campus, account (null for an account that said it is under 18), start, end, milliseconds in front, counts, the pages reached and acted on, first and last page, last thing done. Rows are written in batches by the timed pass, never on a request, and deleted after 30 days or with the account. Indexed by campus and start, account and start, and start.
+
+> **The money ledger.** `money_events` holds one row per payment received or taken back (ADR-0033): source, kind, the record it came from (`ref`, with the period for a subscription), signed cents, currency, when, campus, the account or the shop, and the homepage offer the payer was last shown. Unique on `(source, kind, ref)`. Rows are written by the timed pass in one `INSERT ... SELECT`, never on a request, and are not deleted; the campus, account and shop are set to null if theirs is deleted.
+
 > **School requests.** `school_interests` never stores an address in the clear unless its owner asked for the launch notice: the row is keyed by `HMAC-SHA256(AFTERCLASS_HASH_SECRET, normalized address)`, which is what makes one address count once. `notify_email` exists only together with `notify_consent_at` (a CHECK constraint), and is deleted when the notice is sent, when its owner unsubscribes, when the campus opens before they confirm, or when an unconfirmed request's link expires. Confirmation tokens are stored as SHA-256 hashes. The public count is `count(*) WHERE verified_at IS NOT NULL` for the school, nothing more. Merging two schools moves the interest rows and leaves the merged school pointing at the kept one (`merged_into_id`), so old links still resolve. `staff_actions` rejects `UPDATE` and `DELETE` by trigger (`DB-INV-6`).
 
 ---
@@ -235,7 +239,7 @@ Projections are derived read models, all **rebuildable** from `pixel_events` (`D
 
 - **Current canvas projection (`pixels`)**: exactly **one row per `(canvas, x, y)`** (`DB-INV-10`), upserted on each placement; serves fast hover/snapshot reads. PK on `(canvas_id, x, y)`.
 - **User/profile stats (`user_stats`)**: per-user counters (placed, surviving, streak, favorite color) per term and lifetime; updated incrementally as events append, rebuildable on demand.
-- **Scoreboards**: no table of their own. Each board is one grouped read over `game_days` (per player, game and day) and `game_participation` (per player, game and season), which the placement path maintains and `scripts/recount-game-days.mjs` rebuilds from `pixel_events` (`LEADERBOARDS.md`).
+- **Scoreboards**: no table of their own. Each board is one grouped read over `game_days` (per player, game and UTC day; weekly boards read its twin `campus_days`, keyed on the campus's own day) and `game_participation` (per player, game and season), which the placement path maintains and `scripts/recount-game-days.mjs` rebuilds from `pixel_events` (`LEADERBOARDS.md`).
 - **Heatmap/analytics (`analytics_aggregates`)**: bucketed aggregates (contested areas, hourly activity, color usage, density).
 
 Projections may be **maintained incrementally** in the placement transaction (for the hot `pixels` read model) or **recomputed by jobs** (for heavier analytics/leaderboards), the split is a performance choice; correctness rests on rebuildability.
@@ -271,7 +275,7 @@ Indexes are designed around the real query shapes (all tenant-scoped indexes lea
 | **Current pixel lookup** (hover/snapshot) | PK on `pixels(canvas_id, x, y)` |
 | **Pixel history** (per-cell story) | `pixel_events(canvas_id, x, y, seq)` |
 | **Event replay scans** (whole canvas, ordered) | `pixel_events(canvas_id, seq)` (clustering/partition-aligned) |
-| **Scoreboards** | `game_days(tenant_id, game_id, day)`; `game_participation(game_id, instance_id)` and `(tenant_id, game_id)` |
+| **Scoreboards** | `game_days(tenant_id, game_id, day)`; `campus_days(tenant_id, game_id, day)`; `game_participation(game_id, instance_id)` and `(tenant_id, game_id)` |
 | **Moderation/report queues** | `reports(tenant_id, status, created_at)`; `audit_log(tenant_id, created_at)` |
 | **Profiles** | `user_stats(tenant_id, user_id, scope)` |
 | **Tenant isolation filters** | `tenant_id` as the leading column on tenant-scoped indexes |

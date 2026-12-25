@@ -12,8 +12,12 @@ export const KIND_LABEL: Readonly<Record<art.ItemKind, string>> = {
   banner: 'Banner',
   title: 'Title',
   collectible: 'Collectible',
-  emblem: 'Guild emblem',
+  emblem: 'Crew emblem',
   reticle: 'Quad reticle',
+  furniture: 'Furniture',
+  wall: 'Wall piece',
+  floor: 'Floor',
+  wallpaper: 'Wallpaper',
 };
 
 /** The kinds in the order shelves and the locker show them, named in the plural. */
@@ -25,6 +29,10 @@ export const KINDS: ReadonlyArray<{ readonly value: art.ItemKind; readonly label
   { value: 'reticle', label: 'Reticles' },
   { value: 'emblem', label: 'Emblems' },
   { value: 'collectible', label: 'Collectibles' },
+  { value: 'furniture', label: 'Furniture' },
+  { value: 'wall', label: 'Wall pieces' },
+  { value: 'floor', label: 'Floors' },
+  { value: 'wallpaper', label: 'Wallpaper' },
 ];
 
 /** Rarity is said in a word and echoed in a color, never color alone. Unknown words read as common. */
@@ -71,7 +79,7 @@ export function BigCard({ card, banner, caption }: { readonly card: platform.Pla
         <div className="wr-card-text">
           <strong>
             {card.displayName ?? `@${card.handle}`}
-            {card.guildTag ? <span className="ac-tag" title={`Guild tag: ${card.guildTag}`}>{card.guildTag}</span> : null}
+            {card.guildTag ? <span className="ac-tag" title={`Crew tag: ${card.guildTag}`}>{card.guildTag}</span> : null}
           </strong>
           {card.displayName ? <span className="ac-dim">@{card.handle}</span> : null}
           {card.title ? <span className="ac-title">{card.title}</span> : null}

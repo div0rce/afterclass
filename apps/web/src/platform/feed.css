@@ -1,0 +1,833 @@
+/* apps/web — the feed (fd-*). One card to a screen (docs/FEED.md §7.7). A card is a lit scene in the
+   color of the game it is about, standing on an ink counter that carries one line and one key
+   (docs/DESIGN.md). Type comes in three sizes besides the artwork (line, key, small); gaps are
+   multiples of 4. */
+
+/* The feed scrolls inside itself and every swipe stops on the next card. Its height is the screen
+   left between the bar and the tab bar (--fd-h, set by the page). */
+html:has(.fd) {
+  overflow: hidden;
+}
+
+/* Nothing below the feed can pull the page itself up: the screen is the whole page here. */
+html:has(.fd) body {
+  height: 100svh;
+  overflow: clip;
+}
+
+.fd-room {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.fd {
+  width: 100%;
+  height: var(--fd-h, 80svh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+
+/* A card is a little shorter than the reel, so the top of the next one shows under it: there is
+   always more, and it can be seen. The space after the last card lets it come to rest at the top. */
+.fd {
+  --fd-peek: 28px;
+}
+
+.fd::after {
+  content: '';
+  display: block;
+  height: var(--fd-peek);
+}
+
+/* Where the catch-up ends: a mark between two cards that takes no room (docs/FEED.md §3.8). */
+.fd-caught-mark {
+  height: 1px;
+  margin-top: -1px;
+}
+
+.fd::-webkit-scrollbar {
+  display: none;
+}
+
+.fd:focus-visible {
+  outline: none;
+}
+
+.fd-card {
+  --fd-far: color-mix(in srgb, var(--room) 70%, var(--ink));
+  --fd-edge: color-mix(in srgb, var(--room) 56%, #000);
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  height: calc(var(--fd-h, 80svh) - var(--fd-peek));
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--paper);
+  overflow: hidden;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* On a phone the card is the screen, edge to edge. */
+@media (max-width: 559px) {
+  .fd-room {
+    margin-inline: calc(-1 * var(--pad));
+  }
+}
+
+/* On a wide screen the reel is one column in the middle, and each card keeps its corners. */
+@media (min-width: 560px) {
+  .fd {
+    width: min(100%, 432px);
+  }
+
+  .fd-card {
+    border-block: 8px solid var(--night);
+    border-radius: 40px;
+  }
+}
+
+/* ---- The scene ------------------------------------------------------------------------------------ */
+
+.fd-scene {
+  position: relative;
+  grid-area: 1 / 1;
+  container-type: size;
+  /* One unit of the drawing board (400 by 440, cropped to fill), so things set on top of a drawing
+     land where the drawing is. */
+  --u: max(100cqw / 400, 100cqh / 440);
+  background: var(--room);
+  color: var(--room-ink);
+  overflow: hidden;
+}
+
+/* The word behind the scene: artwork, set like a poster, one shade off the field. */
+.fd-word {
+  position: absolute;
+  inset: 12px 16px auto;
+  color: var(--fd-far);
+  font-family: var(--font-poster), 'Arial Narrow', sans-serif;
+  font-size: min(44cqw, 52cqh);
+  line-height: 0.8;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.fd-board {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.fd-art-num {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+}
+
+/* A sticker pinned to the scene: the streak. */
+.fd-tag {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+  line-height: 1;
+  text-transform: uppercase;
+  rotate: 4deg;
+}
+
+/* A game's own cover, filling the scene. */
+.fd-cover {
+  position: absolute;
+  inset: 0;
+}
+
+.fd-cover .ac-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A drop's item, standing on the plinth the board draws (its top is 156 units up, 136 wide). */
+.fd-plinth-scene {
+  position: absolute;
+  inset: 0;
+}
+
+.fd-item {
+  position: absolute;
+  bottom: calc(160 * var(--u));
+  left: calc(50% - 56 * var(--u));
+  display: block;
+  width: calc(112 * var(--u));
+  height: calc(112 * var(--u));
+  filter: drop-shadow(calc(6 * var(--u)) calc(6 * var(--u)) 0 var(--ink));
+}
+
+.fd-frame {
+  position: absolute;
+  bottom: calc(44 * var(--u));
+  left: calc(50% - 104 * var(--u));
+  display: block;
+  width: calc(208 * var(--u));
+  height: calc(208 * var(--u));
+  padding: calc(8 * var(--u));
+  border-radius: calc(16 * var(--u));
+  background: var(--ink);
+  box-shadow: calc(8 * var(--u)) calc(8 * var(--u)) 0 rgb(11 13 28 / 35%);
+}
+
+.fd-film {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(8 * var(--u));
+  background: #1e2456;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+.fd-emblem {
+  position: absolute;
+  inset: auto 0 32px;
+  display: grid;
+  justify-items: center;
+}
+
+.fd-emblem .ac-emblem {
+  border: 4px solid var(--ink);
+  box-shadow: 12px 12px 0 var(--ink);
+}
+
+/* Yesterday's score: the number is the art, on the tray of its five tiles. */
+.fd-score {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 16px;
+  color: var(--ink);
+}
+
+.fd-num {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: min(34cqw, 40cqh);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+}
+
+.fd-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(100%, 320px);
+  margin: 0;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--ink);
+  box-shadow: 8px 8px 0 var(--fd-edge);
+  list-style: none;
+}
+
+.fd-tiles li {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: #7cf29a;
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+}
+
+.fd-tiles li[data-tier='mid'] {
+  background: #3ddc84;
+}
+
+.fd-tiles li[data-tier='low'] {
+  background: #1f9d57;
+}
+
+.fd-tiles li[data-tier='none'] {
+  background: var(--deck-2);
+  color: var(--dim);
+}
+
+/* What the campus said: a bar for each answer, as long as its share of the most given one. */
+.fd-split {
+  position: absolute;
+  inset: auto 16px 24px;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  list-style: none;
+}
+
+.fd-split li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fd-bar {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(36% + 52% * var(--share, 1));
+  min-height: 56px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 6px 6px 0 var(--fd-edge);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.fd-split li:first-child .fd-bar {
+  border: 4px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.fd-count {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+}
+
+/* A split that can be upvoted: the bars give way to a key at the end of each row. */
+.fd-split--vote .fd-bar {
+  width: calc(28% + 36% * var(--share, 1));
+}
+
+.fd-up {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 56px;
+  min-height: 48px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--fd-edge);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.fd-up svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fd-up:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--fd-edge);
+}
+
+.fd-up:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+.fd-up:focus-visible {
+  outline: 4px solid var(--paper);
+  outline-offset: 4px;
+}
+
+.fd-up:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.fd-up[aria-pressed='true'],
+.fd-up[aria-pressed='true']:disabled {
+  background: var(--ink);
+  color: var(--paper);
+  opacity: 1;
+}
+
+.fd-up--still {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* ---- The players a card names, down its right edge ------------------------------------------------- */
+
+.fd-rail {
+  z-index: 2;
+  grid-area: 1 / 1;
+  display: grid;
+  gap: 12px;
+  align-self: start;
+  justify-self: end;
+  margin: 16px 16px 0 0;
+}
+
+.fd-who,
+.fd-tool {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--fd-edge);
+  cursor: pointer;
+}
+
+/* The flag is the quiet one of the rail: the players come first. */
+.fd-tool--flag {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.fd-tool--flag[aria-pressed='true'],
+.fd-rail[data-picking] .fd-who {
+  border-color: #ff5c5c;
+}
+
+.fd-who .ac-avatar {
+  border-radius: 12px;
+}
+
+.fd-who:hover,
+.fd-tool:hover {
+  translate: 0 -4px;
+}
+
+.fd-who:active,
+.fd-tool:active {
+  box-shadow: 0 0 0 var(--fd-edge);
+  translate: 4px 4px;
+}
+
+/* ---- The counter: one line, one key ----------------------------------------------------------------- */
+
+.fd-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 20px 20px 24px;
+}
+
+/* News about you: the counter's edge is lit in the scene's color. */
+.fd-card[data-close='you'] .fd-info {
+  box-shadow: inset 0 8px 0 var(--room);
+  padding-top: 28px;
+}
+
+.fd-line {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.fd-line a {
+  text-decoration: none;
+}
+
+.fd-sub {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.fd-key {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 12px;
+  margin-bottom: 8px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 8px 0 var(--fd-edge);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.125rem;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.fd-key:hover {
+  filter: brightness(1.08);
+  translate: 0 -2px;
+}
+
+.fd-key:active {
+  box-shadow: 0 0 0 var(--fd-edge);
+  translate: 0 8px;
+}
+
+.fd-key:disabled {
+  opacity: 0.55;
+  cursor: default;
+  translate: none;
+}
+
+.fd-card .fd-info :focus-visible,
+.fd-rail :focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+/* ---- The quick match -------------------------------------------------------------------------------- */
+
+.fd-hand {
+  display: grid;
+  grid-auto-columns: 56px;
+  grid-auto-flow: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-hand li {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: var(--deck-2);
+  color: var(--paper);
+}
+
+.fd-hand li[data-empty='true'] {
+  border: 4px dashed var(--line);
+  background: none;
+}
+
+.fd-hand li[data-took='true'] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.fd-throw {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+/* The other player's hand, laid on the scene in front of them. */
+.fd-theirs {
+  position: absolute;
+  inset: auto 0 12px;
+  justify-content: center;
+}
+
+.fd-theirs li {
+  border: 4px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.fd-theirs li[data-took='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.fd-undo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fd-throws {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 8px;
+}
+
+.fd-pick {
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 0 var(--fd-edge);
+  cursor: pointer;
+}
+
+.fd-pick:hover {
+  translate: 0 -2px;
+}
+
+.fd-pick:active {
+  box-shadow: 0 0 0 var(--fd-edge);
+  translate: 0 8px;
+}
+
+/* ---- Your own switches, folded away on the card you have just reached ------------------------------- */
+
+.fd-set summary {
+  min-height: 44px;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.fd-set[open] {
+  display: grid;
+  gap: 4px;
+}
+
+.fd-hide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fd-hide:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fd-knob {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.fd-knob::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.fd-hide[aria-checked='true'] .fd-knob {
+  background: var(--good);
+}
+
+.fd-hide[aria-checked='true'] .fd-knob::after {
+  left: 24px;
+  background: var(--ink);
+}
+
+.fd-reset {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.fd-reset:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+/* ---- Before the cards are here ---------------------------------------------------------------------- */
+
+.fd-ghost {
+  display: block;
+  width: 72%;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--deck-2);
+}
+
+.fd-ghost--key {
+  width: 100%;
+  height: 56px;
+  margin: 12px 0 8px;
+  border-radius: 16px;
+}
+
+.fd-more-mark {
+  height: 1px;
+}
+
+/* ---- Turning the reel without a swipe (wide screens) ------------------------------------------------ */
+
+.fd-turn {
+  display: none;
+}
+
+@media (min-width: 860px) and (hover: hover) {
+  .fd-turn {
+    position: absolute;
+    top: 50%;
+    left: calc(50% + 216px + 24px);
+    display: grid;
+    gap: 16px;
+    translate: 0 -50%;
+  }
+
+  .fd-turn button {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: var(--deck-2);
+    color: var(--paper);
+    box-shadow: 0 6px 0 var(--ink);
+    cursor: pointer;
+  }
+
+  .fd-turn button:hover {
+    background: var(--line);
+    translate: 0 -2px;
+  }
+
+  .fd-turn button:active {
+    box-shadow: 0 0 0 var(--ink);
+    translate: 0 6px;
+  }
+
+  .fd-turn button:disabled {
+    opacity: 0.35;
+    cursor: default;
+    translate: none;
+  }
+
+  .fd-turn svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* ---- Motion: a result landing, somebody waiting, a thing you can press ------------------------------ */
+
+@media (prefers-reduced-motion: no-preference) {
+  .fd-key,
+  .fd-pick,
+  .fd-who,
+  .fd-tool,
+  .fd-turn button {
+    transition: translate 80ms ease-out, box-shadow 80ms ease-out, filter 80ms ease-out;
+  }
+
+  .fd-knob::after {
+    transition: left 120ms ease-out;
+  }
+
+  .fd-a-bob {
+    animation: fd-bob 1.8s ease-in-out infinite alternate;
+  }
+
+  .fd-a-say {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: fd-say 2.4s ease-in-out infinite;
+  }
+
+  .fd-a-blink {
+    animation: fd-blink 1.2s steps(2, jump-none) infinite;
+  }
+
+  .fd-ghost {
+    animation: fd-blink 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes fd-bob {
+  to {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes fd-say {
+  0%,
+  70%,
+  100% {
+    scale: 1;
+  }
+
+  80% {
+    scale: 1.06;
+  }
+}
+
+@keyframes fd-blink {
+  to {
+    opacity: 0.35;
+  }
+}

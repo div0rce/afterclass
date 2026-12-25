@@ -1,10 +1,10 @@
 # Sentinel: staff triage on versioned policies
 
-> Milestone M18, ADR-0029. Every M11 decision and every moderation suggestion names the policy version that produced it and points at its evidence. On the staff desk, Sentinel suggests whether a report probably breaks the rules; staff decide. Whether that helps is `EXPERIMENTS.md` S-01, read on real staff decisions. Nothing here claims it does yet.
+> Milestone M18, ADR-0034. Every M11 decision and every moderation suggestion names the policy version that produced it and points at its evidence. On the staff desk, Sentinel suggests whether a report probably breaks the rules; staff decide. Whether that helps is `EXPERIMENTS.md` S-01, read on real staff decisions. Nothing here claims it does yet.
 
 ## 1. Where it comes from
 
-[Sentinel](https://github.com/div0rce/sentinel) (MIT) is a governed document-intelligence service in Python. Its provenance model is ported, not called (ADR-0029 §2.1), into `apps/api/src/platform/policies.ts`, with an attribution comment:
+[Sentinel](https://github.com/div0rce/sentinel) (MIT) is a governed document-intelligence service in Python. Its provenance model is ported, not called (ADR-0034 §2.1), into `apps/api/src/platform/policies.ts`, with an attribution comment:
 
 | Sentinel | Here |
 | --- | --- |
@@ -24,7 +24,7 @@ A version is `{ id, name, hash, content, effective_from }` in `policy_versions`.
 | `next-baseline` | `baseline-1`, the action order, the 24-hour window, the no-action candidate, and a hash of the code of `generateCandidates`, `evaluate`, `decide`, `nextActionRank` and `offerPolicyName` (the scores live there) | every what-next decision (ADR-0021) |
 | `offers` | O-01's experiment, rotation share, exploration rate, the offer actions, and a hash of the rotation and bandit code, the seeded random source (`seeded`), `offerPolicyName` and `fnv1a` | decisions where an offer was eligible (ADR-0023) |
 | `pulse` | P-01's experiment and holdout, the join distance, the regions shown, and a hash of `pulseRegions`, `pulseArm` and `fnv1a` | decisions whose card carries Pulse regions (ADR-0022) |
-| `sentinel` | S-01's experiment and held share, the report count that flags, and a hash of `triage`, `sentinelArm`, `fnv1a`, the evidence gathering in the app (`triageNow`, `sentinelViews`, `prepareClose`) and Sentinel's storage in `@quad/db` (`sentinelStore`, which holds `reportsAbout` and `latestFlags`) | Sentinel's suggestions (§4). One more version, `sentinel@2d5c2b1cdd46` (`LEGACY_REPORTS`), written by the migration, marks reports staff decided without a suggestion |
+| `sentinel` | S-01's experiment and held share, the report count that flags, and a hash of `triage`, `sentinelArm`, `fnv1a`, the evidence gathering in the app (`triageNow`, `sentinelViews`, `prepareClose`) and Sentinel's storage in `@quad/db` (`sentinelStore`, which holds `reportsAbout` and `latestFlags`) | Sentinel's suggestions (§4). One more version, `sentinel@5f55eae6647f` (`LEGACY_REPORTS`), written by the migration, marks reports staff decided without a suggestion |
 
 Hashing the compiled code of each policy's functions means changing the logic, not only a number, is a new version with nobody remembering to bump one. The hash covers the listed functions' own source text, not what they import: each policy lists every function of its own logic (module-private helpers are exported for this), and a change in a stdlib or Prisma is not a new version. Recompiling with another TypeScript version can also give a new version of unchanged rules: harmless, just a new row.
 
@@ -53,7 +53,7 @@ The name rules' own refusals (`rejectName` at save) are not stored as suggestion
 - **reports:** the ids of the open reports about the same thing, this one included.
 - **upheld:** the ids of earlier reports about it that staff upheld.
 
-`triage` (`@quad/core`, pure) flags when the current name breaks a rule, the pre-screen flagged it, at least 3 reports about it are open (`SENTINEL_REPORTS`), or staff upheld an earlier one; otherwise clear; `why` says which in plain words. The suggestion is stored before it is shown, and again only when the version, verdict or evidence changed. A closed report (the resolved and dismissed lists) shows only the version of its suggestion and its id, never the verdict, so no list shows a decided report's verdict to an admin who may give it a second look. A report staff decided without any suggestion (before M18, or by an app rolled back past it) shows the legacy version `sentinel@2d5c2b1cdd46`. So every report on every list resolves to a stored version.
+`triage` (`@quad/core`, pure) flags when the current name breaks a rule, the pre-screen flagged it, at least 3 reports about it are open (`SENTINEL_REPORTS`), or staff upheld an earlier one; otherwise clear; `why` says which in plain words. The suggestion is stored before it is shown, and again only when the version, verdict or evidence changed. A closed report (the resolved and dismissed lists) shows only the version of its suggestion and its id, never the verdict, so no list shows a decided report's verdict to an admin who may give it a second look. A report staff decided without any suggestion (before M18, or by an app rolled back past it) shows the legacy version `sentinel@5f55eae6647f`. So every report on every list resolves to a stored version.
 
 Each listing of the open queue notes, in `report_views`, which staff member saw which report (first time only).
 
@@ -99,5 +99,5 @@ The milestone's test needs real staff decisions: `EXPERIMENTS.md` S-01. Arms by 
 
 ## Document control
 
-- **Grounded in:** `apps/api/src/platform/policies.ts`, `sentinel.ts`, `staff.ts`, `workshop.ts`, `next.ts`, `prescreen.ts`; `packages/core/src/platform/sentinel.ts`; `packages/db/src/platform/sentinel.ts`; migration `20261230090000_sentinel`; Sentinel's `backend/app/workflow.py`, `models.py`, `audit.py`, `repositories/audit_events.py`.
-- **Related:** ADR-0029, ADR-0009, ADR-0021, `UCOMPUTE.md`, `MODERATION.md`, `EXPERIMENTS.md` S-01, `PRIVACY.md`, `API.md` §12.5.
+- **Grounded in:** `apps/api/src/platform/policies.ts`, `sentinel.ts`, `staff.ts`, `workshop.ts`, `next.ts`, `prescreen.ts`; `packages/core/src/platform/sentinel.ts`; `packages/db/src/platform/sentinel.ts`; migration `20270202090000_sentinel`; Sentinel's `backend/app/workflow.py`, `models.py`, `audit.py`, `repositories/audit_events.py`.
+- **Related:** ADR-0034, ADR-0009, ADR-0021, `UCOMPUTE.md`, `MODERATION.md`, `EXPERIMENTS.md` S-01, `PRIVACY.md`, `API.md` §12.5.
