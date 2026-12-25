@@ -11,7 +11,7 @@ struct Shell: View {
         // Through `select`, so a second tap on the tab that is up goes back to its front page.
         TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
             ForEach(MainTab.allCases) { tab in
-                stand(tab)
+                Stand(tab: tab)
                     .tabItem {
                         Image(uiImage: Self.icons[tab] ?? UIImage())
                         Text(room(tab).label)
@@ -23,13 +23,27 @@ struct Shell: View {
         .sensoryFeedback(.selection, trigger: router.tab)
         .environmentObject(router)
         .environmentObject(router.session)
+        #if DEBUG
+        .task { if let path = Rehearsal.open { router.open(path) } }
+        #endif
     }
 
-    @ViewBuilder
-    private func stand(_ tab: MainTab) -> some View {
+    private static let icons = Dictionary(uniqueKeysWithValues: MainTab.allCases.map { ($0, Pixels.image(room($0).icon)) })
+    /// The site calls the arcade's room "games".
+    private static func room(_ tab: MainTab) -> Art.Room { Art.rooms[tab == .arcade ? "games" : tab.rawValue]! }
+    private func room(_ tab: MainTab) -> Art.Room { Self.room(tab) }
+}
+
+/// One tab: its front page, drawn by the site or in Swift (`Front`), and the trail of screens over it.
+private struct Stand: View {
+    let tab: MainTab
+    @EnvironmentObject private var router: Router
+    @EnvironmentObject private var session: Session
+
+    var body: some View {
         if router.opened.contains(tab) {
             NavigationStack(path: Binding(get: { router.trails[tab] ?? [] }, set: { router.trails[tab] = $0 })) {
-                WebStand(browser: router.browser(tab))
+                front
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Page.self) { Screens(page: $0) }
             }
@@ -38,10 +52,14 @@ struct Shell: View {
         }
     }
 
-    private static let icons = Dictionary(uniqueKeysWithValues: MainTab.allCases.map { ($0, Pixels.image(room($0).icon)) })
-    /// The site calls the arcade's room "games".
-    private static func room(_ tab: MainTab) -> Art.Room { Art.rooms[tab == .arcade ? "games" : tab.rawValue]! }
-    private func room(_ tab: MainTab) -> Art.Room { Self.room(tab) }
+    @ViewBuilder
+    private var front: some View {
+        switch Front.face(tab, session.who) {
+        case .web: WebStand(browser: router.browser(tab))
+        case .swift: Fronts(tab: tab)
+        case .wait: ZStack { Look.night.ignoresSafeArea(); Mark() }
+        }
+    }
 }
 
 /// One tab's page of the site.

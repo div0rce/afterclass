@@ -3,10 +3,12 @@
 // reminder's.
 import SwiftUI
 
-/// One step on a tab's trail: the path of a Swift screen, with whatever came after the "?".
+/// One step on a tab's trail: the path of a Swift screen, with whatever came after the "?", or a page of
+/// the site opened over a front drawn in Swift.
 struct Page: Hashable {
     let path: String
     var query: String?
+    var web: URL?
 }
 
 @MainActor
@@ -15,6 +17,10 @@ final class Router: ObservableObject {
     /// The tabs the player has been to. The others load nothing until they are.
     @Published private(set) var opened: Set<MainTab> = [.feed]
     @Published var trails: [MainTab: [Page]] = [:]
+    /// What a front drawn in Swift listens to (`Fronts`): tapped again, up again, and the address it was asked with.
+    @Published private(set) var tops: [MainTab: Int] = [:]
+    @Published private(set) var wakes: [MainTab: Int] = [:]
+    @Published private(set) var asked: [MainTab: URL] = [:]
 
     let site: Site
     let session: Session
@@ -36,16 +42,29 @@ final class Router: ObservableObject {
         return made
     }
 
+    /// A page of the site on its own, over the front of the tab that is up.
+    func page(_ url: URL) -> Browser {
+        let here = tab
+        let made = Browser(site: site, tab: here, over: url)
+        made.route = { [weak self] url in self?.take(url, from: here) ?? false }
+        return made
+    }
+
+    private func drawn(_ tab: MainTab) -> Bool { Front.face(tab, session.who) != .web }
+
     /// A tap on the bar. On the tab already up it goes back to that tab's front page.
     func select(_ next: MainTab) {
         guard next == tab else { return show(next) }
-        if trails[next]?.isEmpty == false { trails[next] = [] } else { browser(next).home() }
+        if trails[next]?.isEmpty == false { trails[next] = [] } else if drawn(next) { tops[next, default: 0] += 1 } else { browser(next).home() }
     }
 
-    /// Open a path on our own root, from a Swift screen or a reminder.
+    /// Open a path on our own root, or a whole address on one of our hosts (a game), from a Swift screen or a reminder.
     func open(_ address: String) {
-        guard address.hasPrefix("/"), !address.hasPrefix("//"), let url = URL(string: "https://\(site.root)\(address)"), site.owns(url) else { return }
+        let whole = address.hasPrefix("/") && !address.hasPrefix("//") ? "https://\(site.root)\(address)" : address
+        guard let url = URL(string: whole), site.owns(url) else { return }
         if take(url, from: tab) { return }
+        // Nothing of the site is under a front drawn in Swift, so the page goes over it.
+        if drawn(tab) { return trails[tab, default: []].append(Page(path: url.path, query: url.query, web: url)) }
         // A page not drawn in Swift yet: this tab's web page shows it.
         trails[tab] = []
         browser(tab).open(url)
@@ -56,9 +75,21 @@ final class Router: ObservableObject {
         guard url.host?.lowercased() == site.root else { return false }
         switch MainTab.move(to: url.path, from: asking, drawn: Drawn.has) {
         case .here:
+            guard MainTab.standing(at: url.path) == asking else { return false }
+            // A page over a Swift front that leads back to the front.
+            if drawn(asking) {
+                come(to: asking, with: url)
+                return true
+            }
+            // The site brought the player to the tab's front page: setup may be behind them now, which can change who draws it.
+            if session.who != .nobody { Task { await session.refresh() } }
             return false
         case .screen:
             trails[asking, default: []].append(Page(path: MainTab.trimmed(url.path), query: url.query))
+            return true
+        case .tab(let owner) where drawn(owner):
+            come(to: owner, with: url)
+            show(owner)
             return true
         case .tab(let owner):
             // A tab made just now is already on its way to its front page.
@@ -72,10 +103,16 @@ final class Router: ObservableObject {
         }
     }
 
+    /// Back to a tab's Swift front, with the address when it says more than "this tab".
+    private func come(to tab: MainTab, with url: URL) {
+        trails[tab] = []
+        asked[tab] = url.query != nil || url.fragment != nil ? url : nil
+    }
+
     private func show(_ next: MainTab) {
         opened.insert(next)
         tab = next
-        browser(next).wake()
+        if drawn(next) { wakes[next, default: 0] += 1 } else { browser(next).wake() }
     }
 
     /// The player changed. The page they did it on moves on by itself; what the other tabs show was the last player's.
@@ -84,5 +121,7 @@ final class Router: ObservableObject {
             trails[key] = []
             browser.stale = true
         }
+        // A Swift front reads the session itself; what was opened over it was the last player's.
+        for key in MainTab.allCases where key != tab { trails[key] = [] }
     }
 }
