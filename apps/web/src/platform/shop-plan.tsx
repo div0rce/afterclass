@@ -11,6 +11,7 @@ import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { ShopScene } from './shop-art';
 import { roomStyle } from './ui';
+import { Bones } from './bones';
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const day = (iso: string | null): string => (iso ? DAY.format(new Date(iso)) : '');
@@ -191,9 +192,7 @@ export function ShopPlanRoom(): ReactElement {
     <div className="ac-room spl" style={roomStyle('partners')}>
       <title>Your plan · Afterclass</title>
       {loaded.data === undefined ? (
-        <p className="ac-loading" role="status">
-          Loading…
-        </p>
+        <Bones />
       ) : !plan ? (
         <section className="spl-stage" data-face="none" data-lit="false">
           <div className="spl-none" aria-hidden="true">

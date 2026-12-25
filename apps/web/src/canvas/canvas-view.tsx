@@ -1170,7 +1170,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   });
   const countdown = formatCountdown(waitMs);
   const placeLabel = {
-    loading: 'Loading…',
+    loading: 'Pick a color',
     offline: 'Offline',
     signin: 'Sign in to place',
     placing: 'Placing…',
@@ -1263,7 +1263,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
     <span className="quad-live">
       {/* Steady while connected; only loading blinks, so a dot caught mid-blink never reads as a dropped line. */}
       <span className={loadState === 'loading' ? 'quad-dot quad-blink' : 'quad-dot'} style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
-      <span>{loadState === 'ready' ? 'LIVE' : loadState === 'error' ? 'OFFLINE' : 'LOADING'}</span>
+      {loadState === 'loading' ? <span role="img" aria-label="Loading">···</span> : <span>{loadState === 'ready' ? 'LIVE' : 'OFFLINE'}</span>}
       {/* A real count of signed-in players here, or the next live hour; nothing below Quad's minimum. */}
       <LiveNow gameId="quad" className="quad-live-now" short />
     </span>
@@ -1446,7 +1446,8 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
 
             {loadState !== 'ready' && (
               <div role={loadState === 'error' ? 'alert' : 'status'} className="quad-canvas-veil">
-                {loadState === 'error' ? 'Could not load the canvas. Please refresh to retry.' : 'Loading canvas…'}
+                {/* Until the board is here: a board, blank. */}
+                {loadState === 'error' ? 'Could not load the canvas. Please refresh to retry.' : <span role="img" aria-label="Loading the board" className="quad-ghost" />}
               </div>
             )}
 

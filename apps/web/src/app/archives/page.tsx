@@ -11,6 +11,7 @@ import { mainNav } from '@/components/main-nav';
 import { GameMe } from '@/components/game-bar';
 import { useTenant } from '@/components/tenant-provider';
 import { Sprite } from '@/platform/pixels';
+import { Bones } from '@/platform/bones';
 
 // Statuses that read as a finished/sealed term get the green completion badge. The archives list
 // endpoint only ever returns canvases whose status is 'archived', but render the real value rather
@@ -49,7 +50,7 @@ export default function ArchivesPage(): React.ReactElement {
             </h1>
           </header>
 
-          {data === undefined && <p style={{ fontSize: 16, color: 'var(--muted)' }}>Loading…</p>}
+          {data === undefined && <Bones />}
           {data === null && <p style={{ fontSize: 16, color: 'var(--live-red)' }}>Could not load archives.</p>}
           {data && data.data.length === 0 && (
             <div className="quad-empty">
