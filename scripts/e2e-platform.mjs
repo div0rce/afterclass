@@ -217,6 +217,8 @@ try {
   await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
+  // The streak card asks for its own numbers and draws nothing until they are in.
+  await page.locator('.sk-card').waitFor();
   const hub = await page.locator('main a').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
   const rooms = ['/shop', '/locker', '/friends', '/scores', '/daily', '/rps', '/drops', '/hunt', '/achievements', '/wrapped', '/invite', '/workshop', '/market', '/store', '/plus', '/guilds', '/events', '/ambassadors', '/schools', '/settings', `/u/${me}`];
   check('the You button opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
@@ -234,6 +236,7 @@ try {
       ice: card ? box(card.querySelector('.sk-ice')).height : -1,
       flame: card ? box(card.querySelector('.sk-flame')).height : 0,
       blocks: card ? card.querySelectorAll('.sk-block').length : 0,
+      goals: card ? [...card.querySelectorAll('.sk-stop')].filter((li) => !/^\d[\d,]*\/\d[\d,]*$/.test(li.querySelector('.sk-goal')?.textContent ?? '')).length : -1,
       tall: document.scrollingElement.scrollHeight,
     };
   });
@@ -241,6 +244,7 @@ try {
   check('the hub has one heading under the name: the streak', hubLook.headings === 1, `${hubLook.headings}`);
   check('the streak card prints no sentence and no rules', hubLook.sentences === 0, `${hubLook.sentences}`);
   check('the freezes stand stacked beside the count, no taller than the flame', hubLook.blocks >= 1 && hubLook.ice > 0 && hubLook.ice <= hubLook.flame + 1, `${hubLook.ice} against ${hubLook.flame}`);
+  check('each daily prints its score over its goal', hubLook.goals === 0, `${hubLook.goals}`);
   check('the hub is at most two phone screens long', hubLook.tall <= 2 * SIZES.phone.height, `${hubLook.tall}px`);
   check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');

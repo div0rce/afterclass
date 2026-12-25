@@ -40,8 +40,8 @@ campus-day state (§6) instead of reading `game_days`. Both are written by the s
 
 The You card carries no sentences: the count, the freezes as blocks of ice stacked beside it, and
 today's dailies. The spending rule is taught once in the streak tutorial, which opens by itself the
-first time and again from the card's "?" key, and it is printed in the shop beside the price, which the
-ice on the card opens. A freeze the next play will spend blinks on the card (and is filled, still, under
+first time and again from the card's "?" key (it arrives with the tutorials; until then the shop is
+where the rule is read), and it is printed in the shop beside the price, which the ice on the card opens. A freeze the next play will spend blinks on the card (and is filled, still, under
 reduced motion), and its label says how many will be used, so a freeze never goes unannounced. When freezes are spent or earned the player gets a notification saying how many and
 what is left (`streak.freeze`, `streak.earned`). A freeze protects a streak count and nothing else: it
 changes no rule of play, score or reward.

@@ -51,6 +51,8 @@ describe('the streak card', () => {
     expect(html).toContain('data-done="true"');
     expect(html).toContain(' paid</span>');
     for (const d of BASE.dailies) expect(html).toContain(`${d.label}: ${d.progress} of ${d.goal}`);
+    // The figures can be read, not only heard: each cut prints the score so far over its goal.
+    for (const d of BASE.dailies) expect(html.replace(/<!-- -->/g, '')).toContain(`>${Math.min(d.progress, d.goal)}/${d.goal}<`);
   });
 
   it('marks the freeze the next play will spend, and says when a comeback pays', () => {

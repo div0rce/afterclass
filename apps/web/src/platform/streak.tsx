@@ -107,6 +107,9 @@ function Dailies({ s }: { readonly s: platform.StreakResponse }): ReactElement |
               <span style={{ width: `${100 * fill}%` }} />
             </span>
             <span className="sk-prize">
+              <span className="sk-goal" aria-hidden="true">
+                {Math.min(d.progress, d.goal).toLocaleString('en-US')}/{d.goal.toLocaleString('en-US')}
+              </span>
               {d.done ? <Sprite name="check" size={16} /> : null}
               <Tickets amount={d.tickets} sign />
               {d.done ? <span className="ac-sr"> paid</span> : null}
