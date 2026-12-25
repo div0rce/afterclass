@@ -54,6 +54,13 @@ for (const [i, screen] of shots.entries()) {
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
   console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
+// The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1c).
+try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
+simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
+await sleep(8500);
+const started = Date.now();
+for (let i = 0; Date.now() - started < 13000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
+if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push('the ride to the room: the app is gone');
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
   for (const file of readdirSync(OUT).filter((name) => name.endsWith('.png')).sort()) {

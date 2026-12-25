@@ -21,10 +21,11 @@ struct Shell: View {
         }
         .tint(Color(hex: room(router.tab).color))
         .sensoryFeedback(.selection, trigger: router.tab)
+        .overlay { RideOver(motion: router.motion) }
         .environmentObject(router)
         .environmentObject(router.session)
         #if DEBUG
-        .task { if let path = Rehearsal.open { router.open(path) } }
+        .task { await Rehearsal.play(on: router) }
         #endif
     }
 
@@ -41,6 +42,11 @@ private struct Stand: View {
     @EnvironmentObject private var session: Session
 
     var body: some View {
+        stand.modifier(TabStep(tab: tab, motion: router.motion))
+    }
+
+    @ViewBuilder
+    private var stand: some View {
         if router.opened.contains(tab) {
             NavigationStack(path: Binding(get: { router.trails[tab] ?? [] }, set: { router.trails[tab] = $0 })) {
                 front
@@ -65,6 +71,7 @@ private struct Stand: View {
 /// One tab's page of the site.
 struct WebStand: View {
     @ObservedObject var browser: Browser
+    @EnvironmentObject private var router: Router
     @Environment(\.scenePhase) private var phase
     @State private var copiedLink = false
 
@@ -98,6 +105,9 @@ struct WebStand: View {
             }
         }
         .toolbar(showing && browser.tabs && !browser.bleed ? .visible : .hidden, for: .tabBar)
+        .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
+            if there { router.arrived(browser.tab) }
+        }
         .onChange(of: phase) { _, now in
             // Asks only whether a link is there; reading it waits for the tap.
             if now == .active { copiedLink = UIPasteboard.general.hasURLs }

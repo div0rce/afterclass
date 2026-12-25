@@ -1,0 +1,130 @@
+// The rules of the bus ride to a player's room: which way the bus drives, the sky over campus, what its
+// sign reads and where the sign's lamps land in the drawing. The same as the site's (ride-scene.tsx,
+// `skyAt` and `busSign` in @quad/core), and held to it by apps/ios/Checks. Only Foundation in here.
+import Foundation
+
+enum Ride {
+    enum Side: String, Decodable { case left, right }
+    enum Sky: String, Decodable { case day, dusk, night }
+
+    /// How long the bus takes to pull up, and to leave (motion.tsx). The tab it goes to loads underneath.
+    static let pullUp = 0.52
+    static let driveOff = 0.32
+    /// A tab that never says it is there is not left under the street.
+    static let giveUp = 5.0
+
+    /// Toward a tab further right, the new screen comes from the right.
+    static func side(from: MainTab, to: MainTab) -> Side {
+        let all = MainTab.allCases
+        return all.firstIndex(of: to)! > all.firstIndex(of: from)! ? .right : .left
+    }
+
+    /// What is left of a drawing's file name: one empty street to a sky, and the bus each way.
+    static func street(_ sky: Sky) -> String { "ride-\(sky.rawValue)-phone" }
+    static func bus(_ sky: Sky, _ side: Side) -> String { "\(street(sky))-\(side.rawValue)" }
+
+    struct Point: Equatable {
+        let x, y: Double
+    }
+
+    /// `Ride.json`, written from the site by native-ride.test.ts.
+    struct Art: Decodable {
+        struct Campus: Decodable {
+            struct Home: Decodable {
+                let zone, weekday, weekend: String
+            }
+            let timeZone: String?
+            let weekday, weekend: String
+            let homes: [Home]
+        }
+        struct Camera: Decodable {
+            let eye, forward, right, up: [Double]
+            let top, lampH, lampW, rowW: Double
+        }
+        /// The drawing's own size, one of its pixels to a point, and how long its lens is.
+        let w, h, lens: Double
+        let camera: Camera
+        /// Seven rows of five lamps to a letter; "1" is lit.
+        let letters: [String: [String]]
+        /// The campuses with buses, by slug.
+        let campuses: [String: Campus]
+
+        /// The point the street runs to: the bus grows out of it.
+        func far(_ side: Side) -> Point {
+            let x = w / 2 - camera.right[0] / camera.forward[0] * lens
+            return Point(x: side == .left ? w - x : x, y: h / 2 - camera.up[0] / camera.forward[0] * lens)
+        }
+
+        /// The lit lamps of a sign, each run of them as four corners in the drawing.
+        func lamps(_ sign: String, _ side: Side) -> [[Point]] {
+            let columns = Double(sign.count * 6 - 1)
+            let lampW = min(camera.lampW, camera.rowW / columns)
+            func at(_ column: Int, _ row: Int) -> Point {
+                let along = Double(column) * lampW - columns * lampW / 2
+                return place(side == .left ? along : -along, camera.top - Double(row) * camera.lampH, side)
+            }
+            var runs: [[Point]] = []
+            for (i, letter) in sign.enumerated() {
+                for (v, row) in (letters[String(letter)] ?? []).enumerated() {
+                    // Lamps side by side are one run, so no seam shows between them.
+                    var start: Int?
+                    for (u, lamp) in (row + "0").enumerated() {
+                        if lamp == "1" {
+                            if start == nil { start = u }
+                        } else if let first = start {
+                            let from = i * 6 + first, to = i * 6 + u
+                            runs.append([at(from, v), at(to, v), at(to, v + 1), at(from, v + 1)])
+                            start = nil
+                        }
+                    }
+                }
+            }
+            return runs
+        }
+
+        /// How far forward the nose stands at a height and a distance from its middle: the curve the drawing uses.
+        private func nose(_ y: Double, _ z: Double) -> Double {
+            let a = abs(y) / 1.3
+            return -0.09 * a * a - 0.2 * pow(a, 9) - 0.11 * (z - 1.2) - 0.12 * pow(max(0, z - 2.3), 2)
+        }
+
+        /// Where a point of the nose lands in the drawing.
+        private func place(_ y: Double, _ z: Double, _ side: Side) -> Point {
+            let d = [nose(y, z) - camera.eye[0], y - camera.eye[1], z - camera.eye[2]]
+            func along(_ axis: [Double]) -> Double { d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2] }
+            let deep = along(camera.forward)
+            let x = w / 2 - along(camera.right) / deep * lens
+            return Point(x: side == .left ? w - x : x, y: h / 2 - along(camera.up) / deep * lens)
+        }
+    }
+
+    /// The sky over campus now. Sunrise and sunset share one drawing.
+    static func sky(at now: Date, in zone: TimeZone) -> Sky {
+        let clock = read(now, zone)
+        let month = clock.month ?? 1, hour = clock.hour ?? 12
+        // Evening comes early in winter and late in summer.
+        let dusk = month == 12 || month <= 2 ? 16 : month <= 5 ? 18 : month <= 8 ? 19 : 17
+        if hour >= 7 && hour < dusk { return .day }
+        return (hour >= 5 && hour < 7) || (hour >= dusk && hour < dusk + 2) ? .dusk : .night
+    }
+
+    private static func read(_ now: Date, _ zone: TimeZone) -> DateComponents {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.dateComponents([.month, .hour, .weekday], from: now)
+    }
+}
+
+extension Ride.Art.Campus {
+    /// The campus's own clock; the phone's when the campus has none listed.
+    var clock: TimeZone { timeZone.flatMap(TimeZone.init(identifier:)) ?? .current }
+
+    /// The route on the sign. `zone` is the part of campus a player lives in, when it is known.
+    func sign(at now: Date, zone: String? = nil) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = clock
+        let day = calendar.component(.weekday, from: now)
+        let home = homes.first { $0.zone == zone }
+        return day == 1 || day == 7 ? home?.weekend ?? weekend : home?.weekday ?? weekday
+    }
+}

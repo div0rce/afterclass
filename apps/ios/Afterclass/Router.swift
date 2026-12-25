@@ -14,6 +14,8 @@ struct Page: Hashable {
 @MainActor
 final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
+    /// The tab before this one: where leaving the room goes.
+    private(set) var before: MainTab?
     /// The tabs the player has been to. The others load nothing until they are.
     @Published private(set) var opened: Set<MainTab> = [.feed]
     @Published var trails: [MainTab: [Page]] = [:]
@@ -24,6 +26,7 @@ final class Router: ObservableObject {
 
     let site: Site
     let session: Session
+    let motion = Motion()
     private var browsers: [MainTab: Browser] = [:]
     private var reminders: Reminders?
 
@@ -108,7 +111,14 @@ final class Router: ObservableObject {
         asked[tab] = url.query != nil || url.fragment != nil ? url : nil
     }
 
+    /// A tab's front says it has something to show, so the bus that brought the player drives off (`Motion.swift`).
+    func arrived(_ tab: MainTab) { motion.arrived(tab) }
+
     private func show(_ next: MainTab) {
+        if next != tab {
+            before = tab
+            motion.go(from: tab, to: next, campus: session.campus)
+        }
         opened.insert(next)
         tab = next
         if drawn(next) { wakes[next, default: 0] += 1 } else { browser(next).wake() }

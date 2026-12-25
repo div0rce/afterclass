@@ -56,6 +56,15 @@ To add a screen:
 
 The app draws characters itself, so a list of faces needs no pictures from the server. The art, the colors and the order of the picks are `Character.json`; how the parts go together is `Figure.swift`, a port of `packages/core/src/character/draw.ts`. The two are held together by about a thousand finished pictures: `native-character.test.ts` writes `Character.json` and `apps/ios/Checks/characters.json` from the site's own code, and the checks (§4) draw each person in Swift and compare every cell. After changing a character's art, `npx vitest run src/platform/native-character.test.ts -u` in `apps/web`; after changing how it is put together, `Figure.swift` too. A look newer than the installed app is drawn as a starting character.
 
+## 1c. Moving between tabs
+
+`Motion.swift` moves the app the way the site moves ([FRONTEND.md](FRONTEND.md) §9c-2). A tab comes in a few points from the side it sits on. The way to a player's room and back is the red campus bus: it pulls up over the whole screen, the tab bar too, while the room loads underneath, and drives off past the player when the room has something to show. `Router.show` starts both, and `Router.before` is the tab the player came from. With Reduce Motion on, for a visitor, or on a campus with no buses listed, there is no ride.
+
+- **A tab's front page in Swift calls `router.arrived(tab)`** once its first picture is up, and also when it has only a refusal to show. A tab drawn by the site does it by itself. A tab that never says so is let go after five seconds.
+- The rules (which way, which sky, which route, where the sign's lamps land) are `Ride.swift`. Its numbers and the campuses' routes are `Ride.json`, and `apps/ios/Checks/ride.json` holds it to the site's own answers over a year; `native-ride.test.ts` writes both: after changing the ride, `npx vitest run src/platform/native-ride.test.ts -u` in `apps/web`.
+- The drawings are the site's own phone drawings, in `Ride/`. `node scripts/ride-art.mjs` writes both copies.
+- A Swift screen opened over a tab keeps iOS's own push and swipe back.
+
 ## 2. Building it
 
 1. Copy `apps/ios/Config/Local.example.xcconfig` to `Local.xcconfig` (ignored by git) and set `DEVELOPMENT_TEAM`. A free personal team also needs its own `AFTERCLASS_BUNDLE_ID`.
@@ -79,10 +88,10 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b), and the bus ride's from `Ride.swift` (§1c). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak,Ride}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
-**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
+**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs, every path in `Drawn.paths` and the bus ride, slowed down. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 
 The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
