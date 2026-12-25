@@ -31,6 +31,12 @@ export function readChange(text) {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   return { why: lines.filter((l) => l.startsWith('#')).map((l) => l.replace(/^#\s*/, '')).filter(Boolean), patterns: lines.filter((l) => !l.startsWith('#')) };
 }
+/** A screen the base had and this branch does not, with the change file that says so, if one does. */
+export const goneRow = (name, was, change, id) => ({ name, now: was, kind: change ? 'gone, meant' : 'gone', change, id });
+
+/** The change files that name no screen that changed or went away. */
+export const unused = (changes, rows) => changes.filter((c) => !rows.some((r) => r.change === c));
+
 /**
  * What can be done with one screen, from how it was before the change and how it is now: `moves` (it will not
  * hold still, which fails whether or not it moved before), `new`, `steadied` (it moved before, so there is no
@@ -163,7 +169,7 @@ async function main() {
       const change = meant(was.path);
       const id = name.replace(/[^a-z0-9]+/gi, '-');
       if (was.file && existsSync(path.join(baseDir, was.file))) copyFileSync(path.join(baseDir, was.file), path.join(reportDir, `${id}.before.png`));
-      rows.push({ name, now: was, kind: change ? 'gone, meant' : 'gone', id: was.file ? id : null });
+      rows.push(goneRow(name, was, change, was.file ? id : null));
       if (!change) failures.push(`${name} is gone and no file in look/changes names ${was.path}.`);
     }
   } finally {
@@ -171,8 +177,7 @@ async function main() {
     await browser.close();
   }
   for (const line of head.seedFailures.filter((l) => !base.seedFailures.includes(l))) failures.push(`the seed could not set up "${line}" on this branch, though it could before.`);
-  const unused = changes.filter((c) => !rows.some((r) => r.change === c));
-  for (const c of unused) notes.push(`look/changes/${c.file} names pages that did not change.`);
+  for (const c of unused(changes, rows)) notes.push(`look/changes/${c.file} names pages that did not change.`);
 
   // ---- The report ---------------------------------------------------------------------------------------
   const changed = rows.filter((r) => r.kind === 'changed' || r.kind === 'meant');
