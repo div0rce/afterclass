@@ -334,7 +334,15 @@ A tap is answered on the frame it lands, and a screen a player has seen is never
 
 **The way back.** The room covers the screen and carries its own way out. It goes to the screen the room was opened from (`useWayBack`; kept in `sessionStorage` as `ac_back`, only ever a path on this site that is not the room, sign-in or first run), and to the feed when there was none.
 
+When the player changes (another account signs in, here or in another tab) everything kept is dropped and every screen still open asks again as the new player; what the last one was shown is never drawn for them. The way back out of the room is read as the player taps Room, so a filter chosen on a board is still chosen on the way back.
+
 Under `prefers-reduced-motion` there is no slide and no bus; the tab still lights and screens still open from what was kept. The browser suite holds all of it (`scripts/e2e-platform.mjs`): the lit tab on the tap, the bus's side and sign, the ride over inside a second and a half, the way back, a second visit with no empty floor, and no ride with reduced motion. `motion.test.tsx` holds the direction rules, the way back's safety and the kept answers.
+
+### 9c-3. The flash when an achievement unlocks (`src/platform/cheer.tsx`, `cheer.css`)
+
+An unlock is celebrated where the player is, not on a page they have to visit. The medal bursts up through the middle of the screen over turning light, with "Achievement unlocked", its name and the tickets it paid, for 1.7 seconds, and is gone by itself. It covers the screen and takes no tap (`pointer-events: none`), so play under it never stops. It is a popover, so it stands over an open dialog too. The phone buzzes once (`navigator.vibrate` where the browser has it; the iPhone app answers through its own bridge, `IOS.md`). With reduced motion the same card stands still for the same moment.
+
+Nothing new is asked of the server but one more read. After any write that worked and could have earned something (`isEarning` in `api.ts`; counters, reading marks, sign-in and the staff desk are left out) the account is read again half a second later, so the flash and the tickets show on the screen where they were earned. The flash is mounted afresh for each player, so nothing queued for one is ever shown to another. An unlock is already an `achievement` notification, so when the account's unread count rises `<Cheers />` (mounted once in the shell) reads the newest ten and shows each unread unlock newer than the last one cheered for that account on this device (`ac_cheered:<handle>` in `localStorage`: the server's time of that unlock and nothing else), oldest first, three at most. A device with no mark cheers only an unlock from the last two minutes, so signing in on a new phone replays nothing. `cheer.test.ts` holds those rules; the browser suite holds the flash, that it takes no tap, that it leaves by itself and that it never shows twice.
 
 ### 9d. Streaks, freezes and dailies (`src/platform/streak.tsx`, `streak.css`)
 
