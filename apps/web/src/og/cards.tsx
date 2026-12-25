@@ -412,10 +412,10 @@ function Chip({ on, style }: { readonly on: string; readonly style: { readonly l
   );
 }
 
-/** A username as it is typed after the @, cut to what fits a card; anything that is not one draws as nothing.
+/** A username as it is typed after the @; anything that is not one draws as nothing. A longer one is refused, never cut: cut, it would be another player's.
  * A name no account may take (`rejectName`: staff names, blocked words) is not one: a card for it would vouch for a fake. */
 export function cardHandle(raw: string): string {
-  return /^[A-Za-z0-9_.-]{1,32}$/.test(raw) && rejectName(raw) === null ? raw.slice(0, 24) : '';
+  return /^[A-Za-z0-9_.-]{1,24}$/.test(raw) && rejectName(raw) === null ? raw : '';
 }
 
 /** A player's mark (the 5x5 face every username has) at `cell` px a pixel, on its ink tile. */

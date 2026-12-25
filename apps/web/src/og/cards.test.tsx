@@ -103,7 +103,7 @@ describe('links players paste to each other', () => {
 
   it('an address that is not a username gets the Afterclass card and the root head', async () => {
     const { cardHandle } = await import('./cards');
-    for (const bad of ['', 'a b', '<script>', 'x'.repeat(33), '../etc']) expect(cardHandle(bad)).toBe('');
+    for (const bad of ['', 'a b', '<script>', 'x'.repeat(25), '../etc']) expect(cardHandle(bad)).toBe('');
     // Names no account may take: a branded card would vouch for whoever pasted the link.
     for (const taken of ['support', 'Admin', 'a_d_m_i_n']) expect(cardHandle(taken)).toBe('');
     expect(cardHandle('scarlet_knight.2029')).toBe('scarlet_knight.2029');
