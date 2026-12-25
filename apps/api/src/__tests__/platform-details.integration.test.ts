@@ -238,3 +238,62 @@ describe('the staff hit bar', () => {
     for (const p of [ana, ben, cyd]) for (const secret of [p.handle === 'ana' ? '"ana"' : p.handle, p.userId, p.email]) expect(res.raw).not.toContain(secret);
   });
 });
+
+// The look of a profile page (docs/PROFILES.md §5b): Afterclass+ puts it on, the server decides, and
+// it shows only while the subscription is paid up.
+describe('a profile look', () => {
+  const subscribe = (p: Player, status = 'active') =>
+    prisma.plusSubscription.upsert({
+      where: { id: `sub_look_${p.userId}` },
+      create: { id: `sub_look_${p.userId}`, userId: p.userId, customerId: `cus_look_${p.userId}`, status, currentPeriodStart: new Date(Date.parse(NOW) - 24 * HOUR), currentPeriodEnd: new Date(Date.parse(NOW) + 24 * HOUR) },
+      update: { status },
+    });
+  const reason = (res: { body: unknown }) => (res.body as { error: { details: unknown } }).error.details;
+
+  it('is refused without Afterclass+, with nothing written', async () => {
+    const res = await patch(ana, { look: { color: 'rose', card: 'ticket' } });
+    expect([res.status, reason(res)]).toEqual([403, { reason: 'plus_required' }]);
+    expect(await prisma.user.findUnique({ where: { id: ana.userId }, select: { profileColor: true, profileCard: true } })).toEqual({ profileColor: null, profileCard: null });
+    expect((await profile(ana, 'ana')).body.look).toBeUndefined();
+  });
+
+  it('takes only a color and a card from the lists', async () => {
+    await subscribe(ana);
+    for (const bad of [{ color: '#ff0000' }, { color: 'toString' }, { card: 'gold' }, { card: 3 }, 'rose', null, []]) expect((await patch(ana, { look: bad })).status, JSON.stringify(bad)).toBe(422);
+    expect((await profile(ana, 'ana')).body.look).toBeUndefined();
+  });
+
+  it('shows to every reader while the owner subscribes, and waits, stored, when they do not', async () => {
+    await subscribe(ana);
+    expect((await patch(ana, { look: { color: 'rose', card: 'ticket' } })).status).toBe(200);
+    expect((await profile(ben, 'ana')).body).toMatchObject({ plus: true, look: { color: 'rose', card: 'ticket' } });
+    // One choice changes and the other stays.
+    await patch(ana, { look: { card: 'marquee' } });
+    expect((await profile(ana, 'ana')).body.look).toEqual({ color: 'rose', card: 'marquee' });
+
+    await subscribe(ana, 'canceled');
+    const lapsed = (await profile(ben, 'ana')).body;
+    expect([lapsed.plus, lapsed.look]).toEqual([undefined, undefined]);
+    // Nothing new goes on while lapsed, but what was picked is kept for when it is paid again.
+    expect((await patch(ana, { look: { color: 'ice' } })).status).toBe(403);
+    await subscribe(ana);
+    expect((await profile(ben, 'ana')).body.look).toEqual({ color: 'rose', card: 'marquee' });
+  });
+
+  it('comes off without Afterclass+', async () => {
+    await subscribe(ana);
+    await patch(ana, { look: { color: 'rose', card: 'photo' } });
+    await subscribe(ana, 'canceled');
+    expect((await patch(ana, { look: { color: null, card: null } })).status).toBe(200);
+    await subscribe(ana);
+    expect((await profile(ana, 'ana')).body.look).toBeUndefined();
+  });
+
+  it('is not sent with a profile closed to the reader', async () => {
+    await subscribe(ana);
+    await patch(ana, { look: { color: 'rose' }, privacy: { profileVisibility: 'private' } });
+    const closed = await profile(ben, 'ana');
+    expect(closed.body).toMatchObject({ limited: true });
+    expect(closed.raw).not.toContain('rose');
+  });
+});

@@ -33,6 +33,17 @@ Three things a player says about themselves. Rules in `packages/core/src/platfor
 - **The age answer.** "Are you 18 or older?", asked at first run beside the year, changeable in Settings. It is a statement, not a check: no birthday is asked or stored. First run cannot end without both answers (`409 {reason: "details_required"}`). Accounts made before this exist with neither; they are not stopped, and answer in Settings. Saying "Under 18" means: no feed card names you (`FEED.md` §4), no Instagram handle (below), and the existing rules for accounts that have not confirmed 18 (no Afterclass+, offers only take turns). Saying "18 or older" here is the same record the Afterclass+ checkout writes.
 - **Instagram handle.** Optional and off by default: there is nothing until the player types one in Settings. Only a player who said they are 18 or older can set one (`403 {reason: "adult_required"}`); every account is a verified student already. Changing the answer to "Under 18" deletes it. It is cleaned to Instagram's own shape (letters, digits, dots, underscores, 30 at most; a leading `@` is dropped) and anything else is `422`. It is shown as a link on the player's profile and on their room door, to whoever may see the full profile (§4), and is never sent for a player who has not said they are 18 or older. Nothing is posted to or read from Instagram.
 
+## 5b. The page, and its look
+
+The page is the player's card (banner, picture, name, marks, campus), then figures, then games. The figures are a strip of numbers with a name each and no sentence: friends, badges and points for whoever may see the full profile, and for the owner alone their prestige and their RPS calls, each under a lock. The owner's friends and badges figures open those pages.
+
+**The look** is what an Afterclass+ subscriber picks for the page, from the **Style** key on their own profile: a color (eleven, by name) and a cut for the card (ticket stub, photo corners, marquee). Rules in `packages/core/src/platform/profile-look.ts`; stored on `User` as two names (`profileColor`, `profileCard`).
+
+- **Anyone can try one.** The tray paints the owner's own page as they pick, and nothing is stored until they save. Someone without Afterclass+ gets a link to its page where a subscriber has Save.
+- **The server decides.** `PATCH /api/v1/account` refuses a name that is not on the list (`422`) and a look from an account without Afterclass+ (`403 {reason: "plus_required"}`). Taking a look off is open to everyone.
+- **It is shown only while the subscription is paid up.** `PlayerProfile.look` is left out otherwise. The choice is kept, so the page looks the same again if they come back.
+- It is paint and nothing else: no rule of play, score, reward or place in a list reads it.
+
 ## 6. Public Handle Policy
 **`DC2` public, `DC3` never public** (`P-ATTR-4`, `AUTHENTICATION.md` §14). **Decided (`P-Q-1`):** the public handle is **user-chosen** (3–24 letters, numbers, `_` or `-`; a random `user_<hex>` placeholder until the member changes it in settings), never the NetID or email; **every member appears on public leaderboards, with no opt-out**. This doc enforces the `DC2`/`DC3` boundary.
 

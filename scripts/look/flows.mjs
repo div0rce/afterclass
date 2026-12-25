@@ -5,6 +5,8 @@
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { PEOPLE } from './seed.mjs';
+
 export const FLOWS = [
   {
     path: '/start',
@@ -42,6 +44,23 @@ export const FLOWS = [
           await shoot(`${heading.trim()}, answered`);
         }
         await page.locator('.st-step').getByRole('button', { name: /Skip|Got it|Continue/ }).first().click();
+      }
+    },
+  },
+  {
+    // The Style tray on your own profile, and each cut of the card tried on (docs/PROFILES.md §5b).
+    path: `/u/${PEOPLE.active}`,
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const style = page.getByRole('button', { name: 'Style' });
+      if ((await style.count()) === 0) return; // a commit from before there was a tray
+      await style.click();
+      await shoot('style tray');
+      await page.getByRole('radio', { name: 'Ember' }).click();
+      for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
+        await page.getByRole('radio', { name: cut }).click();
+        await settle(page);
+        await shoot(cut);
       }
     },
   },
