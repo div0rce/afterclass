@@ -54,11 +54,11 @@
    on screen and (signed in) the "what next" card above. */
 @media (max-width: 620px) {
   .ar-page .ac-hero {
-    min-height: clamp(360px, 100svh - 404px, 540px);
+    min-height: clamp(360px, 100svh - 382px, 540px);
   }
 
   .ar-page:has(.ac-whatnext) .ac-hero {
-    min-height: clamp(330px, 100svh - 486px, 540px);
+    min-height: clamp(330px, 100svh - 464px, 540px);
   }
 }
 

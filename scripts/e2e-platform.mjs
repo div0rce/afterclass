@@ -253,7 +253,7 @@ try {
 
   // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
   await go(page, `${WEB}/shop`);
-  check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
+  check('the tab bar is Room, Feed and Arcade', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/room /feed /arcade');
   await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
@@ -287,6 +287,21 @@ try {
   check('each daily prints its score over its goal', hubLook.goals === 0, `${hubLook.goals}`);
   check('the hub is at most two phone screens long', hubLook.tall <= 2 * SIZES.phone.height, `${hubLook.tall}px`);
   check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
+  // The bar is one thin line and the page starts right under it (--ac-bar-h, platform/rooms.css).
+  for (const [size, most] of [['phone', 52], ['desktop', 76]]) {
+    await page.setViewportSize(SIZES[size]);
+    for (const path of ['/you', '/feed', '/arcade', '/shop']) {
+      await go(page, `${WEB}${path}`);
+      const bar = await page.evaluate(() => {
+        const keys = [...document.querySelectorAll('.ac-bar a, .ac-bar button')].map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0);
+        const next = document.querySelector('.ac-bar').nextElementSibling.getBoundingClientRect().top + scrollY;
+        return { next, off: keys.filter((b) => b.left < 0 || b.right > innerWidth || b.bottom + scrollY > next).length };
+      });
+      check(`${path} starts within ${most}px of the top on a ${size}, with every key of the bar whole`, bar.next <= most && bar.off === 0, JSON.stringify(bar));
+    }
+  }
+  await page.setViewportSize(SIZES.phone);
+  await go(page, `${WEB}/you`);
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
@@ -497,7 +512,7 @@ try {
   await page.locator('.ac-tabs a[href="/room"]').click();
   const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.textContent ?? null }));
   check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
-  check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'right' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
+  check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'left' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
   await page.waitForURL((url) => url.pathname === '/room');
   await page.locator('.rm-view').waitFor();
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
@@ -508,7 +523,7 @@ try {
   const wayOut = await page.evaluate(() => document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null);
   await page.waitForURL((url) => url.pathname !== '/room');
   check('leaving the room goes back to the screen it was opened from', new URL(page.url()).pathname === '/arcade', page.url());
-  check('the way out is the bus the other way', wayOut === 'left', String(wayOut));
+  check('the way out is the bus the other way', wayOut === 'right', String(wayOut));
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
   // A second visit draws what the first one showed: the room never opens on its empty floor again.
   await page.locator('.ac-tabs a[href="/room"]').click();

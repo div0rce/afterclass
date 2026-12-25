@@ -7,7 +7,14 @@
 
   display: flex;
   flex-direction: column;
-  gap: clamp(14px, 2vw, 22px);
+  --ac-gap: clamp(14px, 2vw, 22px);
+
+  gap: var(--ac-gap);
+}
+
+/* The page starts --ac-bar-gap under the bar, not a whole section's gap. */
+.ac-app > .ac-bar {
+  margin-bottom: calc(var(--ac-bar-gap) - var(--ac-gap));
 }
 
 /* Room for the tab bar on phones, wherever it is showing. */
@@ -39,6 +46,23 @@
 
 /* ---- Top bar ------------------------------------------------------------------------------------ */
 
+/* One thin line, everywhere: a row of keys with a sliver of night over and under it. What it saves goes to
+   the page. --ac-bar-h is all of it, from the top of the window to the first thing on the page. */
+.ac-root:has(.ac-bar) {
+  --ac-bar-top: 4px;
+  --ac-bar-gap: 4px;
+  --ac-bar-h: calc(var(--ac-bar-top) + 44px + var(--ac-bar-gap));
+
+  padding-top: var(--ac-bar-top);
+}
+
+@media (min-width: 860px) {
+  .ac-root:has(.ac-bar) {
+    --ac-bar-top: 16px;
+    --ac-bar-gap: 16px;
+  }
+}
+
 .ac-bar {
   display: flex;
   align-items: center;
@@ -46,7 +70,7 @@
   /* Its own width, the rooms' width, not the page's: the homepage sizes --w by the window's height,
      and the bar must not shift or resize when you move between Games and the other rooms. */
   width: min(100vw - 2 * var(--pad), 1160px);
-  min-height: 44px;
+  height: 44px;
   margin: 0 auto;
 }
 
@@ -174,7 +198,7 @@
   color: var(--paper);
 }
 
-.ac-nav a[aria-current='page'] {
+.ac-nav a[aria-current] {
   background: var(--room);
   color: var(--room-ink);
 }
@@ -305,6 +329,19 @@
   width: 100%;
   margin-top: 6px;
   color: var(--dim);
+}
+
+/* The arcade's first line starts where every other page does. */
+.ac-bar + .ac-motto,
+.ac-bar + * > .ac-motto:first-child {
+  margin-top: var(--ac-bar-gap);
+}
+
+/* At a desk the arcade's own grid starts there too, not against the bar's keys. */
+@media (min-width: 860px) {
+  .ac-bar + .ar-page {
+    padding-top: var(--ac-bar-gap);
+  }
 }
 
 /* ---- Tab bar (phones) --------------------------------------------------------------------------- */

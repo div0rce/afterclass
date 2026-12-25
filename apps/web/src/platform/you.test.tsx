@@ -70,18 +70,32 @@ describe('the way to You', () => {
     expect(bar).toContain('href="/you"');
     expect(tab(bar, '/you')).not.toContain('aria-current');
     expect(bar + tabs).not.toContain('popover');
-    // Three tabs: Feed, Arcade, Room.
-    expect([...tabs.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/feed', '/arcade', '/room']);
+    // Three tabs: Room on the left, the side its way out is on; the feed in the middle; the arcade.
+    expect([...tabs.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/room', '/feed', '/arcade']);
   });
 
   it('stays lit in every room the hub opens, and on your own profile', () => {
     player = ada('participant');
-    for (const path of ['/you', '/locker', '/settings', '/guilds', '/u/ada']) {
+    for (const path of ['/you', '/locker', '/settings', '/guilds', '/drops', '/u/ada']) {
       pathname = path;
       expect(tab(renderToStaticMarkup(<BarEnd />), '/you'), path).toContain('aria-current');
     }
     pathname = '/u/someone-else';
     expect(tab(renderToStaticMarkup(<BarEnd />), '/you')).not.toContain('aria-current');
+  });
+
+  it('leaves the arcade lit in each of its games, so every door of the hub opens on a lit bar', () => {
+    player = ada('participant');
+    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine']) {
+      pathname = path;
+      const tabs = renderToStaticMarkup(<TabBar />);
+      expect(tab(tabs, '/arcade'), path).toContain('aria-current="true"');
+      expect(tab(tabs, '/arcade'), path).toContain('data-lit');
+      expect(tab(tabs, '/feed'), path).not.toContain('aria-current');
+    }
+    // Only its own page is the arcade itself.
+    pathname = '/arcade';
+    expect(tab(renderToStaticMarkup(<TabBar />), '/arcade')).toContain('aria-current="page"');
   });
 
   it('lights the button in every hub room but the one the bell lights', () => {

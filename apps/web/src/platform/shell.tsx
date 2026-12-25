@@ -1,8 +1,8 @@
 'use client';
 
 // apps/web — the frame around every Afterclass room: the wordmark, the tabs, your tickets and you.
-// There are three tabs: the feed (what happened), the arcade (what to play) and your room (what you
-// have kept). On a phone they are a tab bar under your thumb. Every other room is on one page, /you,
+// There are three tabs: your room (what you have kept), the feed (what happened) and the arcade (what
+// to play). On a phone they are a tab bar under your thumb. Every other room is on one page, /you,
 // behind one button: your avatar in the bar. No menus. Any screen that is not a tab or You carries one
 // round key, top left, that goes back (ways-back.ts).
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
@@ -11,13 +11,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Avatar, Sprite } from './pixels';
 import { Motion, useGoing } from './motion';
 import { PlayerProvider, usePlayer, type Player } from './player';
-import { AVATAR_YOU, ROOMS, TABS, roomOfPath, type RoomKey } from './rooms';
+import { AVATAR_YOU, ROOMS, TABS, arcadeHolds, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
 import { parentOf, wayBack, type Trail } from './ways-back';
-
-const BAR: readonly RoomKey[] = ['feed', 'games', 'room'];
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start'];
@@ -32,7 +30,14 @@ function youCurrent(pathname: string, player: Player | null | undefined, rooms: 
   const here = roomOfPath(pathname);
   if (here === 'you') return { 'aria-current': 'page' };
   const own = player ? pathname === `/u/${encodeURIComponent(player.card.handle)}` : false;
-  return own || (here !== null && rooms.includes(here)) ? { 'aria-current': 'true' } : {};
+  // The list of drops is the hub's too; a scanned drop (/d/...) is a page of its own.
+  return own || pathname === '/drops' || (here !== null && rooms.includes(here)) ? { 'aria-current': 'true' } : {};
+}
+
+/** How a tab is lit: its own page, or for the arcade one of its games. */
+function tabCurrent(key: RoomKey, pathname: string): Current {
+  if (roomOfPath(pathname) === key) return { 'aria-current': 'page' };
+  return key === 'games' && arcadeHolds(pathname) ? { 'aria-current': 'true' } : {};
 }
 
 /** Your tickets, your streak, your notifications and you. A visitor gets a way to sign in and the same You button. */
@@ -108,12 +113,12 @@ export function TabBar(): ReactElement {
   const here = roomOfPath(pathname);
   // The tab a tap is heading for lights on the tap, before its screen arrives (platform/motion.tsx).
   const going = useGoing();
-  const lit = going !== null && TABS.includes(going) ? going : here;
+  const lit = going !== null && TABS.includes(going) ? going : arcadeHolds(pathname) ? 'games' : here;
   return (
     <nav className="ac-tabs" aria-label="Rooms">
       {TABS.map((key) => (
         // Loaded ahead whole: a tab opens from what is already here, not from a round trip.
-        <Link key={key} href={ROOMS[key].href} prefetch style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})} {...(lit === key ? { 'data-lit': '' } : {})}>
+        <Link key={key} href={ROOMS[key].href} prefetch style={roomStyle(key)} {...tabCurrent(key, pathname)} {...(lit === key ? { 'data-lit': '' } : {})}>
           <Sprite name={ROOMS[key].icon} size={22} />
           {ROOMS[key].label}
         </Link>
@@ -126,7 +131,6 @@ export function TabBar(): ReactElement {
  *  On the homepage the name is the page's heading. */
 export function TopBar({ focused = false, home = false }: { readonly focused?: boolean; readonly home?: boolean }): ReactElement {
   const pathname = usePathname();
-  const here = roomOfPath(pathname);
   const mark = (
     <Link className="ac-bar-mark" href="/">
       Afterclass
@@ -138,8 +142,8 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
       {home ? <h1 className="ac-bar-name">{mark}</h1> : mark}
       {focused ? null : (
         <nav className="ac-nav" aria-label="Rooms">
-          {BAR.map((key) => (
-            <Link key={key} href={ROOMS[key].href} style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})}>
+          {TABS.map((key) => (
+            <Link key={key} href={ROOMS[key].href} style={roomStyle(key)} {...tabCurrent(key, pathname)}>
               {ROOMS[key].label}
             </Link>
           ))}
