@@ -114,7 +114,7 @@ func fields(_ sketch: Sketch) -> [Double] {
         context.fill(CGRect(x: 0, y: 0, width: side, height: side))
         context.translateBy(x: 0, y: CGFloat(side))
         context.scaleBy(x: CGFloat(side) / CGFloat(sketch.w), y: -CGFloat(side) / CGFloat(sketch.h))
-        let painter = Painter(fill: Fill(colors: sample, lettered: false), context: context)
+        let painter = Painter(fill: Fill(colors: sample, lettered: false, crisp: false), context: context)
         for part in sketch.parts { painter.paint(part, pose: part.rest) }
     }
     var sums = [Double](repeating: 0, count: 12 * 12 * 3)
