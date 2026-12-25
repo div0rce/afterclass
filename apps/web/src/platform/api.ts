@@ -64,12 +64,24 @@ export interface Loaded<T> {
 const kept = new Map<string, unknown>();
 const KEEP = 60;
 
+/** Goes up when the player changes: an answer asked for before that belongs to the last player. */
+let sitting = 0;
+export const sittingNow = (): number => sitting;
+
 export function forget(): void {
+  sitting += 1;
   kept.clear();
 }
 
-/** Keep an answer for the next visit to its path. */
-export function remember(path: string, data: unknown): void {
+/**
+ * Paths that are always waited for. A staff queue is never drawn from memory, and opening the inbox
+ * marks it read, which must never happen on the strength of an old list.
+ */
+const NEVER_KEPT = ['/api/v1/staff', '/api/v1/notifications'];
+
+/** Keep an answer for the next visit to its path, unless the player has changed since it was asked for. */
+export function remember(path: string, data: unknown, askedIn: number = sitting): void {
+  if (askedIn !== sitting || NEVER_KEPT.some((p) => path.startsWith(p))) return;
   kept.delete(path);
   kept.set(path, data);
   // The oldest goes first: a long sitting never grows without end.
@@ -84,9 +96,9 @@ export function useApi<T>(path: string | null): Loaded<T> {
   useEffect(() => {
     if (path === null) return undefined;
     let active = true;
+    const askedIn = sittingNow();
     void api<T>('GET', path).then((res) => {
-      // The staff desk always waits for the server: a queue is never drawn from memory.
-      if (res.ok && !path.startsWith('/api/v1/staff')) remember(path, res.data);
+      if (res.ok) remember(path, res.data, askedIn);
       // A refusal is never papered over with an old answer: what was kept for this path goes.
       else if (res.status !== 0) kept.delete(path);
       // The page may have moved on to another path; a stale answer is dropped.

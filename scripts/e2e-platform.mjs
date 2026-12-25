@@ -358,6 +358,24 @@ try {
   await page.waitForURL((url) => url.pathname === '/room');
   const second = await page.evaluate(() => ({ waiting: document.querySelectorAll('.rm-shut[data-state="loading"]').length, drawn: document.querySelectorAll('.rm-view').length }));
   check('a second visit to the room draws at once, with no empty floor', second.waiting === 0 && second.drawn === 1, JSON.stringify(second));
+  // A room slow to answer stays behind the night: the bus never leaves an empty floor on screen.
+  {
+    const slow = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    const rider = await slow.newPage();
+    await go(rider, `${WEB}/arcade`);
+    await rider.route('**/api/v1/room', async (route) => {
+      await sleep(1500);
+      await route.continue();
+    });
+    await rider.locator('.ac-tabs a[href="/room"]').click();
+    await rider.waitForURL((url) => url.pathname === '/room');
+    await sleep(900);
+    const held = await rider.evaluate(() => ({ phase: document.querySelector('.mo-ride')?.getAttribute('data-phase') ?? null, drawn: document.querySelectorAll('.rm-view').length }));
+    check('the bus waits for a room that is slow to answer', held.phase === 'in' && held.drawn === 0, JSON.stringify(held));
+    await rider.locator('.mo-ride').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+    check('and leaves once the room is there', (await rider.locator('.mo-ride').count()) === 0 && (await rider.locator('.rm-view').count()) === 1);
+    await slow.close();
+  }
   // Asked for less motion, a player gets no ride and still gets there.
   {
     const still = await browser.newContext({ viewport: SIZES.phone, reducedMotion: 'reduce', storageState: await playerContext.storageState() });

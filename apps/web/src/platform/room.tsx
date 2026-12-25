@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { room as rules } from '@quad/core';
 import { api, useApi } from './api';
-import { useWayBack } from './motion';
+import { useOpening, useWayBack } from './motion';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Scene } from './room-scene';
@@ -94,6 +94,7 @@ function Shut({ title, line, mark, children }: { readonly title: string; readonl
 
 /** A room that is still loading: the floor, with nothing on it yet. */
 function Skeleton(): ReactElement {
+  useOpening();
   return (
     <section className="rm-shut" data-state="loading" aria-busy="true">
       <div className="rm-wait" role="status" aria-label="Opening the room" />

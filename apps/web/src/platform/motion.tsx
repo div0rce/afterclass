@@ -42,10 +42,17 @@ export function travel(from: RoomKey | null, to: RoomKey | null, stood: RoomKey 
   return to === 'room' ? toward : toward === 'right' ? 'left' : 'right';
 }
 
+/** Pages a player only passes through. */
+const ON_THE_WAY = ['/signin', '/start'];
+
 /** A path on this site that a link may send the player back to. */
 export function safeBack(path: string | null | undefined): string | null {
   if (!path || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return null;
-  return roomOfPath(path.split(/[?#]/, 1)[0] ?? '') === 'room' ? null : path;
+  const at = path.split(/[?#]/, 1)[0] ?? '';
+  // Signing in and first run send a player on by themselves: going back there would bounce straight
+  // into the room again.
+  if (ON_THE_WAY.some((p) => at === p || at.startsWith(`${p}/`))) return null;
+  return roomOfPath(at) === 'room' ? null : path;
 }
 
 const BACK_KEY = 'ac_back';
@@ -67,9 +74,11 @@ interface State {
   readonly going: RoomKey | null;
   readonly ride: Ride | null;
   readonly back: string;
+  /** The room is on its address and still asking for what is in it. */
+  readonly opening: boolean;
 }
 
-let state: State = { going: null, ride: null, back: FALLBACK };
+let state: State = { going: null, ride: null, back: FALLBACK, opening: false };
 const SERVER: State = state;
 const listeners = new Set<() => void>();
 function set(next: Partial<State>): void {
@@ -91,6 +100,14 @@ export function useGoing(): RoomKey | null {
 /** Where leaving the room goes: the screen it was opened from, the feed when there was none. */
 export function useWayBack(): string {
   return useSyncExternalStore(subscribe, read, readServer).back;
+}
+
+/** Held by a room that has nothing to show yet: the bus stays until it has. */
+export function useOpening(): void {
+  useLayoutEffect(() => {
+    set({ opening: true });
+    return () => set({ opening: false });
+  }, []);
 }
 
 /** How long the night takes to cross, and to leave. A ride is under two thirds of a second. */
@@ -141,7 +158,7 @@ function useCampus(): tenant.TenantConfig | undefined {
 
 export function Motion(): ReactElement | null {
   const pathname = usePathname();
-  const { ride } = useSyncExternalStore(subscribe, read, readServer);
+  const { ride, opening } = useSyncExternalStore(subscribe, read, readServer);
   const campus = useCampus();
   const campusRef = useRef(campus);
   const was = useRef<string | null>(null);
@@ -184,8 +201,8 @@ export function Motion(): ReactElement | null {
     was.current = pathname;
     const here = roomOfPath(pathname);
     if (here !== null && TABS.includes(here) && here !== 'room') stood.current = here;
-    if (here !== 'room') {
-      const back = safeBack(`${pathname}${window.location.search}`) ?? FALLBACK;
+    const back = safeBack(`${pathname}${window.location.search}`);
+    if (back !== null) {
       try {
         window.sessionStorage.setItem(BACK_KEY, back);
       } catch {
@@ -219,11 +236,11 @@ export function Motion(): ReactElement | null {
       const done = window.setTimeout(() => set({ ride: null }), RIDE_OUT_MS);
       return () => window.clearTimeout(done);
     }
-    const arrived = (roomOfPath(pathname) === 'room') === ride.toRoom;
-    const wait = arrived ? Math.max(0, RIDE_IN_MS - (performance.now() - ride.since)) : RIDE_GIVE_UP_MS;
+    const arrived = (roomOfPath(pathname) === 'room') === ride.toRoom && !(ride.toRoom && opening);
+    const wait = Math.max(0, (arrived ? RIDE_IN_MS : RIDE_GIVE_UP_MS) - (performance.now() - ride.since));
     const leave = window.setTimeout(() => set({ ride: { ...ride, phase: 'out' }, going: null }), wait);
     return () => window.clearTimeout(leave);
-  }, [ride, pathname]);
+  }, [ride, pathname, opening]);
 
   if (!ride) return null;
   const look = { '--mo-in': `${RIDE_IN_MS}ms`, '--mo-out': `${RIDE_OUT_MS}ms`, '--mo-line': ride.line } as CSSProperties;

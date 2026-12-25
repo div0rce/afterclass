@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { forget, remember, useApi } from './api';
+import { forget, remember, sittingNow, useApi } from './api';
 import { RIDE_IN_MS, RIDE_OUT_MS, safeBack, travel } from './motion';
 import { TABS } from './rooms';
 
@@ -41,7 +41,7 @@ describe('the way back out of the room', () => {
   it('is a screen on this site that is not the room', () => {
     expect(safeBack('/arcade')).toBe('/arcade');
     expect(safeBack('/u/mira_q?x=1')).toBe('/u/mira_q?x=1');
-    for (const no of [null, undefined, '', 'arcade', '//evil.example/x', '/\\evil.example', 'https://evil.example/', '/room', '/room/mira_q', '/room?x=1']) expect(safeBack(no), String(no)).toBeNull();
+    for (const no of [null, undefined, '', 'arcade', '//evil.example/x', '/\\evil.example', 'https://evil.example/', '/room', '/room/mira_q', '/room?x=1', '/signin?next=/room', '/signin/confirm?token=x', '/start']) expect(safeBack(no), String(no)).toBeNull();
   });
 });
 
@@ -67,6 +67,20 @@ describe('what a screen last showed', () => {
     remember('/api/v1/room', { n: 7 });
     forget();
     expect(renderToStaticMarkup(<Probe path="/api/v1/room" />)).toContain('data-state="waiting"');
+  });
+
+  it('refuses an answer asked for before the player changed', () => {
+    const askedIn = sittingNow();
+    forget();
+    remember('/api/v1/coupons', { n: 7 }, askedIn);
+    expect(renderToStaticMarkup(<Probe path="/api/v1/coupons" />)).toContain('data-state="waiting"');
+  });
+
+  it('never keeps the staff desk or the inbox', () => {
+    for (const path of ['/api/v1/staff/drops', '/api/v1/notifications']) {
+      remember(path, { n: 7 });
+      expect(renderToStaticMarkup(<Probe path={path} />), path).toContain('data-state="waiting"');
+    }
   });
 
   it('holds a bounded number of screens, dropping the oldest', () => {
