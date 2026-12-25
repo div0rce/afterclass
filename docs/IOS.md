@@ -55,6 +55,10 @@ To add a screen:
 
 The app draws characters itself, so a list of faces needs no pictures from the server. The art, the colors and the order of the picks are `Character.json`; how the parts go together is `Figure.swift`, a port of `packages/core/src/character/draw.ts`. The two are held together by about a thousand finished pictures: `native-character.test.ts` writes `Character.json` and `apps/ios/Checks/characters.json` from the site's own code, and the checks (§4) draw each person in Swift and compare every cell. After changing a character's art, `npx vitest run src/platform/native-character.test.ts -u` in `apps/web`; after changing how it is put together, `Figure.swift` too. A look newer than the installed app is drawn as a starting character.
 
+## 1c. Quad's living mural
+
+The board on the arcade's stage paints itself on the phone, as it does on the site: a port of `campus-art.ts` (`MuralArt.swift`) and `campus-territories.ts` (`Mural.swift`), shown by `MuralStage`. Painted from the same lots, the two give the same board, so `native-mural.test.ts` writes the site's boards to `apps/ios/Checks/mural.json` and the checks (§4) paint each one in Swift, up to a minute of raids in, and compare every pixel. After changing the mural, bring both Swift files in line and run `npx vitest run src/platform/native-mural.test.ts -u` in `apps/web`. It paints only while it is on screen, and a player who asked for less motion gets one finished board.
+
 ## 2. Building it
 
 1. Copy `apps/ios/Config/Local.example.xcconfig` to `Local.xcconfig` (ignored by git) and set `DEVELOPMENT_TEAM`. A free personal team also needs its own `AFTERCLASS_BUNDLE_ID`.
@@ -78,9 +82,9 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, a character's picture comes from `Figure.swift` alone (§1b), and the mural from `MuralArt.swift` and `Mural.swift` (§1c). They are run by `apps/ios/Checks/main.swift` in the CI job that also compiles the app:
 
-`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,MuralArt,Mural}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
 **Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 
