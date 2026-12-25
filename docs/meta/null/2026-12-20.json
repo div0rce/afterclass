@@ -1687,6 +1687,10 @@
       "covers": {
         "surfaces": [
           "valentine"
+        ],
+        "metadata": [
+          "(platform)/valentine/opengraph-image.tsx",
+          "(platform)/valentine/twitter-image.tsx"
         ]
       },
       "deployed": null

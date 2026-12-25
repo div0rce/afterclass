@@ -20,7 +20,7 @@ Code: rules in `packages/core/src/valentine/` (`index.ts` for the cards and the 
 1. From December 1 until February 14 on the launch campus's clock (`valentineAnnounced` in `apps/web/src/platform/games.ts`), the arcade's shelf holds one more cover, after the weeks ahead and before the games for later: Valentine's cover, "Coming soon" and its tagline. It has no day, no countdown and no link (`FRONTEND.md` §3, the arcade row).
 2. `/valentine` is the room's address. Today it is the heart, the name and one line: "Coming soon." while it is announced, "Closed for now." the rest of the year. It asks for nothing and shows nothing about a player.
 3. Once the fourteenth has come without the room, nothing says it is coming.
-4. The art is one picture (`valentine-art.tsx`): a heart in two halves. The left half is the player's, cut into fourteen bands, one for each day's game. The right half is the match's: a dashed outline with a question mark, casting no shadow, because it is not there yet. On the shelf it leans in to meet the other half, the cover's one move.
+4. The art is one picture (`valentine-art.tsx`): a heart in two halves. The left half is the player's, cut into fourteen bands, one for each day's game. The right half is the match's: a dashed outline with a question mark, casting no shadow, because it is not there yet. On the shelf it leans in to meet the other half, the cover's one move. A pasted link to `/valentine` shows the same heart (`valentineCard` in `src/og/cards.tsx`).
 
 ## 3. The cards
 

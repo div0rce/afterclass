@@ -18,11 +18,14 @@ const RIGHT = 'M100 36C108 14 126 0 150 0C178 0 200 20 200 50C200 92 156 128 100
 const TALL = 170;
 const BAND = TALL / valentine.GAME_DAYS;
 
-/** The heart itself, in its own 200 by 170 space. The caller places and scales it. */
-function Halves(): ReactElement {
-  const clip = useId();
+/**
+ * The heart itself, in its own 200 by 170 space. The caller places and scales it. Plain shapes and no
+ * hooks, so the link card can draw it too: `clip` is the id of its clip path, one of its own for every
+ * heart on a page, and `lettered` is off where the question mark is set by the card (`og/cards.tsx`).
+ */
+export function heartHalves(clip: string, { lettered = true }: { readonly lettered?: boolean } = {}): ReactElement {
   return (
-    <>
+    <g>
       <path d={LEFT} fill={INK} transform="translate(6 6)" />
       <clipPath id={clip}>
         <path d={LEFT} />
@@ -37,28 +40,30 @@ function Halves(): ReactElement {
       <g className="ac-v-half">
         <g transform="translate(20 4) rotate(7 100 170)">
           <path d={RIGHT} fill="none" stroke={INK} strokeWidth="5" strokeDasharray="2 12" strokeLinecap="round" />
-          <text className="ac-art-display" x="152" y="96" fontSize="60" textAnchor="middle" fill={INK}>
-            ?
-          </text>
+          {lettered ? (
+            <text className="ac-art-display" x="152" y="96" fontSize="60" textAnchor="middle" fill={INK}>
+              ?
+            </text>
+          ) : null}
         </g>
       </g>
-    </>
+    </g>
   );
 }
 
 /** The heart on the room's stage. */
 export function ValentineHeart(): ReactElement {
+  const clip = useId();
   return (
     <svg className="vl-heart" viewBox="0 0 252 192" aria-hidden="true" focusable="false">
-      <g transform="translate(8 8)">
-        <Halves />
-      </g>
+      <g transform="translate(8 8)">{heartHalves(clip)}</g>
     </svg>
   );
 }
 
 /** The arcade cover: a 3:4 poster like every other game's. */
 export function ValentineCover(): ReactElement {
+  const clip = useId();
   return (
     <svg className="ac-art" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
       <rect width="300" height="400" fill={PINK} />
@@ -68,9 +73,7 @@ export function ValentineCover(): ReactElement {
       <text className="ac-art-display" x="21" y="96" fontSize="40" fill={INK} textLength="258" lengthAdjust="spacingAndGlyphs">
         VALENTINE
       </text>
-      <g transform="translate(18 156) scale(1.16)">
-        <Halves />
-      </g>
+      <g transform="translate(18 156) scale(1.16)">{heartHalves(clip)}</g>
     </svg>
   );
 }
