@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { AppBar } from './ui/app-bar';
-import { accountChanged, GameBack, GameMeView, onAccountMoments } from './game-bar';
+import { accountChanged, GameBack, GameMeView, newestAnswer, onAccountMoments } from './game-bar';
 import { mainNav } from './main-nav';
 import { PLATFORM_PATHS } from '@/platform/routes';
 
@@ -62,6 +62,27 @@ describe('the account on a game screen', () => {
     accountChanged(page);
     page.dispatchEvent(new Event('focus'));
     expect(asked).toBe(3);
+  });
+});
+
+describe('newestAnswer', () => {
+  it('drops an older answer that arrives after a newer one', () => {
+    const ask = newestAnswer();
+    const beforeThePixel = ask();
+    const afterThePixel = ask();
+    expect(afterThePixel()).toBe(true);
+    // The tab was looked at just before the pixel paid: this one still says the old balance.
+    expect(beforeThePixel()).toBe(false);
+  });
+
+  it('shows answers that arrive in order, and an earlier one when the later question failed', () => {
+    const ask = newestAnswer();
+    const first = ask();
+    const second = ask();
+    const third = ask();
+    expect(first()).toBe(true);
+    void third; // failed: it never answers
+    expect(second()).toBe(true);
   });
 });
 

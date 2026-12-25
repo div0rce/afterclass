@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parentOf, previousPath, stepsBack, withCampus } from './ways-back';
+import { parentOf, previousPath, stepsBack, wayBack, withCampus } from './ways-back';
 
 /** Every platform page path, as the app directory has it. */
 function pages(): string[] {
@@ -121,5 +121,49 @@ describe('withCampus', () => {
   it('adds nothing when there is none', () => {
     expect(withCampus('/you', '')).toBe('/you');
     expect(withCampus('/you', '?tab=2')).toBe('/you');
+  });
+});
+
+describe('wayBack', () => {
+  /** Press the key until it is gone, on a tab whose history is `paths`: the screens it passes through. */
+  const pressed = (paths: readonly string[]): string[] => {
+    const history = [...paths];
+    const seen: string[] = [];
+    for (let presses = 0; presses < 10; presses += 1) {
+      const here = history.at(-1) ?? '/';
+      const trail = { currentEntry: { index: history.length - 1 }, entries: () => history.map((at) => ({ url: `https://afterclass.example${at}` })) };
+      const way = wayBack(here, '', trail);
+      if (way === null) return seen;
+      history.pop();
+      if (way.step === 'up') history.push(way.href);
+      seen.push(history.at(-1) ?? '/');
+    }
+    throw new Error(`still pressing after ${seen.join(', ')}`);
+  };
+
+  it('climbs from a screen opened cold, and never comes back down to it', () => {
+    expect(pressed(['/guilds/night-owls'])).toEqual(['/guilds', '/you']);
+    expect(pressed(['/rps/abc123'])).toEqual(['/rps', '/arcade']);
+    expect(pressed(['/admin/events/spring-fair'])).toEqual(['/admin/events', '/admin', '/you']);
+  });
+
+  it('gets out of every page, however it was opened, without passing one twice', () => {
+    for (const page of pages()) {
+      const here = page.replace(/\[[^\]]+\]/g, 'x');
+      for (const before of [[], ['/signin'], ['/feed'], ['/you', '/friends']]) {
+        const seen = pressed([...before, here]);
+        expect(new Set(seen).size, `${[...before, here].join(' > ')} then ${seen.join(' > ')}`).toBe(seen.length);
+        expect(seen).not.toContain(here);
+      }
+    }
+  });
+
+  it('steps back to where the player came from, and has nothing to do on a tab', () => {
+    expect(pressed(['/feed', '/guilds/night-owls'])).toEqual(['/feed']);
+    expect(wayBack('/you', '', undefined)).toBeNull();
+  });
+
+  it('keeps the campus on the way up', () => {
+    expect(wayBack('/daily', '?campus=rutgers', undefined)).toEqual({ step: 'up', href: '/arcade?campus=rutgers' });
   });
 });

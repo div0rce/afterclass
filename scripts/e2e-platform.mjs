@@ -255,6 +255,12 @@ try {
     check('a game opened cold goes back to the arcade', (await back(game).getAttribute('href')) === '/arcade' && (await press(game, '/arcade')), game.url());
     check('the arcade, a tab, shows no back key', (await back(game).count()) === 0);
     await game.close();
+    // Two screens down and opened cold, the key climbs both: the second press never reopens the first page.
+    const deep = await playerContext.newPage();
+    await go(deep, `${WEB}/guilds/no-such-guild`);
+    check('one crew opened cold goes back to the crews', await press(deep, '/guilds'), deep.url());
+    check('and the next press goes on to You, not back to that crew', await press(deep, '/you'), deep.url());
+    await deep.close();
     // Reached from inside, the key steps back to the screen the player came from, not up.
     const walk = await playerContext.newPage();
     await go(walk, `${WEB}/you`);

@@ -78,3 +78,17 @@ export function withCampus(href: string, search: string): string {
   const campus = new URLSearchParams(search).get('campus');
   return campus ? `${href}?campus=${encodeURIComponent(campus)}` : href;
 }
+
+/** What pressing the key does: step back through history, or take the screen it hangs from. */
+export type WayBack = { readonly step: 'back' } | { readonly step: 'up'; readonly href: string };
+
+/**
+ * Where the key goes from `pathname`, or null where there is no key. Going up takes this screen's place
+ * in history (a replace, never a push): pushed, the screen just left would be the one behind the new one,
+ * and the next press would step straight back onto it.
+ */
+export function wayBack(pathname: string, search: string, trail: Trail | undefined): WayBack | null {
+  const parent = parentOf(pathname);
+  if (parent === null) return null;
+  return stepsBack(previousPath(trail), pathname) ? { step: 'back' } : { step: 'up', href: withCampus(parent, search) };
+}

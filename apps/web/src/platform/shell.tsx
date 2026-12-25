@@ -14,7 +14,7 @@ import { AVATAR_YOU, ROOMS, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
-import { parentOf, previousPath, stepsBack, withCampus, type Trail } from './ways-back';
+import { parentOf, wayBack, type Trail } from './ways-back';
 
 const BAR: readonly RoomKey[] = ['feed', 'games', 'room'];
 const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
@@ -85,20 +85,18 @@ export function BackKey(): ReactElement | null {
   const go = (event: MouseEvent<HTMLAnchorElement>): void => {
     // A new tab or window is the player's call: the link is the answer.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const trail = (window as { navigation?: Trail }).navigation;
-    if (stepsBack(previousPath(trail), pathname)) {
+    const way = wayBack(pathname, window.location.search, (window as { navigation?: Trail }).navigation);
+    if (way?.step === 'back') {
       event.preventDefault();
       router.back();
-      return;
-    }
-    const href = withCampus(parent, window.location.search);
-    if (href !== parent) {
+    } else if (way && way.href !== parent) {
       event.preventDefault();
-      router.push(href);
+      router.replace(way.href);
     }
   };
+  // `replace`: going up takes this screen's place, so the next press goes on up instead of back down here.
   return (
-    <Link className="ac-back" href={parent} aria-label="Back" onClick={go}>
+    <Link className="ac-back" href={parent} replace aria-label="Back" onClick={go}>
       <Sprite name="undo" size={20} />
     </Link>
   );

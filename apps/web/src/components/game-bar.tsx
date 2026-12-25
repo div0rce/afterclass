@@ -31,17 +31,39 @@ export function onAccountMoments(target: EventTarget, load: () => void): () => v
   };
 }
 
+/**
+ * Number each question as it is asked, and let an answer through only when no later question has been
+ * answered yet. Two can be on their way at once (the tab is looked at just as a pixel lands), and the
+ * slower one may carry the balance from before the pixel paid. A question that failed answers nothing,
+ * so it never holds back an earlier one that did.
+ */
+export function newestAnswer(): () => () => boolean {
+  let asked = 0;
+  let shown = 0;
+  return () => {
+    asked += 1;
+    const mine = asked;
+    return () => {
+      if (mine < shown) return false;
+      shown = mine;
+      return true;
+    };
+  };
+}
+
 /** Who is playing, from the account every game shares. `undefined` while the first answer is on its way. */
 export function useAccount(): Account | undefined {
   const [account, setAccount] = useState<Account | undefined>(undefined);
   useEffect(() => {
     let live = true;
+    const ask = newestAnswer();
     const load = (): void => {
+      const isNewest = ask();
       void api<Account>('GET', '/api/v1/account').then((res) => {
         if (!live) return;
         // A failed request keeps what we knew; only a real answer changes who is playing.
-        if (res.ok && res.data) setAccount(res.data);
-        else setAccount((known) => known ?? { authenticated: false });
+        if (!res.ok || !res.data) setAccount((known) => known ?? { authenticated: false });
+        else if (isNewest()) setAccount(res.data);
       });
     };
     load();
