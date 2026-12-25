@@ -1722,6 +1722,40 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "head-to-head",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for 1v1 games, Squirrels first: a match of about ninety seconds that is playable at any hour, against a student when one is waiting and a labelled computer when not. It is the first game here that is played live against one other person, and the shared half (matching, ratings, the live match) carries the next ones. It ships behind its game registry entry, off in production, so it costs nothing until it is turned on; the first weeks read matches played, how many were against a student, and players who came back the next day.",
+      "evidence": [
+        {
+          "file": "docs/DUELS.md",
+          "has": "None of this touches a match between two students."
+        },
+        {
+          "file": "docs/adr/0037-head-to-head-games.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-duels.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/squirrels-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "squirrels"
+        ],
+        "modules": [
+          "makeDuelRoutes"
+        ],
+        "metadata": [
+          "(platform)/squirrels/opengraph-image.tsx",
+          "(platform)/squirrels/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

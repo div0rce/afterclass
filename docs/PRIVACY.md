@@ -48,6 +48,7 @@ not your school, and we have no access to your education records.
 | **What the feed showed you**: each card the feed sent you after the catch-up (which kind, and what it was about), whether it was on screen for a second, whether you tapped it or chose "Show less", and how long it was on screen | Choosing which kind of card to show you next, and counting for your school how often each kind is seen and done. Turn off "Tailor my feed" in Settings and your own record is not used for you | Only you. Your school's counts have no account on them |
 | **The campus bracket**: each vote you cast (which matchup, which side, and when) | Counting each matchup's votes, holding you to one vote a matchup, and counting the calls you got right | Your votes and your count of right calls: only you. Everyone at your school sees how many votes each side got, never who cast them |
 | **Quick matches**: each hand of three throws you lock, and when; and each match it was in: the other player, both hands and who won | Judging your hand against another player's, never against the same stored hand twice, and holding the number of hands a day | The player you met sees your username, your three throws and the result. Who won is on the feed (see The feed). Turn on "Hide me from the feed" and your hand is met by nobody and no card names you |
+| **Head-to-head games (Squirrels)**: each match you finish: the other player, the squirrels each of you brought, every tap and send with its time, who won, and, against the computer, how strong it played; and your rating, lobby, matches played, won and lost, and runs of wins and losses | Finding you a player near your level, deciding the match, and setting how strong the computer plays from your own record. A match between two students is never adjusted | The player you meet sees your card, your rating and lobby, and what you do in the match. Your record of wins and losses: only you. Without an account you play the computer in your browser and nothing is sent |
 | **Your upvotes on what your school said**: for each settled day you upvote on, which answer | Counting the upvotes shown beside each answer, and holding you to one for each day | The count beside each answer is seen by everyone at your school. Which answer you picked: only you |
 | **Push notifications**, only if you turn them on: for each browser or installed app you turn them on in, the address its push service gave it and the two keys it made for encrypting messages to it, when you turned it on and when one was last sent; and, for 14 days, that a day's notification was sent | Sending you one notification a day at most, after your daily game score settles, at the time of day you played, and holding it to one | Only you. The notification itself goes through your browser's push service (see Who else handles it) |
 | **Your scores in every game** (points per day and per season, first and last played), your ranks, and for each campus day you played any game, the time of your first and last play that day | Scoreboards, events and profiles. When you signed up, whether you played and on which days also count, as totals only, toward growth measurement (see §2): daily, weekly and monthly active players, and how many players come back from one game's release week to the next, and toward the totals on the public partners page (see the sponsor row below) | Quad's pixels-placed and still-standing boards: everyone. Other boards: signed-in players at your school. A private profile is still ranked |
@@ -185,7 +186,7 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
   move you onto `ac_session` and clear it.
 
 Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
-last few Quad placements, the secret that opens an RPS move until you reveal it (for as long as the tab is open), which tutorials you've seen and whether you've seen the tour of Afterclass, an unsent Workshop draft, that a sign-in email is on its way (the time only, not your address, until the tab closes), your step in account
+last few Quad placements, the four squirrels you picked, the secret that opens an RPS move until you reveal it (for as long as the tab is open), which tutorials you've seen and whether you've seen the tour of Afterclass, an unsent Workshop draft, that a sign-in email is on its way (the time only, not your address, until the tab closes), your step in account
 setup, and, for as long as a tab is open, that it already counted as a visit. One thing kept there is sent: if you play the daily game
 without an account, a random token for that game, so the game can be found again and kept if you sign in that day. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
 
@@ -226,6 +227,7 @@ without an account, a random token for that game, so the game can be found again
 - **Your upvotes on what your school said:** kept with your account, and deleted with it.
 - **What the feed showed you:** deleted 90 days after each card was sent, and with your account. "Show less" choices last 14 days.
 - **Quick matches:** each hand and each match is deleted after 90 days, and with your account. A match is also deleted when the other player's account is.
+- **Head-to-head matches:** each match is deleted after 30 days (checked every hour), or sooner with your account or the other player's. Your rating and record are kept with your account, and deleted with it.
 - **Your bracket votes:** kept with your account, and deleted with it. The count of votes on each
   matchup stays, with nothing that names you.
 - **Your daily games and the answers you typed:** kept with your account, and deleted with it. The
@@ -296,7 +298,8 @@ without an account, a random token for that game, so the game can be found again
     equipped, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS predictions, your
     bracket votes, your daily games and the answers you typed, the drops you claimed,
     your room, its saved terms and the stamps you left in other rooms, the feed's record of what you did,
-    what it showed you and your feed settings, your quick match hands and matches, your upvotes, your
+    what it showed you and your feed settings, your quick match hands and matches, your head-to-head matches and
+    rating, your upvotes, your
     test group records, the record of your visits, your push notification addresses and keys, and your
     text switches;
   - removes you from friends and your guild (a guild you own passes to its longest-standing officer, or

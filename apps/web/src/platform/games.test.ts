@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { announced, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
@@ -318,6 +318,28 @@ describe('shelf', () => {
     expect(l.coming.map((w) => w.game?.id)).not.toContain('valentine');
     // With no schedule at all it is still announced: the season is the calendar's, not the lineup's.
     expect(read(shelf(lineup(loadGames(env), now, [], announced(now, env))))).toEqual(['soon: valentine']);
+  });
+});
+
+describe('head-to-head games', () => {
+  const on = (games: object) => {
+    const at = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(at, JSON.stringify(games));
+    return { ...env, AFTERCLASS_GAMES_FILE: at };
+  };
+
+  it('are off until an operator turns one on, and only the switch of a duel counts', () => {
+    expect(openDuels(env)).toEqual([]);
+    expect(openDuels(on({ squirrels: { enabled: false }, daily: { enabled: true } }))).toEqual([]);
+    expect(openDuels(on({ squirrels: { enabled: true } })).map((g) => [g.id, g.path])).toEqual([['squirrels', '/squirrels']]);
+  });
+
+  it('stand on the shelf between the games already played and the weeks ahead, and nowhere else in the lineup', () => {
+    const e = on({ rps: { enabled: true }, bracket: { enabled: true }, squirrels: { enabled: true } });
+    const l = lineup(loadGames(e), at('2026-12-15T12:00:00Z'), loadWeeks(e), [], openDuels(e));
+    expect(shelf(l).map((s) => (s.kind === 'week' ? `week ${s.week.week}` : `${s.kind}: ${s.game.id}`))).toEqual(['played: quad', 'played: rps', 'duel: squirrels', 'week 4', 'week 5']);
+    expect(l.featured?.id).toBe('bracket');
+    for (const list of [l.games, l.past]) expect(list.map((g) => g.id)).not.toContain('squirrels');
   });
 });
 

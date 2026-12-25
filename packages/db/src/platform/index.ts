@@ -6,6 +6,7 @@ import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
 import { daily } from './daily.js';
 import { drops } from './drops.js';
+import { duels } from './duels.js';
 import { feed } from './feed.js';
 import { quick } from './quick.js';
 import { sittings } from './sittings.js';
@@ -49,6 +50,7 @@ export function createPlatformRepository(db: Db) {
     catalogue: catalogue(db),
     daily: daily(db),
     drops: drops(db),
+    duels: duels(db),
     feed: feed(db),
     quick: quick(db),
     sittings: sittings(db),
@@ -132,6 +134,7 @@ export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedSh
 export type { QuickLocked, QuickRepository } from './quick.js';
 export type { NewSitting, SittingsRepository } from './sittings.js';
 export type { MoneyRepository } from './money.js';
+export type { DuelFinished, DuelStanding, DuelsRepository } from './duels.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */

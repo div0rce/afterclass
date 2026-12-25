@@ -86,7 +86,7 @@ describe('the way to You', () => {
 
   it('leaves the arcade lit in each of its games, so every door of the hub opens on a lit bar', () => {
     player = ada('participant');
-    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine']) {
+    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine', '/squirrels']) {
       pathname = path;
       const tabs = renderToStaticMarkup(<TabBar />);
       expect(tab(tabs, '/arcade'), path).toContain('aria-current="true"');

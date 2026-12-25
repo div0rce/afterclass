@@ -135,4 +135,21 @@ export const FLOWS = [
       await shoot('under the loft');
     },
   },
+  {
+    // A lost practice match. The lawn and the counts behind the result differ from match to match, so they are put out of sight.
+    path: '/squirrels',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+      await play.click();
+      await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
+      await page.getByRole('button', { name: 'Give up' }).click();
+      await page.getByRole('button', { name: 'Sure?' }).click();
+      await page.locator('.sq-verdict').waitFor({ timeout: 10000 });
+      await page.locator('.sq-canvas, .sq-top, .sq-dock, .sq-count').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await settle(page);
+      await shoot('a lost practice match');
+    },
+  },
 ];

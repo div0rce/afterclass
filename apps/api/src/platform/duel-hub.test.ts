@@ -1,0 +1,415 @@
+// The live side of a head-to-head game (docs/DUELS.md), with a clock the test holds and nothing
+// behind it but memory: the queue, the computer in the other seat, commands in and out, and results.
+// The game is Squirrels, the only one there is.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { duel, squirrels as sq } from '@quad/core';
+import type { DuelFinished, DuelStanding } from '@quad/db';
+import type { Platform } from './platform.js';
+import { AWAY_MS, COUNTS_AFTER_MS, TICK_MS, createDuels, type DuelPlayer, type Duels } from './duel.js';
+
+/** Matches begun, as a visit is told of them. */
+const begun: string[] = [];
+const plays = vi.hoisted(() => [] as Array<{ userId: string; gameId: string; key: string }>);
+vi.mock('./play.js', () => ({
+  recordPlay: async (_platform: unknown, play: { userId: string; gameId: string; key: string }) => {
+    plays.push(play);
+  },
+}));
+
+let now = 0;
+let standings: Map<string, DuelStanding>;
+let finished: DuelFinished[];
+let blocks: Map<string, Set<string>>;
+let synthetic: Set<string>;
+let failStore = false;
+let hub: Duels;
+
+function fresh(): void {
+  now = Date.parse('2027-02-01T18:00:00Z');
+  standings = new Map();
+  finished = [];
+  blocks = new Map();
+  synthetic = new Set();
+  failStore = false;
+  plays.length = 0;
+  begun.length = 0;
+  const platform = {
+    now: () => new Date(now),
+    warn: () => undefined,
+    repo: {
+      duels: {
+        standing: async (userId: string) => standings.get(userId) ?? null,
+        finish: async (m: DuelFinished) => {
+          if (failStore) throw new Error('no database');
+          finished.push(m);
+          for (const { userId, ...s } of m.standings) standings.set(userId, s);
+          return 'match';
+        },
+        sweep: async () => 0,
+      },
+      accounts: {
+        cards: async (ids: readonly string[]) => new Map(ids.map((id) => [id, { handle: id }])),
+        isSynthetic: async (id: string) => synthetic.has(id),
+      },
+      social: { blockedWith: async (id: string) => blocks.get(id) ?? new Set<string>() },
+    },
+  } as unknown as Platform;
+  hub = createDuels(platform, (who, game) => begun.push(`${who.userId} ${game}`));
+}
+
+interface Page {
+  readonly userId: string;
+  readonly got: duel.ServerMsg<sq.Cmd, sq.Deck>[];
+  dropped: boolean;
+  readonly say: (message: unknown) => void;
+  readonly close: () => void;
+  /** The last message of a kind. */
+  readonly last: <T extends duel.ServerMsg['t']>(t: T) => Extract<duel.ServerMsg<sq.Cmd, sq.Deck>, { t: T }> | undefined;
+}
+
+function open(userId: string, tenantId = 'ten_a'): Page {
+  const got: duel.ServerMsg<sq.Cmd, sq.Deck>[] = [];
+  const page = { userId, got, dropped: false } as { userId: string; got: typeof got; dropped: boolean };
+  const player: DuelPlayer = {
+    userId, tenantId, game: 'squirrels',
+    send: (m) => got.push(m as duel.ServerMsg<sq.Cmd, sq.Deck>),
+    drop: () => {
+      page.dropped = true;
+    },
+  };
+  const wire = hub.connect(player);
+  return Object.assign(page, {
+    say: (message: unknown) => wire.message(typeof message === 'string' ? message : JSON.stringify(message)),
+    close: wire.closed,
+    last: <T extends duel.ServerMsg['t']>(t: T) => got.findLast((m): m is Extract<duel.ServerMsg<sq.Cmd, sq.Deck>, { t: T }> => m.t === t),
+  });
+}
+
+/** Let the queue's reads land. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+};
+
+/** Run the clock forward, a tick at a time. */
+async function run(ms: number): Promise<void> {
+  for (let t = 0; t < ms; t += TICK_MS) {
+    now += TICK_MS;
+    hub.tick();
+  }
+  await settle();
+}
+
+async function queued(page: Page, over: Record<string, unknown> = {}): Promise<void> {
+  page.say({ t: 'queue', ...over });
+  await settle();
+}
+
+beforeEach(fresh);
+
+describe('duels: the queue', () => {
+  it('is idle until asked, then waits, and says when the computer would step in', async () => {
+    const ana = open('ana');
+    expect(ana.got).toEqual([{ t: 'idle' }]);
+    await queued(ana);
+    expect(ana.last('queued')).toEqual({ t: 'queued', since: now, computerAt: now + duel.COMPUTER_AFTER_MS });
+    expect(hub.waiting()).toBe(1);
+    ana.say({ t: 'leave' });
+    expect(hub.waiting()).toBe(0);
+    expect(ana.got.at(-1)).toEqual({ t: 'idle' });
+    expect(begun).toEqual([]); // waiting is not playing
+  });
+
+  it('seats two waiting players of one campus against each other, never against the computer', async () => {
+    const [ana, ben] = [open('ana'), open('ben')];
+    await queued(ana);
+    await queued(ben, { loadout: ['digger', 'mustard', 'gang', 'chonk'] });
+    const [a, b] = [ana.last('match'), ben.last('match')];
+    expect(a?.seat).toBe(0);
+    expect(b?.seat).toBe(1);
+    expect(begun.sort()).toEqual(['ana squirrels', 'ben squirrels']);
+    expect(a?.id).toBe(b?.id);
+    expect(a?.seed).toBe(b?.seed);
+    expect(a?.startsAt).toBe(now + duel.COUNT_IN_MS);
+    expect(a?.loadouts).toEqual([sq.DEFAULT_DECK, ['digger', 'mustard', 'gang', 'chonk']]);
+    expect(a?.sides).toEqual([
+      { card: { handle: 'ana' }, computer: false, rating: duel.START_RATING, tier: 'freshman' },
+      { card: { handle: 'ben' }, computer: false, rating: duel.START_RATING, tier: 'freshman' },
+    ]);
+    expect(hub.live()).toBe(1);
+    expect(hub.waiting()).toBe(0);
+  });
+
+  it('keeps apart two campuses, a blocked pair, and a load-test account from a real one', async () => {
+    blocks.set('cat', new Set(['dan']));
+    synthetic.add('eve');
+    const pages = [open('ana', 'ten_a'), open('ben', 'ten_b'), open('cat'), open('dan'), open('eve'), open('fay')];
+    // Ana and Ben: different campuses. Cat and Dan: blocked. Eve is a load-test account.
+    for (const p of [pages[0]!, pages[1]!]) await queued(p);
+    expect(hub.live()).toBe(0);
+    for (const p of [pages[2]!, pages[3]!]) await queued(p);
+    // Cat may meet Ana (same campus, no block): that is the only pair so far.
+    expect(pages[2]!.last('match')?.sides[0].card).toEqual({ handle: 'ana' });
+    expect(pages[3]!.last('match')).toBeUndefined();
+    await queued(pages[4]!);
+    expect(pages[4]!.last('match')).toBeUndefined();
+    expect(pages[3]!.last('match')).toBeUndefined();
+    await queued(pages[5]!);
+    expect(pages[5]!.last('match')?.sides.map((s) => s.card?.handle)).toEqual(['dan', 'fay']);
+  });
+
+  it('waits for a close rating first, and reaches further as the wait goes on', async () => {
+    standings.set('pro', { ...duel.NEW_STANDING, rating: 1200, played: 30 });
+    const [pro, ana] = [open('pro'), open('ana')];
+    await queued(pro);
+    await queued(ana);
+    expect(hub.live()).toBe(0);
+    // 200 apart: out of reach until both have waited two seconds.
+    await run(1900);
+    expect(hub.live()).toBe(0);
+    await run(200);
+    expect(ana.last('match')?.sides.map((s) => s.rating)).toEqual([1200, duel.START_RATING]);
+  });
+
+  it('brings the computer after a wait with nobody to meet, and says it is the computer', async () => {
+    const ana = open('ana');
+    await queued(ana);
+    await run(duel.COMPUTER_AFTER_MS - TICK_MS);
+    expect(ana.last('match')).toBeUndefined();
+    await run(TICK_MS);
+    const match = ana.last('match');
+    expect(match?.seat).toBe(0);
+    expect(match?.sides[1]).toEqual({ card: null, computer: true, rating: duel.ratingOf(duel.FIRST_MATCH_SKILL), tier: 'freshman' });
+    expect(match?.sides[0].computer).toBe(false);
+  });
+
+  it('or at once when asked for, at the player’s own level from their record', async () => {
+    standings.set('ana', { ...duel.NEW_STANDING, rating: 1300, played: 12, computerStreak: -2 });
+    const ana = open('ana');
+    await queued(ana, { computer: true });
+    const skill = duel.computerSkill({ rating: 1300, played: 12, computerStreak: -2 });
+    expect(skill).toBeLessThan(duel.skillOf(1300));
+    expect(ana.last('match')?.sides[1]).toMatchObject({ computer: true, rating: duel.ratingOf(skill) });
+  });
+
+  it('gives the seat to the newest page of the same player', async () => {
+    const first = open('ana');
+    await queued(first);
+    const second = open('ana');
+    expect(first.dropped).toBe(true);
+    expect(first.got.at(-1)).toEqual({ t: 'error', code: 'busy' });
+    expect(hub.waiting()).toBe(0);
+    first.close(); // the old socket closing must not take the new page's place
+    await queued(second);
+    expect(hub.waiting()).toBe(1);
+    first.say({ t: 'leave' }); // and it can no longer speak
+    expect(hub.waiting()).toBe(1);
+  });
+});
+
+describe('duels: a live match', () => {
+  async function versus(): Promise<{ ana: Page; ben: Page; seed: number }> {
+    const [ana, ben] = [open('ana'), open('ben')];
+    await queued(ana);
+    await queued(ben);
+    return { ana, ben, seed: ana.last('match')?.seed ?? 0 };
+  }
+
+  /** The first squirrel on a lawn once play is under way. */
+  function firstOn(seed: number, field: duel.Seat): sq.Squirrel {
+    const state = sq.start(seed, [sq.DEFAULT_DECK, sq.DEFAULT_DECK]);
+    sq.advance(state, sq.FIRST_WAVE_MS + sq.WAVE_JITTER_MS);
+    return state.squirrels.find((q) => q.field === field) as sq.Squirrel;
+  }
+
+  it('refuses a command during the count-in, junk, and a command for a match you are not in', async () => {
+    const { ana, seed } = await versus();
+    ana.say({ t: 'cmd', n: 1, at: 0, c: { t: 'tap', id: firstOn(seed, 0).id } });
+    expect(ana.last('ack')).toEqual({ t: 'ack', n: 1, c: null });
+    ana.say('not json');
+    ana.say({ t: 'cmd', n: 'x', at: 1, c: {} });
+    ana.say({ t: 'dance' });
+    ana.say('x'.repeat(600));
+    expect(ana.got.slice(-4)).toEqual(Array(4).fill({ t: 'error', code: 'bad' }));
+    const stranger = open('zed');
+    stranger.say({ t: 'cmd', n: 7, at: 5, c: { t: 'forfeit' } });
+    expect(stranger.last('ack')).toEqual({ t: 'ack', n: 7, c: null });
+  });
+
+  it('files a tap at the time the page says, tells the other player, and never lets one seat tap the other’s lawn', async () => {
+    const { ana, ben, seed } = await versus();
+    const q = firstOn(seed, 0);
+    await run(duel.COUNT_IN_MS + q.bornAt + 300);
+    ana.say({ t: 'cmd', n: 1, at: q.bornAt + 120, c: { t: 'tap', id: q.id } });
+    const filed = { t: 'tap', seat: 0, at: q.bornAt + 120, id: q.id };
+    expect(ana.last('ack')).toEqual({ t: 'ack', n: 1, c: filed });
+    expect(ben.last('cmd')).toEqual({ t: 'cmd', c: filed });
+    // Ben cannot tap Ana's squirrels, and Ana cannot tap one twice.
+    ben.say({ t: 'cmd', n: 1, at: q.bornAt + 200, c: { t: 'tap', id: q.id } });
+    ana.say({ t: 'cmd', n: 2, at: q.bornAt + 250, c: { t: 'tap', id: q.id } });
+    expect(ben.last('ack')?.c).toBeNull();
+    expect(ana.last('ack')).toEqual({ t: 'ack', n: 2, c: null });
+  });
+
+  it('holds a claimed time inside the lag window, and a seat’s commands in order', async () => {
+    const { ana, seed } = await versus();
+    const q = firstOn(seed, 0);
+    await run(duel.COUNT_IN_MS + q.bornAt + 900);
+    const at = now - (ana.last('match')?.startsAt ?? 0);
+    // Claims it tapped the moment the squirrel showed; the server will only go back so far.
+    ana.say({ t: 'cmd', n: 1, at: q.bornAt, c: { t: 'tap', id: q.id } });
+    expect(ana.last('ack')?.c).toMatchObject({ at: at - duel.MAX_LAG_MS });
+    ana.say({ t: 'cmd', n: 2, at: at + 60_000, c: { t: 'send', send: 'sprinter' } });
+    expect(ana.last('ack')).toEqual({ t: 'ack', n: 2, c: null }); // no acorns for it, and no jumping ahead either
+  });
+
+  it('counts a tap that was made in time but arrived after the squirrel bit', async () => {
+    const { ana, seed } = await versus();
+    const q = firstOn(seed, 0);
+    // The server's clock passes the bite before the tap arrives.
+    await run(duel.COUNT_IN_MS + q.hitAt + 200);
+    ana.say({ t: 'cmd', n: 1, at: q.hitAt - 50, c: { t: 'tap', id: q.id } });
+    expect(ana.last('ack')?.c).toEqual({ t: 'tap', seat: 0, at: q.hitAt - 50, id: q.id });
+  });
+
+  it('drops a page that floods it', async () => {
+    const { ana } = await versus();
+    now += 1000; // a fresh second
+    for (let i = 0; i < 60; i += 1) ana.say({ t: 'ping', c: i });
+    expect(ana.dropped).toBe(true);
+    expect(ana.got.at(-1)).toEqual({ t: 'error', code: 'slow' });
+    expect(ana.got.filter((m) => m.t === 'pong')).toHaveLength(40);
+  });
+
+  it('answers a ping with the server’s clock', async () => {
+    const ana = open('ana');
+    ana.say({ t: 'ping', c: 123 });
+    expect(ana.got.at(-1)).toEqual({ t: 'pong', c: 123, s: now });
+  });
+
+  it('puts a player who comes back into the match, with everything so far', async () => {
+    const { ana, ben, seed } = await versus();
+    const q = firstOn(seed, 1);
+    await run(duel.COUNT_IN_MS + q.bornAt + 200);
+    ben.say({ t: 'cmd', n: 1, at: q.bornAt + 150, c: { t: 'tap', id: q.id } });
+    ana.close();
+    await run(AWAY_MS - 2 * TICK_MS);
+    const back = open('ana');
+    const match = back.last('match');
+    expect(match).toMatchObject({ seat: 0, seed, log: [{ t: 'tap', seat: 1, at: q.bornAt + 150, id: q.id }] });
+    expect(hub.live()).toBe(1);
+    await run(3 * TICK_MS);
+    expect(hub.live()).toBe(1);
+    back.say({ t: 'queue' }); // asking again while in a match just shows the match
+    expect(back.got.at(-1)?.t).toBe('match');
+  });
+
+  it('a player who stays away gives the match up', async () => {
+    const { ana, ben } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    ana.close();
+    await run(AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(ben.last('over')?.outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    expect(hub.live()).toBe(0);
+    // Too short to be a play, but it is a result.
+    expect(finished).toHaveLength(1);
+    expect(finished[0]?.lengthMs).toBeLessThan(COUNTS_AFTER_MS);
+    expect(plays).toEqual([]);
+  });
+});
+
+describe('duels: the result', () => {
+  it('between two students: rated on what happened, with the computer nowhere in it', async () => {
+    const [ana, ben] = [open('ana'), open('ben')];
+    await queued(ana);
+    await queued(ben);
+    const seed = ana.last('match')?.seed ?? 0;
+    // Ben plays; Ana's lawn is left alone until her tray is empty.
+    const mirror = sq.start(seed, [sq.DEFAULT_DECK, sq.DEFAULT_DECK]);
+    let n = 0;
+    await run(duel.COUNT_IN_MS);
+    for (let t = 0; !ben.last('over') && t < sq.CAP_MS; t += TICK_MS) {
+      for (const cmd of sq.bot(mirror, 1, 0.9, t, t + TICK_MS)) {
+        if (cmd.t !== 'tap') continue; // he only defends
+        sq.apply(mirror, cmd);
+        ben.say({ t: 'cmd', n: (n += 1), at: cmd.at, c: cmd });
+      }
+      sq.advance(mirror, t + TICK_MS);
+      await run(TICK_MS);
+    }
+    const over = ben.last('over');
+    expect(over?.outcome).toMatchObject({ winner: 1, reason: 'empty' });
+    expect(over?.rating).toEqual({ before: 1000, after: 1016 });
+    expect(ana.last('over')?.rating).toEqual({ before: 1000, after: 984 });
+
+    expect(finished).toHaveLength(1);
+    const stored = finished[0] as DuelFinished;
+    expect(stored).toMatchObject({ tenantId: 'ten_a', game: 'squirrels', seats: ['ana', 'ben'], computerSkill: null, seed, winnerSeat: 1, reason: 'empty', lengthMs: over?.outcome.at });
+    // Every command in the log is one Ben sent: nothing was added for either seat.
+    const log = stored.log as sq.Cmd[];
+    expect(log.length).toBeGreaterThan(10);
+    expect(log.length).toBeLessThanOrEqual(n);
+    expect(log.every((c) => c.seat === 1 && c.t === 'tap')).toBe(true);
+    // And the stored log says the same thing the players were told.
+    expect(duel.replay(sq.RULES, seed, [sq.DEFAULT_DECK, sq.DEFAULT_DECK], log, sq.CAP_MS).outcome).toEqual(over?.outcome);
+    expect(standings.get('ben')).toMatchObject({ played: 1, won: 1, lost: 0, streak: 1, computerStreak: 0 });
+    expect(standings.get('ana')).toMatchObject({ played: 1, won: 0, lost: 1, streak: 0, computerStreak: 0 });
+    expect(plays.map((p) => [p.userId, p.gameId]).sort()).toEqual([['ana', 'squirrels'], ['ben', 'squirrels']]);
+    expect(new Set(plays.map((p) => p.key)).size).toBe(2);
+    expect(hub.live()).toBe(0);
+    // Both are free to queue again.
+    await queued(ana);
+    expect(hub.waiting()).toBe(1);
+  });
+
+  it('against the computer: it plays, the result counts half, and the run against it is kept', async () => {
+    const ana = open('ana');
+    await queued(ana, { computer: true });
+    const match = ana.last('match');
+    await run(duel.COUNT_IN_MS + sq.REGULATION_MS);
+    const over = ana.last('over');
+    // She never touched the screen.
+    expect(over?.outcome).toMatchObject({ winner: 1, reason: 'empty' });
+    const theirs = duel.ratingOf(duel.FIRST_MATCH_SKILL);
+    expect(over?.rating).toEqual({ before: 1000, after: duel.rated(1000, theirs, 0, duel.K_COMPUTER) });
+    const stored = finished[0] as DuelFinished;
+    expect(stored).toMatchObject({ seats: ['ana', null], computerSkill: duel.FIRST_MATCH_SKILL });
+    expect(stored.standings).toEqual([{ userId: 'ana', ...standings.get('ana') }]);
+    expect(standings.get('ana')).toMatchObject({ played: 1, lost: 1, computerStreak: -1 });
+    // The computer's commands reached her page as they were made, and they are the stored log.
+    const seen = ana.got.filter((m) => m.t === 'cmd').map((m) => (m as { c: sq.Cmd }).c);
+    expect(seen.length).toBeGreaterThan(10);
+    expect(seen.every((c) => c.seat === 1)).toBe(true);
+    expect(stored.log).toEqual(seen);
+    expect(match?.loadouts).toEqual([sq.DEFAULT_DECK, sq.computerDeck(match?.seed ?? 0)]);
+    expect(duel.replay(sq.RULES, match?.seed ?? 0, [sq.DEFAULT_DECK, sq.computerDeck(match?.seed ?? 0)], seen, sq.CAP_MS).outcome).toEqual(over?.outcome);
+    expect(plays.map((p) => p.userId)).toEqual(['ana']);
+  });
+
+  it('plays a late tick in the steps it missed, so a stall changes nothing', async () => {
+    const ana = open('ana');
+    await queued(ana, { computer: true });
+    const seed = ana.last('match')?.seed ?? 0;
+    // One tick, a minute and a half late.
+    now += duel.COUNT_IN_MS + sq.REGULATION_MS;
+    hub.tick();
+    await settle();
+    const steady = sq.start(seed, [sq.DEFAULT_DECK, sq.computerDeck(seed)]);
+    const log: sq.Cmd[] = [];
+    for (let t = 0; !steady.outcome; t += TICK_MS) {
+      for (const c of sq.bot(steady, 1, duel.FIRST_MATCH_SKILL, t, t + TICK_MS)) if (sq.apply(steady, c)) log.push(c);
+      sq.advance(steady, t + TICK_MS);
+    }
+    expect(ana.last('over')?.outcome).toEqual(steady.outcome);
+    expect(finished[0]?.log).toEqual(log);
+  });
+
+  it('still ends the match when the result cannot be stored, and counts nothing', async () => {
+    failStore = true;
+    const ana = open('ana');
+    await queued(ana, { computer: true });
+    await run(duel.COUNT_IN_MS + sq.REGULATION_MS);
+    expect(ana.last('over')).toMatchObject({ outcome: { winner: 1 }, rating: null });
+    expect(plays).toEqual([]);
+    expect(hub.live()).toBe(0);
+  });
+});

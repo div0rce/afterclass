@@ -456,6 +456,16 @@
       "note": "The campus bracket: today's matchups to vote on, the field as a tree, the winner (docs/BRACKET.md). Shut until the game is released."
     },
     {
+      "id": "squirrels",
+      "kind": "page",
+      "route": "/squirrels",
+      "file": "apps/web/src/app/(platform)/squirrels/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Squirrels, the first head-to-head game: the deck, the queue, a live match and its result (docs/SQUIRRELS.md). Shut until the game is on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

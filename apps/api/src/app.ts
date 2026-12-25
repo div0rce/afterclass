@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import websocketPlugin from '@fastify/websocket';
 import cookiePlugin from '@fastify/cookie';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
-import { gameplay } from '@quad/core';
+import { gameplay, platform as contracts } from '@quad/core';
 import { SubscriptionRegistry } from '@quad/realtime';
 import errorsPlugin from './plugins/errors.js';
 import securityHeadersPlugin from './plugins/security-headers.js';
@@ -61,6 +61,7 @@ import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createDuels, makeDuelRoutes } from './platform/duel.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
@@ -352,6 +353,13 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const dailyGame = createDaily(platform);
     app.decorate('runDaily', dailyGame.sweep);
     await app.register(makeDailyRoutes(platform, dailyGame));
+    // Head-to-head games (docs/DUELS.md): each behind its game registry entry. Live matches tick inside the
+    // route plugin; the listener deletes old finished matches each hour.
+    const duels = createDuels(platform, (who, game) => {
+      if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'duel.play' });
+    });
+    app.decorate('runDuels', duels.sweep);
+    await app.register(makeDuelRoutes(platform, duels));
     // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
     const campusBracket = createCampusBracket(platform);
     app.decorate('runBracket', campusBracket.sweep);

@@ -386,3 +386,28 @@ flowchart LR
 - **Acceptance checklist:** ☑ all 28 parts present ☑ contract altitude (message types/names + lifecycle; no handlers/source/DTO declarations) ☑ realtime principles (no polling, server-authoritative, tenant-scoped, typed, snapshot convergence) ☑ full lifecycle ☑ message envelope + server→client and client→server catalogs ☑ disallowed messages (no WS placement/chat/admin) ☑ ordering (per-canvas seq + monotonic guard) ☑ reconnect/recovery ☑ Redis pub/sub best-effort + Postgres durability ☑ backpressure + heartbeat + presence ☑ cooldown/moderation/lifecycle over WS ☑ privacy (`DC2` only) ☑ error + version models ☑ `WS-INV-1…12` ☑ 4 Mermaid diagrams ☑ versions referenced not declared ☑ tenant-neutral (Rutgers = example) ☑ no app code/package files.
 - **Open questions:** see §27 (handshake auth, payload shapes, snapshot inline vs REST, compression/heartbeat tuning).
 - **Next recommended:** `docs/AUTHENTICATION.md` (verified-membership auth, sessions, roles, and the WS-handshake auth crossing this protocol depends on).
+
+---
+
+## 29. The Head-to-Head Socket
+
+`GET /api/v1/duels/{game}/ws` is a socket of its own, apart from the canvas socket above: one per open game page, for one player, with no channel and no Redis behind it (`DUELS.md` §5). Messages are plain JSON with a `t`, typed as `duel.ClientMsg` and `duel.ServerMsg` in `@quad/core`.
+
+| From the page | Means |
+| --- | --- |
+| `ping {c}` | What time is it? `c` comes back as sent |
+| `queue {loadout?, computer?}` | Find a match; `computer: true` skips the wait. A loadout the game refuses becomes its default |
+| `leave` | Stop waiting |
+| `cmd {n, at, c}` | The page's command number `n`, done at `at`; `c` is the game's own |
+
+| From the server | Means |
+| --- | --- |
+| `pong {c, s}` | `s` is the server's clock |
+| `idle` · `queued {since, computerAt}` | Not waiting · waiting, and when the computer steps in |
+| `match {id, seat, seed, loadouts, sides, startsAt, log}` | A match, whole: also what a page that comes back is sent. A side with `computer: true` has no card |
+| `cmd {c}` | The other seat's command, filed |
+| `ack {n, c}` | The page's command `n` as it was filed, or null: refused |
+| `over {outcome, rating}` | The result; `rating` is null when it was not stored |
+| `error {code}` | `closed`: not signed in, not from this site, or the game is off. `busy`: another page took over, or no room. `bad`: not a message. `slow`: too many a second |
+
+A visitor, a page from another site and a game that is off are told `closed` and hung up on. A page gets 30 connects a minute, 40 messages a second and 512 characters a message.

@@ -45,6 +45,8 @@ The games and the player-facing systems around them.
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, the pairing engine, and what the room is held to)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
+- [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
+- [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -141,3 +143,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0032-sittings.md](adr/0032-sittings.md): ADR-0032: Sittings: What a Signed-in Visit Reached, Did and Ended On
 - [0033-the-money-ledger.md](adr/0033-the-money-ledger.md): ADR-0033: The Money Ledger: One Event per Payment, Tied to the Offer It Followed
 - [0034-sentinel-staff-triage.md](adr/0034-sentinel-staff-triage.md): ADR-0034: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone
+- [0037-head-to-head-games.md](adr/0037-head-to-head-games.md): ADR-0037: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results

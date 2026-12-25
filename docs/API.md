@@ -407,6 +407,14 @@ Five prompts a day, scored by how rare each answer is and settled at the campus'
 | GET | `/api/v1/staff/daily/reviews` | moderator | own university | — | `{reviews: DailyReviewRow[]}`, each with its prompt's listed `answers` | 401,403,404 | `DAILY` §6 |
 | POST | `/api/v1/staff/daily/reviews` | moderator | own university | `{promptId, typed, answerId? \| label?}` (neither dismisses) | `{accepted, rescored}` | 401,403,404,409 (`listed`; `full`: that answer holds 20 spellings, or the prompt 400 answers),422 | `DAILY` §6 |
 
+### 12.3b-1 Afterclass: head-to-head games
+
+Two players, a match a minute or two long (`DUELS.md`). The queue and the match run over a socket (`WEBSOCKETS.md` §29); REST answers the lobby only.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/duels/{game}` | signed in | own university | — | `DuelHome` `{open, color, rating, tier, next, played, won, lost, streak}`: `open` false while the game is off or not offered here; `next` is the next lobby up and how far away it is. `no-store` | 401,404 (no such game),429 | `DUELS` §3 |
+
 ### 12.3b-2 Afterclass: Semester Wrapped
 
 One player's term, a number to a card (`WRAPPED.md`).

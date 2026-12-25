@@ -1,0 +1,272 @@
+// A page's side of a head-to-head match: what it shows must end up as what the server filed, whatever
+// order the answers arrive in, and the clock it stamps commands with must follow the server's.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { duel, squirrels as sq } from '@quad/core';
+import { Duel, ServerClock, Timeline, duelUrl, type Wire } from './duel-client';
+
+const DECKS = [sq.DEFAULT_DECK, sq.DEFAULT_DECK] as const;
+
+/** A whole match between two computers: the log a server would hold. */
+function played(seed: number): sq.Cmd[] {
+  const state = sq.start(seed, DECKS);
+  const log: sq.Cmd[] = [];
+  for (let t = 0; !state.outcome; t += 100) {
+    const cmds = ([0, 1] as const).flatMap((seat) => sq.bot(state, seat, 0.6, t, t + 100)).sort((a, b) => a.at - b.at);
+    for (const c of cmds) if (sq.apply(state, c)) log.push(c);
+    sq.advance(state, t + 100);
+  }
+  return log;
+}
+
+const sorted = (state: sq.State): sq.State => ({ ...state, squirrels: [...state.squirrels].sort((a, b) => a.id - b.id) });
+
+describe('a match as a page sees it', () => {
+  it('ends as the server filed it, with its own commands shown at once and the other seat’s arriving late', () => {
+    const log = played(99);
+    const end = (log.at(-1)?.at ?? 0) + 200;
+    const line = new Timeline(sq.RULES, 99, DECKS, [], 0);
+    // Seat 0 is this page. Its commands are shown when made and answered 120 ms later; seat 1's arrive 90 ms late.
+    const due: Array<{ at: number; run: () => void }> = [];
+    let n = 0;
+    for (const cmd of log) {
+      if (cmd.seat === 0) {
+        const id = (n += 1);
+        due.push({ at: cmd.at, run: () => expect(line.local(id, cmd)).toBe(true) });
+        due.push({ at: cmd.at + 120, run: () => line.ack(id, cmd, cmd.at + 120) });
+      } else {
+        due.push({ at: cmd.at + 90, run: () => line.remote(cmd, cmd.at + 90) });
+      }
+    }
+    due.sort((a, b) => a.at - b.at);
+    for (const step of due) {
+      line.advance(step.at);
+      step.run();
+    }
+    line.advance(end);
+    expect(line.waiting()).toBe(0);
+    expect(sorted(line.state)).toEqual(sorted(duel.replay(sq.RULES, 99, DECKS, log, end)));
+  });
+
+  it('takes back a command the server refused, and moves one the server filed at another time', () => {
+    const line = new Timeline(sq.RULES, 5, DECKS, [], 0);
+    line.advance(sq.FIRST_WAVE_MS + sq.WAVE_JITTER_MS + 100);
+    const q = line.state.squirrels.find((s) => s.field === 0) as sq.Squirrel;
+    const at = line.state.at;
+    expect(line.local(1, { t: 'tap', seat: 0, at, id: q.id })).toBe(true);
+    expect(line.state.sides[0].acorns).toBe(1);
+    line.ack(1, null, at + 80);
+    expect(line.state.sides[0].acorns).toBe(0);
+    expect(line.state.squirrels.find((s) => s.id === q.id)?.out).toBeNull();
+
+    expect(line.local(2, { t: 'tap', seat: 0, at: at + 100, id: q.id })).toBe(true);
+    line.ack(2, { t: 'tap', seat: 0, at: at + 60, id: q.id }, at + 200);
+    expect(line.state.squirrels.find((s) => s.id === q.id)).toMatchObject({ out: 'tapped', outAt: at + 60 });
+    // A tap the rules refuse here is never sent.
+    expect(line.local(3, { t: 'tap', seat: 0, at: at + 300, id: q.id })).toBe(false);
+    expect(line.waiting()).toBe(0);
+  });
+
+  it('starts from the log a returning page is sent', () => {
+    const log = played(7).slice(0, 40);
+    const at = (log.at(-1)?.at ?? 0) + 10;
+    expect(sorted(new Timeline(sq.RULES, 7, DECKS, log, at).state)).toEqual(sorted(duel.replay(sq.RULES, 7, DECKS, log, at)));
+  });
+});
+
+describe('the server’s clock', () => {
+  it('is read from the quickest answer', () => {
+    const clock = new ServerClock();
+    expect(clock.synced).toBe(false);
+    expect(clock.at(500)).toBe(500);
+    // The server is 10 000 ahead. A slow answer (held up on the way back) reads it wrong by half the delay.
+    clock.sample(1000, 1400, 11_100);
+    expect(clock.at(2000)).toBe(11_900);
+    clock.sample(2000, 2040, 12_020);
+    expect(clock.at(3000)).toBe(13_000);
+    // A slower one after it changes nothing.
+    clock.sample(3000, 3600, 13_050);
+    expect(clock.at(4000)).toBe(14_000);
+    expect(clock.synced).toBe(true);
+    // Until the quick one is old: then the latest is taken.
+    clock.sample(30_000, 30_100, 40_050);
+    expect(clock.at(31_000)).toBe(41_000);
+  });
+});
+
+/** A socket the test holds both ends of. */
+function wired(): { open: (url: string) => Wire; sent: duel.ClientMsg[]; tell: (m: duel.ServerMsg<sq.Cmd, sq.Deck>) => void; drop: () => void; opened: string[] } {
+  const sent: duel.ClientMsg[] = [];
+  const opened: string[] = [];
+  let wire: Wire | null = null;
+  return {
+    sent,
+    opened,
+    open: (url) => {
+      opened.push(url);
+      const w: Wire = { send: (data) => void sent.push(JSON.parse(data) as duel.ClientMsg), close: () => undefined, onopen: null, onmessage: null, onclose: null };
+      wire = w;
+      queueMicrotask(() => w.onopen?.());
+      return w;
+    },
+    tell: (m) => wire?.onmessage?.({ data: JSON.stringify(m) }),
+    drop: () => wire?.onclose?.(),
+  };
+}
+
+function timers(): { set: (fn: () => void, ms: number) => unknown; clear: (id: unknown) => void; run: () => void } {
+  let waiting: Array<{ id: number; fn: () => void }> = [];
+  let ids = 0;
+  return {
+    set: (fn) => {
+      ids += 1;
+      waiting.push({ id: ids, fn });
+      return ids;
+    },
+    clear: (id) => {
+      waiting = waiting.filter((w) => w.id !== id);
+    },
+    run: () => {
+      const now = waiting;
+      waiting = [];
+      for (const w of now) w.fn();
+    },
+  };
+}
+
+describe('a page in a live match', () => {
+  const side: duel.DuelSide = { card: null, computer: false, rating: 1000, tier: 'freshman' };
+  const match = (startsAt: number, log: sq.Cmd[] = []): duel.ServerMsg<sq.Cmd, sq.Deck> => ({ t: 'match', id: 'm1', seat: 0, seed: 5, loadouts: DECKS, sides: [side, { ...side, computer: true }], startsAt, log });
+
+  function page(): { d: Duel<sq.State, sq.Cmd, sq.Deck>; net: ReturnType<typeof wired>; t: ReturnType<typeof timers>; clock: { now: number }; changes: { n: number } } {
+    const net = wired();
+    const t = timers();
+    const clock = { now: 50_000 };
+    const changes = { n: 0 };
+    const d = new Duel(sq.RULES, { url: 'ws://x/api/v1/duels/squirrels/ws', onChange: () => void (changes.n += 1), open: net.open, now: () => clock.now, timers: t });
+    return { d, net, t, clock, changes };
+  }
+
+  it('asks, waits, plays, and stamps a tap with the server’s match time', async () => {
+    const { d, net, clock } = page();
+    await Promise.resolve();
+    expect(net.sent[0]).toEqual({ t: 'ping', c: 1 });
+    // The server's clock is 1000 ahead of this page's.
+    clock.now += 20;
+    net.tell({ t: 'pong', c: 1, s: 51_010 });
+    net.tell({ t: 'idle' });
+    expect(d.phase).toBe('idle');
+    d.queue(sq.DEFAULT_DECK, false);
+    expect(net.sent.at(-1)).toEqual({ t: 'queue', loadout: sq.DEFAULT_DECK, computer: false });
+    net.tell({ t: 'queued', since: 51_020, computerAt: 57_020 });
+    expect([d.phase, d.queued]).toEqual(['queued', { since: 51_020, computerAt: 57_020 }]);
+    net.tell(match(d.now() + duel.COUNT_IN_MS));
+    expect(d.phase).toBe('playing');
+    expect(d.act({ t: 'forfeit' })).toBe(false); // the count-in
+    clock.now += duel.COUNT_IN_MS + sq.FIRST_WAVE_MS + sq.WAVE_JITTER_MS + 40;
+    const state = d.frame() as sq.State;
+    const q = state.squirrels.find((s) => s.field === 0) as sq.Squirrel;
+    expect(d.act({ t: 'tap', id: q.id })).toBe(true);
+    const at = sq.FIRST_WAVE_MS + sq.WAVE_JITTER_MS + 40;
+    expect(net.sent.at(-1)).toEqual({ t: 'cmd', n: 1, at, c: { t: 'tap', id: q.id } });
+    expect((d.frame() as sq.State).sides[0].acorns).toBe(1);
+    // A second tap on it is refused here and never sent.
+    const before = net.sent.length;
+    expect(d.act({ t: 'tap', id: q.id })).toBe(false);
+    expect(net.sent.length).toBe(before);
+    net.tell({ t: 'ack', n: 1, c: { t: 'tap', seat: 0, at, id: q.id } });
+    net.tell({ t: 'over', outcome: { winner: 0, reason: 'forfeit', at: 9000 }, rating: { before: 1000, after: 1008 } });
+    expect([d.phase, d.result?.rating?.after]).toEqual(['over', 1008]);
+    d.done();
+    expect([d.phase, d.match]).toEqual(['idle', null]);
+  });
+
+  it('gets the connection back and carries on from what the server sends', async () => {
+    const { d, net, t, clock } = page();
+    await Promise.resolve();
+    net.tell({ t: 'idle' });
+    d.queue(undefined, false);
+    net.tell({ t: 'queued', since: 1, computerAt: 2 });
+    net.drop();
+    expect(d.phase).toBe('connecting');
+    t.run();
+    await Promise.resolve();
+    expect(net.opened).toHaveLength(2);
+    // Still wanted a match: it asks again.
+    net.tell({ t: 'idle' });
+    expect(net.sent.at(-1)).toEqual({ t: 'queue', computer: false });
+    net.tell(match(clock.now - 5000));
+    net.drop();
+    expect([d.phase, d.away]).toEqual(['playing', true]);
+    t.run();
+    await Promise.resolve();
+    net.tell(match(clock.now - 5000, [{ t: 'send', seat: 1, at: 100, send: 'sprinter' }]));
+    expect([d.phase, d.away]).toEqual(['playing', false]);
+    // It ended while the page was away: back to the lobby, and it says so.
+    net.drop();
+    t.run();
+    await Promise.resolve();
+    net.tell({ t: 'idle' });
+    expect([d.phase, d.match, d.missed]).toEqual(['idle', null, true]);
+  });
+
+  it('stops for a closed game and for a seat taken elsewhere, and says when the server is full', async () => {
+    const a = page();
+    await Promise.resolve();
+    a.net.tell({ t: 'error', code: 'closed' });
+    a.net.drop();
+    a.t.run();
+    expect([a.d.phase, a.net.opened.length]).toEqual(['closed', 1]);
+
+    const b = page();
+    await Promise.resolve();
+    b.net.tell({ t: 'idle' });
+    b.net.tell({ t: 'error', code: 'busy' });
+    b.net.drop();
+    b.t.run();
+    expect([b.d.phase, b.net.opened.length]).toEqual(['taken', 1]);
+    b.d.retake();
+    expect(b.net.opened.length).toBe(2);
+
+    const c = page();
+    await Promise.resolve();
+    c.net.tell({ t: 'idle' });
+    c.d.queue(undefined, true);
+    c.net.tell({ t: 'error', code: 'busy' });
+    expect([c.d.phase, c.d.full]).toEqual(['idle', true]);
+  });
+});
+
+describe('a practice match', () => {
+  it('is played on the page against the computer and counts nowhere', () => {
+    const clock = { now: 1000 };
+    const d = new Duel(sq.RULES, { url: null, onChange: () => undefined, now: () => clock.now, practiceSkill: () => 0.4 });
+    expect(d.phase).toBe('idle');
+    d.queue(['digger', 'mustard', 'gang', 'chonk'], true);
+    expect(d.match).toMatchObject({ seat: 0, practice: true, startsAt: 1000 + duel.COUNT_IN_MS, loadouts: [['digger', 'mustard', 'gang', 'chonk'], sq.computerDeck(d.match?.seed ?? 0)] });
+    expect(d.match?.sides[1]).toEqual({ card: null, computer: true, rating: duel.ratingOf(0.4), tier: duel.tierOf(duel.ratingOf(0.4)).id });
+    // Nobody touches the screen: the computer plays, and the tray empties.
+    for (let i = 0; i < 1300 && d.phase === 'playing'; i += 1) {
+      clock.now += 100;
+      d.frame();
+    }
+    expect(d.phase).toBe('over');
+    expect(d.result).toMatchObject({ outcome: { winner: 1, reason: 'empty' }, rating: null });
+    const state = d.frame() as sq.State;
+    expect(state.sides[1].tapped).toBeGreaterThan(5);
+  });
+});
+
+describe('a game’s socket address', () => {
+  it('is on this site, secure when the page is', () => {
+    expect(duelUrl('squirrels', { protocol: 'https:', host: 'afterclass.lol' })).toBe('wss://afterclass.lol/api/v1/duels/squirrels/ws');
+    expect(duelUrl('squirrels', { protocol: 'http:', host: 'afterclass.localhost:8188' })).toBe('ws://afterclass.localhost:8188/api/v1/duels/squirrels/ws');
+  });
+});
+
+describe('the page of a head-to-head game', () => {
+  it('links to nothing that sells, so a loss never leads to an offer (ADR-0037)', () => {
+    const page = readFileSync(new URL('./squirrels.tsx', import.meta.url), 'utf8');
+    expect(page).not.toMatch(/\/(?:shop|store|plus|market)\b|NextCard|SlotLine/);
+  });
+});

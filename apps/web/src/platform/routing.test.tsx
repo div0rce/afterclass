@@ -198,6 +198,24 @@ describe('Landing', () => {
     for (const day of ['2026-11-29T12:00:00Z', '2027-02-14T12:00:00Z', '2027-04-01T12:00:00Z']) expect(withSoon(Date.parse(day), on), day).not.toContain('VALENTINE');
   });
 
+  it('stands a head-to-head game on the shelf as "1v1" and opens it, only while it is on', () => {
+    const now = WEEK1 + 3600_000;
+    const { id, name, tagline, path } = getGame('squirrels')!;
+    const all = covers(
+      renderToStaticMarkup(
+        <Shell fonts="">
+          <Landing lineup={lineup(games, now, weeks, announced(now, launched), [{ id, name, tagline, path: path! }])} now={now} />
+        </Shell>,
+      ),
+    );
+    // The duel, four weeks ahead, Valentine, then two of the games for later: eight, in two full rows.
+    expect(all).toHaveLength(8);
+    expect(all[0]).toContain('href="/squirrels"');
+    expect(all[0]).toContain('class="ac-when">1v1<');
+    expect(all[0]).toContain('class="ac-art"');
+    expect(render(now)).not.toContain('/squirrels');
+  });
+
   it('fills the shelf to eight with the games for later, and drops one sooner than leave a row short', () => {
     expect(laterCount(4, 4)).toBe(4); // 8
     expect(laterCount(3, 4)).toBe(3); // 6, not 7

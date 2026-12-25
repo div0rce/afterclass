@@ -63,6 +63,9 @@ async function main(): Promise<void> {
   // harmless: a round closes from its stored votes whenever this runs. One early return while it is off.
   const runBracket = app.runBracket;
   if (runBracket) every(60_000, 'bracket', runBracket);
+  // Head-to-head games keep a finished match for a month (docs/DUELS.md §7). One early return while none is on.
+  const runDuels = app.runDuels;
+  if (runDuels) every(3_600_000, 'duels', runDuels);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

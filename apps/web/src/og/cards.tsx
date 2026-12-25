@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
 import { rejectName } from '@quad/config';
-import { RIVAL_CELLS, WORDMARK_CELLS } from '@/platform/covers';
+import { RIVAL_CELLS, WORDMARK_CELLS, fryThief } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from './mark';
@@ -187,6 +187,21 @@ export function bracketCard(): ReactElement {
         <BracketTree entries={SAMPLE.entries} matchups={SAMPLE.matchups} width={760} height={456} />
       </div>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 28, fontSize: 120, lineHeight: 1, letterSpacing: -5, color: INK }}>THE BRACKET</div>
+    </div>
+  );
+}
+
+/** Squirrels' link preview: its name over the squirrel with the fries, on the mown lawn. */
+export function squirrelsCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#5cb646', position: 'relative' }}>
+      {[0, 210, 420].map((top) => (
+        <div key={top} style={{ display: 'flex', position: 'absolute', left: 0, top, width: 1200, height: 105, background: '#6cc552' }} />
+      ))}
+      <svg width={455} height={507} viewBox="22 100 280 312" style={{ position: 'absolute', left: 372, top: 148 }}>
+        {fryThief()}
+      </svg>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 50, top: 18, fontSize: 145, lineHeight: 1, letterSpacing: -4, color: INK }}>SQUIRRELS</div>
     </div>
   );
 }

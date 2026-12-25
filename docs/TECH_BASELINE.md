@@ -29,6 +29,7 @@ Two principles:
 | **Turborepo** | **2.x** | 2.0 | Monorepo task graph + caching | ✅ |
 | **Next.js** | **16.x** *(verified)* | 16.0 | `apps/web` framework | confirm patch |
 | **React** | **19.x** | 18.2 (Next 16 floor) | UI library for `apps/web` | ✅ |
+| **three.js** | **0.188** | 0.188 | The lawn in `apps/web`'s Squirrels (`docs/SQUIRRELS.md` §7); loaded by that page only | ✅ |
 | **Fastify** | **5.x** | 5.0 | `apps/api` HTTP + WS server | ✅ |
 | **Prisma** | **7.x** *(verified)* | 7.0 | ORM in `@quad/db` | confirm patch |
 | **PostgreSQL** | **17** (18 acceptable) | 16 | Primary datastore (events + projections) | ✅ |
