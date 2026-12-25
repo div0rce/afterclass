@@ -26,6 +26,13 @@ export interface ThemeTokens {
 }
 
 /** Per-tenant configuration shape consumed from @quad/config (no tenant hardcoded in platform code). */
+/** A campus on the map, in degrees, and the id of the US National Weather Service station that reports for it. */
+export interface CampusPlace {
+  readonly lat: number;
+  readonly lon: number;
+  readonly station?: string;
+}
+
 export interface TenantConfig {
   readonly id: TenantId;
   readonly slug: string;
@@ -42,6 +49,8 @@ export interface TenantConfig {
   readonly games?: readonly string[];
   /** IANA zone of the campus, for anything that must respect local time (texts are held overnight). */
   readonly timeZone?: string;
+  /** Where the campus is, for its real sunrise and sunset, and the public weather station nearest to it (docs/ROOM.md §2b). Absent: the sky over 40 degrees north on the zero meridian, always clear. */
+  readonly place?: CampusPlace;
   /** The campus launch: its dates, player targets and chalk addresses (docs/LAUNCH_PLAN.md). Absent: no launch is tracked. */
   readonly launch?: LaunchConfig;
   /** The campus buses, for the ride drawn on the way to a player's room. Absent: no bus is drawn. */

@@ -27,6 +27,7 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
     termCadence: 'semester',
     status: 'active',
     timeZone: 'America/New_York',
+    place: { lat: 40.5, lon: -74.45, station: 'KSMQ' },
     // The spring 2027 launch (docs/LAUNCH_PLAN.md): classes start Jan 19 and spring recess starts
     // Mar 13 on the university's academic calendar. The bar is read four weeks in.
     launch: {

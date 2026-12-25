@@ -130,6 +130,10 @@ model User {
   // The character the player made (docs/CHARACTER.md §2), as one short string of picks. Null: none made
   // yet, and they are drawn as the starting character their id gives.
   look                  String?
+  // The hall the player said they live in (docs/ROOM.md §2b, ADR-0035): an id from the campus's list,
+  // or `none` when they would rather not say. Null: not asked yet. Never a floor, a room or an address.
+  // DC3 private: only the player and their friends are ever sent it, and never for a player under 18.
+  hall                  String?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]

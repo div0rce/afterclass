@@ -162,6 +162,7 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     if (!spare) throw new Error('no furniture in the locker is left to place');
     await send(active, 'put', `/api/v1/room/placements/${spare.id}`, { auto: true });
     await send(active, 'post', '/api/v1/room/loans', { expansion: 'loft' });
+    await send(active, 'put', '/api/v1/room/hall', { hall: 'tinsley' });
   });
   // The friend moves in too, so there is a room on a floor of the player's own building to visit.
   await step('a stamp on the room', async () => {

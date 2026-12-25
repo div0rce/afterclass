@@ -227,6 +227,7 @@ export function erasure(db: Db) {
           profileColor: null,
           profileCard: null,
           look: null,
+          hall: null,
           plusCheckoutIds: [],
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },

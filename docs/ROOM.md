@@ -8,13 +8,15 @@ Code:
 - `packages/core/src/room/index.ts`: the rules and the API types. It is pure.
 - `apps/api/src/platform/room.ts`: routes. `apps/api/src/platform/catalog-room.ts`: the pieces. `apps/api/src/platform/iso.ts`: how furniture is drawn.
 - `packages/db/src/platform/rooms.ts`: storage (`rooms`, `room_placements`, `room_stamps`, `room_visits`, `room_loans`, `room_floors`).
-- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`. `room-outside.tsx`: the building round the room (§2a).
+- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`. `room-outside.tsx`: the building round the room (§2a). `room-hall.tsx`: picking where you live.
+- `packages/core/src/hall/index.ts`: what a hall is, as data. `packages/config/src/halls/`: every hall of a campus. `apps/web/src/platform/world/`: the drawing of a hall, its block and the sky (§2b).
+- `packages/core/src/room/sky.ts`: the sun, moon and light. `apps/api/src/platform/weather.ts`: the weather.
 
 ## 1. A room
 
 A player has one room per term, named by the term (`S27`, shown as "Spring 2027"). The current room is the newest. It is made the first time its owner opens `/room`, with the starter set standing (§4). Rooms of past terms stay stored; showing them is later work (§10).
 
-A room is not a place. It has no real building, floor, number or address, and nothing in the product ties it to where a player lives. The building it is drawn in is made up and is the viewer's own (§2a): a friend's room has a floor in your drawing and another in everyone else's, and neither is a fact about them. There is no map of rooms and no list of who is in one now. This is a privacy rule and it does not bend.
+A room is not a place. It has no real floor, number or address. A player may say which hall they live in, and then the building round the room is drawn as that hall (§2b); nobody has to, and nothing closer than the hall is ever asked for or stored. Which floor a room is on is made up and is the viewer's own (§2a): a friend's room has a floor in your drawing and another in everyone else's, and neither is a fact about them. There is no map of rooms, no list of who lives in a hall and no list of who is in a room now. ADR-0035 says why a hall may be known and who may know it; the rest of this rule does not bend.
 
 ## 2. The drawing
 
@@ -42,25 +44,43 @@ What is nearer the front is drawn over what is behind it. Pieces are sorted back
 
 The floor and the wallpaper are patterns laid over the whole surface, one of each at a time, or none. The wallpaper covers both walls.
 
-**The window** shows the campus clock, not the reader's: winter in December to February, spring to May, summer to August, fall after; dawn from 5, day from 7, dusk for two hours from 4 pm in winter, 6 in spring, 7 in summer and 5 in fall, then night (`skyAt`).
+**The window** shows the sky over the campus, the same one that is outside the room (§2b): its season, its light, its weather.
 
 **The owner** stands in the room as the character they made (`CHARACTER.md`), on a free tile at the front, drawn in the room's own pixels with their own small shadow.
 
 ## 2a. Outside the room
 
-Around the room is the rest of a dorm building, drawn dark: the room is its top corner with the roof and the two near walls cut away, the roof of the floor runs on behind the walls, and the storeys below go down past the screen. Behind it is the sky for the hour on the campus clock, kept low so the room is the brightest thing on the screen, with stars after dusk. In winter the roof is paler.
+Around the room is the rest of its building: the room is the top corner with the roof and the two near walls cut away, the roof runs on behind the walls, and the storeys below go down to the street. How the building, the block and the sky look is §2b. This part is who is in it.
 
-The building is made up, and each player has their own. It is not a real hall, a floor is not a place, and which floor a friend gets says nothing about where anyone lives (§1).
+Each player's building is their own drawing. A floor is not a place, and which floor a friend gets says nothing about where anyone lives (§1).
 
 **A floor for each friend.** Your room is the top corner of your building, and each friend has one floor under it: up to 24 friends (`FLOORS`) who have a room that is not shut to everyone, with no block either way. Floor 1 is the one under yours. A friend is given the highest free floor the first time they are seen there, in the order you became friends, and keeps it for as long as you are friends (`floorPlan`, stored in `room_floors`): nothing that happens later moves a room, not who played today and not who else came or went. A friend whose door is shut for now has no lit floor but still holds it. Friends who end it, either way or by a block, give up their floors in each other's buildings at once, and the next friend to arrive takes the gap. The ending takes both buildings' turns (the lock every room write takes) before the friendship goes, so a building being read at that moment cannot leave a floor behind: either its floor is already stored and is deleted, or the friendship is already gone when it looks. A 25th friend has no floor until one is free. Their door is still a door: the profile, the friends list and the feed's room card (`repo.rooms.doors`, every friend with an open door, read without giving anybody a floor) all lead to it.
 
-All the windows of a friend's floor are theirs, with their head in the middle one. They are warm when the friend played today on the campus clock and dim when they have not, and the whole floor is the door to their room. A friend who asked not to be named in the feed (`FEED.md`) is never shown as having played. Floors nobody has stay dark; no resident is invented.
+All the windows of a friend's floor are theirs, with their head in the middle one. They are where the hall has its windows, warm when the friend played today on the campus clock and dim when they have not, and the whole floor is the door to their room. A friend who asked not to be named in the feed (`FEED.md`) is never shown as having played. Floors nobody has stay dark; no resident is invented.
 
 **Visiting.** A friend's room is drawn where it is: on its floor of *your* building, from the same angle. Nothing is moved to make it easy to see. The storeys from that floor up to your own room go see-through instead (`Above`): their walls are left as lines, the friends who live on them as rims of light, and your own room stays at the top as a faint still picture of how it stands. None of it takes a tap, so the friend's room underneath is used as if nothing were over it. The floors below are solid and are still doors. Going from one room to another, the board glides between the two floors, at most two storeys of travel however far apart they are, and not at all with reduced motion.
 
-The building in a visit is the visitor's, never the owner's: it holds the visitor's friends and the visitor's room. A friend's room never says who their friends are. A room that has no floor in your building (a campus door, the room of the week, a look by staff, a 25th friend) is drawn alone in a dark building, as before.
+The building in a visit is the visitor's, never the owner's: it holds the visitor's friends and the visitor's room. A friend's room never says who their friends are. A room that has no floor in your building (a campus door, the room of the week, a look by staff, a 25th friend) is drawn alone, with nobody at the windows.
 
-The backdrop is one component (`Outside`) and takes nothing from the room's rules, so it can be replaced whole.
+## 2b. The hall, the block and the sky
+
+**The halls.** The building is drawn as the hall its player lives in: every residence hall of the campus, and the large student buildings near it. A hall is data (`HallLook`): how many storeys, the wall and its color, the shape and beat of the windows, the wings, the roof, and what it stands on (a lawn, a street, a corner in town, the river, the woods). It is a cartoon made from what the building looks like from outside: sizes are the room's, not measured, and nothing on it is a sign, a logo or a word. A building off campus is there because students live in it, not as a partner. Halls belong to their campus's configuration (`packages/config/src/halls/`), so a campus without any uses the made-up building (`world/plain.ts`).
+
+To add a hall: write it in the campus's file from the parts in `build.ts`, with the corner of one wing at 0, 0 (the room is cut into it), and run its test. Look at it from the picker and with the step-back key before it ships.
+
+**Storeys.** A building has as many storeys as the real hall, 12 at most, and more when its player has friends on more floors than that: nobody loses their floor.
+
+**The drawing** (`world/draw.ts`) is made in the page, in the room's own art cells, corner-on like the room and lit from the upper left. It is one picture made 256 cells at a time, only where the screen looks, a few milliseconds at a go, so the room can be used while it is drawn. The same hall, season, hour and weather give the same picture every time.
+
+**The sky** is the one over the campus now (`skyAt`), from its place on the map: the sun crosses from its real sunrise to its real sunset, the moon rises, sets and wanes with the real one, and there are stars after dusk. Dawn runs from half an hour before sunrise to 45 minutes after it, dusk the other way about. The season is the campus's month: winter from December, spring from March, summer from June, fall from September. A visit has the same sky, since both rooms are on one campus. A kept room has the evening of its last day (§9c).
+
+**The weather** is the last report of the public weather station nearest the campus, from the US National Weather Service: clear, cloud, rain or snow. The API asks at most every 15 minutes and a room never waits for the answer. A report over three hours old is not used, and with none the sky is clear. Snow stays on the ground until it is over 3 °C or a day has gone. Nothing about any player is sent. `WEATHER` holds one weather still for tests (`DEPLOYMENT.md`).
+
+**Stepping back.** The key with a house on it, at the side of the board, moves the view out until the whole hall is on the screen with its block and the sky. A tap on the room, or the key again, goes back in.
+
+**Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back in the Door sheet at any time.
+
+**Who sees it.** The owner. And a friend who visits, once the owner has said they are 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one.
 
 ## 3. The pieces
 
@@ -185,7 +205,7 @@ Over the board:
 
 - Top: a way out, the owner's name plate with the term, and for the owner their tickets, which open the shop.
 - Bottom: one line that says what to do next, and for the owner four keys. **Pieces** opens the row of pieces, **Paint** the floors and wallpapers, **Door** who can visit and who stopped by, **Grow** the loan.
-- At the side, under the top keys: the eye key that looks under the loft, in a room that has one (§2), and the zoom keys where there is a mouse.
+- At the side, under the top keys: the eye key that looks under the loft, in a room that has one (§2), the key that steps back to see the whole hall (§2b), and the zoom keys where there is a mouse.
 - With a piece picked its own keys stand where those four were (§5), with its name and history in the line over them.
 - A sheet opens over the bottom of the board and the room stays in view above it. Pieces has no sheet: it is one row that scrolls sideways, with the shop and Clear the room at its end.
 
@@ -211,6 +231,8 @@ With reduced motion the board does not ease between views.
 
 - `apps/api/src/platform/room-rules.test.ts`: the grid, its quarter steps and footprints, turns (what a piece takes facing each way, turning about its middle, sliding to where it fits), what stands under the loft, the floors of a building (a friend who stays is never moved), the window's clock, entry, loans, and every catalog piece against the art limits, furniture from all four sides.
 - `apps/api/src/platform/iso.test.ts`: the angle furniture is drawn from, its four sides, and what a drawing that says it turns has to carry.
-- `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves by quarters and turns and their refusals, who is sent every side of a piece, entry and blocks, visits, stamps, friends' floors (kept across days, shut doors, a friend leaving and a block, and an ending that waits its turn while a building gives a floor), the feed's room card for a friend past the last floor, a visit drawn in the visitor's own building, the loan from first earning to paid off.
+- `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves by quarters and turns and their refusals, who is sent every side of a piece, entry and blocks, visits, stamps, who is shown a hall and who is not, friends' floors (kept across days, shut doors, a friend leaving and a block, and an ending that waits its turn while a building gives a floor), the feed's room card for a friend past the last floor, a visit drawn in the visitor's own building, the loan from first earning to paid off.
 - `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn facing each way, what is in front, where a chosen piece lands, a slide under a finger and a move shown before the server answers, the camera's limits and reach, the storeys friends get and what goes see-through over a visit, the glide between floors, when the loft is looked under, the tray and the line.
+- `apps/api/src/platform/sky-rules.test.ts`: sunrise, sunset and the moon against published times, and the weather from a report, a silent station and an old report.
+- `packages/config/src/halls.test.ts`: every hall against what the page can draw. `apps/web/src/platform/world/world.test.ts`: the drawing has no seams, differs by hall, season, hour and weather, and has a window for a friend on every storey; where the sun and moon stand; what falls.
 - `scripts/e2e-platform.mjs` walks the room in a browser; `scripts/e2e-layout.mjs` checks both pages for fit.

@@ -15,6 +15,7 @@ import { api, useApi } from './api';
 import { useOpening, useWayBack } from './motion';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
+import { HallPicker } from './room-hall';
 import { Scene } from './room-scene';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
@@ -128,7 +129,7 @@ export function lineUp(waiting: readonly Move[], next: Move): Move[] {
   return [...(last?.itemId === next.itemId ? waiting.slice(0, -1) : waiting), next];
 }
 
-type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
+type SheetName = 'hall' | 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
 
 /** The way out: the room covers the whole screen, so it carries its own. */
 function Leave(): ReactElement {
@@ -193,7 +194,7 @@ function Sheet({ title, onClose, children }: { readonly title: string; readonly 
 }
 
 /** Who may come in, and who has been by. */
-function DoorSheet({ view, act, busy }: { readonly view: rules.RoomView; readonly act: Act; readonly busy: boolean }): ReactElement | null {
+function DoorSheet({ view, act, busy, onHall }: { readonly view: rules.RoomView; readonly act: Act; readonly busy: boolean; readonly onHall: () => void }): ReactElement | null {
   const own = view.own;
   if (!own) return null;
   return (
@@ -205,6 +206,13 @@ function DoorSheet({ view, act, busy }: { readonly view: rules.RoomView; readonl
             {ENTRY[entry].label}
           </button>
         ))}
+      </div>
+      <h3 className="rm-label">Where you live</h3>
+      <div className="rm-choices">
+        <button type="button" className="rm-choice" onClick={onHall}>
+          <Sprite name="home" size={16} />
+          {view.hall?.name ?? 'Pick your building'}
+        </button>
       </div>
       <h3 className="rm-label">Room of the week</h3>
       <div className="rm-choices">
@@ -731,6 +739,13 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
             </div>
           ) : null}
 
+          {view.mine && own?.hall === null && !firstVisit && !carried && !sheet && !shown && !stamp ? (
+            <button type="button" className="hl-ask" onClick={() => setSheet('hall')}>
+              <Sprite name="home" size={16} />
+              Where do you live?
+            </button>
+          ) : null}
+
           {view.mine && own && !carried && !sheet && !shown && !stamp ? (
             <nav className="rm-dock" aria-label="Your room">
               <button type="button" className="rm-dock-key" onClick={() => setSheet('pieces')} {...(firstVisit ? { 'data-first': '' } : {})}>
@@ -842,7 +857,21 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
 
           {sheet === 'door' ? (
             <Sheet title="Who can visit" onClose={reset}>
-              <DoorSheet view={view} act={act} busy={busy} />
+              <DoorSheet view={view} act={act} busy={busy} onHall={() => setSheet('hall')} />
+            </Sheet>
+          ) : null}
+
+          {sheet === 'hall' && own ? (
+            <Sheet title="Where do you live?" onClose={reset}>
+              <HallPicker
+                own={own}
+                season={view.sky.season}
+                busy={busy}
+                onPick={(hall) => {
+                  reset();
+                  void act(() => api('PUT', '/api/v1/room/hall', { hall }));
+                }}
+              />
             </Sheet>
           ) : null}
 
