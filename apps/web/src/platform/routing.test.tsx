@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getGame } from '@quad/config';
 import { isPlatformHost } from './host';
 import { COVERS } from './covers';
-import { lineup, loadGames, loadWeeks, type GameDefinition, type WeekSlot } from './games';
+import { announced, lineup, loadGames, loadWeeks, type GameDefinition, type WeekSlot } from './games';
 
 vi.mock('next/font/google', () => ({
   Dela_Gothic_One: () => ({ variable: 'font-display' }),
@@ -164,6 +164,38 @@ describe('Landing', () => {
       // The page tells the styles how many covers are half of them.
       expect(html, day).toContain(`class="ar-page" style="--shelf:${count / 2}"`);
     }
+  });
+
+  it('stands Valentine on the shelf while it is announced: one more cover that says "Coming soon", never a link', () => {
+    const on = games.map((g) => ({ ...g, enabled: true }));
+    const withSoon = (now: number, list: readonly GameDefinition[] = games) =>
+      renderToStaticMarkup(
+        <Shell fonts="">
+          <Landing lineup={lineup(list, now, weeks, announced(now, launched))} now={now} />
+        </Shell>,
+      );
+    const html = withSoon(WEEK1 + 3600_000);
+    const all = covers(html);
+    // Four weeks ahead, Valentine, then three of the games for later: eight, in two full rows.
+    expect(all).toHaveLength(8);
+    const cover = all[4]!;
+    expect(cover).toContain('>VALENTINE</h3>');
+    expect(cover).toContain('class="ac-art"');
+    expect(cover).toContain('class="ac-when">Coming soon<');
+    expect(cover).toContain(getGame('valentine')!.tagline);
+    expect(cover).not.toMatch(/<time|<a |ac-next|href/);
+    expect(all.slice(5).map((c) => /<h3[^>]*>([^<]*)</.exec(c)?.[1])).toEqual(['SIX DEGREES', 'OUTBREAK', 'HITMAN']);
+    expect(html).not.toContain('/valentine');
+    // Whatever the week, the shelf with it on is still two full rows, and it is there once.
+    for (const day of ['2026-12-02T12:00:00Z', '2026-12-08T12:00:00Z', '2026-12-15T12:00:00Z', '2026-12-22T12:00:00Z', '2027-01-26T12:00:00Z', '2027-02-10T12:00:00Z']) {
+      const page = withSoon(Date.parse(day), on);
+      const count = covers(page).length;
+      expect(count % 2, day).toBe(0);
+      expect(page, day).toContain(`class="ar-page" style="--shelf:${count / 2}"`);
+      expect(page.match(/>VALENTINE<\/h3>/g), day).toHaveLength(1);
+    }
+    // Out of season it is not on the shelf at all.
+    for (const day of ['2026-11-29T12:00:00Z', '2027-02-14T12:00:00Z', '2027-04-01T12:00:00Z']) expect(withSoon(Date.parse(day), on), day).not.toContain('VALENTINE');
   });
 
   it('fills the shelf to eight with the games for later, and drops one sooner than leave a row short', () => {
