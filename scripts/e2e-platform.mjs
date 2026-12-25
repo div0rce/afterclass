@@ -244,7 +244,7 @@ try {
       await page.locator('.ch-option', { hasText: /^Two buns$/ }).click();
       await shots(page, 'start-look-hair');
       await page.getByRole('button', { name: 'Save' }).click();
-      // The answer is read in two queries, so one asked for mid-save can hold the flag and not yet the look.
+      // The answer reads "made" and the look apart, so one asked for mid-save can say made and still show the old look.
       const saved = await until(() => json(playerContext, '/api/v1/account'), (a) => a.characterMade === true && a.card.look !== was);
       check('the character made in first run is saved', saved.characterMade === true && saved.card.look !== was, JSON.stringify(saved.card.look));
     } else if (heading === 'Bring friends?') {
@@ -363,6 +363,15 @@ try {
     check('one crew opened cold goes back to the crews', await press(deep, '/guilds'), deep.url());
     check('and the next press goes on to You, not back to that crew', await press(deep, '/you'), deep.url());
     await deep.close();
+    // The content policy is one page for every game: Quad's address lands on Afterclass, and the key leads to the Terms.
+    const rules = await playerContext.newPage();
+    await go(rules, `${GAME}/policy`);
+    check("the content policy opened at Quad's address is Afterclass's page", rules.url() === `${WEB}/policy` && (await rules.locator('.ac-marquee h1').innerText()).toLowerCase() === 'content policy', rules.url());
+    check('and its back key goes up to the Terms', await press(rules, '/terms'), rules.url());
+    await rules.locator('main a[href="/policy"]').click();
+    await rules.waitForURL((url) => url.pathname === '/policy');
+    check('the Terms link to it, and the key steps back to them', await press(rules, '/terms'), rules.url());
+    await rules.close();
     // Reached from inside, the key steps back to the screen the player came from, not up.
     const walk = await playerContext.newPage();
     await go(walk, `${WEB}/you`);

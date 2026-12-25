@@ -1427,7 +1427,7 @@ textarea.ac-input {
   gap: 8px 16px;
 }
 
-/* ---- Terms and Privacy: long reading, kept to a readable measure ---------------------------------- */
+/* ---- Terms, Privacy and the content policy: long reading, kept to a readable measure ---------------------------------- */
 
 .ac-legal {
   gap: 0;
@@ -1447,11 +1447,13 @@ textarea.ac-input {
 }
 
 .ac-legal p,
-.ac-legal ul {
+.ac-legal ul,
+.ac-legal ol {
   margin: 0 0 12px;
 }
 
-.ac-legal ul {
+.ac-legal ul,
+.ac-legal ol {
   padding-left: 1.2em;
 }
 

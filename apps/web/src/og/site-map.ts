@@ -7,7 +7,7 @@ import { schemeFor } from '@/platform/routes';
 /** Pages anyone can read signed out, by kind of host. Kept short on purpose: only pages worth finding. */
 const PUBLIC = {
   platform: ['/', '/schools', '/partners', '/partners/media-kit', '/terms', '/privacy', '/policy'],
-  game: ['/canvas', '/archives', '/policy'],
+  game: ['/canvas', '/archives'],
 } as const;
 
 /**
