@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 import type { platform } from '@quad/core';
 import './cheer.css';
 import { api } from './api';
+import { feel } from './native';
 import { Sprite } from './pixels';
 import { usePlayer } from './player';
 
@@ -65,15 +66,6 @@ function writeMark(handle: string, at: number): void {
   }
 }
 
-/** One buzz with the flash, where the phone lets a page do it. The iPhone app answers through its own bridge. */
-function buzz(): void {
-  try {
-    navigator.vibrate?.([24, 40, 70]);
-  } catch {
-    // No motor, or not allowed before a touch: the flash stands alone.
-  }
-}
-
 /** Mounted afresh for each player, so a flash, a queue or an answer on its way never outlives the account it was for. */
 export function Cheers(): ReactElement | null {
   const { player } = usePlayer();
@@ -126,7 +118,7 @@ export function CheersFor({ handle, unread, onShown }: { readonly handle: string
   }, [nowId]);
   useEffect(() => {
     if (nowId === undefined) return undefined;
-    buzz();
+    feel('win');
     onShown?.(nowId);
     const done = window.setTimeout(() => setQueue((q) => q.slice(1)), CHEER_MS);
     return () => window.clearTimeout(done);

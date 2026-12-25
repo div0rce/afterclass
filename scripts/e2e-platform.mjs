@@ -1087,11 +1087,19 @@ try {
   await page.locator('.yay').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
   const [{ id: meId }] = await sql('SELECT id FROM "User" WHERE email = $1', [`${me}@rutgers.edu`]);
   await sql("INSERT INTO notifications(id, user_id, type, data) VALUES ($1, $2, 'achievement', $3)", [`e2e${run}yay`, meId, JSON.stringify({ name: `Night Owl ${run}`, tickets: 25 })]);
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // The iPhone app's side of the bridge, stood in for: what the page asks the phone to do is written down.
+  await page.evaluate(() => {
+    window.asked = [];
+    window.webkit = { messageHandlers: { afterclass: { postMessage: async (m) => void window.asked.push(m) } } };
+    window.dispatchEvent(new Event('focus'));
+  });
   const flash = page.locator(`.yay[data-cheer="e2e${run}yay"]`);
   await flash.waitFor({ timeout: 5000 }).catch(() => {});
   const said = (await flash.count()) === 1 ? await flash.innerText() : '';
   check('an unlock flashes over the screen with its name and what it paid', said.includes(`Night Owl ${run}`) && /achievement unlocked/i.test(said) && said.includes('+25'), said);
+  const felt = (await page.evaluate(() => window.asked)).filter((m) => m.do === 'feel' && m.kind === 'win').length;
+  check('the iPhone app is asked for one win it can be felt by', felt === 1, String(felt));
+  await page.evaluate(() => delete window.webkit);
   check('the flash takes no tap: the page under it still answers', (await flash.count()) === 0 || (await flash.evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none');
   if (SHOTS && (await flash.count()) === 1) {
     await sleep(600);
