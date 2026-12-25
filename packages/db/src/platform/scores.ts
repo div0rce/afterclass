@@ -1,7 +1,7 @@
 // @quad/db — what the scoreboards read. Every number is a sum or a count of stored activity:
 // nothing is seeded, padded or estimated. One grouped query per board, never one per row.
 import { Prisma } from '../generated/prisma/client.js';
-import { markGuildWeeks, realPlayer, type Conn, type Db } from './shared.js';
+import { markGuildWeeks, namelessRow, realPlayer, type Conn, type Db } from './shared.js';
 import type { LedgerCursor as PageCursor } from './economy.js';
 import { after, audit, type StaffActionInput } from './staff.js';
 
@@ -82,6 +82,7 @@ export function scores(db: Db) {
       SELECT u.id, u."handleKey" AS key
       FROM "Membership" m JOIN "User" u ON u.id = m."userId"
       WHERE m."tenantId" = ${tenantId} AND m.status = 'active' AND u."handleKey" IS NOT NULL AND NOT u."isSynthetic"
+        AND NOT ${namelessRow('u')}
         AND m."userId" = ANY(${[...userIds]}::text[])
         AND NOT EXISTS (
           SELECT 1 FROM leaderboard_exclusions x

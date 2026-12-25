@@ -15,6 +15,7 @@ import type { WorkshopItemRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, query, requireAccount, requireStaff } from './http.js';
 import { checkAchievements } from './achievements.js';
+import { prepareClose } from './sentinel.js';
 import type { RewardsConfig } from './rewards.js';
 
 /** The kinds a player can draw: the ones with a pixel grid, less the room's pieces, which are ours for now (docs/ROOM.md §9). */
@@ -164,6 +165,8 @@ export function makeWorkshopRoutes(platform: Platform): FastifyPluginAsync {
 
       const itemId = param(request, 'id');
       const now = platform.now();
+      // Taking it down answers the reports about it: each is recorded as this decision, the item as it was before.
+      const answers = action === 'remove' ? await prepareClose(platform, account.tenantId, account.userId, await repo.staff.openReportsAbout(account.tenantId, 'item', itemId), 'workshop.remove') : null;
       const result = await repo.workshop.decide({
         tenantId: account.tenantId, itemId, actorId: account.userId, now, note, action: `workshop.${action}`, refund,
         from: action === 'remove' ? (hide ? ['active', 'retired'] : ['active']) : ['pending'],
@@ -174,8 +177,7 @@ export function makeWorkshopRoutes(platform: Platform): FastifyPluginAsync {
         if (result.kind === 'own_item') return fail(reply, request, 403, 'FORBIDDEN', 'Someone else reviews your own submission.');
         return fail(reply, request, 409, 'CONFLICT', action === 'remove' ? 'That item is not in the shop.' : 'That submission has already been decided.');
       }
-      // Taking it down answers the reports about it.
-      if (action === 'remove') await repo.staff.resolveReportsAbout({ tenantId: account.tenantId, targetType: 'item', targetId: itemId, status: 'resolved', byUserId: account.userId, now });
+      await answers?.close('resolved');
       if (action === 'approve' && result.creatorUserId) await checkAchievements(platform, account.tenantId, result.creatorUserId);
       return reply.send({ status: action === 'approve' ? 'active' : action === 'reject' ? 'rejected' : hide ? 'removed' : 'retired', ...(refund ? { refunded: result.refunded } : {}) });
     });

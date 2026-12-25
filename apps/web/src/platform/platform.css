@@ -94,19 +94,19 @@ body:has(.ac-root) {
   font-weight: 800;
 }
 
-/* ---- Today's daily game: one band above the week's game, the crowd looking out of it -------------- */
+/* ---- Today's daily game: one band. The crowd, the name, the key: side by side, never one over
+   another. The crowd runs off the band's left edge ------------------------------------------------- */
 
 .ac-daily {
-  position: relative;
-  isolation: isolate;
-  display: flex;
+  --daily-h: clamp(84px, 11vw, 112px);
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--daily-h) * 2.5)) auto 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: clamp(6px, 1.4vw, 16px);
   max-width: var(--w);
-  min-height: clamp(120px, 13vw, 148px);
-  margin: 0 auto clamp(14px, 2.2vw, 28px);
-  padding: 16px clamp(16px, 2.6vw, 36px);
+  height: var(--daily-h);
+  margin: clamp(14px, 2.2vw, 28px) auto 0;
+  padding-right: clamp(14px, 2.2vw, 28px);
   border-radius: clamp(18px, 2.4vw, 32px);
   background: #7cf29a;
   color: var(--ink);
@@ -114,37 +114,49 @@ body:has(.ac-root) {
   overflow: hidden;
 }
 
-.ac-daily .daily-scene {
-  position: absolute;
-  inset: 0 0 0 auto;
-  z-index: -1;
-  width: 58%;
+/* The band is as tall as the crowd needs, so the scene is never cut from above (daily-art.tsx). */
+.ac-daily .daily-band {
+  display: block;
+  width: 100%;
   height: 100%;
-  margin: 0;
-  aspect-ratio: auto;
+}
+
+.ac-daily-play,
+.ac-daily-note {
+  grid-column: 4;
 }
 
 .ac-daily-name {
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(2.2rem, 7vw, 4.6rem);
+  font-size: clamp(2rem, 6.4vw, 3.4rem);
   line-height: 0.9;
   letter-spacing: -0.04em;
   text-transform: uppercase;
 }
 
 .ac-daily-play {
-  padding: 0.62em 1.3em 0.7em;
+  padding: 0.62em 1.1em 0.7em;
   border-radius: 14px;
   background: #fff;
   color: var(--ink);
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(1rem, 1.8vw, 1.4rem);
+  font-size: clamp(1rem, 1.8vw, 1.3rem);
   line-height: 1;
   text-transform: uppercase;
   box-shadow: 0 6px 0 var(--ink);
   transition:
     transform 90ms ease-out,
     box-shadow 90ms ease-out;
+}
+
+/* A day with nothing to play: plain words where the key would be, so nothing looks pressable. */
+.ac-daily-note {
+  max-width: 9ch;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: right;
+  text-wrap: balance;
 }
 
 .ac-daily:hover .ac-daily-play {
@@ -161,29 +173,65 @@ body:has(.ac-root) {
   outline-offset: 4px;
 }
 
-/* ---- This week's game -------------------------------------------------------------------------- */
+/* ---- This week's game: its art on top, its card under it. The card is never laid over the art,
+   except on Quad's mural, which is the whole stage -------------------------------------------------- */
 
 .ac-hero {
+  --hero-pad: clamp(14px, 2.6vw, 36px);
+  --card-pad: clamp(18px, 2.6vw, 32px);
+  --name-size: clamp(2.6rem, 6vw, 4.6rem);
   position: relative;
   isolation: isolate;
+  /* The name is set against the stage's own width (below), wherever the stage stands. */
+  container: hero / inline-size;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  gap: clamp(10px, 1.6vw, 18px);
   max-width: var(--w);
   min-height: clamp(420px, 58vh, 620px);
   margin: 0 auto;
-  padding: clamp(14px, 2.6vw, 36px);
+  padding: var(--hero-pad);
   border-radius: clamp(18px, 2.4vw, 32px);
   background: var(--game);
   overflow: hidden;
 }
 
+/* The art takes the room the card leaves, and always keeps enough of it to be seen. */
 .ac-hero-art {
-  position: absolute;
-  inset: 0;
+  position: relative;
   z-index: -1;
+  flex: 1 0 clamp(104px, 26vw, 200px);
 }
 
-/* Quad's mural fills the screen edge to edge. */
+/* A game's scene: shown whole, standing on the card. Its ground runs on past its edges (covers.tsx),
+   so it colors the whole stage. */
+.ac-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* A game with no scene yet: its cover, propped up whole above the card. */
+.ac-hero-art .ac-art {
+  position: absolute;
+  top: 2%;
+  left: 50%;
+  width: auto;
+  height: 94%;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  transform: translateX(-50%) rotate(3deg);
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+/* Quad's mural fills the screen edge to edge, behind the card. */
+.ac-hero[data-art='mural'] .ac-hero-art {
+  position: absolute;
+  inset: 0;
+}
+
 .ac-hero-art .pixel-war-timelapse {
   position: absolute;
   inset: 0;
@@ -192,21 +240,11 @@ body:has(.ac-root) {
   object-position: 62% 50%;
 }
 
-/* Any other game: its cover, propped up on its own color above the title. */
-.ac-hero-art .ac-art {
-  position: absolute;
-  top: 5%;
-  left: 50%;
-  width: auto;
-  height: 50%;
-  aspect-ratio: 3 / 4;
-  border-radius: 14px;
-  transform: translateX(-50%) rotate(3deg);
-  box-shadow: 10px 10px 0 var(--ink);
-}
-
 .ac-hero-card {
-  padding: clamp(18px, 2.4vw, 30px) clamp(20px, 2.8vw, 36px) clamp(22px, 2.8vw, 34px);
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: auto;
+  padding: clamp(16px, 2.2vw, 28px) var(--card-pad) clamp(20px, 2.6vw, 30px);
   border-radius: clamp(14px, 1.8vw, 22px);
   background: var(--game);
   color: var(--game-ink);
@@ -217,10 +255,13 @@ body:has(.ac-root) {
   outline-color: var(--game-ink);
 }
 
+/* A long name gives up size before it takes a second line: the card stays one height from game to
+   game, so the key under it stays where a thumb expects it. `--chars` is the name's length (landing.tsx);
+   a letter of the display face is about 0.9 of its size across. */
 .ac-hero-name {
   margin: 0;
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(2.6rem, 6vw, 4.6rem);
+  font-size: clamp(1.9rem, min(var(--name-size), (100cqw - 2 * var(--hero-pad) - 2 * var(--card-pad)) / (var(--chars, 4) * 0.9)), 4.6rem);
   font-weight: 400;
   line-height: 1;
 }
@@ -274,16 +315,23 @@ body:has(.ac-root) {
   white-space: nowrap;
 }
 
-/* ---- The season's covers ----------------------------------------------------------------------- */
+/* ---- The season's covers: one shelf, two full rows. Two across on a phone; on anything wider the
+   page says how many (`--shelf`, half the covers) ---------------------------------------------------- */
 
 .ac-shelf {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: clamp(28px, 3.4vw, 44px) clamp(14px, 1.8vw, 26px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(22px, 3vw, 36px) clamp(12px, 1.8vw, 22px);
   max-width: var(--w);
-  margin: clamp(30px, 4.4vw, 60px) auto 0;
+  margin: clamp(24px, 3.6vw, 44px) auto 0;
   padding: 0;
   list-style: none;
+}
+
+@media (min-width: 621px) {
+  .ac-shelf {
+    grid-template-columns: repeat(var(--shelf, 4), minmax(0, 1fr));
+  }
 }
 
 .ac-cover {
@@ -320,23 +368,23 @@ a.ac-cover:active {
 }
 
 .ac-when {
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(1.1rem, 1.7vw, 1.45rem);
+  font-size: 1.1rem;
   line-height: 1.1;
 }
 
 .ac-tagline {
   margin: 4px 0 0;
   color: var(--dim);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 500;
   text-wrap: balance;
 }
 
 .ac-next {
-  margin: 8px 0 0;
-  font-size: 0.95rem;
+  margin: 6px 0 0;
+  font-size: 0.9rem;
   font-weight: 800;
 }
 
@@ -552,61 +600,21 @@ a.ac-cover:active {
   border-color: var(--paper);
 }
 
-/* ---- Wide screens: this week's game beside the season, all in one view --------------------------- */
+/* ---- A phone: the card runs the width of the stage ------------------------------------------------ */
+
+@media (max-width: 620px) {
+  .ac-hero-card {
+    align-self: stretch;
+    box-shadow: 7px 7px 0 var(--ink);
+  }
+}
+
+/* ---- Wide screens: this week's game beside the season, all in one view (the layout is arcade.css's) */
 
 @media (min-width: 1100px) {
   .ac-root {
-    /* Also bounded by the window's height, so both rows of covers stay in view on a laptop. */
-    --w: min(100vw - 2 * var(--pad), 1680px, max(960px, (100vh - 250px) * 2.1));
-  }
-
-  /* One line beside nothing: kept short so both rows of covers still fit on a laptop. */
-  .ac-motto {
-    margin: 18px auto 20px;
-    font-size: clamp(2.2rem, 3.4vw, 3rem);
-  }
-
-  .ac-main {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: calc(var(--w) * 0.026);
-    max-width: var(--w);
-    margin: 0 auto;
-  }
-
-  .ac-hero {
-    min-height: 0;
-    margin: 0;
-  }
-
-  .ac-shelf {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: calc(var(--w) * 0.026) calc(var(--w) * 0.018);
-    align-content: space-between;
-    margin: 0;
-  }
-}
-
-/* ---- Smaller screens --------------------------------------------------------------------------- */
-
-@media (max-width: 1099px) {
-  .ac-shelf {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 620px) {
-  .ac-shelf {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ac-hero {
-    min-height: min(128vw, 76vh);
-  }
-
-  .ac-hero-card {
-    width: 100%;
-    box-shadow: 7px 7px 0 var(--ink);
+    /* Also bounded by the window's height, so the stage and both rows of covers stay in view on a laptop. */
+    --w: min(100vw - 2 * var(--pad), 1680px, max(960px, (100vh - 240px) * 2.17));
   }
 }
 

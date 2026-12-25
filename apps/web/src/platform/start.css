@@ -29,6 +29,25 @@
   font-weight: 800;
 }
 
+/* The way out without finishing: quiet, at the far end of the row, and still a full finger tall. */
+.st-out {
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.st-out:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .st-pips {
   display: flex;
   gap: 4px;
@@ -276,96 +295,126 @@
   white-space: nowrap;
 }
 
-/* ---- How Afterclass works: three small scenes ------------------------------------------------------------ */
+/* ---- The tour: a reel of feed cards, one for each part of Afterclass ------------------------------------ */
 
-.st-how {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* The card, its scene and its counter are the feed's own (feed.css). These are only what the tour
+   adds to a counter: where you are, and the quiet way out beside the way on. */
+.st-tour-pips li {
+  background: color-mix(in srgb, var(--paper) 16%, transparent);
 }
 
-.st-how li {
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
-  gap: 14px;
-  align-items: center;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--deck);
-}
-
-.st-how p {
-  font-size: 1.05rem;
-  font-weight: 800;
-  text-wrap: balance;
-}
-
-.st-scene {
-  position: relative;
+.st-tour-keys {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 132px;
-  height: 72px;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-/* Covers take their turn, one a week. */
-.st-cover {
-  width: 36px;
-  aspect-ratio: 3 / 4;
-  border-radius: 6px;
-  overflow: hidden;
-  animation: st-turn 3.6s ease-in-out infinite;
+.st-tour-keys .fd-key {
+  flex: 1;
 }
 
-.st-cover:nth-child(2) {
-  animation-delay: 1.2s;
+.st-tour-skip {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-.st-cover:nth-child(3) {
-  animation-delay: 2.4s;
-}
-
-/* The same you, hopping from game to game. */
-.st-seat {
-  width: 36px;
-  height: 48px;
-  border-radius: 6px;
-}
-
-.st-you {
-  position: absolute;
-  top: 22px;
-  left: 8px;
-  border-radius: 22%;
-  box-shadow: 0 0 0 3px var(--night);
-  animation: st-hop 3.6s ease-in-out infinite;
-}
-
-/* Play, and tickets land. */
-.st-scene--tix {
-  gap: 6px;
+.st-tour-skip:hover {
   color: var(--paper);
 }
 
-.st-scene--tix > :first-child {
-  margin-right: 6px;
+/* What finishing paid, on the last screen: the count is the server's. */
+.st-tour-paid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.st-tick {
-  color: var(--ticket);
-  animation: st-land 2.4s ease-out infinite;
+.st-tour-end:focus {
+  outline: none;
 }
 
-.st-tick:nth-child(3) {
-  animation-delay: 0.25s;
+/* A scene plays when its card arrives (tour.tsx marks the card the reel rests on). Each part waits
+   off stage, then comes in on its beat: up from behind the counter, out of nothing, or down from
+   above. The drawing is whole without any of it, which is what a reader who asked for less motion,
+   or a browser that runs no script, gets. */
+@media (prefers-reduced-motion: no-preference) {
+  .st-tour[data-live] .fd-card:not([data-on]) :is(.st-a-rise, .st-a-pop, .st-a-drop) {
+    opacity: 0;
+  }
+
+  .st-tour[data-live] .fd-card[data-on] :is(.st-a-rise, .st-a-pop, .st-a-drop) {
+    animation-delay: calc(var(--st-beat, 0) * 110ms + 120ms);
+    animation-fill-mode: both;
+  }
+
+  .st-tour[data-live] .fd-card[data-on] .st-a-rise {
+    animation-name: st-a-rise;
+    animation-duration: 520ms;
+    animation-timing-function: cubic-bezier(0.2, 1.1, 0.3, 1.15);
+  }
+
+  .st-tour[data-live] .fd-card[data-on] .st-a-pop {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation-name: st-a-pop;
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+
+  .st-tour[data-live] .fd-card[data-on] .st-a-drop {
+    animation-name: st-a-drop;
+    animation-duration: 560ms;
+    animation-timing-function: ease-in;
+  }
 }
 
-.st-tick:nth-child(4) {
-  animation-delay: 0.5s;
+@keyframes st-a-rise {
+  from {
+    opacity: 0;
+    translate: 0 120px;
+  }
+}
+
+@keyframes st-a-pop {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+
+@keyframes st-a-drop {
+  0% {
+    opacity: 0;
+    translate: 0 -160px;
+  }
+
+  60% {
+    opacity: 1;
+    translate: 0 0;
+    animation-timing-function: ease-out;
+  }
+
+  78% {
+    translate: 0 -14px;
+    animation-timing-function: ease-in;
+  }
+
+  100% {
+    translate: 0 0;
+  }
 }
 
 @keyframes st-in {
@@ -384,61 +433,6 @@
 @keyframes st-blink {
   50% {
     opacity: 0.45;
-  }
-}
-
-@keyframes st-turn {
-  0%,
-  36%,
-  100% {
-    opacity: 0.4;
-    transform: none;
-  }
-  8%,
-  28% {
-    opacity: 1;
-    transform: translateY(-5px) rotate(-3deg);
-  }
-}
-
-@keyframes st-hop {
-  0%,
-  22%,
-  100% {
-    transform: translate(0, 0);
-  }
-  28% {
-    transform: translate(22px, -12px);
-  }
-  34%,
-  56% {
-    transform: translate(44px, 0);
-  }
-  62% {
-    transform: translate(66px, -12px);
-  }
-  68%,
-  90% {
-    transform: translate(88px, 0);
-  }
-}
-
-@keyframes st-land {
-  0% {
-    opacity: 0;
-    transform: translateY(-14px) scale(0.6);
-  }
-  12% {
-    opacity: 1;
-    transform: translateY(2px) scale(1.15);
-  }
-  20%,
-  86% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
   }
 }
 

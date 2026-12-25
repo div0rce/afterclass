@@ -43,6 +43,38 @@ export interface TenantConfig {
   readonly timeZone?: string;
   /** The campus launch: its dates, player targets and chalk addresses (docs/LAUNCH_PLAN.md). Absent: no launch is tracked. */
   readonly launch?: LaunchConfig;
+  /** The campus buses, for the ride drawn on the way to a player's room. Absent: no bus is drawn. */
+  readonly transit?: TransitConfig;
+}
+
+/** The route that reaches one part of campus soonest, as its sign reads. */
+export interface TransitHome {
+  /** The part of campus, named as its chalk zone is. */
+  readonly zone: string;
+  readonly weekday: string;
+  readonly weekend: string;
+}
+
+/** What the bus's sign reads. A sign is short: six characters at most (`tenants.test.ts`). */
+export interface TransitConfig {
+  /** The sign when a player's part of campus is not known. */
+  readonly weekday: string;
+  readonly weekend: string;
+  readonly homes: readonly TransitHome[];
+}
+
+/** The longest a bus sign can be and still be read as it passes. */
+export const SIGN_MAX = 6;
+
+/**
+ * The sign on the bus home: the route to the player's part of campus on a class day or on a weekend,
+ * by the campus's own clock. `zone` is null when where they live is not known.
+ */
+export function busSign(transit: TransitConfig, zone: string | null, at: Date, timeZone: string | undefined): string {
+  const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', ...(timeZone ? { timeZone } : {}) }).format(at);
+  const weekend = day === 'Sat' || day === 'Sun';
+  const home = zone === null ? undefined : transit.homes.find((h) => h.zone === zone);
+  return weekend ? (home?.weekend ?? transit.weekend) : (home?.weekday ?? transit.weekday);
 }
 
 /** One short address chalked in one part of campus. It opens today's game and tags the visit. */

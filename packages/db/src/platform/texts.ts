@@ -209,7 +209,7 @@ async function switchCategories(
     }),
   });
   if (changed.includes('release')) {
-    await tx.user.update({ where: { id: input.userId }, data: { smsMarketingConsentAt: input.changes.release ? input.now : null } });
+    await tx.user.updateMany({ where: { id: input.userId, status: { not: 'deleted' } }, data: { smsMarketingConsentAt: input.changes.release ? input.now : null } });
   }
   return { changed, first };
 }
@@ -294,8 +294,9 @@ export function texts(db: Db) {
     const { userId, toHash, now, limits } = input;
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('texts:verify', 0))`;
-      const u = await tx.user.findUnique({ where: { id: userId }, select: { phoneVerifiedAt: true } });
-      if (!u || u.phoneVerifiedAt) return { kind: 'has_phone' as const };
+      const u = await tx.user.findUnique({ where: { id: userId }, select: { phoneVerifiedAt: true, status: true } });
+      // A deleted account starts nothing (a request that began before the deletion ends here).
+      if (!u || u.phoneVerifiedAt || u.status === 'deleted') return { kind: 'has_phone' as const };
       const stopped = (await tx.textStop.count({ where: { phoneE164: input.phone } })) > 0;
       const counts = await tx.$queryRaw<Array<{ hour: number; day: number; number: number; today: number }>>`
         SELECT
@@ -351,7 +352,9 @@ export function texts(db: Db) {
         }
         await tx.phoneVerification.delete({ where: { userId } });
         if ((await tx.user.count({ where: { phoneE164: row.phone_e164, NOT: { id: userId } } })) > 0) return { kind: 'taken' as const };
-        await tx.user.update({ where: { id: userId }, data: { phoneE164: row.phone_e164, phoneVerifiedAt: now } });
+        // A deleted account takes no number (a request that began before the deletion ends here).
+        const set = await tx.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { phoneE164: row.phone_e164, phoneVerifiedAt: now } });
+        if (set.count === 0) return { kind: 'taken' as const };
         if (input.reward <= 0) return { kind: 'ok' as const, rewarded: 0 };
         const paid = await applyLedger(tx, { userId, delta: input.reward, kind: 'phone.verified', memo: 'Verified your phone', idempotencyKey: 'phone:verified' }, undefined, now);
         return { kind: 'ok' as const, rewarded: paid.kind === 'applied' ? paid.delta : 0 };

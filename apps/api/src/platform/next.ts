@@ -32,6 +32,7 @@ import { moneyOpen } from './money-gates.js';
 import { plusPrice } from './plus.js';
 import { storeOnSale, storeView } from './store.js';
 import { campusDay } from './sponsors.js';
+import { policyVersions, type PolicyName } from './policies.js';
 
 const DAY_MS = 86_400_000;
 
@@ -146,9 +147,15 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
       const ctx = await observe(platform, account, body(request)['quad'] !== false, body(request)['slot'] === true);
       const decision = contracts.decide(ctx);
       const now = platform.now();
-      // present(decision): stored before it is delivered, so nothing reaches a player without an id.
+      // present(decision): stored before it is delivered, so nothing reaches a player without an id, and
+      // with the policy versions that produced it (docs/SENTINEL.md §2): the baseline always, the offers
+      // policy when an offer was in the running, Pulse when the card carries its regions.
+      const versions = await policyVersions(platform);
+      const offered = decision.candidates.some((c) => c.eligible && contracts.isOfferAction(c.action));
+      const used: PolicyName[] = ['next-baseline', ...(offered ? (['offers'] as const) : []), ...(ctx.pulse ? (['pulse'] as const) : [])];
       const decisionId = await repo.decisions.record({
-        tenantId: account.tenantId, userId: account.userId, surface: 'home', policy: decision.policy, action: decision.action, candidates: decision.candidates, now,
+        tenantId: account.tenantId, userId: account.userId, surface: 'home', policy: decision.policy, action: decision.action, candidates: decision.candidates,
+        policyVersions: used.map((name) => versions[name] as string), now,
       });
       const card = contracts.cardFor(decision.action, ctx);
       if (card?.kind === 'territory' && ctx.pulseEligible) await expose(platform, account, now);

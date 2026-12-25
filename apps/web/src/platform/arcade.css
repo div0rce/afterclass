@@ -1,29 +1,46 @@
-/* apps/web — the arcade's own layout (docs/FRONTEND.md §9b): today's game and this week's game on top,
-   the weeks ahead beside or under them, the games already played below. The pieces themselves (the
-   daily tile, the hero, a cover) are platform.css's; this sheet only places them. Prefix: ar-. */
+/* apps/web — the arcade's own layout (docs/FRONTEND.md §9b): this week's game on its stage with the
+   game slot's line under it, today's game in its band, then one shelf of covers. The pieces themselves
+   (the hero, the daily band, a cover) are platform.css's; this sheet only places them. Prefix: ar-. */
 
-.ar-top {
-  display: grid;
-  gap: 12px;
-}
-
-/* Inside the top pair the tile and the hero sit 12px apart, not a section apart. */
-.ar-top .ac-daily {
-  margin: 0 auto;
-  width: 100%;
-}
-
-.ar-h {
+.ar-page {
   max-width: var(--w);
-  margin: 40px auto 16px;
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(1.1rem, 1.7vw, 1.45rem);
-  font-weight: 400;
-  line-height: 1.1;
+  margin: 0 auto;
 }
 
-.ar-main .ac-shelf,
-.ar-shelf {
+/* The week's game and, under it, the game slot's line. */
+.ar-lead {
+  container: lead / inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+/* In a column the stage runs the full width (an auto margin would shrink it to its card). */
+.ar-lead > .ac-hero {
+  margin: 0;
+}
+
+/* The slot's line arrives after the page does. Room is kept for it, so a line of ours moves nothing
+   when it arrives: a ticket lying flat, or standing upright where the column is narrow (sponsor.css),
+   its words on two lines or three. A sponsor's coupon stub stands outside that room: keeping its height
+   for every ticket would leave a gap under all the others. */
+.ar-slot {
+  min-height: 64px;
+  margin-top: 14px;
+}
+
+@container lead (max-width: 500px) {
+  .ar-slot {
+    min-height: 88px;
+  }
+}
+
+@container lead (max-width: 380px) {
+  .ar-slot {
+    min-height: 104px;
+  }
+}
+
+.ar-slot .ac-slot {
   margin-top: 0;
 }
 
@@ -33,55 +50,191 @@
   font-weight: 800;
 }
 
-/* A phone shows both of the top pair before any scrolling: the hero gives up height to the tile. */
+/* A phone: the stage, its card and the line under it all show before any scrolling, with the tab bar
+   on screen and (signed in) the "what next" card above. */
 @media (max-width: 620px) {
-  .ar-top .ac-hero {
-    min-height: clamp(400px, 100svh - 336px, 480px);
+  .ar-page .ac-hero {
+    min-height: clamp(360px, 100svh - 404px, 540px);
   }
 
-  /* A cover stands whole above the card, a fixed size, so the card never swallows it. */
-  .ar-top .ac-hero-art .ac-art {
-    top: 16px;
-    height: 176px;
+  .ar-page:has(.ac-whatnext) .ac-hero {
+    min-height: clamp(330px, 100svh - 486px, 540px);
   }
 }
 
-/* A laptop: this week's game on the left at full height, today's game and the weeks ahead beside it. */
+/* Leave the play button above the tabs on short phones, even with a suggestion above it. */
+@media (max-width: 620px) and (max-height: 700px) {
+  .ar-page:has(.ac-whatnext) .ac-hero {
+    min-height: 300px;
+  }
+
+  .ar-page:has(.ac-whatnext) .ac-hero-art {
+    flex-basis: 72px;
+  }
+}
+
+/* A laptop: the week's game on the left, the season beside it, today's game above the season, and
+   all of it in one view (platform.css bounds --w by the window's height). */
 @media (min-width: 1100px) {
-  .ar-main {
-    grid-template-rows: auto 1fr;
+  .ar-page {
+    display: grid;
+    /* A cover is the same size whether the shelf is three or four across: the stage takes the rest. */
+    grid-template-columns: minmax(0, 1fr) calc(var(--w) * (var(--shelf, 4) * 0.1438 - 0.016));
+    grid-template-rows: auto auto 1fr;
     grid-template-areas:
-      'hero today'
-      'hero next';
+      'motto daily'
+      'next shelf'
+      'lead shelf';
+    column-gap: calc(var(--w) * 0.03);
   }
 
-  .ar-top {
-    display: contents;
+  .ar-page > .ac-motto {
+    grid-area: motto;
+    align-self: center;
+    margin: 0;
+    font-size: clamp(2.1rem, calc(var(--w) * 0.036), 3rem);
   }
 
-  .ar-top .ac-daily {
-    grid-area: today;
+  .ar-page > .ac-daily {
+    --daily-h: clamp(84px, calc(var(--w) * 0.078), 104px);
+    grid-area: daily;
+    margin: 0;
   }
 
-  .ar-top .ac-hero {
-    grid-area: hero;
-  }
-
-  .ar-next {
+  /* The "what next" card stands over the stage, in its column. The stage gives it the room, so the
+     covers beside them never move when the card arrives. */
+  .ar-page > .ac-whatnext {
     grid-area: next;
+    flex-wrap: nowrap;
+    margin: calc(var(--w) * 0.018) 0 0;
+    padding: 12px 16px;
   }
 
-  .ar-next .ar-h {
-    margin-top: 0;
+  .ar-page > .ac-whatnext .ac-whatnext-text {
+    font-size: 1rem;
   }
 
-  .ar-main .ar-weeks {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .ar-lead {
+    grid-area: lead;
+    margin-top: calc(var(--w) * 0.018);
   }
 
-  .ar-later .ar-shelf,
-  .ar-past .ar-shelf {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    margin: 0 auto;
+  .ar-page > .ac-whatnext + .ar-lead {
+    margin-top: 14px;
+  }
+
+  /* With the card over it the stage's scene gives up height first, down to a strip, before the page
+     grows past one view. */
+  .ar-page > .ac-whatnext + .ar-lead .ac-hero-art {
+    flex-basis: calc(var(--w) * 0.045);
+  }
+
+  /* Quad Pulse lists up to three places, which the stage's column cannot hold: it takes a row of its
+     own across the page, its sentence beside its places, and the games start under it. With it the
+     page is taller than one view by about that row. */
+  .ar-page:has(> .ac-whatnext--pulse) {
+    grid-template-areas:
+      'motto daily'
+      'next next'
+      'lead shelf';
+  }
+
+  .ar-page > .ac-whatnext--pulse {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3.2fr);
+    align-items: center;
+    column-gap: 20px;
+  }
+
+  .ar-page > .ac-whatnext--pulse .ac-whatnext-text {
+    align-self: end;
+  }
+
+  .ar-page > .ac-whatnext--pulse .ac-pulse {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+
+  .ar-page > .ac-whatnext--pulse .ac-pulse-note {
+    grid-column: 1;
+    align-self: start;
+    margin: 0;
+  }
+
+  /* Under that row the stage keeps a height of its own instead of running down to the shelf's last
+     line, which is below the first screen now: its key stays on it. */
+  .ar-page > .ac-whatnext--pulse + .ar-lead {
+    align-self: start;
+    margin-top: calc(var(--w) * 0.018);
+  }
+
+  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero {
+    flex: none;
+  }
+
+  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero-art {
+    flex-basis: calc(var(--w) * 0.12);
+  }
+
+  /* The stage takes the height the two rows of covers give it. */
+  .ar-page .ac-hero {
+    --hero-pad: calc(var(--w) * 0.02);
+    --card-pad: calc(var(--w) * 0.024);
+    --name-size: clamp(2.4rem, calc(var(--w) * 0.048), 4.2rem);
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+  }
+
+  /* Beside eight covers the stage is nearly square: the scene gives height before the card does. */
+  .ar-page .ac-hero-art {
+    flex-basis: calc(var(--w) * 0.09);
+  }
+
+  .ar-page .ac-hero-card {
+    padding-block: calc(var(--w) * 0.02) calc(var(--w) * 0.022);
+  }
+
+  .ar-page .ac-hero-tagline {
+    font-size: clamp(1rem, calc(var(--w) * 0.0165), 1.3rem);
+  }
+
+  .ar-page .ac-play {
+    font-size: clamp(1.1rem, calc(var(--w) * 0.019), 1.65rem);
+  }
+
+  .ar-page .ac-quad-wordmark {
+    width: clamp(200px, calc(var(--w) * 0.2), 320px);
+  }
+
+  .ar-page > .ac-shelf {
+    grid-area: shelf;
+    gap: calc(var(--w) * 0.022) calc(var(--w) * 0.016);
+    align-content: space-between;
+    margin: calc(var(--w) * 0.018) 0 0;
+  }
+
+  /* Four covers across half a laptop: their lines are set to the cover, not to the window. */
+  .ar-page .ac-when {
+    margin-top: 10px;
+    font-size: clamp(0.95rem, calc(var(--w) * 0.0135), 1.3rem);
+  }
+
+  .ar-page .ac-tagline,
+  .ar-page .ac-next,
+  .ar-page .ac-game .ac-live {
+    font-size: clamp(0.8rem, calc(var(--w) * 0.0108), 0.95rem);
+  }
+
+  /* No daily game: the promise runs the full width. No game on top: so does the shelf. */
+  .ar-page:not(:has(> .ac-daily)) > .ac-motto {
+    grid-column: 1 / -1;
+    margin: 18px 0 0;
+  }
+
+  .ar-page:not(:has(> .ar-lead)) > .ac-shelf {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(calc(var(--shelf, 4) * 2), minmax(0, 1fr));
   }
 }

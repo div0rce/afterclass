@@ -68,12 +68,13 @@ not your school, and we have no access to your education records.
 | **Reports you file** | Moderation | A report on Quad's canvas: moderators see the report but not who filed it. A report on an item, guild or player: staff see who filed it |
 | **Market listings and sales**: each item you list, its price and fee, when it was listed and closed, its status, and who bought it; whether your account and a trading partner look linked (the identity key and invites we already hold, compared at the moment of a buy, never stored as a result) | The market: showing listings, settling sales, the daily limits and the self-trade and linked-account checks (see `WORKSHOP.md` §8) | An open listing: players at your school, with your handle. Your listings and what they earned: you. Who bought from you: not shown to you; staff at your school and the operator see both sides |
 | **Moderation and staff actions about you** (suspensions, bans, removals from scoreboards, ticket changes, item removals) | Keeping Afterclass safe and staff accountable | Staff. A reason for a ticket change also shows in your ticket history |
+| **Moderation suggestions and the rules behind them**: when the automatic name check flags or refuses a name, its verdict and category, which version of the check and its model gave it, when, and the account or guild the name belongs to (nothing, if it refused the name); for each report staff look at, Sentinel's suggestion (our staff triage helper) (likely breaks the rules, or nothing beyond the report), why, which version of its rules produced it, and pointers to what it weighed (the ids of other reports and checks, and which of our name rules the name breaks, never the name or a note); whether the suggestion was shown to the moderator, and which staff member saw which open report; with each decision on a report, the reported username, guild name, tag and description, or shop item as staff saw it then; and admins' second looks at decided reports. The rules themselves are kept as versions, with no personal data | Showing moderators what our rules and checks suggest and why, keeping a record of which rules produced each automatic decision and each homepage card, and checking whether the suggestions help moderators decide well (see §2) | Staff at your school (a held-back suggestion: not even staff). Never players. The operator |
 | **How you found Afterclass**: the campaign tags (utm_source, utm_medium, utm_campaign) of the first tagged link you opened in that browser, saved with your account when it is created. Only short tags of letters, digits and . _ - are kept; anything else in a link is dropped | Growth measurement (see §2) | The operator, and admins at your school, only as totals and shares by source. Never a list of players, and never shown publicly |
 | **Visit, invite-link and page counts**: how many visits arrived each day while signed out, with the campaign tags of the link they came by, how many times each invite link was opened each day, kept against the inviter's invite code, and how many times players shared their invite link each day, per school and by where in Afterclass they shared it from, and how many times each page and card was opened each day, by which one (a fixed list of pages and cards), per school when signed in or no school when signed out; a load-test account adds nothing. No count holds the visitor's or player's account, IP address or device identifier | Growth measurement (see §2) | The operator and admins, only as totals: admins see their own school's invite-link opens, shares and page and card counts; visits and signed-out page counts are not tied to a school, so only the operator sees them |
 | **Sponsor and house line counts**: how many times each labelled sponsor or house line or sponsored feed card was shown and clicked each day, how many of a sponsor's coupon codes were claimed and used each day, and how many players claimed a drop at a sponsor's shop each day and how many of those had claimed one there before, per school (or no school, when signed out). No count holds the viewer's account, IP address or device identifier, and a click is counted before you leave, so the sponsor's site learns nothing from us | Sponsorship (see §2 and `SPONSORS.md`) | The operator and admins, only as totals per line. Sponsors may be told those totals, never anything about a player. Everyone, on the partners page (`/partners`): five totals across every school together (players who ever played, players active in the last 7 days, days played and line views and clicks in the last 30 days), each shown only as "under 50" when it is below 50. No school, day or line is broken out |
 | **Sponsored cards you were served**: for each sponsored card the feed gave you, the day, its place in the feed, which sponsor's card it was and whether it was on your screen | Showing you one sponsor at most twice a day, and the same card when you reload (see `SPONSORS.md` §11). Afterclass+ members are served none | Nobody. The sponsor is told only how many times its card was shown, as a total |
 | **Sponsor coupon codes you claim**: the code, which sponsor's offer it is for, your school, when you claimed it, and, once it is used, when and which staff member marked it used | Giving you one code per offer that the sponsor honours once (see `SPONSORS.md` §9) | You, on the line and under You. Admins at your school and the operator, when they mark a code used. The sponsor sees only the code you show them, never your handle or account. Sponsors may be told how many codes were claimed and used, never by whom |
-| **Homepage card choices**: each time you open the Afterclass homepage signed in, the one card we chose for you (play Quad, what changed on your territory, a labelled sponsor line, Afterclass+, the store, or nothing), the options we weighed and why (whether Quad is open, whether you played it today, how many of your cells were painted over since you last looked, whether a sponsor line is live, whether Afterclass+ and the store are open and whether you are a member), which rule picked an offer, and whether you tapped the card within 24 hours | Choosing at most one useful card by the rules in §2, and checking how often each kind is followed (see §2) | Only you see the card. Staff see only totals per kind of card for their school, never a player, and load-test accounts are left out. The operator |
+| **Homepage card choices**: each time you open the Afterclass homepage signed in, the one card we chose for you (play Quad, what changed on your territory, a labelled sponsor line, Afterclass+, the store, or nothing), the options we weighed and why (whether Quad is open, whether you played it today, how many of your cells were painted over since you last looked, whether a sponsor line is live, whether Afterclass+ and the store are open and whether you are a member), which rule picked an offer, which versions of our rules chose it, and whether you tapped the card within 24 hours | Choosing at most one useful card by the rules in §2, and checking how often each kind is followed (see §2) | Only you see the card. Staff see only totals per kind of card for their school, never a player, and load-test accounts are left out. The operator |
 | **Visits**: for each signed-in visit, when it began and ended, how long our pages were in front, how many pages and actions it had, which of our pages it reached and where you did something (a list of page names such as feed or daily, not addresses), the first and last page and the last kind of thing you did. No device, location or address. If you told us you are under 18, the visit is stored without your account | Seeing how long visits run and where they end, so we can fix the pages people leave from | Staff see totals only, never a person |
 | **Payments list, if you pay**: one line for each Afterclass+ payment and each store purchase or refund, with the amount and currency, when, your account and your school; and, if your homepage card showed you the offer for that thing in the 24 hours before, that it did and which rule chose it. No card or billing details | Knowing what was earned and which offers were followed by a payment | Staff see totals only, never a person |
 | **Offers test group**: only if you have confirmed at checkout that you are 18 or older. You are in one of two halves, picked by a fixed calculation on your account number. In one, the offer on your homepage card (a labelled sponsor line, Afterclass+ or the store) takes turns by day; in the other, it is usually the one that players at your school in the same half followed most often, and sometimes one picked at random. Each time your card shows you an offer, we store which half you are in, your school, and when. If you have not confirmed you are 18 or older, offers only take turns by day, what you tap is never used to choose offers for anyone, and you are in no test group | Checking whether choosing offers from what players follow works better than taking turns, without players coming back less; if it does not, offers keep taking turns (see §2) | Only you see your card. Staff see only totals per half for their school, never a player, and load-test accounts are left out. The operator |
@@ -118,6 +119,7 @@ Only to run Afterclass and its games:
   reminder to compare against;
 - checking whether choosing offers from what players follow helps: players who confirmed they are 18 or older are split in half by a fixed calculation on their account number, and the half whose offers take turns by day is compared with the half whose offers follow what players tapped, including whether they come back a week later;
 - checking whether the automatic name check helps: while it is on, players are split in half by a fixed calculation on their account number, and the half whose new names are checked is compared with the half whose names only a player's report brings to a moderator, on how soon a moderator decides and how many names players report later;
+- checking whether Sentinel, our staff triage helper, helps: for half of reports, picked by a fixed calculation on the report, moderators see its suggestion, and for the other half they do not; an admin later takes a second look at decided reports without seeing the decision, and the two halves are compared on how often the moderator and the second look agree;
 - checking whether Quad Pulse helps: half of players, picked by a fixed calculation on their account number, see only
   the count of their changed cells instead of where they changed, to compare against;
 - measuring, in aggregate and visible only to the operator and staff, whether players sign up, start playing and come back, whether invites bring players who stay, and which pages and cards get opened;
@@ -183,13 +185,13 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
   move you onto `ac_session` and clear it.
 
 Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
-last few Quad placements, the secret that opens an RPS move until you reveal it (for as long as the tab is open), which tutorials you've seen, an unsent Workshop draft, that a sign-in email is on its way (the time only, not your address, until the tab closes), your step in account
+last few Quad placements, the secret that opens an RPS move until you reveal it (for as long as the tab is open), which tutorials you've seen and whether you've seen the tour of Afterclass, an unsent Workshop draft, that a sign-in email is on its way (the time only, not your address, until the tab closes), your step in account
 setup, and, for as long as a tab is open, that it already counted as a visit. One thing kept there is sent: if you play the daily game
 without an account, a random token for that game, so the game can be found again and kept if you sign in that day. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
 
 ## 5. How long we keep it
 
-- **Your account (email, handle, display name, bio, settings):** until you ask us to delete it.
+- **Your account (email, handle, display name, bio, settings):** until you delete it (§6).
 - **Your mobile number:** until you remove it in Settings or ask us to delete your account.
 - **Push notifications:** a browser's push address and keys until you turn notifications off in Settings (one tap removes every device), you sign out of that browser, your browser drops them, or your account is deleted. The record that a day's notification was sent: 14 days. We don't keep the words of a notification.
 - **The words of texts we sent you:** 90 days. The rest of each text's record (kind, times, whether it
@@ -202,7 +204,7 @@ without an account, a random token for that game, so the game can be found again
   honored even if the number is removed from the account.
 - **Your ticket history:** permanently. It can't be edited or deleted, so balances always add up.
 - **Market listings and sales:** kept with the item, permanently, because they are the record of a trade the ticket history points to.
-- **Your streak:** kept with your account, one record that each play overwrites.
+- **Your streak:** kept with your account, one record that each play overwrites, and deleted with it.
 - **Ambassador applications, including the reason you wrote:** kept with your account, one record per term.
   A staff decision about one is also on the staff record (see below).
 - **Afterclass+ and store records, season claims and your 18+ confirmation:** kept with your account. Stripe keeps its own record
@@ -210,10 +212,10 @@ without an account, a random token for that game, so the game can be found again
   personal data and are kept with no set limit.
 - **Avalanche Daily Chain attempts:** deleted in December 2026, when Avalanche was removed. Like
   other deleted data, copies can stay in backups for about three weeks.
-- **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent.
+- **Rival and weekly notices sent to you:** kept with your account, one record per day or week sent, and deleted with it.
 - **New-game alerts sent to you:** kept with your account, one record per game, and deleted with it.
-- **Items you own, achievements, scores, invite records, event entries and notifications:** kept with your
-  account. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
+- **Items you own, scores, invite records and event entries:** kept with your
+  account, and after it is deleted with no name on them (§6). **Achievements and notifications:** kept with your account, and deleted with it. An event's access codes are kept with the event, only as a one-way hash. A Workshop item you made stays in the lockers of players who bought it unless staff hide it
   everywhere or refund the buyers.
 - **RPS tournaments, your entries, each match's move log and the bracket:** permanently. They are the
   record of results other players depend on, and a stored match is replayed from its log to check it.
@@ -238,6 +240,7 @@ without an account, a random token for that game, so the game can be found again
   shared artwork.
 - **Moderation and staff audit logs, and reports:** kept permanently, so moderation stays accountable. A
   removal from a scoreboard stays on record after it is lifted.
+- **Moderation suggestions, second looks, which staff saw which report, what staff judged, and policy versions:** kept permanently with the moderation record. The versions of our rules hold no personal data.
 - **Sign-in links:** single-use, and they expire after 15 minutes. **Sessions:** 30 days from sign-in.
 - **Rate-limit counters:** only for their window, from 1 minute to 24 hours.
 - **Sponsored cards you were served:** deleted after 7 days (checked every 30 seconds), or sooner with your account.
@@ -280,23 +283,41 @@ without an account, a random token for that game, so the game can be found again
 - **Texts:** every kind is off unless you turn it on in Settings, one kind at a time. Verifying a
   number does not sign you up for anything. Turn any kind off there, remove your number, or reply
   STOP to any text to stop them all.
-- **Delete your account:** email **hello@afterclass.lol** from the university address you sign in
-  with. The operator does this by hand. We will:
-  - cancel your Afterclass+ subscription at Stripe, so nothing renews;
-  - delete your email address (and the hash of it used for invites), mobile number, sessions, how you
-    found Afterclass, the open counts of your invite link, the reasons you wrote in ambassador
-    applications, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS predictions, your bracket votes, your daily games and the answers you typed, the drops you claimed, the feed's record of what you did, what it showed you and your feed settings, your quick match hands and matches, your upvotes, your push notification addresses and keys, and your 18+ confirmation;
-  - remove you from friends and your guild, take down your open market listings, and delete your
-    "looking for a guild" flag and any place in the duo queue;
-  - replace your handle, display name and bio with an anonymous label, everywhere they appear, except
-    the staff log: an entry about you keeps the handle you had when the action was taken, because that
-    log can't be edited.
+- **Delete your account:** in Settings, under **Delete account**, on the site or in the iPhone app. You
+  type your username to confirm, and it happens at once; it can't be undone. If you can't sign in, email
+  **hello@afterclass.lol** from the university address you signed in with. Deleting:
+  - closes any checkout page you left open and cancels your Afterclass+ subscription at Stripe first, so
+    nothing can be paid or renew afterwards. If Stripe can't confirm it, nothing is deleted and you are
+    asked to try again;
+  - signs you out everywhere;
+  - deletes your email address, mobile number, how you found Afterclass, your invite code and the open
+    counts of its link, the reasons you wrote in ambassador applications, your graduation year, age answer,
+    Instagram handle and 18+ confirmation, your streak, achievements, notifications and what you had
+    equipped, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS predictions, your
+    bracket votes, your daily games and the answers you typed, the drops you claimed,
+    your room, its saved terms and the stamps you left in other rooms, the feed's record of what you did,
+    what it showed you and your feed settings, your quick match hands and matches, your upvotes, your
+    test group records, the record of your visits, your push notification addresses and keys, and your
+    text switches;
+  - removes you from friends and your guild (a guild you own passes to its longest-standing officer, or
+    else its longest-standing member; alone, it closes), deletes blocks in both directions, takes down
+    your open market listings, and deletes your "looking for a guild" flag, your guild requests and
+    invitations, and any place in the duo queue;
+  - removes your handle, display name and bio everywhere they appear, except the staff log: an entry about
+    you keeps the handle you had when the action was taken, because that log can't be edited. Your
+    username is free for someone else.
 
-  Some records stay, tied to that anonymous label instead of you, because they can't be deleted or other
+  Some records stay, on an account with no name, email or handle, because they can't be deleted or other
   players depend on them: Quad pixels and the canvas archive (a shared artwork other people built on), your
-  ticket history, market sales, guild histories, event results, RPS tournament results and match logs, invite records, your text consent record (including its
+  ticket history and the items it bought, market sales, Afterclass+ and store records, the days you played
+  (they keep each day's counts true; you are on no board), guild histories, event results, RPS tournament results
+  and match logs, invite records, the record of texts sent, your text consent record (including its
   IP addresses), the stop list, and the moderation and staff logs. Workshop items you made stay in buyers'
   lockers unless staff hide them everywhere or refund the buyers.
+
+  One thing is kept for 30 days and then deleted: the one-way hash of your address that invites use, so an
+  account deleted and made again earns nobody invite tickets. Signing in with the same address later makes
+  a new, empty account.
 - **Questions or a copy of your data:** email **hello@afterclass.lol**.
 
 ## 7. Security

@@ -32,11 +32,20 @@ beforeEach(() => {
 describe('the You hub', () => {
   it('shows a visitor every room and a way in, and nothing that needs an account', () => {
     const html = renderToStaticMarkup(<YouPage />);
-    for (const href of ['/locker', '/achievements', '/invite', '/workshop', '/guilds', '/events', '/schools']) expect(html).toContain(`href="${href}"`);
+    for (const href of ['/shop', '/locker', '/friends', '/scores', '/achievements', '/invite', '/workshop', '/market', '/store', '/plus', '/wrapped', '/guilds', '/events', '/schools', '/ambassadors']) expect(html).toContain(`href="${href}"`);
+    // The games and hunts no tab holds are reachable from here too.
+    for (const href of ['/daily', '/rps', '/drops', '/hunt']) expect(html).toContain(`href="${href}"`);
     expect(html).toContain('href="/signin"');
-    expect(html).toContain('Sign in to open');
     expect(html).not.toContain('Sign out');
     expect(html).not.toContain('href="/admin"');
+  });
+
+  it('is doors with names and no captions or section headings', () => {
+    player = ada('participant');
+    const html = renderToStaticMarkup(<YouPage />);
+    for (const gone of ['Yours', 'Around campus', 'Spend your tickets', 'The boards of every game', 'Sign in to open', 'View profile']) expect(html).not.toContain(gone);
+    expect(html.split('<h2').length - 1).toBeLessThanOrEqual(1);
+    expect(html.split('<a class="ac-way').length - 1).toBe(17);
   });
 
   it('gives a player their profile, settings and sign-out, and staff their desk', () => {

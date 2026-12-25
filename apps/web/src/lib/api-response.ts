@@ -127,7 +127,8 @@ export function isSessionResponse(value: unknown): value is dto.SessionResponse 
     isRecord(value) &&
     typeof value['authenticated'] === 'boolean' &&
     (value['user'] === undefined || isPublicIdentity(value['user'])) &&
-    (value['role'] === undefined || typeof value['role'] === 'string')
+    (value['role'] === undefined || typeof value['role'] === 'string') &&
+    (value['onboarded'] === undefined || typeof value['onboarded'] === 'boolean')
   );
 }
 
