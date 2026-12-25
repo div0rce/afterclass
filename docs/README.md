@@ -46,6 +46,7 @@ The games and the player-facing systems around them.
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
+- [PASSING.md](PASSING.md): Passing: two players near each other get one pass a day (beacon codes, who may pass whom, when a pass is shown, what is stored)
 - [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue
 - [PROFILES.md](PROFILES.md): Profiles
 - [INVITES.md](INVITES.md): Invites
