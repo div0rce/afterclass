@@ -5,6 +5,7 @@
 //   asked for), and arriving signed in on the Quad host
 //   first run (the phone step only where the server can text a code), a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
+//   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
 //   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
@@ -330,8 +331,62 @@ try {
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
 
   // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
+  // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
+  // lights on the tap, a bus crosses pointed the way the Room tab sits, and it is gone inside a second.
+  await page.locator('.ac-tabs a[href="/arcade"]').click();
+  await page.waitForURL((url) => url.pathname === '/arcade');
+  check('the tab a player is on is the lit one', (await page.locator('.ac-tabs a[data-lit]').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/arcade');
+  const rideAt = Date.now();
+  await page.locator('.ac-tabs a[href="/room"]').click();
+  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.textContent ?? null }));
+  check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
+  check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'right' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
+  await page.waitForURL((url) => url.pathname === '/room');
+  await page.locator('.rm-view').waitFor();
+  await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+  const rode = Date.now() - rideAt;
+  check('the ride is over and the room is on screen inside a second and a half', (await page.locator('.mo-ride').count()) === 0 && rode < 1500, `${rode}ms`);
+  // Leaving goes back to the screen the room was opened from, by the same bus the other way.
+  await page.locator('a[aria-label="Leave the room"]').first().click();
+  const wayOut = await page.evaluate(() => document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null);
+  await page.waitForURL((url) => url.pathname !== '/room');
+  check('leaving the room goes back to the screen it was opened from', new URL(page.url()).pathname === '/arcade', page.url());
+  check('the way out is the bus the other way', wayOut === 'left', String(wayOut));
+  await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+  // A second visit draws what the first one showed: the room never opens on its empty floor again.
   await page.locator('.ac-tabs a[href="/room"]').click();
   await page.waitForURL((url) => url.pathname === '/room');
+  const second = await page.evaluate(() => ({ waiting: document.querySelectorAll('.rm-shut[data-state="loading"]').length, drawn: document.querySelectorAll('.rm-view').length }));
+  check('a second visit to the room draws at once, with no empty floor', second.waiting === 0 && second.drawn === 1, JSON.stringify(second));
+  // A room slow to answer stays behind the night: the bus never leaves an empty floor on screen.
+  {
+    const slow = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    const rider = await slow.newPage();
+    await go(rider, `${WEB}/arcade`);
+    await rider.route('**/api/v1/room', async (route) => {
+      await sleep(1500);
+      await route.continue();
+    });
+    await rider.locator('.ac-tabs a[href="/room"]').click();
+    await rider.waitForURL((url) => url.pathname === '/room');
+    await sleep(900);
+    const held = await rider.evaluate(() => ({ phase: document.querySelector('.mo-ride')?.getAttribute('data-phase') ?? null, drawn: document.querySelectorAll('.rm-view').length }));
+    check('the bus waits for a room that is slow to answer', held.phase === 'in' && held.drawn === 0, JSON.stringify(held));
+    await rider.locator('.mo-ride').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+    check('and leaves once the room is there', (await rider.locator('.mo-ride').count()) === 0 && (await rider.locator('.rm-view').count()) === 1);
+    await slow.close();
+  }
+  // Asked for less motion, a player gets no ride and still gets there.
+  {
+    const still = await browser.newContext({ viewport: SIZES.phone, reducedMotion: 'reduce', storageState: await playerContext.storageState() });
+    const calm = await still.newPage();
+    await go(calm, `${WEB}/arcade`);
+    await calm.locator('.ac-tabs a[href="/room"]').click();
+    const rides = await calm.evaluate(() => document.querySelectorAll('.mo-ride').length);
+    await calm.waitForURL((url) => url.pathname === '/room');
+    check('with reduced motion there is no ride', rides === 0 && (await calm.locator('.mo-ride').count()) === 0);
+    await still.close();
+  }
   await page.locator('.rm-view').waitFor();
   const room = () => json(playerContext, '/api/v1/room');
   const standing = async () => (await room()).standing?.length ?? 0;

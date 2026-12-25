@@ -65,6 +65,7 @@ import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
+import { createMoneyPass, makeMoneyRoutes } from './platform/money.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
@@ -352,6 +353,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
+    await app.register(makeMoneyRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame));
     await app.register(makeFeedMixRoutes(platform));
     await app.register(makeFeedNoteRoutes(platform));
@@ -364,6 +366,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing
     // homepage-card decisions past their 24-hour window (ADR-0021).
     const events = platform;
+    const postMoney = createMoneyPass(events);
     app.decorate('runEvents', async () => {
       await runEvents(events);
       await closeGuildWeeks(events);
@@ -375,6 +378,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
       await sittings?.sweep();
+      await postMoney();
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));

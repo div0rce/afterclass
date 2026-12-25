@@ -8,14 +8,14 @@ import type { ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Avatar, Sprite } from './pixels';
+import { Motion, useGoing } from './motion';
 import { PlayerProvider, usePlayer, type Player } from './player';
-import { AVATAR_YOU, ROOMS, roomOfPath, type RoomKey } from './rooms';
+import { AVATAR_YOU, ROOMS, TABS, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
 const BAR: readonly RoomKey[] = ['feed', 'games', 'room'];
-const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start'];
@@ -74,10 +74,14 @@ export function BarEnd(): ReactElement | null {
 export function TabBar(): ReactElement {
   const pathname = usePathname();
   const here = roomOfPath(pathname);
+  // The tab a tap is heading for lights on the tap, before its screen arrives (platform/motion.tsx).
+  const going = useGoing();
+  const lit = going !== null && TABS.includes(going) ? going : here;
   return (
     <nav className="ac-tabs" aria-label="Rooms">
       {TABS.map((key) => (
-        <Link key={key} href={ROOMS[key].href} style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})}>
+        // Loaded ahead whole: a tab opens from what is already here, not from a round trip.
+        <Link key={key} href={ROOMS[key].href} prefetch style={roomStyle(key)} {...(here === key ? ({ 'aria-current': 'page' } as const) : {})} {...(lit === key ? { 'data-lit': '' } : {})}>
           <Sprite name={ROOMS[key].icon} size={22} />
           {ROOMS[key].label}
         </Link>
@@ -137,6 +141,7 @@ export function Shell({ fonts, children }: { readonly fonts: string; readonly ch
     <PlayerProvider>
       <div className={`ac-root ${home ? '' : 'ac-app '}${fonts}`}>
         <Frame home={home}>{children}</Frame>
+        <Motion />
       </div>
     </PlayerProvider>
   );

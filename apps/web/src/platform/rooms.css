@@ -288,9 +288,19 @@
   text-decoration: none;
 }
 
-.ac-tabs a[aria-current] {
+/* Lit is where the player is, or the tab they just tapped while its screen is on the way. */
+.ac-tabs a[data-lit] {
   background: var(--room);
   color: var(--room-ink);
+}
+
+.ac-tabs a {
+  transition: transform 90ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ac-tabs a:active {
+  transform: scale(0.94);
 }
 
 /* ---- A room -------------------------------------------------------------------------------------- */
