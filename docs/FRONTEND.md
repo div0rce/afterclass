@@ -264,7 +264,7 @@ Rules that hold in every arrangement:
 
 ### 9b. First run (`/start`)
 
-First run is one flow in two parts: a tour of the whole app, then the account's setup. It is the first minute of the game, not a form. Code: `src/platform/start.tsx` (the flow), `src/platform/tour.tsx` (the tour and the last screen), `src/platform/first-art.tsx` (their scenes), `src/platform/setup.ts` (who is sent back here); styles `src/platform/start.css` on top of the feed's own (`feed.css`).
+First run is one flow in two parts: a tour of the whole app, then the account's setup. It is the first minute of the game, not a form. Code: `src/platform/start.tsx` (the flow), `src/platform/tour.tsx` (the tour and the last screen), `src/platform/first-art.tsx` (their scenes), `src/platform/setup.ts` (who is sent back here, and which step they are shown); styles `src/platform/start.css` on top of the feed's own (`feed.css`).
 
 **Who lands here**
 
@@ -287,9 +287,11 @@ First run is one flow in two parts: a tour of the whole app, then the account's 
 - The key reads "Show me" on the first stop and "Next" after it. Beside it is a quiet **Skip**, and above the line a row of pips says how far along the tour is. A swipe, the wheel and the arrow keys turn the reel as they do in the feed.
 - **A visitor's tour ends on the seat**: the poster "Join", "Your seat is open.", the key **Sign in** (to `/signin`, with `next` kept) and a quiet **Look around** (to `/arcade`). Skip goes to the seat.
 - **A new account's tour ends on setup**: the last key reads "Pick your name" (or "Continue" for an account that has one). Skip does the same.
-- **Seen once per browser.** Reaching the last stop, or Skip, writes `ac.toured` to local storage. It is kept through sign-in and sign-out and never sent anywhere. After that a visitor's `/start` opens on the seat with the tour under it, and an account goes straight to setup. Where the browser keeps nothing, a visitor gets the tour each time and an account that has its name is taken to have seen it.
+- **Seen once per browser.** Reaching the last stop, or Skip, writes `ac.toured` to local storage. It is kept through sign-in and sign-out and never sent anywhere. After that a visitor's `/start` opens on the seat with the tour under it (Skip goes back up to the seat), and an account goes straight to setup. Where the browser keeps nothing, a visitor gets the tour each time and an account that has its name is taken to have seen it.
 
 **Setup.** One thing per screen, the player card they are building in view the whole way, and the reward for finishing printed on it.
+
+An account that finished first run before a name was asked for comes back for what it is missing and nothing else: its name first, then its phone where texts are switched on and no number is verified (`stepsFor`, `setup.ts`). It is not asked its class again, gets no second welcome screen, and goes straight on when the last of them is done.
 
 | Step | What happens | Required |
 | --- | --- | --- |

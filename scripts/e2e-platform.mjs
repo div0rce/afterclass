@@ -166,6 +166,11 @@ try {
   await page.locator('.fd-card').first().waitFor();
   check('once seen, the app opens on the way in', (await posters())[0] === 'Join', (await posters()).join(' '));
   check('the way in leads to sign-in and to the arcade', (await page.locator('.fd-card').first().locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href')).join(' '))) === '/signin /arcade');
+  // Reading the tour again from under the seat, Skip goes back up to it, not to the tour's own end.
+  await page.keyboard.press('ArrowDown');
+  await until(resting, (n) => n === 1);
+  await page.locator('.fd-card').nth(1).getByRole('button', { name: 'Skip' }).click();
+  check('Skip on a second look goes to the way in too', (await until(resting, (n) => n === 0)) === 0);
   await go(page, `${WEB}/`);
   check("the arcade is still the website's front door", new URL(page.url()).pathname === '/' && (await page.locator('.fd-card').count()) === 0, page.url());
 
@@ -440,10 +445,12 @@ try {
   const crest = page.locator('.pf-crest');
   const paint = () => page.evaluate(() => getComputedStyle(document.querySelector('.pf-num')).getPropertyValue('--room').trim());
   const plain = await paint();
+  // A player's own color comes from their handle, so the pick is always one the page does not already have.
+  const [tint, tintHex] = plain === '#ff7a1a' ? ['Cobalt', '#2743ff'] : ['Ember', '#ff7a1a'];
   await page.getByRole('button', { name: 'Style' }).click();
-  await page.getByRole('radio', { name: 'Ember' }).click();
+  await page.getByRole('radio', { name: tint }).click();
   await page.getByRole('radio', { name: 'Marquee' }).click();
-  check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === '#ff7a1a' && plain !== '#ff7a1a', `${plain} then ${await paint()}`);
+  check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === tintHex && plain !== tintHex, `${plain} then ${await paint()}`);
   check('without Afterclass+ the tray leads there and has no Save', (await page.locator('.pf-tray a[href="/plus"]').count()) === 1 && (await page.getByRole('button', { name: 'Save' }).count()) === 0);
   const small = await page.locator('.pf-tray button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
   check('every color and cut is a thumb wide and tall', small === 0, `${small} too small`);
@@ -456,7 +463,7 @@ try {
   for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
     await go(page, `${WEB}/u/${me}`);
     await page.getByRole('button', { name: 'Style' }).click();
-    await page.getByRole('radio', { name: 'Ember' }).click();
+    await page.getByRole('radio', { name: tint }).click();
     await page.getByRole('radio', { name: cut }).click();
     // A slow save: the choices rest until it lands, so no pick is made and lost.
     await page.route('**/api/v1/account', async (route) => { await sleep(300); await route.continue(); }, { times: 1 });
@@ -465,7 +472,7 @@ try {
     await page.locator('.pf-tray').waitFor({ state: 'detached' });
     await go(page, `${WEB}/u/${me}`);
     const kept = { Marquee: 'marquee', 'Ticket stub': 'ticket', 'Photo corners': 'photo' }[cut];
-    check(`a subscriber's ${cut.toLowerCase()} is still there after a reload`, (await crest.getAttribute('data-card')) === kept && (await paint()) === '#ff7a1a');
+    check(`a subscriber's ${cut.toLowerCase()} is still there after a reload`, (await crest.getAttribute('data-card')) === kept && (await paint()) === tintHex);
     const face = await page.evaluate(() => { const b = document.querySelector('.pf-crest .ac-avatar').getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + 8); return Boolean(top?.closest('.ac-avatar')); });
     check(`the ${cut.toLowerCase()} leaves the face in front`, face);
     await shots(page, `profile-${kept}`);
@@ -746,6 +753,29 @@ try {
     check('an account that left first run is brought back to it from the feed', new URL(typedPage.url()).pathname === '/start' && new URL(typedPage.url()).searchParams.get('next') === '/feed', typedPage.url());
     await typedPage.locator('#st-handle').waitFor();
     check('and is not shown the tour again', (await typedPage.locator('.fd-card').count()) === 0);
+    // An older account, through first run before a name and a phone were asked for, on a campus that
+    // texts: its real answers with those two facts changed. Its name comes first, then its phone.
+    const older = async (page) => {
+      await page.route('**/api/v1/account', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const res = await route.fetch();
+        return route.fulfill({ response: res, json: { ...(await res.json()), onboarded: true } });
+      });
+      await page.route('**/api/v1/notifications/preferences', async (route) => {
+        const res = await route.fetch();
+        const prefs = await res.json();
+        return route.fulfill({ response: res, json: { ...prefs, available: true, phone: { ...prefs.phone, verified: false } } });
+      });
+      await page.goto(`${WEB}/start`);
+      await page.locator('.st-progress').waitFor();
+      const shown = `${await text(page.locator('.st-head h1'))}, ${await text(page.locator('.st-progress span'))}`;
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      return shown;
+    };
+    const unnamed = await older(typedPage);
+    check('an older account with no name and no phone is asked its name first', unnamed === 'Pick your name, Step 1 of 2', unnamed);
+    await typedPage.goto(`${WEB}/start`);
+    await typedPage.locator('#st-handle').waitFor();
     // Until a name is picked the account plays nothing, whatever page asks: the server refuses.
     const early = await typed.request.post(`${WEB}/api/v1/friends/requests`, { data: { handle: me } });
     check('the server refuses a play from an account with no name yet', early.status() === 409 && (await early.json()).error?.details?.reason === 'name_required', `${early.status()}`);
@@ -767,6 +797,8 @@ try {
     await again.getByRole('heading', { name: 'Pick your class' }).waitFor();
     check('on the step where they left, under the name they picked', (await text(again.locator('.st-card-text strong'))) === `@${quitter}`);
     await shots(again, 'start-resumed');
+    const named = await older(again);
+    check('and once it has a name, its phone and nothing else', named === 'Verify your phone, Step 1 of 1', named);
     // What stays open: the rules anyone may read, and the settings, where an account is deleted.
     await again.goto(`${WEB}/privacy`);
     await sleep(800);

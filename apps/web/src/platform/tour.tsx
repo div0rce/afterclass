@@ -117,7 +117,8 @@ export function Tour({ visitor, next = null, last = 'Continue', onDone, seen = f
     const el = ref.current;
     if (!el) return;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollTo({ top: el.scrollHeight, behavior: calm ? 'auto' : 'smooth' });
+    // To the seat, which is over the tour for a visitor who has seen it and under it for one who has not.
+    el.scrollTo({ top: seen ? 0 : el.scrollHeight, behavior: calm ? 'auto' : 'smooth' });
   }
 
   const stops = STOPS.map((stop, index) => {

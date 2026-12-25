@@ -248,7 +248,7 @@ One route is left out by name: load-test sign-in (`POST /api/v1/auth/synthetic`)
 
 Tests: `apps/api/src/rate-limit/write-budget.test.ts` (a write with no budget is limited, reads are not, a route's own budget is not stacked, the limit runs before the route's other checks).
 
-**A name before any write.** An account still under the name it was created with can make no write but the ones that set it up, sign it out or delete it: one hook refuses the rest with 409 before any route's handler runs, so a route added later is covered too (`apps/api/src/platform/name-first.ts`, `API.md` §12a "A name first"). The pages send such an account back to first run, but that is routing; this is the check. Tests: `apps/api/src/__tests__/platform-name-first.integration.test.ts`.
+**A name before any write.** An account still under the name it was created with can make no write but the ones that sign it in or out, set it up, change its own settings, stop what it is sent or delete it: one hook refuses the rest with 409 before any route's handler runs, so a route added later is covered too (`apps/api/src/platform/name-first.ts`, `API.md` §12a "A name first"). The pages send such an account back to first run, but that is routing; this is the check. Opting out is never held for a name: an unsubscribe link, a text or notification switch and removing a phone number work at once. Tests: `apps/api/src/platform/name-first.test.ts` (the list, route by route), `apps/api/src/__tests__/platform-name-first.integration.test.ts`.
 
 ### 15b. The page Content-Security-Policy
 

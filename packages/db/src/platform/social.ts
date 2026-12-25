@@ -3,7 +3,7 @@
 //
 // Every change to a pair of players runs under an advisory lock on that pair, so two requests
 // crossing in flight can never leave both "A asked B" and "B asked A" behind.
-import { lockRoom, NAMELESS, type Conn, type Db, type Tx } from './shared.js';
+import { lockRoom, namelessRow, type Conn, type Db, type Tx } from './shared.js';
 import { notify } from './progress.js';
 
 /** Most friends one player can have, and most requests they can have waiting. */
@@ -201,24 +201,28 @@ export function social(db: Db) {
     await db.block.deleteMany({ where: { blockerUserId: userId, blockedUserId: otherId } });
   }
 
-  /** Find players of the same university by the start of their username or display name. */
+  /**
+   * Find players of the same university by the start of their username or display name. In SQL,
+   * because nobody is found under a name they did not pick and that is a pattern (`namelessRow`).
+   */
   async function search(tenantId: string, userId: string, q: string, limit: number): Promise<string[]> {
-    const rows = await db.user.findMany({
-      where: {
-        id: { not: userId },
-        handleKey: { not: null },
-        // Nobody is found under a name they did not pick.
-        NOT: NAMELESS,
-        memberships: { some: { tenantId, status: 'active' } },
-        OR: [{ handleKey: { startsWith: q.toLowerCase() } }, { displayName: { startsWith: q, mode: 'insensitive' } }],
-        // A block hides each player from the other everywhere, including here.
-        blocksMade: { none: { blockedUserId: userId } },
-        blocksReceived: { none: { blockerUserId: userId } },
-      },
-      orderBy: { handleKey: 'asc' },
-      take: limit,
-      select: { id: true },
-    });
+    // LIKE reads % and _ as "anything": what the player typed is matched as written.
+    const start = `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = await db.$queryRaw<Array<{ id: string }>>`
+      SELECT u.id
+      FROM "User" u
+      WHERE u.id <> ${userId}
+        AND u."handleKey" IS NOT NULL
+        AND NOT ${namelessRow('u')}
+        AND EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = u.id AND m."tenantId" = ${tenantId} AND m.status = 'active')
+        AND (u."handleKey" LIKE ${start.toLowerCase()} OR u."displayName" ILIKE ${start})
+        -- A block hides each player from the other everywhere, including here.
+        AND NOT EXISTS (
+          SELECT 1 FROM blocks b
+          WHERE (b.blocker_user_id = u.id AND b.blocked_user_id = ${userId}) OR (b.blocker_user_id = ${userId} AND b.blocked_user_id = u.id)
+        )
+      ORDER BY u."handleKey" ASC
+      LIMIT ${limit}`;
     return rows.map((r) => r.id);
   }
 
