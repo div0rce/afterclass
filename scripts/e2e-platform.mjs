@@ -375,8 +375,10 @@ try {
   await page.getByRole('radio', { name: 'Marquee' }).click();
   check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === '#ff7a1a' && plain !== '#ff7a1a', `${plain} then ${await paint()}`);
   check('without Afterclass+ the tray leads there and has no Save', (await page.locator('.pf-tray a[href="/plus"]').count()) === 1 && (await page.getByRole('button', { name: 'Save' }).count()) === 0);
-  const small = await page.locator('.pf-tray button').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
+  const small = await page.locator('.pf-tray button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
   check('every color and cut is a thumb wide and tall', small === 0, `${small} too small`);
+  await page.keyboard.press('ArrowLeft');
+  check('the arrow keys move the pick', (await crest.getAttribute('data-card')) === 'photo');
   await shots(page, 'profile-style');
   const refused = await page.evaluate(async () => (await fetch('/api/v1/account', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"look":{"color":"ember"}}' })).status);
   check('the server refuses a look without Afterclass+', refused === 403, String(refused));
@@ -386,7 +388,10 @@ try {
     await page.getByRole('button', { name: 'Style' }).click();
     await page.getByRole('radio', { name: 'Ember' }).click();
     await page.getByRole('radio', { name: cut }).click();
+    // A slow save: the choices rest until it lands, so no pick is made and lost.
+    await page.route('**/api/v1/account', async (route) => { await sleep(300); await route.continue(); }, { times: 1 });
     await page.getByRole('button', { name: 'Save' }).click();
+    if (cut === 'Ticket stub') check('the choices rest while a save is on its way', await page.getByRole('radio', { name: 'Grape' }).isDisabled());
     await page.locator('.pf-tray').waitFor({ state: 'detached' });
     await go(page, `${WEB}/u/${me}`);
     const kept = { Marquee: 'marquee', 'Ticket stub': 'ticket', 'Photo corners': 'photo' }[cut];

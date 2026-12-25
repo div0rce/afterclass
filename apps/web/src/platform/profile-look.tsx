@@ -68,31 +68,35 @@ export function LookTray({
   const member = plus && !refused;
   return (
     <section className="ac-card pf-tray" aria-label="Style your profile">
-      <div className="pf-swatches" role="radiogroup" aria-label="Color">
-        <button type="button" role="radio" aria-checked={!look.color} aria-label="Your own color" className="pf-swatch pf-swatch--own" style={{ '--pf-c': own } as CSSProperties} onClick={() => pick(look.card ? { card: look.card } : {})} />
+      {/* Real radio buttons: the arrow keys move the pick. They rest while a save is on its way, so what is
+          kept is what is on screen. */}
+      <fieldset className="pf-swatches" aria-label="Color" disabled={busy}>
+        <input type="radio" name="pf-color" checked={!look.color} aria-label="Your own color" className="pf-swatch pf-swatch--own" style={{ '--pf-c': own } as CSSProperties} onChange={() => pick(look.card ? { card: look.card } : {})} />
         {(Object.keys(PROFILE_COLORS) as platform.ProfileColor[]).map((color) => (
-          <button
+          <input
             key={color}
-            type="button"
-            role="radio"
-            aria-checked={look.color === color}
+            type="radio"
+            name="pf-color"
+            checked={look.color === color}
             aria-label={COLOR_NAME[color]}
             className="pf-swatch"
             style={{ '--pf-c': PROFILE_COLORS[color] } as CSSProperties}
-            onClick={() => pick({ ...look, color })}
+            onChange={() => pick({ ...look, color })}
           />
         ))}
-      </div>
-      <div className="pf-cuts" role="radiogroup" aria-label="Card">
-        <button type="button" role="radio" aria-checked={!look.card} aria-label="Plain" className="pf-cut" onClick={() => pick(look.color ? { color: look.color } : {})}>
+      </fieldset>
+      <fieldset className="pf-cuts" aria-label="Card" disabled={busy}>
+        <span className="pf-cut">
+          <input type="radio" name="pf-card" checked={!look.card} aria-label="Plain" onChange={() => pick(look.color ? { color: look.color } : {})} />
           <span className="pf-cut-art" />
-        </button>
+        </span>
         {PROFILE_CARDS.map((card) => (
-          <button key={card} type="button" role="radio" aria-checked={look.card === card} aria-label={CARD_NAME[card]} className="pf-cut" onClick={() => pick({ ...look, card })}>
+          <span key={card} className="pf-cut">
+            <input type="radio" name="pf-card" checked={look.card === card} aria-label={CARD_NAME[card]} onChange={() => pick({ ...look, card })} />
             <span className="pf-cut-art" data-card={card} />
-          </button>
+          </span>
         ))}
-      </div>
+      </fieldset>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <div className="pf-tray-keys">
         {member ? (

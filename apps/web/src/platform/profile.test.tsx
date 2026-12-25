@@ -60,8 +60,12 @@ describe('a profile', () => {
 describe('the style tray', () => {
   it('names every color and cut for a screen reader, with the current ones checked', () => {
     const html = tray(true, { color: 'ice', card: 'ticket' });
-    expect(html.split('role="radio"')).toHaveLength(1 + 12 + 4);
-    expect(html.match(/aria-checked="true" aria-label="([^"]+)"/g)).toEqual(['aria-checked="true" aria-label="Ice"', 'aria-checked="true" aria-label="Ticket stub"']);
+    expect(html.split('type="radio"')).toHaveLength(1 + 12 + 4);
+    const checked = (html.match(/<input[^>]*>/g) ?? []).filter((i) => i.includes('checked=""')).map((i) => /aria-label="([^"]+)"/.exec(i)?.[1]);
+    expect(checked).toEqual(['Ice', 'Ticket stub']);
+    // One group each, so Tab stops once in a group and the arrows move inside it.
+    expect(html.split('name="pf-color"')).toHaveLength(1 + 12);
+    expect(html.split('name="pf-card"')).toHaveLength(1 + 4);
   });
 
   it('lets a subscriber save, and shows anyone else the way to Afterclass+', () => {
