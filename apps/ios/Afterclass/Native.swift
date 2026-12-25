@@ -1,5 +1,5 @@
 // What our own pages may ask the phone for, and nothing else: the print sheet, a tap you can feel,
-// and one reminder on this phone. A page asks with
+// one reminder on this phone, and the whole screen for a page that draws its own edges. A page asks with
 //   window.webkit.messageHandlers.afterclass.postMessage({ do: "...", ... })
 // and gets a promise back (apps/web/src/platform/native.ts is the only caller). A message from any
 // frame that is not the top page of one of our hosts is refused. Nothing here decides anything the
@@ -15,6 +15,10 @@ enum Native {
     static let reminder = "afterclass.daily"
     /// `window.print()` in a web view does nothing: hand it to the shell.
     static let printHook = "window.print = function () { window.webkit.messageHandlers.afterclass.postMessage({ do: 'print' }); };"
+
+    /// Pages lay out to the screen's edges only when told the viewport covers them; the insets they
+    /// read are zero unless the page is also shown edge to edge (`bleed`).
+    static let coverHook = "(function () { var m = document.querySelector('meta[name=viewport]'); if (m && m.content.indexOf('viewport-fit') < 0) m.content += ', viewport-fit=cover'; })();"
 
     /// The feel for each name a page may send. An unknown name does nothing.
     @MainActor
@@ -77,6 +81,9 @@ extension Browser: WKScriptMessageHandlerWithReply {
         switch what {
         case "print":
             printPage()
+            replyHandler(true, nil)
+        case "bleed":
+            bleed = ask["on"] as? Bool ?? false
             replyHandler(true, nil)
         case "feel":
             Native.feel(ask["kind"] as? String ?? "")

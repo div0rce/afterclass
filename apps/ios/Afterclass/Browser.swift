@@ -10,10 +10,15 @@ final class Browser: NSObject, ObservableObject {
     @Published var lost = false
     @Published var ready = false
     @Published var path = "/"
+    /// The page asked to draw under the island and the home bar itself (a full-screen scene such as a room).
+    @Published var bleed = false
+    /// The page's own background, so the strips beside the island and the home bar are never another color.
+    @Published var tint: UIColor?
 
     let site: Site
     let view: WKWebView
     private var watch: NSKeyValueObservation?
+    private var shade: NSKeyValueObservation?
     private var saved: [ObjectIdentifier: URL] = [:]
     private var reminders: Reminders?
 
@@ -28,6 +33,8 @@ final class Browser: NSObject, ObservableObject {
         config.applicationNameForUserAgent = "AfterclassApp/\(version)"
         // A web view has no print of its own: `window.print()` asks the shell for the iOS print sheet.
         config.userContentController.addUserScript(WKUserScript(source: Native.printHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Lets a page that asks for the whole screen read where the island and the home bar are.
+        config.userContentController.addUserScript(WKUserScript(source: Native.coverHook, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self
@@ -43,6 +50,10 @@ final class Browser: NSObject, ObservableObject {
         watch = view.observe(\.url, options: [.new]) { [weak self] web, _ in
             let path = web.url?.path ?? "/"
             Task { @MainActor in self?.path = path }
+        }
+        shade = view.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] web, _ in
+            let color = web.underPageBackgroundColor
+            Task { @MainActor in self?.tint = color }
         }
         open(site.start)
     }
@@ -95,6 +106,12 @@ extension Browser: WKNavigationDelegate {
         if url.scheme == "about" || site.staysInApp(url) { return decisionHandler(.allow) }
         if ["https", "http", "mailto", "tel", "sms"].contains(url.scheme ?? "") { leave(url) }
         decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // A freshly loaded document starts inside the safe area; a page that wants the whole screen asks
+        // again, and gives it back itself when the player moves on without a load.
+        bleed = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

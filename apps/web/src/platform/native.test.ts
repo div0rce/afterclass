@@ -1,7 +1,7 @@
 // What a page asks the iPhone app for, against a stand-in for the shell's bridge.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { push } from '@quad/core';
-import { feel, inShell, notifyState, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, turnRemindOff, turnRemindOn } from './native';
+import { bleed, feel, inShell, notifyState, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, turnRemindOff, turnRemindOn } from './native';
 
 type Message = Record<string, unknown>;
 const stored = new Map<string, string>();
@@ -43,6 +43,22 @@ describe('inside the app', () => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     expect(seen).toEqual([{ do: 'notify.ask' }, { do: 'remind', at: push.sendAt(finished, zone).getTime(), ...REMINDER }]);
     expect(REMINDER).toEqual({ title: 'Afterclass', body: "Today's is open.", path: '/daily' });
+  });
+
+  it('with no shell a feel is a short buzz where the browser has one', () => {
+    const buzzed: unknown[] = [];
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('navigator', { vibrate: (p: unknown) => (buzzed.push(p), true) });
+    feel('win');
+    expect(buzzed).toEqual([[12, 60, 24]]);
+  });
+
+  it('a full-screen page asks for the whole screen and gives it back', async () => {
+    const seen = shell(() => true);
+    bleed(true);
+    bleed(false);
+    await Promise.resolve();
+    expect(seen).toEqual([{ do: 'bleed', on: true }, { do: 'bleed', on: false }]);
   });
 
   it('a refusal turns nothing on and holds nothing', async () => {

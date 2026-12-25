@@ -5,12 +5,13 @@
 // keys along the bottom, and a sheet that slides up over the floor for the tray, the paint, the door
 // and the loan. Every change is the server's to accept: the page asks, then draws what comes back.
 import './room.css';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { room as rules } from '@quad/core';
 import { api, useApi } from './api';
 import { useOpening, useWayBack } from './motion';
+import { bleed } from './native';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Scene } from './room-scene';
@@ -217,6 +218,11 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   const [stampOf, setStampOf] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [target, setTarget] = useState<rules.Spot | null>(null);
+  // In the iPhone app the room is the whole screen, island and home bar included (room.css pads for them).
+  useEffect(() => {
+    bleed(true);
+    return () => bleed(false);
+  }, []);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);

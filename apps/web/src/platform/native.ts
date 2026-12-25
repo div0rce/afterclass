@@ -39,9 +39,28 @@ async function ask(message: Record<string, unknown>): Promise<unknown> {
   }
 }
 
-/** A tap the player can feel. Nothing outside the app. */
+/** What each feel is on a phone with no shell but a buzzer (Android browsers), in milliseconds. */
+const BUZZ: Record<Feel, number | number[]> = { tap: 8, pick: 8, thud: 24, win: [12, 60, 24], warn: [20, 80, 20], fail: [30, 60, 30] };
+
+/** A tap the player can feel: the phone's own in the app, a short buzz where the browser has one, else nothing. */
 export function feel(kind: Feel): void {
-  void ask({ do: 'feel', kind });
+  if (bridge()) {
+    void ask({ do: 'feel', kind });
+    return;
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(BUZZ[kind]);
+  } catch {
+    // a browser that refuses to buzz: the page carries on
+  }
+}
+
+/**
+ * A page that fills the screen and pads itself with `env(safe-area-inset-*)` asks for the whole
+ * screen, island and home bar included. It lasts until the page is left; say `false` when leaving.
+ */
+export function bleed(on: boolean): void {
+  void ask({ do: 'bleed', on });
 }
 
 const allowed = (answer: unknown): Allowed | null => (answer === 'on' || answer === 'off' || answer === 'ask' ? answer : null);
