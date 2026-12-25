@@ -10,6 +10,7 @@ import { getTenantBySlug } from '@quad/config';
 import type { FeedEventRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { addedCard, fitStored, storedCards, type StoredInput } from './feed-stored.js';
+import type { Moments } from './moments-feed.js';
 import { dailyOpen, type DailyGame } from './daily.js';
 import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
 import { body, fail, noStore, query, requireAccount, toCard } from './http.js';
@@ -128,7 +129,7 @@ export async function saidWith(platform: Platform, tenantId: string, day: string
   return { card, even: rules.evenness(split.map((r) => r.count)) };
 }
 
-export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPluginAsync {
+export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pick<Moments, 'held' | 'tried'>): FastifyPluginAsync {
   const { repo } = platform;
   const read = { preHandler: platform.limit('feed', 120, 60) };
   const write = { preHandler: platform.limit('feed-write', 60, 60) };
@@ -184,8 +185,10 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       platform.warn(`a feed card was left out: ${what}`, err);
       return empty;
     });
-    const [day, land, wall, crew, term, week, hunted, voted, showpiece, next, notes] = await Promise.all([
+    const [day, mine, went, land, wall, crew, term, week, hunted, voted, showpiece, next, notes] = await Promise.all([
       settled(input),
+      safe('held', moments?.held(input) ?? Promise.resolve(null), null),
+      safe('tried', moments?.tried(input) ?? Promise.resolve(null), null),
       safe('territory', stored.territory(input), null),
       safe('stamped', stored.stamped(input), null),
       safe('standing', stored.standing(input), null),
@@ -198,7 +201,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       safe('notes', stored.notes(input), []),
     ]);
     const [own, ...rest] = day.yours;
-    const yours: rules.YoursCard[] = [...(own ? [own] : []), ...(land ? [land] : []), ...(wall ? [wall] : []), ...rest, ...(crew ? [crew] : []), ...(term ? [term] : [])];
+    const yours: rules.YoursCard[] = [...(own ? [own] : []), ...(mine ? [mine] : []), ...(went ? [went] : []), ...(land ? [land] : []), ...(wall ? [wall] : []), ...rest, ...(crew ? [crew] : []), ...(term ? [term] : [])];
     const campus: rules.CampusCard[] = [...(day.said ? [day.said] : []), ...(week ? [week] : []), ...(hunted ? [hunted] : []), ...(voted ? [voted] : []), ...(showpiece ? [showpiece] : []), ...(next ? [next] : []), ...notes];
     return fitStored(yours, campus);
   }

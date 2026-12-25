@@ -40,6 +40,7 @@ The games and the player-facing systems around them.
 - [DROPS.md](DROPS.md): Drops (a code on a sticker, a signed NFC tap or a rotating code; one claim per account, a dated item; seasons, the rare colour and The Hunt)
 - [WRAPPED.md](WRAPPED.md): Semester Wrapped (a term as cards: one number, one picture, each its own share image)
 - [FEED.md](FEED.md): Feed (what the campus did since you last looked)
+- [MOMENTS.md](MOMENTS.md): Playable Moments (what a finished game leaves for the next player: the contract every game shares, the hook, who is shown what)
 - [CHARACTER.md](CHARACTER.md): Characters (the person every player styles: the picks, the art, the maker, the icons put away)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
@@ -143,4 +144,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0032-sittings.md](adr/0032-sittings.md): ADR-0032: Sittings: What a Signed-in Visit Reached, Did and Ended On
 - [0033-the-money-ledger.md](adr/0033-the-money-ledger.md): ADR-0033: The Money Ledger: One Event per Payment, Tied to the Offer It Followed
 - [0034-sentinel-staff-triage.md](adr/0034-sentinel-staff-triage.md): ADR-0034: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone
+- [0035-playable-moments.md](adr/0035-playable-moments.md): ADR-0035: Playable Moments: What a Finished Game Leaves for the Next Player
 - [0037-head-to-head-games.md](adr/0037-head-to-head-games.md): ADR-0037: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results

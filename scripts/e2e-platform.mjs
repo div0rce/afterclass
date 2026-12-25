@@ -9,6 +9,7 @@
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
 //   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
+//   another player's winning run met and ended in the feed, on a phone and on a laptop, and its owner told
 //   scores, achievements and the flash when one unlocks, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
@@ -1065,12 +1066,81 @@ try {
   }
 
   const other = await browser.newContext({ viewport: SIZES.phone });
-  await signInQuietly(other, `rm${run}`);
+  const holderId = await signInQuietly(other, `rm${run}`);
   const door = await other.newPage();
   await go(door, `${WEB}/room/${me}`);
   await door.locator('.rm-door').waitFor();
   check('a shut room shows a door and nothing of the room', (await door.locator('.rm-view').count()) === 0);
   await shots(door, 'room-shut');
+
+  // ---- A playable moment (docs/MOMENTS.md): another player's winning run, met and ended in the reel ---------
+  // The three accounts already here play it: sign-ins have a budget per address, and this suite uses most of it.
+  const holder = `rm${run}`;
+  // Three rocks, on a run of nine. How a run makes the moment is held by platform-moments.integration.test.ts.
+  await sql("INSERT INTO quick_plays(id, tenant_id, user_id, day, moves, at) VALUES ($1, $2, $3, to_char(now(), 'YYYY-MM-DD'), 'rrr', now())", [`hand${run}`, TENANT, holderId]);
+  await sql("INSERT INTO moments(id, tenant_id, game, type, owner_user_id, about, facts, expires_at) VALUES ($1, $2, 'quick', 'ghost', $3, $4, '{\"streak\": 9}', now() + interval '1 day')", [`mom${run}`, TENANT, holderId, `hand${run}`]);
+  for (const [size, viewport, from] of [['phone', SIZES.phone, playerContext], ['desktop', SIZES.desktop, staffContext]]) {
+    const context = await browser.newContext({ viewport, reducedMotion: 'reduce', storageState: await from.storageState() });
+    const reader = (await json(context, '/api/v1/account')).card.handle;
+    // A reader the reel has never dealt to meets one of each kind first, so the card comes for certain.
+    await sql('DELETE FROM feed_shows s USING "User" u WHERE u.id = s.user_id AND u."publicHandle" = $1', [reader]);
+    const reel = await context.newPage();
+    reel.on('pageerror', (err) => errors.push(String(err)));
+    let sent = '';
+    reel.on('response', async (res) => { if (/\/feed\/mix(\?|$)/.test(res.url())) sent += await res.text().catch(() => ''); });
+    await go(reel, `${WEB}/feed`);
+    const card = reel.locator('.fd-card[data-kind="moment"]').filter({ hasText: `@${holder}` });
+    // The reel asks for more as it is turned, so turn it until the card comes.
+    for (let i = 0; i < 20 && (await card.count()) === 0; i += 1) {
+      await reel.locator('.fd-card').last().evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+      await sleep(400);
+    }
+    await card.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+    check(`${size}: the reel deals a run another player is on, in the words its numbers earned`, (await text(card.locator('.fd-line'))) === `End @${holder}'s 9-win streak.`, await text(card.locator('.fd-line')));
+    check(`${size}: the hand to meet is not sent with the card`, sent.includes(`mom${run}`) && !sent.includes('rrr') && !sent.includes(`hand${run}`));
+    await shots(reel, `moment-${size}`);
+    const moves = size === 'phone' ? 'Paper' : 'Scissors';
+    for (let i = 0; i < 3; i += 1) await card.getByRole('button', { name: moves, exact: true }).click();
+    await card.getByRole('button', { name: 'Throw', exact: true }).click();
+    await card.locator('.fx-met').waitFor();
+    const said = await text(card.locator('.fd-line'));
+    check(`${size}: the try is judged against the hand really locked, and says how it went`, size === 'phone' ? said === `You ended @${holder}'s streak.` : said === `@${holder} holds.`, said);
+    await shots(reel, `moment-${size}-played`);
+    const [row] = await sql('SELECT t.outcome FROM moment_tries t JOIN "User" u ON u.id = t.user_id WHERE t.moment_id = $1 AND u."publicHandle" = $2', [`mom${run}`, reader]);
+    check(`${size}: the try is stored as it was told`, row?.outcome === (size === 'phone' ? 'beat' : 'missed'), row?.outcome);
+    check(`${size}: a second try is refused`, (await context.request.post(`${WEB}/api/v1/moments/mom${run}/try`, { data: { moves: ['paper', 'paper', 'paper'] } })).status() === 404);
+    await context.close();
+    // Losing a hand ends the run in the game; the second reader meets the same one, so it is put back.
+    await sql('UPDATE moments SET ended_at = NULL WHERE id = $1', [`mom${run}`]);
+  }
+  // A moment played in its own game: the key takes the try first, and leaves only once it is stored.
+  {
+    const context = await browser.newContext({ viewport: SIZES.phone, reducedMotion: 'reduce', storageState: await playerContext.storageState() });
+    const reel = await context.newPage();
+    reel.on('pageerror', (err) => errors.push(String(err)));
+    await reel.route('**/api/v1/feed/mix**', (route) => route.request().method() !== 'GET' ? route.fulfill({ status: 204 }) : route.fulfill({ json: { cards: [{ id: `day${run}`, slot: 0, kind: 'moment', moment: `day${run}`, game: 'daily', type: 'beat', owner: { handle: holder, look: '15002105000010id00100d000011ad0b110b003' }, facts: { score: 1 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: {} }], next: null, opensAt: null } }));
+    let refuse = true;
+    await reel.route('**/api/v1/moments/*/try', (route) => (refuse ? route.fulfill({ status: 429, json: { error: { message: 'Too fast. Wait a moment.' } } }) : route.fulfill({ json: { outcome: 'open', tally: { tried: 0, beat: 0 } } })));
+    await go(reel, `${WEB}/feed`);
+    const card = reel.locator('.fd-card[data-kind="moment"]');
+    for (let i = 0; i < 20 && (await card.count()) === 0; i += 1) {
+      await reel.locator('.fd-card').last().evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+      await sleep(400);
+    }
+    await card.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+    await card.locator('.fd-key').click();
+    await card.locator('.fd-line[role="status"]').waitFor();
+    check('a try that was not stored says so and keeps the reader on the card', (await text(card.locator('.fd-line'))) === 'Too fast. Wait a moment.' && new URL(reel.url()).pathname === '/feed', reel.url());
+    refuse = false;
+    await card.locator('.fd-key').click();
+    await reel.waitForURL('**/daily');
+    check('once it is stored the key opens the game', new URL(reel.url()).pathname === '/daily');
+    await context.close();
+  }
+  await go(door, `${WEB}/feed`);
+  const told = door.locator('.fd-card[data-kind="held"]');
+  await told.waitFor();
+  check('the player hears who went for theirs', (await text(told.locator('.fd-line'))) === '2 players went for yours. 1 beat it.', await text(told.locator('.fd-line')));
   await other.close();
 
   // ---- Scores and achievements --------------------------------------------------------------------------

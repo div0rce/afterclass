@@ -466,6 +466,7 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/sponsor/{id}/seen` | account | own served card | — | 204, adding one `sponsor_view` the first time. 120 a minute | 401,404,429 | `FEED` §11, `SPONSORS` §11 |
 | POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`) | 401,404,409,422,429 | `FEED` §7.6 |
+| POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`) | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14 |
 
 ### 12.3e Afterclass: the room
 

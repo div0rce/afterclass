@@ -13,7 +13,7 @@
 // at a campus, every route here answers 404 and the sweep does nothing.
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { platform as core, rps } from '@quad/core';
+import { moments, platform as core, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { RpsChanges, RpsMatchRow, RpsTournamentRow } from '@quad/db';
@@ -21,6 +21,7 @@ import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount, requireStaff } from './http.js';
 import { drawOrder } from './bracket.js';
 import { noteFeed } from './feed-events.js';
+import { offerMoment } from './moments.js';
 import { recordPlay } from './play.js';
 
 export const sha256: rps.Digest = (text) => createHash('sha256').update(text).digest('hex');
@@ -210,6 +211,41 @@ export interface Rps {
   readonly sweep: () => Promise<void>;
 }
 
+/** A match that turned is a moment for this long (docs/MOMENTS.md §5.3). */
+const REPLAY_DAYS = 7;
+
+/** The rounds of a match as a replay reads them: who took each and what each seat threw. */
+export const replayRounds = (m: RpsMatchRow): moments.ReplayRound[] =>
+  rps.replay(m.id, m.config, m.startedAt.getTime(), m.log, sha256).rounds.map((r) => ({ winner: r.winner, moves: r.moves }));
+
+/** Where a finished match turned, from the winner's seat. Null when it never did, or was not won by play. */
+export function turningPointOf(m: RpsMatchRow): moments.ReplayPoint | null {
+  if (m.reason !== 'won' || (m.winnerSeat !== 0 && m.winnerSeat !== 1)) return null;
+  return moments.turningPoint(replayRounds(m), m.winnerSeat, rps.needed(m.config));
+}
+
+/**
+ * What a finished match leaves for the next player (docs/MOMENTS.md §5.3): when the winner was one
+ * round from out and still won, anyone can take that seat at that score against the throws the
+ * other player really made. Those throws are the loser's, so a loser the feed never names (hidden,
+ * under 18, a load-test account) makes no moment.
+ */
+async function replayMoment(platform: Platform, tenantId: string, m: RpsMatchRow, winner: string, loser: string): Promise<void> {
+  try {
+    const point = turningPointOf(m);
+    if (!point) return;
+    const [hidden, gone] = await Promise.all([platform.repo.feed.hiddenAmong([loser]), platform.repo.feed.goneAmong(tenantId, [loser])]);
+    if (hidden.has(loser) || gone.has(loser)) return;
+    const now = m.finishedAt ?? platform.now();
+    await offerMoment(platform, {
+      tenantId, game: 'rps', type: 'replay', ownerId: winner, about: m.id, facts: { behind: point.theirs - point.mine },
+      play: { mine: point.mine, theirs: point.theirs, need: point.need, throws: point.throws.length }, expiresAt: new Date(now.getTime() + REPLAY_DAYS * 86_400_000),
+    }, platform.now());
+  } catch (err) {
+    platform.warn('rps: a moment was not made', err);
+  }
+}
+
 /** After a step commits: frames to the watchers, plays to the platform. Never fails the step. */
 export async function afterStep(platform: Platform, hub: RpsHub, tournamentId: string, moved: Moved): Promise<void> {
   const { repo } = platform;
@@ -238,6 +274,7 @@ export async function afterStep(platform: Platform, hub: RpsHub, tournamentId: s
       // A match with a winner and a loser is a knockout the campus reads about.
       const [winner, loser] = m.winnerSeat === 0 ? [m.seatA, m.seatB] : m.winnerSeat === 1 ? [m.seatB, m.seatA] : [null, null];
       if (winner && loser) await noteFeed(platform, { tenantId: t.tenantId, kind: 'knockout.rps', actorUserId: winner, subjectUserId: loser, ref: m.id, round: m.round, at: m.finishedAt ?? platform.now() });
+      if (winner && loser) await replayMoment(platform, t.tenantId, m, winner, loser);
     }
   } catch (err) {
     platform.warn('rps: a follow-up to a step failed', err);
