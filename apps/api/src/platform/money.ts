@@ -45,7 +45,7 @@ export function makeMoneyRoutes(platform: Platform): FastifyPluginAsync {
       const operator = account.role === 'operator';
       const tenantId = operator ? (q['campus'] ? q['campus'] : null) : account.tenantId;
       const since = new Date(platform.now().getTime() - days * DAY_MS);
-      const [rows, audit] = await Promise.all([platform.repo.money.totals(since, tenantId), platform.repo.money.audit(platform.now())]);
+      const [rows, audit] = await Promise.all([platform.repo.money.totals(since, tenantId), platform.repo.money.audit(platform.now(), tenantId)]);
       noStore(reply);
       return reply.send({ since: since.toISOString(), days, campus: tenantId, lines: contracts.moneyLines(rows), audit } satisfies contracts.StaffMoneyResponse);
     });

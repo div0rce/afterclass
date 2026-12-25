@@ -38,12 +38,12 @@ async function purchase(userId: string, over: { paidAt?: Date | null; revokedAt?
   });
 }
 
-async function subscription(userId: string, over: { status?: string; start?: Date; amountCents?: number | null } = {}) {
+async function subscription(userId: string, over: { status?: string; start?: Date; amountCents?: number | null; createdAt?: Date } = {}) {
   const start = over.start ?? at(-24 * HOUR);
   return prisma.plusSubscription.create({
     data: {
       id: `sub_test_${++n}`, userId, customerId: `cus_test_${n}`, status: over.status ?? 'active', currentPeriodStart: start, currentPeriodEnd: new Date(start.getTime() + 30 * 24 * HOUR),
-      amountCents: over.amountCents === undefined ? 499 : over.amountCents, currency: 'usd',
+      amountCents: over.amountCents === undefined ? 499 : over.amountCents, currency: 'usd', createdAt: over.createdAt ?? new Date(start.getTime() + 5_000),
     },
   });
 }
@@ -145,6 +145,38 @@ describe('posting', () => {
     expect((await events()).map((r) => r.at.toISOString())).toEqual([sub.currentPeriodStart.toISOString(), renewed.toISOString()]);
   });
 
+  it("posts a new subscription's first payment at once, so a cancel soon after does not lose it (regression)", async () => {
+    const sub = await subscription(ana.userId, { start: at(-10 * 60_000) });
+    await pass();
+    expect(await events()).toMatchObject([{ source: 'plus', amountCents: 499 }]);
+    await prisma.plusSubscription.update({ where: { id: sub.id }, data: { status: 'canceled' } });
+    later(6 * 60_000);
+    await pass();
+    expect(await events()).toHaveLength(1);
+  });
+
+  it('makes a period that began long after the record was made wait to settle', async () => {
+    await subscription(ana.userId, { start: at(-10 * 60_000), createdAt: at(-40 * 24 * HOUR) });
+    await pass();
+    expect(await events()).toEqual([]);
+    later(2 * HOUR);
+    await pass();
+    expect(await events()).toHaveLength(1);
+  });
+
+  it("posts a shop plan's paid period without waiting, so ending the plan soon after does not lose it (regression)", async () => {
+    const cafe = await shop('Corner Cafe');
+    const end = at(30 * 24 * HOUR);
+    const plan = await prisma.sponsorPlan.create({
+      data: { sponsorId: cafe.id, tenantId: TENANT_ID, interval: 'month', status: 'active', stripeSubscriptionId: 'sub_test_new', amountCents: 4_900, currency: 'usd', periodEnd: end, liveUntil: end, manageHash: 'hash_c', createdAt: at(-60_000), createdByUserId: boss.userId, updatedAt: at(-60_000) },
+    });
+    await pass();
+    await prisma.sponsorPlan.update({ where: { id: plan.id }, data: { status: 'ended', liveUntil: at(HOUR) } });
+    later(6 * 60_000);
+    await pass();
+    expect(await events()).toMatchObject([{ source: 'shop_plan', amountCents: 4_900 }]);
+  });
+
   it('never posts a renewal whose payment failed', async () => {
     const sub = await subscription(ana.userId);
     await pass();
@@ -214,6 +246,17 @@ describe('the offer a payment followed', () => {
     expect(rows.find((r) => r.userId === ana.userId)).toMatchObject({ decisionAction: null, decisionPolicy: null });
     expect(rows.find((r) => r.userId === bea.userId && r.kind === 'paid')).toMatchObject({ decisionAction: 'store_offer' });
     expect(rows.find((r) => r.kind === 'reversed')).toMatchObject({ decisionAction: 'store_offer' });
+  });
+  it("gives a refund its payment's offer even after the decision is deleted (regression)", async () => {
+    await decision(ana.userId, 'store_offer', at(-2 * HOUR), 'second');
+    const bought = await purchase(ana.userId);
+    await pass();
+    await prisma.decision.deleteMany({});
+    await prisma.cataloguePurchase.update({ where: { id: bought.id }, data: { status: 'revoked', revokedAt: at(HOUR), revokeReason: 'refund' } });
+    later(6 * 60_000);
+    await pass();
+    expect((await events()).map((r) => [r.kind, r.decisionAction, r.decisionPolicy])).toEqual([['paid', 'store_offer', 'second'], ['reversed', 'store_offer', 'second']]);
+    expect((await report(boss)).body.lines).toMatchObject([{ source: 'store', net: 0, afterOffer: { net: 0, payments: 1 } }]);
   });
 });
 
@@ -286,5 +329,16 @@ describe('GET /api/v1/staff/money', () => {
     await promote(op, 'operator');
     expect((await report(op)).body).toMatchObject({ campus: null, lines: [{ source: 'store', paid: 1_199, payments: 2 }] });
     expect((await report(op, '?campus=ten_other')).body).toMatchObject({ campus: 'ten_other', lines: [{ source: 'store', paid: 700 }] });
+  });
+
+  it("keeps the audit to the reader's campus too (regression)", async () => {
+    const far = await outsider('fay');
+    await purchase(far);
+    expect((await report(boss)).body.audit).toEqual({ missing: 0, extra: 0 });
+    const op = await signIn(world, 'opp');
+    await promote(op, 'operator');
+    expect((await report(op)).body.audit).toEqual({ missing: 1, extra: 0 });
+    expect((await report(op, '?campus=ten_other')).body.audit).toEqual({ missing: 1, extra: 0 });
+    expect((await report(op, `?campus=${TENANT_ID}`)).body.audit).toEqual({ missing: 0, extra: 0 });
   });
 });
