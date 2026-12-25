@@ -2,9 +2,9 @@
 // server's; these check the page reads them the same way.
 import { describe, expect, it } from 'vitest';
 import { room as rules_, type art, type room as rules } from '@quad/core';
-import { historyLine, landing, lineUp, promptLine, trayOf, withMoves, type Move } from './room';
+import { historyLine, landing, lineUp, roomLine, trayOf, trialLine, withMoves, withTrial, type Move } from './room';
 import { STORY, floorsAbove, storeysBelow, windowsAcross } from './room-outside';
-import { backToFront, clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, openSpots, project, slideTo, stampWall, standingTile, worldOf } from './room-scene';
+import { backToFront, clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, project, slideTo, stampWall, standingTile, wallShift, worldOf } from './room-scene';
 
 const pixels = (w: number, h: number): art.PixelArt => ({ type: 'pixels', palette: ['#000000'], rows: Array.from({ length: h }, () => '0'.repeat(w)) });
 /** A piece `up` cells tall: furniture drawn corner-on over its tiles, anything else flat on whole tiles. */
@@ -57,45 +57,35 @@ describe('the tray', () => {
   });
 });
 
-describe('the line under the room', () => {
-  const lamp = item('lamp', 'furniture');
-  const pin = item('pin', 'collectible');
-
-  it('says where a carried piece goes', () => {
-    expect(promptLine(view(), item('flag', 'wall', 2, 1), false)).toBe('Tap a lit spot.');
-    expect(promptLine(view(), pin, false)).toBe('Tap the corkboard.');
+describe('the line over the keys', () => {
+  it('says nothing when the drawing says it all', () => {
+    expect(roomLine(view(), false)).toBe('');
+    expect(roomLine(view({ mine: false, myStamp: null }), false)).toBe('');
+    expect(roomLine(view({ mine: false, myStamp: 'star' }), false)).toBe('');
   });
 
-  it('asks for a piece while the row of pieces is open', () => {
-    expect(promptLine(view({ items: [lamp] }), null, false, true)).toBe('Pick a piece.');
-    expect(promptLine(view({ items: [lamp] }), null, true, true)).toBe('Pick a piece.');
+  it('points a new owner at their pieces, once', () => {
+    expect(roomLine(view(), true)).toBe('Place your first piece.');
   });
 
-  it('asks a visitor for a stamp once', () => {
-    expect(promptLine(view({ mine: false, myStamp: null }), null, false)).toBe('Leave a stamp.');
-    expect(promptLine(view({ mine: false, myStamp: 'star' }), null, false)).toBe('You stamped this room.');
-    // Staff looking into a room they were not let into are not asked for one.
-    expect(promptLine({ ...view({ mine: false }), own: undefined } as rules.RoomView, null, false)).toBe('Looking in as staff.');
+  it('tells staff they are looking into a room they were not let into', () => {
+    expect(roomLine(view({ mine: false }), false)).toBe('Looking in as staff.');
   });
 
-  it('says when a kept room is from, and asks nothing of it', () => {
-    expect(promptLine(view({ mine: false, myStamp: null, keptOn: '2027-05-03' }), null, false)).toBe('As it stood on May 3, 2027.');
+  it('says when a kept room is from, and nothing else of it', () => {
+    expect(roomLine(view({ mine: false, myStamp: null, keptOn: '2027-05-03' }), false)).toBe('As it stood on May 3, 2027.');
+    expect(roomLine(view({ keptOn: '2027-05-03' }), true)).toBe('As it stood on May 3, 2027.');
   });
 
   it('tells the owner a party favor has just arrived, once', () => {
-    const own = { ...view().own!, party: { name: 'Snow Day', until: '2027-02-14', favor: { id: 'fur_party_snowman', name: 'Indoor Snowman', given: true } } };
-    expect(promptLine(view({ own }), null, false)).toBe('Snow Day favor: Indoor Snowman. It is in your pieces.');
-    expect(promptLine(view({ own: { ...own, party: { ...own.party, favor: { ...own.party.favor, given: false } } } }), null, false)).not.toContain('favor');
+    const party = { name: 'Snow Day', until: '2027-02-14', favor: { id: 'fur_party_snowman', name: 'Indoor Snowman', given: true } };
+    const own = { party } as unknown as NonNullable<rules.RoomView['own']>;
+    expect(roomLine(view({ own }), false)).toBe('Snow Day favor: Indoor Snowman. It is in your pieces.');
+    expect(roomLine(view({ own: { ...own, party: { ...party, favor: { ...party.favor, given: false } } } }), false)).toBe('');
   });
 
   it('reads a party favor as the party it came from', () => {
     expect(historyLine({ got: '2027-02-12', how: 'party', from: { name: 'Snow Day', place: '' } })).toBe('Feb 12, 2027 · Snow Day favor');
-  });
-
-  it('points the owner at the tray while it holds something', () => {
-    expect(promptLine(view({ items: [lamp] }), null, true)).toBe('Place your first piece.');
-    expect(promptLine(view({ items: [lamp] }), null, false)).toBe('Tap a tile to place something.');
-    expect(promptLine(view({ items: [lamp], standing: [stand(lamp, 'floor', 0, 0)] }), null, false)).toBe('Tap anything to see where it came from.');
   });
 });
 
@@ -277,6 +267,25 @@ describe('sliding a piece under a finger', () => {
   });
 });
 
+describe('sliding a poster under a finger', () => {
+  const flag = item('flag', 'wall', 2, 1);
+
+  it('reads a slide across the screen as one along the wall, which leans down to the right', () => {
+    expect(wallShift(16, 8)).toEqual({ x: 1, y: 0 }); // along the lean: one tile to the right, no lower
+    expect(wallShift(0, 16)).toEqual({ x: 0, y: 1 }); // straight down
+    expect(wallShift(-4, -2)).toEqual({ x: -0.25, y: 0 });
+  });
+
+  it('hangs it on the nearest quarter, kept on the wall, and says when the window or the corkboard is in the way', () => {
+    const at = stand(flag, 'wall', 3, 1);
+    const room = view({ items: [flag], standing: [at] });
+    expect(slideTo(room, at, { x: 0, y: -0.7 })).toEqual({ x: 3, y: 0.25, fits: true });
+    expect(slideTo(room, at, { x: 0.3, y: 0 })).toEqual({ x: 3.25, y: 1, fits: false }); // a quarter over the window
+    expect(slideTo(room, at, { x: 0.3, y: 1 })).toEqual({ x: 3.25, y: 2, fits: true }); // and under it
+    expect(slideTo(room, at, { x: 40, y: 40 })).toEqual({ x: 6, y: 2, fits: true }); // it stops at the end of the wall
+  });
+});
+
 describe('where a chosen piece lands', () => {
   const desk = item('desk', 'furniture', 2, 1);
   const lamp = item('lamp', 'furniture', 1, 1, 20);
@@ -318,11 +327,29 @@ describe('where a chosen piece lands', () => {
     expect(rules_.spotProblem(loft, packed, { kind: 'furniture', w: 1, h: 1 }, up ?? { surface: 'floor', x: 0, y: 0 })).toBeNull();
   });
 
-  it('has nowhere to land in a full room, and is not for a wall piece or a pin', () => {
+  it('has nowhere to land in a full room', () => {
     const full = view({ items: [lamp], standing: Array.from({ length: 40 }, (_, i) => ({ ...stand(lamp, 'floor', i % 8, Math.floor(i / 8)), itemId: `l${i}` })) });
     expect(landing(full, { ...lamp, id: 'more' }, null)).toBeNull();
-    expect(landing(view(), item('flag', 'wall', 2, 1), null)).toBeNull();
-    expect(landing(view(), item('pin', 'collectible'), null)).toBeNull();
+  });
+
+  it('hangs a wall piece over the tile tapped, clear of the window and the corkboard', () => {
+    const flag = item('flag', 'wall', 2, 1);
+    const room = view({ items: [flag] });
+    expect(landing(room, flag, null)).toEqual({ surface: 'wall', x: 3, y: 0.5 }); // between the two
+    const right = landing(room, flag, { surface: 'floor', x: 7, y: 2 });
+    expect(right?.surface).toBe('wall');
+    expect(right?.x).toBeGreaterThanOrEqual(5);
+    for (let x = 0; x < 8; x += 1) {
+      const spot = landing(room, flag, { surface: 'floor', x, y: 0 });
+      expect(spot && rules_.spotProblem(room.layout, [], { kind: 'wall', w: 2, h: 1 }, spot), String(x)).toBeNull();
+    }
+  });
+
+  it('pins a pin in the first free slot of the corkboard, wherever was tapped', () => {
+    const pin = item('pin', 'collectible');
+    const other = item('other', 'collectible');
+    expect(landing(view({ items: [pin] }), pin, { surface: 'floor', x: 4, y: 4 })).toEqual({ surface: 'board', x: 0, y: 0 });
+    expect(landing(view({ items: [pin, other], standing: [stand(other, 'board', 0, 0)] }), pin, null)).toEqual({ surface: 'board', x: 1, y: 0 });
   });
 });
 
@@ -351,17 +378,6 @@ describe('a move shown before the server answers', () => {
   });
 });
 
-describe('where a carried piece can hang or stand', () => {
-  it('offers a turned piece the tiles it fits facing that way', () => {
-    const bed = turning('bed', 2, 1);
-    const room = view({ items: [bed] });
-    const sold = openSpots(room, bed).filter((s) => s.surface === 'floor');
-    const turned = openSpots(room, bed, 1).filter((s) => s.surface === 'floor');
-    expect(sold).toHaveLength(7 * 5); // two across: not from the last column
-    expect(turned).toHaveLength(8 * 4); // two deep: not from the last row
-    expect(openSpots(room, item('lamp', 'furniture', 1, 1, 20), 1)).toEqual([]); // it cannot face that way
-  });
-});
 
 describe('the stamps on the short wall', () => {
   it('shows every stamp while there is a place for each', () => {
@@ -492,35 +508,36 @@ describe('looking under the loft', () => {
   });
 });
 
-describe('where a carried piece can go', () => {
-  const bed = item('bed', 'furniture', 2, 1);
-  const lamp = item('lamp', 'furniture');
+describe('trying something from the shop', () => {
+  const forSale = (it: rules.RoomItem, over: Partial<rules.ForSale> = {}): rules.ForSale => ({ id: it.id, kind: it.kind, name: it.name, rarity: it.rarity, art: it.art, w: it.w, h: it.h, price: 120, ...over });
 
-  it('lights every free floor tile, and none the piece would hang off or share', () => {
-    const spots = openSpots({ layout: bare, standing: [stand(lamp, 'floor', 4, 0)] }, bed);
-    expect(spots.every((s) => s.surface === 'floor')).toBe(true);
-    expect(openSpots({ layout: bare, standing: [] }, item('rug', 'furniture', 2, 2)).some((s) => s.y === 4)).toBe(false);
-    expect(spots.some((s) => s.x === 7)).toBe(false);
-    expect(spots.some((s) => s.y === 0 && (s.x === 3 || s.x === 4))).toBe(false);
-    expect(spots).toContainEqual({ surface: 'floor', x: 0, y: 0 });
+  it('stands it in the room as it would be, turned as it was turned, and leaves the room it was handed alone', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const room = view({ items: [lamp], standing: [stand(lamp, 'floor', 5, 2)] });
+    const tried = withTrial(room, { item: forSale(turning('bed', 2, 1)), spot: { surface: 'floor', x: 1.25, y: 0, turn: 1 } });
+    expect(tried.standing).toEqual([stand(lamp, 'floor', 5, 2), { itemId: 'bed', surface: 'floor', x: 1.25, y: 0, turn: 1, w: 1, h: 2 }]);
+    expect(tried.items.map((i) => i.id)).toEqual(['lamp', 'bed']);
+    expect(room.standing).toHaveLength(1);
   });
 
-  it('lets a piece be set back down where it stands', () => {
-    const spots = openSpots({ layout: bare, standing: [stand(bed, 'floor', 2, 1)] }, bed);
-    expect(spots).toContainEqual({ surface: 'floor', x: 2, y: 1 });
+  it('paints the floor or the walls with one that is being tried', () => {
+    const paint: art.PatternArt = { type: 'pattern', pattern: 'checker', colors: ['#111111', '#eeeeee'] };
+    const floor = { ...forSale(item('tiles', 'floor')), art: paint };
+    expect(withTrial(view(), { item: floor, spot: null })).toMatchObject({ floor: paint, wallpaper: null });
+    expect(withTrial(view(), { item: { ...floor, kind: 'wallpaper' }, spot: null })).toMatchObject({ floor: null, wallpaper: paint });
   });
 
-  it('opens the loft only when the room has one, and never lights the corkboard as tiles', () => {
-    expect(openSpots({ layout: bare, standing: [] }, lamp).some((s) => s.surface === 'loft')).toBe(false);
-    expect(openSpots({ layout: { loft: true, nook: false }, standing: [] }, lamp).filter((s) => s.surface === 'loft')).toHaveLength(10);
-    expect(openSpots({ layout: bare, standing: [] }, item('pin', 'collectible'))).toEqual([]);
+  it('says what buying it leaves, or how far off it is', () => {
+    expect(trialLine({ price: 120 }, 1500, false)).toBe('');
+    expect(trialLine({ price: 120 }, 1500, true)).toBe('You have 1,500. After, 1,380.');
+    expect(trialLine({ price: 120 }, 100, false)).toBe('You need 20 more tickets.');
+    expect(trialLine({ price: 101 }, 100, true)).toBe('You need 1 more ticket.');
   });
 
-  it('keeps a wall piece off the window and the corkboard', () => {
-    const spots = openSpots({ layout: bare, standing: [] }, item('poster', 'wall'));
-    expect(spots).not.toContainEqual({ surface: 'wall', x: 5, y: 0 });
-    expect(spots).not.toContainEqual({ surface: 'wall', x: 1, y: 1 });
-    expect(spots).toContainEqual({ surface: 'wall', x: 3, y: 0 });
+  it('says how many are left, or when it leaves, only when that is so', () => {
+    expect(trialLine({ price: 10, left: 3 }, 50, false)).toBe('3 left');
+    expect(trialLine({ price: 10, until: '2027-02-16T10:00:00.000Z' }, 50, false)).toBe('In the shop until Feb 16, 2027');
+    expect(trialLine({ price: 10, left: 3 }, 50, true)).toBe('You have 50. After, 40.');
   });
 });
 

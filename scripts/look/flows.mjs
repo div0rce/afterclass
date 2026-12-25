@@ -120,10 +120,10 @@ export const FLOWS = [
     async walk({ page, settle, shoot }) {
       const dock = (name) => page.locator('.rm-dock-key', { hasText: name });
       await page.locator('.rm-view').waitFor({ timeout: 10000 });
-      for (const sheet of ['Pieces', 'Paint', 'Door', 'Grow']) {
-        await dock(sheet).click();
+      for (const row of ['Pieces', 'Paint', 'Door', 'Grow']) {
+        await dock(row).click();
         await settle(page);
-        await shoot(sheet);
+        await shoot(row);
         await page.getByRole('button', { name: 'Close' }).click();
       }
       await page.getByRole('button', { name: 'Desk Chair', exact: true }).click();
@@ -133,6 +133,19 @@ export const FLOWS = [
       await page.getByRole('button', { name: 'See under the loft' }).click();
       await settle(page);
       await shoot('under the loft');
+      await page.getByRole('button', { name: 'See under the loft' }).click();
+      // Something from the shop, tried and put back: nothing is bought.
+      await dock('Pieces').click();
+      await page.getByRole('button', { name: /^Try / }).first().click();
+      await settle(page);
+      await shoot('trying a piece from the shop');
+      await dock('Put back').click();
+      await page.getByRole('button', { name: 'Close' }).click();
+      await dock('Paint').click();
+      await page.getByRole('button', { name: /^Try / }).first().click();
+      await settle(page);
+      await shoot('trying a floor from the shop');
+      await page.getByRole('button', { name: 'Close' }).click();
     },
   },
 ];

@@ -1,0 +1,2 @@
+# The room's top box is gone and one bar runs along the bottom with the way out in the corner the Room tab is in; Pieces and Paint go on into the shop, where things are tried in the room before they are bought (asked for Dec 25)
+/room*

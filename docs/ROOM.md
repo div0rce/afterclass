@@ -8,7 +8,7 @@ Code:
 - `packages/core/src/room/index.ts`: the rules and the API types. It is pure.
 - `apps/api/src/platform/room.ts`: routes. `apps/api/src/platform/catalog-room.ts`: the pieces. `apps/api/src/platform/iso.ts`: how furniture is drawn.
 - `packages/db/src/platform/rooms.ts`: storage (`rooms`, `room_placements`, `room_stamps`, `room_visits`, `room_loans`, `room_floors`).
-- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`. `room-outside.tsx`: the building round the room (§2a).
+- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room-keys.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`, the drawing, and the keys along the bottom. `room-outside.tsx`: the building round the room (§2a).
 
 ## 1. A room
 
@@ -32,13 +32,13 @@ A tile is 16 art cells a side. On the floor it is drawn as a diamond 32 cells wi
 
 A piece of furniture stands on a footprint of floor tiles, across and deep, which its drawing names (`foot`). A wall piece holds the whole rectangle it is drawn in. Two pieces never hold the same floor or wall, a piece never hangs off the room, and the server checks both on every move (`spotProblem`).
 
-**Steps.** On the floor and the loft a piece stands on quarters of a tile (`STEPS`), so a bed can stand exactly between two tiles. A quarter is the finest step that is still a whole number of art cells on the screen (4 across, 2 down), which keeps every piece sharp wherever it stands; halves are on it, and so is a two-tile piece turned about its middle. Pieces on the wall and pins on the corkboard keep to whole tiles. The database keeps the whole tile in `x` and `y`, as it always has, and how many quarters past it in `sub_x` and `sub_y`; a room furnished before there were steps is where it was.
+**Steps.** A piece stands on the floor or the loft, or hangs on the wall, on quarters of a tile (`STEPS`), so a bed can stand exactly between two tiles and a poster exactly over it. A quarter is the finest step that is still a whole number of art cells on the screen (4 across, 2 down), which keeps every piece sharp wherever it stands; halves are on it, and so is a two-tile piece turned about its middle. A pin on the corkboard takes a whole slot. The database keeps the whole tile in `x` and `y`, as it always has, and how many quarters past it in `sub_x` and `sub_y`; a room furnished before there were steps is where it was.
 
 **Turns.** A piece of furniture faces one of four ways (`turn`, 0 to 3, counter-clockwise seen from above). On a quarter or three-quarter turn its across and deep change places. The room itself does not turn, and neither do wall pieces.
 
 What is nearer the front is drawn over what is behind it. Pieces are sorted back to front by which of two stands wholly past the other along either side (`backToFront` in `room-scene.tsx`), not by one number, because a long piece and a short one beside it have no single depth. A flat piece, such as a rug, is drawn under everything. The loft, its posts and what stands on it are one layer over everything beneath the deck.
 
-**Under the loft.** From this angle the deck covers what stands beneath it: all of a piece against the short wall and half of the next one out. So the deck, its edges and everything on it are one layer (`.rm-loft`) that can go see-through, and while it is, taps pass through it to what is underneath. It goes see-through from the eye key at the side of the board, from a tap on the deck itself, and by itself whenever the piece or the tile in hand is under the deck (`looksUnder`). The tiles of the deck stay lit and can still be chosen while a piece is being carried. Visitors get the same key.
+**Under the loft.** From this angle the deck covers what stands beneath it: all of a piece against the short wall and half of the next one out. So the deck, its edges and everything on it are one layer (`.rm-loft`) that can go see-through, and while it is, taps pass through it to what is underneath. It goes see-through from the eye key at the side of the board, from a tap on the deck itself, and by itself whenever the piece or the tile in hand is under the deck (`looksUnder`). Visitors get the same key.
 
 The floor and the wallpaper are patterns laid over the whole surface, one of each at a time, or none. The wallpaper covers both walls.
 
@@ -68,7 +68,7 @@ Four kinds of item belong to the room: `furniture`, `wall`, `floor` and `wallpap
 
 Furniture is drawn by one function. A piece is written as a few boxes on its tiles, and `iso` (`apps/api/src/platform/iso.ts`) paints what shows of them: the top, the left face and the right face, each in its own shade, with an ink line round the whole. It does so four times, turning the boxes a quarter each time, so a turned desk shows its real back, with the light still from the top left, and no side is another one flipped. The result is ordinary pixel art, at most 64 by 64 cells and 16 colors a side, `(across + deep) * 16` cells wide, with the other three sides in `turns`. `validateArt` refuses furniture that names no footprint, is not as wide as its footprint, or carries sides that do not stand on the same tiles turned with it. Wall pieces are drawn flat, on whole tiles, and the page leans them onto the wall.
 
-All four sides are sent to one reader: the owner, in their own room, the only place a piece can be turned. A visitor, the shop, the locker, the market and a kept room get the one side that shows (`oneSide`).
+All four sides are sent to one reader: the owner, for their own room, the only place a piece can be turned, whether it is theirs or only being tried there (§5a). A visitor, the shop, the locker, the market and a kept room get the one side that shows (`oneSide`).
 
 Room pieces are not worn and have no slot. A piece that is listed on the market is put away first, and cannot be placed while listed.
 
@@ -80,7 +80,7 @@ A new room is given a bed, a desk, a chair, a whiteboard and a fern, free. The f
 
 ## 5. Moving things
 
-**Choosing.** The owner's pieces are one row along the bottom of the screen, low enough that the whole floor stays in view over it. A piece of furniture chosen from the row stands in the room at once, picked: with its middle on the tile that was tapped, or in the middle of the floor when none was, or as near as it fits (`landing`). When the floor is full it goes up on the loft, in a room that has one. A piece is never refused for its length at an edge: against a wall it is held to the wall, so the rightmost column and the front row take a two-tile piece like any other. In a room with no space for it the row closes and the line says so.
+**Choosing.** The owner's pieces are one row along the bottom of the screen, low enough that the whole floor stays in view over it. A piece of furniture chosen from the row stands in the room at once, picked: with its middle on the tile that was tapped, or in the middle of the floor when none was, or as near as it fits (`landing`). When the floor is full it goes up on the loft, in a room that has one. A piece is never refused for its length at an edge: against a wall it is held to the wall, so the rightmost column and the front row take a two-tile piece like any other. A wall piece hangs over that tile, clear of the window and the corkboard, and a collectible takes the first free place on the corkboard. In a room with no space for it the row closes and the line says so.
 
 **Picked.** A picked piece is lit, its footprint is lit under it and the quarter steps show on the floor round it. Then:
 
@@ -91,14 +91,23 @@ A new room is given a bed, a desk, a chair, a whiteboard and a fern, free. The f
 - **Put away** takes it out of the room. It is still owned.
 - **Lock** sets it down. So does a tap on the piece, or on the floor beside it.
 
+A wall piece is picked, slid and stepped the same way, along the wall and up and down it. It has no Turn.
+
 A tap on a piece that is standing picks it up again. A piece that is not picked cannot be dragged: a drag that starts on it moves the room, so a room is never changed by looking round it.
 
-**On the wall.** A wall piece hangs on whole tiles, so it is carried instead: the spots it fits light up and a tap hangs it. Its picked keys are **Move**, **Put away** and **Lock**. A collectible chosen from the row goes to the corkboard.
-
-"Clear the room", at the end of the row, puts everything away and asks first.
+The eraser, after the owner's pieces in the row, clears the room: it puts everything away and asks first.
 
 Every move is one request and the server decides: the piece is owned, is a room kind, fits the surface, stands on a step, is inside the room and shares no floor with another. The page shows a slide, a step or a turn before the answer comes, sends them one at a time in the order they were made (a run of moves of one piece goes as its last), and undoes a move that is refused with those after it. While a piece is being put away nothing can be moved, so a late slide never brings it back. Two moves at once on one room are taken in turn (a lock per room).
 
+## 5a. The shop, in the room
+
+A piece is bought where it will stand. The row of Pieces goes on past a rule into what the shop has for a room and the player does not own, each with its price on a ticket, and so does the row of Paint. The ticket purse at the top opens the row there. The shop page still has everything (`ECONOMY.md`); this is the same shelf, from inside the room.
+
+- **What is on it** (`GET /api/v1/room/shop`, `forSale`): furniture, wall pieces, floors, wallpapers and collectibles that are for sale now. Not what is owned, sold out, only earned or only from a drop. What is about to leave the shop comes first, then the cheapest. A price the player cannot pay yet is dim.
+- **Trying.** A tap stands the piece in the room as if it were theirs: it is slid, stepped, turned and lifted to the loft like any other. A floor or wallpaper is laid under the open row. Trying is the page's own. The server is told nothing, a visitor sees nothing, and leaving the room ends it. One thing is tried at a time, and it is never left standing: it is bought or put back.
+- **Buying.** Where a piece has Lock, one being tried has its price. Buying takes two presses unless it is free: the first asks and says what the player has and what is left after, and the key that spends is not where the first one was, so a double tap spends nothing. A price past what the player has is a key that does nothing, with how many tickets are missing in the line.
+- The purchase is the shop's own (`POST /api/v1/shop/:id/buy`), charged at the shop's own price and refused when that is not the one shown, with one key per trial so a lost answer never charges twice. The piece is then placed where it was tried, as any move is.
+- The line says how many are left of a limited piece and the day a seasonal one leaves, because both are true (ADR-0015). Nothing in the room counts down, and nothing in it is sold for money.
 
 ## 6. More room: a loan
 
@@ -123,9 +132,9 @@ The owner chooses: **Friends** (the default), **Campus** (anyone signed in at th
 - Signed out, a room asks for a sign-in. Rooms are never public on the web, and the pages are `noindex`.
 - Staff of the school may look into any room to moderate it. That look is not a visit and staff cannot stamp.
 
-The plate on the door carries the owner's Instagram username as a link when they gave one and said they are 18 or over (`PROFILES.md` "Details"), to whoever may see their full profile, which a door open to the campus does not widen; a kept room shows none.
+A visitor's keys include the owner's Instagram as a link when they gave one and said they are 18 or over (`PROFILES.md` "Details"), to whoever may see their full profile, which a door open to the campus does not widen; a kept room shows none.
 
-A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's floor in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms; the one room of the week (§9b) is the only room shown to players who are not its owner's friends, and only by its owner's choice.
+A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's floor in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms; the one room of the week (§9b) is the only room shown to players who are not its owner's friends.
 
 ## 8. Visits and stamps
 
@@ -146,17 +155,19 @@ One party a month, a few whole campus days long (`PARTIES` in `packages/core/src
 
 - Every player who opens their own room on a party day is handed the party's favor, once, free. It arrives in their pieces to place where they like, and its history reads as the party's favor. Nothing is won and nothing is drawn by chance: everyone gets the same piece.
 - The party's other pieces are on the shop's shelves only while it runs (`availableFrom` and `availableUntil` on the item). The shelves say so plainly, the dates are the real ones, and a piece bought then is kept for good. They do not come back (ADR-0015: a real window, never a made-up one).
-- While a party is on, the owner's room shows its name under the term as a key to the shop. A visitor is told nothing about it.
+- While a party is on, the owner's room has a snowflake key at its side that opens the row of pieces at what is for sale, the party's pieces first. A visitor is told nothing about it.
 - The six launch pins (`col_pin_*`) are never sold: a drop hands one over, and it goes on the corkboard.
 
 ## 9b. Room of the week
 
-Off until the owner turns it on in the Door sheet ("Put mine up"); they can take it down at any time.
+Every room is up for it. There is nothing to sign up for and no switch.
 
-- Once a week, on the first ask after Monday begins on the campus clock, one room is picked for the campus among those put up for it: at least six pieces standing, an owner in good standing who has a username and has not said they are under 18, and not last week's room when there is another. The order is a hash of the week and the room. Nothing about it can be bought, and nobody is ranked.
-- For that week the picked room is open to everyone signed in at its school, whatever its door says, and they may stamp it. A block still shuts it. The owner takes it down and the door is their own setting again at once.
-- Each player's Door sheet shows the week's room as a key to visit it. A player with a block against its owner is shown none. The pick is stored as `room_weeks` (campus, week, room). The feed tells it once a week as a card (`FEED.md` §3a, `roomweek`), from the same pick and the same checks.
-- There is still no directory of rooms: one room, for one week, by its owner's own choice.
+- Once a week, on the first ask after Monday begins on the campus clock, one room is picked for the campus: at least six pieces standing, and not last week's room when there is another. The order is a hash of the week and the room. Nothing about it can be bought, and nobody is ranked.
+- **The rooms left out** are those whose owner has already said no to being seen, or may not be shown: a door set to Nobody, a player who asked to stay out of other people's feeds, a player who said they are under 18, one with no username of their own yet, and one who is suspended (`mayBeWeek` in `packages/db/src/platform/rooms.ts`). `own.weekly` tells an owner's own page whether their room can be picked, so nobody is told their room may open when it will not.
+- For that week the picked room is open to everyone signed in at its school, a friends-only door included, and they may stamp it. A block still shuts it, and it shows no Instagram a visitor could not already see on the owner's profile.
+- The rule is asked again on every look, not only on Monday. An owner who sets the door to Nobody, leaves the feed or says they are under 18 takes the room out at once: its door is their own setting again, no card names it, and the week shows no other room in its place.
+- Each player's Door row shows the week's room, with a star, as a key to visit it. A player with a block against its owner is shown none. The pick is stored as `room_weeks` (campus, week, room). The feed tells it once a week as a card (`FEED.md` §3a, `roomweek`), from the same pick and the same checks.
+- There is still no directory of rooms: one room, for one week.
 
 ## 9c. The kept room
 
@@ -164,7 +175,7 @@ On the last day of classes the room is kept as it stands, under the term's name:
 
 - It is kept the first time its owner opens the room on or after that day. A room nobody opened is kept by the timed pass that follows, as it stands then. Either way once: `room_snapshots` holds one row per player and term and it is never rewritten.
 - What is kept: the layout, the floor and wallpaper, each standing piece with its drawing as it was, and who stamped the wall, as rows by account (`room_snapshot_stamps`) that are deleted with the visitor's account as the live stamp is. Names are looked up when it is shown, so a block made since is off the wall, and a piece staff removed since is not drawn.
-- Only the owner can look at it. The term on the room's plate becomes a key; the kept room is drawn in the evening light of that day with nothing in it to move, and a key back to now.
+- Only the owner can look at it. A clock key at the side of the room opens the kept ones, by term; a kept room is drawn in the evening light of that day with its term at the top, nothing in it to move, and a key back to now.
 - It goes when the room does, which is when the account does.
 
 ## 10. Later
@@ -183,34 +194,39 @@ The day's `room` counters (`ANALYTICS.md`): `opened` (a room was made), `placed`
 
 Over the board:
 
-- Top: a way out, the owner's name plate with the term, and for the owner their tickets, which open the shop.
-- Bottom: one line that says what to do next, and for the owner four keys. **Pieces** opens the row of pieces, **Paint** the floors and wallpapers, **Door** who can visit and who stopped by, **Grow** the loan.
-- At the side, under the top keys: the eye key that looks under the loft, in a room that has one (§2), and the zoom keys where there is a mouse.
-- With a piece picked its own keys stand where those four were (§5), with its name and history in the line over them.
-- A sheet opens over the bottom of the board and the room stays in view above it. Pieces has no sheet: it is one row that scrolls sideways, with the shop and Clear the room at its end.
+- **Top**: for the owner, their tickets, which open the row of pieces at what is for sale (§5a). In a visit, whose room it is, which opens their profile. Nothing else: a room says the rest by being drawn.
+- **Bottom**: a bar five places wide (`Dock` in `room-keys.tsx`). A key keeps its place when the keys beside it change. The owner's are **Leave**, **Grow**, **Door**, **Paint** and **Pieces**: the one used most in the right corner, the one used least beside the way out. The one key a bar is for (Lock, Buy, Stamp, Visit back) ends it on the right.
+- **Leave** is always the first place, the bottom left, under the thumb that pressed the Room tab, and goes back to the screen the room was opened from. A bar that puts something down (a piece in hand, or one being bought) has no Leave, and its first place is Turn or empty, so a second tap on Lock, Put away or Buy never walks out of the room.
+- With a piece picked its own keys stand there (§5): Turn, Loft or Floor, Put away, Lock. Its name and history are in the line over them, and four step keys are above.
+- A key opens one row in place of the bar, scrolled sideways, never a sheet: the room stays in view over it. The key at its right end closes it. **Pieces** has what is not in the room yet, the eraser, and the shop's; **Paint** the floors as they lie and the walls as they lean; **Door** the three doors, the room of the week and who stopped by; **Grow** the loan.
+- One line over the bar, only when there is something a player needs told that the drawing cannot say (`roomLine`).
+- **At the side**, under the top: the eye key that looks under the loft, in a room that has one (§2), the kept rooms (§9c), a party (§9a), and the zoom keys.
 
 | State | What shows |
 | --- | --- |
 | Loading | A still outline where the room will be, on the night sky, so going from room to room does not flash |
 | Signed out | A shut door and a sign-in key that comes back here |
-| Your room | The room at the top of its building, a floor under it for each friend, lit or dim, your figure, the line, the four keys |
+| Your room | The room at the top of its building, a floor under it for each friend, lit or dim, your figure, your tickets and the bar |
 | A tile tapped | The tile is marked and the row of pieces opens; the piece chosen lands there |
 | A piece picked | The piece and its footprint lit, the steps round it, four step keys, its name with the day it was got and how, and Turn, Loft, Put away and Lock |
 | A piece under a finger | Its footprint follows a step at a time, red where it does not fit; the room does not move |
-| Carrying a wall piece | The spots it fits are lit; "Never mind" puts it back |
+| A wall piece picked | The same, on the wall: the steps show round it and the four keys go along the wall, up and down |
+| Trying a piece from the shop | It stands in the room picked, with Turn, Put back and its price; after the first press, what buying it leaves |
+| Trying a floor or wallpaper | It is laid, the row stays open, and its name and price stand on top of the row |
 | No space for a piece | The line says to put one away first |
-| A friend's room | The room on its floor of your building, each piece facing the way its owner turned it, the floors over it and your own room see-through above, its stamps on the short wall, and six stamp keys until you have left one |
+| A friend's room | The room on its floor of your building, each piece facing the way its owner turned it, the floors over it and your own room see-through above, its stamps on the short wall, and a bar with Leave, your own room, the owner's Instagram when they show it, and Stamp (six to choose from, once) |
 | Looking under the loft | The deck and what stands on it see-through, the eye key lit, and what is underneath taking taps |
 | A shut room | A door, the owner's card and how the room is kept |
-| No such player, or blocked | A shut door, "No such room" and a way on |
+| No such player, or blocked | A shut door, "No such room", a way on and Leave |
 | The request failed | What went wrong in one line, and Try again |
 
 With reduced motion the board does not ease between views.
 
 ## 13. Tests
 
-- `apps/api/src/platform/room-rules.test.ts`: the grid, its quarter steps and footprints, turns (what a piece takes facing each way, turning about its middle, sliding to where it fits), what stands under the loft, the floors of a building (a friend who stays is never moved), the window's clock, entry, loans, and every catalog piece against the art limits, furniture from all four sides.
+- `apps/api/src/platform/room-rules.test.ts`: the grid, its quarter steps and footprints, turns (what a piece takes facing each way, turning about its middle, sliding to where it fits), what stands under the loft, the floors of a building (a friend who stays is never moved), the window's clock, entry, loans, what the shop has for a room, and every catalog piece against the art limits, furniture from all four sides.
 - `apps/api/src/platform/iso.test.ts`: the angle furniture is drawn from, its four sides, and what a drawing that says it turns has to carry.
-- `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves by quarters and turns and their refusals, who is sent every side of a piece, entry and blocks, visits, stamps, friends' floors (kept across days, shut doors, a friend leaving and a block, and an ending that waits its turn while a building gives a floor), the feed's room card for a friend past the last floor, a visit drawn in the visitor's own building, the loan from first earning to paid off.
-- `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn facing each way, what is in front, where a chosen piece lands, a slide under a finger and a move shown before the server answers, the camera's limits and reach, the storeys friends get and what goes see-through over a visit, the glide between floors, when the loft is looked under, the tray and the line.
-- `scripts/e2e-platform.mjs` walks the room in a browser; `scripts/e2e-layout.mjs` checks both pages for fit.
+- `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves by quarters and turns and their refusals, who is sent every side of a piece, entry and blocks, visits, stamps, friends' floors (kept across days, shut doors, a friend leaving and a block, and an ending that waits its turn while a building gives a floor), the feed's room card for a friend past the last floor, a visit drawn in the visitor's own building, the shop inside the room (what is on it, bought once at the price shown, then placed), the loan from first earning to paid off.
+- `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn facing each way, what is in front, where a chosen piece lands, a slide under a finger on the floor and the wall, a move shown before the server answers, something from the shop being tried, the camera's limits and reach, the storeys friends get and what goes see-through over a visit, the glide between floors, when the loft is looked under, the tray and the line.
+- `apps/web/src/platform/room-keys.test.tsx`: where every key of the bar sits (Leave first, where the Room tab is, none beside a piece in hand, Spend never where Buy was) and what each row holds.
+- `scripts/e2e-platform.mjs` walks the room in a browser, a purchase included; `scripts/e2e-layout.mjs` checks both pages for fit and that Leave is in reach; `scripts/look/flows.mjs` photographs the rows, a piece picked and a piece being tried.

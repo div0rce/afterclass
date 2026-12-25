@@ -208,24 +208,19 @@ export function storedCards(platform: Platform) {
 
   /**
    * The campus's room of the week, told once: to a reader who last caught up before the week began.
-   * The same checked read as the room page: still put up, its owner still a member. A room is visited
-   * signed in, so a visitor is not told; an owner the reader may not be shown (hidden, under 18, or a
-   * block between them) is no card at all, because the card is the name.
+   * The same checked read as the room page, which holds no owner who is hidden or under 18. A room is
+   * visited signed in, so a visitor is not told; an owner with a block between them and the reader is
+   * no card at all, because the card is the name.
    */
   async function roomWeek({ tenantId, userId, since, now }: StoredInput): Promise<rules.RoomWeekCard | null> {
     if (userId === null) return null;
     const zone = campusZone(tenantId);
     if (campusMidnight(weekStart(now, zone), zone).getTime() <= since.getTime()) return null;
     const week = room_.weekOf(contracts.localDay(now, zone));
-    const pick = await repo.rooms.weekPick({ tenantId, week, lastWeek: contracts.addDays(week, -7), minPieces: room_.WEEK_MIN_PIECES });
+    const pick = await repo.rooms.weekRoom({ tenantId, week, lastWeek: contracts.addDays(week, -7), minPieces: room_.WEEK_MIN_PIECES });
     if (!pick) return null;
-    const room = await repo.rooms.current(pick.userId);
-    if (!room || room.id !== pick.roomId || !room.showcase || !(await repo.rooms.memberOf(tenantId, pick.userId))) return null;
     const mine = pick.userId === userId;
-    if (!mine) {
-      const [hidden, blocked] = await Promise.all([repo.feed.hiddenAmong([pick.userId]), repo.social.blockedWith(userId)]);
-      if (hidden.has(pick.userId) || blocked.has(pick.userId)) return null;
-    }
+    if (!mine && (await repo.social.blockedWith(userId)).has(pick.userId)) return null;
     const row = (await repo.accounts.cards([pick.userId])).get(pick.userId);
     return row ? { id: `roomweek:${week}`, kind: 'roomweek', week, owner: toCard({ ...row, displayName: null }), mine } : null;
   }
