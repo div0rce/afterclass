@@ -1,13 +1,14 @@
 // apps/api — every email Afterclass sends, built by the code that sends it, for the look check
-// (docs/TESTING.md §5.3): each is drawn as a mail app draws it and every picture in it is fetched the
-// way a mail app fetches it, by a stranger with no cookie. All mail goes through `renderEmail`
-// (email-layout.test.ts holds that), so the pictures are the layout's; this list is the layout in
-// every shape it takes, with the sign-in mails and the billing notice word for word.
+// (docs/TESTING.md §5.3): each is drawn as a mail app draws it, with the pictures it carries (one with a
+// web address is fetched by a stranger with no cookie). Nothing here is an example written for the
+// check: each entry calls the function that writes the real mail, so a word changed there changes here.
 //
 // A new kind of email gets an entry here in the pull request that adds it.
 import { reminderEmail } from '../platform/plus.js';
-import { renderEmail, type EmailContent } from './email-layout.js';
-import { ResendMailTransport } from './mail.js';
+import { releaseEmail } from '../platform/releases.js';
+import { rivalEmail, weeklyEmail } from '../platform/rivals.js';
+import { schoolConfirmEmail, schoolOpenEmail } from '../platform/schools.js';
+import { ResendMailTransport, inlineArt, type MailMessage } from './mail.js';
 
 export interface CatalogueEmail {
   readonly name: string;
@@ -17,16 +18,23 @@ export interface CatalogueEmail {
   readonly attachments?: readonly { readonly contentId: string; readonly content: string }[];
 }
 
+/** What the transport attaches to a mail with this HTML. */
+const carried = (html: string): NonNullable<CatalogueEmail['attachments']> => inlineArt(html).map((a) => ({ contentId: a.contentId, content: a.content.toString('base64') }));
+
 /** The sign-in mail as the real transport writes it, with a client that keeps the mail and sends nothing. */
-async function signIn(siteUrl: string, code?: string, codeOnly?: boolean): Promise<{ subject: string; html: string }> {
-  let kept: { subject: string; html: string } | undefined;
+async function signIn(siteUrl: string, code?: string, codeOnly?: boolean): Promise<Omit<CatalogueEmail, 'name'>> {
+  let kept: Omit<CatalogueEmail, 'name'> | undefined;
   const transport = new ResendMailTransport({
     baseUrl: siteUrl,
     from: 'hello@afterclass.lol',
     client: {
       emails: {
         send: (payload) => {
-          kept = { subject: String(payload.subject), html: String(payload.html) };
+          kept = {
+            subject: String(payload.subject),
+            html: String(payload.html),
+            attachments: (payload.attachments ?? []).map((a) => ({ contentId: String(a.contentId), content: Buffer.isBuffer(a.content) ? a.content.toString('base64') : '' })),
+          };
           return Promise.resolve({ data: { id: 'catalogue' }, error: null, headers: null });
         },
       },
@@ -37,12 +45,23 @@ async function signIn(siteUrl: string, code?: string, codeOnly?: boolean): Promi
   return kept;
 }
 
+const campuses = [
+  { slug: 'example', name: 'Example University', rank: 1, points: 48210, players: 312 },
+  { slug: 'somewhere', name: 'University of Somewhere', rank: 2, points: 39775, players: 288 },
+  { slug: 'elsewhere', name: 'Elsewhere College', rank: 3, points: 910, players: 1 },
+] as const;
+
 export async function emailCatalogue(siteUrl: string): Promise<readonly CatalogueEmail[]> {
-  const layout = (name: string, content: Omit<EmailContent, 'siteUrl'>): CatalogueEmail => ({ name, subject: content.subject, html: renderEmail({ siteUrl, ...content }).html });
+  const site = { siteUrl };
+  const to = { userId: 'catalogue', email: 'player@example.edu' };
+  // Signs the unsubscribe links of mails that go nowhere; it opens nothing.
+  const signer = 'catalogue';
+  const link = (where: string): string => new URL(where, siteUrl).toString();
+  const as = (name: string, mail: MailMessage): CatalogueEmail => ({ name, subject: mail.subject, html: mail.html, attachments: carried(mail.html) });
   const failedAt = new Date('2027-01-10T12:00:00Z');
   const reminder = (name: string, step: number, daysLater: number): CatalogueEmail => {
     const mail = reminderEmail(siteUrl, { email: 'player@example.edu', failedAt, step }, new Date(failedAt.getTime() + daysLater * 24 * 3600_000));
-    return { name, subject: mail.subject, html: mail.html };
+    return { name, subject: mail.subject, html: mail.html, attachments: carried(mail.html) };
   };
   return [
     { name: 'sign-in, code and link', ...(await signIn(siteUrl, '482913')) },
@@ -50,27 +69,14 @@ export async function emailCatalogue(siteUrl: string): Promise<readonly Catalogu
     { name: 'sign-in, link only', ...(await signIn(siteUrl)) },
     reminder('payment failed, first notice', 0, 0),
     reminder('payment failed, last notice', 2, 6),
-    // A notice with a button and an unsubscribe: a rival passed you, the week's summary, a new game, a school opening.
-    layout('notice with unsubscribe', {
-      subject: 'Afterclass is open at Example University',
-      preheader: 'Sign in with your Example University email to play.',
-      heading: 'Afterclass is open at Example University',
-      lead: ['You asked to be told when Afterclass opened at Example University. It has.'],
-      button: { label: 'Play with your Example University email', href: siteUrl },
-      after: ['This is the only email about it.'],
-      reason: 'You got this because you asked for one email when Afterclass opened at Example University.',
-      footerLinks: [{ label: 'Unsubscribe', href: new URL('/unsubscribe?token=catalogue', siteUrl).toString() }, { label: 'All email settings', href: new URL('/settings', siteUrl).toString() }],
-    }),
-    // The longest words the layout has to hold: a long heading, a link in the body, a fallback address.
-    layout('longest of everything', {
-      subject: 'Confirm your request to bring Afterclass to the University of Somewhere Quite Far Away',
-      preheader: 'One tap confirms it.',
-      heading: 'Confirm your request to bring Afterclass to the University of Somewhere Quite Far Away',
-      lead: ['Someone asked for Afterclass at the University of Somewhere Quite Far Away with this address. Confirm it and you count as one more student who wants it.', { label: 'See how many have asked', href: new URL('/schools/university-of-somewhere-quite-far-away', siteUrl).toString() }],
-      button: { label: 'Confirm my request for the University of Somewhere', href: new URL('/schools/confirm?token=catalogue-token-catalogue-token-catalogue-token-catalogue-token', siteUrl).toString() },
-      after: ['If this was not you, do nothing and the address is forgotten.'],
-      fallback: true,
-      reason: 'You got this because someone typed this address on the Add your school page.',
-    }),
+    as('rival, passed on the board', rivalEmail(site, signer, to, { passed: 3, was: 4, rank: 7 }, '7 PM EST')),
+    as('rival, passed and painted over', rivalEmail(site, signer, to, { passed: 1, was: 12, rank: 13, painted: 48, painters: 5 }, '7 PM EST')),
+    as('rival, painted over', rivalEmail(site, signer, to, { painted: 1204, painters: 1 }, '7 PM EST')),
+    as('weekly campus standing', weeklyEmail(site, signer, to, campuses, campuses[1], 1840)),
+    as('a new game is out', releaseEmail(site, signer, to, { name: 'Example Game', tagline: 'One line that says what the game is.' })),
+    as('school request, confirm', schoolConfirmEmail(siteUrl, to.email, 'Example University', { confirm: link('/schools/confirm?token=catalogue') })),
+    // The longest a mail gets: a long school name in every line, two links and a pasted address.
+    as('school request, confirm with a launch notice', schoolConfirmEmail(siteUrl, to.email, 'the University of Somewhere Quite Far Away', { confirm: link(`/schools/confirm?token=${'catalogue-'.repeat(6)}`), stop: link('/schools/unsubscribe?token=catalogue') })),
+    as('school is open', schoolOpenEmail(siteUrl, to.email, 'Example University', link('/schools/unsubscribe?token=catalogue'))),
   ];
 }

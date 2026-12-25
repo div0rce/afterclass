@@ -87,6 +87,7 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
             stats: (await GAME_STATS[g.gameId]?.(platform, account.tenantId, found.userId)) ?? [],
           })),
       );
+      const look = contracts.profileLookFor({ color: row.profileColor, card: row.profileCard }, plus);
       const tenant = listTenants().find((t) => t.id === account.tenantId);
       const banner = card.banner && typeof card.banner === 'object' ? (card.banner as art.ItemArt) : undefined;
       const response: contracts.PlayerProfile = {
@@ -112,6 +113,8 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
         // An Instagram handle is opt-in and 18 and over (docs/PROFILES.md "Details"). The age is read
         // again here, so a handle stored before an "under 18" answer is never sent.
         ...(row.instagram && contracts.mayShowInstagram(row.age) ? { instagram: row.instagram } : {}),
+        // The look is Afterclass+'s: it shows while the subscription is paid up and waits, stored, when it is not.
+        ...(look ? { look } : {}),
       };
       return reply.send(response);
     });

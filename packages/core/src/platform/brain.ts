@@ -1,4 +1,4 @@
-// @quad/core — the brain (ADR-0035): which move on the homepage card is worth the most, in cents.
+// @quad/core — the brain (ADR-0045): which move on the homepage card is worth the most, in cents.
 //
 // The shape is Cherry's decision engine (div0rce/cherry, lib/engine): list the moves, drop every one
 // that breaks a hard rule, draw many possible worlds from what the campus's counts allow, run each

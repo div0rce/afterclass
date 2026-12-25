@@ -10,9 +10,15 @@ struct Shell: View {
 
     var body: some View {
         ZStack {
+            // Behind everything, in the page's own color once it has one: the strips beside the island
+            // and the home bar always match the page.
             Color("Night").ignoresSafeArea()
-            // Inside the safe area: the site does not draw under the island or the home bar.
+            if browser.ready && !browser.lost, let tint = browser.tint {
+                Color(uiColor: tint).ignoresSafeArea()
+            }
+            // Inside the safe area, unless the page asked for the whole screen and pads itself (`bleed`).
             BrowserView(browser: browser)
+                .ignoresSafeArea(.container, edges: browser.bleed ? .all : [])
                 .opacity(browser.ready && !browser.lost ? 1 : 0)
             if browser.lost {
                 Lost { browser.again() }

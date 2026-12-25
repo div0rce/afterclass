@@ -55,6 +55,7 @@ model Tenant {
   moneyEvents  MoneyEvent[]
   rooms        Room[]
   quickMatches QuickMatch[]
+  moments      Moment[]
   campusBrackets     CampusBracket[]
   campusBracketVotes CampusBracketVote[]
 }
@@ -120,6 +121,14 @@ model User {
   deletedAt             DateTime?
   // The Afterclass+ Checkout Session opened last, so deleting the account can close it unpaid.
   plusCheckoutIds       String[]  @default([])
+  // The look of the profile page an Afterclass+ subscriber picked (docs/PROFILES.md §5b): the name of
+  // a color and of a card cut from the lists in @quad/core. Null: the plain look. Kept when the
+  // subscription ends; the page shows them only while it is paid up.
+  profileColor          String?   @map("profile_color")
+  profileCard           String?   @map("profile_card")
+  // The character the player made (docs/CHARACTER.md §2), as one short string of picks. Null: none made
+  // yet, and they are drawn as the starting character their id gives.
+  look                  String?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -156,6 +165,8 @@ model User {
   roomLoans         RoomLoan[]
   quickChallenges   QuickMatch[]         @relation("quickChallenger")
   quickDefences     QuickMatch[]         @relation("quickDefender")
+  moments           Moment[]
+  momentTries       MomentTry[]
   campusBracketVotes CampusBracketVote[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
@@ -802,7 +813,7 @@ model Decision {
   policy     String
   action     String // territory | play_quad | sponsor_offer | plus_offer | store_offer | none
   candidates Json
-  thought    Json? // the brain's view of the same options (ADR-0035); null: not asked
+  thought    Json? // the brain's view of the same options (ADR-0045); null: not asked
   createdAt  DateTime  @map("created_at")
   outcome    String? // acted | none
   outcomeAt  DateTime? @map("outcome_at")
@@ -2412,6 +2423,52 @@ model QuickMatch {
   @@map("quick_matches")
 }
 
+// A playable moment (docs/MOMENTS.md): what one player's finished game left for the next player. A
+// game writes it after committing its own result; nobody publishes anything. `facts` are numbers the
+// game measured and `play` is what a card needs to offer it. Neither holds what the reader has to
+// find out: a judge reads that from the game's own rows. One moment per game, type, owner and `about`.
+// `ended_at` is set when the thing it was about is gone (the streak broke, the ground was lost).
+model Moment {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  game        String
+  type        String
+  ownerUserId String    @map("owner_user_id")
+  about       String
+  facts       Json      @default("{}")
+  play        Json      @default("{}")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  expiresAt   DateTime  @map("expires_at")
+  endedAt     DateTime? @map("ended_at")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner  User        @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  tries  MomentTry[]
+
+  @@unique([tenantId, game, type, ownerUserId, about])
+  @@index([tenantId, expiresAt])
+  @@index([ownerUserId])
+  @@map("moments")
+}
+
+// One player's try at one moment: a player tries a moment once. `outcome` is open until the game
+// decides it, then beat, missed or level, with the time it was decided.
+model MomentTry {
+  momentId  String    @map("moment_id")
+  userId    String    @map("user_id")
+  outcome   String    @default("open")
+  at        DateTime
+  settledAt DateTime? @map("settled_at")
+
+  moment Moment @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([momentId, userId])
+  @@index([userId, at])
+  @@index([outcome, at])
+  @@map("moment_tries")
+}
+
 // Push to an installed Afterclass (docs/NOTIFICATIONS.md §14): one row per browser a player turned
 // push on in. `endpoint` is the address the browser's push service gave it; `p256dh` and `auth` are
 // that browser's public key and secret, which only encrypt messages to it. Turning push off deletes
@@ -2520,6 +2577,11 @@ model RoomPlacement {
   surface  String // floor | wall | loft | board
   x        Int
   y        Int
+  // On the floor and the loft a piece stands on quarters of a tile: how many past the whole tile in
+  // `x` and `y` (0 to 3). And which way it faces, in quarter turns (0 to 3). docs/ROOM.md §2, §5.
+  subX     Int      @default(0) @map("sub_x") @db.SmallInt
+  subY     Int      @default(0) @map("sub_y") @db.SmallInt
+  turn     Int      @default(0) @db.SmallInt
   placedAt DateTime @default(now()) @map("placed_at")
 
   room  Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)

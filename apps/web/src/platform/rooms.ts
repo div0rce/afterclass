@@ -17,6 +17,7 @@ export const ROOMS = {
   games: { href: '/arcade', label: 'Arcade', icon: 'pad', color: '#f7f4ea', ink: INK },
   shop: { href: '/shop', label: 'Shop', icon: 'ticket', color: '#ffd635', ink: INK },
   locker: { href: '/locker', label: 'Locker', icon: 'chest', color: '#51e9f4', ink: INK },
+  character: { href: '/character', label: 'Character', icon: 'person', color: '#ffb3cf', ink: INK },
   scores: { href: '/scores', label: 'Scores', icon: 'trophy', color: '#2743ff', ink: '#fff' },
   friends: { href: '/friends', label: 'Friends', icon: 'heart', color: '#ff4d8f', ink: INK },
   guilds: { href: '/guilds', label: 'Crews', icon: 'banner', color: '#0fa697', ink: INK },
@@ -43,6 +44,7 @@ export const ROOMS = {
   you: { href: '/you', label: 'You', icon: 'person', color: '#ffd635', ink: INK },
   terms: { href: '/terms', label: 'Terms', icon: 'check', color: '#f7f4ea', ink: INK },
   privacy: { href: '/privacy', label: 'Privacy', icon: 'lock', color: '#f7f4ea', ink: INK },
+  policy: { href: '/policy', label: 'Content policy', icon: 'shield', color: '#f7f4ea', ink: INK },
   partners: { href: '/partners', label: 'Partners', icon: 'flag', color: '#ffb7a1', ink: INK },
   admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
   account: { href: '/signin', label: 'Sign in', icon: 'person', color: '#ffd635', ink: INK },
@@ -50,11 +52,20 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
-/** The tabs under a player's thumb, left to right. A page change moves the way its tab sits. */
+/** The tabs under a player's thumb, left to right: where the app opens, the games, your room. A page
+ *  change moves the way its tab sits. Room first was tried and taken back the same day (Dec 25). */
 export const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
 
+const inside = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
+
+/** Whether a page is one of the arcade's own games: its tab stays lit in them, and their way back is the
+ *  arcade (ways-back.ts). */
+export function arcadeHolds(pathname: string): boolean {
+  return ['/daily', '/rps', '/hunt', '/bracket', '/valentine'].some((href) => inside(pathname, href));
+}
+
 /** Rooms reached from the You hub: every room the tab bar does not hold. */
-const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'wrapped'];
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped'];
 /** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
 export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 

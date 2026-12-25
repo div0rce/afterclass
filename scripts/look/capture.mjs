@@ -18,6 +18,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
+import { pictures as watchPictures } from '../pictures.mjs';
+import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
 
@@ -130,7 +132,7 @@ async function still(page) {
  * same, so a screen caught mid-change is not mistaken for a changed design; one that never holds
  * still is marked, and the compare step fails on it.
  */
-async function shoot(page, name, facts = {}) {
+async function shoot(page, name, facts, missingPictures) {
   const file = `${name}.png`;
   mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true });
   const height = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
@@ -154,25 +156,40 @@ async function shoot(page, name, facts = {}) {
     last = next;
   }
   writeFileSync(path.join(OUT, file), last);
-  const broken = await page
-    .evaluate(() => [...document.images].filter((img) => img.complete && img.naturalWidth === 0 && img.getAttribute('src')).map((img) => img.getAttribute('src').slice(0, 200)))
-    .catch(() => []);
+  // An <img>, an SVG <image> and a CSS background alike: whatever was asked for and did not arrive as a picture.
+  const broken = await missingPictures().catch((err) => [`the pictures could not be checked: ${String(err?.message ?? err).split('\n')[0].slice(0, 160)}`]);
   screens.push({ name, file, steady, broken, ...facts });
+}
+
+/**
+ * Every account here is minutes old, so its first unlocks would flash over whichever page came next
+ * (docs/FRONTEND.md §9c-3) and be photographed on some runs and not others. Each browser is told they
+ * were cheered already; the platform suite is what checks the flash.
+ */
+function cheeredAlready() {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function getItem(key) {
+    return String(key).startsWith('ac_cheered:') ? String(Number.MAX_SAFE_INTEGER) : get.call(this, key);
+  };
 }
 
 /** A page, opened fresh at one size by one person. Errors the page throws are the page's, and are kept. */
 async function visit(browser, state, device, deviceName, url, name, act) {
   const context = await browser.newContext({ ...device, reducedMotion: 'reduce', storageState: state.storage, ...(state.agent ? { userAgent: state.agent } : {}) });
+  // The iPhone app's web view has no web push, so nothing about notifications in a browser belongs on its screens.
+  if (state.agent === APP_AGENT) await context.addInitScript(() => ['PushManager', 'Notification'].forEach((name) => delete globalThis[name]));
+  await context.addInitScript(cheeredAlready);
   const page = await context.newPage();
   const errors = [];
+  const missingPictures = watchPictures(page);
   page.on('pageerror', (err) => errors.push(String(err.message).split('\n')[0].slice(0, 200)));
   try {
     const res = await page.goto(`${WEB}${url}`, { timeout: 30000 });
     await settle(page);
     const landed = new URL(page.url());
     const facts = { path: name.path, state: state.name, device: deviceName, status: res?.status() ?? 0, landed: `${landed.host === new URL(WEB).host ? '' : landed.host}${landed.pathname}` };
-    if (act) await act({ page, settle, shoot: (step) => shoot(page, `${state.name}/${slug(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }) });
-    else await shoot(page, `${state.name}/${slug(name.path)}@${deviceName}`, { ...facts, errors });
+    if (act) await act({ page, settle, shoot: (step) => shoot(page, `${state.name}/${slug(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }, missingPictures) });
+    else await shoot(page, `${state.name}/${slug(name.path)}@${deviceName}`, { ...facts, errors }, missingPictures);
   } catch (err) {
     screens.push({ name: `${state.name}/${slug(name.path)}@${deviceName}`, path: name.path, state: state.name, device: deviceName, failed: String(err?.message ?? err).split('\n')[0].slice(0, 300), steady: true, broken: [], errors });
   } finally {
@@ -205,6 +222,8 @@ try {
   const empty = { cookies: [], origins: [] };
   const wanted = (url) => !ONLY || ONLY.includes(url);
   const desk = (url) => url === '/admin' || url.startsWith('/admin/');
+  // The moderation rooms open for staff only: everyone else is shown the door, so they are photographed as both.
+  const staffRoom = (url) => desk(url) || url === '/moderation' || url.startsWith('/moderation/');
   const everyone = addresses(routes, PEOPLE.active, parts, seeded.made).filter((u) => u !== '/start' && !desk(u));
 
   // Each person is one line of work, in a fixed order: opening a page can change the next one (an inbox
@@ -213,7 +232,7 @@ try {
     { name: 'out', storage: empty, urls: everyone },
     { name: 'new', storage: storage.new, urls: addresses(routes, PEOPLE.fresh, parts, seeded.made).filter((u) => u !== '/start' && !desk(u)) },
     { name: 'active', storage: storage.active, urls: everyone },
-    { name: 'staff', storage: storage.staff, urls: addresses(routes, PEOPLE.staff, parts, seeded.made).filter(desk) },
+    { name: 'staff', storage: storage.staff, urls: addresses(routes, PEOPLE.staff, parts, seeded.made).filter(staffRoom) },
     // The iPhone app is the site in a shell that names itself in the user agent; pages hide what makes no sense there.
     // It is the active player again, so it waits its turn behind them.
     { name: 'app', storage: storage.active, agent: APP_AGENT, urls: everyone, devices: ['phone'], after: 'active' },
@@ -278,14 +297,18 @@ try {
           const context = await browser.newContext({ ...device, viewport: deviceName === 'desktop' ? { width: 800, height: 900 } : device.viewport });
           await context.route(`${SITE}/**`, async (route) => route.fulfill({ response: await outside.request.get(here(route.request().url()), { maxRedirects: 0 }) }));
           const page = await context.newPage();
+          const missingPictures = watchPictures(page);
           // Carried pictures are drawn from their own bytes, as a mail app does.
           const html = mail.html.replace(/src="(cid:[^"]+)"/g, (whole, src) => {
             const bytes = carried(mail, src);
             return bytes && kind(bytes) ? `src="data:${kind(bytes)};base64,${bytes.toString('base64')}"` : whole;
           });
-          await page.setContent(html, { waitUntil: 'load' });
-          await settle(page);
-          await shoot(page, `mail/${slug(mail.name)}@${deviceName}`, { path: `mail/${mail.name}`, state: 'mail', device: deviceName, status: 200, landed: '', errors: [], pictures });
+          // On a phone, once more as Gmail's dark mode draws it, which turns every color over.
+          for (const [look, drawn] of deviceName === 'phone' ? [['', html], [', Gmail dark', gmailDark(html)]] : [['', html]]) {
+            await page.setContent(drawn, { waitUntil: 'load' });
+            await settle(page);
+            await shoot(page, `mail/${slug(`${mail.name}${look}`)}@${deviceName}`, { path: `mail/${mail.name}`, state: 'mail', device: deviceName, status: 200, landed: '', errors: [], pictures }, missingPictures);
+          }
           await context.close();
         }
       }

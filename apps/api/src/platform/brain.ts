@@ -1,4 +1,4 @@
-// apps/api — the brain at the homepage card (ADR-0035). For a player known to be 18 or older it thinks
+// apps/api — the brain at the homepage card (ADR-0045). For a player known to be 18 or older it thinks
 // about the same options the rules weighed, and its thought is stored beside the decision. Until
 // `brain.liveFrom` it only watches: the rules choose. From that day it chooses for half of those players.
 //

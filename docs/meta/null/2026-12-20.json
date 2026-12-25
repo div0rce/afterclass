@@ -205,7 +205,8 @@
           "EMAIL_API_KEY",
           "EMAIL_FROM",
           "RESEND_API_KEY",
-          "AFTERCLASS_MAIL_ONLY_TO"
+          "AFTERCLASS_MAIL_ONLY_TO",
+          "AFTERCLASS_TEST_SITE"
         ]
       },
       "experiments": [],
@@ -513,6 +514,33 @@
           "AFTERCLASS_REWARDS_FILE"
         ]
       }
+    },
+    {
+      "id": "characters",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner asked for it on Dec 24: a player styles a small person who stands in their dorm room and whose face stands for them everywhere, in place of the icons. It is free and nothing about it is sold. The art and the rules are one pure module, a character is one short string on the account, and there is one write. The icons are kept, out of sight, until the owner decides what they become.",
+      "evidence": [
+        {
+          "file": "docs/CHARACTER.md",
+          "has": "nothing about it is sold"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-character.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/character-rules.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/maker.test.tsx"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "character"
+        ]
+      },
+      "deployed": null
     },
     {
       "id": "streaks",
@@ -1674,7 +1702,7 @@
       "because": "The homepage card picks by three numbers nobody measured, and O-01's bandit counts taps, which are neither payments nor players kept. The brain scores each move in cents over 30 days from what the campus did, inside hard rules it cannot move. It only watches until O-01 is read; then C-01 decides whether it keeps its half.",
       "evidence": [
         {
-          "file": "docs/adr/0035-the-brain.md",
+          "file": "docs/adr/0045-the-brain.md",
           "has": "It watches first"
         },
         {

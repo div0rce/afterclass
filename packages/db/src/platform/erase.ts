@@ -48,6 +48,8 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'QuickPlay.userId': 'delete',
   'QuickMatch.challengerUserId': 'delete',
   'QuickMatch.defenderUserId': 'delete',
+  'MomentTry.userId': 'delete',
+  'Moment.ownerUserId': 'delete', // every try at them goes with it
   'RoomStamp.visitorUserId': 'delete',
   'RoomSnapshotStamp.visitorUserId': 'delete',
   'RoomVisit.visitorUserId': 'delete',
@@ -223,6 +225,9 @@ export function erasure(db: Db) {
           minorSaidAt: null,
           graduationYear: null,
           instagramHandle: null,
+          profileColor: null,
+          profileCard: null,
+          look: null,
           plusCheckoutIds: [],
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },

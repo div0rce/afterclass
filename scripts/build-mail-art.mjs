@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { writeMailArt } from './mail-art-module.mjs';
 
 const REPO = new URL('..', import.meta.url).pathname;
 const OUT = join(REPO, 'apps/web/public/mail');
@@ -56,7 +57,7 @@ const page = `<!doctype html><html><head>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=League+Gothic&family=Press+Start+2P&display=block" rel="stylesheet">
 <style>
   :root { --font-display: 'Dela Gothic One'; --font-poster: 'League Gothic'; --font-pixel: 'Press Start 2P'; }
-  body { margin: 0; background: transparent; }
+  body { margin: 0; background: ${NIGHT}; }
   .ac-art { display: block; width: 100%; height: 100%; }
   .ac-art-display { font-family: var(--font-display), 'Arial Black', sans-serif; }
   .ac-art-poster { font-family: var(--font-poster), Impact, sans-serif; }
@@ -76,9 +77,10 @@ try {
   await tab.setContent(page, { waitUntil: 'networkidle' });
   await tab.evaluate(() => globalThis.document.fonts.ready);
   for (const name of ['wordmark', 'shelf']) {
-    await tab.locator(`#${name}`).screenshot({ path: join(OUT, `${name}.png`), omitBackground: true });
+    await tab.locator(`#${name}`).screenshot({ path: join(OUT, `${name}.png`) });
     console.log(`${name}.png`);
   }
 } finally {
   await browser.close();
 }
+writeMailArt();

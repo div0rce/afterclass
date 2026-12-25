@@ -31,12 +31,20 @@ export function readChange(text) {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   return { why: lines.filter((l) => l.startsWith('#')).map((l) => l.replace(/^#\s*/, '')).filter(Boolean), patterns: lines.filter((l) => !l.startsWith('#')) };
 }
+/** A screen the base had and this branch does not, with the change file that says so, if one does. */
+export const goneRow = (name, was, change, id) => ({ name, now: was, kind: change ? 'gone, meant' : 'gone', change, id });
+
+/** The change files that name no screen that changed or went away. */
+export const unused = (changes, rows) => changes.filter((c) => !rows.some((r) => r.change === c));
+
 /**
- * What can be done with one screen, from how it was before the change and how it is now: `moves` (it will not
+ * What can be done with one screen, from how it was before the change and how it is now: `shut` (it would not
+ * open, or its flow stopped halfway, which fails whether or not it did before), `moves` (it will not
  * hold still, which fails whether or not it moved before), `new`, `steadied` (it moved before, so there is no
  * before to set it against) or `compare`.
  */
 export function standing(was, now) {
+  if (now.failed) return 'shut';
   if (!now.steady) return 'moves';
   if (!was || was.failed) return 'new';
   if (!was.steady) return 'steadied';
@@ -123,7 +131,8 @@ async function main() {
     for (const [name, now] of after) {
       const was = before.get(name);
       const since = (list, old) => (list ?? []).filter((e) => !(old ?? []).includes(e));
-      if (now.failed && !was?.failed) failures.push(`${name} would not open: ${now.failed}`);
+      // Also when it would not open before this change: a flow that stops walking on both sides photographs nothing.
+      if (standing(was, now) === 'shut') failures.push(`${name} would not open: ${now.failed}`);
       const errors = since(now.errors, was?.errors);
       if (errors.length) failures.push(`${name} throws a script error it did not before: ${errors[0]}`);
       const broken = since(now.broken, was?.broken);
@@ -163,16 +172,16 @@ async function main() {
       const change = meant(was.path);
       const id = name.replace(/[^a-z0-9]+/gi, '-');
       if (was.file && existsSync(path.join(baseDir, was.file))) copyFileSync(path.join(baseDir, was.file), path.join(reportDir, `${id}.before.png`));
-      rows.push({ name, now: was, kind: change ? 'gone, meant' : 'gone', id: was.file ? id : null });
+      rows.push(goneRow(name, was, change, was.file ? id : null));
       if (!change) failures.push(`${name} is gone and no file in look/changes names ${was.path}.`);
     }
   } finally {
     await pictures.close();
     await browser.close();
   }
-  for (const line of head.seedFailures.filter((l) => !base.seedFailures.includes(l))) failures.push(`the seed could not set up "${line}" on this branch, though it could before.`);
-  const unused = changes.filter((c) => !rows.some((r) => r.change === c));
-  for (const c of unused) notes.push(`look/changes/${c.file} names pages that did not change.`);
+  // The seed is this branch's on both sides: a step that fails here leaves its screens empty, whatever the base did.
+  for (const line of head.seedFailures) failures.push(`the seed could not set up "${line}". Its screens were photographed without it: fix the step in scripts/look/seed.mjs.`);
+  for (const c of unused(changes, rows)) notes.push(`look/changes/${c.file} names pages that did not change.`);
 
   // ---- The report ---------------------------------------------------------------------------------------
   const changed = rows.filter((r) => r.kind === 'changed' || r.kind === 'meant');

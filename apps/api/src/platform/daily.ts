@@ -15,13 +15,14 @@
 // enabled and offered at a campus, every route here answers 404 and the settle pass does nothing.
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { daily as rules, platform as core, push as pushRules } from '@quad/core';
+import { daily as rules, moments, platform as core, push as pushRules } from '@quad/core';
 import { campusOffers, getTenantById, getTenantBySlug, listTenants, universityName } from '@quad/config';
 import { dailyGameEnabled, dailyPromptSeconds } from '@quad/config/games';
 import type { DailyCounts, DailyDayRow, DailyPromptFull, DailyRunRow, RunOwner } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff } from './http.js';
 import { noteFeed } from './feed-events.js';
+import { scored } from './moments.js';
 import { recordPlay } from './play.js';
 import { campusZone } from './streaks.js';
 
@@ -98,6 +99,19 @@ export function createDaily(platform: Platform) {
     return points;
   }
 
+  /**
+   * A player's finished score is something another player can try to beat today, and decides this
+   * player's own open tries at other scores of the day (docs/MOMENTS.md §5.1).
+   */
+  async function leaveScore(run: DailyRunRow, score: number, now: Date): Promise<void> {
+    const zone = campusZone(run.tenantId);
+    if (run.userId === null || run.day !== core.localDay(now, zone)) return;
+    await scored(platform, {
+      tenantId: run.tenantId, userId: run.userId, game: DAILY_GAME, about: run.day, score,
+      min: moments.DAILY_MIN_SCORE, play: { day: run.day }, expiresAt: core.nextMidnight(now, zone), now,
+    });
+  }
+
   /** Close a run whose five prompts are done: provisional points, then the play and its tickets, once. */
   async function finish(run: DailyRunRow, dayRow: DailyDayRow, now: Date): Promise<void> {
     const isCounted = await counted(run);
@@ -105,6 +119,7 @@ export function createDaily(platform: Platform) {
     if (!(await repo.daily.finish(run.id, points, now))) return;
     if (run.userId === null) return count(run.day, run.tenantId, 'guest_finished');
     await credit(run, now, isCounted);
+    await leaveScore(run, [...points.values()].reduce((sum, p) => sum + p, 0), now);
   }
 
   /** What a finished run earns its account: a play (streak, active day, boards) and the tickets for playing. */
@@ -332,8 +347,11 @@ export function createDaily(platform: Platform) {
     }
   }
 
-  /** A claimed guest run that was already finished earns what a finished game earns. */
-  const creditClaim = async (run: DailyRunRow, now: Date): Promise<void> => credit(run, now, await counted(run));
+  /** A claimed guest run that was already finished earns what a finished game earns, and leaves what one leaves. */
+  async function creditClaim(run: DailyRunRow, now: Date): Promise<void> {
+    await credit(run, now, await counted(run));
+    if (run.provisional !== null) await leaveScore(run, run.provisional, now);
+  }
 
   return { sweep, state, start, answer, resultOn, creditClaim };
 }

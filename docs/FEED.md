@@ -57,6 +57,8 @@ In this order. Each is left out when there is nothing stored to draw it from, an
 | `added` | "You were right. We added it.", with the answer and its points: the first answer the reader typed that was not on the list, was added before the day settled, and scored | The settled result's `addedLate` answers (`DAILY.md` §6) |
 | `shared` | "You and @sam both said Livi": up to three players who gave the reader's answer to the settled day's opinion prompt, friends first, then the reader's crew, then whoever answered first, and how many did in all. Only for the opinion prompt, never a fact prompt | `daily_plays` of that day. It names nobody §4 keeps unnamed; with nobody left to name there is no card |
 | `standing` | "Night Owls is #2 of 7 crews this week": the reader's guild among the guilds with a score this week, ties sharing a place | The guild board's own scores (`GUILDS.md`), active guilds only, with the game they are scored in (`gameId`). The page draws it on This week's card when that card is the same game, and as its own card otherwise |
+| `held` | "4 players went for yours. 1 beat it.": the reader's newest playable moment (`MOMENTS.md` §7) that other players tried since they last caught up, with up to three of the players who beat it, named by the rules of §4 | `moment_tries` decided inside the window |
+| `tried` | "You beat @ana.", "You didn't get past @ana." or "You and @ana finished level.": a try of the reader's that was left open (a daily score, ground on Quad) and has been decided since they last caught up. An owner §4 keeps unnamed is no card | `moment_tries` of the reader |
 | `wrapped` | "Your Spring 2027 Wrapped is here" (`WRAPPED.md` §4a), with the first of the reader's own cards as its small line ("41 days you showed up") and a key that opens `/wrapped` | The same read as the page (`wrappedFor`): the term and the reader's own counts. Told once, to a reader whose last catch-up was on a campus day before the day the cards open; a term the reader did nothing in is no card |
 
 **The campus's** (a visitor sees them too):
@@ -84,8 +86,9 @@ An `added` or `shared` card about a day older than yesterday carries that date a
 1. **A player who turned on "Hide me from the feed".** The switch is in Settings. A hidden player is still counted and ranked on boards; no card on anyone's feed names them, as the one who did a thing or the one it was done to.
 2. **Anyone the reader has a block with**, in either direction. Nobody else's feed changes.
 3. **A player who said they are under 18** (first run or Settings, `PROFILES.md` §5a). They are counted, not named: boards rank them by handle and staff totals include them, and on the feed they are in a card's count ("@ben and 1 more finished the daily five") and never among its names. A card that could name only them is not made, and a knockout, which names both players, is not made when either is under 18. Their stored quick-match hand is not served to another player.
-4. **Load-test accounts**, accounts that are not active, and accounts without a handle.
-5. **A deleted account.** Its events are deleted with it.
+4. **An account still under the name it was created with** (`user_` and hex digits, `API.md` §12a "A name first"). Nobody picked that name, so no card says it; the player is named from the moment they pick one.
+5. **Load-test accounts**, accounts that are not active, and accounts without a handle.
+6. **A deleted account.** Its events are deleted with it.
 
 A drop is shown **an hour after the claim**, by the drop's name and item, never its place. A card says someone found it; it never says where anyone is now. For the catch-up window a drop counts from the hour it could be shown, so one claimed just before a reader caught up still reaches them.
 
@@ -112,6 +115,7 @@ After the catch-up the scroll carries on with things to do, for a signed-in play
 | `room` | A friend's room the reader may walk into (`repo.rooms.doors`, `ROOM.md` §2a): the friend at their door by handle, the window lit when they played today, and a key to the room. Friends who played today come first, whether or not they have one of the 24 floors of the reader's building. Every such friend is read, however many there are, so a card served for one is still theirs on a reload after other friends have played. A friend the feed never names (§4: hidden, under 18, not active, a load-test account), who has a block with the reader or whose door is shut is never on the card, and a room is never shown to a player who is not its owner's friend | 20% | 0.8 | A friend once in 3 days |
 | `hint` | A drop that is out now, has a hint staff wrote, and that the reader has not claimed (`repo.drops.liveHints`, `DROPS.md` §11): the hint as the card's line, the drop's name under it, and a key to the drops page. Never the place, the code or who found it. The newest drop first | 10% | 0.6 | A drop once a day |
 | `said` | A settled split of the last 14 days the player has not upvoted on, voted on in the card (§7.9). The most evenly split first | 30% | 0.6 | Each split once |
+| `moment` | Something another player's finished game left to be played (§7.14, `MOMENTS.md`): a daily score to beat, a winning hand to meet, a bracket match to pick up from where it turned, ground on Quad to take | 35% | 1.0 | Never again once shown, for 90 days |
 
 Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
 
@@ -158,7 +162,7 @@ When the rules leave no card, the mix ends: "That's everything for today", with 
 
 ### 7.5 The starter run
 
-A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: a call, the campus vote, a quick match, a pixel, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). The call is first because it is understood in a glance and answered in one tap. A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is six slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
+A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: a call, a pixel, the campus vote, a moment, a quick match, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). The call is first because it is understood in a glance and answered in one tap. Quad is the game the app puts forward, so its pixel comes next, ahead of any Rock Paper Scissors, and the run's moment is a Quad one when the campus has one to show. A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is seven slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
 
 ### 7.6 The quick match
 
@@ -194,7 +198,7 @@ Every card is a drawn scene in the color of the game it is about, standing on an
 A reel that answers a thumb feels alive; one that does not feels like a page. Every sound is made in the browser from a few notes (`src/platform/feed-juice.ts`): there is no audio file and nothing is fetched. A card coming to rest, a tap, a right call, a miss and a mark each have one, all short and quiet.
 
 - **Sound starts after the first tap or key**, as browsers require, and never before.
-- **Touch:** a phone that can vibrate gives a short tick on a tap and a pattern on a result. An iPhone's browser cannot vibrate; from Safari 18 it gives one system tick, inside a tap only.
+- **Touch:** a phone that can vibrate gives a short tick on a tap and a pattern on a result. An iPhone's browser cannot vibrate; from Safari 18 it gives one system tick, inside a tap only. In the iPhone app a result is the phone's own success or error feel ([IOS.md](IOS.md) §1), and a tap is the app's.
 - **One switch, "Sound", on every mix card's gear**, kept on the device (`ac.feed.sound`). Off means silent and still.
 - **Reduce motion** leaves sound as the switch says and drops every slide and shake.
 
@@ -226,6 +230,16 @@ A player who answered at first run that they are under 18 (`age: 'minor'` on the
 
 Everything else is the same reel: the same cards, sound, and the same end when the day's cards run out. An account that was never asked (every account from before the question) is not treated as under 18; only the answer is. The page reads the answer from the signed-in account (`GET /api/v1/account`); nothing about it is stored by the feed.
 
+### 7.14 A moment
+
+What a moment is, who is shown one and what its line may claim are in `MOMENTS.md`; this is how it sits in the reel.
+
+- **The card.** The other player stands behind the counter with the number to beat on a plate. The line is the hook the numbers earned; under it, what there is to do. A Quad moment draws the canvas in nine parts with theirs lit.
+- **Played in the card** (a hand, a match): the reader picks the throws and sends them. The other side's throws arrive with the result, never before. The result says what happened and how many players tried, counts toward the run (§7.11), and the next card comes.
+- **Played in its own game** (the daily, Quad): the key opens the game and opens the try. How it went is a `tried` card in the next catch-up (§3a).
+- **Left out** when the card could not be played from here: a game the page does not know, or Quad where its address is not known.
+- **Once.** A moment is sent to a reader once, and tried once.
+
 ## 8. What it stores
 
 | Table | Holds | Kept |
@@ -240,6 +254,7 @@ Everything else is the same reel: the same cards, sound, and the same end when t
 | `quick_plays` | Per player: each hand locked (campus day, three throws, time) | 90 days, or until the account is deleted |
 | `sponsor_shows` | Per player: each sponsored card served (campus day, slot, placement) and whether it was seen (§11) | 7 days, or until the account is deleted |
 | `quick_matches` | Each match: the two players, the two hands, how it went, the time | 90 days, or until either account is deleted |
+| `moments`, `moment_tries` | What finished games left to be played, and each player's one try at each (`MOMENTS.md` §2) | 90 days after the moment ends, or until the account is deleted |
 
 Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/opened`, `feed/caught_up`, `feed_mix/shown` and `feed_mix/done`.
 
@@ -261,6 +276,7 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 | `POST /api/v1/feed/reset` | Account | Lifts every "show less". 204 |
 | `POST /api/v1/feed/sponsor/:id/seen` | Account, own card | A sponsored card was half on screen for a second (§11). Counts one view, once. 204 |
 | `POST /api/v1/quick` | Account | `{ "moves": [three throws] }`. Locks a hand and answers how it went (`quick.QuickResponse`): `played` with both hands, the other player and the score, or `waiting`. 404 when off, 409 when today's hands are used, 422 for anything that is not three throws |
+| `POST /api/v1/moments/:id/try` | Account | One try at a moment (`MOMENTS.md`). The body is the game's own: `{ "moves": [...] }` for a hand or a match, `{}` for one played in its game. Answers `moments.TryResponse`. 404 for a moment this player may not be shown or has tried, 409 when it cannot be played now, 422 for anything that is not a try at it |
 
 ## 10. Tests
 

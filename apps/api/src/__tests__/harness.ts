@@ -122,13 +122,16 @@ export async function policyId(name: PolicyName): Promise<string> {
   return rows.find((r) => r.name === name)?.id as string;
 }
 
+/** The key a test world signs its mailed links with. Not a secret: it exists only here. */
+export const HASH_SECRET = 'test-only-key-for-hashing-school-request-addresses';
+
 /** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
 /**
  * `cooldownMs`, `dynamicCooldown` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules.
  * `batch` picks the placement path (group commit or not); left out, `QUAD_PLACE_BATCH` does.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; testSite?: true; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -169,7 +172,8 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
       texts,
       mail,
       siteUrl: SITE_URL,
-      ...(over.hashSecret === null ? {} : { hashSecret: 'test-only-key-for-hashing-school-request-addresses' }),
+      ...(over.hashSecret === null ? {} : { hashSecret: HASH_SECRET }),
+      ...(over.testSite ? { testSite: over.testSite } : {}),
       ...(over.payments ? { payments: over.payments } : {}),
       ...(over.ucompute ? { ucompute: over.ucompute } : {}),
       ...(over.pushTransport ? { pushTransport: over.pushTransport } : {}),

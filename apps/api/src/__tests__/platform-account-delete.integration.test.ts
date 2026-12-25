@@ -1,5 +1,6 @@
 // Deleting an account from inside the product (docs/PRIVACY.md §6): what goes, what stays, who is told.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { character } from '@quad/core';
 import { GAME_HOST, befriend, call, give, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type World } from './harness.js';
 
 useGameHost();
@@ -13,6 +14,25 @@ beforeEach(async () => {
 afterAll(async () => {
   await world?.app.close();
   await prisma.$disconnect();
+});
+
+describe('starting over', () => {
+  it('is offered on a private test site only, and the same address comes back as a new account', async () => {
+    const live = await signIn(world, 'liv');
+    expect((await call(world, live, 'GET', '/api/v1/account')).body).not.toHaveProperty('canStartOver');
+
+    const testSite = await makeWorld({ testSite: true });
+    try {
+      const ana = await signIn(testSite, 'ana');
+      expect((await call(testSite, ana, 'GET', '/api/v1/account')).body).toMatchObject({ canStartOver: true });
+      expect((await call(testSite, ana, 'DELETE', '/api/v1/account', { confirm: ana.handle })).status).toBe(204);
+      const again = await signIn(testSite, 'ana', { email: ana.email, unnamed: true });
+      expect(again.confirm).toMatchObject({ created: true, onboarded: false });
+      expect(again.userId).not.toBe(ana.userId);
+    } finally {
+      await testSite.app.close();
+    }
+  });
 });
 
 describe('DELETE /api/v1/account', () => {
@@ -31,6 +51,7 @@ describe('DELETE /api/v1/account', () => {
     await befriend(world, ana, ben);
     await give(ana, 50);
     await place(world, ana, 2, 2);
+    expect((await call(world, ana, 'PUT', '/api/v1/account/character', { look: character.STARTERS[4] })).status).toBe(200);
     await prisma.notification.create({ data: { userId: ana.userId, type: 'test', data: {} } });
     await prisma.block.create({ data: { blockerUserId: ben.userId, blockedUserId: ana.userId } });
 
@@ -43,7 +64,7 @@ describe('DELETE /api/v1/account', () => {
     expect(JSON.stringify(inbox.body)).not.toContain(ana.userId);
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'anabel' })).status).toBe(200);
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'ana' })).status).toBe(200);
-    await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea' } });
+    await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea', profileColor: 'grape', profileCard: 'photo' } });
 
     // Two texts are waiting for Ben: one about Ana alone, one about her and Cy, both under her first username.
     const text = { userId: ben.userId, category: 'social', kind: 'friend_request', status: 'queued', body: 'wants to be friends' };
@@ -69,11 +90,12 @@ describe('DELETE /api/v1/account', () => {
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } });
     expect(row).toMatchObject({
       email: `deleted-${ana.userId}@deleted.invalid`, status: 'deleted', publicHandle: null, handleKey: null, displayName: null, bio: null,
-      referralCode: null, phoneE164: null, instagramHandle: null, graduationYear: null, signupSource: null,
+      referralCode: null, phoneE164: null, instagramHandle: null, graduationYear: null, signupSource: null, profileColor: null, profileCard: null, look: null,
     });
     expect(row.deletedAt).not.toBeNull();
     // A write that was already under way when the account went cannot name it again.
     await platformRepo.accounts.update(ana.userId, { handle: 'ana', displayName: 'Ana', bio: 'back' }, new Date());
+    await platformRepo.accounts.saveLook(ana.userId, character.STARTERS[4]!);
     await platformRepo.accounts.ensureDefaults(ana.userId);
     // Nor can one leave a row behind for good: what is only theirs is deleted again on the timed pass.
     expect(await platformRepo.push.subscribe({ userId: ana.userId, endpoint: 'https://push.example/late', p256dh: 'k', auth: 'a', max: 5, now: new Date() })).toBe(false);
@@ -81,7 +103,7 @@ describe('DELETE /api/v1/account', () => {
     expect(await platformRepo.erasure.rescrub(new Date(row.deletedAt!.getTime() - 1000))).toBe(1);
     expect(await prisma.pushSubscription.count({ where: { userId: ana.userId } })).toBe(0);
     expect(await platformRepo.erasure.rescrub(new Date(row.deletedAt!.getTime() + 1000))).toBe(0);
-    expect(await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).toMatchObject({ publicHandle: null, handleKey: null, displayName: null, bio: null });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).toMatchObject({ publicHandle: null, handleKey: null, displayName: null, bio: null, look: null });
     expect(JSON.stringify(row)).not.toContain(ana.email);
     expect(await prisma.membership.findMany({ where: { userId: ana.userId }, select: { status: true } })).toEqual([{ status: 'deleted' }]);
 

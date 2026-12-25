@@ -17,6 +17,7 @@ stub "$T/stub/curl" 'case "${*: -1}" in
   http://127.0.0.1:8088/readyz) cat "'"$T"'/prod" 2> /dev/null ;;
   http://127.0.0.1:8098/readyz) echo "{\"ready\":true}" ;;
   http://127.0.0.1:8098/) echo 200 ;;
+  http://127.0.0.1:3033/readyz) echo "{\"ready\":true}" ;;
   https://*) echo "curl ${*: -1}" >> "$LOG"; cat "'"$T"'/wall" 2> /dev/null ;;
 esac'
 stub "$T/stub/df" 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
@@ -26,7 +27,13 @@ stub "$T/stub/nproc" 'echo 512'
 stub "$T/stub/loginctl" 'echo yes'
 stub "$T/stub/sleep" ':'
 stub "$T/stub/pnpm" ':'
-stub "$Q/bin/node" 'echo "node $*" >> "$LOG"'
+stub "$Q/bin/node" 'echo "node $*" >> "$LOG"
+case "$*" in
+  dist/index.js) echo "api on $HOST:$PORT for $AFTERCLASS_MAIL_ONLY_TO, tokens $QUAD_LOG_MAIL_TOKEN, provider ${EMAIL_PROVIDER:-none}, key ${RESEND_API_KEY:-none}${EMAIL_API_KEY:-}, database $DATABASE_URL" >> "$LOG"; ls -l ../../run/demo-api.log 2> /dev/null >> "$LOG"; [ ! -f "'"$T"'/hang" ] || exec /usr/bin/sleep 60 ;;
+  *--emails) echo demo-one@rutgers.edu,demo-two@rutgers.edu ;;
+  *--staff-only) echo frontdesk ;;
+  *demo-campus.mjs*) [ ! -f "'"$T"'/hang" ] || exec /usr/bin/sleep 60; exit "$(cat "'"$T"'/demo" 2> /dev/null || echo 0)" ;;
+esac'
 stub "$Q/bin/caddy" ':'
 stub "$Q/bin/cloudflared" 'echo "cloudflared $*" >> "$LOG"
 case "$*" in
@@ -83,6 +90,7 @@ is "the settings are private" "$(stat -c %a "$S/test.env")" 600
 is "the database is its own, on its own port" "$(grep -c '^DATABASE_URL=postgresql://actest:[0-9a-f]*@127.0.0.1:5442/afterclass_test$' "$S/test.env")" 1
 is "the game lives one name under the root" "$(grep -c '^QUAD_TENANT_HOSTS=rutgers=quad.test.example$' "$S/test.env")" 1
 is "mail goes to the owner only" "$(grep -c '^AFTERCLASS_MAIL_ONLY_TO=owner@scarletmail.rutgers.edu$' "$S/test.env")" 1
+is "and it knows it is a test site" "$(grep -c '^AFTERCLASS_TEST_SITE=1$' "$S/test.env")" 1
 is "production's mail key is copied, not asked for" "$(grep -c "^RESEND_API_KEY='re_live_mail'$" "$S/test.env")" 1
 is "no payment or text key is set" "$(grep -c 'STRIPE\|TELNYX' "$S/test.env" || true)" 0
 is "the database keeps its password out of the command line" "$(grep -c 'initdb.*--pwfile=' "$LOG")" 1
@@ -152,8 +160,13 @@ touch "$T/busy"
 run up
 is "a port someone else holds stops it" "$(says 'in use by something else')" 1
 rm "$T/busy"; : > "$LOG"
+sed -i '/^AFTERCLASS_TEST_SITE=/d' "$S/test.env" # as on a site set up before the setting existed
 run up
 is "up starts the test site" "$rc" 0
+is "and tells an older site that it is one" "$(grep -c '^AFTERCLASS_TEST_SITE=1$' "$S/test.env")" 1
+run up
+is "once, however often it is started" "$(grep -c '^AFTERCLASS_TEST_SITE=' "$S/test.env")" 1
+: > "$LOG"; run up
 is "it migrates the test database" "$(grep -c 'node node_modules/prisma/build/index.js migrate deploy' "$LOG")" 1
 is "and seeds the campus without overwriting" "$(grep -c 'psql .*ON CONFLICT DO NOTHING' "$LOG")" 1
 is "the tunnel is not started by up" "$(grep -c 'systemctl --user \(enable\|start\|restart\).*actest-tunnel' "$LOG" || true)" 0
@@ -216,6 +229,48 @@ run staff nobody_here
 is "staff names an account that exists" "$(says 'no test account is called')" 1
 run staff "x'; DROP"
 is "and takes a plain username only" "$(says 'usage: testsite.sh staff')" 1
+
+# Made-up players.
+echo 1 > "$T/psql"
+run demo
+is "the made-up players need a tree that has them" "$(says 'has no scripts/demo-campus.mjs')" 1
+mkdir -p "$S/app/scripts"; : > "$S/app/scripts/demo-campus.mjs"; echo '{}' > "$T/drafts.json"
+run demo "$T/nothing-here.json"
+is "and prompt files that exist" "$(says 'no file')" 1
+run demo --friend "x'; DROP"
+is "and a plain username for a friend" "$(says 'usage: testsite.sh demo')" 1
+set_env DATABASE_URL postgresql://q:pw@127.0.0.1:5432/quad
+run demo
+is "they are never made in production's database" "$(says 'must be the test database')" 1
+cp "$T/env.good" "$S/test.env"; : > "$LOG"
+run demo --friend owner_1 "$T/drafts.json"
+is "the made-up players go in" "$rc" 0
+is "through an API that mails nobody, answers them only, and is on this machine" "$(grep -c '^api on 127.0.0.1:3033 for demo-one@rutgers.edu,demo-two@rutgers.edu, tokens 1, provider none, key none, database postgresql://actest:[0-9a-f]*@127.0.0.1:5442/afterclass_test$' "$LOG")" 1
+is "whose log is private" "$(grep -c '^-rw------- .*demo-api.log$' "$LOG")" 1
+is "and gone afterwards" "$(ls "$S/run" | grep -c demo-api || true)" 0
+is "the desk is an admin before the rest runs" "$(grep -n "staff-only\|lower('frontdesk')\|--friend" "$LOG" | sed 's/.*\(staff-only\|frontdesk\|--friend\).*/\1/' | tr '\n' ' ')" "staff-only frontdesk --friend "
+is "the prompts and the friend are passed on" "$(grep -c -- "--api http://127.0.0.1:3033 --host test.example --log $S/run/demo-api.log --friend owner_1 --prompts $T/drafts.json$" "$LOG")" 1
+is "the site's own settings still log no token and write to its owner only" "$(grep -c '^QUAD_LOG_MAIL_TOKEN=0$\|^AFTERCLASS_MAIL_ONLY_TO=owner@scarletmail.rutgers.edu$' "$S/test.env")" 2
+echo 1 > "$T/demo"
+run demo
+is "a run that did not finish says so" "$rc $(says 'did not go in')" "1 1"
+is "and leaves no log of sign-ins either" "$(ls "$S/run" | grep -c demo-api || true)" 0
+rm "$T/demo"
+
+# Its API is no unit, so stopping the test site's units would leave it running: the watcher stops it itself.
+: > "$LOG"; touch "$T/hang"
+bash "$here/testsite.sh" demo > "$T/demo.out" 2>&1 &
+for _ in $(seq 100); do grep -q -- "--log $S/run/demo-api.log$" "$LOG" && break; /usr/bin/sleep 0.1; done
+pid=$(cat "$S/run/demo.pid")
+is "a demo's API and script are one session" "$(pgrep -s "$pid" -c sleep)" 2
+echo 20000000 > "$T/avail"
+run watch
+for _ in $(seq 20); do left=$(pgrep -s "$pid" -c || true); [ "$left" = 0 ] && break; /usr/bin/sleep 0.1; done
+is "the watcher stops all of it when the disk runs short" "$left" 0
+wait || true
+is "and the demo says why" "$(grep -c 'did not go in: stopped because only' "$T/demo.out")" 1
+is "with no log of sign-ins left" "$(ls "$S/run" | grep -c 'demo' || true)" 0
+rm "$T/avail" "$T/hang" "$S/run/stepped-aside"
 
 run destroy
 is "destroy asks to be sure" "$rc" 1

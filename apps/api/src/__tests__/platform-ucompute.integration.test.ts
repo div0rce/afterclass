@@ -113,7 +113,7 @@ describe('pre-screen with UCompute on', () => {
 
   it('lets the rules decide alone when UCompute does not answer within 300 ms', async () => {
     const started = Date.now();
-    const res = await call<{ status: string }>(world, ana, 'POST', '/api/v1/workshop', { kind: 'avatar', name: 'zzslow Hat', price: 120, art: DRAWING });
+    const res = await call<{ status: string }>(world, ana, 'POST', '/api/v1/workshop', { kind: 'banner', name: 'zzslow Hat', price: 120, art: DRAWING });
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('pending');
     expect(Date.now() - started).toBeLessThan(2000);
@@ -373,7 +373,7 @@ describe('U-01 split and read', () => {
     const screened = await prisma.experimentExposure.findMany({ where: { experiment: PRESCREEN_EXPERIMENT, userId: bo.userId }, orderBy: { createdAt: 'asc' } });
     expect(screened.map((x) => [x.arm, x.targetType, x.targetId, x.fellBack])).toEqual([['prescreen', 'player', bo.userId, false], ['prescreen', 'player', null, false], ['prescreen', 'guild', guild.id, false]]);
     // Workshop titles are outside U-01.
-    expect((await call(world, bo, 'POST', '/api/v1/workshop', { kind: 'avatar', name: 'Plain Hat', price: 120, art: DRAWING })).status).toBe(201);
+    expect((await call(world, bo, 'POST', '/api/v1/workshop', { kind: 'banner', name: 'Plain Hat', price: 120, art: DRAWING })).status).toBe(201);
     expect(await prisma.experimentExposure.count({ where: { experiment: PRESCREEN_EXPERIMENT, targetType: 'item' } })).toBe(0);
   });
 

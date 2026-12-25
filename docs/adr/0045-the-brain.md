@@ -1,4 +1,4 @@
-# ADR-0035: The Brain: Every Homepage Move Scored in Cents over Thirty Days
+# ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days
 
 - **Status:** **Accepted** · **Date:** 2026-12 · **Deciders:** Product owner (the commercial intelligence build, 2026-12-24) · **Linked docs:** ADR-0015, ADR-0021, ADR-0023, ADR-0032, ADR-0033, `EXPERIMENTS.md` (C-01), `SENTINEL.md` §2, `PRIVACY.md`, `API.md`
 
@@ -43,7 +43,7 @@ The shape comes from Cherry (div0rce/cherry, `lib/engine`): list the moves, drop
 
 ## 5. Affected docs and contracts
 
-Migration `20270212090000_brain` (one nullable column, additive). `GET /api/v1/staff/brain`. `brain.liveFrom` in the reward table. `EXPERIMENTS.md` C-01, `GAMEPLAY.md` §14, `SENTINEL.md` §2, `DATABASE.md`, `API.md`, `PRIVACY.md` and `/privacy`.
+Migration `20270216090000_brain` (one nullable column, additive). `GET /api/v1/staff/brain`. `brain.liveFrom` in the reward table. `EXPERIMENTS.md` C-01, `GAMEPLAY.md` §14, `SENTINEL.md` §2, `DATABASE.md`, `API.md`, `PRIVACY.md` and `/privacy`.
 
 ## 6. When to revisit
 

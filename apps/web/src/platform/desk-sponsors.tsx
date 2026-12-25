@@ -717,7 +717,7 @@ function SponsorsDesk(): ReactElement {
               <p className="ac-hint">Shown wherever no sponsor is live, one a day in turn. Counted the same way, so you can compare.</p>
               <Table
                 head={['Line', 'Views', 'Clicks']}
-                rows={data.house.map((h) => ({ key: h.id, cells: [<th key="t" scope="row" className="ad-wrap">{h.text}</th>, <td key="v" className="ad-num">{count(h.views)}</td>, <td key="c" className="ad-num">{count(h.clicks)}</td>] }))}
+                rows={data.house.map((h) => ({ key: h.id, cells: [<th key="t" scope="row" className="ad-wrap">{h.text}</th>, <td key="v" className="ad-num" data-look="live">{count(h.views)}</td>, <td key="c" className="ad-num">{count(h.clicks)}</td>] }))}
               />
             </Section>
           </>

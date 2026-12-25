@@ -7,7 +7,7 @@ import { schemeFor } from '@/platform/routes';
 /** Pages anyone can read signed out, by kind of host. Kept short on purpose: only pages worth finding. */
 const PUBLIC = {
   platform: ['/', '/schools', '/partners', '/partners/media-kit', '/terms', '/privacy', '/policy'],
-  game: ['/canvas', '/archives', '/policy'],
+  game: ['/canvas', '/archives'],
 } as const;
 
 /**
@@ -15,7 +15,7 @@ const PUBLIC = {
  * can serve the account pages too (a school on its own domain keeps them on that host), so it closes
  * the same list plus its own.
  */
-const ACCOUNT = ['/api/', '/admin', '/settings', '/notifications', '/you', '/start', '/signin', '/locker', '/friends', '/invite', '/unsubscribe', '/schools/confirm', '/schools/unsubscribe', '/d/', '/wrapped'] as const;
+const ACCOUNT = ['/api/', '/admin', '/settings', '/notifications', '/you', '/start', '/signin', '/locker', '/character', '/friends', '/invite', '/unsubscribe', '/schools/confirm', '/schools/unsubscribe', '/d/', '/wrapped'] as const;
 const PRIVATE = { platform: ACCOUNT, game: [...ACCOUNT, '/moderation'] } as const;
 
 export type Site = { readonly kind: 'platform' | 'game'; readonly origin: string; readonly open: readonly string[]; readonly closed: readonly string[] };

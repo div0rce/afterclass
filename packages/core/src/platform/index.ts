@@ -14,7 +14,8 @@ import type { SentinelView } from './sentinel.js';
 export interface PlayerCard {
   readonly handle: string;
   readonly displayName?: string;
-  readonly avatar?: ItemArt;
+  /** Their character: a look string (docs/CHARACTER.md §2). Every player has one, made or given. */
+  readonly look: string;
   readonly frame?: ItemArt;
   readonly title?: string;
   readonly guildTag?: string;
@@ -52,7 +53,16 @@ export type AccountResponse =
       readonly guild?: { readonly slug: string; readonly name: string; readonly tag?: string; readonly role: string };
       /** Graduation year, age answer and Instagram handle: the player's own, sent to nobody else. */
       readonly details: AccountDetails;
+      /** False until they make their own character; until then `card.look` is a starting one. */
+      readonly characterMade: boolean;
+      /** Only on a private test site: the player may wipe their own account and begin again. Absent everywhere else. */
+      readonly canStartOver?: true;
     };
+
+/** PUT /api/v1/account/character: save the character a player made. Answers with the same. */
+export interface SaveCharacter {
+  readonly look: string;
+}
 
 export interface UpdateAccountCommand {
   /** One of `graduationYears(now)`. */
@@ -61,6 +71,8 @@ export interface UpdateAccountCommand {
   readonly adult?: boolean;
   /** An Instagram handle to show, or null for none. Refused unless the account said 18 or older. */
   readonly instagram?: string | null;
+  /** The profile page's color and cut (profile-look.ts). Putting one on is refused without Afterclass+. */
+  readonly look?: import('./profile-look.js').ProfileLookPatch;
   readonly handle?: string;
   readonly displayName?: string;
   readonly bio?: string;
@@ -297,6 +309,8 @@ export interface PlayerProfile {
    * show one and said they are 18 or older. Every reader of a profile is a signed-in campus account.
    */
   readonly instagram?: string;
+  /** The color and cut the owner picked for this page, while they subscribe to Afterclass+ (profile-look.ts). */
+  readonly look?: import('./profile-look.js').ProfileLook;
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------
@@ -790,8 +804,6 @@ export interface InvitesResponse {
 export interface OnboardingResponse {
   /** Tickets for finishing first run (paid once). */
   readonly reward: number;
-  /** Free avatars a new player may start with. Empty when the catalog has none. */
-  readonly starters: ReadonlyArray<{ readonly id: string; readonly name: string; readonly art: ItemArt }>;
   /** The graduation years on offer, soonest first. */
   readonly years: readonly number[];
 }
@@ -1258,6 +1270,7 @@ export interface StaffActivityResponse {
 
 export * from './details.js';
 export * from './handles.js';
+export * from './profile-look.js';
 import type { AccountDetails } from './details.js';
 export * from './bar.js';
 export * from './growth.js';

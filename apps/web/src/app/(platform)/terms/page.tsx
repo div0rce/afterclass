@@ -142,7 +142,7 @@ export default function TermsPage(): React.ReactElement {
             are free and have no cash prizes.
           </li>
           <li>
-            Tickets buy cosmetics only (avatars, frames, banners, titles, collectibles, emblems and game skins). They
+            Tickets buy cosmetics only (frames, banners, titles, collectibles, emblems and game skins). They
             never buy an advantage in a game.
           </li>
           <li>We set every price and every reward, and we may change them at any time.</li>
@@ -169,7 +169,7 @@ export default function TermsPage(): React.ReactElement {
           <li>
             <strong>What it is.</strong> Afterclass+ is an optional monthly subscription. Each month you pay for brings
             the tickets shown on the <a href="/plus">Afterclass+ page</a> (500 today), added on the day the payment goes
-            through; the Plus frame with your first paid month, yours to keep; a Plus badge on your profile while you
+            through; the Plus frame with your first paid month, yours to keep; a Plus badge, and colors and card styles for your profile, while you
             subscribe; and no ads, once Afterclass shows any. It never buys an advantage in a game: no cooldown, charge,
             power-up, placement, event benefit or ranking changes. Tickets that come with it are recorded as bought,
             and can never open a random reward.

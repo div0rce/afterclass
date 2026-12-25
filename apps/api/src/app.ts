@@ -72,6 +72,8 @@ import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
 import { makeFeedNoteRoutes, makeTimelapseRoutes } from './platform/feed-stored.js';
 import { makeFeedSponsorRoutes, sweepSponsorShows } from './platform/feed-sponsor.js';
 import { makeQuickRoutes, sweepQuick } from './platform/quick.js';
+import { createMoments } from './platform/moments-feed.js';
+import { MOMENT_GAMES } from './platform/moments-games.js';
 import { makeWrappedRoutes } from './platform/wrapped.js';
 import { runReleaseAlerts } from './platform/releases.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
@@ -135,6 +137,8 @@ export interface BuildAppOptions {
     readonly siteUrl?: string;
     /** Keys the hashes of school-request addresses. Without it those requests are refused. */
     readonly hashSecret?: string;
+    /** This is a private test site (platform/test-site.ts). Left out everywhere else. */
+    readonly testSite?: true;
     /** Text messages. Left out, texts are "not configured": nothing is sent and nothing is queued. */
     readonly texts?: Texts;
     /** Push to an installed app. Left out, push is "not available": nothing is asked, stored or sent. */
@@ -279,6 +283,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       mail: opts.platform.mail ?? new NullMailTransport(),
       siteUrl: opts.platform.siteUrl ?? `http://${DEV_PLATFORM_HOST}`,
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
+      ...(opts.platform.testSite ? { testSite: opts.platform.testSite } : {}),
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
       ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
       quadCharges: async (tenantId, userId) => (quadGame ? ((await quadGame.state(tenantId, userId))?.me?.charges ?? null) : null),
@@ -359,8 +364,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
     await app.register(makeMoneyRoutes(platform));
     await app.register(makeBrainRoutes(platform));
-    await app.register(makeFeedRoutes(platform, dailyGame));
-    await app.register(makeFeedMixRoutes(platform));
+    const moments = createMoments(platform, MOMENT_GAMES);
+    await app.register(makeFeedRoutes(platform, dailyGame, moments));
+    await app.register(makeFeedMixRoutes(platform, moments));
+    await app.register(moments.routes);
     await app.register(makeFeedNoteRoutes(platform));
     await app.register(makeTimelapseRoutes(platform));
     await app.register(makeFeedSponsorRoutes(platform));
@@ -380,6 +387,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepFeed(events);
       await sweepSponsorShows(events);
       await sweepQuick(events);
+      await moments.sweep();
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
       await sittings?.sweep();
