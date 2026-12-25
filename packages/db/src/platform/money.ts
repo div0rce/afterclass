@@ -66,9 +66,10 @@ export function money(db: Db): MoneyRepository {
     // What is already posted is left out before the lookup; the unique key still settles a race.
     return db.$executeRaw`
       INSERT INTO money_events (id, source, kind, ref, amount_cents, currency, at, tenant_id, user_id, sponsor_id, decision_action, decision_policy, posted_at)
-      SELECT gen_random_uuid()::text, e.source, e.kind, e.ref, e.amount_cents, e.currency, e.at, e.tenant_id, e.user_id, e.sponsor_id,
+      SELECT gen_random_uuid()::text, e.source, e.kind, e.ref, e.amount_cents, e.currency, e.at, e.tenant_id, payer.id, e.sponsor_id,
              CASE WHEN pe.id IS NOT NULL THEN pe.decision_action ELSE d.action END, CASE WHEN pe.id IS NOT NULL THEN pe.decision_policy ELSE d.policy END, ${now}
       FROM (${expected(now)}) e
+      LEFT JOIN "User" payer ON payer.id = e.user_id AND payer.status <> 'deleted'
       LEFT JOIN money_events pe ON e.kind = 'reversed' AND pe.source = e.source AND pe.kind = 'paid' AND pe.ref = e.ref
       LEFT JOIN LATERAL (
         SELECT dd.action, dd.policy FROM decisions dd

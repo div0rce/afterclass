@@ -1,18 +1,20 @@
 'use client';
 
-// apps/web — first run: the first minute of Afterclass. A new account picks a name and its class
-// (graduation year, and whether they are 18 or older: two taps), then may pick a look, see how the
-// place works and bring friends. Everything after the class can be skipped, and the player card
-// they are building stays in view the whole way.
+// apps/web — first run: the first minute of Afterclass. It opens on the tour (tour.tsx), a reel of
+// cards that shows every part of the place, for a visitor and a new account alike. Then a new account
+// picks a name and its class (graduation year, and whether they are 18 or older: two taps), and may
+// pick a look and bring friends. Everything after the class can be skipped, and the player card they
+// are building stays in view the whole way.
 import './start.css';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { platform } from '@quad/core';
+import { signOut } from '@/auth/auth-client';
 import { api, useApi } from './api';
-import { COVERS } from './covers';
 import { ShareLink } from './invite';
 import { Texts } from './texts';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer, type Player } from './player';
+import { Finale, Tour, toured } from './tour';
 import { Gate, Notice, Tickets, roomStyle } from './ui';
 
 /**
@@ -20,14 +22,13 @@ import { Gate, Notice, Tickets, roomStyle } from './ui';
  * server will not finish first run without them); every other step shows Skip. `look` and `phone`
  * are left out when there is nothing to offer (see <Flow>).
  */
-const STEPS = ['name', 'class', 'look', 'how', 'phone', 'friends'] as const;
+const STEPS = ['name', 'class', 'look', 'phone', 'friends'] as const;
 type Step = (typeof STEPS)[number];
 
 const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: string }>> = {
   name: { title: 'Pick your name', lede: 'This is how every player sees you, in every game.' },
   class: { title: 'Pick your class', lede: 'The year you graduate.' },
   look: { title: 'Pick a look', lede: 'A starter, on the house. Swap it whenever you like.' },
-  how: { title: 'How Afterclass works', lede: 'Three things, then you play.' },
   phone: { title: 'Verify your phone', lede: 'Needed to finish: one account per player. It earns tickets, and no texts are sent unless you switch them on.' },
   friends: { title: 'Bring friends?', lede: 'Up to you. Nothing is locked behind it.' },
 };
@@ -35,20 +36,21 @@ const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: strin
 const SHAPE = /^[a-zA-Z0-9_-]{3,24}$/;
 type Starter = platform.OnboardingResponse['starters'][number];
 
-// Where the player is in the flow survives a reload, and is gone with the tab. Storage can be
-// switched off entirely; then a reload simply resumes after the name.
+// Where the player is in the flow is kept in this browser until first run ends, so someone who
+// closes the app halfway comes back to the step they left. Storage can be switched off entirely;
+// then they resume just after the name.
 const KEY = 'ac.start.step';
 function recall(): string | null {
   try {
-    return window.sessionStorage.getItem(KEY);
+    return window.localStorage.getItem(KEY);
   } catch {
     return null;
   }
 }
 function remember(step: Step | null): void {
   try {
-    if (step) window.sessionStorage.setItem(KEY, step);
-    else window.sessionStorage.removeItem(KEY);
+    if (step) window.localStorage.setItem(KEY, step);
+    else window.localStorage.removeItem(KEY);
   } catch {
     /* nothing to keep it in */
   }
@@ -56,15 +58,24 @@ function remember(step: Step | null): void {
 
 /**
  * First run is over, finished or skipped: the API marks it (and pays for it) once however often
- * this runs, and says where to go. Returns what went wrong, or leaves the page.
+ * this runs, and says where to go and what it paid. Answers with that, or with what went wrong.
  */
-async function complete(next: string | null): Promise<string> {
+async function complete(next: string | null): Promise<platform.CompleteOnboardingResponse | string> {
   const res = await api<platform.CompleteOnboardingResponse>('POST', '/api/v1/account/onboarding/complete', next ? { next } : {});
   if (!res.ok || !res.data) return res.message;
   remember(null);
-  // The API checked this destination; it may be a game's own site.
-  window.location.assign(res.data.next);
-  return '';
+  return res.data;
+}
+
+/** Out without finishing: the account keeps its place, and the next sign-in opens first run again. */
+async function out(): Promise<void> {
+  await signOut();
+  window.location.assign('/start');
+}
+
+/** On to where first run was headed. The API checked this destination; it may be a game's own site. */
+function leave(done: platform.CompleteOnboardingResponse): void {
+  window.location.assign(done.next);
 }
 
 /** Is this name free? Asked a beat after the typing stops. Saving is still what decides. */
@@ -309,54 +320,6 @@ function LookStep({
   );
 }
 
-/** Shown, not told: three small scenes with one line each. They also read fine standing still. */
-function HowStep({ player, onDone }: { readonly player: Player; readonly onDone: () => void }): ReactElement {
-  const covers = Object.entries(COVERS).slice(0, 3);
-  return (
-    <form
-      className="st-step"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onDone();
-      }}
-    >
-      <ol className="st-how">
-        <li>
-          <div className="st-scene st-scene--weeks" aria-hidden="true">
-            {covers.map(([id, { Art }]) => (
-              <span key={id} className="st-cover">
-                <Art />
-              </span>
-            ))}
-          </div>
-          <p>A new game opens every week.</p>
-        </li>
-        <li>
-          <div className="st-scene st-scene--one" aria-hidden="true">
-            {covers.map(([id, { color }]) => (
-              <span key={id} className="st-seat" style={{ background: color }} />
-            ))}
-            <span className="st-you">
-              <Avatar card={player.card} size={28} />
-            </span>
-          </div>
-          <p>One account and one wallet for all of them.</p>
-        </li>
-        <li>
-          <div className="st-scene st-scene--tix" aria-hidden="true">
-            <Sprite name="pad" size={30} />
-            {[0, 1, 2].map((n) => (
-              <Sprite key={n} name="ticket" size={24} className="st-tick" />
-            ))}
-          </div>
-          <p>Playing earns tickets. Tickets buy looks.</p>
-        </li>
-      </ol>
-      <Actions label="Got it" busy={false} onSkip={onDone} />
-    </form>
-  );
-}
-
 /**
  * The same phone form as settings. It has forms of its own, so this step is not one. There is no
  * way past it but a verified number: the server refuses to end first run without one.
@@ -424,16 +387,17 @@ function FriendsStep({ player, busy, onDone }: { readonly player: Player; readon
         </span>
       </label>
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
-      <Actions label="Start playing" busy={busy} onSkip={onDone} />
+      <Actions label="Done" busy={busy} onSkip={onDone} />
     </form>
   );
 }
 
 function Flow({ player, offer, phone, next }: { readonly player: Player; readonly offer: platform.OnboardingResponse | null; readonly phone: boolean; readonly next: string | null }): ReactElement {
-  const named = !player.card.handle.startsWith('user_');
+  const named = !platform.isPlaceholderHandle(player.card.handle);
   const starters = offer?.starters ?? [];
-  // No free avatars in the catalog, or no way to text a code: the step is simply not there.
-  const steps = STEPS.filter((s) => (s !== 'look' || starters.length > 0) && (s !== 'phone' || phone));
+  // No free avatars in the catalog, or no way to text a code: the step is simply not there. An
+  // account that finished first run before a name was asked for has only the name left to pick.
+  const steps = player.onboarded ? STEPS.filter((s) => s === 'name') : STEPS.filter((s) => (s !== 'look' || starters.length > 0) && (s !== 'phone' || phone));
 
   // A brand-new account carries a placeholder name; nobody should have to delete it first.
   const [draft, setDraft] = useState(named ? player.card.handle : '');
@@ -441,6 +405,11 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
   const [at, setAt] = useState(recall);
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState('');
+  // The tour comes first, once per browser. Where the browser cannot say, an account that already
+  // has its name has been past it.
+  const [touring, setTouring] = useState(() => !(toured() ?? named));
+  // First run has just ended here: what the server answered, shown on the last screen before leaving.
+  const [done, setDone] = useState<platform.CompleteOnboardingResponse | null>(null);
 
   // Without a name there is only the first step, whatever a stale tab remembers. With one, carry on
   // where this tab left off, or just after the name.
@@ -454,6 +423,8 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
   const index = steps.indexOf(step);
 
   function onward(): void {
+    // An account that only had its name to pick is on its way out already (the effect below).
+    if (player.onboarded) return;
     const following = steps[index + 1];
     setProblem('');
     if (following) {
@@ -462,28 +433,33 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
       return;
     }
     setLeaving(true);
-    void complete(next).then((failed) => {
-      if (!failed) return; // on its way out; the button stays down
+    void complete(next).then((ended) => {
       setLeaving(false);
-      setProblem(failed);
+      if (typeof ended === 'string') setProblem(ended);
+      else setDone(ended);
     });
   }
 
-  // Someone who has been through first run already has no business here: send them on.
-  const onboarded = player.onboarded;
+  // Someone who has been through first run already has no business here: send them on. The last
+  // screen, once it is showing, leaves by its own key.
+  const onboarded = player.onboarded && named;
+  const ending = done !== null;
   useEffect(() => {
-    if (onboarded) void complete(next).then(setProblem);
-  }, [onboarded, next]);
+    if (onboarded && !ending) void complete(next).then((ended) => (typeof ended === 'string' ? setProblem(ended) : leave(ended)));
+  }, [onboarded, ending, next]);
 
   // A new step starts at its heading, for a keyboard and a screen reader alike.
   const heading = useRef<HTMLHeadingElement>(null);
-  const shown = useRef(step);
+  const place = touring ? 'tour' : step;
+  const shown = useRef(place);
   useEffect(() => {
-    if (shown.current !== step) heading.current?.focus();
-    shown.current = step;
-  }, [step]);
+    if (shown.current !== place) heading.current?.focus();
+    shown.current = place;
+  }, [place]);
 
+  if (done) return <Finale card={player.card} granted={done.granted} onGo={() => leave(done)} />;
   if (onboarded && !problem) return <p className="ac-loading" role="status">Taking you to the game…</p>;
+  if (touring && !onboarded) return <Tour visitor={false} last={named ? 'Continue' : 'Pick your name'} onDone={() => setTouring(false)} />;
 
   const handle = step === 'name' ? draft.trim().replace(/^@/, '') || 'you' : player.card.handle;
   const card: platform.PlayerCard = { ...player.card, handle, ...(step === 'look' && pick ? { avatar: pick.art } : {}) };
@@ -500,6 +476,10 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
           <span>
             Step {index + 1} of {steps.length}
           </span>
+          {/* The one way out of first run that is not its end. */}
+          <button type="button" className="st-out" onClick={() => void out()}>
+            Sign out
+          </button>
         </div>
         <h1 ref={heading} tabIndex={-1}>
           {COPY[step].title}
@@ -529,13 +509,18 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
         {step === 'name' ? <NameStep player={player} draft={draft} onDraft={setDraft} onDone={onward} /> : null}
         {step === 'class' ? <ClassStep player={player} years={offer?.years.length ? offer.years : platform.graduationYears(new Date())} onDone={onward} /> : null}
         {step === 'look' ? <LookStep player={player} starters={starters} pick={pick} onPick={setPick} onDone={onward} /> : null}
-        {step === 'how' ? <HowStep player={player} onDone={onward} /> : null}
         {step === 'phone' ? <PhoneStep onDone={onward} /> : null}
         {step === 'friends' ? <FriendsStep player={player} busy={leaving} onDone={onward} /> : null}
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
       </div>
     </div>
   );
+}
+
+/** A visitor gets the tour, ending on a seat to sign in to. Once seen, it opens on the seat. */
+function Welcome({ next }: { readonly next: string | null }): ReactElement {
+  const [seen] = useState(() => toured() === true);
+  return <Tour visitor next={next} seen={seen} />;
 }
 
 export function Start({ next }: { readonly next: string | null }): ReactElement {
@@ -546,9 +531,13 @@ export function Start({ next }: { readonly next: string | null }): ReactElement 
   return (
     <div className="st" style={roomStyle('account')}>
       <title>Start · Afterclass</title>
-      <Gate loading={player === undefined || (player !== null && (offer.data === undefined || texts.data === undefined))} signedOut={player === null}>
-        {player ? <Flow player={player} offer={offer.data ?? null} phone={texts.data?.available === true && !texts.data.phone.verified} next={next} /> : null}
-      </Gate>
+      {player === null ? (
+        <Welcome next={next} />
+      ) : (
+        <Gate loading={player === undefined || offer.data === undefined || texts.data === undefined}>
+          {player ? <Flow player={player} offer={offer.data ?? null} phone={texts.data?.available === true && !texts.data.phone.verified} next={next} /> : null}
+        </Gate>
+      )}
     </div>
   );
 }

@@ -26,8 +26,13 @@ class FakeStripe extends FakeInvoices implements StripeClient {
   };
   down = false;
 
-  async createCheckout(): Promise<{ url: string }> {
+  async createCheckout(): Promise<{ id: string; url: string }> {
     throw new Error('not used');
+  }
+  async expireCheckout(id: string): Promise<StripeCheckout | null> {
+    const s = this.sessions.get(id);
+    if (s?.status === 'open') this.sessions.set(id, { ...s, status: 'expired', url: null });
+    return this.sessions.get(id) ?? null;
   }
   async createPortal(): Promise<{ url: string }> {
     throw new Error('not used');

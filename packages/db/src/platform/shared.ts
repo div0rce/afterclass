@@ -79,6 +79,19 @@ export function placeholderHandle(): string {
   return `user_${randomBytes(5).toString('hex')}`;
 }
 
+/**
+ * A SQL condition true when the "User" row under `alias` still carries the name it was created
+ * with (`platform.PLACEHOLDER_HANDLE`, the same pattern). Nobody picked that name, so no list, board
+ * or card shows it (docs/API.md "A name first"). `alias` is written in code, never input.
+ */
+export const namelessRow = (alias: string): Prisma.Sql => Prisma.sql`${Prisma.raw(alias)}."handleKey" ~ '^user_[0-9a-f]{6,10}$'`;
+
+/**
+ * The same for a Prisma filter, which has no patterns: a name that starts like the placeholder on an
+ * account that has not finished first run. Use as `NOT: NAMELESS`.
+ */
+export const NAMELESS = { handleKey: { startsWith: 'user_' }, onboardedAt: null } as const satisfies Prisma.UserWhereInput;
+
 /** Start of the current UTC day: the boundary for daily reward caps. */
 export function utcDayStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));

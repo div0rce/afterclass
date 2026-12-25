@@ -66,3 +66,29 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
     .sort((a, b) => lastEnd(b) - lastEnd(a));
   return { featured, next, games: scheduled, coming, past };
 }
+
+/** One cover on the arcade's shelf. */
+export type ShelfEntry =
+  /** A game whose week is over. It stays open for another go while it is still playable. */
+  | { readonly kind: 'played'; readonly game: ScheduledGame }
+  /** A game that can be played now and is not the one on top (a second game in early access). */
+  | { readonly kind: 'open'; readonly game: ScheduledGame }
+  /** A week still to come. */
+  | { readonly kind: 'week'; readonly week: ComingWeek };
+
+/**
+ * The season as one shelf beside the game on top, in the order the weeks run: the games already
+ * played, any other game open now, then the weeks ahead. The game on top is never on it, and neither
+ * is the first week of a game the page already shows (on top, or open on the shelf as a link). A week
+ * that brings a game back is always listed: that is news about the week, not the game again.
+ */
+export function shelf({ featured, next, games, coming, past }: Lineup): readonly ShelfEntry[] {
+  const top = featured ?? next;
+  const open = games.filter((g) => g.playable && g.id !== top?.id && !past.some((p) => p.id === g.id));
+  const shown = new Set([...(top ? [top.id] : []), ...open.map((g) => g.id)]);
+  return [
+    ...[...past].sort((a, b) => a.week - b.week).map((game): ShelfEntry => ({ kind: 'played', game })),
+    ...open.map((game): ShelfEntry => ({ kind: 'open', game })),
+    ...coming.filter((w) => w.rerun || !w.game || !shown.has(w.game.id)).map((week): ShelfEntry => ({ kind: 'week', week })),
+  ];
+}

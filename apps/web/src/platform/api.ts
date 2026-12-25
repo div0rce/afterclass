@@ -56,6 +56,38 @@ export interface Loaded<T> {
   readonly reload: () => void;
 }
 
+/**
+ * The last answer each GET gave, kept while the page is open. Coming back to a room draws what was
+ * known at once and asks again behind it, so a tab never opens on a blank. It holds only what this
+ * browser was already shown; `forget` empties it when the player changes.
+ */
+const kept = new Map<string, unknown>();
+const KEEP = 60;
+
+/** Goes up when the player changes: an answer asked for before that belongs to the last player. */
+let sitting = 0;
+export const sittingNow = (): number => sitting;
+
+export function forget(): void {
+  sitting += 1;
+  kept.clear();
+}
+
+/**
+ * Paths that are always waited for. A staff queue is never drawn from memory, and opening the inbox
+ * marks it read, which must never happen on the strength of an old list.
+ */
+const NEVER_KEPT = ['/api/v1/staff', '/api/v1/notifications'];
+
+/** Keep an answer for the next visit to its path, unless the player has changed since it was asked for. */
+export function remember(path: string, data: unknown, askedIn: number = sitting): void {
+  if (askedIn !== sitting || NEVER_KEPT.some((p) => path.startsWith(p))) return;
+  kept.delete(path);
+  kept.set(path, data);
+  // The oldest goes first: a long sitting never grows without end.
+  if (kept.size > KEEP) for (const first of kept.keys()) { kept.delete(first); break; }
+}
+
 /** Load a GET endpoint and keep it; `path === null` waits (e.g. until the player is known). */
 export function useApi<T>(path: string | null): Loaded<T> {
   const [state, setState] = useState<{ path: string; data: T | null; error: string; status: number } | null>(null);
@@ -64,7 +96,11 @@ export function useApi<T>(path: string | null): Loaded<T> {
   useEffect(() => {
     if (path === null) return undefined;
     let active = true;
+    const askedIn = sittingNow();
     void api<T>('GET', path).then((res) => {
+      if (res.ok) remember(path, res.data, askedIn);
+      // A refusal is never papered over with an old answer: what was kept for this path goes.
+      else if (res.status !== 0) kept.delete(path);
       // The page may have moved on to another path; a stale answer is dropped.
       if (active) setState({ path, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status });
     });
@@ -75,5 +111,8 @@ export function useApi<T>(path: string | null): Loaded<T> {
 
   const reload = useCallback(() => setTurn((t) => t + 1), []);
   const fresh = state && state.path === path ? state : null;
-  return { data: fresh ? fresh.data : undefined, error: fresh?.error ?? '', status: fresh?.status ?? 0, reload };
+  if (fresh) return { data: fresh.data, error: fresh.error, status: fresh.status, reload };
+  // Not answered yet this visit: what the last visit knew, when there is any.
+  const known = path !== null && kept.has(path) ? (kept.get(path) as T) : undefined;
+  return { data: known, error: '', status: known === undefined ? 0 : 200, reload };
 }
