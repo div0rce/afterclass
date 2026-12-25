@@ -178,7 +178,7 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
 
         {/* Signed in: one "what next" card the server chose (ADR-0021), or nothing at all. */}
         {/* The game slot's line stands under the hero, so the card never repeats it. */}
-        <NextCard quadUrl={quad?.url ?? null} slotShown={Boolean(hero)} />
+        <NextCard quadUrl={quad?.url ?? null} quadOnTop={hero?.id === 'quad'} slotShown={Boolean(hero)} />
 
         {hero ? (
           <div className="ar-lead">

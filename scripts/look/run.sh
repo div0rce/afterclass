@@ -92,7 +92,7 @@ shoot() {
   local name="$1" dir="$2" port="$3"
   rm -rf "$WORK/$name/screens"
   DATABASE_URL="$PG/look_$name" E2E_URL="http://afterclass.localhost:$((port + 2))" E2E_API_LOG="$WORK/$name/api.log" \
-    LOOK_OUT="$WORK/$name/screens" LOOK_APP="$dir/apps/web/src/app" LOOK_MAIL="$dir/apps/api/dist" LOOK_GAMES="$WORK/$name/games.json" node "$ROOT/scripts/look/capture.mjs" | sed "s/^/$name /"
+    AFTERCLASS_GAMES_FILE="$WORK/$name/games.json" LOOK_OUT="$WORK/$name/screens" LOOK_APP="$dir/apps/web/src/app" LOOK_MAIL="$dir/apps/api/dist" LOOK_GAMES="$WORK/$name/games.json" node "$ROOT/scripts/look/capture.mjs" | sed "s/^/$name /"
 }
 
 start base "$WORK/base" 3111 11

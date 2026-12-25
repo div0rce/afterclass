@@ -66,7 +66,15 @@
   }
 
   .ar-page:has(.ac-whatnext) .ac-hero {
-    min-height: clamp(330px, 100svh - 464px, var(--scene-fits));
+    min-height: clamp(330px, 100svh - 488px, var(--scene-fits));
+  }
+}
+
+/* The card comes after the page does and opens its own room (next-card.css): the stage gives its share
+   over the same moment. */
+@media (max-width: 620px) and (prefers-reduced-motion: no-preference) {
+  .ar-page .ac-hero {
+    transition: min-height 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 
@@ -113,13 +121,7 @@
      covers beside them never move when the card arrives. */
   .ar-page > .ac-whatnext {
     grid-area: next;
-    flex-wrap: nowrap;
     margin: calc(var(--w) * 0.018) 0 0;
-    padding: 12px 16px;
-  }
-
-  .ar-page > .ac-whatnext .ac-whatnext-text {
-    font-size: 1rem;
   }
 
   .ar-lead {
@@ -147,29 +149,6 @@
       'lead shelf';
   }
 
-  .ar-page > .ac-whatnext--pulse {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 3.2fr);
-    align-items: center;
-    column-gap: 20px;
-  }
-
-  .ar-page > .ac-whatnext--pulse .ac-whatnext-text {
-    align-self: end;
-  }
-
-  .ar-page > .ac-whatnext--pulse .ac-pulse {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    margin: 0;
-  }
-
-  .ar-page > .ac-whatnext--pulse .ac-pulse-note {
-    grid-column: 1;
-    align-self: start;
-    margin: 0;
-  }
-
   /* Under that row the stage keeps a height of its own instead of running down to the shelf's last
      line, which is below the first screen now: its key stays on it. */
   .ar-page > .ac-whatnext--pulse + .ar-lead {
@@ -183,6 +162,20 @@
 
   .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero-art {
     flex-basis: calc(var(--w) * 0.12);
+  }
+
+  /* Quad's mural has no scene to keep whole, so it does run down to that line, and the card stands
+     near its top, where the key is still on the first screen. */
+  .ar-page > .ac-whatnext--pulse + .ar-lead:has(> .ac-hero[data-art='mural']) {
+    align-self: stretch;
+  }
+
+  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero[data-art='mural'] {
+    flex: 1;
+  }
+
+  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero[data-art='mural'] .ac-hero-card {
+    margin-top: calc(var(--w) * 0.024);
   }
 
   /* The stage takes the height the two rows of covers give it. */
