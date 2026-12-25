@@ -39,9 +39,9 @@ describe('the art inside every email', () => {
     expect(inlineArt('<p>plain</p>')).toEqual([]);
   });
 
-  it('headings fall back to a wide heavy face, never a condensed one', () => {
+  it("headings are set in the device's own face, never a condensed one", () => {
     const stack = /<h1[^>]*font-family:([^;]*);/.exec(html)?.[1] ?? '';
-    expect(stack.split(',').slice(0, 3)).toEqual(["'Dela Gothic One'", "'Arial Black'", "'Avenir Next'"]);
+    expect(stack.split(',').slice(0, 4)).toEqual(['-apple-system', 'BlinkMacSystemFont', "'Segoe UI'", 'Roboto']);
     expect(html).not.toMatch(/Impact/);
   });
 });
