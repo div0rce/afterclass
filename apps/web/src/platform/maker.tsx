@@ -232,7 +232,8 @@ function Move({ nudge, look, onPick }: { readonly nudge: Nudge; readonly look: s
 }
 
 /**
- * The maker itself. `lead` is the way out without saving and `title` what stands between it and Save.
+ * The maker itself. `lead` is the way out without saving: bottom left on a phone, where the way back is on
+ * every page, and top left on a wide screen. `title` stands beside Save.
  * `onDone` runs once the character is saved, or at once when there was nothing to save.
  */
 export function Maker({ player, title, lead, heading, onDone }: { readonly player: Player; readonly title: ReactNode; readonly lead: ReactNode; readonly heading?: Ref<HTMLHeadingElement>; readonly onDone: () => void }): ReactElement {
@@ -282,8 +283,8 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
 
   return (
     <div className="ch-maker" style={{ '--tile': tileOf(look) } as CSSProperties} {...(near ? { 'data-near': '' } : {})}>
+      <div className="ch-lead">{lead}</div>
       <header className="ch-top">
-        {lead}
         <div className="ch-title">
           {typeof title === 'string' ? (
             <h1 ref={heading} tabIndex={-1}>

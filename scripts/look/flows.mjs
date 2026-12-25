@@ -66,7 +66,7 @@ export const FLOWS = [
       await step(page, /Make it you|Pick a look/); // "Pick a look" in a commit from before there were characters
       await settle(page);
       await shoot('Make it you');
-      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      await page.locator('.st-step, .ch-lead, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
 
       // This stack sends no texts, so there is no phone step (the platform suite walks it).
       await step(page, 'Bring friends?');

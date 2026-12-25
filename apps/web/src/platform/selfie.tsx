@@ -211,11 +211,11 @@ export function Selfie({ look, onPick, onClose }: { readonly look: string; reado
 
   return (
     <dialog ref={dialog} className="ch-selfie" aria-labelledby={title} onClose={onClose}>
-      <header className="ch-top">
+      <div className="ch-lead">
         <button type="button" className="ch-round" aria-label="Close" onClick={() => dialog.current?.close()}>
           <Sprite name="cross" size={20} />
         </button>
-      </header>
+      </div>
       <div className="ch-photo">
         <h2 id={title} ref={heading} tabIndex={-1}>
           {screen}

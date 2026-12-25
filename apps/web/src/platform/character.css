@@ -25,6 +25,15 @@ html:has(.ch-maker) {
 
 /* ---- What floats over the stage ----------------------------------------------------------------------- */
 
+/* The way out: a phone has every way back at the bottom left. Here the sheet fills the bottom, so it stands
+   on the stage at the sheet's left corner. */
+.ch-lead {
+  position: absolute;
+  bottom: calc(59% + 16px);
+  left: 12px;
+  z-index: 4;
+}
+
 .ch-top {
   position: absolute;
   inset: 0 0 auto;
@@ -32,7 +41,7 @@ html:has(.ch-maker) {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: max(12px, env(safe-area-inset-top)) 12px 0;
+  padding: max(12px, env(safe-area-inset-top)) 12px 0 16px;
 }
 
 .ch-title {
@@ -45,7 +54,6 @@ html:has(.ch-maker) {
   font-size: 1.25rem;
   font-weight: 400;
   line-height: 1.1;
-  text-align: center;
   text-wrap: balance;
   transition: opacity 160ms ease-out;
 }
@@ -65,11 +73,11 @@ html:has(.ch-maker) {
   display: grid;
   flex: none;
   place-items: center;
-  min-width: 48px;
-  height: 48px;
+  min-width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 24px;
+  border-radius: 22px;
   background: var(--ink);
   color: var(--paper);
   font: inherit;
@@ -106,7 +114,7 @@ html:has(.ch-maker) {
 /* The way past it in first run: quiet, and still a full finger tall. */
 .ch-skip {
   min-width: 64px;
-  height: 48px;
+  height: 44px;
   padding: 0 8px;
   border: 0;
   background: none;
@@ -127,7 +135,8 @@ html:has(.ch-maker) {
   inset: auto 12px calc(59% + 16px);
   z-index: 3;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
+  gap: 8px;
   pointer-events: none;
 }
 
@@ -139,10 +148,10 @@ html:has(.ch-maker) {
 .ch-move {
   position: absolute;
   right: 12px;
-  bottom: calc(59% + 16px + 60px);
+  bottom: calc(59% + 16px + 56px);
   z-index: 3;
   display: grid;
-  border-radius: 24px;
+  border-radius: 22px;
   background: var(--ink);
   color: var(--paper);
   box-shadow: 0 4px 0 var(--shade);
@@ -151,11 +160,11 @@ html:has(.ch-maker) {
 .ch-move > button {
   display: grid;
   place-items: center;
-  width: 48px;
+  width: 44px;
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 24px;
+  border-radius: 22px;
   background: none;
   color: inherit;
   cursor: pointer;
@@ -551,13 +560,19 @@ html:has(.ch-maker) {
   overflow: hidden auto;
 }
 
+/* No sheet here: the way out is in the corner of the screen. */
+.ch-selfie .ch-lead {
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
 .ch-photo {
   display: grid;
   align-content: center;
   justify-items: center;
   gap: 20px;
   min-height: 100%;
-  padding: calc(max(12px, env(safe-area-inset-top)) + 60px) 20px max(24px, env(safe-area-inset-bottom));
+  padding: max(24px, env(safe-area-inset-top)) 20px calc(72px + env(safe-area-inset-bottom));
   text-align: center;
 }
 
@@ -693,7 +708,7 @@ html:has(.ch-maker) {
 
   .ch-offered {
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    width: min(100%, 560px);
+    width: min(100% - 80px, 560px);
   }
 }
 
@@ -704,13 +719,24 @@ html:has(.ch-maker) {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, min(56vw, 760px));
   }
 
+  .ch-lead {
+    top: 24px;
+    bottom: auto;
+    left: 24px;
+  }
+
   .ch-top {
     right: min(56vw, 760px);
-    padding: 24px 24px 0;
+    padding: 24px 24px 0 100px;
+  }
+
+  .ch-title h1 {
+    text-align: center;
   }
 
   .ch-tools {
     inset: auto min(56vw, 760px) 24px 0;
+    justify-content: space-between;
     padding: 0 24px;
   }
 
@@ -730,7 +756,7 @@ html:has(.ch-maker) {
 
   .ch-move {
     right: calc(min(56vw, 760px) + 24px);
-    bottom: 84px;
+    bottom: 80px;
   }
 
   .ch-tabs {
@@ -765,8 +791,8 @@ html:has(.ch-maker) {
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   }
 
-  .ch-selfie .ch-top {
-    right: 0;
+  .ch-selfie .ch-lead {
+    bottom: auto;
   }
 
   .ch-offered {
@@ -777,20 +803,34 @@ html:has(.ch-maker) {
 
 /* A phone on its side has the same two halves, and no height to spare. */
 @media (min-width: 560px) and (max-height: 480px) {
+  .ch-lead,
+  .ch-selfie .ch-lead {
+    top: auto;
+    bottom: 16px;
+    left: calc(12px + env(safe-area-inset-left));
+  }
+
   .ch-top {
-    padding-top: 12px;
+    padding: 12px 24px 0 calc(24px + env(safe-area-inset-left));
+  }
+
+  .ch-title h1 {
+    text-align: left;
   }
 
   .ch-tools {
     bottom: 16px;
+    justify-content: flex-end;
   }
 
   .ch-move {
-    bottom: 76px;
+    bottom: 72px;
   }
 
+  /* A little to the left, clear of the keys. */
   .ch-stand {
     bottom: 16px;
+    left: 45%;
     height: calc(100cqh - 112px);
   }
 

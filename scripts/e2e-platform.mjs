@@ -673,6 +673,8 @@ try {
   await page.getByRole('button', { name: 'Undo' }).click();
   check('and Undo takes it back', (await until(drawn, (d) => d === beforePhoto)) === beforePhoto);
   page.off('request', watch);
+  await page.locator('.ch-lead a').click();
+  check('the cross leaves the maker', await page.waitForURL((url) => url.pathname !== '/character', { timeout: 8000 }).then(() => true, () => false), page.url());
 
   // ---- Friends: a request, an accept, an invite to a game --------------------------------------------------
   await go(page, `${WEB}/friends`);
