@@ -111,6 +111,17 @@ export function setupFor(session: SessionInfo, here: string): string | null {
   return openBeforeSetup(here.split('?')[0] ?? '') ? null : setupAddress(here);
 }
 
+/**
+ * Take an account that left first run unfinished back to it, from the page that is open. Whatever a
+ * game's page asks to learn who is here (the session, or the account its corner draws) goes through
+ * this, so no page of a game stays open to an account that quit halfway (docs/FRONTEND.md §9b).
+ */
+export function resumeSetup(session: SessionInfo): void {
+  if (typeof window === 'undefined') return;
+  const setup = setupFor(session, `${window.location.pathname}${window.location.search}`);
+  if (setup) window.location.replace(setup);
+}
+
 export async function fetchSession(): Promise<SessionInfo> {
   try {
     const res = await fetch(apiPath('/api/v1/session'), { credentials: 'include', cache: 'no-store' });
@@ -123,10 +134,7 @@ export async function fetchSession(): Promise<SessionInfo> {
       ...(body.role ? { role: body.role } : {}),
       ...(typeof body.onboarded === 'boolean' ? { onboarded: body.onboarded } : {}),
     };
-    // Every page of a game asks who is here through this one call, so this is where an account
-    // that quit first run halfway is sent back to it (docs/FRONTEND.md §9b).
-    const setup = typeof window === 'undefined' ? null : setupFor(session, `${window.location.pathname}${window.location.search}`);
-    if (setup) window.location.replace(setup);
+    resumeSetup(session);
     return session;
   } catch {
     return { authenticated: false };

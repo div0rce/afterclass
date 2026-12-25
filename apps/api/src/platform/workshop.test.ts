@@ -4,22 +4,23 @@ import { DRAWABLE, MAX_ART_BYTES, parseSubmission } from './workshop.js';
 
 const limits = { shareBps: 7000, minPrice: 50, maxPrice: 2000, maxPending: 3 };
 const drawing = { type: 'pixels', palette: ['#ffd635', '#0b0e1a'], rows: ['01', '10'] };
-const good = { kind: 'avatar', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: drawing };
+const good = { kind: 'banner', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: drawing };
 const parse = (over: Record<string, unknown> = {}) => parseSubmission({ ...good, ...over }, limits);
 const refused = (over: Record<string, unknown>): boolean => 'error' in parse(over);
 
 describe('a submission', () => {
   it('is kept as the validated drawing and cleaned text, nothing more', () => {
     const parsed = parse({ name: '  Sun   Hat ', art: { ...drawing, palette: ['#FFD635', '#0B0E1A'] } });
-    expect(parsed).toEqual({ ok: { kind: 'avatar', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: { type: 'pixels', palette: ['#ffd635', '#0b0e1a'], rows: ['01', '10'] } } });
+    expect(parsed).toEqual({ ok: { kind: 'banner', name: 'Sun Hat', description: 'A hat for sunny days.', price: 120, art: { type: 'pixels', palette: ['#ffd635', '#0b0e1a'], rows: ['01', '10'] } } });
     expect(parse({ description: undefined })).toMatchObject({ ok: { description: null } });
     expect(parse({ description: '   ' })).toMatchObject({ ok: { description: null } });
   });
 
   it('can only be a kind that has a pixel grid', () => {
-    expect([...DRAWABLE].sort()).toEqual(['avatar', 'banner', 'collectible', 'emblem']);
+    expect([...DRAWABLE].sort()).toEqual(['banner', 'collectible', 'emblem']);
     for (const kind of DRAWABLE) expect(refused({ kind }), kind).toBe(false);
-    for (const kind of ['frame', 'title', 'reticle', 'weapon', '', 7, null, ['avatar']]) expect(refused({ kind }), String(kind)).toBe(true);
+    // An avatar item is put away (art.SHELVED_KINDS): a player's face is their character now.
+    for (const kind of ['avatar', 'frame', 'title', 'reticle', 'weapon', '', 7, null, ['banner']]) expect(refused({ kind }), String(kind)).toBe(true);
   });
 
   it('fills every kind to its largest grid and no further', () => {

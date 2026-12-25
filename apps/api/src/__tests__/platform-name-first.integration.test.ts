@@ -2,7 +2,8 @@
 // nobody, and cannot end first run. The check is the server's, on every write (platform/name-first.ts).
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { platform, type dto } from '@quad/core';
-import { GAME_HOST, call, makeWorld, place, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { unsubscribeToken } from '../platform/rivals.js';
+import { GAME_HOST, HASH_SECRET, call, makeWorld, place, prisma, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -61,6 +62,52 @@ describe('an account that has not picked its name', () => {
     expect(await found(ana, 'user_')).toEqual([]);
     expect((await call(world, ana, 'GET', `/api/v1/players/${quit.handle}`)).status).toBe(404);
     expect((await call(world, ana, 'POST', '/api/v1/friends/requests', { handle: quit.handle })).status).toBe(404);
+  });
+
+  it('is hidden by its name alone: still hidden once first run is finished, and a picked name that starts the same is not', async () => {
+    // An account that finished first run before a name was asked for.
+    await prisma.user.update({ where: { id: quit.userId }, data: { onboardedAt: new Date() } });
+    expect(await found(ana, 'user_')).toEqual([]);
+    expect((await call(world, ana, 'GET', `/api/v1/players/${quit.handle}`)).status).toBe(404);
+    expect(refused(await call(world, quit, 'POST', '/api/v1/friends/requests', { handle: ana.handle }))).toBe(true);
+    // A name somebody picked, on an account that has not finished first run: found like any other.
+    const bea = await signIn(world, 'bea');
+    expect((await call(world, bea, 'PATCH', '/api/v1/account', { handle: 'user_friendly' })).status).toBe(200);
+    expect(await found(ana, 'user_')).toEqual(['user_friendly']);
+    // What was typed is matched as written: "_" is not "any letter".
+    expect(await found(ana, 'user-')).toEqual([]);
+    expect(await found(ana, 'us_r')).toEqual([]);
+  });
+
+  it('can always say no: its settings, a mailed unsubscribe link and a link with a token are never held for a name', async () => {
+    const open: Array<[string, string, unknown?]> = [
+      ['PUT', '/api/v1/notifications/preferences', {}],
+      ['DELETE', '/api/v1/account/phone'],
+      ['POST', '/api/v1/account/phone', {}],
+      ['DELETE', '/api/v1/push'],
+      ['POST', '/api/v1/push/leave', {}],
+      ['PUT', '/api/v1/feed/me', {}],
+      ['POST', '/api/v1/feed/reset', {}],
+      ['POST', '/api/v1/views/left', {}],
+      ['POST', '/api/v1/email/unsubscribe', { token: 'not-a-token' }],
+      ['POST', '/api/v1/schools/interest/unsubscribe', { token: 'not-a-token' }],
+      ['POST', '/api/v1/schools/interest/confirm', { token: 'not-a-token' }],
+    ];
+    for (const [method, path, sent] of open) {
+      const res = await call(world, quit, method, path, sent);
+      expect(refused(res), `${method} ${path} answered ${res.status} ${res.raw}`).toBe(false);
+      expect(res.status, `${method} ${path}`).not.toBe(404);
+    }
+    // A shop's own link is judged by its token: this one is wrong, and that is all it is told.
+    const plan = await call(world, quit, 'POST', '/api/v1/partners/plan/not-a-token/cancel', {});
+    expect([plan.status, plan.raw]).toEqual([404, expect.stringContaining('This link is not a plan')]);
+    // And one all the way through: the link in a mail stops that mail, signed in under no name.
+    const stopped = await call(world, quit, 'POST', '/api/v1/email/unsubscribe', { token: unsubscribeToken(HASH_SECRET, quit.userId, 'weekly') });
+    expect(stopped.status, stopped.raw).toBe(200);
+    const account = await call<Extract<platform.AccountResponse, { authenticated: true }>>(world, quit, 'GET', '/api/v1/account');
+    expect(account.body.mail.weeklyEmail).toBe(false);
+    // Saying no opens nothing else: it still plays nothing.
+    expect(await place(world, quit, 5, 5)).toBe(409);
   });
 
   it('plays and is found from the moment it picks a name, and finishes first run', async () => {

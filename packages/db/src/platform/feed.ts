@@ -213,14 +213,17 @@ export function feed(db: Db) {
     await db.feedPref.upsert({ where: { userId }, create: { userId, hidden }, update: { hidden } });
   }
 
-  /** Which of these players the feed does not name: they asked not to be, or said they are under 18. */
+  /**
+   * Which of these players the feed does not name: they asked not to be, said they are under 18, or
+   * are still under the name their account was created with, which nobody picked (API.md "A name first").
+   */
   async function hiddenAmong(userIds: readonly string[]): Promise<Set<string>> {
     if (userIds.length === 0) return new Set();
-    const [rows, minors] = await Promise.all([
-      db.feedPref.findMany({ where: { userId: { in: [...userIds] }, hidden: true }, select: { userId: true } }),
-      db.user.findMany({ where: { id: { in: [...userIds] }, minorSaidAt: { not: null } }, select: { id: true } }),
-    ]);
-    return new Set([...rows.map((r) => r.userId), ...minors.map((m) => m.id)]);
+    const rows = await db.$queryRaw<Array<{ id: string }>>`
+      SELECT u.id FROM "User" u
+      WHERE u.id = ANY(${[...userIds]}::text[])
+        AND (u."minorSaidAt" IS NOT NULL OR ${namelessRow('u')} OR EXISTS (SELECT 1 FROM feed_prefs p WHERE p.user_id = u.id AND p.hidden))`;
+    return new Set(rows.map((r) => r.id));
   }
 
   /** Which of these players are not on this campus to be named (FEED.md §4): a load-test account, one that is not active, one with no handle, or one with no active place here. */

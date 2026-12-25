@@ -106,9 +106,10 @@ Choose the **least severe** action that addresses the violation. Reserve bans fo
 
 ## 6. Availability
 
-This policy is available to everyone in-app at **`/policy`** (linked from the Terms and the moderator
-console) and in
-the repository at `docs/CONTENT_POLICY.md`. Material changes are versioned with the codebase and
+This policy is available to everyone in-app at **`/policy`**, beside the Terms on Afterclass's own address
+(linked from the Terms and the moderator console; a game's address sends `/policy` there), and in the
+repository at `docs/CONTENT_POLICY.md`. The page says the same things in a player's words: every
+prohibition in §2 is on it under the same name (`legal.test.ts`). Material changes are versioned with the codebase and
 communicated to tenant moderation teams before they take effect.
 
 ---

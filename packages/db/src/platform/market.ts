@@ -10,7 +10,7 @@
 // circulation. Every listing change takes the item row lock first, the same lock a shop purchase and
 // a staff take-down take, so a sale, a cancel, a freeze and a take-down never interleave.
 // ponytail: one lock per item serializes all trades of that item; per-listing locks if one item gets hot.
-import { platform as core } from '@quad/core';
+import { art, platform as core } from '@quad/core';
 import type { Db, Tx } from './shared.js';
 import { utcDayStart } from './shared.js';
 import { applyLedger, lockWallets } from './economy.js';
@@ -20,6 +20,8 @@ import { audit } from './staff.js';
 const DAY_MS = 86_400_000;
 /** Item statuses that can change hands: in the shop, or off the shelf with owners keeping it. */
 const TRADABLE = ['active', 'retired'];
+/** Kinds that are put away do not trade: none is shown, listed or bought. A listing already up can be taken down. */
+const NOT_SHELVED = { notIn: [...art.SHELVED_KINDS] };
 /** Listing statuses that hold the seller's copy. */
 const HELD = ['open', 'frozen'];
 /** How a copy can have been acquired and still be sold: bought, drawn, or bought here. Rewards, prizes and gifts stay account-bound. */
@@ -139,12 +141,12 @@ export function market(db: Db) {
       const listedToday = await tx.marketListing.count({ where: { sellerId: input.userId, createdAt: { gte: utcDayStart(input.now) } } });
       if (listedToday >= input.limits.listsPerDay) return { kind: 'cap' };
       if ((await lockItem(tx, input.itemId)).length === 0) return { kind: 'not_owned' };
-      const item = await tx.item.findUniqueOrThrow({ where: { id: input.itemId }, select: { source: true, status: true, tenantId: true } });
+      const item = await tx.item.findUniqueOrThrow({ where: { id: input.itemId }, select: { kind: true, source: true, status: true, tenantId: true } });
       const owned = await tx.inventoryItem.findUnique({ where: { userId_itemId: { userId: input.userId, itemId: input.itemId } }, select: { source: true } });
       if (!owned) return { kind: 'not_owned' };
       // Workshop items of this university only: first-party items stay account-bound, and so does a
       // Workshop copy won as a prize or reward, or given.
-      if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status) || !SELLABLE_COPIES.includes(owned.source)) {
+      if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status) || !SELLABLE_COPIES.includes(owned.source) || art.isShelved(item.kind)) {
         return { kind: 'not_tradable' };
       }
       if (await isListed(tx, input.userId, input.itemId)) return { kind: 'listed' };
@@ -197,8 +199,8 @@ export function market(db: Db) {
       if (boughtToday >= input.limits.buysPerDay) return { kind: 'cap' };
 
       if ((await lockItem(tx, input.itemId)).length === 0) return { kind: 'not_found' };
-      const item = await tx.item.findUniqueOrThrow({ where: { id: input.itemId }, select: { name: true, source: true, status: true, tenantId: true } });
-      if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status)) return { kind: 'not_found' };
+      const item = await tx.item.findUniqueOrThrow({ where: { id: input.itemId }, select: { kind: true, name: true, source: true, status: true, tenantId: true } });
+      if (item.source !== 'community' || item.tenantId !== input.tenantId || !TRADABLE.includes(item.status) || art.isShelved(item.kind)) return { kind: 'not_found' };
       const asks = await tx.marketListing.findMany({
         // The same asks `view` shows: a load-test account's listing is never bought either.
         where: { itemId: input.itemId, tenantId: input.tenantId, status: 'open', price: { lte: input.maxPrice }, seller: { isSynthetic: false } },
@@ -241,7 +243,7 @@ export function market(db: Db) {
    * ones), and today's counts against the caps.
    */
   async function view(tenantId: string, userId: string, limits: MarketLimits, now: Date) {
-    const shown = { tenantId, status: 'open', item: { status: { in: TRADABLE } }, seller: { isSynthetic: false } } as const;
+    const shown = { tenantId, status: 'open', item: { status: { in: TRADABLE }, kind: NOT_SHELVED }, seller: { isSynthetic: false } } as const;
     const [open, counts, owned, held, closed, listed, bought, user] = await Promise.all([
       db.marketListing.findMany({
         where: shown,
@@ -252,7 +254,7 @@ export function market(db: Db) {
       // The page says how many listings each item has: counted in full, not from the capped rows above.
       db.marketListing.groupBy({ by: ['itemId'], where: shown, _count: { _all: true } }),
       db.inventoryItem.findMany({
-        where: { userId, source: { in: SELLABLE_COPIES }, item: { source: 'community', tenantId, status: { in: TRADABLE } } },
+        where: { userId, source: { in: SELLABLE_COPIES }, item: { source: 'community', tenantId, status: { in: TRADABLE }, kind: NOT_SHELVED } },
         orderBy: { acquiredAt: 'desc' },
         select: { item: ITEM },
       }),
