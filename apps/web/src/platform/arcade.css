@@ -62,6 +62,17 @@
   }
 }
 
+/* Leave the play button above the tabs on short phones, even with a suggestion above it. */
+@media (max-width: 620px) and (max-height: 700px) {
+  .ar-page:has(.ac-whatnext) .ac-hero {
+    min-height: 300px;
+  }
+
+  .ar-page:has(.ac-whatnext) .ac-hero-art {
+    flex-basis: 72px;
+  }
+}
+
 /* A laptop: the week's game on the left, the season beside it, today's game above the season, and
    all of it in one view (platform.css bounds --w by the window's height). */
 @media (min-width: 1100px) {
