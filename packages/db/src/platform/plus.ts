@@ -5,6 +5,7 @@
 import { platform as rules } from '@quad/core';
 import type { Db, Tx } from './shared.js';
 import { realPlayer } from './shared.js';
+import { ageOf } from './accounts.js';
 import { applyLedger, grantItem } from './economy.js';
 import { notify } from './progress.js';
 
@@ -176,6 +177,15 @@ export function plus(db: Db) {
     await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { adultAttestedAt: now } });
   }
 
+  /**
+   * Known to be 18 or older: the one question to ask before a player is profiled or enrolled in an offers
+   * test. "Under 18" said in Settings wins over a box ticked at checkout (`ageOf`), which does not undo it.
+   */
+  async function knownAdult(userId: string): Promise<boolean> {
+    const u = await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true, minorSaidAt: true } });
+    return u !== null && ageOf(u) === 'adult';
+  }
+
   async function attestedAt(userId: string): Promise<Date | null> {
     return (await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true } }))?.adultAttestedAt ?? null;
   }
@@ -272,5 +282,5 @@ export function plus(db: Db) {
         AND (${tenantId}::text IS NULL OR EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = s.user_id AND m."tenantId" = ${tenantId}))`;
   }
 
-  return { latest, rememberCheckout, billing, billable, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
+  return { latest, rememberCheckout, billing, billable, isPlus, remindersDue, claimReminder, attestAdult, knownAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
 }

@@ -51,21 +51,26 @@ async function player(over: { arm?: platform.BrainArm; adult?: Date | null } = {
 const options = (...eligible: string[]) => platform.NEXT_ACTIONS.map((action) => ({ action, eligible: action === 'none' || eligible.includes(action), score: 0, why: 'test' }));
 const OFFERS = options('plus_offer', 'store_offer');
 
-async function shown(p: Player, action: string, when: Date, over: { acted?: boolean; candidates?: unknown[]; policy?: string; thought?: unknown } = {}) {
+/** What a stored thought holds. Only a player known to be 18 or older then has one: `thought: null` is a card shown before that. */
+const thinking = (action: string, arm: platform.BrainArm = 'brain', live = false) => ({ policy: 'brain-1', action, situation: 'quiet', explored: false, choices: 3, moves: [], arm, live });
+
+async function shown(p: Player, action: string, when: Date, over: { acted?: boolean; candidates?: unknown[]; policy?: string; thought?: object | null; tenantId?: string } = {}) {
+  const thought = over.thought === undefined ? thinking(action) : over.thought;
   return prisma.decision.create({
     data: {
-      tenantId: TENANT_ID, userId: p.userId, surface: 'home', policy: over.policy ?? 'baseline-1', policyVersions: [await policyId('next-baseline')], action,
-      candidates: (over.candidates ?? OFFERS) as object[], createdAt: when, outcome: over.acted ? 'acted' : 'none', outcomeAt: when, ...(over.thought ? { thought: over.thought } : {}),
+      tenantId: over.tenantId ?? TENANT_ID, userId: p.userId, surface: 'home', policy: over.policy ?? 'baseline-1', policyVersions: [await policyId('next-baseline')], action,
+      candidates: (over.candidates ?? OFFERS) as object[], createdAt: when, outcome: over.acted ? 'acted' : 'none', outcomeAt: when, ...(thought ? { thought } : {}),
     },
   });
 }
-async function payment(p: Player, when: Date, over: { action?: string | null; cents?: number; kind?: string; ref?: string; currency?: string } = {}) {
+async function payment(p: Player, when: Date, over: { action?: string | null; cents?: number; kind?: string; ref?: string; currency?: string; tenantId?: string } = {}) {
   const ref = over.ref ?? `ref_${++paid}`;
   await prisma.moneyEvent.create({
-    data: { id: `me_${++paid}`, source: 'plus', kind: over.kind ?? 'paid', ref, amountCents: over.cents ?? 499, currency: over.currency ?? 'usd', at: when, tenantId: TENANT_ID, userId: p.userId, decisionAction: over.action === undefined ? 'plus_offer' : over.action, postedAt: when },
+    data: { id: `me_${++paid}`, source: 'plus', kind: over.kind ?? 'paid', ref, amountCents: over.cents ?? 499, currency: over.currency ?? 'usd', at: when, tenantId: over.tenantId ?? TENANT_ID, userId: p.userId, decisionAction: over.action === undefined ? 'plus_offer' : over.action, postedAt: when },
   });
   return ref;
 }
+const sitting = (p: Player, when: Date) => prisma.sitting.create({ data: { tenantId: TENANT_ID, userId: p.userId, startedAt: when, endedAt: new Date(when.getTime() + 60_000), firstSurface: 'feed', lastSurface: 'feed' } });
 const learn = () => platformRepo.brain.learned({ ...LEARN, now: at(0) });
 
 beforeEach(async () => {
@@ -102,6 +107,21 @@ describe('who it is asked about', () => {
       expect(row.policy).toBe('baseline-1+rotation');
       expect(row.policyVersions).not.toContain(await policyId('brain'));
     }
+  });
+});
+
+describe('a player who said they are under 18 and later ticked the box at checkout', () => {
+  it('is still under 18: not put to the brain, not in O-01, and not learned from', async () => {
+    await start({ brain: { liveFrom: 20270401 } });
+    const p = await player({ arm: 'brain' });
+    await shown(p, 'plus_offer', at(-5 * DAY));
+    await prisma.user.update({ where: { id: p.userId }, data: { minorSaidAt: at(-2 * DAY) } });
+    await platformRepo.plus.attestAdult(p.userId, at(-DAY));
+    const { row, thought } = await stored(p);
+    expect(thought).toBeNull();
+    expect(row.policy).toBe('baseline-1+rotation');
+    expect(await prisma.experimentExposure.count({ where: { userId: p.userId } })).toBe(0);
+    expect(await learn()).toEqual(platform.NOTHING_LEARNED);
   });
 });
 
@@ -156,8 +176,11 @@ describe('what it learns', () => {
   it('counts a visit anywhere the next day as coming back, not only the homepage', async () => {
     const ana = await player();
     await shown(ana, 'plus_offer', at(-5 * DAY));
-    await prisma.sitting.create({ data: { tenantId: TENANT_ID, userId: ana.userId, startedAt: at(-4 * DAY), endedAt: at(-4 * DAY + 60_000), firstSurface: 'feed', lastSurface: 'feed' } });
-    expect((await learn()).counts[0]).toMatchObject({ days: 1, back: 1 });
+    await sitting(ana, at(-4 * DAY));
+    const l = await learn();
+    expect(l.counts[0]).toMatchObject({ days: 1, back: 1 });
+    // What a visit is worth is spread over the same visits, or a visit would look dearer than it is.
+    expect(l.visitDays).toBe(2);
   });
 
   it('waits until the next day is over, and looks no further back than its window', async () => {
@@ -173,13 +196,20 @@ describe('what it learns', () => {
     await prisma.user.update({ where: { id: syn.userId }, data: { isSynthetic: true } });
     await prisma.user.update({ where: { id: minor.userId }, data: { minorSaidAt: at(-DAY) } });
     for (const p of [syn, unknown, minor, late]) {
-      await shown(p, 'plus_offer', at(-5 * DAY));
+      await shown(p, 'plus_offer', at(-5 * DAY), p === unknown || p === late ? { thought: null } : {});
       await payment(p, at(-5 * DAY + HOUR));
     }
     await shown(alone, 'none', at(-5 * DAY), { candidates: options() });
     expect((await learn()).counts).toEqual([]);
     // The one with nothing to choose was still here that day: that is a visit, and the only one counted.
     expect(await learn()).toMatchObject({ visitDays: 1, visitCents: 0 });
+  });
+
+  it("learns nothing from a day its own rules left it one move, though the baseline had more", async () => {
+    const [resting, free] = [await player(), await player()];
+    await shown(resting, 'none', at(-5 * DAY), { policy: 'brain-1', thought: { ...thinking('none', 'brain', true), choices: 1 } });
+    await shown(free, 'none', at(-5 * DAY), { policy: 'brain-1', thought: thinking('none', 'brain', true) });
+    expect((await learn()).counts).toEqual([{ situation: 'quiet', action: 'none', days: 1, followed: 0, back: 0, payments: 0, cents: 0 }]);
   });
 
   it('keeps apart what happens when there is a game to play and when there is not', async () => {
@@ -208,6 +238,72 @@ describe('what it learns', () => {
     expect(l.counts).toHaveLength(1);
     expect(l.counts[0]).toMatchObject({ action: 'plus_offer', payments: 1, cents: 499 });
     expect(l.visitCents).toBe(998); // ana's and cyd's
+  });
+
+  it('keeps what it learned from a player who checks out again, which writes their 18-or-older day anew', async () => {
+    const ana = await player();
+    await shown(ana, 'plus_offer', at(-5 * DAY));
+    await payment(ana, at(-5 * DAY + HOUR));
+    const before = await learn();
+    expect(before).toMatchObject({ visitDays: 1, visitCents: 499 });
+    await platformRepo.plus.attestAdult(ana.userId, at(-HOUR));
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).adultAttestedAt).toEqual(at(-HOUR));
+    expect(await learn()).toEqual(before);
+  });
+
+  it("never credits a payment after yesterday's card to the same card of the day before", async () => {
+    const ana = await player();
+    await shown(ana, 'plus_offer', at(-2 * DAY + 8 * HOUR)); // 23:00 two days ago
+    await shown(ana, 'plus_offer', at(-DAY - 14 * HOUR)); // 01:00 yesterday, not learned from until tomorrow
+    await payment(ana, at(-DAY - 13 * HOUR));
+    expect((await learn()).counts).toEqual([{ situation: 'quiet', action: 'plus_offer', days: 1, followed: 0, back: 1, payments: 0, cents: 0 }]);
+    // Tomorrow it counts, once, for the card that came before it.
+    const tomorrow = await platformRepo.brain.learned({ ...LEARN, now: at(DAY) });
+    expect(tomorrow.counts[0]).toMatchObject({ days: 2, payments: 1, cents: 499 });
+  });
+
+  it("counts a player's money at the campus the ledger booked it to, and at every campus only when all are asked for", async () => {
+    const elsewhere = 'tnt_brain_other';
+    await prisma.tenant.create({ data: { id: elsewhere, slug: 'brain-other', publicTitle: 'Other U', status: 'active' } });
+    const ana = await player();
+    await shown(ana, 'plus_offer', at(-5 * DAY));
+    await shown(ana, 'plus_offer', at(-5 * DAY), { tenantId: elsewhere });
+    await payment(ana, at(-5 * DAY + HOUR), { action: null });
+    const read = async (tenantId: string | null) => ({
+      visitCents: (await platformRepo.brain.learned({ tenantId, now: at(0), days: 28 })).visitCents,
+      arms: (await platformRepo.brain.read({ tenantId, since: at(-28 * DAY), live: false })).arms.map((a) => a.cents),
+    });
+    expect(await read(TENANT_ID)).toEqual({ visitCents: 499, arms: [499] });
+    expect(await read(elsewhere)).toEqual({ visitCents: 0, arms: [0] });
+    expect(await read(null)).toEqual({ visitCents: 499, arms: [499] });
+  });
+
+  it("reads a campus's counts once for players who arrive together, and again after a failed read", async () => {
+    const brain = platformRepo.brain as { learned: typeof platformRepo.brain.learned };
+    const real = brain.learned;
+    let reads = 0;
+    let fail = true;
+    brain.learned = async (input) => {
+      reads++;
+      await new Promise((r) => setTimeout(r, 50));
+      if (fail) throw new Error('the database is away');
+      return real(input);
+    };
+    try {
+      const { createBrain } = await import('../platform/brain.js');
+      const mind = createBrain({ repo: platformRepo, now: () => at(0), rewards: { brain: { liveFrom: 0 } }, warn: () => undefined } as unknown as Parameters<typeof createBrain>[0]);
+      const people = [await player(), await player(), await player()];
+      const all = () => Promise.all(people.map((p) => mind.consider({ userId: p.userId, tenantId: TENANT_ID } as Parameters<typeof mind.consider>[0], OFFERS)));
+      expect(await all()).toEqual([null, null, null]);
+      expect(reads).toBe(1);
+      fail = false;
+      expect((await all()).every((t) => t !== null)).toBe(true);
+      expect(reads).toBe(2);
+      await all();
+      expect(reads).toBe(2);
+    } finally {
+      brain.learned = real;
+    }
   });
 
   it("keeps to a campus's own players", async () => {
@@ -279,18 +375,16 @@ describe('once it is live', () => {
 });
 
 describe('the staff read', () => {
-  const thought = (action: string, arm = 'brain', live = false) => ({ policy: 'brain-1', action, situation: 'quiet', explored: false, choices: 3, moves: [], arm, live });
-
   it('says how often it agreed, where it differs, and reads each half in the mode it is in', async () => {
     const boss = await signIn(world, 'boss');
     await promote(boss, 'admin');
     const [ana, bob, syn] = [await player(), await player(), await player()];
     await prisma.user.update({ where: { id: syn.userId }, data: { isSynthetic: true } });
-    await shown(ana, 'plus_offer', at(-3 * DAY), { thought: thought('plus_offer') });
-    await shown(ana, 'plus_offer', at(-2 * DAY), { thought: thought('none') });
-    await shown(bob, 'store_offer', at(-2 * DAY), { thought: thought('plus_offer', 'rules') });
-    await shown(syn, 'store_offer', at(-2 * DAY), { thought: thought('none') });
-    await shown(bob, 'none', at(-2 * DAY), { thought: { ...thought('none', 'rules'), choices: 1 } }); // nothing to choose
+    await shown(ana, 'plus_offer', at(-3 * DAY), { thought: thinking('plus_offer') });
+    await shown(ana, 'plus_offer', at(-2 * DAY), { thought: thinking('none') });
+    await shown(bob, 'store_offer', at(-2 * DAY), { thought: thinking('plus_offer', 'rules') });
+    await shown(syn, 'store_offer', at(-2 * DAY), { thought: thinking('none') });
+    await shown(bob, 'none', at(-2 * DAY), { thought: { ...thinking('none', 'rules'), choices: 1 } }); // nothing to choose
     await payment(ana, at(-4 * DAY)); // before it was first thought about
     await payment(ana, at(-DAY));
     await payment(ana, at(-HOUR), { kind: 'reversed', cents: -100 });
@@ -305,11 +399,22 @@ describe('the staff read', () => {
 
     // Live: the weeks when both halves were treated alike are not read as a comparison.
     await start({ brain: { liveFrom: 20270401 } });
-    await shown(ana, 'none', at(-HOUR), { thought: thought('none', 'brain', true) });
+    await shown(ana, 'none', at(-HOUR), { thought: thinking('none', 'brain', true) });
     const chief = await signIn(world, 'chief');
     await promote(chief, 'admin');
     const live = await report(chief);
     expect(live.body).toMatchObject({ mode: 'live', liveFrom: '2027-04-01', arms: [{ arm: 'brain', players: 1, visitDays: 1 }] });
+  });
+
+  it('counts a visit on any page from the first thought on, so a half that goes straight to a game is not read as gone', async () => {
+    const ana = await player();
+    await sitting(ana, at(-6 * DAY)); // before it was first thought about
+    await shown(ana, 'plus_offer', at(-5 * DAY), { thought: thinking('plus_offer', 'brain', true) });
+    await sitting(ana, at(-5 * DAY + HOUR)); // the same day: one visit
+    await sitting(ana, at(-4 * DAY));
+    await sitting(ana, at(-2 * DAY));
+    const { arms } = await platformRepo.brain.read({ tenantId: TENANT_ID, since: at(-28 * DAY), live: true });
+    expect(arms).toEqual([{ arm: 'brain', players: 1, visitDays: 3, cents: 0 }]);
   });
 
   it('is for admins, at their own campus whatever they ask for', async () => {

@@ -2,6 +2,9 @@
 // card, the little it knows about the player in front of it, and the staff read. It learns only from
 // players who had confirmed they are 18 or older by the time the card was chosen (ADR-0023 §2.4), never
 // from load-test accounts, and every count is a player-day, so nobody counts twice by reloading.
+//
+// "By the time the card was chosen" is read from the decision: only a known adult is ever thought about,
+// so a stored thought says so. `adultAttestedAt` cannot: every checkout writes it again.
 import { realPlayer, type Db } from './shared.js';
 
 /** The counts and facts as `@quad/core` takes them (platform/brain.ts says what each one means). */
@@ -55,8 +58,10 @@ export function brain(db: Db) {
         FROM decisions d JOIN "User" u ON u.id = d.user_id
         WHERE d.created_at >= ${since} AND d.created_at < ${until} AND d.surface = 'home'
           AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
-          AND u."adultAttestedAt" <= d.created_at AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic"
+          AND d.thought IS NOT NULL AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic"
           AND (SELECT count(*) FROM jsonb_array_elements(d.candidates) c WHERE (c->>'eligible')::boolean) > 1
+          -- When the brain chose, its own rules may have left one move of several eligible ones.
+          AND (d.policy NOT LIKE 'brain-%' OR (d.thought->>'choices')::int > 1)
       ),
       player_days AS (
         SELECT situation, action, user_id, day, coalesce(bool_or(outcome = 'acted'), false) AS followed,
@@ -67,11 +72,14 @@ export function brain(db: Db) {
       paid AS (
         SELECT offer.situation, offer.action, count(*)::int AS payments, sum(m.amount_cents)::int AS cents
         FROM money_events m
+        -- The last matching card of all, and only then whether it is one learned from: a payment after
+        -- yesterday's card must not be credited to the card of the day before.
         CROSS JOIN LATERAL (
-          SELECT s.situation, s.action FROM shown s
-          WHERE s.user_id = m.user_id AND s.action = m.decision_action AND s.created_at <= m.at AND s.created_at >= m.at - interval '24 hours'
-          ORDER BY s.created_at DESC, s.id DESC LIMIT 1
-        ) offer
+          SELECT d.id FROM decisions d
+          WHERE d.user_id = m.user_id AND d.surface = 'home' AND d.action = m.decision_action AND d.created_at <= m.at AND d.created_at >= m.at - interval '24 hours'
+          ORDER BY d.created_at DESC, d.id DESC LIMIT 1
+        ) last
+        JOIN shown offer ON offer.id = last.id
         WHERE m.kind = 'paid' AND m.currency = 'usd' AND m.at >= ${since}
           AND NOT EXISTS (SELECT 1 FROM money_events r WHERE r.source = m.source AND r.ref = m.ref AND r.kind = 'reversed')
         GROUP BY offer.situation, offer.action
@@ -81,15 +89,23 @@ export function brain(db: Db) {
       FROM player_days p LEFT JOIN paid ON paid.situation = p.situation AND paid.action = p.action
       GROUP BY p.situation, p.action ORDER BY p.situation, p.action`;
     const [whole] = await db.$queryRaw<Array<{ days: number; cents: number }>>`
-      WITH here AS (
-        SELECT DISTINCT d.user_id, d.created_at::date AS day
+      WITH known AS (
+        SELECT d.user_id, min(d.created_at) AS first_at
         FROM decisions d JOIN "User" u ON u.id = d.user_id
         WHERE d.created_at >= ${since} AND d.created_at < ${until} AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
-          AND u."adultAttestedAt" <= d.created_at AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic"
+          AND d.thought IS NOT NULL AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic"
+        GROUP BY d.user_id
+      ),
+      here AS (
+        SELECT k.user_id, d.created_at::date AS day FROM known k JOIN decisions d ON d.user_id = k.user_id AND d.created_at >= k.first_at
+        WHERE d.created_at < ${until} AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
+        UNION
+        SELECT k.user_id, s.started_at::date FROM known k JOIN sittings s ON s.user_id = k.user_id AND s.started_at >= k.first_at
+        WHERE s.started_at < ${until} AND (${input.tenantId}::text IS NULL OR s.tenant_id = ${input.tenantId})
       )
       SELECT (SELECT count(*) FROM here)::int AS days,
-        (SELECT coalesce(sum(m.amount_cents), 0) FROM money_events m
-         WHERE m.kind = 'paid' AND m.currency = 'usd' AND m.at >= ${since} AND m.at < ${until} AND m.user_id IN (SELECT user_id FROM here)
+        (SELECT coalesce(sum(m.amount_cents), 0) FROM known k JOIN money_events m ON m.user_id = k.user_id AND m.at >= k.first_at
+         WHERE m.kind = 'paid' AND m.currency = 'usd' AND m.at < ${until} AND (${input.tenantId}::text IS NULL OR m.tenant_id = ${input.tenantId})
            AND NOT EXISTS (SELECT 1 FROM money_events r WHERE r.source = m.source AND r.ref = m.ref AND r.kind = 'reversed'))::int AS cents`;
     return { counts: rows, visitDays: whole?.days ?? 0, visitCents: whole?.cents ?? 0 };
   }
@@ -120,7 +136,8 @@ export function brain(db: Db) {
   /**
    * The staff read. Agreement is over the cards the rules chose while the brain only thought, and only
    * where it had a choice. The two halves are read over thoughts of one mode, so a watching week (where
-   * the halves were treated alike) is never mixed with a live one.
+   * the halves were treated alike) is never mixed with a live one. From a player's first such thought on,
+   * a visit is any day here, on any page: a half that sends players straight to a game has not lost them.
    */
   async function read(input: { tenantId: string | null; since: Date; live: boolean }): Promise<{ differs: Array<{ shown: string; brain: string; decisions: number }>; arms: BrainArmRow[] }> {
     const [differs, arms] = await Promise.all([
@@ -132,14 +149,21 @@ export function brain(db: Db) {
         GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2`,
       db.$queryRaw<BrainArmRow[]>`
         WITH mine AS (
-          SELECT d.thought->>'arm' AS arm, d.user_id, min(d.created_at) AS first_at, count(DISTINCT d.created_at::date) AS days
+          SELECT d.thought->>'arm' AS arm, d.user_id, min(d.created_at) AS first_at
           FROM decisions d
           WHERE d.created_at >= ${input.since} AND d.thought IS NOT NULL AND (d.thought->>'live')::boolean = ${input.live}
             AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId}) AND ${realPlayer('d.user_id')}
           GROUP BY 1, 2
         )
-        SELECT arm, count(*)::int AS players, sum(days)::int AS "visitDays",
-          coalesce(sum((SELECT sum(m.amount_cents) FROM money_events m WHERE m.user_id = mine.user_id AND m.currency = 'usd' AND m.at >= mine.first_at)), 0)::int AS cents
+        SELECT arm, count(*)::int AS players,
+          sum((SELECT count(*) FROM (
+            SELECT d.created_at::date FROM decisions d
+            WHERE d.user_id = mine.user_id AND d.created_at >= mine.first_at AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
+            UNION SELECT s.started_at::date FROM sittings s
+            WHERE s.user_id = mine.user_id AND s.started_at >= mine.first_at AND (${input.tenantId}::text IS NULL OR s.tenant_id = ${input.tenantId})
+          ) x))::int AS "visitDays",
+          coalesce(sum((SELECT sum(m.amount_cents) FROM money_events m
+            WHERE m.user_id = mine.user_id AND m.currency = 'usd' AND m.at >= mine.first_at AND (${input.tenantId}::text IS NULL OR m.tenant_id = ${input.tenantId}))), 0)::int AS cents
         FROM mine GROUP BY arm ORDER BY arm`,
     ]);
     return { differs, arms };

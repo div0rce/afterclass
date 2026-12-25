@@ -140,8 +140,12 @@ export interface BrainThought {
 export const brainSeed = (userId: string, day: string): number => fnv1a(`brain:${userId}:${day}`);
 
 export type BrainArm = 'brain' | 'rules';
-/** Half of the players it may choose for, by a fixed hash: nobody picks a half and it never changes. */
-export const brainArm = (userId: string): BrainArm => (fnv1a(`brain-1:${userId}`) % 2 === 0 ? 'brain' : 'rules');
+/**
+ * Half of the players it may choose for, by a fixed hash: nobody picks a half and it never changes. The
+ * hash is mixed before it is halved. FNV-1a's lowest bit is only the parity of the letters, so two tests
+ * that both split on `% 2` split the same players the same way whatever their prefixes (the feed's M-01).
+ */
+export const brainArm = (userId: string): BrainArm => (seeded(fnv1a(`brain-1:${userId}`))() < 0.5 ? 'brain' : 'rules');
 
 // Exported with the rest of the arithmetic so its policy version hashes it (docs/SENTINEL.md §2).
 export const isPlay = (a: NextAction): boolean => a === 'territory' || a === 'play_quad';

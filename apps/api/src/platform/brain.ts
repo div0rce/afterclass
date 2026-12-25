@@ -26,13 +26,17 @@ export interface Brain {
 
 export function createBrain(platform: Platform): Brain {
   // A campus's counts move by the day, so they are read at most once an hour, not on every page.
-  const held = new Map<string, { at: number; learned: contracts.BrainLearned }>();
-  async function learned(tenantId: string, now: Date): Promise<contracts.BrainLearned> {
+  // The read itself is what is held, so players who arrive together share one; a failed one is dropped.
+  const held = new Map<string, { at: number; learned: Promise<contracts.BrainLearned> }>();
+  function learned(tenantId: string, now: Date): Promise<contracts.BrainLearned> {
     const have = held.get(tenantId);
     if (have && now.getTime() - have.at < contracts.BRAIN_LEARN_MS) return have.learned;
-    const fresh = await platform.repo.brain.learned({ tenantId, now, days: contracts.BRAIN_LEARN_DAYS });
-    held.set(tenantId, { at: now.getTime(), learned: fresh });
-    return fresh;
+    const fresh = { at: now.getTime(), learned: platform.repo.brain.learned({ tenantId, now, days: contracts.BRAIN_LEARN_DAYS }) };
+    held.set(tenantId, fresh);
+    fresh.learned.catch(() => {
+      if (held.get(tenantId) === fresh) held.delete(tenantId);
+    });
+    return fresh.learned;
   }
   return {
     async consider(account, candidates) {

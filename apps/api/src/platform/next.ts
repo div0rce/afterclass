@@ -60,11 +60,11 @@ export async function observe(
   const now = platform.now();
   const { repo, payments } = platform;
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
-  const [home, member, billing, attested, plusOpen, storeOpen] = await Promise.all([
+  const [home, member, billing, adult, plusOpen, storeOpen] = await Promise.all([
     repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
     repo.plus.isPlus(account.userId, now),
     repo.plus.billing(account.userId),
-    repo.plus.attestedAt(account.userId),
+    repo.plus.knownAdult(account.userId),
     // Open means what the linked page will say: /plus with a price read from Stripe, /store with
     // something this player can buy right now. Otherwise the card would link to a page saying it is not.
     payments ? moneyOpen(platform, 'plus').then(async (open) => open && (await plusPrice(platform)) !== null) : false,
@@ -72,7 +72,7 @@ export async function observe(
   ]);
   // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
   const sponsor = slotShown ? null : await sponsorOffer(platform, account.tenantId, now, member);
-  const offers = await offerPolicy(platform, account, attested !== null, now);
+  const offers = await offerPolicy(platform, account, adult, now);
   // "Today" is the campus's day, the one the card's words mean to the player.
   const playedToday = home.lastPlacedAt !== null && campusDay(home.lastPlacedAt, account.tenantId) === campusDay(now, account.tenantId);
   const quadPlayable = canLinkQuad && (quad?.playable ?? false) && campusOffers(account.tenantId, 'quad');

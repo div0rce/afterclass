@@ -1,7 +1,7 @@
 // The brain's rules (ADR-0035, packages/core/src/platform/brain.ts), without a database: what it may
 // never choose, what makes it change its mind, and that the same facts always give the same answer.
 import { describe, expect, it } from 'vitest';
-import { platform as rules } from '@quad/core';
+import { feed, platform as rules } from '@quad/core';
 import { mergeRewards } from './rewards.js';
 import { liveFromDay } from './brain.js';
 
@@ -128,10 +128,17 @@ describe('the same facts give the same answer', () => {
     const share = arms.filter((a) => a === 'brain').length / arms.length;
     expect(share).toBeGreaterThan(0.45);
     expect(share).toBeLessThan(0.55);
-    // Its halves cut across O-01's, so one test's arm does not decide the other's.
-    const both = arms.filter((a, i) => a === 'brain' && rules.offerArm(`user-${i}`) === 'bandit').length / arms.length;
-    expect(both).toBeGreaterThan(0.2);
-    expect(both).toBeLessThan(0.3);
+    // Its halves cut across every other test a player can be in, so no other test's arm decides this one's.
+    const others: Record<string, (userId: string) => boolean> = {
+      'O-01': (u) => rules.offerArm(u) === 'bandit',
+      'P-01': (u) => rules.pulseArm(u) === 'pulse',
+      'M-01': (u) => feed.learnArm(u, '2027-03-01', '2027-02-01') === 'learned',
+    };
+    for (const [name, on] of Object.entries(others)) {
+      const both = arms.filter((a, i) => a === 'brain' && on(`user-${i}`)).length / arms.length;
+      expect(both, name).toBeGreaterThan(0.2);
+      expect(both, name).toBeLessThan(0.3);
+    }
   });
 
   it('answers as brain-1 always has: a change to its scoring needs a new policy name', () => {
