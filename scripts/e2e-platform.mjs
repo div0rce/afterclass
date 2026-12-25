@@ -548,7 +548,7 @@ try {
   await page.locator('.ch-maker').waitFor();
   check('a change that was not saved is still there after a reload', (await page.locator('.ch-covered').count()) === 1 && (await savedLook()) === oldLook);
   await page.getByRole('tab', { name: 'Backdrop' }).click();
-  await page.locator('.ch-color').nth(4).click();
+  await page.locator('.ch-option').nth(4).click();
   await shots(page, 'character-backdrop');
   await page.getByRole('button', { name: 'Save' }).click();
   await page.waitForURL((url) => url.pathname !== '/character');
