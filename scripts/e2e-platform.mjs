@@ -381,6 +381,37 @@ try {
   check('on a phone every cover and the stage move by themselves, in turn', wanted.length > 4 && missing.length === 0, missing.length > 0 ? `never moved: ${missing.join(', ')}` : '');
   check('with a mouse only the stage moves by itself', [...mouse.seen].join() === (mouse.hero ?? ''), [...mouse.seen].join(', '));
   check('nothing in the arcade moves for a player who asked for less motion', still.seen.size === 0, [...still.seen].join(', '));
+  // A tablet lifted off its trackpad with the page open: from then on its covers take turns too. The stage is
+  // scrolled away, so until then nothing on screen has a turn to take.
+  {
+    const context = await browser.newContext({ viewport: { width: 768, height: 700 } });
+    const tablet = await context.newPage();
+    await tablet.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      const noHover = Object.assign(new EventTarget(), { matches: false });
+      window.matchMedia = (query) => (query === '(hover: none)' ? noHover : real(query));
+      window.liftOff = () => {
+        noHover.matches = true;
+        noHover.dispatchEvent(new Event('change'));
+      };
+    });
+    await tablet.clock.install();
+    await tablet.goto(`${WEB}/`);
+    await tablet.locator('.ac-shelf .ac-game').last().scrollIntoViewIfNeeded();
+    await tablet.waitForLoadState('networkidle');
+    const played = async () => {
+      for (let i = 0; i < 16; i += 1) {
+        await tablet.clock.runFor(500);
+        if ((await tablet.locator('.ac-shelf [data-play]').count()) > 0) return true;
+      }
+      return false;
+    };
+    const before = await played();
+    await tablet.evaluate(() => window.liftOff());
+    const after = await played();
+    check('covers start taking turns when a tablet comes off its trackpad', !before && after, `with it ${before}, without it ${after}`);
+    await context.close();
+  }
 
   // ---- One account across games: the Quad host already knows them --------------------------------------
   await go(page, `${GAME}/canvas`);
@@ -889,6 +920,25 @@ try {
     check('the result is still there after a reload', (await text(guest.locator('.daily-total strong'))) === String(state.result.score));
     await unfurls(guestContext, `${WEB}/daily?campus=rutgers`);
     await guestContext.close();
+
+    // The arcade's key for today's game answers for whoever is signed in now. Somebody else signing in from
+    // another tab is stood in for here by changing what the server says about the player and their game.
+    const shared = await playerContext.newPage();
+    let someoneElse = false;
+    await shared.route('**/api/v1/account', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (someoneElse) body.card.handle = `other_${run}`;
+      await route.fulfill({ response, json: body });
+    });
+    await shared.route('**/api/v1/daily', (route) => route.fulfill({ json: { status: someoneElse ? 'ready' : 'done', closesAt: new Date(Date.now() + 36e5).toISOString() } }));
+    await go(shared, `${WEB}/arcade`);
+    const dailyKey = () => text(shared.locator('.ac-daily-play, .ac-daily-note'));
+    check("the arcade's key for a finished daily says Results", (await until(dailyKey, (t) => t === 'Results')) === 'Results', await dailyKey());
+    someoneElse = true;
+    await shared.evaluate(() => window.dispatchEvent(new Event('focus')));
+    check('and says Play again when somebody else signs in from another tab', (await until(dailyKey, (t) => t === 'Play', 4000)) === 'Play', await dailyKey());
+    await shared.close();
   }
 
   // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
@@ -945,25 +995,6 @@ try {
     check('one tap in Settings turns it off everywhere', (await sql('SELECT 1 FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email])).length === 0 && !(await pushSwitch.isChecked()));
     await shots(result, 'settings-push');
     await result.close();
-
-    // The arcade's key for today's game answers for whoever is signed in now. Somebody else signing in from
-    // another tab is stood in for here by changing what the server says about the player and their game.
-    const shared = await playerContext.newPage();
-    let someoneElse = false;
-    await shared.route('**/api/v1/account', async (route) => {
-      const response = await route.fetch();
-      const body = await response.json();
-      if (someoneElse) body.card.handle = `other_${run}`;
-      await route.fulfill({ response, json: body });
-    });
-    await shared.route('**/api/v1/daily', (route) => route.fulfill({ json: { status: someoneElse ? 'ready' : 'done', closesAt: new Date(Date.now() + 36e5).toISOString() } }));
-    await go(shared, `${WEB}/arcade`);
-    const dailyKey = () => text(shared.locator('.ac-daily-play, .ac-daily-note'));
-    check("the arcade's key for a finished daily says Results", (await until(dailyKey, (t) => t === 'Results')) === 'Results', await dailyKey());
-    someoneElse = true;
-    await shared.evaluate(() => window.dispatchEvent(new Event('focus')));
-    check('and says Play again when somebody else signs in from another tab', (await until(dailyKey, (t) => t === 'Play', 4000)) === 'Play', await dailyKey());
-    await shared.close();
   }
 
   // ---- Drops: staff make a code and its sticker, a player scans it and claims once ---------------------------
