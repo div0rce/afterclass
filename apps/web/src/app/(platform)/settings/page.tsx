@@ -5,7 +5,7 @@ import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
 import { type feed, platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
-import { AppSettings } from '@/platform/app';
+import { AppSettings, RemindSetting } from '@/platform/app';
 import { usePlayer, type Player } from '@/platform/player';
 import { StartOver } from '@/platform/start-over';
 import { Texts } from '@/platform/texts';
@@ -432,6 +432,7 @@ export default function SettingsPage(): ReactElement {
             <div className="ac-stack">
               <Messages player={player} />
               <AppSettings />
+              <RemindSetting />
               <Texts />
               <Sessions />
               <Leave player={player} />
