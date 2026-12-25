@@ -9,7 +9,7 @@
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
 //   the room (a piece placed, a friend's stamp, a friend's room on its floor, a hall picked and stepped back from, a loft on loan and looked under, a shut door),
-//   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
+//   scores, achievements and the flash when one unlocks, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
 //   the arcade's covers and stage moving by themselves on a phone, and staying still for less motion
@@ -76,6 +76,8 @@ async function until(read, want, ms = 8000) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** One state at every size: nothing scrolls sideways. The page is left at the size it came in with. */
 async function shots(page, name) {
+  // A flash or a ride is over in under two seconds and belongs in no picture of a screen.
+  await page.locator('.yay, .mo-ride').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
   const was = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -301,7 +303,8 @@ try {
   check('the freezes stand stacked beside the count, no taller than the flame', hubLook.blocks >= 1 && hubLook.ice > 0 && hubLook.ice <= hubLook.flame + 1, `${hubLook.ice} against ${hubLook.flame}`);
   check('each daily prints its score over its goal', hubLook.goals === 0, `${hubLook.goals}`);
   check('the hub is at most two phone screens long', hubLook.tall <= 2 * SIZES.phone.height, `${hubLook.tall}px`);
-  check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
+  // The achievement flash is a popover too, and no menu: it leaves by itself and has nothing to press.
+  check('the shell has no menu to search through', (await page.locator('[popover]:not(.yay)').count()) === 0);
   // The bar is one thin line and the page starts right under it (--ac-bar-h, platform/rooms.css).
   for (const [size, most] of [['phone', 52], ['desktop', 76]]) {
     await page.setViewportSize(SIZES[size]);
@@ -600,6 +603,9 @@ try {
   await shots(page, 'friends-requested');
   await go(staff, `${WEB}/friends`);
   await staff.getByRole('button', { name: `Accept @${me} as a friend` }).click();
+  const first = staff.locator('.yay');
+  await first.waitFor({ timeout: 6000 }).catch(() => {});
+  check('a first friend flashes right there, with no reload and no other tab', (await first.count()) === 1 && /achievement unlocked/i.test(await first.innerText()), staff.url());
   check('the other side accepts it', (await until(async () => (await json(staffContext, '/api/v1/friends')).friends?.length ?? 0, (n) => n === 1)) === 1);
   await go(page, `${WEB}/friends`);
   const invite = page.getByRole('button', { name: `Invite @${boss} to QUAD` });
@@ -642,6 +648,15 @@ try {
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
 
   // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
+  // A filter changes the address and not the page: leaving the room goes back to the board as it was filtered.
+  await go(page, `${WEB}/scores`);
+  await page.evaluate(() => window.history.replaceState(null, '', '/scores?scope=friends'));
+  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.waitForURL('**/room');
+  await page.locator('a[aria-label="Leave the room"]').first().click();
+  await page.waitForURL('**/scores**');
+  check('leaving the room goes back to the same filters', new URL(page.url()).search === '?scope=friends', page.url());
+
   // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
   // lights on the tap, a bus crosses pointed the way the Room tab sits, and it is gone inside a second.
   await page.locator('.ac-tabs a[href="/arcade"]').click();
@@ -1056,6 +1071,34 @@ try {
     const after = await deletion.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).authenticated);
     check('deleting the account signs the player out', after === false);
     await typed.close();
+
+    // ---- Start over, a private test site's key: absent here, and where the server allows it, back to the tour ---
+    const fresh = await browser.newContext({ viewport: SIZES.phone });
+    await signInQuietly(fresh, `ovr${run}`);
+    const over = await fresh.newPage();
+    await go(over, `${WEB}/settings`);
+    await over.getByRole('button', { name: 'Delete account', exact: true }).waitFor();
+    check('no Start over on a site that is not a test site', (await over.getByRole('button', { name: 'Start over' }).count()) === 0);
+    // The setting is the only thing pretended: the account it wipes and the pages after it are real.
+    await over.route('**/api/v1/account', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const answer = await route.fetch();
+      const body = await answer.json();
+      return route.fulfill({ response: answer, json: body.authenticated ? { ...body, canStartOver: true } : body });
+    });
+    await over.evaluate(() => {
+      localStorage.setItem('ac.toured', '1');
+      sessionStorage.setItem('ac_arrived', '1');
+    });
+    await go(over, `${WEB}/settings`);
+    await over.getByRole('button', { name: 'Start over' }).click();
+    await shots(over, 'settings-start-over');
+    await over.getByRole('button', { name: 'Wipe it' }).click();
+    await over.waitForURL((u) => new URL(u).pathname === '/start');
+    await over.locator('.fd-card .fd-word').first().waitFor();
+    check('starting over opens the tour from its first card', (await text(over.locator('.fd-card .fd-word').first())) === 'Hey');
+    check('signed out, with the tour unseen', await over.evaluate(async () => (await (await fetch('/api/v1/account')).json()).authenticated === false && localStorage.getItem('ac.toured') === null));
+    await fresh.close();
   }
 
   const other = await browser.newContext({ viewport: SIZES.phone });
@@ -1076,6 +1119,43 @@ try {
   const unlocked = await page.locator('main').innerText();
   check('setting up and a first friend are unlocked', /UNLOCKED\s*\n?\s*([2-9]|\d\d) of/i.test(unlocked), unlocked.slice(0, 120));
   await shots(page, 'achievements');
+  // An unlock flashes over whatever screen the player is on, once, and is gone by itself (docs/FRONTEND.md §9c-3).
+  await page.locator('.yay').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+  const [{ id: meId }] = await sql('SELECT id FROM "User" WHERE email = $1', [`${me}@rutgers.edu`]);
+  await sql("INSERT INTO notifications(id, user_id, type, data) VALUES ($1, $2, 'achievement', $3)", [`e2e${run}yay`, meId, JSON.stringify({ name: `Night Owl ${run}`, tickets: 25 })]);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const flash = page.locator(`.yay[data-cheer="e2e${run}yay"]`);
+  await flash.waitFor({ timeout: 5000 }).catch(() => {});
+  const said = (await flash.count()) === 1 ? await flash.innerText() : '';
+  check('an unlock flashes over the screen with its name and what it paid', said.includes(`Night Owl ${run}`) && /achievement unlocked/i.test(said) && said.includes('+25'), said);
+  check('the flash takes no tap: the page under it still answers', (await flash.count()) === 0 || (await flash.evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none');
+  if (SHOTS && (await flash.count()) === 1) {
+    await sleep(600);
+    await page.screenshot({ path: `${SHOTS}/achievement-flash-phone.png` });
+  }
+  await flash.waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
+  check('the flash is gone by itself inside two seconds or so', (await flash.count()) === 0);
+  // A new page knows nothing of the last one but the mark kept on the device: still unread, and not flashed again.
+  const inboxRead = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/notifications', { timeout: 8000 }).then(() => true, () => false);
+  await page.reload();
+  check('a reload reads the unread unlocks again', await inboxRead);
+  await sleep(700);
+  check('the same unlock is never flashed twice', (await page.locator('.yay').count()) === 0);
+
+  // Another account signs in from a second tab: the screen left open here asks again as them, and never
+  // goes on showing the last player's things (docs/FRONTEND.md §9c-2).
+  const shared = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+  const left = await shared.newPage();
+  left.on('pageerror', (err) => errors.push(String(err)));
+  left.setDefaultTimeout(10000);
+  await go(left, `${WEB}/achievements`);
+  await left.locator('main').getByText(/unlocked/i).first().waitFor();
+  await shared.clearCookies();
+  await shared.addCookies(await staffContext.cookies());
+  const askedAgain = left.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/achievements', { timeout: 8000 }).then(() => true, () => false);
+  await left.evaluate(() => window.dispatchEvent(new Event('focus')));
+  check('a screen left open asks again when another account signs in', await askedAgain);
+  await shared.close();
 
   // ---- The inbox -------------------------------------------------------------------------------------
   await go(staff, `${WEB}/notifications`);
@@ -1285,6 +1365,46 @@ try {
     await result.locator('.pw-ask--on').waitFor();
     const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
     check('one tap turns it on: the server keeps this browser, and the worker is registered', kept.length === 1 && kept[0].endpoint === device.endpoint && (await result.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL ?? '')).endsWith('/sw.js'), JSON.stringify(kept));
+    // Somebody else signs in while the page is asking again: the last player's answer, landing late, is not shown.
+    const mine = await json(playerContext, '/api/v1/daily');
+    let dailyAsks = 0;
+    await result.route((url) => url.pathname === '/api/v1/account', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.card.handle = `other_${run}`;
+      await route.fulfill({ response, json: body });
+    });
+    await result.route((url) => url.pathname === '/api/v1/daily', async (route) => {
+      dailyAsks += 1;
+      if (dailyAsks > 1) return route.fulfill({ json: { ...mine, status: 'ready', result: null, prompt: null } });
+      await sleep(1500);
+      return route.fulfill({ json: mine }).catch(() => {});
+    });
+    await result.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await result.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 5000 }).catch(() => {});
+    await sleep(2000);
+    check("a late answer for the last player never lands on the next one's game", dailyAsks >= 2 && (await result.getByRole('button', { name: 'Start', exact: true }).count()) === 1, `${dailyAsks} asks`);
+    await result.unrouteAll({ behavior: 'ignoreErrors' });
+    await go(result, `${WEB}/daily`);
+    // The same page left open past midnight: coming back to it opens the new day's game, and a game in play is left alone.
+    const nextDay = { ...(await json(playerContext, '/api/v1/daily')), status: 'ready', result: null, prompt: null, day: '2099-01-01' };
+    let asks = 0;
+    const isDaily = (url) => url.pathname === '/api/v1/daily';
+    await result.route(isDaily, (route) => ((asks += 1), route.fulfill({ json: nextDay })));
+    const settled = result.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/daily/days/latest', { timeout: 5000 }).then(() => true, () => false);
+    await result.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const startKey = result.getByRole('button', { name: 'Start', exact: true });
+    await startKey.waitFor({ timeout: 5000 }).catch(() => {});
+    check('a daily page left open overnight opens the new game when the player comes back', (await startKey.count()) === 1);
+    check('and asks again for the day that has just settled', await settled);
+    await result.route((url) => url.pathname === '/api/v1/daily/start', (route) => route.fulfill({ json: { ...nextDay, status: 'playing', prompt: { position: 1, of: 5, text: 'Name a letter', kind: 'fact', seconds: 10, deadline: new Date(Date.now() + 9000).toISOString() } } }));
+    await startKey.click();
+    await result.locator('.daily-prompt').waitFor({ timeout: 5000 }).catch(() => {});
+    asks = 0;
+    await result.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await sleep(700);
+    check('and coming back in the middle of a prompt loads nothing over it', asks === 0 && (await result.locator('.daily-prompt').count()) === 1, `${asks} reloads`);
+    await result.unrouteAll({ behavior: 'ignoreErrors' });
     await go(result, `${WEB}/settings`);
     const pushSwitch = result.getByLabel(/Tell me when my daily score settles/);
     await pushSwitch.waitFor();

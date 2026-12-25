@@ -59,6 +59,8 @@ export interface Platform {
   readonly siteUrl: string;
   /** Keys the hashes of school-request addresses. Absent: school requests are refused. */
   readonly hashSecret?: string;
+  /** A private test site (platform/test-site.ts): accounts are told they can start over. Absent everywhere else. */
+  readonly testSite?: true;
   readonly payments?: Payments;
   /** The local UCompute sidecar (docs/UCOMPUTE.md). Absent: names are checked by the rules alone. */
   readonly ucompute?: UCompute;

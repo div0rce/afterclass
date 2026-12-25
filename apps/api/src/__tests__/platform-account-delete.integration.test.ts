@@ -18,6 +18,25 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('starting over', () => {
+  it('is offered on a private test site only, and the same address comes back as a new account', async () => {
+    const live = await signIn(world, 'liv');
+    expect((await call(world, live, 'GET', '/api/v1/account')).body).not.toHaveProperty('canStartOver');
+
+    const testSite = await makeWorld({ testSite: true });
+    try {
+      const ana = await signIn(testSite, 'ana');
+      expect((await call(testSite, ana, 'GET', '/api/v1/account')).body).toMatchObject({ canStartOver: true });
+      expect((await call(testSite, ana, 'DELETE', '/api/v1/account', { confirm: ana.handle })).status).toBe(204);
+      const again = await signIn(testSite, 'ana', { email: ana.email, unnamed: true });
+      expect(again.confirm).toMatchObject({ created: true, onboarded: false });
+      expect(again.userId).not.toBe(ana.userId);
+    } finally {
+      await testSite.app.close();
+    }
+  });
+});
+
 describe('DELETE /api/v1/account', () => {
   it('needs a signed-in player and their username typed out', async () => {
     expect((await call(world, null, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(401);

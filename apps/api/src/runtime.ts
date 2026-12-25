@@ -12,6 +12,7 @@ import { LogMailTransport, NullMailTransport, OnlyToMailTransport, onlyToSetting
 import { InMemorySessionStore, RedisSessionStore, type SessionStore } from './auth/session-store.js';
 import { InMemoryVerificationStore, RedisVerificationStore } from './auth/verification-store.js';
 import { buildApp, DEFAULT_SESSION_TTL_SECONDS } from './app.js';
+import { isTestSite } from './platform/test-site.js';
 import { CATALOG } from './platform/catalog.js';
 import { inviteSignIn } from './platform/invites.js';
 import { loadRewards } from './platform/rewards.js';
@@ -383,6 +384,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
             ...(platformMail ? { mail: platformMail } : {}),
             ...(SIGN_IN_BASE_URL ? { siteUrl: SIGN_IN_BASE_URL } : {}),
             ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
+            ...(isTestSite(process.env) ? { testSite: true as const } : {}),
             ...(payments.payments ? { payments: payments.payments } : {}),
             ...(sidecar.ucompute ? { ucompute: sidecar.ucompute } : {}),
             weather: weatherFromEnv(process.env, (m, err) => void process.stderr.write(`[weather] ${m} (${err instanceof Error ? err.message : String(err)})\n`)),

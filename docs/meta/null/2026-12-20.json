@@ -205,7 +205,8 @@
           "EMAIL_API_KEY",
           "EMAIL_FROM",
           "RESEND_API_KEY",
-          "AFTERCLASS_MAIL_ONLY_TO"
+          "AFTERCLASS_MAIL_ONLY_TO",
+          "AFTERCLASS_TEST_SITE"
         ]
       },
       "experiments": [],
