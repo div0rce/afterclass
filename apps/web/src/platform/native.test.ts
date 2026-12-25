@@ -86,6 +86,18 @@ describe('inside the app', () => {
     expect(seen).toEqual([{ do: 'bleed', on: true }, { do: 'bleed', on: false }]);
   });
 
+  it('one full-screen part inside another does not give the screen back when it closes', async () => {
+    const seen = shell(() => true);
+    bleed(true); // first run
+    bleed(true); // the character maker, over it
+    bleed(false);
+    await Promise.resolve();
+    expect(seen).toEqual([{ do: 'bleed', on: true }]);
+    bleed(false);
+    await Promise.resolve();
+    expect(seen.at(-1)).toEqual({ do: 'bleed', on: false });
+  });
+
   it('a refusal turns nothing on and holds nothing', async () => {
     const seen = shell((m) => (m['do'] === 'notify.ask' ? 'off' : true));
     expect(await turnRemindOn({ at: new Date(), nextOpens: new Date() })).toBe('off');

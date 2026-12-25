@@ -169,6 +169,23 @@ try {
     const before = await look();
     return (await until(look, (now) => now !== before, 4000)) !== before;
   };
+  // Against a stand-in for the iPhone app's shell: first run is the whole screen, island and home bar included.
+  {
+    const phone = await browser.newContext({ viewport: SIZES.phone });
+    await phone.addInitScript(() => {
+      window.asked = [];
+      window.webkit = { messageHandlers: { afterclass: { postMessage: (message) => { window.asked.push(message); return Promise.resolve(true); } } } };
+    });
+    const app = await phone.newPage();
+    const screen = () => app.evaluate(() => window.asked.filter((m) => m.do === 'bleed').map((m) => m.on).join(' '));
+    await go(app, `${WEB}/signin`);
+    await showing(app, 'Your seat is open.');
+    check('in the app first run asks for the whole screen', (await until(screen, (s) => s === 'true')) === 'true', await screen());
+    await app.getByRole('link', { name: 'Back' }).click();
+    await app.waitForURL((url) => url.pathname !== '/signin');
+    check('and gives it back when it is left', (await until(screen, (s) => s === 'true false')) === 'true false', await screen());
+    await phone.close();
+  }
   await go(page, APP);
   check('a visitor who opens the app starts on first run', new URL(page.url()).pathname === '/start', page.url());
   check('its first screen is a pixel to place, not a page to read', await showing(page, 'One pixel is yours.'), await title(page));
