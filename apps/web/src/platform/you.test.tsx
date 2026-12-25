@@ -70,8 +70,8 @@ describe('the way to You', () => {
     expect(bar).toContain('href="/you"');
     expect(tab(bar, '/you')).not.toContain('aria-current');
     expect(bar + tabs).not.toContain('popover');
-    // Three tabs: Room on the left, the side its way out is on; the feed in the middle; the arcade.
-    expect([...tabs.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/room', '/feed', '/arcade']);
+    // Three tabs: Feed, Arcade, Room, in the order players know.
+    expect([...tabs.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/feed', '/arcade', '/room']);
   });
 
   it('stays lit in every room the hub opens, and on your own profile', () => {

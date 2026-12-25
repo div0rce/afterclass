@@ -52,10 +52,9 @@ export const ROOMS = {
 
 export type RoomKey = keyof typeof ROOMS;
 
-/** The tabs under a player's thumb, left to right. A page change moves the way its tab sits. The feed is
- *  where the app opens, so it sits in the middle, under either thumb; the room sits on the left, the
- *  side its way out is on. */
-export const TABS: readonly RoomKey[] = ['room', 'feed', 'games'];
+/** The tabs under a player's thumb, left to right: where the app opens, the games, your room. A page
+ *  change moves the way its tab sits. Room first was tried and taken back the same day (Dec 25). */
+export const TABS: readonly RoomKey[] = ['feed', 'games', 'room'];
 
 const inside = (pathname: string, href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 
