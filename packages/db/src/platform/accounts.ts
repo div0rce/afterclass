@@ -2,7 +2,7 @@
 // Email and phone are DC3: they are never selected into anything that leaves the repository except
 // the two booleans `phoneVerified` and consent flags. The phone number and the consent to
 // promotional texts are written in one place only, `texts.ts`.
-import { platform as contracts } from '@quad/core';
+import { character, platform as contracts } from '@quad/core';
 import type { Conn, Db } from './shared.js';
 import { isUniqueViolation, newReferralCode, placeholderHandle } from './shared.js';
 
@@ -29,6 +29,8 @@ export interface AccountRow {
   /** The profile look as stored: names from @quad/core's lists, or null. */
   readonly profileColor: string | null;
   readonly profileCard: string | null;
+  /** False until they have made their own character; until then they are drawn as a starting one. */
+  readonly characterMade: boolean;
 }
 
 /**
@@ -72,14 +74,15 @@ export interface CardRow {
   readonly userId: string;
   readonly handle: string;
   readonly displayName: string | null;
-  readonly avatar: unknown;
+  /** Their character: the one they made, or the starting one their id gives. Always a valid look. */
+  readonly look: string;
   readonly frame: unknown;
   readonly banner: unknown;
   readonly title: string | null;
   readonly guild: { readonly slug: string; readonly name: string; readonly tag: string | null; readonly role: string } | null;
 }
 
-const CARD_SLOTS = ['avatar', 'frame', 'banner', 'title'];
+const CARD_SLOTS = ['frame', 'banner', 'title'];
 
 export function accounts(db: Db) {
   /**
@@ -116,7 +119,7 @@ export function accounts(db: Db) {
         rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
         graduationYear: true, adultAttestedAt: true, minorSaidAt: true, instagramHandle: true,
-        profileColor: true, profileCard: true,
+        profileColor: true, profileCard: true, look: true,
       },
     });
     if (!u || !u.publicHandle || !u.referralCode) return null;
@@ -140,6 +143,7 @@ export function accounts(db: Db) {
       instagram: u.instagramHandle,
       profileColor: u.profileColor,
       profileCard: u.profileCard,
+      characterMade: character.isLook(u.look),
     };
   }
 
@@ -185,6 +189,11 @@ export function accounts(db: Db) {
     }
   }
 
+  /** Save the character a player made. The caller has checked it is a look (`character.parse`). */
+  async function saveLook(userId: string, look: string): Promise<void> {
+    await db.user.update({ where: { id: userId }, data: { look } });
+  }
+
   /** Resolve a username (any case, optional leading @) to an ACTIVE member of the tenant. */
   async function findByHandle(tenantId: string, handle: string): Promise<{ userId: string; handle: string } | null> {
     const key = handle.trim().replace(/^@/, '').toLowerCase();
@@ -210,7 +219,7 @@ export function accounts(db: Db) {
     const out = new Map<string, CardRow>();
     if (ids.length === 0) return out;
     const [users, equipped, guilds] = await Promise.all([
-      conn.user.findMany({ where: { id: { in: ids } }, select: { id: true, publicHandle: true, displayName: true } }),
+      conn.user.findMany({ where: { id: { in: ids } }, select: { id: true, publicHandle: true, displayName: true, look: true } }),
       conn.equippedItem.findMany({
         where: { userId: { in: ids }, slot: { in: CARD_SLOTS } },
         select: { userId: true, slot: true, owned: { select: { item: { select: { art: true, status: true } } } } },
@@ -233,7 +242,7 @@ export function accounts(db: Db) {
         userId: u.id,
         handle: u.publicHandle,
         displayName: u.displayName,
-        avatar: bySlot.get(`${u.id}:avatar`) ?? null,
+        look: character.isLook(u.look) ? u.look : character.starter(u.id),
         frame: bySlot.get(`${u.id}:frame`) ?? null,
         banner: bySlot.get(`${u.id}:banner`) ?? null,
         title: typeof titleArt?.text === 'string' ? titleArt.text : null,
@@ -265,5 +274,5 @@ export function accounts(db: Db) {
     return db.user.count({ where: { id: { in: [...userIds] }, isSynthetic: false } });
   }
 
-  return { ensureDefaults, get, update, findByHandle, markOnboarded, cards, nameless, isSynthetic, countReal };
+  return { ensureDefaults, get, update, saveLook, findByHandle, markOnboarded, cards, nameless, isSynthetic, countReal };
 }
